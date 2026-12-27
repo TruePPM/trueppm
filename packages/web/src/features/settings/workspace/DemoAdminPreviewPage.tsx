@@ -53,7 +53,7 @@ export function DemoAdminPreviewPage() {
   // Read whole (a withdrawal, rule 379): `useDemoMode` already folds a failed read into
   // "not a demo", so there is no error surface to render here.
   const demo = useDemoMode();
-  // A withdrawal, like the demo bar: unsettled and "not a demo" both render nothing,
+  // A withdrawal, like the demo marker: unsettled and "not a demo" both render nothing,
   // and a normal install is sent home — the real screens live at /settings.
   if (demo.isLoading) return null;
   if (!demo.isDemoReadOnly) return <Navigate to="/" replace />;
@@ -65,10 +65,9 @@ export function DemoAdminPreviewPage() {
         data-testid="demo-admin-preview-banner"
         className="border-b border-brand-primary/30 bg-brand-primary/10 px-6 py-3 text-[13px] text-brand-primary"
       >
-        <strong>Static preview.</strong> This is what a workspace admin sees. The people below
-        are fictional sample data, controls that change data are not active, and nothing on this page is
-        saved. You are signed in as a Member, so the real admin screens are not available to
-        you.
+        <strong>Static preview.</strong> This is what a workspace admin sees. The people below are
+        fictional sample data, controls that change data are not active, and nothing on this page is
+        saved. You are signed in as a Member, so the real admin screens are not available to you.
       </div>
 
       <h1 id="demo-admin-preview-title" className="px-6 pt-5 text-[20px] font-semibold">
@@ -89,9 +88,15 @@ export function DemoAdminPreviewPage() {
           <table className="w-full" aria-label="Sample workspace members">
             <thead>
               <tr>
-                <th scope="col" className={TH}>Name</th>
-                <th scope="col" className={TH}>Email</th>
-                <th scope="col" className={TH}>Role</th>
+                <th scope="col" className={TH}>
+                  Name
+                </th>
+                <th scope="col" className={TH}>
+                  Email
+                </th>
+                <th scope="col" className={TH}>
+                  Role
+                </th>
               </tr>
             </thead>
             <tbody>

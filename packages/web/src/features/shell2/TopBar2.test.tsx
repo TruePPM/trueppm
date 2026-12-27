@@ -4,6 +4,8 @@ import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { TopBar2 } from './TopBar2';
 
 let mockBreakpoint = 'sm';
+// The demo marker has its own spec and needs a QueryClient.
+vi.mock('@/features/shell/DemoMarker', () => ({ DemoMarker: () => null }));
 vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => mockBreakpoint }));
 vi.mock('@/features/shell/useLocationModel', () => ({
   useLocationModel: () => ({ suppressed: false, leaf: 'My Work', program: null, project: null }),

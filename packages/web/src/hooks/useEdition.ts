@@ -43,7 +43,7 @@ export interface EditionResponse {
    */
   demo_access_gate?: DemoAccessGate | null;
   /**
-   * The reset CronJob's own cron expression (#4152, ADR-1197 D9), so the demo bar can
+   * The reset CronJob's own cron expression (#4152, ADR-1197 D9), so the demo explainer can
    * state "resets daily at HH:00 UTC" from the value that actually drives the reset
    * rather than a hardcoded number. Non-null only while `demo_read_only` is true AND
    * the reset is enabled; `null` on every normal install, on a demo with the reset

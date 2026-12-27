@@ -23,7 +23,13 @@ async function setup(page: import('@playwright/test').Page, demoReadOnly: boolea
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: [
-      { id: PROJECT_ID, name: 'Admin Preview', description: '', start_date: '2026-04-01', calendar: 'default' },
+      {
+        id: PROJECT_ID,
+        name: 'Admin Preview',
+        description: '',
+        start_date: '2026-04-01',
+        calendar: 'default',
+      },
     ],
     projectId: PROJECT_ID,
     demoReadOnly,
@@ -31,13 +37,16 @@ async function setup(page: import('@playwright/test').Page, demoReadOnly: boolea
 }
 
 test.describe('Demo admin preview (#3973)', () => {
-  test('golden path: bar link opens a read-only preview that sends no writes', async ({ page }) => {
+  test('golden path: the explainer link opens a read-only preview that sends no writes', async ({
+    page,
+  }) => {
     const writes: string[] = [];
     page.on('request', (r) => {
       if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method())) writes.push(`${r.method()} ${r.url()}`);
     });
     await setup(page, true);
     await page.goto('/');
+    await page.getByRole('button', { name: 'Read-only demo, about this demo' }).click();
     await page.getByTestId('demo-admin-preview-link').click();
 
     await expect(page).toHaveURL(/\/demo\/admin-preview$/);

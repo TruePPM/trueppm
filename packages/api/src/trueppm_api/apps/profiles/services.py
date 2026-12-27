@@ -408,11 +408,11 @@ def _landing_for_demo_visitor(user: Any) -> Landing | None:
     Lands on the project's Dashboard (``_overview_path``), not its Schedule (#4505):
     the Schedule opens as a zoomed-out waterfall with no number on it, while the
     Dashboard leads with the computed forecast ("Added time vs computed finish").
-    The drag the demo teaches is one "Try it" click away in the demo bar. Tags
+    The demo lands on the Dashboard; the Schedule is one tab away. Tags
     ``resolved_by="demo_landing"`` so it is distinguishable from an ordinary
     role-policy resolution (and, deliberately, so ``LandingContextHint``'s
-    role_policy/fallback copy does not fire for it — the demo bar already explains
-    the mode).
+    role_policy/fallback copy does not fire for it — the demo marker already
+    explains the mode).
 
     Returns ``None`` — not a 500, not a stale link — whenever the landing project
     is missing, archived, soft-deleted, or simply not readable by this user; the

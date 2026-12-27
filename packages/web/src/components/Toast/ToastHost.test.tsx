@@ -294,3 +294,27 @@ describe('ToastHost', () => {
     expect(screen.queryByText('Estimate saved')).not.toBeInTheDocument();
   });
 });
+
+describe('ToastHost — linked toast (#4502)', () => {
+  it('renders the link, and a repeat coalesces instead of replacing the pill', async () => {
+    const { render, screen, act } = await import('@testing-library/react');
+    const { toast } = await import('./toast');
+    const { useToastStore } = await import('./toastStore');
+    useToastStore.setState({ transient: null, action: null, pending: null, trail: [] });
+    render(<ToastHost />);
+    const push = () => toast.linked('Refused.', { label: 'Try it', href: 'https://example.com/' });
+    let first = '';
+    let second = '';
+    act(() => {
+      first = push();
+    });
+    const link = screen.getByRole('link', { name: 'Try it' });
+    expect(link).toHaveAttribute('href', 'https://example.com/');
+    act(() => {
+      useToastStore.setState((st) => ({ transient: { ...st.transient!, pushedAt: 0 } }));
+      second = push();
+    });
+    expect(second).toBe(first);
+    expect(screen.getByRole('link', { name: 'Try it' })).toBe(link);
+  });
+});

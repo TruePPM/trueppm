@@ -11,7 +11,6 @@ export interface StatusSlotInput {
   sessionReadOnly: boolean;
   /** This tab has waited over a second on a sibling tab's refresh (#4296). */
   waitingOnSiblingTab?: boolean;
-  demoReadOnly: boolean;
   rateLimitDisabled: boolean;
   sync: SyncStatus;
   /** Offline changes the server refused, that conflicted, or that expired unsent (ADR-1523 §6). */
@@ -26,7 +25,6 @@ export interface StatusSlotModel {
     | 'offline'
     | 'session'
     | 'signing-in'
-    | 'demo'
     | 'rate-limit'
     | 'offline-unsaved'
     | 'sync-error'
@@ -49,7 +47,7 @@ interface Candidate {
 
 /**
  * Resolve the one pill the shell shows. Priority is fixed and documented in the
- * shell spec: offline › session › signing-in › demo › rate-limit › offline changes not
+ * shell spec: offline › session › signing-in › rate-limit › offline changes not
  * saved, then the sync machine's own error/stale/syncing, then a quiet "Synced". The
  * v1 shell's reconnect banner states map here too: "Offline · n changes pending" while
  * offline, "Syncing n…" while the outbox drains, and the outbox's dead letters as
@@ -57,9 +55,9 @@ interface Candidate {
  * are counted into `more` rather than stacked as banners.
  *
  * Why offline outranks an expired session: an offline client cannot re-auth
- * anyway, and the pending-write count is the fact the user can act on. Why
- * demo outranks rate-limit: demo read-only changes what every control does;
- * rate-limit is an operator notice that changes nothing for the person typing.
+ * anyway, and the pending-write count is the fact the user can act on. The
+ * read-only demo is not a candidate: it has its own marker beside the slot
+ * (`DemoMarker`, #4502), so it never competes with a sync state for the label.
  */
 export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
   const active: Candidate[] = [];
@@ -86,9 +84,6 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
   // while a sibling tab's refresh holds the lock, every request here is waiting.
   if (input.waitingOnSiblingTab && !input.sessionExpired) {
     active.push({ kind: 'signing-in', label: 'Signing in…', tone: 'quiet' });
-  }
-  if (input.demoReadOnly) {
-    active.push({ kind: 'demo', label: 'Read-only demo · no live updates', tone: 'warn' });
   }
   if (input.rateLimitDisabled) {
     active.push({ kind: 'rate-limit', label: 'Rate limiting off', tone: 'warn' });

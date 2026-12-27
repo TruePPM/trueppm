@@ -434,7 +434,7 @@ if not DEMO_READ_ONLY and _demo_login_hint_raw and _demo_login_hint_raw.strip():
         "this install's environment. Unset it unless this really is a demo."
     )
 
-# The reset CronJob's own cadence, restated so the demo bar and login page can say
+# The reset CronJob's own cadence, restated so the demo explainer and login page can say
 # "resets daily at HH:MM" from the value that actually drives the CronJob rather than
 # a hardcoded number (#4152, ADR-1197 D9). The chart renders this empty whenever
 # demo.reset is disabled, so `None` here already means "no schedule to state" without

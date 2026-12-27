@@ -396,3 +396,5 @@ the surfaces they govern; they are simply not part of the set indexed above.
 - A row-3 control that removes itself when used (Apply suggestions…, Show all) must leave focus on a stable target. The diff confirm seats focus on its own action.
 
 484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)
+
+500. **A deployment-mode disclosure (read-only demo) is a top-bar marker with an explainer, never a chrome row or a status-slot state.** → [rule](../../docs/design/invariants/500-a-deployment-mode-disclosure-is-a-top-bar-marker.md)

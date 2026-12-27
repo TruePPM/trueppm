@@ -491,16 +491,15 @@ A deployment running as a [read-only interactive demo](/administration/security/
 opens the Schedule differently, because a first-time visitor is not a planner
 mid-session:
 
-- **One 44px demo bar** replaces the five separate bands — read-only notice,
-  sample-project strip, how-to bar, suggestions strip and docked forecast bar.
-  It carries the mode, the edition and its **What's included** link, a
-  sample-project switcher, and a two-step "try this" hint. The forecast moves to
-  a chip on that bar; clicking it opens the same forecast panel, with the same
-  numbers, in a popover.
+- **No demo bar.** A marker in the top bar discloses the demo and opens a short
+  explainer, so the toolbar stays directly under the project header. See
+  [the hosted read-only demo](/getting-started/try-it/#how-the-demo-says-it-is-read-only).
+  The sample-project strip, how-to bar, suggestions strip and docked forecast
+  bar are not shown; the project header carries the P80 finish.
 - **Read mode, every time.** The demo opens in **Read** even if someone on that
   browser previously chose Author — the demo login is shared, so a stored
-  preference is the last visitor's choice, not yours. Switch to Author with the
-  mode chip, `⌥A`, or the hint's **Try it** button; the choice lasts for the page
+  preference is the last visitor's choice, not yours. Switch to Author from the
+  toolbar's mode control or with `⌥A`; the choice lasts for the page
   and is never written down.
 - **The whole plan in view.** The opening framing is **Fit** rather than
   today-at-25%, the unscheduled tray starts collapsed to a single line with its

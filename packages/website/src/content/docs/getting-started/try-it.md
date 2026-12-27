@@ -22,6 +22,20 @@ There is no account to create: click **Explore the demo** to enter as a shared,
 read-only **Member**. You are looking at a live instance, not a screenshot tour,
 but nothing you do can change it.
 
+### How the demo says it is read-only
+
+:::note[Ships in 0.5]
+The marker described here is not in the latest release.
+:::
+
+The top bar will carry a **Read-only demo** marker (**Demo** on a phone). It takes
+no extra row, so each view keeps its own toolbar. Select it to open a short
+explainer: what you can do, when the sample data resets, what is in the Community
+edition, and **Try it · one-command install**, which opens the
+[installation guide](/getting-started/installation/). From 640 px wide, a
+**Try it** link also sits beside the marker. If you try to change something, the
+message saying the change was not saved carries the same link.
+
 ### Previewing the admin screens
 
 :::note[Ships in 0.5]
@@ -30,8 +44,8 @@ Until 0.5, the hosted demo has no admin preview: you see the Member experience o
 :::
 
 The interactive demo signs you in as a **Member**, so the invite, role and
-workspace-settings screens are not available to you. Choose **Admin screens** in
-the demo bar to open a static preview of them instead: sample members and
+workspace-settings screens are not available to you. Open the demo marker in the
+top bar and choose **Admin screens** to open a static preview of them instead: sample members and
 pending invites, workspace defaults, and the real roles-and-permissions matrix.
 The people shown are fictional, the controls are inactive, and the page makes no
 changes. There is deliberately no elevated demo account, because a public

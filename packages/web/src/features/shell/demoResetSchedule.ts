@@ -1,7 +1,7 @@
 import { formatTimeWithStyle } from '@/lib/dateFormatStyle';
 import { getActiveDateFormat } from '@/lib/formatUtcDate';
 /**
- * Parses the demo's reset cron expression into the copy `DemoModeBar`'s secondary
+ * Parses the demo's reset cron expression into the copy `DemoMarker`'s explainer
  * line shows (#4152, ADR-1197 D9).
  *
  * The server carries the *cron expression that actually drives the reset CronJob*,
@@ -32,7 +32,7 @@ export function parseDemoResetLine(
   schedule: string | null | undefined,
   now: Date = new Date(),
   // eslint-disable-next-line no-restricted-properties -- zone detection, formats nothing
-  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone
+  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): string | null {
   if (!schedule || !schedule.trim()) return null;
 
@@ -50,7 +50,7 @@ export function parseDemoResetLine(
   // is taken from `now`, so a caller in any timezone still projects the same UTC
   // moment the reset actually runs at.
   const resetInstant = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, minute)
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, minute),
   );
 
   const localLabel = formatTimeWithStyle(resetInstant, getActiveDateFormat(), timeZone);

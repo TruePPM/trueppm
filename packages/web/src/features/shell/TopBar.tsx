@@ -1,4 +1,6 @@
 import { useNavigate } from 'react-router';
+import { useDemoMode } from '@/hooks/useDemoMode';
+import { DemoMarker } from './DemoMarker';
 import { useShellStore } from '@/stores/shellStore';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { modifierKeyLabel } from '@/lib/platform';
@@ -58,6 +60,9 @@ interface Props {
  * #2531 needs.
  */
 export function TopBar({ onHamburgerClick }: Props) {
+  // The demo marker needs the room on a phone, and both controls it displaces
+  // there are about writes the demo refuses (#4502).
+  const demoCompact = useDemoMode().isDemoReadOnly ? 'hidden md:contents' : 'contents';
   const sidebarCollapsed = useShellStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useShellStore((s) => s.toggleSidebar);
   const setSelectedTaskId = useScheduleStore((s) => s.setSelectedTaskId);
@@ -261,7 +266,9 @@ export function TopBar({ onHamburgerClick }: Props) {
               from anywhere: task picker + duration presets, no timer needed. Anchored
               popover from md up; below md the same form opens in a bottom sheet
               (#1770), so the 15-second capture path exists on phones too. */}
-          <QuickLogTime />
+          <span className={demoCompact}>
+            <QuickLogTime />
+          </span>
 
           {/* Context-aware "+ New" (ADR-0131) — self-gates by route + RBAC. */}
           <CreateMenu />
@@ -277,7 +284,12 @@ export function TopBar({ onHamburgerClick }: Props) {
               the client-side write queue (Synced / Syncing / Offline / Error) and
               opens a modal with the pending-write list and manual retry. Stays
               visible on mobile: offline trust matters most there. */}
-          <SyncStatusBadge />
+          {/* Read-only demo marker (#4502), left of the sync badge. */}
+          <DemoMarker tone="chrome" />
+
+          <span className={demoCompact}>
+            <SyncStatusBadge />
+          </span>
 
           {/* Notification bell — visible at all widths. */}
           <NotificationBell />
@@ -287,7 +299,10 @@ export function TopBar({ onHamburgerClick }: Props) {
               affordance (#1736, design §02). Decorative, so it leaves the bar below sm
               along with the tighter gutter/gaps: the pinned chrome is shrink-0 and
               320px only fits once ~38px is returned (#3520). */}
-          <span className="hidden sm:block h-6 w-px shrink-0 bg-chrome-border/40" aria-hidden="true" />
+          <span
+            className="hidden sm:block h-6 w-px shrink-0 bg-chrome-border/40"
+            aria-hidden="true"
+          />
 
           {/* User menu — avatar chip; the single home for the theme toggle, plus
               notifications, keyboard shortcuts, and sign out. */}

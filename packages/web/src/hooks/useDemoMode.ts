@@ -21,7 +21,7 @@ export function useDemoMode(): {
   /**
    * The reset CronJob's own cron expression (#4152, ADR-1197 D9), or `null` when
    * unset, when the reset is disabled, or when the mode itself is off. Raw rather
-   * than pre-formatted so `DemoModeBar` derives its copy from `parseDemoResetLine`
+   * than pre-formatted so `DemoMarker` derives its copy from `parseDemoResetLine`
    * (which needs the caller's clock/timezone) instead of baking a server-rendered
    * string that could not vary per visitor.
    */

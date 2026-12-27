@@ -16,7 +16,6 @@ import {
   SessionExpiredBanner,
   SessionExpiredReadOnlyBar,
 } from '@/features/shell/SessionExpiredBanner';
-import { DemoModeBar } from '@/features/shell/DemoModeBar';
 import { PendingWritesGuard } from '@/features/shell/PendingWritesGuard';
 import { OutboxReplayer } from '@/features/pwa/OutboxReplayer';
 import { StartExploringCallout } from '@/features/shell/StartExploringCallout';
@@ -110,12 +109,11 @@ export function AppShell2() {
             ].join(' ')}
           >
             <TopBar2 />
-            {/* The two bars that carry an ACTION stay: the signed-out bar is the only
-                way back to sign-in once the modal is dismissed, and the demo bar holds
-                the demo project switcher and reset line. The status-only banners
-                (offline, rate-limit) and the sync badge are folded into the status slot. */}
+            {/* The one bar that carries an ACTION stays: it is the only way back to
+                sign-in once the modal is dismissed. The status-only banners (offline,
+                rate-limit) and the sync badge are folded into the status slot, and the
+                read-only demo is a marker in the top bar (#4502), never a row. */}
             <SessionExpiredReadOnlyBar />
-            <DemoModeBar />
             <ContextHeader2 />
             <main
               ref={setMainEl}

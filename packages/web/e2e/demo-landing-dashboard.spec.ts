@@ -4,8 +4,6 @@
  * What these tests show, and only this:
  *  - `/` redirects to the Dashboard and its first screen carries the signed forecast
  *    figure (the "forecast number on the landing screen" half of the acceptance).
- *  - "Try it" is one click to the real Schedule, in Author mode, with a task to drag.
- *  - The demo bar's second stop links to, and lands on, Platform Core's populated sprints.
  *  - The Program Overview, when visited, renders the seeded KPI tiles and no empty state.
  *
  * What is NOT shown (both tracked under #4505):
@@ -23,7 +21,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
-import { expectV2Mode } from './fixtures/schedule-mode';
 import type { Page } from '@playwright/test';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004505';
@@ -293,32 +290,6 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(page.getByText(/No forecast available/)).toHaveCount(0);
   });
 
-  test('"Try it" is one click to the real Schedule in Author, with a task to drag', async ({
-    page,
-  }) => {
-    await setup(page);
-    await page.goto(`/projects/${PROJECT_ID}/overview`);
-    await expect(page.getByRole('note', { name: 'Demo tips' })).toBeVisible({ timeout: 10_000 });
-
-    await page.getByTestId('demo-tips-try').click();
-    await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/schedule`));
-    await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
-    // The hand-off was honored by the Schedule that mounted after the click.
-    await expectV2Mode(page, 'author');
-  });
-
-  test('the second stop links to Platform Core sprints once the drag step is reached', async ({
-    page,
-  }) => {
-    await setup(page);
-    await page.addInitScript(() => window.localStorage.setItem('tppm.demo.tips', 'step2'));
-    await page.goto(`/projects/${PROJECT_ID}/overview`);
-    await expect(page.getByTestId('demo-tips-sprints')).toHaveAttribute(
-      'href',
-      `/projects/${SIBLING_ID}/sprints`,
-    );
-  });
-
   test('the Program Overview, when visited, renders the seeded KPI tiles and no empty state', async ({
     page,
   }) => {
@@ -350,7 +321,6 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
         body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
       }),
     );
-    await page.addInitScript(() => window.localStorage.setItem('tppm.demo.tips', 'step2'));
 
     // The Dashboard carries no link to the Program Overview, so this is a direct
     // navigation, NOT a click path: it shows the page renders populated, not that a
@@ -369,57 +339,6 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(page.getByText('No projects in this program yet.')).toHaveCount(0);
     await expect(page.getByText('No project has a forecast yet')).toHaveCount(0);
     await expect(page.getByText('No work planned yet')).toHaveCount(0);
-  });
-
-  test("the demo bar's second stop lands on Platform Core's populated sprint view", async ({
-    page,
-  }) => {
-    await setup(page);
-    await json(page, `**/api/v1/projects/${SIBLING_ID}/`, SIBLING_PROJECT);
-    await json(page, `**/api/v1/projects/${SIBLING_ID}/presence/`, []);
-    await json(page, `**/api/v1/projects/${SIBLING_ID}/sprints/`, {
-      count: 1,
-      next: null,
-      previous: null,
-      results: [ACTIVE_SPRINT],
-    });
-    await json(page, `**/api/v1/projects/${SIBLING_ID}/velocity/`, {
-      sprints: [],
-      rolling_avg_points: null,
-      rolling_stdev_points: null,
-      forecast_range_low: null,
-      forecast_range_high: null,
-      rolling_avg_tasks: null,
-      rolling_stdev_tasks: null,
-    });
-    await page.route(/\/api\/v1\/sprints\/[^/]+\/burndown\//, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
-      }),
-    );
-    await page.addInitScript(() => window.localStorage.setItem('tppm.demo.tips', 'step2'));
-    await page.goto(`/projects/${PROJECT_ID}/overview`);
-    await page.getByTestId('demo-tips-sprints').click();
-    await page.waitForURL(new RegExp(`/projects/${SIBLING_ID}/sprints`));
-    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(page.getByText(/No (active )?sprints?/i)).toHaveCount(0);
-  });
-
-  test('an agile project carries no drag hint and no "Try it" to the Schedule', async ({
-    page,
-  }) => {
-    await setup(page);
-    await json(page, `**/api/v1/projects/${SIBLING_ID}/`, SIBLING_PROJECT);
-    await json(page, `**/api/v1/projects/${SIBLING_ID}/presence/`, []);
-    await page.goto(`/projects/${SIBLING_ID}/sprints`);
-    const bar = page.getByRole('complementary', { name: 'Demo mode' });
-    await expect(bar.getByTestId('demo-project-switcher')).toContainText('Platform Core');
-    await expect(page.getByTestId('demo-tips-try')).toHaveCount(0);
-    await expect(page.getByRole('note', { name: 'Demo tips' })).toHaveCount(0);
   });
 
   test('the stale sample banner offers nothing the read-only demo refuses', async ({ page }) => {

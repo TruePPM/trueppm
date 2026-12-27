@@ -154,7 +154,7 @@ export interface ApiMockOptions {
   demoLoginHint?: { username: string; password: string } | null;
   /**
    * Reset cadence cron expression on `/edition/` (#4152). Defaults to `null` — the
-   * demo bar's secondary reset line renders nothing when a spec does not opt in.
+   * demo explainer's reset line renders nothing when a spec does not opt in.
    */
   demoResetSchedule?: string | null;
 }

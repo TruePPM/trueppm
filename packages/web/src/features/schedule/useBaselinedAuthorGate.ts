@@ -63,8 +63,8 @@ interface BaselinedAuthorGate {
  * shows — you are about to amend the agreed plan — is *false* on a deployment
  * that refuses every write and resets nightly. Nothing a demo visitor drags is
  * saved, so warning them that it will be is not caution, it is misinformation,
- * and it lands on the one click the landing hint asks them to make. The demo bar
- * already carries the true version ("nothing you change here is saved"), so the
+ * and it would land on the first thing an evaluator tries. The demo marker's
+ * explainer already carries the true version ("changes are refused"), so the
  * signal is not lost, only corrected.
  */
 export function useBaselinedAuthorGate(

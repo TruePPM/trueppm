@@ -50,7 +50,7 @@ import { findUndatedRow } from './buildMode/undatedNav';
 import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_STEP_FACTOR } from './engine';
-import { computeInitialFraming, todayLocalIso, type RowBar } from './scheduleUtils';
+import { computeInitialFraming, type RowBar } from './scheduleUtils';
 import { resolveOutlineLeftReserve, CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
 import { useCadenceRail, useChartHeaderHeight, useMarkerLane } from '@/hooks/useChartHeaderHeight';
 import { useRowHeight, useRowMetrics, useComfortableRows } from '@/hooks/useRowHeight';
@@ -251,8 +251,6 @@ import {
 } from './buildMode';
 import { useScheduleAuthorMode, type ScheduleAuthorMode } from '@/hooks/useScheduleAuthorMode';
 import { useDemoMode } from '@/hooks/useDemoMode';
-import { useDemoTipsStore } from '@/stores/demoTipsStore';
-import { pickDemoHintTarget } from './demoHintTarget';
 import { useAuthorModeLayoutCoupling } from '@/hooks/useAuthorModeLayoutCoupling';
 import {
   useScheduleDisplayOptions,
@@ -2475,62 +2473,6 @@ export function ScheduleView() {
   // per-project preference layered on top of the server role gate below, not
   // a replacement for it. "Read" mode forces readOnly regardless of role.
   const authorMode = useScheduleAuthorMode(projectIdUndef);
-
-  // ------------------------------------------------------------------
-  // Demo landing hint (#4050 A1/A6) — publish the target, honour "Try it",
-  // advance on a real drag. All three are no-ops off a demo deployment.
-  // ------------------------------------------------------------------
-  const demoTipsTarget = useMemo(
-    () => (isDemoReadOnly ? pickDemoHintTarget(allTasks, todayLocalIso()) : null),
-    [isDemoReadOnly, allTasks],
-  );
-  const setDemoTipsTarget = useDemoTipsStore((s) => s.setTarget);
-  const demoAuthorRequest = useDemoTipsStore((s) => s.authorRequest);
-  const advanceDemoTips = useDemoTipsStore((s) => s.advanceAfterDrag);
-  useEffect(() => {
-    // The bar has no task list of its own, so the Schedule is the only place
-    // this can be derived. The store guards an equal write, so re-publishing on
-    // every poll does not wake the always-mounted bar.
-    setDemoTipsTarget(demoTipsTarget);
-  }, [demoTipsTarget, setDemoTipsTarget]);
-
-  // "Try it": enter Author for the session, then take the visitor to the bar
-  // the sentence names. `setMode` rather than the baseline gate's
-  // `requestToggle` is not a shortcut around the #3748 confirm — under
-  // `isDemoReadOnly` that gate skips the confirm anyway (see
-  // `useBaselinedAuthorGate`), because the sentence it shows is false on a
-  // deployment that saves nothing. Going straight to `setMode` keeps this
-  // idempotent: pressing "Try it" twice must re-scroll, not toggle back to Read.
-  const { setMode: setAuthorMode } = authorMode;
-  // A "Try it" pressed on the Dashboard navigates here first, so the nonce is already
-  // bumped when this mounts: start one behind it so that press still fires once.
-  const firstAuthorRequest = useRef(
-    useDemoTipsStore.getState().authorHandoff ? demoAuthorRequest - 1 : demoAuthorRequest,
-  );
-  useEffect(() => {
-    useDemoTipsStore.getState().consumeAuthorHandoff();
-  }, []);
-  useEffect(() => {
-    if (!isDemoReadOnly) return;
-    if (demoAuthorRequest === firstAuthorRequest.current) return;
-    setAuthorMode('author');
-    // Scroll only. Selecting the row would open the task drawer over the very
-    // bar the hint just asked the visitor to drag — the opposite of taking them
-    // to it.
-    if (demoTipsTarget) scrollToTask(demoTipsTarget.id);
-  }, [isDemoReadOnly, demoAuthorRequest, setAuthorMode, demoTipsTarget, scrollToTask]);
-
-  // A real drag — not the "Try it" click — is what advances to step 2, exactly
-  // as the design asks. `committing` is the phase the FSM enters once the
-  // pointer is released on a moved bar, which is the moment the gesture
-  // succeeded; the write behind it is refused by the demo's middleware and the
-  // preview overlay (ADR-1198) shows the outcome, but the visitor did the thing
-  // the hint asked for and the hint must not pretend otherwise.
-  useEffect(() => {
-    if (!isDemoReadOnly) return;
-    if (dragPhase !== 'committing') return;
-    advanceDemoTips();
-  }, [isDemoReadOnly, dragPhase, advanceDemoTips]);
 
   // Grid is the layout you author in; Timeline is the one you read in. Move the
   // layout with the mode on the transition, and let a manual choice win (#3114).
@@ -5807,7 +5749,7 @@ export function ScheduleView() {
           in the strip — a control that performs the act is not a teacher. */}
       {/* #4050 A1 — not rendered in the demo. Everything the coach bar teaches
           (the hover-only row controls, the gestures) moves into the legend's
-          Gestures group and the demo bar's hint; the bar itself was one of the
+          Gestures group; the coach bar itself was one of the
           five strips that left the landing Gantt a third of the viewport. A
           normal install is unchanged: `shouldRenderCoachBar` still arbitrates,
           and this conjunct is false there. */}
@@ -5880,23 +5822,16 @@ export function ScheduleView() {
           the plan rather than a static checklist. Renders nothing once nothing
           untouched-seeded is worth flagging — safe to mount unconditionally,
           same idiom as the reconcile strip above it. */}
-      {/* #4050 A1 — "Worth a look, not required" becomes hint step 2 in the
-          demo bar, so the strip is not rendered here. On a real install it
-          stays: its suggestions are about a plan someone is actually going to
-          finish, which is not what a five-minute evaluation is. */}
+      {/* #4050 A1 — not in the demo: its suggestions are about a plan someone is
+          going to finish, which is not what a five-minute evaluation is. */}
       {!isDemoReadOnly && bottomHint === 'nextStrip' && (
         <NextStrip tasks={allTasks} links={allLinks} onSelectRows={handleSelectFlagged} />
       )}
 
-      {/* #4050 A1 — in the demo the docked bar is NOT mounted; `DemoForecastChip`
-          in the demo bar mounts this same component inside its popover instead.
-          That is what keeps ADR-0144 / web rule 189 true across the move: one
-          forecast surface, percentiles rendered once, and never the chip's P80
-          alongside the popover's P50/P80/P95. */}
       {/* Shell v2 (#4796) drops the docked strip: the context header's P80
           stamp is the one forecast at rest, so a second percentile readout here
           would be the duplicate web rule 189 forbids. */}
-      {surfaces.monte_carlo && !isDemoReadOnly && !shellV2 && (
+      {surfaces.monte_carlo && !shellV2 && (
         <ScheduleForecastBar projectId={projectIdUndef} cpmFinish={cpmFinish} tasks={allTasks} />
       )}
 

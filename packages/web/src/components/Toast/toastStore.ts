@@ -55,6 +55,12 @@ export interface ToastAction {
   ariaLabel?: string;
 }
 
+/** An inline link in the pill (#4502, the demo's "Try it"). Opens in a new tab. */
+export interface ToastLink {
+  label: string;
+  href: string;
+}
+
 export interface ToastItem {
   id: string;
   message: string;
@@ -62,6 +68,7 @@ export interface ToastItem {
   /** Auto-dismiss after this many ms (handled by the host). */
   durationMs: number;
   action?: ToastAction;
+  link?: ToastLink;
   /** The slot this toast owns. `action ? 'action' : 'transient'`. */
   slot: ToastSlot;
   /**
@@ -97,6 +104,7 @@ export interface ToastInput {
   variant?: ToastVariant;
   durationMs?: number;
   action?: ToastAction;
+  link?: ToastLink;
   /** See `ToastItem.trailBacked`. Defaults to `false`. */
   trailBacked?: boolean;
 }
@@ -181,7 +189,7 @@ export const useToastStore = create<ToastState>((set) => ({
   pending: null,
   trail: [],
   focusedId: null,
-  push: ({ message, variant = 'info', durationMs, action, trailBacked = false }) => {
+  push: ({ message, variant = 'info', durationMs, action, link, trailBacked = false }) => {
     const slot: ToastSlot = action ? 'action' : 'transient';
     const dwell = durationMs ?? (action ? TOAST_ACTION_DURATION_MS : TOAST_DEFAULT_DURATION_MS);
     const now = Date.now();
@@ -196,7 +204,9 @@ export const useToastStore = create<ToastState>((set) => ({
           current &&
           current.message === message &&
           current.variant === variant &&
-          now - current.pushedAt < TOAST_COALESCE_WINDOW_MS
+          // A linked pill coalesces however late the repeat is: replacing it
+          // would drop focus from inside the link.
+          (current.link !== undefined || now - current.pushedAt < TOAST_COALESCE_WINDOW_MS)
         ) {
           id = current.id;
           return {
@@ -238,13 +248,15 @@ export const useToastStore = create<ToastState>((set) => ({
         }
         id = nextToastId();
         // Replaced in place. No focus check is needed here and none is missing: a
-        // passive pill holds nothing focusable, so focus can never be inside one.
+        // passive pill holds nothing focusable apart from a `link`, which coalesces
+        // above instead of being replaced by its own repeat.
         return {
           transient: {
             id,
             message,
             variant,
             durationMs: dwell,
+            link,
             slot,
             count: 1,
             revision: 0,

@@ -10,7 +10,8 @@ import { subscribeAuthMessages } from '@/lib/authBroadcast';
 import { clearUserData, onUserDataCleared, queryClient } from '@/lib/queryClient';
 import { isSameUser } from '@/lib/userId';
 import type { CurrentUser } from '@/hooks/useCurrentUser';
-import { DEMO_REFUSAL_TOAST, isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
+import { DEMO_REFUSAL_TOAST, DEMO_TRY_LABEL, isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
+import { DEMO_INSTALL_HREF } from '@/lib/demoInstall';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
 import { withChangesetHints } from '@/lib/changesetHints';
 
@@ -526,7 +527,7 @@ apiClient.interceptors.response.use(
       isDemoReadOnlySync() &&
       error.config?.demoRefusalHandled !== true
     ) {
-      toast.info(DEMO_REFUSAL_TOAST);
+      toast.linked(DEMO_REFUSAL_TOAST, { label: DEMO_TRY_LABEL, href: DEMO_INSTALL_HREF });
     }
     if (!axios.isAxiosError(error) || error.response?.status !== 401) {
       const err = error instanceof Error ? error : new Error(String(error));
