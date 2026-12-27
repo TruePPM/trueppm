@@ -283,6 +283,13 @@ They are deliberately small. A starter is a shape to argue with, not a plan —
 enough structure that the phases and the dependency spine are visible, few enough
 rows that deleting the half that does not apply is a minute's work.
 
+Ships in 0.5: each starter task carries optimistic, most likely and pessimistic
+durations, so a preview will give a P50 and P80 finish. The most likely value is
+the planned duration, so planned dates stay the same. Upgrading will add the
+estimates to starters you have left as shipped. A starter that a project was
+already created from will get them as version 2, and a starter you retired or
+replaced will stay as it is.
+
 ## Publishing a template
 
 A project whose dependencies form a cycle, or link a summary task to one of its own

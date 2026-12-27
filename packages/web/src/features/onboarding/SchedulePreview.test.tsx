@@ -31,7 +31,7 @@ function show(props: Partial<Parameters<typeof SchedulePreview>[0]> = {}) {
 }
 
 describe('SchedulePreview', () => {
-  it('leads with the planned finish and explains the missing P80 for a starter', () => {
+  it('leads with the planned finish and explains the missing P80 for single durations', () => {
     show();
     expect(screen.getByText('Planned finish (CPM)')).toBeInTheDocument();
     expect(screen.getByText('Jan 15, 2027')).toBeInTheDocument();
