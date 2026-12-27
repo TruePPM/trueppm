@@ -1,0 +1,34 @@
+{
+  "cpm": [
+    "FF | complete, no actuals | per-task calendars",
+    "FF | complete, no actuals | project calendar",
+    "FF | complete, with actuals | per-task calendars",
+    "FF | complete, with actuals | project calendar",
+    "FF | live | per-task calendars",
+    "FF | live | project calendar",
+    "FS | complete, no actuals | per-task calendars",
+    "FS | complete, no actuals | project calendar",
+    "FS | complete, with actuals | per-task calendars",
+    "FS | complete, with actuals | project calendar",
+    "FS | live | per-task calendars",
+    "FS | live | project calendar",
+    "SF | complete, no actuals | per-task calendars",
+    "SF | complete, no actuals | project calendar",
+    "SF | complete, with actuals | per-task calendars",
+    "SF | complete, with actuals | project calendar",
+    "SF | live | per-task calendars",
+    "SF | live | project calendar",
+    "SS | complete, no actuals | per-task calendars",
+    "SS | complete, no actuals | project calendar",
+    "SS | complete, with actuals | per-task calendars",
+    "SS | complete, with actuals | project calendar",
+    "SS | live | per-task calendars",
+    "SS | live | project calendar"
+  ],
+  "monte_carlo": [
+    "FF | live | project calendar",
+    "FS | live | project calendar",
+    "SF | live | project calendar",
+    "SS | live | project calendar"
+  ]
+}

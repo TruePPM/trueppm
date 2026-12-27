@@ -205,7 +205,7 @@ ran in the current release cycle.
 
 ## Step 0.75 — Scheduler conformance report generated and reviewed — full audits only
 
-When the release ships `trueppm-scheduler`, confirm `python3 scripts/gen-scheduler-conformance-report.py --check` is green and read the oracle coverage matrix in `packages/website/src/content/docs/architecture/scheduler-conformance.md` against the generators in `packages/scheduler/tests/test_cpm_oracle.py`: the cells are declared by hand (the script only checks that the tests they cite still exist), so a changed generator is the reviewer's to catch. Then generate the per-release report with `--release OUT --strict` from that release's benchmark, mutation and parity artifacts (#4685). Skip for a release that does not touch the scheduler.
+When the release ships `trueppm-scheduler`, confirm `python3 scripts/gen-scheduler-conformance-report.py --check` is green and read the oracle coverage matrix in `packages/website/src/content/docs/architecture/scheduler-conformance.md`. Its cells are derived from the oracle strategies (`packages/scheduler/tests/test_oracle_coverage_matrix.py` holds `tests/oracle/coverage_matrix.json` to what they draw), so check that no cell turned `not generated` since the last release. Then generate the per-release report with `--release OUT --strict` from that release's benchmark, mutation and parity artifacts (#4685). Skip for a release that does not touch the scheduler.
 
 ---
 

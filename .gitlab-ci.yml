@@ -4648,6 +4648,7 @@ scheduler:conformance-report:
       changes:
         - scripts/gen-scheduler-conformance-report.py
         - scripts/ci/fetch-conformance-inputs.py
+        - packages/scheduler/scripts/measure_conformance.py
         - packages/website/src/content/docs/architecture/scheduler-conformance.md
       when: manual
       allow_failure: true
@@ -4656,7 +4657,9 @@ scheduler:conformance-report:
     - python3 scripts/ci/fetch-conformance-inputs.py --self-test
     - python3 scripts/ci/fetch-conformance-inputs.py conformance-inputs
     - NUMPY_VERSION="$(python3 -c 'import numpy; print(numpy.__version__)')"
-    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
+    # The MS Project match count and the result-stability diff count, measured here (#5114).
+    - python3 packages/scheduler/scripts/measure_conformance.py conformance-inputs/measurements.json
+    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --measurements conformance-inputs/measurements.json --provenance conformance-inputs/provenance.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
   artifacts:
     paths:
       - scheduler-conformance-report.md
