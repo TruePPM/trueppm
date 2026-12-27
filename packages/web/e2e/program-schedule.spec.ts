@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupCatchAll } from './fixtures/api-mocks';
+import { delayRoute } from './fixtures/cold-load';
 
 /**
  * Program schedule view E2E (#1118, ADR-0120 §D6 / ADR-0182).
@@ -489,6 +490,26 @@ async function setupLongProgram(page: Page) {
   await expect(page.getByText(/Cross-project critical path/)).toBeVisible();
 }
 
+/**
+ * The linked row is on screen, and the chart is scrolled down with the list: a list that
+ * moved alone leaves the row beside another task's bar.
+ */
+async function expectLandedOnTarget(page: Page) {
+  const row = page.getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) }).first();
+  await expect(row).toBeInViewport();
+  await expect(async () => {
+    const list = await row.evaluate((el) => {
+      let node = el.parentElement;
+      while (node && getComputedStyle(node).overflowY !== 'auto') node = node.parentElement;
+      return node?.scrollTop;
+    });
+    const chart = await page.getByTestId('schedule-canvas-scroll').evaluate((el) => el.scrollTop);
+    expect(chart).toBeGreaterThan(0);
+    expect(chart).toBe(list);
+  }).toPass({ timeout: 5000 });
+  await expect(row).toBeInViewport();
+}
+
 test.describe('Program schedule from the keyboard (#5529)', () => {
   test('Tab reaches the bars, arrows move, Enter opens, Back returns to the bar', async ({
     page,
@@ -520,9 +541,7 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
     await expect(
       page.getByRole('dialog').getByText(`Work item ${LONG_TARGET}`).first(),
     ).toBeVisible();
-    await expect(
-      page.getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) }).first(),
-    ).toBeInViewport();
+    await expectLandedOnTarget(page);
 
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Program Schedule' })).toBeVisible();
@@ -532,9 +551,31 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
     // Opening the same bar again scrolls to its row again: the project's schedule is a
     // new view with its list at the top, though the task is still the selected one.
     await page.keyboard.press('Enter');
-    await expect(
-      page.getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) }).first(),
-    ).toBeInViewport();
+    await expectLandedOnTarget(page);
+  });
+
+  test('a cold load of the task link scrolls the list and the chart together (#3896)', async ({
+    page,
+  }) => {
+    // After the plan's last day, so the page makes no opening move to today: that sideways
+    // scroll would put the chart in step by itself.
+    await page.clock.setFixedTime(new Date('2029-01-10T12:00:00Z'));
+    await setupLongProgram(page);
+    // Past the skeleton: the list and the chart mount after the page's first effects.
+    await delayRoute(page, '**/api/v1/tasks/**', 400);
+    await page.goto(`/projects/proj-a/schedule?task=long-${LONG_TARGET}`);
+    await expect(page.getByRole('status', { name: 'Loading Schedule' })).toBeVisible();
+    await expectLandedOnTarget(page);
+
+    // The reader's own scroll of the list moves the chart too.
+    const chart = page.getByTestId('schedule-canvas-scroll');
+    const landed = await chart.evaluate((el) => el.scrollTop);
+    await page
+      .getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) })
+      .first()
+      .hover();
+    await page.mouse.wheel(0, -56);
+    await expect.poll(() => chart.evaluate((el) => el.scrollTop)).toBe(landed - 56);
   });
 
   test('Back after a double-click restores the zoom, the scroll and the selection', async ({
