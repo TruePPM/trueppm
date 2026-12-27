@@ -54,9 +54,7 @@ interface ApiProject {
  * can render identical rows. `colorDot` is omitted here — the program tab does
  * not use the 8-px sidebar dot.
  */
-export function useProgramProjects(
-  programId: string | undefined,
-): UseQueryResult<Project[]> {
+export function useProgramProjects(programId: string | undefined): UseQueryResult<Project[]> {
   return useQuery({
     queryKey: ['programs', programId, 'projects'],
     queryFn: async () => {
@@ -101,7 +99,7 @@ export function useProgramProjects(
 export interface ProgramSplitDrafts {
   /** Drafts the caller is a member of, so may be named and assigned. */
   projects: { id: string; name: string }[];
-  /** Drafts the caller is not a member of. They stay on the original program. */
+  /** Drafts not named: the caller is not a member (or, for an agent token, MCP is off). */
   hidden_count: number;
 }
 

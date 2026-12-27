@@ -3050,8 +3050,9 @@ class ProgramViewSet(
         ``GET /programs/{pk}/projects/`` hides drafts (``visible_projects``), but
         ``split_program`` covers every live project, so the split review needs
         them. A draft is named only when the caller is a member of it (a draft is
-        member-only, ADR-1434). The rest are counted and stay on the closed
-        program.
+        member-only, ADR-1434). An agent token is also not told the name of a
+        draft whose project has MCP access off. The rest are counted and stay on
+        the closed program.
 
         Owner only, the same gate as ``split``.
         """

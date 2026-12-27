@@ -2524,8 +2524,9 @@ class ProgramSplitDraftSerializer(serializers.Serializer[Any]):
 class ProgramSplitDraftsSerializer(serializers.Serializer[Any]):
     """Response of ``GET /programs/{id}/split-drafts/`` (#1276).
 
-    ``hidden_count`` covers drafts the caller is not a member of: they are
-    counted, never named.
+    ``hidden_count`` covers drafts the caller may not be shown: ones they are
+    not a member of and, for an agent token, ones whose project has MCP access
+    off. They are counted, never named.
     """
 
     projects = ProgramSplitDraftSerializer(many=True)

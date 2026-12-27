@@ -18160,7 +18160,7 @@
         "/api/v1/programs/{id}/split-drafts/": {
             "get": {
                 "operationId": "v1_programs_split_drafts_retrieve",
-                "description": "Draft projects a split moves or leaves behind (#1276).\n\n``GET /programs/{pk}/projects/`` hides drafts (``visible_projects``), but\n``split_program`` covers every live project, so the split review needs\nthem. A draft is named only when the caller is a member of it (a draft is\nmember-only, ADR-1434). The rest are counted and stay on the closed\nprogram.\n\nOwner only, the same gate as ``split``.",
+                "description": "Draft projects a split moves or leaves behind (#1276).\n\n``GET /programs/{pk}/projects/`` hides drafts (``visible_projects``), but\n``split_program`` covers every live project, so the split review needs\nthem. A draft is named only when the caller is a member of it (a draft is\nmember-only, ADR-1434). An agent token is also not told the name of a\ndraft whose project has MCP access off. The rest are counted and stay on\nthe closed program.\n\nOwner only, the same gate as ``split``.",
                 "summary": "List draft projects a program split covers",
                 "parameters": [
                     {
@@ -100674,7 +100674,7 @@
             },
             "ProgramSplitDrafts": {
                 "type": "object",
-                "description": "Response of ``GET /programs/{id}/split-drafts/`` (#1276).\n\n``hidden_count`` covers drafts the caller is not a member of: they are\ncounted, never named.",
+                "description": "Response of ``GET /programs/{id}/split-drafts/`` (#1276).\n\n``hidden_count`` covers drafts the caller may not be shown: ones they are\nnot a member of and, for an agent token, ones whose project has MCP access\noff. They are counted, never named.",
                 "properties": {
                     "projects": {
                         "type": "array",
