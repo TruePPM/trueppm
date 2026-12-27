@@ -190,6 +190,7 @@ def previous_rounds(sessions: list[PokerSession], project_id: Any) -> dict[Any, 
     rows = (
         PokerSession.objects.filter(
             task_id__in=[s.task_id for s in sessions],
+            task__is_deleted=False,
             sprint__project_id=project_id,
             state=PokerSessionState.COMMITTED,
         )

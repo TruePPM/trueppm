@@ -806,3 +806,6 @@ class TestCommitRationale:
         probe = PokerSession(task=task, sprint=session.sprint)
         assert previous_rounds([probe], session.sprint.project_id)
         assert previous_rounds([probe], other.pk) == {}
+        # Nor is it served once the task is deleted.
+        Task.objects.filter(pk=task.pk).update(is_deleted=True)
+        assert previous_rounds([probe], session.sprint.project_id) == {}
