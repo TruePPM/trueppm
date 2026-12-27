@@ -1089,6 +1089,12 @@ export const routes: RouteObject[] = [
                     ),
                   },
                   {
+                    path: 'settings/baselines',
+                    element: (
+                      <SectionRedirect base="/projects/:projectId/settings" anchor="baselines" />
+                    ),
+                  },
+                  {
                     path: 'settings/surfaces',
                     element: (
                       <SectionRedirect base="/projects/:projectId/settings" anchor="surfaces" />

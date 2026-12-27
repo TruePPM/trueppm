@@ -11,6 +11,7 @@ import {
   TagIcon,
   EyeOffIcon,
   PaperclipIcon,
+  ClockIcon,
   LayoutIcon,
   ShareIcon,
   PlugIcon,
@@ -177,6 +178,18 @@ export function buildProjectSettingsMemberNav(
             </NavIcon>
           ),
         },
+        // Read-only here: why the plan's reference moved is the team's to read (#4813),
+        // and the server's floor for the trail is any project member.
+        {
+          id: 'baselines',
+          label: 'Baselines',
+          keywords: 'rebaseline change control trail variance commitment history',
+          icon: (
+            <NavIcon>
+              <ClockIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
       ],
     },
   ];
@@ -326,6 +339,16 @@ export function buildProjectSettingsNav({
               },
             ]
           : []),
+        {
+          id: 'baselines',
+          label: 'Baselines',
+          keywords: 'rebaseline change control trail variance commitment history',
+          icon: (
+            <NavIcon>
+              <ClockIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
         {
           id: 'attachments',
           label: 'Attachments',

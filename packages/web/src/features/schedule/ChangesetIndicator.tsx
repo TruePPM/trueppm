@@ -15,6 +15,7 @@ import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { formatChord } from '@/lib/platform';
 import { ChangesetSheet, shortBaselineName } from './ChangesetSheet';
+import { dayDelta } from './RebaselineImpact';
 
 /**
  * Review is demoted to a secondary button after Keep v1 until the next
@@ -333,13 +334,7 @@ export function ChangesetPhoneCard({
         </p>
         <p className="mt-1 text-xs text-neutral-text-secondary">
           Finish {fmtUtcShort(data.finish_baseline)} → {fmtUtcShort(data.finish_current)}
-          {delta != null && delta !== 0 && (
-            <>
-              {` · ${delta > 0 ? '+' : ''}${delta} `}
-              <abbr title="working days">wd</abbr>
-              {` vs ${v}`}
-            </>
-          )}
+          {delta != null && delta !== 0 && ` · ${dayDelta(delta)} vs ${v}`}
           {asOf && ` · as of ${asOf}`}
         </p>
         <Button

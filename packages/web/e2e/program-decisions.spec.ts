@@ -139,6 +139,7 @@ async function setup(page: Page, opts: SetupOpts = {}) {
         linked_task: null,
         linked_risk: null,
         link: null,
+        baseline_links: [],
         impact_note: body.impact_note ?? '',
         created_by: ME_ID,
         created_at: now,
@@ -174,7 +175,7 @@ async function setup(page: Page, opts: SetupOpts = {}) {
 }
 
 test.describe('program decision log', () => {
-  test('reach Decisions from More, log a decision, then mark it made', async ({ page }) => {
+  test('reach Decisions from More, log a decision, then record its outcome', async ({ page }) => {
     await setup(page);
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
 
@@ -201,10 +202,10 @@ test.describe('program decision log', () => {
     const awaiting = page.getByRole('region', { name: /Awaiting/ });
     await expect(awaiting.getByText('Go or no-go on vendor cutover')).toBeVisible();
     await expect(awaiting.getByText('recovers 2 days')).toBeVisible();
-    await expect(awaiting.getByText(/Owner's estimate · as of/)).toBeVisible();
+    await expect(awaiting.getByRole('button', { name: "Owner's estimate" })).toBeVisible();
     await expect(awaiting.getByText('Alice')).toBeVisible();
 
-    await awaiting.getByRole('button', { name: 'Mark made' }).click();
+    await awaiting.getByRole('button', { name: 'Record outcome' }).click();
 
     const made = page.getByRole('region', { name: /Made/ });
     await expect(made.getByText('Go or no-go on vendor cutover')).toBeVisible();
@@ -232,7 +233,7 @@ test.describe('program decision log', () => {
     await expect(page.getByText('Choose a supplier')).toBeVisible();
     await expect(page.getByTestId('decisions-closed-note')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log a decision' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Mark made' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record outcome' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
   });
 
@@ -243,9 +244,9 @@ test.describe('program decision log', () => {
       refusePatch: { status: 403, body: { detail: reason } },
     });
     await page.goto(`/programs/${PROGRAM_ID}/decisions`);
-    await page.getByRole('button', { name: 'Mark made' }).click();
+    await page.getByRole('button', { name: 'Record outcome' }).click();
     await expect(page.getByTestId('decision-row-error')).toHaveText(reason);
-    await expect(page.getByRole('button', { name: 'Mark made' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record outcome' })).toBeVisible();
   });
 
   test('an illegal transition reads as itself, not as a generic failure', async ({ page }) => {
@@ -271,6 +272,59 @@ test.describe('program decision log', () => {
     await expect(form.getByTestId('decision-form-error')).toHaveText("Couldn't save the decision.");
     await expect(form.getByRole('button', { name: 'Retry' })).toBeVisible();
   });
+
+  test('a decision names the baseline it led to, and nothing asks for approval', async ({
+    page,
+  }) => {
+    await setup(page, {
+      seed: [
+        {
+          ...awaitingRow(),
+          id: 'dec-made',
+          title: 'Move the handover',
+          status: 'made',
+          decided_at: '2026-10-31T13:00:00Z',
+          baseline_links: [
+            {
+              id: 'bd-1',
+              kind: 'taken',
+              project_id: 'e2e-fixture-00000000-0000-0000-0000-000000000001',
+              project_name: 'Hangar Retrofit',
+              baseline_name: 'Baseline v3',
+            },
+          ],
+        },
+      ],
+    });
+    await page.goto(`/programs/${PROGRAM_ID}/decisions`);
+    const made = page.getByRole('region', { name: /^Made/ });
+    await expect(
+      made.getByRole('link', { name: 'Led to Baseline v3 · Hangar Retrofit' }),
+    ).toHaveAttribute('href', /\/settings#baselines$/);
+    await expect(page.getByRole('button', { name: /approve|reject|sign off/i })).toHaveCount(0);
+  });
+
+  test('phone: awaiting decisions are cards and made ones start collapsed', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page, {
+      seed: [
+        awaitingRow(),
+        {
+          ...awaitingRow(),
+          id: 'dec-made',
+          title: 'Freeze scope',
+          status: 'made',
+          decided_at: '2026-10-31T13:00:00Z',
+        },
+      ],
+    });
+    await page.goto(`/programs/${PROGRAM_ID}/decisions`);
+    await expect(page.getByText('Choose a supplier')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.getByText('Freeze scope')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Made (1)' }).click();
+    await expect(page.getByText('Freeze scope')).toBeVisible();
+  });
 });
 
 function awaitingRow(): Decision {
@@ -279,14 +333,15 @@ function awaitingRow(): Decision {
     server_version: 1,
     program: PROGRAM_ID,
     title: 'Choose a supplier',
-    owner: null,
-    owner_detail: null,
+    owner: ME_ID,
+    owner_detail: { id: ME_ID, username: 'alice', display_name: 'Alice' },
     due_date: null,
     status: 'awaiting',
     decided_at: null,
     linked_task: null,
     linked_risk: null,
     link: null,
+    baseline_links: [],
     impact_note: '',
     created_by: ME_ID,
     created_at: '2026-10-30T12:00:00Z',

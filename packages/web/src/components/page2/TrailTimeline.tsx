@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { FOCUS_RING } from './classes';
 
 export interface TrailEntry {
   id: string;
@@ -14,6 +16,10 @@ export interface TrailEntry {
   words?: string;
   /** Already-formatted changes, e.g. "Finish 12 Mar → 19 Mar". */
   deltas?: string[];
+  /** Where the entry's evidence lives. Navigation only: an entry has no action. */
+  link?: { label: string; to: string };
+  /** A quiet closing line, e.g. why a link is withheld. */
+  footnote?: string;
 }
 
 export interface TrailTimelineProps {
@@ -59,6 +65,15 @@ export function TrailTimeline({ label, entries }: TrailTimelineProps) {
               ))}
             </ul>
           )}
+          {e.link && (
+            <Link
+              to={e.link.to}
+              className={`${FOCUS_RING} inline-flex min-h-11 items-center self-start text-sm text-p1-text-1 underline md:min-h-0`}
+            >
+              {e.link.label}
+            </Link>
+          )}
+          {e.footnote && <p className="text-xs text-p1-text-2">{e.footnote}</p>}
         </li>
       ))}
     </ol>

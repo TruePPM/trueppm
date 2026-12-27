@@ -23,6 +23,9 @@ vi.mock('@/api/client', () => ({
   apiClient: { get: mockedGet, post: mockedPost, patch: mockedPatch },
 }));
 
+const breakpoint = vi.hoisted(() => ({ value: 'lg' as 'sm' | 'md' | 'lg' }));
+vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => breakpoint.value }));
+
 const PROGRAM_ID = '7f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f';
 
 function program(over: { my_role?: number | null; is_closed?: boolean } = {}) {
@@ -63,6 +66,8 @@ const page = (results: ProgramDecision[]) => ({
 });
 
 interface Respond {
+  /** The signed-in user's id, as `/auth/me/` sends it. Defaults to the fixture's owner. */
+  me?: string;
   prog?: ReturnType<typeof program>;
   awaiting?: ProgramDecision[];
   made?: ProgramDecision[];
@@ -74,6 +79,7 @@ function respond(opts: Respond = {}) {
   mockedGet.mockImplementation((url: string, config?: { params?: { status?: string } }) => {
     if (url === `/programs/${PROGRAM_ID}/`)
       return Promise.resolve({ data: opts.prog ?? program() });
+    if (url === '/auth/me/') return Promise.resolve({ data: { id: opts.me ?? '7' } });
     if (url === `/programs/${PROGRAM_ID}/members/`) return Promise.resolve({ data: [] });
     if (url === `/programs/${PROGRAM_ID}/decisions/`) {
       if (opts.pendingDecisions) return new Promise(() => {});
@@ -99,6 +105,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  breakpoint.value = 'lg';
   mockedGet.mockReset();
   mockedPost.mockReset();
   mockedPatch.mockReset();
@@ -144,8 +151,10 @@ describe('ProgramDecisionsPage', () => {
     const awaiting = await screen.findByRole('region', { name: /Awaiting/ });
     expect(within(awaiting).getByText('Pick a vendor')).toBeInTheDocument();
     expect(within(awaiting).getByText('recovers 2 days')).toBeInTheDocument();
-    expect(within(awaiting).getByText(/Owner's estimate · as of/)).toBeInTheDocument();
-    expect(within(awaiting).getByRole('button', { name: 'Mark made' })).toBeInTheDocument();
+    expect(within(awaiting).getByRole('button', { name: "Owner's estimate" })).toBeInTheDocument();
+    expect(
+      await within(awaiting).findByRole('button', { name: 'Record outcome' }),
+    ).toBeInTheDocument();
 
     const made = screen.getByRole('region', { name: /Made/ });
     expect(within(made).getByText('Freeze scope')).toBeInTheDocument();
@@ -158,7 +167,7 @@ describe('ProgramDecisionsPage', () => {
     renderPage();
     expect(await screen.findByText('Pick a vendor')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log a decision' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Mark made' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record outcome' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('decisions-closed-note')).not.toBeInTheDocument();
   });
 
@@ -180,12 +189,12 @@ describe('ProgramDecisionsPage', () => {
       }),
     );
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark made' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Record outcome' }));
     const alert = await screen.findByTestId('decision-row-error');
     expect(alert).toHaveAttribute('role', 'alert');
     expect(alert).toHaveTextContent(reason);
     expect(alert.closest('[role="status"]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Mark made' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Record outcome' })).toBeInTheDocument();
     expect(mockedPatch).toHaveBeenCalledWith(`/programs/${PROGRAM_ID}/decisions/d1/`, {
       status: 'made',
     });
@@ -211,5 +220,66 @@ describe('ProgramDecisionsPage', () => {
     await waitFor(() =>
       expect(screen.queryByRole('form', { name: 'Log a decision' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('offers Record outcome to the owner only, and no approval control to anyone', async () => {
+    respond({ me: '8', awaiting: [decision()] });
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record outcome' })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/approve|reject|sign off/i);
+  });
+
+  it('lets a member take on a decision nobody owns, so it is not stuck', async () => {
+    respond({ me: '8', awaiting: [decision({ owner: null, owner_detail: null })] });
+    mockedPatch.mockResolvedValue({ data: decision() });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Make me the owner' }));
+    expect(mockedPatch).toHaveBeenCalledWith(`/programs/${PROGRAM_ID}/decisions/d1/`, { owner: 8 });
+  });
+
+  it('shows the estimate verbatim and names the baseline the decision led to', async () => {
+    const note = 'recovers 2 days\n  · P80 back to Dec 5';
+    respond({
+      made: [
+        decision({
+          status: 'made',
+          decided_at: '2026-10-29T09:00:00Z',
+          impact_note: note,
+          baseline_links: [
+            {
+              id: 'bd1',
+              kind: 'taken',
+              project_id: 'pr1',
+              project_name: 'Pad 39C',
+              baseline_name: 'Baseline v3',
+            },
+          ],
+        }),
+      ],
+    });
+    renderPage();
+    expect(
+      await screen.findByRole('link', { name: 'Led to Baseline v3 · Pad 39C' }),
+    ).toHaveAttribute('href', '/projects/pr1/settings#baselines');
+    expect(
+      screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === note),
+    ).toBeInTheDocument();
+  });
+
+  it('on a phone: awaiting as cards, made collapsed with its count', async () => {
+    breakpoint.value = 'sm';
+    respond({
+      awaiting: [decision()],
+      made: [decision({ id: 'd2', title: 'Freeze scope', status: 'made', decided_at: null })],
+    });
+    renderPage();
+    expect(await screen.findByText('Pick a vendor')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByText('Freeze scope')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Made (1)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(screen.getByText('Freeze scope')).toBeInTheDocument();
   });
 });

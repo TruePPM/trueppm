@@ -340,7 +340,9 @@ is a member of that project; otherwise all three will be `null`. `short_id` is t
 display reference (`T-10` for a task, `R-003` for a risk), the same string the
 item's own endpoint returns as `short_id_display`; `qualified_id` will prefix it
 with the project key (`PLAT-T-10`), or repeat the bare form when the project has
-no key. Decisions are not exposed to MCP read tokens
+no key. The read-only `baseline_links` list will name each baseline a decision led to
+(`kind: taken`) or kept (`kind: kept`), with `project_name` and `baseline_name` `null` for a
+reader outside that project. Decisions are not exposed to MCP read tokens
 ([#4774](https://gitlab.com/trueppm/trueppm/-/issues/4774)), and the program seed
 export does not include them yet
 ([#4776](https://gitlab.com/trueppm/trueppm/-/issues/4776)).

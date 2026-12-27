@@ -102,6 +102,7 @@ const PROJECT_DOCS: Record<string, string> = {
   guardrails: 'administration/project-settings/#sprint-guardrails',
   'signal-privacy': 'features/settings/signal-privacy/',
   attachments: 'administration/attachment-policy/',
+  baselines: 'features/baselines/#the-change-control-trail',
   surfaces: 'administration/project-settings/#surfaces',
   sharing: 'administration/sharing-and-access/',
   integrations: 'administration/project-settings/#integrations',

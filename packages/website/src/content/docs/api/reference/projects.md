@@ -225,9 +225,9 @@ On a committed (`lifecycle: active`) plan, structural edits join an open changes
 |--------|------|------|-------------|
 | GET | `/api/v1/projects/{project_pk}/changeset/` | Project member | Open entries (unreasoned first), counts by reason state, finish against the active baseline, `last_kept_at`, `entries_since_kept` and `_provenance`. |
 | PATCH | `/api/v1/projects/{project_pk}/changeset/entries/{entry_pk}/` | Scheduler+ | Set an entry's `reason` once. A second write is `409 reason_already_set`. |
-| GET | `/api/v1/projects/{project_pk}/baseline-decisions/` | Project member | The decision trail, newest first. Append-only. |
-| GET | `/api/v1/projects/{project_pk}/baseline-decisions/preview/` | Admin+ | What taking a new baseline would do: finish from and to, working-day delta, milestones moved, tasks with new dates. |
-| POST | `/api/v1/projects/{project_pk}/baseline-decisions/` | Admin+, signed-in session only | `kind: "taken"` (with `reason_code` and `reason`) or `kind: "kept"` (optional `note`), plus `expected_open_count`. Refused with `409 changeset_changed` when the open set moved, and `taken` with `409 changeset_unreasoned` while any entry lacks a reason. An API token is refused with 403. |
+| GET | `/api/v1/projects/{project_pk}/baseline-decisions/` | Project member | The decision trail, newest first. Append-only. Each row has the replaced baseline's name and finish; `decision_title` is `null` unless the reader is in the linked decision's program, and always for an API token. |
+| GET | `/api/v1/projects/{project_pk}/baseline-decisions/preview/` | Admin+ | What taking a new baseline would do: finish from and to, `delta_days` (calendar days), milestones moved, tasks with new dates, the stated commitment date from and to, and `measured_against` (the commitment health reads before and after). `?commitment_moved=true` previews the move. |
+| POST | `/api/v1/projects/{project_pk}/baseline-decisions/` | Admin+, signed-in session only | `kind: "taken"` (with `reason_code` and `reason`) or `kind: "kept"` (optional `note`), plus `expected_open_count`. With `taken`, `commitment_moved: true` also sets the project's `commitment_date` to the new finish, and `decision` links a program decision of the same program that the caller can read (otherwise `400 decision_not_in_program`). Refused with `409 changeset_changed` when the open set moved, and `taken` with `409 changeset_unreasoned` while any entry lacks a reason. An API token is refused with 403. |
 
 ### Schedule export for a bug report
 

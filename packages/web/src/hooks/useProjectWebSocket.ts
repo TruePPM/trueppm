@@ -902,6 +902,11 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
         void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
         void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectIdRef.current] });
       }
+      // Health is measured against the active baseline's finish first (ADR-1464), so a
+      // capture, activation or delete can move the band without touching the project row.
+      if (event_type !== 'baseline_updated') {
+        void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
+      }
       // Active baseline change affects the task overlay annotation.
       if (event_type === 'baseline_activated' || event_type === 'baseline_deleted') {
         scheduleInvalidate('tasks');

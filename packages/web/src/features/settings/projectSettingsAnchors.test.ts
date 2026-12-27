@@ -161,7 +161,7 @@ describe('the member rail is untouched by the consolidation (#2971)', () => {
     // future consolidation that reaches into the member builder fails on the
     // issue that owns it, not only on #2971's own file.
     const ids = buildProjectSettingsMemberNav().flatMap((g) => g.items.map((i) => i.id));
-    expect(ids).toEqual(['template-divergence']);
+    expect(ids).toEqual(['template-divergence', 'baselines']);
   });
 
   it('does not show a member the consolidated admin section', () => {

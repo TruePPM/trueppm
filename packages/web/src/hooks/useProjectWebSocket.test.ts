@@ -3569,6 +3569,13 @@ describe('useProjectWebSocket — remaining invalidation handlers', () => {
 
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
       expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
+      // A capture can be a Take v2, which moves the finish health is measured against;
+      // a rename cannot.
+      if (eventType === 'baseline_created') {
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellStats', 'proj-1'] });
+      } else {
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['shellStats', 'proj-1'] });
+      }
       if (eventType === 'baseline_updated') {
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['changeset', 'proj-1'] });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-baseline', 'proj-1'] });
@@ -3586,6 +3593,7 @@ describe('useProjectWebSocket — remaining invalidation handlers', () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
       flushDebounce();
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellStats', 'proj-1'] });
     },
   );
 

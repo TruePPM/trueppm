@@ -15,12 +15,15 @@ import {
   type BaselineDecisionBody,
   type RebaselineReasonCode,
 } from '@/hooks/useChangeset';
+import { useProject } from '@/hooks/useProject';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { formatPartsWithStyle } from '@/lib/dateFormatStyle';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { DecisionLinkPicker } from './DecisionLinkPicker';
+import { RebaselineImpact, dayDelta } from './RebaselineImpact';
 
 /** #4813's six codes, labeled as Pass 5 frame 3C draws them. */
 export const REASON_CODES: { value: RebaselineReasonCode; label: string }[] = [
@@ -130,11 +133,16 @@ export function ChangesetSheet({ projectId, currentRole, onClose }: ChangesetShe
   const decide = useBaselineDecision(projectId);
   const trapRef = useFocusTrap<HTMLDivElement>(!isPhone, onClose, decide.isPending);
 
-  const title = data
-    ? `${data.open_count} ${data.open_count === 1 ? 'change' : 'changes'} since ${
-        data.active_baseline_name ?? 'the baseline'
-      }`
-    : 'Changes since the baseline';
+  // Zero open changes is the Rebaseline dialog opened from Baselines (#4813): the same
+  // sheet with nothing to list, so its preview, reason and two exits cannot differ.
+  const title =
+    data?.open_count === 0
+      ? 'Rebaseline'
+      : data
+        ? `${data.open_count} ${data.open_count === 1 ? 'change' : 'changes'} since ${
+            data.active_baseline_name ?? 'the baseline'
+          }`
+        : 'Changes since the baseline';
 
   const body = data ? (
     <ChangesetSheetBody
@@ -229,6 +237,10 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
     writeDraft(projectId, draft);
   }, [projectId, draft]);
 
+  // Not in the saved draft: a promised date must be ticked in the sitting that sends it.
+  const [moveCommitment, setMoveCommitment] = useState(false);
+  const [decisionId, setDecisionId] = useState('');
+  const { data: project } = useProject(projectId);
   const setDraft = (patch: Partial<Draft>) => setDraftState((d) => ({ ...d, ...patch }));
 
   const entries = [...data.entries].sort(
@@ -249,6 +261,8 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
             expected_open_count: data.open_count,
             reason_code: draft.reasonCode || undefined,
             reason: draft.reason.trim(),
+            commitment_moved: moveCommitment,
+            ...(decisionId ? { decision: decisionId } : {}),
           }
         : { kind, expected_open_count: data.open_count, note: draft.note.trim() };
     decide.mutateAsync(body).then(
@@ -265,6 +279,10 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
         const code = refusalCode(err);
         if (code === 'changeset_changed' || code === 'changeset_unreasoned') {
           toast.error('The changes moved since you opened this. Review the updated list.');
+        } else if (code === 'commitment_not_available') {
+          toast.error("The plan has no computed finish, so the commitment date can't move to it.");
+        } else if (code === 'decision_not_in_program') {
+          toast.error("That decision can't be linked any more. Pick another, or none.");
         } else {
           toast.error("Couldn't record the decision. Try again.");
         }
@@ -335,6 +353,18 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
         value={draft.reason}
         onChange={(e) => setDraft({ reason: e.target.value })}
       />
+      {project?.program && (
+        <DecisionLinkPicker
+          programId={project.program}
+          value={decisionId}
+          onChange={setDecisionId}
+        />
+      )}
+      <RebaselineImpact
+        projectId={projectId}
+        moveCommitment={moveCommitment}
+        onMoveCommitmentChange={setMoveCommitment}
+      />
       {blockedNote}
     </>
   );
@@ -352,7 +382,7 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
           </button>
           <h3 className="text-sm font-semibold">Take baseline {nextVersionLabel(v)}</h3>
           <p className="mt-1 text-xs text-neutral-text-secondary">
-            It becomes what variance is measured against, so it starts at 0 wd. {v} and these
+            It becomes what variance is measured against, so it starts at zero. {v} and these
             reasons stay in the change-control trail.
           </p>
           {takeFields}
@@ -378,19 +408,25 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
   return (
     <>
       <div className="flex-1 overflow-y-auto p-4">
-        <ul className="flex flex-col gap-2" aria-label="Open changes">
-          {entries.map((entry) => (
-            <ChangesetEntryRow key={entry.id} projectId={projectId} entry={entry} />
-          ))}
-        </ul>
+        {entries.length === 0 ? (
+          <p className="text-sm text-neutral-text-secondary">
+            No tasks were added, moved or deleted since {v}. Dates and durations may still have
+            changed.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2" aria-label="Open changes">
+            {entries.map((entry) => (
+              <ChangesetEntryRow key={entry.id} projectId={projectId} entry={entry} />
+            ))}
+          </ul>
+        )}
 
         <section aria-label="Net effect" className="mt-4 rounded-md bg-neutral-surface-sunken p-3">
           <p className="text-sm">
             <span className="font-medium">Net effect · finish</span>{' '}
             {data.finish_baseline ?? 'not recorded'} →{' '}
             {data.finish_current ?? 'impact not computed yet'}
-            {data.net_delta_days != null &&
-              ` · ${data.net_delta_days >= 0 ? '+' : ''}${data.net_delta_days} wd vs ${v}`}
+            {data.net_delta_days != null && ` · ${dayDelta(data.net_delta_days)} vs ${v}`}
           </p>
         </section>
 
@@ -405,7 +441,7 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
             <div className="rounded-md border border-neutral-border p-3">
               <h3 className="text-sm font-semibold">Take baseline {nextVersionLabel(v)}</h3>
               <p className="mt-1 text-xs text-neutral-text-secondary">
-                It becomes what variance is measured against, so it starts at 0 wd. {v} and these
+                It becomes what variance is measured against, so it starts at zero. {v} and these
                 reasons stay in the change-control trail.
               </p>
               {takeFields}

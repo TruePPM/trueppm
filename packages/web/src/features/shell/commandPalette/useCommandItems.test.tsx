@@ -382,6 +382,7 @@ describe('useCommandItems — tier assembly', () => {
       entityProject = { ...project, my_role: 100 };
       expect(sections('settings:project:').map((i) => i.id)).toEqual([
         'settings:project:p1:template-divergence',
+        'settings:project:p1:baselines',
       ]);
     });
 

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
 
 /** One structural act, or batched group of acts, on a committed plan (ADR-1477). */
@@ -32,6 +32,9 @@ export interface ApiChangeset {
   finish_baseline: string | null;
   finish_current: string | null;
   net_delta_days: number | null;
+  /** Working-day bitmask and hours frozen with the active baseline; null if not captured. */
+  active_baseline_working_days?: number | null;
+  active_baseline_hours_per_day?: number | null;
   last_kept_at: string | null;
   entries_since_kept: number;
   entries: ApiChangesetEntry[];
@@ -53,6 +56,92 @@ export interface BaselineDecisionBody {
   reason_code?: RebaselineReasonCode;
   reason?: string;
   note?: string;
+  /** Also write the project's commitment date. Off unless the user ticks it. */
+  commitment_moved?: boolean;
+  /** An optional program decision this re-baseline follows from. */
+  decision?: string;
+}
+
+/** Where the commitment health is measured against comes from (ADR-1464 §1). */
+export type ApiCommitmentSource = 'baseline' | 'project_target' | 'program_target' | 'none';
+
+/** `GET /projects/{id}/baseline-decisions/preview/`: what a `taken` would do. */
+export interface ApiBaselineDecisionPreview {
+  finish_from: string | null;
+  finish_to: string | null;
+  /** Calendar days between the two finishes shown. */
+  delta_days: number | null;
+  milestones_moved: { id: string; name: string; from: string | null; to: string | null }[];
+  tasks_with_new_dates: { count: number; of: number };
+  commitment_moves: boolean;
+  commitment_date_from: string | null;
+  commitment_date_to: string | null;
+  measured_against: {
+    date_from: string | null;
+    source_from: ApiCommitmentSource;
+    date_to: string | null;
+    source_to: ApiCommitmentSource;
+  };
+}
+
+/** One append-only trail row, `GET /projects/{id}/baseline-decisions/`. */
+export interface ApiBaselineDecision {
+  id: string;
+  kind: 'taken' | 'kept';
+  from_baseline: string | null;
+  from_baseline_name: string | null;
+  from_baseline_finish: string | null;
+  to_baseline: string | null;
+  to_baseline_name: string | null;
+  reason_code: RebaselineReasonCode | '';
+  reason: string;
+  note: string;
+  commitment_moved: boolean;
+  decision: string | null;
+  /** Null when nothing is linked, or the reader may not see the decision. */
+  decision_title: string | null;
+  entry_ids: string[];
+  finish_at_decision: string | null;
+  actor_id: number | null;
+  actor_name: string | null;
+  created_at: string;
+}
+
+/** The change-control trail, newest first. */
+export function useBaselineDecisions(projectId: string | null | undefined) {
+  return useQuery<ApiBaselineDecision[]>({
+    queryKey: ['baselineDecisions', projectId],
+    queryFn: async () => {
+      const res = await apiClient.get<ApiBaselineDecision[]>(
+        `/projects/${projectId}/baseline-decisions/`,
+      );
+      return res.data;
+    },
+    enabled: !!projectId,
+  });
+}
+
+/**
+ * What taking a new baseline would do, from the same server code the decision runs.
+ * Keyed under `['changeset', projectId]` so whatever refetches the changeset refetches
+ * this too. The previous answer stays up while the tick's own answer loads.
+ */
+export function useBaselineDecisionPreview(
+  projectId: string | null | undefined,
+  commitmentMoved: boolean,
+) {
+  return useQuery<ApiBaselineDecisionPreview>({
+    queryKey: ['changeset', projectId, 'preview', commitmentMoved],
+    queryFn: async () => {
+      const res = await apiClient.get<ApiBaselineDecisionPreview>(
+        `/projects/${projectId}/baseline-decisions/preview/`,
+        { params: commitmentMoved ? { commitment_moved: true } : {} },
+      );
+      return res.data;
+    },
+    enabled: !!projectId,
+    placeholderData: keepPreviousData,
+  });
 }
 
 /**
@@ -100,6 +189,12 @@ export function useBaselineDecision(projectId: string | null | undefined) {
       void queryClient.invalidateQueries({ queryKey: ['baselineDecisions', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      // A new active baseline changes what health is measured against, the tick writes the
+      // project's own date, and a linked decision now names the baseline it led to.
+      void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+      void queryClient.invalidateQueries({ queryKey: ['program-decisions'] });
     },
   });
 }

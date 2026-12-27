@@ -290,6 +290,25 @@ function paginated(results: unknown[]) {
 // Public API
 // -----------------------------------------------------------------------------
 
+/** `GET /projects/{id}/changeset/` with nothing open and no active baseline. */
+export const EMPTY_CHANGESET = {
+  project_id: '00000000-0000-4000-8000-000000000001',
+  open_count: 0,
+  unreasoned_count: 0,
+  reasoned_count: 0,
+  active_baseline: null,
+  active_baseline_name: null,
+  active_baseline_working_days: null,
+  active_baseline_hours_per_day: null,
+  finish_baseline: null,
+  finish_current: null,
+  net_delta_days: null,
+  last_kept_at: null,
+  entries_since_kept: 0,
+  entries: [],
+  _provenance: { engine_version: 'e2e', input_hash: 'e2e', computed_at: '2026-11-24T15:22:00Z' },
+};
+
 /**
  * Register a final fallthrough route that returns 404 for any /api/v1/* request
  * not matched by a more-specific handler. Without this, unmocked endpoints fall
@@ -350,6 +369,14 @@ export async function setupCatchAll(page: Page): Promise<void> {
   // Every Schedule render reads this (#2986). Default: nothing unscheduled, so no strip.
   // A spec about the strip calls `setupUnscheduled` after this.
   await setupUnscheduled(page);
+  // Settings mounts every section, Baselines included, so each settings spec reads these two
+  // (#4813). Defaults: a plan with no baseline and no open change, and an empty trail.
+  await page.route('**/api/v1/projects/*/changeset/', (route) =>
+    route.fulfill(jsonResponse(EMPTY_CHANGESET, 200)),
+  );
+  await page.route('**/api/v1/projects/*/baseline-decisions/', (route) =>
+    route.fulfill(jsonResponse([], 200)),
+  );
   await setupIdentityResolver(page);
 }
 

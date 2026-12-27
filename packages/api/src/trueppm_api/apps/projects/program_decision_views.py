@@ -28,7 +28,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib.auth import get_user_model
-from django.db.models import F, QuerySet
+from django.db.models import F, Prefetch, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
@@ -51,6 +51,8 @@ from trueppm_api.apps.access.permissions import (
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import (
     PROGRAM_DECISION_TRANSITIONS,
+    BaselineDecision,
+    BaselineDecisionKind,
     Program,
     ProgramDecision,
     ProgramDecisionStatus,
@@ -110,6 +112,23 @@ class ProgramDecisionLinkSerializer(serializers.Serializer[Any]):
     project_id = serializers.UUIDField()
 
 
+class ProgramDecisionBaselineLinkSerializer(serializers.Serializer[Any]):
+    """One baseline decision that named this program decision (ADR-1477).
+
+    Read from the append-only trail, so it keeps naming the baseline the decision led
+    to after a later baseline replaces it. The names are ``None`` for a reader who is
+    not in that project, on the same terms as ``link``.
+    """
+
+    id = serializers.UUIDField(help_text="The baseline decision (trail entry).")
+    kind = serializers.ChoiceField(choices=BaselineDecisionKind.choices)
+    project_id = serializers.UUIDField()
+    project_name = serializers.CharField(allow_null=True)
+    baseline_name = serializers.CharField(
+        allow_null=True, help_text="The baseline taken, or the one kept."
+    )
+
+
 class ProgramDecisionSerializer(serializers.ModelSerializer[ProgramDecision]):
     """Read/write serializer for a program decision.
 
@@ -121,6 +140,7 @@ class ProgramDecisionSerializer(serializers.ModelSerializer[ProgramDecision]):
 
     owner_detail = ProgramDecisionOwnerSerializer(source="owner", read_only=True, allow_null=True)
     link = serializers.SerializerMethodField()
+    baseline_links = serializers.SerializerMethodField()
 
     class Meta:
         model = ProgramDecision
@@ -137,6 +157,7 @@ class ProgramDecisionSerializer(serializers.ModelSerializer[ProgramDecision]):
             "linked_task",
             "linked_risk",
             "link",
+            "baseline_links",
             "impact_note",
             "created_by",
             "created_at",
@@ -216,6 +237,25 @@ class ProgramDecisionSerializer(serializers.ModelSerializer[ProgramDecision]):
             "title": title,
             "project_id": target.project_id,
         }
+
+    @extend_schema_field(ProgramDecisionBaselineLinkSerializer(many=True))
+    def get_baseline_links(self, obj: ProgramDecision) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for row in obj.baseline_decisions.all():
+            if row.project.is_deleted:
+                continue
+            readable = row.project_id in self._readable_project_ids()
+            baseline = row.to_baseline or row.from_baseline
+            out.append(
+                {
+                    "id": row.pk,
+                    "kind": row.kind,
+                    "project_id": row.project_id,
+                    "project_name": row.project.name if readable else None,
+                    "baseline_name": baseline.name if readable and baseline else None,
+                }
+            )
+        return out
 
     def validate_title(self, value: str) -> str:
         normalized = value.strip()
@@ -344,9 +384,18 @@ class ProgramDecisionViewSet(
         return context
 
     def get_queryset(self) -> QuerySet[ProgramDecision]:
-        qs = ProgramDecision.objects.filter(
-            program_id=self.kwargs["program_pk"], is_deleted=False
-        ).select_related("owner", "linked_task__project", "linked_risk__project")
+        qs = (
+            ProgramDecision.objects.filter(program_id=self.kwargs["program_pk"], is_deleted=False)
+            .select_related("owner", "linked_task__project", "linked_risk__project")
+            .prefetch_related(
+                Prefetch(
+                    "baseline_decisions",
+                    queryset=BaselineDecision.objects.select_related(
+                        "project", "from_baseline", "to_baseline"
+                    ),
+                )
+            )
+        )
         if self.action != "list":
             return qs
         status = (self.request.query_params.get("status") or "").strip()

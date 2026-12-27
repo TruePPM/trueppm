@@ -11,21 +11,30 @@
  * this one tracks a named call with an owner and a due date until it is made.
  */
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { DataTable, type DataTableColumn } from '@/components/page2/DataTable';
+import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProgram } from '@/hooks/useProgram';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { localTodayIso } from '@/lib/localDate';
+import { isSameUser } from '@/lib/userId';
 import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import { useProgramMembers } from '../hooks/useProgramMembers';
 import {
+  ESTIMATE_DEFINITION,
+  baselineLinkLabel,
   decidedLabel,
   decisionWriteAccess,
   dueLabel,
-  impactProvenance,
+  estimateAsOf,
   linkLabel,
   ownerName,
   type ProgramDecision,
+  type ProgramDecisionBaselineLink,
   type ProgramDecisionStatus,
 } from './decisionListModel';
 import { useProgramDecisions, useSaveProgramDecision } from './useProgramDecisions';
@@ -175,123 +184,240 @@ function RefusalLine({ refusal, testId }: { refusal: WriteRefusal | null; testId
   );
 }
 
-function DecisionRow({
-  decision,
-  programId,
-  canWrite,
-}: {
-  decision: ProgramDecision;
+interface SectionProps {
+  heading: string;
+  /** Names the table; must not repeat the heading, which already names the region. */
+  caption: string;
+  emptyText: string;
+  list: ReturnType<typeof useProgramDecisions>;
   programId: string;
   canWrite: boolean;
-}) {
-  const { fmtDateShort, formatInstantDate } = useUserDateFormat();
+  /** Phone only: start closed, with the count in the heading (Pass 3 §5). */
+  collapsible?: boolean;
+}
+
+/** Everything a row shows and can do, for the table and the phone card alike. */
+function useDecisionActions(programId: string) {
+  // One mutation for the section, so a refusal is matched to its row by id: without the
+  // check, row A's reason would show under row B.
   const save = useSaveProgramDecision(programId);
+  return {
+    isPending: (id: string) => save.isPending && save.variables?.id === id,
+    refusal: (id: string) =>
+      save.variables?.id === id
+        ? describeWriteRefusal(save.error, "Couldn't update this decision.")
+        : null,
+    patch: (id: string, body: { status?: ProgramDecisionStatus; owner?: number }) =>
+      save.mutate({ id, body }),
+  };
+}
+
+function DecisionSummary({
+  decision,
+  actions,
+}: {
+  decision: ProgramDecision;
+  actions: ReturnType<typeof useDecisionActions>;
+}) {
+  const link = linkLabel(decision);
+  return (
+    <div className="py-2">
+      <p className="break-words text-sm font-medium text-neutral-text-primary">{decision.title}</p>
+      {link && <p className="mt-0.5 break-words text-xs text-neutral-text-secondary">{link}</p>}
+      {(decision.baseline_links ?? []).map((l) => (
+        <BaselineLink key={l.id} link={l} />
+      ))}
+      <RefusalLine refusal={actions.refusal(decision.id)} testId="decision-row-error" />
+    </div>
+  );
+}
+
+/** "Led to Baseline v3 · Pad 39C". Read from the trail, so it outlives that baseline. */
+function BaselineLink({ link }: { link: ProgramDecisionBaselineLink }) {
+  const text = baselineLinkLabel(link);
+  return (
+    <p className="mt-0.5 text-xs text-neutral-text-secondary">
+      {link.project_name === null ? (
+        text
+      ) : (
+        <Link
+          to={`/projects/${link.project_id}/settings#baselines`}
+          className={`inline-flex min-h-11 items-center underline md:min-h-0 ${FOCUS}`}
+        >
+          {text}
+        </Link>
+      )}
+    </p>
+  );
+}
+
+function WhenCell({ decision }: { decision: ProgramDecision }) {
+  const { fmtDateShort, formatInstantDate } = useUserDateFormat();
   const due = dueLabel(decision, localTodayIso(), fmtDateShort);
   const decided = decidedLabel(decision, formatInstantDate);
-  const provenance = impactProvenance(decision, formatInstantDate);
-  const link = linkLabel(decision);
-  const move = (status: ProgramDecisionStatus) =>
-    save.mutate({ id: decision.id, body: { status } });
-
+  if (decided) return <span>{decided}</span>;
+  if (!due) return <span className="text-neutral-text-secondary">No due date</span>;
+  // Overdue is late, not critical path or blocked, so it is not red (rule 440).
   return (
-    <li className="flex flex-col gap-2 rounded-card border border-neutral-border bg-neutral-surface p-3 md:flex-row md:items-start">
-      <div className="min-w-0 flex-1">
-        <p className="break-words text-sm font-medium text-neutral-text-primary">
-          {decision.title}
-        </p>
-        <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-neutral-text-secondary">
-          <span>{ownerName(decision)}</span>
-          {due && (
-            <span className={due.overdue ? 'font-medium text-semantic-critical' : undefined}>
-              {due.text}
-            </span>
-          )}
-          {decided && <span>{decided}</span>}
-          {link && <span>{link}</span>}
-        </p>
-        {provenance && (
-          // Plain body text with its attribution — never the mono/figure styling
-          // forecast numbers use (ADR-1310 §2).
-          <div className="mt-2 border-l-2 border-neutral-border pl-2">
-            <p className="whitespace-pre-wrap break-words text-sm text-neutral-text-primary">
-              {decision.impact_note}
-            </p>
-            <p className="text-xs text-neutral-text-secondary">{provenance}</p>
-          </div>
-        )}
-        <RefusalLine
-          refusal={describeWriteRefusal(save.error, "Couldn't update this decision.")}
-          testId="decision-row-error"
-        />
-      </div>
-      {canWrite && (
-        <div className="flex shrink-0 gap-2">
-          {decision.status === 'awaiting' ? (
-            <>
-              <button
-                type="button"
-                disabled={save.isPending}
-                onClick={() => move('made')}
-                className={SECONDARY_BUTTON}
-              >
-                Mark made
-              </button>
-              <button
-                type="button"
-                disabled={save.isPending}
-                onClick={() => move('withdrawn')}
-                className={SECONDARY_BUTTON}
-              >
-                Withdraw
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={save.isPending}
-              onClick={() => move('awaiting')}
-              className={SECONDARY_BUTTON}
-            >
-              Reopen
-            </button>
-          )}
-        </div>
-      )}
-    </li>
+    <span className={due.overdue ? 'font-medium text-p1-risk-text' : undefined}>{due.text}</span>
+  );
+}
+
+/** The owner's words, verbatim, in body type: never the mono style of a computed figure. */
+function EstimateCell({ decision }: { decision: ProgramDecision }) {
+  const { formatInstantDate } = useUserDateFormat();
+  const asOf = estimateAsOf(decision, formatInstantDate);
+  if (!asOf) return <span className="text-neutral-text-secondary">None given</span>;
+  return (
+    <div className="py-2">
+      <p className="whitespace-pre-wrap break-words text-sm text-neutral-text-primary">
+        {decision.impact_note}
+      </p>
+      <p className="text-xs text-neutral-text-secondary">
+        <DefinitionTip term="Owner's estimate" definition={ESTIMATE_DEFINITION} /> {asOf}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The row's controls. The log records and never gates, so there is no approve or reject.
+ *
+ * Only the owner is offered Record outcome, because the call is theirs. The server's floor stays
+ * Team Member (ADR-1310), so this is what the page offers, not a permission. A row nobody owns
+ * would then have no way forward, so a member can take it on.
+ */
+function DecisionActions({
+  decision,
+  canWrite,
+  actions,
+}: {
+  decision: ProgramDecision;
+  canWrite: boolean;
+  actions: ReturnType<typeof useDecisionActions>;
+}) {
+  const { user } = useCurrentUser();
+  if (!canWrite) return null;
+  const disabled = actions.isPending(decision.id);
+  const button = (label: string, body: { status?: ProgramDecisionStatus; owner?: number }) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => actions.patch(decision.id, body)}
+      className={SECONDARY_BUTTON}
+    >
+      {label}
+    </button>
+  );
+  if (decision.status !== 'awaiting') return button('Reopen', { status: 'awaiting' });
+  return (
+    <div className="flex flex-wrap gap-2 py-2">
+      {isSameUser(decision.owner, user?.id) && button('Record outcome', { status: 'made' })}
+      {decision.owner === null && user && button('Make me the owner', { owner: Number(user.id) })}
+      {button('Withdraw', { status: 'withdrawn' })}
+    </div>
   );
 }
 
 function DecisionSection({
   heading,
+  caption,
   emptyText,
   list,
   programId,
   canWrite,
-}: {
-  heading: string;
-  emptyText: string;
-  list: ReturnType<typeof useProgramDecisions>;
-  programId: string;
-  canWrite: boolean;
-}) {
+  collapsible = false,
+}: SectionProps) {
+  const isPhone = useBreakpoint() === 'sm';
+  const [open, setOpen] = useState(false);
+  const actions = useDecisionActions(programId);
+  const collapses = isPhone && collapsible && list.total > 0;
+  const showRows = !collapses || open;
+
+  const columns: DataTableColumn<ProgramDecision>[] = [
+    {
+      key: 'decision',
+      header: 'Decision',
+      width: '16rem',
+      cell: (d) => <DecisionSummary decision={d} actions={actions} />,
+    },
+    { key: 'owner', header: 'Owner', cell: (d) => ownerName(d) },
+    { key: 'when', header: 'When', cell: (d) => <WhenCell decision={d} /> },
+    { key: 'estimate', header: 'Impact', cell: (d) => <EstimateCell decision={d} /> },
+    ...(canWrite
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            cell: (d: ProgramDecision) => (
+              <DecisionActions decision={d} canWrite={canWrite} actions={actions} />
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  let rows;
+  if (list.decisions.length === 0) {
+    rows = <p className="text-sm text-neutral-text-secondary">{emptyText}</p>;
+  } else if (isPhone) {
+    rows = (
+      <ul className="flex list-none flex-col gap-2 p-0">
+        {list.decisions.map((d) => (
+          <li
+            key={d.id}
+            className="rounded-card border border-neutral-border bg-neutral-surface p-3 text-sm"
+          >
+            <DecisionSummary decision={d} actions={actions} />
+            <p className="flex flex-wrap gap-x-2 text-xs text-neutral-text-secondary">
+              <span>{ownerName(d)}</span>
+              <WhenCell decision={d} />
+            </p>
+            {d.impact_note.trim() !== '' && <EstimateCell decision={d} />}
+            <DecisionActions decision={d} canWrite={canWrite} actions={actions} />
+          </li>
+        ))}
+      </ul>
+    );
+  } else {
+    rows = (
+      <DataTable
+        caption={caption}
+        density="narrative"
+        columns={columns}
+        rows={list.decisions}
+        rowKey={(d) => d.id}
+      />
+    );
+  }
+
+  const count = <span className="font-normal text-neutral-text-secondary">({list.total})</span>;
   return (
     <section aria-labelledby={`decisions-${heading}`} className="mb-6">
       <h2
         id={`decisions-${heading}`}
         className="mb-2 text-sm font-semibold text-neutral-text-primary"
       >
-        {heading} <span className="font-normal text-neutral-text-secondary">({list.total})</span>
+        {collapses ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className={`flex min-h-[44px] w-full items-center gap-2 text-left ${FOCUS}`}
+          >
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+            <span>
+              {heading} {count}
+            </span>
+          </button>
+        ) : (
+          <>
+            {heading} {count}
+          </>
+        )}
       </h2>
-      {list.decisions.length === 0 ? (
-        <p className="text-sm text-neutral-text-secondary">{emptyText}</p>
-      ) : (
-        <ul className="flex list-none flex-col gap-2 p-0">
-          {list.decisions.map((d) => (
-            <DecisionRow key={d.id} decision={d} programId={programId} canWrite={canWrite} />
-          ))}
-        </ul>
-      )}
-      {list.hasNextPage && (
+      {showRows && rows}
+      {showRows && list.hasNextPage && (
         <button
           type="button"
           onClick={() => void list.fetchNextPage()}
@@ -322,7 +448,12 @@ export function ProgramDecisionsPage() {
   let body;
   if (isLoading) {
     body = (
-      <div role="status" className="flex flex-col gap-2" aria-busy="true" aria-label="Loading decisions">
+      <div
+        role="status"
+        className="flex flex-col gap-2"
+        aria-busy="true"
+        aria-label="Loading decisions"
+      >
         {[0, 1, 2].map((i) => (
           <div
             key={i}
@@ -356,6 +487,7 @@ export function ProgramDecisionsPage() {
       <>
         <DecisionSection
           heading="Awaiting"
+          caption="Decisions this program is waiting on"
           emptyText="Nothing is waiting on a decision."
           list={awaiting}
           programId={programId}
@@ -363,6 +495,8 @@ export function ProgramDecisionsPage() {
         />
         <DecisionSection
           heading="Made"
+          caption="Decisions already taken"
+          collapsible
           emptyText="No decisions made yet."
           list={made}
           programId={programId}
@@ -373,7 +507,7 @@ export function ProgramDecisionsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-4 md:p-6">
+    <div className="mx-auto max-w-6xl p-4 md:p-6">
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-neutral-text-primary">Decisions</h1>

@@ -170,7 +170,8 @@ test.describe('Project surface visibility settings', () => {
     // getByText collides in strict mode. Exact match — each label word also
     // appears inside its own hint copy (e.g. "…hides the Reports tab…"), so a
     // substring getByText would collide with the hint too.
-    const surfacesPanel = page.getByTestId('settings-content-scroll');
+    // The section, not the whole settings page: Baselines is a section of its own too.
+    const surfacesPanel = page.getByRole('region', { name: 'Surface visibility', exact: true });
     await expect(surfacesPanel.getByText('Reports', { exact: true })).toBeVisible();
     await expect(surfacesPanel.getByText('Time tracking', { exact: true })).toBeVisible();
     await expect(surfacesPanel.getByText('Baselines', { exact: true })).toBeVisible();

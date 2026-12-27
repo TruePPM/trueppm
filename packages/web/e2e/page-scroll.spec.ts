@@ -9,7 +9,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
-import { DEFAULT_USER } from './fixtures/api-mocks';
+import { DEFAULT_USER, EMPTY_CHANGESET } from './fixtures/api-mocks';
 import { findClippedContent, formatFindings } from './fixtures/clipped-content';
 import { pinShellV1 } from './fixtures/shell-pin';
 import { pinFixtureClock } from './fixtures/fixture-clock';
@@ -802,6 +802,8 @@ const EMPTY_READS: Record<string, unknown> = {
   [`projects/${PID}/calendars/preview/`]: { start: '2026-05-01', end: '2026-05-31', days: [] },
   [`projects/${PID}/labels/`]: PAGE,
   [`projects/${PID}/share-links/`]: [],
+  [`projects/${PID}/changeset/`]: EMPTY_CHANGESET,
+  [`projects/${PID}/baseline-decisions/`]: [],
   [`projects/${PID}/template-divergence/`]: {
     project: PID,
     adopted: false,

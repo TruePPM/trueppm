@@ -10,13 +10,14 @@ none.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects import amend, baselines
 from trueppm_api.apps.projects.commit_moment import commit_project
 from trueppm_api.apps.projects.models import (
@@ -26,6 +27,8 @@ from trueppm_api.apps.projects.models import (
     Calendar,
     ChangesetEntry,
     ImmutableModelError,
+    Program,
+    ProgramDecision,
     Project,
     ProjectLifecycle,
     Task,
@@ -389,20 +392,6 @@ class TestTheTwoExits:
         self._open_one(client, committed)
         r = self._post(client, committed, kind="kept", expected_open_count=0)
         assert r.status_code == 409 and r.json() == {"code": "changeset_changed", "open_count": 1}
-
-    def test_commitment_move_is_refused_until_the_field_exists(
-        self, client: APIClient, committed: Project
-    ) -> None:
-        r = self._post(
-            client,
-            committed,
-            kind="taken",
-            expected_open_count=0,
-            reason_code="sponsor_moved_commitment",
-            reason="x",
-            commitment_moved=True,
-        )
-        assert r.status_code == 400 and r.json()["code"] == "commitment_not_available"
 
     @pytest.mark.parametrize("role", [Role.SCHEDULER, Role.MEMBER, Role.VIEWER])
     def test_only_admin_and_owner_decide(self, committed: Project, role: int) -> None:
@@ -773,3 +762,282 @@ class TestInlineReasonFloor:
         request = SimpleNamespace(user=user, data={"amend_reason": "RFI 10"})
         entry = amend.record_from_request(request, committed, "move", [task.pk])
         assert entry is not None and entry.reason == "RFI 10"
+
+
+TAKEN = {
+    "kind": "taken",
+    "expected_open_count": 0,
+    "reason_code": "sponsor_moved_commitment",
+    "reason": "Sponsor re-agreed the date",
+}
+
+
+@pytest.mark.django_db
+class TestCommitmentTick:
+    """The tick writes ``Project.commitment_date`` like the project PATCH; off by default."""
+
+    def _url(self, project: Project, tail: str = "") -> str:
+        return f"{API}/projects/{project.pk}/baseline-decisions/{tail}"
+
+    def _slip(self, project: Project) -> None:
+        Project.objects.filter(pk=project.pk).update(commitment_date=date(2026, 3, 20))
+        Task.objects.filter(project=project, name="Pour").update(early_finish=date(2026, 3, 27))
+
+    def test_unticked_leaves_the_stated_commitment_alone(
+        self, client: APIClient, committed: Project
+    ) -> None:
+        self._slip(committed)
+        history = committed.history.count()
+        r = client.post(self._url(committed), TAKEN, format="json")
+        assert r.status_code == 201 and r.json()["commitment_moved"] is False
+        committed.refresh_from_db()
+        assert committed.commitment_date == date(2026, 3, 20)
+        assert committed.history.count() == history
+
+    def test_ticked_moves_it_to_the_new_finish_in_project_history(
+        self,
+        client: APIClient,
+        owner: object,
+        committed: Project,
+        django_capture_on_commit_callbacks: object,
+    ) -> None:
+        from unittest.mock import patch
+
+        self._slip(committed)
+        version = Project.objects.get(pk=committed.pk).server_version
+        with (
+            patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as board,
+            django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
+        ):
+            r = client.post(
+                self._url(committed), {**TAKEN, "commitment_moved": True}, format="json"
+            )
+        assert r.status_code == 201 and r.json()["commitment_moved"] is True
+        committed.refresh_from_db()
+        assert committed.commitment_date == date(2026, 3, 27)
+        assert committed.server_version == version + 1
+        latest = committed.history.first()
+        assert latest.commitment_date == date(2026, 3, 27) and latest.history_user == owner
+        assert (str(committed.pk), "project_updated", {"id": str(committed.pk)}) in [
+            c.args for c in board.call_args_list
+        ]
+
+    @pytest.mark.parametrize("ticked", [False, True])
+    def test_preview_equals_what_taking_then_does(
+        self, client: APIClient, committed: Project, ticked: bool
+    ) -> None:
+        from trueppm_api.apps.projects.metric_provenance import forecast_commitment_facts
+
+        self._slip(committed)
+        query = "?commitment_moved=true" if ticked else ""
+        said = client.get(self._url(committed, f"preview/{query}")).json()
+        assert said["commitment_moves"] is ticked
+        assert (said["finish_from"], said["finish_to"]) == ("2026-03-20", "2026-03-27")
+        assert Project.objects.get(pk=committed.pk).commitment_date == date(2026, 3, 20)
+        before = {
+            str(k): v
+            for k, *v in Baseline.objects.get(project=committed, is_active=True).tasks.values_list(
+                "task_id", "start", "finish"
+            )
+        }
+
+        r = client.post(self._url(committed), {**TAKEN, "commitment_moved": ticked}, format="json")
+        assert r.status_code == 201
+        v2 = Baseline.objects.get(project=committed, is_active=True)
+        after = {str(k): v for k, *v in v2.tasks.values_list("task_id", "start", "finish")}
+        assert r.json()["finish_at_decision"] == said["finish_to"]
+        assert baselines.baseline_finish(v2).isoformat() == said["finish_to"]
+        assert said["tasks_with_new_dates"] == {
+            "count": sum(1 for k, v in after.items() if before.get(k) != v),
+            "of": len(after),
+        }
+        committed.refresh_from_db()
+        assert committed.commitment_date is not None
+        assert committed.commitment_date.isoformat() == (
+            said["commitment_date_to"] if ticked else said["commitment_date_from"]
+        )
+        facts = forecast_commitment_facts(
+            committed, p80=None, p80_at_day_start=None, calendar_for=None
+        )
+        assert facts["commitment_date"] == said["measured_against"]["date_to"]
+        assert facts["commitment_source"] == said["measured_against"]["source_to"]
+
+    def test_the_preview_says_health_moves_to_v2_even_unticked(
+        self, client: APIClient, committed: Project
+    ) -> None:
+        """An active baseline's finish comes before the stated date (ADR-1464 §1)."""
+        self._slip(committed)
+        said = client.get(self._url(committed, "preview/")).json()
+        assert said["commitment_moves"] is False
+        assert said["measured_against"] == {
+            "date_from": "2026-03-20",
+            "source_from": "baseline",
+            "date_to": "2026-03-27",
+            "source_to": "baseline",
+        }
+
+    def test_refused_when_the_plan_has_no_finish_and_writes_nothing(
+        self, client: APIClient, committed: Project
+    ) -> None:
+        Task.objects.filter(project=committed).update(early_finish=None)
+        r = client.post(self._url(committed), {**TAKEN, "commitment_moved": True}, format="json")
+        assert r.status_code == 400 and r.json() == {"code": "commitment_not_available"}
+        assert not BaselineDecision.objects.filter(project=committed).exists()
+
+    def test_keeping_the_baseline_cannot_move_the_commitment(
+        self, client: APIClient, committed: Project
+    ) -> None:
+        body = {"kind": "kept", "expected_open_count": 0, "commitment_moved": True}
+        r = client.post(self._url(committed), body, format="json")
+        assert r.status_code == 400 and "commitment_moved" in r.json()
+
+    def test_a_failed_activation_writes_no_trail_row_and_no_commitment(
+        self, client: APIClient, owner: object, committed: Project
+    ) -> None:
+        from unittest.mock import patch
+
+        self._slip(committed)
+        data = baselines.DecisionInput(
+            kind="taken", reason_code="estimate_correction", reason="x", commitment_moved=True
+        )
+        with (
+            patch.object(baselines, "snapshot_tasks", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError),
+        ):
+            baselines.decide(committed, user=owner, data=data)
+        with (
+            patch.object(baselines, "_move_commitment", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError),
+        ):
+            baselines.decide(committed, user=owner, data=data)
+        assert not BaselineDecision.objects.filter(project=committed).exists()
+        assert Baseline.objects.get(project=committed, is_active=True).name == "Baseline v1"
+        committed.refresh_from_db()
+        assert committed.commitment_date == date(2026, 3, 20)
+
+    @pytest.mark.parametrize("method", ["put", "patch", "delete"])
+    def test_no_route_edits_or_deletes_the_trail(
+        self, client: APIClient, committed: Project, method: str
+    ) -> None:
+        row = client.post(self._url(committed), TAKEN, format="json").json()
+        assert getattr(client, method)(self._url(committed)).status_code == 405
+        assert getattr(client, method)(self._url(committed, f"{row['id']}/")).status_code == 404
+
+
+@pytest.mark.django_db
+class TestLinkedProgramDecision:
+    """The optional link, read from both ends and withheld on each side's own membership."""
+
+    @pytest.fixture
+    def linked(self, owner: object, committed: Project) -> ProgramDecision:
+        program = Program.objects.create(name="Pad program", code="PAD")
+        ProgramMembership.objects.create(program=program, user=owner, role=Role.OWNER)
+        Project.objects.filter(pk=committed.pk).update(program=program)
+        committed.refresh_from_db()
+        return ProgramDecision.objects.create(program=program, title="Move the handover")
+
+    def _post(self, client: APIClient, project: Project, decision: ProgramDecision) -> Any:
+        return client.post(
+            f"{API}/projects/{project.pk}/baseline-decisions/",
+            {**TAKEN, "decision": str(decision.pk)},
+            format="json",
+        )
+
+    def test_the_link_reads_from_both_ends_and_survives_supersession(
+        self, client: APIClient, committed: Project, linked: ProgramDecision
+    ) -> None:
+        r = self._post(client, committed, linked)
+        assert r.status_code == 201 and r.json()["decision_title"] == "Move the handover"
+        # v3 replaces v2; the decision still led to v2.
+        assert (
+            client.post(
+                f"{API}/projects/{committed.pk}/baseline-decisions/", TAKEN, format="json"
+            ).status_code
+            == 201
+        )
+        assert Baseline.objects.get(project=committed, is_active=True).name == "Baseline v3"
+        [row] = client.get(f"{API}/programs/{linked.program_id}/decisions/").json()["results"]
+        [link] = row["baseline_links"]
+        assert (link["kind"], link["baseline_name"], link["project_name"]) == (
+            "taken",
+            "Baseline v2",
+            "Pad 39C",
+        )
+        trail = client.get(f"{API}/projects/{committed.pk}/baseline-decisions/").json()
+        assert [t["to_baseline_name"] for t in trail] == ["Baseline v3", "Baseline v2"]
+        assert trail[1]["from_baseline_name"] == "Baseline v1"
+        assert trail[1]["from_baseline_finish"] == "2026-03-20"
+
+    def test_the_title_is_withheld_from_a_project_member_outside_the_program(
+        self, client: APIClient, committed: Project, linked: ProgramDecision
+    ) -> None:
+        self._post(client, committed, linked)
+        outsider = get_user_model().objects.create_user(username="cs-out", password="pw")
+        ProjectMembership.objects.create(project=committed, user=outsider, role=Role.VIEWER)
+        [row] = _client(outsider).get(f"{API}/projects/{committed.pk}/baseline-decisions/").json()
+        assert row["decision"] == str(linked.pk) and row["decision_title"] is None
+
+    def test_the_title_is_withheld_from_a_token(
+        self, client: APIClient, owner: object, committed: Project, linked: ProgramDecision
+    ) -> None:
+        """Tokens cannot read the program decision log, so the trail does not carry it."""
+        self._post(client, committed, linked)
+        c = APIClient()
+        c.force_authenticate(user=owner, token=ApiToken(name="t"))
+        r = c.get(f"{API}/projects/{committed.pk}/baseline-decisions/")
+        assert r.status_code == 200, r.content
+        assert r.json()[0]["decision_title"] is None
+
+    def test_the_baseline_is_withheld_from_a_program_member_outside_the_project(
+        self, client: APIClient, committed: Project, linked: ProgramDecision
+    ) -> None:
+        self._post(client, committed, linked)
+        reader = get_user_model().objects.create_user(username="cs-prog", password="pw")
+        ProgramMembership.objects.create(program=linked.program, user=reader, role=Role.VIEWER)
+        body = _client(reader).get(f"{API}/programs/{linked.program_id}/decisions/").json()
+        [link] = body["results"][0]["baseline_links"]
+        assert link["project_id"] == str(committed.pk)
+        assert link["project_name"] is None and link["baseline_name"] is None
+
+    @pytest.mark.parametrize("why", ["other_program", "deleted", "not_a_program_member"])
+    def test_a_decision_the_caller_cannot_link_is_refused_alike(
+        self, owner: Any, client: APIClient, committed: Project, linked: ProgramDecision, why: str
+    ) -> None:
+        if why == "other_program":
+            other = Program.objects.create(name="Other", code="OTH")
+            ProgramMembership.objects.create(program=other, user=owner, role=Role.OWNER)
+            linked = ProgramDecision.objects.create(program=other, title="Theirs")
+        elif why == "deleted":
+            linked.soft_delete()
+        else:
+            ProgramMembership.objects.filter(user=owner).delete()
+        r = self._post(client, committed, linked)
+        assert r.status_code == 400 and r.json() == {"code": "decision_not_in_program"}
+        assert not BaselineDecision.objects.filter(project=committed).exists()
+
+    def test_query_counts_do_not_grow_with_the_trail_or_the_log(
+        self,
+        client: APIClient,
+        committed: Project,
+        linked: ProgramDecision,
+        django_assert_num_queries: Any,
+    ) -> None:
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        urls = [
+            f"{API}/projects/{committed.pk}/baseline-decisions/",
+            f"{API}/programs/{linked.program_id}/decisions/",
+        ]
+        self._post(client, committed, linked)
+        counts = []
+        for url in urls:
+            with CaptureQueriesContext(connection) as q:
+                client.get(url)
+            counts.append(len(q))
+        for n in range(3):
+            more = ProgramDecision.objects.create(program=linked.program, title=f"d{n}")
+            assert self._post(client, committed, more).status_code == 201
+        for url, count in zip(urls, counts, strict=True):
+            with django_assert_num_queries(count):
+                client.get(url)

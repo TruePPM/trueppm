@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
@@ -7,9 +8,11 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { toast } from '@/components/Toast';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
 import { ChangesetIndicator } from './ChangesetIndicator';
+import { RebaselineButton } from './RebaselineButton';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { useProject } from '@/hooks/useProject';
+import { useChangeset } from '@/hooks/useChangeset';
 import {
   useActivateBaseline,
   useBaselines,
@@ -51,6 +54,7 @@ export function BaselineManagerModal({
   // row offers no "Set active" there. Unknown lifecycle keeps today's behavior.
   const { data: project } = useProject(projectId);
   const committed = project?.lifecycle === 'active';
+  const { data: changeset } = useChangeset(projectId, canCapture && committed);
   const canActivate = roleCanActivate && !committed;
   // Rename shares create's gate (IsProjectAdmin); a committed plan may still rename.
   const canRename = canCapture;
@@ -244,8 +248,22 @@ export function BaselineManagerModal({
                     currentRole={currentRole}
                     onSheetOpenChange={setChangesetSheetOpen}
                   />
+                  {/* The indicator above is absent with nothing open; Rebaseline takes its place. */}
+                  {canCapture && changeset?.open_count === 0 && (
+                    <RebaselineButton
+                      projectId={projectId}
+                      currentRole={currentRole}
+                      onSheetOpenChange={setChangesetSheetOpen}
+                    />
+                  )}
                 </div>
               )}
+              <Link
+                to={`/projects/${projectId}/settings#baselines`}
+                className="mt-4 inline-flex min-h-11 items-center text-xs text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary md:min-h-0"
+              >
+                Change-control trail
+              </Link>
               {!canCapture && (
                 <p className="mt-4 text-xs text-neutral-text-secondary">
                   Baselines are captured by a project admin.

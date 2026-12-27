@@ -40093,6 +40093,14 @@
                 "summary": "Preview taking a new baseline",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "commitment_moved",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Preview with the commitment moved too. Off by default."
+                    },
+                    {
                         "in": "path",
                         "name": "project_pk",
                         "schema": {
@@ -83820,6 +83828,18 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "from_baseline_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "from_baseline_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "Finish of the baseline that was active, as it was captured."
+                    },
                     "to_baseline": {
                         "type": "string",
                         "format": "uuid",
@@ -83860,6 +83880,12 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "decision_title": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Title of the linked program decision. NULL when none is linked, when it was deleted, when the reader is outside the decision's program, or for a token.",
+                        "readOnly": true
+                    },
                     "entry_ids": {
                         "readOnly": true
                     },
@@ -83899,9 +83925,12 @@
                     "commitment_moved",
                     "created_at",
                     "decision",
+                    "decision_title",
                     "entry_ids",
                     "finish_at_decision",
                     "from_baseline",
+                    "from_baseline_finish",
+                    "from_baseline_name",
                     "id",
                     "kind",
                     "note",
@@ -83919,6 +83948,33 @@
                 "type": "string",
                 "description": "* `taken` - Took a new baseline\n* `kept` - Kept the baseline, let variance stand",
                 "x-trueppm-enum": "open"
+            },
+            "BaselineDecisionMeasuredAgainst": {
+                "type": "object",
+                "properties": {
+                    "date_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "source_from": {
+                        "type": "string"
+                    },
+                    "date_to": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "source_to": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "date_from",
+                    "date_to",
+                    "source_from",
+                    "source_to"
+                ]
             },
             "BaselineDecisionPreview": {
                 "type": "object",
@@ -83951,7 +84007,28 @@
                         }
                     },
                     "commitment_moves": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Whether the stated commitment date moves: the `commitment_moved` asked for."
+                    },
+                    "commitment_date_from": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "The project's stated commitment date today."
+                    },
+                    "commitment_date_to": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "What the stated date becomes when the commitment moves."
+                    },
+                    "measured_against": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BaselineDecisionMeasuredAgainst"
+                            }
+                        ],
+                        "description": "The commitment project health reads now and after. An active baseline's finish comes before the stated date, so this can move when `commitment_moves` is false."
                     },
                     "_provenance": {
                         "allOf": [
@@ -83964,10 +84041,13 @@
                 },
                 "required": [
                     "_provenance",
+                    "commitment_date_from",
+                    "commitment_date_to",
                     "commitment_moves",
                     "delta_days",
                     "finish_from",
                     "finish_to",
+                    "measured_against",
                     "milestones_moved",
                     "tasks_with_new_dates"
                 ]
@@ -85915,6 +85995,17 @@
                     },
                     "net_delta_days": {
                         "type": "integer",
+                        "nullable": true,
+                        "description": "Calendar days between the two finishes shown."
+                    },
+                    "active_baseline_working_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Working-day bitmask frozen with the active baseline; NULL if not captured."
+                    },
+                    "active_baseline_hours_per_day": {
+                        "type": "number",
+                        "format": "double",
                         "nullable": true
                     },
                     "last_kept_at": {
@@ -85943,7 +86034,9 @@
                 "required": [
                     "_provenance",
                     "active_baseline",
+                    "active_baseline_hours_per_day",
                     "active_baseline_name",
+                    "active_baseline_working_days",
                     "entries",
                     "entries_since_kept",
                     "finish_baseline",
@@ -100630,6 +100723,13 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "baseline_links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProgramDecisionBaselineLink"
+                        },
+                        "readOnly": true
+                    },
                     "impact_note": {
                         "type": "string"
                     },
@@ -100650,6 +100750,7 @@
                     }
                 },
                 "required": [
+                    "baseline_links",
                     "created_at",
                     "created_by",
                     "decided_at",
@@ -100660,6 +100761,40 @@
                     "server_version",
                     "title",
                     "updated_at"
+                ]
+            },
+            "ProgramDecisionBaselineLink": {
+                "type": "object",
+                "description": "One baseline decision that named this program decision (ADR-1477).\n\nRead from the append-only trail, so it keeps naming the baseline the decision led\nto after a later baseline replaces it. The names are ``None`` for a reader who is\nnot in that project, on the same terms as ``link``.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The baseline decision (trail entry)."
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BaselineDecisionKindEnum"
+                    },
+                    "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "project_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "baseline_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The baseline taken, or the one kept."
+                    }
+                },
+                "required": [
+                    "baseline_name",
+                    "id",
+                    "kind",
+                    "project_id",
+                    "project_name"
                 ]
             },
             "ProgramDecisionLink": {

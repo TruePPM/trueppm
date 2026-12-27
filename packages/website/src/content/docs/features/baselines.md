@@ -197,13 +197,48 @@ project's decision trail:
 - **Take a new baseline (v2).** Needs a reason code (approved scope change, sponsor moved
   the commitment, external delay, estimate correction, team change, calendar change) and a
   written reason. It is refused while any change still needs a reason. The changes it
-  covers are resolved.
+  covers are resolved. Before you confirm, the sheet shows
+  [what it would change](#before-you-take-a-new-baseline).
 - **Keep the current baseline and let variance stand.** Always available, with an optional
   note. The changes stay listed, and the next structural edit brings the review back.
 
 Re-baselining is for a plan that was re-agreed, not for turning a red number green. Only a
 Project Manager (`ADMIN`) or Owner takes either exit, and only from a signed-in session: an
 API token cannot re-baseline a plan.
+
+### Before you take a new baseline
+
+The **Take baseline v2** card shows what the decision would do, worked out by the same server
+code that then does it: the old and new baseline finish, the milestones that move, how many
+tasks get new dates, and what happens to the commitment.
+
+- **Also move the commitment date** is off by default. Re-baselining re-agrees the plan;
+  moving the date you promised is a separate decision. Ticked, it sets the project's
+  commitment date to the new baseline's finish in the same step and records it in project
+  history. It is unavailable while the plan has no computed finish.
+- **Project health follows the active baseline either way.** Health compares the P80 forecast
+  with the active baseline's finish first, and with the project's commitment date only when no
+  baseline is active. So taking a new baseline changes the date health is measured against
+  even with the tick off, and the card says so whenever that date changes.
+- **Link a decision** is optional. It appears when the project belongs to a program whose
+  [decision log](/features/program-decisions/) you can read, and the decision then shows the
+  baseline it led to.
+
+You can also start from **Project settings → Baselines → Rebaseline…**. With no open changes
+the sheet shows just the impact and the two exits. With changes open it is the same review
+sheet as above, so their reasons can't be skipped.
+
+### The change-control trail
+
+**Project settings → Baselines** shows the active baseline, its finish, the computed finish now
+with the difference in days, and the working calendar frozen with the baseline. Below it is
+the trail, newest first. Each entry says who took or kept which baseline and when, the reason
+code and the written reason (or the note, for a baseline that was kept), the change in finish,
+whether the commitment date moved, how many changes were open, and the linked decision.
+
+Any project member can read the trail, on a phone too. Entries can't be edited or deleted by
+anyone, in the app or through the API. It is a record, not an approval step: nothing waits for
+a second person. A linked decision's title shows only to members of its program.
 
 ### Reviewing the changeset in the app
 
@@ -226,7 +261,7 @@ changeset, and the plan owner answers them.
   closes the sheet without deciding.
 - **On a phone.** Instead of the header, a card at the top of the Schedule shows
   **◷ N changes open since v1** with the date of the first open change, the finish against
-  v1 (*Finish Nov 14 → Nov 19 · +3 wd vs v1 · as of 15:22*), and **Review N changes**.
+  v1 (*Finish Nov 14 → Nov 19 · +3 days vs v1 · as of 15:22*), and **Review N changes**.
   Under it, a note says that adding, moving and deleting tasks is on desktop and what the
   phone can still do (update status, % complete and dates, review the changeset, and give
   a missing reason). **Copy link** copies the page's address, and **Email it to me** opens
@@ -277,8 +312,8 @@ curl -X DELETE -H "Authorization: Bearer $JWT" \
 | `GET /api/v1/projects/{id}/changeset/` | Open changes since the active baseline, unanswered first, with counts, the finish against the baseline and `_provenance` | Any project member |
 | `PATCH /api/v1/projects/{id}/changeset/entries/{entryId}/` | Answer an entry's reason once (`{"reason": "..."}`). A second answer is `409 reason_already_set` | Scheduler (`SCHEDULER`) |
 | `GET /api/v1/projects/{id}/baseline-decisions/` | The decision trail, newest first | Any project member |
-| `GET /api/v1/projects/{id}/baseline-decisions/preview/` | What taking a new baseline would do: finish before and after, milestones that move, tasks with new dates | Project Manager (`ADMIN`) |
-| `POST /api/v1/projects/{id}/baseline-decisions/` | Take a new baseline (`kind: "taken"`) or keep this one (`kind: "kept"`). Send `expected_open_count`; a stale count is `409 changeset_changed`, and an unanswered change blocks `taken` with `409 changeset_unreasoned` naming the entries | Project Manager (`ADMIN`), signed-in session only |
+| `GET /api/v1/projects/{id}/baseline-decisions/preview/` | What taking a new baseline would do: finish before and after, milestones that move, tasks with new dates, the commitment date and what health is measured against. Add `?commitment_moved=true` to preview the tick | Project Manager (`ADMIN`) |
+| `POST /api/v1/projects/{id}/baseline-decisions/` | Take a new baseline (`kind: "taken"`) or keep this one (`kind: "kept"`). Send `expected_open_count`; a stale count is `409 changeset_changed`, and an unanswered change blocks `taken` with `409 changeset_unreasoned` naming the entries. With `taken`, `commitment_moved: true` also moves the project's commitment date to the new finish, and `decision` links a program decision | Project Manager (`ADMIN`), signed-in session only |
 | `PATCH /api/v1/projects/{id}/baselines/{baselineId}/` | Rename a baseline (`{"name": "..."}`, required, trimmed, at most 255 characters, unique per project; other fields in the body are ignored). `PUT` is not supported. Ships in 0.5 | Project Manager (`ADMIN`) |
 | `DELETE /api/v1/projects/{id}/baselines/{baselineId}/` | Delete a baseline | Project Admin (`OWNER`) |
 
