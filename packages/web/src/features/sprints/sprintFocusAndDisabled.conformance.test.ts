@@ -12,12 +12,13 @@ const OPENING_TAG = /(?:^|\(|&&|\?|:|return)\s*<([A-Za-z][\w.]*)/;
 const CLASS_CONST = /^\s*(?:export )?const (\w+)\s*=\s*(?:$|['"`[])/;
 
 /**
- * Who may keep `focus-visible:ring`: text entry and links (web-rule 4). Everything
+ * Who may keep `focus-visible:ring`: form fields and links (web-rule 4). Everything
  * else (button, summary, a new class constant) is flagged until it is listed here.
  */
 const KEEPS_FOCUS_VISIBLE = new Set([
   '<input',
   '<textarea',
+  '<select',
   '<a',
   '<Link',
   'const inputClass',
@@ -42,7 +43,7 @@ describe('sprints focus rings and disabled styles (#5391)', () => {
     expect(files.length).toBeGreaterThan(20);
   });
 
-  it('uses focus:, not focus-visible:, outside inputs and links (web-rule 4)', () => {
+  it('uses focus:, not focus-visible:, outside form fields and links (web-rule 4)', () => {
     const offenders = files.flatMap(([path, src]) => {
       const lines = src.split('\n');
       return lines.flatMap((line, i) => {
