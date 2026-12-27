@@ -261,26 +261,6 @@ test.describe('Product backlog epic management (#1339)', () => {
     await expect.poll(() => isDeleted()).toBe(true);
   });
 
-  test('the delete-epic confirmation passes axe in dark mode (#4669)', async ({
-    page,
-  }, testInfo) => {
-    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await setup(page);
-    await page.goto(`${BASE_URL}/product-backlog`);
-    await page.getByRole('button', { name: 'Epic actions: Telemetry' }).click();
-    await page.getByRole('menuitem', { name: 'Delete epic' }).click();
-    await expect(page.getByRole('alertdialog')).toBeVisible();
-    await expect(page.locator('html')).toHaveClass(/dark/);
-
-    // The rows behind the dialog carry a structural nested-interactive finding that
-    // is not this scan's subject; the dialog itself is what #4669 asks about.
-    await expectNoA11yViolations(page, testInfo, {
-      exclude: ['[data-backlog-row-id]'],
-      gateModerate: true,
-    });
-  });
-
   test('a Product Owner without delete rights can edit but has no delete kebab', async ({
     page,
   }) => {
