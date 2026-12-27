@@ -16,7 +16,13 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- Behavioral: `derive_value` now reports the right `calendar_days_added` for an SF
+  successor term with zero or negative lag
+  ([#5571](https://gitlab.com/trueppm/trueppm/-/issues/5571)). It was one day too
+  high, counting the link's own extra day as a calendar snap. Dates and binding terms
+  are unchanged.
 
 ## [0.5.0a3] - 2026-12-25
 
