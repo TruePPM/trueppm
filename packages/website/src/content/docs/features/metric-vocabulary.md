@@ -43,7 +43,8 @@ The `monte-carlo/latest/` fields are described in the [Scheduling and forecast A
 
 | Metric | Field | Owner | As of | Definition |
 |---|---|---|---|---|
-| Health band | `health_band` | `GET /projects/{id}/status-summary/` | `as_of` | The project's health: the project manager's own report when one is filed, otherwise critical when any incomplete leaf task is on the critical path, at risk when any incomplete leaf task has 5 or fewer working days of total float, and on track when neither holds. Leaf tasks here are the ones the At-risk and Critical tasks rows below count. |
+| Health band | `health_band` | `GET /projects/{id}/status-summary/` | `as_of` | The project's health: the project manager's own report when one is filed, otherwise the P80 finish measured against the commitment: on track when it is on or before the commitment, at risk when it is 1 to 5 days later, critical when it is more than 5 days later, and not computable when there is no commitment or no forecast. |
+| Health band, old rule | `health_band` with `?health_basis=float_counts` (deprecated, removed in 0.6) | `GET /projects/{id}/status-summary/` | `as_of` | The project's health: the project manager's own report when one is filed, otherwise critical when any incomplete leaf task is on the critical path, at risk when any incomplete leaf task has 5 or fewer working days of total float, and on track when neither holds. |
 | At-risk tasks | `at_risk_count` | `GET /projects/{id}/status-summary/` | `as_of` | Incomplete leaf tasks with 5 or fewer working days of total float. Negative float is not computed yet, so the count does not single out tasks already late. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. Tracked in [#804](https://gitlab.com/trueppm/trueppm/-/issues/804). |
 | Critical tasks | `critical_count` | `GET /projects/{id}/status-summary/` | `as_of` | Incomplete leaf tasks on the critical path. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. |
 | Blocked tasks | `blocked_count` | `GET /projects/{id}/status-summary/` | `as_of` | Live tasks flagged blocked (a blocked reason is recorded): the rule the blocked list uses, counted in full rather than capped at the list's row limit. |
@@ -120,6 +121,7 @@ the program has turned on, keyed by the KPI's name.
 | Cross-project links | `summary.cross_project_link_count` | `GET /programs/{id}/rollup/` | `as_of` | Accepted dependencies, counted once per link, whose predecessor and successor sit in two different projects of this program that you are a member of. Pending proposals and links that leave the program are not counted. |
 | Lowest-health project | `critical_project` | `GET /programs/{id}/rollup/` | `as_of` | The project in this program, of those you are a member of, with the worst schedule health band (critical, then at risk, then on track), ties broken by more incomplete critical-path leaf tasks, then by name. Null when none of them has a band yet. It is named even when its band is on track. |
 | Next milestone (program) | `next_milestone` | `GET /programs/{id}/rollup/` | `as_of` | The soonest milestone whose forecast finish is today or later, across the projects in this program that you are a member of: the earliest of the next milestones those projects' Overviews show. Null when none has one. |
+| Program health band | `health_band` | `GET /programs/{id}/rollup/` | `health_as_of` | The program's health: the worst health band among its projects, each weighted the same. Projects with no computable band are left out and counted. |
 | Project row | `projects[]` | `GET /programs/{id}/rollup/` | each row's `forecast_as_of`; the payload's `as_of` | One contributing project: its own latest forecast (P50 and P80) and the P80's working-day delta against its commitment, its schedule band, and its project manager's latest posted status update. Projects the caller is not a member of carry only their name. |
 
 **Program health is the schedule performance rollup, not the project health
@@ -160,13 +162,35 @@ The server picks the commitment with the first rule that applies, and returns
 the sentence for that rule as `definitions.commitment_date`:
 
 - The commitment is the active baseline's finish: the latest baselined finish date of any task.
-- The commitment is the parent program's target date, because the project has no active baseline with dates.
-- There is no commitment: the project has no active baseline with dates and no program target date.
+- The commitment is the date set on the project, because the project has no active baseline with dates.
+- The commitment is the parent program's target date, because the project has no active baseline with dates and no commitment date of its own.
+- There is no commitment: the project has no active baseline with dates, no commitment date of its own and no program target date.
 
-`commitment_source` says which rule applied (`baseline`, `program_target`, or
+`commitment_source` says which rule applied (`baseline`, `project_target`, `program_target`, or
 `none`). The commitment is worked out on every response rather than stored with
-the run. Activating a baseline or changing a program's target date therefore
-updates the comparison without a new simulation.
+the run. Activating a baseline or changing either date therefore updates the
+comparison without a new simulation.
+
+From 0.5 a project Admin or Owner will set the project's own date with **Set
+commitment**, offered on the health badge when a project has no commitment and in the
+[getting started checklist](/features/getting-started-checklist/). It is the
+`commitment_date` field on the project. API tokens can't set it.
+
+## Project health
+
+The health badge shows one of four readings. **On track**, **At risk** and
+**Critical** compare the P80 finish with the commitment. **Not computable** means one of
+the two is missing, and the badge says which.
+
+A project manager's own report takes precedence over the engine. The badge then shows
+both, "PM reports On track · engine says Critical", with the report's age. After 14 days
+it asks the project manager to confirm the report. My Work lists every report of yours
+that old and confirms them in one step.
+
+A program shows the worst health band among its projects, says how many projects it
+covers, and names the project that set it when you can open that project. Projects that
+are not computable are left out and counted. TruePPM doesn't combine health across
+programs.
 
 ## When a figure cannot be computed
 
@@ -220,7 +244,8 @@ The cost KPIs keep their own reasons, described on the
 ## Who sees the commitment
 
 The forecast is readable by every project member, Viewer and up. When the
-commitment comes from the parent program, those readers see the program's target
+commitment is the project's own date, those readers see it. When it comes from the
+parent program, they also see the program's target
 date, including members of the project who are not members of the program. Only
 the date is shown. The program's name and its other projects stay behind program
 membership. A soft-deleted program's date is never used.

@@ -929,6 +929,9 @@ class _Exporter:
             # The data date bounds the ADR-1153 actual dates (``max(status_date, today)``),
             # so it must travel with them or a forward-dated actual fails re-import (#4824).
             block["status_date"] = self._date_str(project.status_date)
+        if project.commitment_date is not None:
+            # Dropping it would leave the copy's health band not computable (ADR-1464).
+            block["commitment_date"] = self._date_str(project.commitment_date)
         if project.lead_id is not None:
             block["lead"] = self._user_slug(project.lead)
         if project.calendar_id is not None:

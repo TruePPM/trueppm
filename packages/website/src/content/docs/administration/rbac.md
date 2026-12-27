@@ -73,11 +73,20 @@ A token whose minter's account has been **deleted** is a separate case, and it i
 unchanged: those two write endpoints refuse it, because a deleted
 minter leaves the token with no user to act as.
 
+### Health report and commitment date
+
+From 0.5 two project facts take a **person** who is project **Admin** or **Owner**: the
+health report (with its note) and the project's commitment date. Scheduler, Member and
+Viewer are refused, and so is every API token whatever its owner's role, because the
+commitment is the date the health band is measured against. A refused token attempt is
+recorded in the agent actions log. Confirming reports in bulk applies the same rule to
+each project separately.
+
 ### The one program fact a project role reaches
 
 The reverse direction holds too: a project role is not a read grant on its program.
 There is one exception. When a project in a program has no active baseline with
-dates, its forecast is measured against the program's target date, and the
+dates and no commitment date of its own, its forecast is measured against the program's target date, and the
 forecast (`GET /projects/{id}/monte-carlo/latest/` and the run that produces it)
 returns that date as `commitment_date`, with `commitment_source: "program_target"`.
 Any project member who can read the forecast sees it, Viewer and up, including

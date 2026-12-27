@@ -35826,9 +35826,22 @@
         "/api/v1/projects/{id}/status-summary/": {
             "get": {
                 "operationId": "v1_projects_status_summary_retrieve",
-                "description": "Project health summary for the TopBar and StatusBar shell components.\n\nReturns task counts, health signals, and recency metadata in a single\nrequest so the shell avoids waterfall fetches on every project view.\n\nAt-risk: incomplete tasks with total_float <= 5 working days. Negative\nfloat is not computed yet, so late tasks are not singled out.\nCritical: incomplete tasks where is_critical=True.\n\nBoth counts are leaf rows only — a phase's ``total_float`` and\n``is_critical`` are rollups of its children\n(``scheduling.services._rollup_one_summary``), not facts about the phase\nrow itself (ADR-0024/ADR-0293), so counting the phase on top of the leaf\nwhose value it rolled up would double-count that leaf. Drawer subtasks are\nleft out for the same reason (#4277). Same\n:func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the\nproject overview's ``critical_task_count`` (#4238/#4242/#4250).\n\nhealth_band comes from :func:`compute_health_band` — the manual\nProject.health override when the PM has reported one, otherwise the\ncounts. It is on the payload because the shell chip fetches this endpoint\nand nothing else: without it the chip could only ever see the counts\nbranch, and contradicted the PM's own report (#3501).\n\nhealth_band_source names which of those two branches decided it, from the\nsame call. The shell chip's popover explains the band by listing the\nat-risk and critical tasks, so a reported band needs to say so — otherwise\na red \"Critical\" header sits above two \"0 tasks\" rows and reads as a\nbroken tool rather than as the PM's report (#3525). It is a server fact\nbecause a client cannot infer it: a report that happens to agree with the\ncounts is indistinguishable from no report at all.\n\nP80 is the most recent persisted MonteCarloRun's p80 for this project, or\nnull when no run has been recorded. Null means \"no forecast exists\", not\n\"not computed yet\" — a client may render \"P80 —\" for it without having to\nguess which of the two it is looking at.",
+                "description": "Project health summary for the TopBar and StatusBar shell components.\n\nReturns task counts, health signals, and recency metadata in a single\nrequest so the shell avoids waterfall fetches on every project view.\n\nAt-risk: incomplete tasks with total_float <= 5 working days. Negative\nfloat is not computed yet, so late tasks are not singled out.\nCritical: incomplete tasks where is_critical=True.\n\nBoth counts are leaf rows only — a phase's ``total_float`` and\n``is_critical`` are rollups of its children\n(``scheduling.services._rollup_one_summary``), not facts about the phase\nrow itself (ADR-0024/ADR-0293), so counting the phase on top of the leaf\nwhose value it rolled up would double-count that leaf. Drawer subtasks are\nleft out for the same reason (#4277). Same\n:func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the\nproject overview's ``critical_task_count`` (#4238/#4242/#4250).\n\nThe health fields come from :func:`health_band.health_facts_by_project`: the\nPM's report when one is filed, otherwise the P80 against the commitment, with\nthe engine's own band and its derivation beside it (ADR-1464). They are on this\npayload because the shell chip fetches this endpoint and nothing else, and a\nclient cannot work out from a band alone who or what decided it (#3501, #3525).\n\nP80 is the most recent persisted MonteCarloRun's p80 for this project, or\nnull when no run has been recorded. Null means \"no forecast exists\", not\n\"not computed yet\" — a client may render \"P80 —\" for it without having to\nguess which of the two it is looking at.",
                 "summary": "Get the project status summary",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "health_basis",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "float_counts",
+                                "p80_vs_commitment"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Which rule derives the band. `float_counts` returns the rule used before 0.5 and is deprecated: the response carries `Deprecation` and `Sunset` headers, and the parameter is removed in 0.6. Omit it for the current rule."
+                    },
                     {
                         "in": "path",
                         "name": "id",
@@ -57697,9 +57710,22 @@
         "/api/v1/projects/health-summary/": {
             "get": {
                 "operationId": "v1_projects_health_summary_list",
-                "description": "Compact \"my projects\" health triage for the My Work page (ADR-0401).\n\nReturns one row per project the caller is a member of (excluding archived),\neach carrying a derived ``health_band`` plus the same at-risk / critical task\ncounts the single-project status-summary uses, so a PM overseeing many\nprojects can see \"which of mine is on fire?\" without opening each.\n\nScope is the caller's OWN member projects (adoption lens, OSS) — it is NOT a\ncross-program or portfolio rollup (that governance surface stays Enterprise,\nADR-0030/0088). The membership filter lives in ProjectScopedViewSet.get_queryset.\n\nAt-risk / critical use the status_summary semantics: incomplete tasks with\ntotal_float <= 5 working days → at_risk_count; incomplete is_critical=True →\ncritical_count. Leaf rows only (#4250) — a phase's total_float/is_critical\nare rollups of its children, not facts about the phase row itself\n(ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls\nthem into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.\n\nThe two counts come from :func:`program_rollup.risk_counts_by_project`, a\ngrouped query over ``Task`` keyed by ``project_id``, rather than a\nreverse-FK ``Count(\"tasks\", filter=...)`` annotation on this queryset —\nthe phase exclusion's RawSQL names its own FROM table literally and\ncannot safely ride a join whose alias this query does not control. See\nthat function's docstring for why.\n\nhealth_band comes from :func:`compute_health_band` — the same rule the\nsingle-project status-summary calls, so the two cannot disagree about one\nproject (#3501). health_band_source rides along for the same reason: the\nprovenance is published on both endpoints or on neither, or the two\ndisagree one level up about whether a band is a person's call (#3525).",
+                "description": "Compact \"my projects\" health triage for the My Work page (ADR-0401).\n\nReturns one row per project the caller is a member of (excluding archived),\neach carrying a derived ``health_band`` plus the same at-risk / critical task\ncounts the single-project status-summary uses, so a PM overseeing many\nprojects can see \"which of mine is on fire?\" without opening each.\n\nScope is the caller's OWN member projects (adoption lens, OSS) — it is NOT a\ncross-program or portfolio rollup (that governance surface stays Enterprise,\nADR-0030/0088). The membership filter lives in ProjectScopedViewSet.get_queryset.\n\nAt-risk / critical use the status_summary semantics: incomplete tasks with\ntotal_float <= 5 working days → at_risk_count; incomplete is_critical=True →\ncritical_count. Leaf rows only (#4250) — a phase's total_float/is_critical\nare rollups of its children, not facts about the phase row itself\n(ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls\nthem into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.\n\nThe two counts come from :func:`program_rollup.risk_counts_by_project`, a\ngrouped query over ``Task`` keyed by ``project_id``, rather than a\nreverse-FK ``Count(\"tasks\", filter=...)`` annotation on this queryset —\nthe phase exclusion's RawSQL names its own FROM table literally and\ncannot safely ride a join whose alias this query does not control. See\nthat function's docstring for why.\n\nThe health fields are the same :func:`health_band.health_facts_by_project` row\nthe single-project status-summary publishes, so the two cannot disagree about\none project (#3501). Rows sit side by side and nothing is computed across them:\na count per band here would be a cross-program figure (ADR-1464 Decision 5).",
                 "summary": "Health summary across the caller's own projects (ADR-0401, #1941)",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "health_basis",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "float_counts",
+                                "p80_vs_commitment"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Which rule derives the band. `float_counts` returns the rule used before 0.5 and is deprecated: the response carries `Deprecation` and `Sunset` headers, and the parameter is removed in 0.6. Omit it for the current rule."
+                    },
                     {
                         "in": "query",
                         "name": "program__isnull",
@@ -57859,6 +57885,172 @@
                         }
                     }
                 }
+            }
+        },
+        "/api/v1/projects/reconfirm-health/": {
+            "post": {
+                "operationId": "v1_projects_reconfirm_health_create",
+                "description": "Say that the health reports on these projects still stand (ADR-1464).\n\nEach id is judged on its own: the caller's role is resolved per project and a\nrefusal on one never stops the others, so a PM with many reports answers once.\nA project the caller is not a member of reads exactly like one that does not\nexist, so the list cannot be used to probe for ids.\n\nA person's act only: every API token is refused, and the attempt is recorded.\nSafe to repeat; a second call moves the timestamp again.",
+                "summary": "Reconfirm the health reports on several projects",
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReconfirmHealthRequestRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReconfirmHealthRequestRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReconfirmHealthRequestRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReconfirmHealthResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ]
             }
         },
         "/api/v1/projects/trash/": {
@@ -83544,6 +83736,15 @@
                 "description": "* `proposed` - Proposed\n* `pulled` - Pulled\n* `archived` - Archived",
                 "x-trueppm-enum": "open"
             },
+            "BandBasisEnum": {
+                "enum": [
+                    "p80_vs_commitment",
+                    "float_counts"
+                ],
+                "type": "string",
+                "description": "* `p80_vs_commitment` - p80_vs_commitment\n* `float_counts` - float_counts",
+                "x-trueppm-enum": "open"
+            },
             "Baseline": {
                 "type": "object",
                 "description": "List / create response shape for Baseline.\n\ntask_count is annotated by BaselineViewSet.get_queryset() and is read-only.\nname is optional on create — the view supplies an auto-generated default.",
@@ -85982,11 +86183,12 @@
             "CommitmentSourceEnum": {
                 "enum": [
                     "baseline",
+                    "project_target",
                     "program_target",
                     "none"
                 ],
                 "type": "string",
-                "description": "* `baseline` - baseline\n* `program_target` - program_target\n* `none` - none",
+                "description": "* `baseline` - baseline\n* `project_target` - project_target\n* `program_target` - program_target\n* `none` - none",
                 "x-trueppm-enum": "open"
             },
             "ConfiguredViaEnum": {
@@ -89303,7 +89505,7 @@
             },
             "GettingStarted": {
                 "type": "object",
-                "description": "The workspace facts the shell's getting-started checklist reads (#1413).\n\nEach field is a fact about the workspace as the caller can see it, never about\na plan (design D15): a fourth \"item\" that is a property of a plan belongs to\nADR-0799's derived Next strip, not here. ``schedule_project_id`` is the caller's\nnewest member project, which is where the \"Build a schedule\" item points (D2);\nits two booleans are the compound fact behind that item's ``1 of 2`` state.",
+                "description": "The workspace facts the shell's getting-started checklist reads (#1413).\n\nEach field is a first-run milestone as the caller can see it, not upkeep of a plan (design\nD15): that belongs to ADR-0799's derived Next strip. ``commitment_set`` is here because\nproject health cannot be computed without a commitment (ADR-1464). ``schedule_project_id``\nis the caller's newest member project, which is where the \"Build a schedule\" item points\n(D2); its two booleans are the compound fact behind that item's ``1 of 2`` state.",
                 "properties": {
                     "project_count": {
                         "type": "integer",
@@ -89326,9 +89528,14 @@
                     "schedule_has_dependencies": {
                         "type": "boolean",
                         "description": "That project has at least one live dependency."
+                    },
+                    "commitment_set": {
+                        "type": "boolean",
+                        "description": "That project has a commitment to measure its forecast against: an active baseline with dates, its own commitment date, or its program's target date."
                     }
                 },
                 "required": [
+                    "commitment_set",
                     "project_count",
                     "schedule_has_dependencies",
                     "schedule_has_items",
@@ -89633,7 +89840,7 @@
                 "description": "* `sparse_dependency_network` - Fewer than half of tasks are linked\n* `no_sprints` - The project has no sprints\n* `no_scheduled_tasks` - No task has scheduled dates\n* `dependency_network` - At least half of tasks are linked\n* `no_velocity_forecast` - Not enough velocity history\n* `velocity_withheld` - Velocity is not shared with this caller",
                 "x-trueppm-enum": "open"
             },
-            "HealthBandEnum": {
+            "Health049Enum": {
                 "enum": [
                     "on_track",
                     "at_risk",
@@ -89641,6 +89848,17 @@
                 ],
                 "type": "string",
                 "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical",
+                "x-trueppm-enum": "open"
+            },
+            "HealthBandEnum": {
+                "enum": [
+                    "on_track",
+                    "at_risk",
+                    "critical",
+                    "not_computable"
+                ],
+                "type": "string",
+                "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable",
                 "x-trueppm-enum": "open"
             },
             "HealthBandSourceEnum": {
@@ -89661,6 +89879,15 @@
                 ],
                 "type": "string",
                 "description": "* `AUTO` - Auto\n* `ON_TRACK` - On track\n* `AT_RISK` - At risk\n* `CRITICAL` - Critical",
+                "x-trueppm-enum": "open"
+            },
+            "HealthReasonEnum": {
+                "enum": [
+                    "no_commitment",
+                    "no_forecast"
+                ],
+                "type": "string",
+                "description": "* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
                 "x-trueppm-enum": "open"
             },
             "HealthResponse": {
@@ -90715,6 +90942,16 @@
                 ],
                 "type": "string",
                 "description": "* `on-track` - on-track\n* `at-risk` - at-risk\n* `critical` - critical",
+                "x-trueppm-enum": "open"
+            },
+            "LoadHealthEnum": {
+                "enum": [
+                    "on_track",
+                    "at_risk",
+                    "critical"
+                ],
+                "type": "string",
+                "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical",
                 "x-trueppm-enum": "open"
             },
             "LoadSampleBodyRequest": {
@@ -92820,7 +93057,7 @@
                         "type": "string",
                         "format": "date",
                         "nullable": true,
-                        "description": "The date the forecast is measured against (ADR-1314): the active baseline's finish, else the parent program's target date, else null. commitment_source says which rule applied. Derived per response, so a baseline activated after the run is reflected without a rerun."
+                        "description": "The date the forecast is measured against (ADR-1314): the active baseline's finish, else the project's own commitment date, else the parent program's target date, else null. commitment_source says which rule applied. Derived per response, so a baseline activated after the run is reflected without a rerun."
                     },
                     "commitment_source": {
                         "allOf": [
@@ -92828,7 +93065,7 @@
                                 "$ref": "#/components/schemas/CommitmentSourceEnum"
                             }
                         ],
-                        "description": "Which commitment rule supplied commitment_date; `none` when none did.\n\n* `baseline` - baseline\n* `program_target` - program_target\n* `none` - none"
+                        "description": "Which commitment rule supplied commitment_date; `none` when none did.\n\n* `baseline` - baseline\n* `project_target` - project_target\n* `program_target` - program_target\n* `none` - none"
                     },
                     "p80_delta_vs_commitment_days": {
                         "type": "integer",
@@ -92840,7 +93077,7 @@
                         "description": "Why the delta is null (rule 119): `no_commitment` — no rule supplied a commitment date; `no_forecast` — the run has no P80. Null when the delta is set.\n\n* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/P80DeltaVsCommitmentReasonEnum"
+                                "$ref": "#/components/schemas/HealthReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -92918,7 +93155,7 @@
                     },
                     "commitment_date": {
                         "type": "string",
-                        "description": "Which commitment rule applied: the active baseline's finish, the parent program's target date, or none."
+                        "description": "Which commitment rule applied: the active baseline's finish, the project's own commitment date, the parent program's target date, or none."
                     }
                 },
                 "required": [
@@ -94482,15 +94719,6 @@
                 "required": [
                     "new_owner_user_id"
                 ]
-            },
-            "P80DeltaVsCommitmentReasonEnum": {
-                "enum": [
-                    "no_commitment",
-                    "no_forecast"
-                ],
-                "type": "string",
-                "description": "* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
-                "x-trueppm-enum": "open"
             },
             "PaginatedAcceptanceCriterionList": {
                 "type": "object",
@@ -97511,6 +97739,15 @@
                     },
                     "health": {
                         "$ref": "#/components/schemas/HealthEnum"
+                    },
+                    "health_report_note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
                     },
                     "visibility": {
                         "$ref": "#/components/schemas/VisibilityEnum"
@@ -100667,6 +100904,123 @@
                     "status"
                 ]
             },
+            "ProgramHealthDerivation": {
+                "type": "object",
+                "properties": {
+                    "rule": {
+                        "$ref": "#/components/schemas/RuleEnum"
+                    },
+                    "driver_project": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramHealthDriverProject"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The project that set the band, with its own derivation. Null when the caller cannot open it (see driver_restricted) or nothing is computable."
+                    },
+                    "driver_restricted": {
+                        "type": "boolean",
+                        "description": "True when the band came from a project the caller cannot open."
+                    },
+                    "total": {
+                        "type": "integer",
+                        "description": "Projects contributing to the program."
+                    },
+                    "computable": {
+                        "type": "integer",
+                        "description": "How many have a band; the rest are left out of the reduction."
+                    },
+                    "reported": {
+                        "type": "integer",
+                        "description": "How many of those bands are a project manager's report."
+                    }
+                },
+                "required": [
+                    "computable",
+                    "driver_project",
+                    "driver_restricted",
+                    "reported",
+                    "rule",
+                    "total"
+                ]
+            },
+            "ProgramHealthDriverDerivation": {
+                "type": "object",
+                "properties": {
+                    "basis": {
+                        "$ref": "#/components/schemas/BandBasisEnum"
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "commitment_source": {
+                        "$ref": "#/components/schemas/CommitmentSourceEnum"
+                    },
+                    "delta": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "p80_delta_vs_commitment_days: positive when the P80 is later than the commitment. Null when either date is missing."
+                    },
+                    "mc_run_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The saved forecast run the P80 came from."
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When that forecast ran."
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "basis",
+                    "commitment_date",
+                    "commitment_source",
+                    "delta",
+                    "mc_run_id",
+                    "p80"
+                ]
+            },
+            "ProgramHealthDriverProject": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "health_band_source": {
+                        "$ref": "#/components/schemas/HealthBandSourceEnum"
+                    },
+                    "derivation": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramHealthDriverDerivation"
+                            }
+                        ],
+                        "description": "What engine_band was computed from (ADR-1464), so a reader can cite it."
+                    }
+                },
+                "required": [
+                    "derivation",
+                    "health_band_source",
+                    "id",
+                    "name"
+                ]
+            },
             "ProgramHealthEnum": {
                 "enum": [
                     "on_track",
@@ -101581,6 +101935,51 @@
                         "nullable": true,
                         "description": "Why program_health is unknown (rule 119): no_projects, or no_planned_work when no contributing project has work planned by today; else null."
                     },
+                    "health_band": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "The program's health: the worst health band among its projects, each weighted the same. Projects with no computable band are left out and counted. An open enum: treat a value you do not know as not_computable.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable"
+                    },
+                    "band_basis": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BandBasisEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "health_reason": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Why health_band is not_computable; null when it was computed.\n\n* `no_projects` - no_projects\n* `no_child_computable` - no_child_computable",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramRollupHealthReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "health_as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The oldest forecast the band read; null when no project has one."
+                    },
+                    "derivation": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramHealthDerivation"
+                            }
+                        ],
+                        "description": "How health_band was reduced from the program's projects (ADR-1464)."
+                    },
                     "kpis": {
                         "type": "object",
                         "additionalProperties": {
@@ -101652,8 +102051,13 @@
                 "required": [
                     "aggregation_policy",
                     "as_of",
+                    "band_basis",
                     "definitions",
+                    "derivation",
                     "forecast",
+                    "health_as_of",
+                    "health_band",
+                    "health_reason",
                     "kpis",
                     "next_milestone",
                     "policy_available",
@@ -101711,7 +102115,7 @@
                     "health": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/HealthBandEnum"
+                                "$ref": "#/components/schemas/Health049Enum"
                             }
                         ],
                         "readOnly": true,
@@ -101732,6 +102136,11 @@
                         "type": "string",
                         "readOnly": true,
                         "description": "Each contributing project's schedule performance band (the SPI proxy: completed planned work divided by work planned by today) combined under the program's aggregation policy, leaving out projects with nothing planned yet; unknown when none has. Not the project health band."
+                    },
+                    "health_band": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The program's health: the worst health band among its projects, each weighted the same. Projects with no computable band are left out and counted."
                     },
                     "schedule_variance": {
                         "type": "string",
@@ -101825,8 +102234,18 @@
                     }
                 },
                 "required": [
+                    "health_band",
                     "program_health"
                 ]
+            },
+            "ProgramRollupHealthReasonEnum": {
+                "enum": [
+                    "no_projects",
+                    "no_child_computable"
+                ],
+                "type": "string",
+                "description": "* `no_projects` - no_projects\n* `no_child_computable` - no_child_computable",
+                "x-trueppm-enum": "open"
             },
             "ProgramRollupKpiEntry": {
                 "type": "object",
@@ -102198,7 +102617,7 @@
                         "nullable": true,
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/P80DeltaVsCommitmentReasonEnum"
+                                "$ref": "#/components/schemas/HealthReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -102752,6 +103171,21 @@
                     "health": {
                         "$ref": "#/components/schemas/HealthEnum"
                     },
+                    "health_reported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "health_report_note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
                     "visibility": {
                         "$ref": "#/components/schemas/VisibilityEnum"
                     },
@@ -103288,6 +103722,7 @@
                     "effective_sprint_picker_ready_only_default",
                     "effective_surface_visibility",
                     "effective_task_duration_change_percent_policy",
+                    "health_reported_at",
                     "id",
                     "inherited_allow_guests",
                     "inherited_allowed_attachment_types",
@@ -104347,6 +104782,21 @@
                     "health": {
                         "$ref": "#/components/schemas/HealthEnum"
                     },
+                    "health_reported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "health_report_note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
                     "visibility": {
                         "$ref": "#/components/schemas/VisibilityEnum"
                     },
@@ -104953,6 +105403,7 @@
                     "effective_sprint_picker_ready_only_default",
                     "effective_surface_visibility",
                     "effective_task_duration_change_percent_policy",
+                    "health_reported_at",
                     "id",
                     "inherited_allow_guests",
                     "inherited_allowed_attachment_types",
@@ -105312,7 +105763,12 @@
                         "type": "string"
                     },
                     "health_band": {
-                        "$ref": "#/components/schemas/HealthBandEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "description": "The project's health band: the project manager's report when one is filed, otherwise engine_band. Print this value; never re-derive it. An open enum: treat a value you do not know as not_computable.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable"
                     },
                     "health_band_source": {
                         "allOf": [
@@ -105320,7 +105776,57 @@
                                 "$ref": "#/components/schemas/HealthBandSourceEnum"
                             }
                         ],
-                        "description": "Whether this row's health_band came from a project manager's manual report ('reported') or from the two counts beside it ('derived'). Same rule and same vocabulary as the single-project status summary.\n\n* `reported` - reported\n* `derived` - derived"
+                        "description": "What decided health_band: 'reported' (a project manager set Project.health by hand) or 'derived' (health is AUTO, so engine_band did). A report that agrees with the engine looks the same without this. For who filed it, read GET /projects/{id}/history/.\n\n* `reported` - reported\n* `derived` - derived"
+                    },
+                    "band_basis": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BandBasisEnum"
+                            }
+                        ],
+                        "description": "The rule engine_band was derived by.\n\n* `p80_vs_commitment` - p80_vs_commitment\n* `float_counts` - float_counts"
+                    },
+                    "engine_band": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "description": "The derived band, present even when a report decided health_band, so the two can be shown side by side.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable"
+                    },
+                    "health_reason": {
+                        "nullable": true,
+                        "description": "Why engine_band is not_computable; null when it was computed.\n\n* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "health_reported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the report was filed or last reconfirmed. Null when no report is filed, and when a report predates this field (its age is unknown)."
+                    },
+                    "health_report_note": {
+                        "type": "string",
+                        "description": "Why the project manager reported it, in their words."
+                    },
+                    "derivation": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectHealthSummaryHealthDerivation"
+                            }
+                        ],
+                        "description": "What engine_band was computed from (ADR-1464), so a reader can cite it."
+                    },
+                    "can_report_health": {
+                        "type": "boolean",
+                        "description": "Whether the caller may set this project's health report and commitment date (Project Manager or above)."
                     },
                     "at_risk_count": {
                         "type": "integer"
@@ -105331,11 +105837,65 @@
                 },
                 "required": [
                     "at_risk_count",
+                    "band_basis",
+                    "can_report_health",
                     "critical_count",
+                    "derivation",
+                    "engine_band",
                     "health_band",
                     "health_band_source",
+                    "health_reason",
+                    "health_report_note",
+                    "health_reported_at",
                     "id",
                     "name"
+                ]
+            },
+            "ProjectHealthSummaryHealthDerivation": {
+                "type": "object",
+                "properties": {
+                    "basis": {
+                        "$ref": "#/components/schemas/BandBasisEnum"
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "commitment_source": {
+                        "$ref": "#/components/schemas/CommitmentSourceEnum"
+                    },
+                    "delta": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "p80_delta_vs_commitment_days: positive when the P80 is later than the commitment. Null when either date is missing."
+                    },
+                    "mc_run_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The saved forecast run the P80 came from."
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When that forecast ran."
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "basis",
+                    "commitment_date",
+                    "commitment_source",
+                    "delta",
+                    "mc_run_id",
+                    "p80"
                 ]
             },
             "ProjectHistoryPage": {
@@ -106548,6 +107108,15 @@
                     "health": {
                         "$ref": "#/components/schemas/HealthEnum"
                     },
+                    "health_report_note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
                     "visibility": {
                         "$ref": "#/components/schemas/VisibilityEnum"
                     },
@@ -107381,6 +107950,21 @@
                     "health": {
                         "$ref": "#/components/schemas/HealthEnum"
                     },
+                    "health_reported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "health_report_note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
                     "visibility": {
                         "$ref": "#/components/schemas/VisibilityEnum"
                     },
@@ -107924,6 +108508,7 @@
                     "effective_sprint_picker_ready_only_default",
                     "effective_surface_visibility",
                     "effective_task_duration_change_percent_policy",
+                    "health_reported_at",
                     "id",
                     "inherited_allow_guests",
                     "inherited_allowed_attachment_types",
@@ -108140,7 +108725,7 @@
                                 "$ref": "#/components/schemas/HealthBandEnum"
                             }
                         ],
-                        "description": "The project's health band. The manual Project.health override when the PM has reported one (not AUTO), otherwise derived from the counts below: critical_count > 0 → critical, else at_risk_count > 0 → at_risk, else on_track. A client MUST print this value rather than re-deriving a band from the counts — the counts alone cannot see the override.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
+                        "description": "The project's health band: the project manager's report when one is filed, otherwise engine_band. Print this value; never re-derive it. An open enum: treat a value you do not know as not_computable.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable"
                     },
                     "health_band_source": {
                         "allOf": [
@@ -108148,7 +108733,53 @@
                                 "$ref": "#/components/schemas/HealthBandSourceEnum"
                             }
                         ],
-                        "description": "Which of the two branches above produced health_band. 'reported' — a project manager set Project.health by hand and that report decided it; 'derived' — no report is filed (health is AUTO) and the counts on this payload decided it. A client cannot work this out for itself: a report that agrees with the counts is indistinguishable from no report at all. Use it to say WHERE a band came from — a surface that lists the at-risk and critical tasks alongside the band needs it, because a reported band is not explained by those rows. For WHO filed a 'reported' band and when, read the project's field history at GET /projects/{id}/history/ — Project.health is tracked there. This field says which branch ran, not who ran it.\n\n* `reported` - reported\n* `derived` - derived"
+                        "description": "What decided health_band: 'reported' (a project manager set Project.health by hand) or 'derived' (health is AUTO, so engine_band did). A report that agrees with the engine looks the same without this. For who filed it, read GET /projects/{id}/history/.\n\n* `reported` - reported\n* `derived` - derived"
+                    },
+                    "band_basis": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BandBasisEnum"
+                            }
+                        ],
+                        "description": "The rule engine_band was derived by.\n\n* `p80_vs_commitment` - p80_vs_commitment\n* `float_counts` - float_counts"
+                    },
+                    "engine_band": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "description": "The derived band, present even when a report decided health_band, so the two can be shown side by side.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable"
+                    },
+                    "health_reason": {
+                        "nullable": true,
+                        "description": "Why engine_band is not_computable; null when it was computed.\n\n* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "health_reported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the report was filed or last reconfirmed. Null when no report is filed, and when a report predates this field (its age is unknown)."
+                    },
+                    "health_report_note": {
+                        "type": "string",
+                        "description": "Why the project manager reported it, in their words."
+                    },
+                    "derivation": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectStatusSummaryHealthDerivation"
+                            }
+                        ],
+                        "description": "What engine_band was computed from (ADR-1464), so a reader can cite it."
                     },
                     "at_risk_count": {
                         "type": "integer"
@@ -108208,12 +108839,18 @@
                     "as_of",
                     "at_risk_count",
                     "at_risk_tasks",
+                    "band_basis",
                     "blocked_count",
                     "critical_count",
                     "critical_tasks",
                     "definitions",
+                    "derivation",
+                    "engine_band",
                     "health_band",
                     "health_band_source",
+                    "health_reason",
+                    "health_report_note",
+                    "health_reported_at",
                     "last_saved",
                     "monte_carlo_p80",
                     "recalculated_at",
@@ -108245,7 +108882,7 @@
                 "properties": {
                     "health_band": {
                         "type": "string",
-                        "description": "The project's health: the project manager's own report when one is filed, otherwise critical when any incomplete leaf task is on the critical path, at risk when any incomplete leaf task has 5 or fewer working days of total float, and on track when neither holds."
+                        "description": "The project's health: the project manager's own report when one is filed, otherwise the P80 finish measured against the commitment: on track when it is on or before the commitment, at risk when it is 1 to 5 days later, critical when it is more than 5 days later, and not computable when there is no commitment or no forecast."
                     },
                     "at_risk_count": {
                         "type": "string",
@@ -108265,6 +108902,53 @@
                     "blocked_count",
                     "critical_count",
                     "health_band"
+                ]
+            },
+            "ProjectStatusSummaryHealthDerivation": {
+                "type": "object",
+                "properties": {
+                    "basis": {
+                        "$ref": "#/components/schemas/BandBasisEnum"
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "commitment_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "commitment_source": {
+                        "$ref": "#/components/schemas/CommitmentSourceEnum"
+                    },
+                    "delta": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "p80_delta_vs_commitment_days: positive when the P80 is later than the commitment. Null when either date is missing."
+                    },
+                    "mc_run_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The saved forecast run the P80 came from."
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When that forecast ran."
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "basis",
+                    "commitment_date",
+                    "commitment_source",
+                    "delta",
+                    "mc_run_id",
+                    "p80"
                 ]
             },
             "ProjectStatusSummaryTask": {
@@ -109198,7 +109882,7 @@
                     "load_health": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/HealthBandEnum"
+                                "$ref": "#/components/schemas/LoadHealthEnum"
                             }
                         ],
                         "readOnly": true,
@@ -110478,6 +111162,76 @@
                     "program_name",
                     "visited_at"
                 ]
+            },
+            "ReconfirmHealthRequestRequest": {
+                "type": "object",
+                "properties": {
+                    "project_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 200,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "project_ids"
+                ]
+            },
+            "ReconfirmHealthResponse": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReconfirmHealthResult"
+                        }
+                    }
+                },
+                "required": [
+                    "results"
+                ]
+            },
+            "ReconfirmHealthResult": {
+                "type": "object",
+                "properties": {
+                    "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReconfirmHealthResultStatusEnum"
+                            }
+                        ],
+                        "description": "reconfirmed: health_reported_at was reset. no_report: the project's health is AUTO, so there is nothing to confirm. forbidden: the caller is a member below Project Manager. archived: the project is read-only. not_found: no such project, or the caller is not a member of it.\n\n* `reconfirmed` - reconfirmed\n* `no_report` - no_report\n* `forbidden` - forbidden\n* `archived` - archived\n* `not_found` - not_found"
+                    },
+                    "health_reported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "health_reported_at",
+                    "project_id",
+                    "status"
+                ]
+            },
+            "ReconfirmHealthResultStatusEnum": {
+                "enum": [
+                    "reconfirmed",
+                    "no_report",
+                    "forbidden",
+                    "archived",
+                    "not_found"
+                ],
+                "type": "string",
+                "description": "* `reconfirmed` - reconfirmed\n* `no_report` - no_report\n* `forbidden` - forbidden\n* `archived` - archived\n* `not_found` - not_found",
+                "x-trueppm-enum": "open"
             },
             "RecurrenceFrequencyEnum": {
                 "enum": [
@@ -112230,6 +112984,14 @@
                     "id",
                     "username"
                 ]
+            },
+            "RuleEnum": {
+                "enum": [
+                    "worst"
+                ],
+                "type": "string",
+                "description": "* `worst` - worst",
+                "x-trueppm-enum": "open"
             },
             "SampleCatalogEntry": {
                 "type": "object",
@@ -114433,6 +115195,10 @@
                     "status_date": {
                         "$ref": "#/components/schemas/SeedDocumentSeedDate",
                         "description": "The project's data date (status date). Omit when the project has none. Carried so an actual_start/actual_finish dated after today but on or before the data date, which is legal on the source, passes the ADR-1153 future bound on re-import (#4824)."
+                    },
+                    "commitment_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate",
+                        "description": "The date the project is committed to when it has no active baseline (ADR-1464). Omit when the project has none."
                     },
                     "calendar": {
                         "$ref": "#/components/schemas/SeedDocumentSlug"
@@ -119635,7 +120401,7 @@
                     "computed_health": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "Derived health band at post time: on_track, at_risk or critical."
+                        "description": "Derived health band at post time: on_track, at_risk, critical or not_computable."
                     },
                     "snapshot": {
                         "readOnly": true

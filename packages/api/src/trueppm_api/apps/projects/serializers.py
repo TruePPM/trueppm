@@ -54,6 +54,14 @@ from trueppm_api.apps.projects.attachment_policy import (
     SYSTEM_ATTACHMENT_DENYLIST,
     SYSTEM_DEFAULT_ATTACHMENT_TYPES,
 )
+from trueppm_api.apps.projects.health_band import (
+    BAND_BASIS_CHOICES,
+    HEALTH_BAND_CHOICES,
+    HEALTH_BAND_SOURCE_CHOICES,
+    PROGRAM_HEALTH_REASON_CHOICES,
+    health_derivation_schema,
+    health_report_changes,
+)
 from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
 from trueppm_api.apps.projects.metric_provenance import (
     BURN_COMBINED_DEFINED,
@@ -1148,6 +1156,12 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "calendar_source",
             "code",
             "health",
+            # The report's age (server-stamped) and its note, and the project's own
+            # commitment (ADR-1464). Admin+-gated writes by the allowlist default, and a
+            # person only: IsNotTokenForHealthReport refuses every token.
+            "health_reported_at",
+            "health_report_note",
+            "commitment_date",
             "visibility",
             "timezone",
             "default_view",
@@ -1310,6 +1324,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         read_only_fields = [
             "id",
             "server_version",
+            "health_reported_at",
             "lead_detail",
             "my_role",
             "my_role_label",
@@ -1457,6 +1472,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
 
         Both source markers are non-model fields, so they are popped before create.
         """
+        validated_data.update(health_report_changes(None, validated_data, now=timezone.now()))
         start_as_draft = validated_data.pop("start_as_draft", False)
         if start_as_draft:
             # The server owns both halves of the transition, which is why this is an
@@ -1493,13 +1509,18 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         return cast("Project", _create_with_key(self, validated_data))
 
     def update(self, instance: Project, validated_data: dict[str, Any]) -> Project:
-        """Route a ``code`` change through ``assign_key``; erase shared cost on switch-off."""
+        """Route a ``code`` change through ``assign_key``; erase shared cost on switch-off.
+
+        A change to ``health`` also stamps or clears the report's age here, so no
+        client can file a report that looks fresher or older than it is (ADR-1464).
+        """
         from trueppm_api.apps.projects.share_services import (
             erase_shared_cost,
             lock_share_cost_setting,
         )
 
         _assign_key_on_update(self, instance, validated_data)
+        validated_data.update(health_report_changes(instance, validated_data, now=timezone.now()))
         # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
         # this only makes the lock, the save and the erase one for any other caller.
         with transaction.atomic(savepoint=False):
@@ -4235,6 +4256,9 @@ class ProgramRollupDefinitionsSerializer(serializers.Serializer[dict[str, str]])
     program_health = serializers.CharField(
         read_only=True, help_text=METRIC_DEFINITIONS["program_health"]
     )
+    health_band = serializers.CharField(
+        read_only=True, help_text=METRIC_DEFINITIONS["rollup.health_band"]
+    )
 
     schedule_variance = serializers.CharField(
         read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.schedule_variance"]
@@ -4381,6 +4405,57 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
             "Why program_health is unknown (rule 119): no_projects, or no_planned_work "
             "when no contributing project has work planned by today; else null."
         ),
+    )
+    health_band = serializers.ChoiceField(
+        choices=HEALTH_BAND_CHOICES,
+        read_only=True,
+        help_text=METRIC_DEFINITIONS["rollup.health_band"]
+        + " An open enum: treat a value you do not know as not_computable.",
+    )
+    band_basis = serializers.ChoiceField(choices=BAND_BASIS_CHOICES, read_only=True)
+    health_reason = serializers.ChoiceField(
+        choices=PROGRAM_HEALTH_REASON_CHOICES,
+        read_only=True,
+        allow_null=True,
+        help_text="Why health_band is not_computable; null when it was computed.",
+    )
+    health_as_of = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+        help_text="The oldest forecast the band read; null when no project has one.",
+    )
+    derivation = inline_serializer(
+        name="ProgramHealthDerivation",
+        help_text="How health_band was reduced from the program's projects (ADR-1464).",
+        fields={
+            "rule": serializers.ChoiceField(choices=["worst"]),
+            "driver_project": inline_serializer(
+                name="ProgramHealthDriverProject",
+                allow_null=True,
+                help_text=(
+                    "The project that set the band, with its own derivation. Null when the "
+                    "caller cannot open it (see driver_restricted) or nothing is computable."
+                ),
+                fields={
+                    "id": serializers.UUIDField(),
+                    "name": serializers.CharField(),
+                    "health_band_source": serializers.ChoiceField(
+                        choices=HEALTH_BAND_SOURCE_CHOICES
+                    ),
+                    "derivation": health_derivation_schema("ProgramHealthDriverDerivation"),
+                },
+            ),
+            "driver_restricted": serializers.BooleanField(
+                help_text="True when the band came from a project the caller cannot open."
+            ),
+            "total": serializers.IntegerField(help_text="Projects contributing to the program."),
+            "computable": serializers.IntegerField(
+                help_text="How many have a band; the rest are left out of the reduction."
+            ),
+            "reported": serializers.IntegerField(
+                help_text="How many of those bands are a project manager's report."
+            ),
+        },
     )
     kpis = serializers.DictField(child=ProgramRollupKpiEntrySerializer(), read_only=True)
     as_of = serializers.DateTimeField(

@@ -864,6 +864,8 @@ _BASELINE_ROLLUP_ROW_FIELDS: tuple[str, ...] = (
     "commitment_date",
     "p80_delta_vs_commitment_days",
     "p80_delta_vs_commitment_reason",
+    # The engine band frozen on the latest update was measured against the commitment.
+    "latest_update.computed_health",
 )
 
 
@@ -958,6 +960,13 @@ class ProgramViewSet(
                 "program_health",
                 "program_health_reason",
                 "definitions.program_health",
+                # Each project's band is its P80 against, first, its baseline's finish.
+                "health_band",
+                "band_basis",
+                "health_reason",
+                "health_as_of",
+                "derivation",
+                "definitions.health_band",
                 "summary.projects_on_track",
                 "definitions.projects_on_track",
                 # Chosen by the SPI-proxy band, so the choice itself is baseline-derived.
@@ -3642,6 +3651,8 @@ class ProgramViewSet(
         """
         from trueppm_api.apps.access.models import ProjectMembership
         from trueppm_api.apps.access.permissions import effective_program_role
+        from trueppm_api.apps.projects.health_band import program_health_facts
+        from trueppm_api.apps.projects.lifecycle import visible_projects
         from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
         from trueppm_api.apps.projects.metric_provenance import METRIC_DEFINITIONS
         from trueppm_api.apps.projects.program_rollup import (
@@ -3720,6 +3731,15 @@ class ProgramViewSet(
         # redacted project would disclose its band or risk total by subtraction.
         member_of = [row["id"] for row in payload["projects"] if row["accessible"]]
         payload["summary"] = program_summary(member_of, schedule_bands)
+        # The worst child's band (ADR-1464), over the same projects as every figure above.
+        # Beside ``program_health``, not instead of it: that one is schedule performance.
+        contributing = visible_projects(
+            Project.objects.filter(program=program, is_deleted=False)
+        ).select_related("program")
+        if excluded is not None:
+            contributing = contributing.exclude(pk__in=excluded)
+        payload.update(program_health_facts(list(contributing), accessible_project_ids=accessible))
+        payload["definitions"]["health_band"] = METRIC_DEFINITIONS["rollup.health_band"]
         # The no-KPI overview's computed facts (#4855): which project is worst placed
         # and which milestone comes next. Same floor as the summary: naming a project
         # with its band, or a milestone with its date, is a per-project figure, so only

@@ -51,7 +51,7 @@ Both write endpoints carry a `6/min` per-account scoped limit (see
 ### The program rollup
 
 `GET /api/v1/programs/{id}/rollup/` owns the program-level figures (ADR-1314):
-the program health band and every KPI the program has enabled in
+the program health band, the worst health band among its projects (`health_band`, with `health_reason`, `health_as_of` and a `derivation` that counts the projects it covers and names the one that set it when you are a member of it) and every KPI the program has enabled in
 [Rollup KPIs](/features/settings/program-rollup/). It reads the program's own
 non-draft projects only, never another program.
 

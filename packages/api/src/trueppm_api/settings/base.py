@@ -2959,11 +2959,13 @@ SPECTACULAR_SETTINGS = {
         # regression every pin in this block exists to prevent. Pinned to the
         # shared constant the two declarations reference, so the name cannot drift
         # from the vocabulary.
-        "HealthBandSourceEnum": "trueppm_api.apps.projects.views.HEALTH_BAND_SOURCE_CHOICES",
+        "HealthBandSourceEnum": "trueppm_api.apps.projects.health_band.HEALTH_BAND_SOURCE_CHOICES",
         # #4855: the rollup's critical_project carries a `health` band, a second
         # `health` beside Program.health; pin both so neither component is renamed.
         "HealthEnum": "trueppm_api.apps.projects.models.Health.choices",
-        "HealthBandEnum": "trueppm_api.apps.projects.views.HEALTH_BAND_CHOICES",
+        "HealthBandEnum": "trueppm_api.apps.projects.health_band.HEALTH_BAND_CHOICES",
+        "BandBasisEnum": "trueppm_api.apps.projects.health_band.BAND_BASIS_CHOICES",
+        "HealthReasonEnum": "trueppm_api.apps.projects.health_band.HEALTH_REASON_CHOICES",
         "TemplateSourceEnum": "trueppm_api.apps.projects.models.TemplateSource",
         # Two fields named `origin` and two named `kind`: pinned so the older component
         # of each pair keeps its published name.

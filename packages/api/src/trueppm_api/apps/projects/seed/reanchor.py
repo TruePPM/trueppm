@@ -132,7 +132,13 @@ def _shift_specs() -> tuple[DateShift, ...]:
             # NOT archived_at (a lifecycle fact, not plan), NOT deleted_at (it
             # participates in partial unique indexes), NOT recalculated_at (nulled
             # separately — the recalc is redone, not moved).
-            ("start_date", "status_date", "status_date_floor_armed_at", "draft_started_at"),
+            (
+                "start_date",
+                "status_date",
+                "commitment_date",
+                "status_date_floor_armed_at",
+                "draft_started_at",
+            ),
             lambda p: Project.objects.filter(program=p),
         ),
         DateShift(

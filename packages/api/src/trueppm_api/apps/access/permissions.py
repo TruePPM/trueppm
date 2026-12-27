@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
@@ -2628,6 +2628,40 @@ class IsNotTokenForTimesheetReview(IsNotTokenForScopeDecision):
     """
 
     message = "Approving or returning a timesheet requires a person, not an API token."
+
+
+class IsNotTokenForHealthReport(IsNotTokenForScopeDecision):
+    """Refuse ``ApiToken`` callers who file a health report or a commitment (ADR-1464).
+
+    ``Project.health`` is a project manager putting their name to a judgment, and the
+    commitment is the date they answer for. An agent that could write either could turn
+    a project green by moving the line it is measured against, so both take a person.
+
+    Asked of the request body on the project's own create and update, where a token may
+    still change every other field its role allows; :class:`ProjectViewSet` applies it
+    whole to the reconfirm action. A field that is present is refused even when its
+    value is unchanged: a token re-asserting the report is still the token asserting it.
+    Inherits the identity mark, so the attempt becomes a ``refused`` agent action that
+    outlives the 403's rollback.
+    """
+
+    message = (
+        "Setting a project's health report or commitment date requires a person, not an API token."
+    )
+    human_only_fields = frozenset({"health", "health_report_note", "commitment_date"})
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        from trueppm_api.apps.projects.models import ApiToken
+
+        # The credential first: reading ``request.data`` parses the body, which a
+        # person's request must not pay for (or fail on) inside a permission check.
+        if not isinstance(getattr(request, "auth", None), ApiToken):
+            return True
+        if getattr(view, "action", None) in ("create", "update", "partial_update"):
+            body = request.data
+            if not isinstance(body, Mapping) or not self.human_only_fields.intersection(body):
+                return True
+        return super().has_permission(request, view)
 
 
 def refuse_token_capability_change(request: Request, view: APIView) -> bool:

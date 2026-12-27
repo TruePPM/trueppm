@@ -303,6 +303,26 @@ Before you roll back, stop new imports and exports and keep the 0.5 workers (or
 one started with `-Q heavy`) running until the `heavy` queue is empty:
 `redis-cli -n <db> LLEN heavy` reads `0`.
 
+### Project health compares the forecast with a commitment
+
+In 0.5 a project's health band will come from its P80 finish measured against its
+commitment, not from counting critical and at-risk tasks (ADR-1464). Expect these changes:
+
+- **Most bands will change once.** A project with open work on its critical path no longer
+  reads Critical for that alone.
+- **Some projects will read "Not computable".** They have no active baseline, commitment
+  date or program target date, or no forecast. Set a commitment from the health badge, or
+  activate a baseline, and run a forecast.
+- **Existing health reports stay in force.** Their dates were never recorded, so the badge
+  shows "Report date not recorded" and asks the project manager to confirm them once.
+- **API clients:** `health_band` gains the value `not_computable`. Treat any value you
+  don't know the same way. `?health_basis=float_counts` returns the old rule during 0.5,
+  with `Deprecation` and `Sunset` headers. **0.6 will remove `?health_basis=float_counts`.**
+- **API tokens can no longer write `health`.** A script that sets it will get a 403.
+
+The migration (`projects.0215`) adds three columns to the project table and its history
+table, and changes no existing rows.
+
 ### Successors of weekend actuals move on recalculation
 
 A non-working `actual_start` or `actual_finish` (a Saturday, Sunday, or calendar

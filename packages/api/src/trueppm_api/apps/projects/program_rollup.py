@@ -15,9 +15,8 @@ Design (ADR-0088, amended by ADR-1314 for #4779):
 - **``program_health`` is the SPI ``schedule_health`` rollup (ADR-0088).** Each
   contributing project's schedule performance band (the SPI proxy) combined under
   the aggregation policy. It is deliberately NOT a rollup of the project health
-  band (``views.compute_health_band``): that band reads critical whenever any open
-  leaf sits on the critical path, which on real CPM data is nearly every project
-  with open work, so rolling it up would read Critical for nearly every program.
+  band: that one is the worst child's P80 against its commitment, and ships beside
+  this figure as ``health_band`` (``health_band.program_health_facts``, ADR-1464).
   ``Program.health`` (the manager's filed report) does not feed this payload, as
   before #4779.
 - **``p80_completion``** is the latest P80 among the contributing projects' own

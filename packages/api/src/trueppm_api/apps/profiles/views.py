@@ -384,7 +384,8 @@ class MyGettingStartedView(APIView):
         from django.utils import timezone
 
         from trueppm_api.apps.access.models import ProjectMembership
-        from trueppm_api.apps.projects.models import Dependency, Task
+        from trueppm_api.apps.projects.metric_provenance import forecast_commitment_facts
+        from trueppm_api.apps.projects.models import Dependency, Project, Task
         from trueppm_api.apps.workspace.models import (
             InviteStatus,
             MemberStatus,
@@ -424,13 +425,22 @@ class MyGettingStartedView(APIView):
                 status=InviteStatus.PENDING, expires_at__gt=timezone.now()
             ).exists()
 
-        has_items = has_deps = False
+        has_items = has_deps = has_commitment = False
         if newest is not None:
             has_items = Task.objects.filter(project_id=newest, is_deleted=False).exists()
             has_deps = (
                 has_items
                 and Dependency.objects.filter(sync_project_id=newest, is_deleted=False).exists()
             )
+            # Asked of the rule the health band uses, so the item cannot read Done on a
+            # project whose health still says "no commitment".
+            facts = forecast_commitment_facts(
+                Project.objects.select_related("program").get(pk=newest),
+                p80=None,
+                p80_at_day_start=None,
+                calendar_for=None,
+            )
+            has_commitment = facts["commitment_source"] != "none"
 
         data = {
             "project_count": project_count,
@@ -438,5 +448,6 @@ class MyGettingStartedView(APIView):
             "schedule_project_id": newest,
             "schedule_has_items": has_items,
             "schedule_has_dependencies": has_deps,
+            "commitment_set": has_commitment,
         }
         return Response(GettingStartedSerializer(data).data)

@@ -212,21 +212,32 @@ def baseline_summaries_at_day_start(baseline_id: Any) -> set[Any]:
     start of day are not all returned: a caller ORs this with the row's own
     ``finish_at_day_start``.
     """
+    return baselines_summaries_at_day_start([baseline_id])[baseline_id]
+
+
+def baselines_summaries_at_day_start(baseline_ids: Iterable[Any]) -> dict[Any, set[Any]]:
+    """:func:`baseline_summaries_at_day_start` for many baselines, in the same two queries."""
     from trueppm_api.apps.projects.models import BaselineTask, Task
 
-    snapshot = BaselineTask.objects.filter(baseline_id=baseline_id, finish__isnull=False)
+    out: dict[Any, set[Any]] = {baseline_id: set() for baseline_id in baseline_ids}
+    snapshot = BaselineTask.objects.filter(baseline_id__in=list(out), finish__isnull=False)
     days = snapshot.filter(finish_at_day_start=True).values("finish")
-    rows = list(
-        snapshot.filter(finish__in=days).values_list("task_id", "finish", "finish_at_day_start")
-    )
-    if not rows:
-        return set()
+    rows_by_baseline: dict[Any, list[tuple[Any, Any, Any]]] = {}
+    for baseline_id, *row in snapshot.filter(finish__in=days).values_list(
+        "baseline_id", "task_id", "finish", "finish_at_day_start"
+    ):
+        rows_by_baseline.setdefault(baseline_id, []).append((row[0], row[1], row[2]))
+    if not rows_by_baseline:
+        return out
     paths = dict(
         Task.objects.filter(
-            id__in=[task_id for task_id, _, _ in rows], is_deleted=False
+            id__in=[row[0] for rows in rows_by_baseline.values() for row in rows],
+            is_deleted=False,
         ).values_list("id", "wbs_path")
     )
-    return snapshot_summaries_at_day_start(rows, paths)
+    for baseline_id, rows in rows_by_baseline.items():
+        out[baseline_id] = snapshot_summaries_at_day_start(rows, paths)
+    return out
 
 
 def live_work_predecessor_edges() -> Any:

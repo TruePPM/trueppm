@@ -535,15 +535,32 @@ _NON_MEMBER_UNAVAILABLE = (
 )
 
 
+#: What the health band stands on, copied verbatim from ``status-summary/``.
+_HEALTH_EVIDENCE_FIELDS = (
+    "band_basis",
+    "engine_band",
+    "health_reason",
+    "health_reported_at",
+    "health_report_note",
+    "derivation",
+)
+
+
 async def _get_project(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """Full project metadata (with ``caller_role``), its overview, and the health band.
 
     ``health_band`` / ``health_band_source`` come from ``status-summary/``, the
     only endpoint that runs the server's ``compute_health_band`` (the PM's manual
-    ``health`` report first, otherwise the at-risk / critical counts). Folding it in
+    ``health`` report first, otherwise the P80 against the commitment). Folding it in
     here means an agent never re-derives the band, and never has to choose between
     the raw ``health`` and ``overview.schedule_health`` (an SPI proxy that ignores
     the manual report) on its own.
+
+    The band travels with what it stands on: ``band_basis``, the ``engine_band`` beside
+    a manual report, ``health_reason`` when nothing can be computed, the report's
+    ``health_reported_at``, and ``derivation`` (P80, commitment and its source, delta,
+    run id), so an agent can explain it without computing anything. ``health_band`` is
+    an open set: read a value you do not know as ``not_computable``.
 
     If only the ``status-summary/`` call fails, the rest of the project is still
     returned, ``health_band`` is omitted (never guessed), and
@@ -582,6 +599,11 @@ async def _get_project(client: TruePPMClient, project_id: str) -> dict[str, Any]
         source = summary.get("health_band_source")
         if isinstance(source, str) and source:
             result["health_band_source"] = source
+        # Copied when present: a server from before ADR-1464 sends none of them, and a
+        # token without the Baselines area has the commitment-derived ones withheld.
+        for key in _HEALTH_EVIDENCE_FIELDS:
+            if summary.get(key) not in (None, ""):
+                result[key] = summary[key]
     else:
         result["health_band_unavailable"] = "status-summary carried no health_band"
     return result

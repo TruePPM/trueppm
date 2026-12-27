@@ -14,6 +14,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.health_band import HEALTH_BAND_CHOICES
 from trueppm_api.apps.projects.models import (
     Calendar,
     Health,
@@ -436,15 +437,17 @@ class TestStatusSummaryHealthBand:
     ``critical_count`` — which cannot see the manual ``Project.health`` report.
     Every case below therefore pins the band against the counts on the same
     project: a server that dropped the override would return the opposite value.
+    The current rule (P80 against the commitment) is covered in ``test_health_band.py``.
     """
 
     URL = "/api/v1/projects/{pk}/status-summary/"
+    COUNTS_URL = URL + "?health_basis=float_counts"
 
-    # ── The AUTO branch: no report, so the counts decide ──────────────────────
+    # ── The AUTO branch: no report. These pin the deprecated counts rule ──────────────────────
 
     def test_auto_with_no_signals_is_on_track(self, client: APIClient, project: Project) -> None:
         assert project.health == Health.AUTO
-        resp = client.get(self.URL.format(pk=project.pk))
+        resp = client.get(self.COUNTS_URL.format(pk=project.pk))
         assert resp.json()["health_band"] == "on_track"
 
     def test_auto_with_an_at_risk_task_is_at_risk(
@@ -452,14 +455,14 @@ class TestStatusSummaryHealthBand:
     ) -> None:
         # Drop the one critical task so at-risk is the worst signal present.
         Task.objects.filter(project=project, is_critical=True).update(is_critical=False)
-        data = client.get(self.URL.format(pk=project.pk)).json()
+        data = client.get(self.COUNTS_URL.format(pk=project.pk)).json()
         assert (data["critical_count"], data["at_risk_count"]) == (0, 2)
         assert data["health_band"] == "at_risk"
 
     def test_auto_with_a_critical_task_is_critical(
         self, client: APIClient, project: Project, tasks: list[Task]
     ) -> None:
-        data = client.get(self.URL.format(pk=project.pk)).json()
+        data = client.get(self.COUNTS_URL.format(pk=project.pk)).json()
         assert data["critical_count"] == 1
         assert data["health_band"] == "critical"
 
@@ -469,7 +472,7 @@ class TestStatusSummaryHealthBand:
         # Both signals present at once. Worst state wins — reversing the two
         # tests in ``compute_health_band`` is the mutation this case catches, and
         # no single-signal case above can.
-        data = client.get(self.URL.format(pk=project.pk)).json()
+        data = client.get(self.COUNTS_URL.format(pk=project.pk)).json()
         assert data["at_risk_count"] > 0
         assert data["critical_count"] > 0
         assert data["health_band"] == "critical"
@@ -550,7 +553,7 @@ class TestStatusSummaryHealthBand:
         client.get(url)  # warm any per-connection setup out of the measurement
 
         with CaptureQueriesContext(connection) as auto:
-            assert client.get(url).json()["health_band"] == "critical"
+            assert client.get(url).json()["health_band"] == "not_computable"
 
         project.health = Health.ON_TRACK
         project.save(update_fields=["health"])
@@ -583,15 +586,13 @@ class TestStatusSummaryHealthBand:
         assert viewer_resp.status_code == 200
         assert viewer_resp.json()["health_band"] == owner_band == "critical"
 
-    def test_band_is_one_of_the_three_vocabulary_values(
+    def test_auto_is_never_a_band(
         self, client: APIClient, project: Project, tasks: list[Task]
     ) -> None:
-        # AUTO is a "no report" value, never a fourth band on the wire.
-        assert client.get(self.URL.format(pk=project.pk)).json()["health_band"] in {
-            "on_track",
-            "at_risk",
-            "critical",
-        }
+        # AUTO is a "no report" value, never a band on the wire.
+        body = client.get(self.URL.format(pk=project.pk)).json()
+        assert body["health_band"] in HEALTH_BAND_CHOICES
+        assert body["health_band"] == body["engine_band"] == "not_computable"
 
 
 class TestStatusSummaryHealthBandSource:
@@ -621,7 +622,7 @@ class TestStatusSummaryHealthBandSource:
         self, client: APIClient, project: Project, tasks: list[Task]
     ) -> None:
         """AUTO is "no report filed", which is the derived case — never a third value."""
-        data = client.get(self.URL.format(pk=project.pk)).json()
+        data = client.get(self.URL.format(pk=project.pk) + "?health_basis=float_counts").json()
         assert data["critical_count"] > 0
         assert (data["health_band"], data["health_band_source"]) == ("critical", "derived")
 

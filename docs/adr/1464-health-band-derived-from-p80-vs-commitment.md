@@ -2,9 +2,14 @@
 
 ## Status
 
-Proposed (2026-11-22)
+Accepted (2026-12-27)
 
-> **Implementation status (2026-11-22):** design only. Verified on `main`:
+> **Implementation status (2026-12-27):** implemented for 0.5 (#3901). Two readings of this
+> ADR to know: the program band ships as `health_band` beside `program_health`, which stays
+> the ADR-0088 schedule rollup; and the Work list shows project badges only so far, because
+> no endpoint serves many programs' bands in one read.
+>
+> **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from
 > `health_count_filters()`. An incomplete leaf with `is_critical` (`total_float == 0`, see
 > `engine/backward.py`) makes the project **critical**, and one with ≤5 days of float makes
@@ -121,4 +126,4 @@ Surfaced by a simulated persona panel (VoC round 3, evidence tier E0). It is not
 ### On Acceptance
 - [ ] Sweep `--adr 1464` (#3901) and record the count. Add the superseding note to #3901.
 - [x] Enterprise counterpart filed 2026-11-22: trueppm-enterprise#210 (workspace and portfolio health summary, reading the per-program fact).
-- [ ] Update `METRIC_DEFINITIONS["health_band"]` and the HealthCluster docs in the same change.
+- [x] Update `METRIC_DEFINITIONS["health_band"]` and the HealthCluster docs in the same change.

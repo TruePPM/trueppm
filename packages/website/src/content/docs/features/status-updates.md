@@ -159,7 +159,7 @@ or `no_baseline`, rather than left out.
   `decisions_withheld: true`, and their PDF says the decisions are shown to program
   members only. A snapshot keeps the program its
   decisions came from, even if the project later moves to another program.
-- **Computed health**: the health band the counts give at post time, stored beside
+- **Computed health**: the engine's health band (the P80 against the commitment) at post time, stored beside
   the project manager's RAG call so a reader can see where the two disagreed.
 
 The snapshot holds no cost figures. When a share link shows cost, the figures are stored with
