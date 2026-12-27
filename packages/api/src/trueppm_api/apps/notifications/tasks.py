@@ -432,7 +432,7 @@ def _do_drain_emails() -> None:
         )
         # Retries stay one tick apart even when nudges run the drain more often.
         .filter(Q(email_failed_at__isnull=True) | Q(email_failed_at__lt=now - EMAIL_RETRY_SPACING))
-        .select_related("recipient", "mention", "mention__task_comment", "mention__mentioner")
+        .select_related("recipient", "mention", "mention__task_comment__task", "mention__mentioner")
         .order_by("created_at")[:granted]
     )
 
@@ -669,7 +669,7 @@ def _render_email(notif: object) -> tuple[str, str]:
     )
 
     comment = mention.task_comment
-    if comment is None or comment.is_deleted:
+    if comment is None or comment.is_deleted or comment.task.is_deleted:
         return "", ""
 
     task = comment.task

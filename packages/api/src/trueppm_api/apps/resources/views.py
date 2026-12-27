@@ -795,6 +795,7 @@ class TaskSkillRequirementViewSet(IdempotencyMixin, viewsets.ModelViewSet[TaskSk
         # perform_destroy, both of which call _require_scheduler_on_task(instance.task)
         # and therefore load task.project_id (R1).
         qs = TaskSkillRequirement.objects.select_related("skill", "task").filter(
+            task__is_deleted=False,
             is_deleted=False,
             task__project_id__in=member_project_ids,
         )

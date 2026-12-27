@@ -119,9 +119,9 @@ attachment, all logged time entries, and the project change history — assemble
 into a single downloadable `.tar.gz`. Because a bundle can be large, it is built
 in the background and offered as a download when it is ready.
 
-Attachments on a deleted task are not packed, in a project bundle or a program
-bundle: the task is not in the JSON seed, so its files would belong to nothing.
-Restore the task before you export if you need them.
+From 0.5, attachments on a deleted task will not be packed, in a project bundle
+or a program bundle: the task is not in the JSON seed, so its files would belong
+to nothing. Restore the task before you export if you need them.
 
 ### Web
 

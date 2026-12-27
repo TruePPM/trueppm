@@ -21,8 +21,10 @@ Both appear as one chronological stream so a PM can answer *"what specs, PRs, an
 reference docs exist across this work?"* in a single glance, instead of opening
 tasks one at a time.
 
-A deleted task's files and links are not listed in any Assets feed, and its
-attachment downloads stop working. Restoring the task brings them back.
+From 0.5, a deleted task's files and links will not be listed in any Assets feed,
+and no new download links will be issued for its attachments. A signed URL issued
+earlier will work until it expires, at most 60 minutes later. Restoring the task
+will bring them back.
 
 ## Where to find it
 

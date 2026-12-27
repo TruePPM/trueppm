@@ -328,7 +328,8 @@ class NotificationSerializer(serializers.ModelSerializer[Notification]):
         if mention is None:
             return ""
         comment = mention.task_comment
-        if comment is None or comment.is_deleted:
+        # A task's soft delete leaves its comments live, so check the task too.
+        if comment is None or comment.is_deleted or comment.task.is_deleted:
             return ""
         if not self._recipient_can_see_project(obj):
             return ""
