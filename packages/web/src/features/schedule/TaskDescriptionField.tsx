@@ -1,20 +1,17 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MarkdownSyntaxHint, RestrictedMarkdown } from '@/components/markdown/RestrictedMarkdown';
-import { UnsavedDot } from '@/components/dialog';
+import { FieldWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
+import type { FieldWrite } from '@/stores/fieldWriteStore';
 
 export interface TaskDescriptionFieldProps {
   value: string;
   onChange: (value: string) => void;
-  /**
-   * Optional blur hook. Since #1977 the description no longer auto-saves on
-   * blur (edits stage in the drawer draft and persist only on Save), so the
-   * drawer omits this; it stays available for any surface that still wants a
-   * blur side-effect. Blurring always returns the field to read mode.
-   */
-  onBlur?: () => void;
-  /** True while the drawer's staged draft differs from the saved description —
-   *  renders a small unsaved marker beside the label (#1977). */
-  changed?: boolean;
+  /** Leaving the field: the host commits here. Blurring also returns it to read mode. */
+  onBlur: () => void;
+  /** Escape: drop what was typed. Returns whether there was anything to drop. */
+  onCancel?: () => boolean;
+  /** Outcome of the field's last write. */
+  write?: FieldWrite;
   changedElsewhere: boolean;
   /**
    * 1046: Viewers see the description read-only rather than an editable field
@@ -31,15 +28,14 @@ export interface TaskDescriptionFieldProps {
 }
 
 /**
- * Deferred-save Description field with a Markdown read/edit swap (issue 1048,
- * building on the #962 save-bar model).
+ * Description field with a Markdown read/edit swap (issue 1048) that commits when the
+ * user leaves it.
  *
  * Read mode renders the current draft as formatted Markdown (bold, lists,
  * inline code) via a narrow react-markdown allow-list — safe React nodes, no
  * `dangerouslySetInnerHTML`. Clicking (or Enter/Space on) the rendered block
  * swaps in a plain textarea holding the raw Markdown source; blurring the
- * textarea returns to read mode (showing the draft) but does NOT save — since
- * #1977 the description stages in the drawer draft and persists only on Save.
+ * textarea calls `onBlur`, where the host commits, and returns to read mode.
  *
  * Viewers (`readOnly`) get the rendered view with no click-to-edit affordance,
  * so the absence of an editable control is unambiguous rather than a field that
@@ -49,7 +45,8 @@ export function TaskDescriptionField({
   value,
   onChange,
   onBlur,
-  changed = false,
+  onCancel,
+  write,
   changedElsewhere,
   readOnly = false,
   scrollTopRef,
@@ -78,7 +75,6 @@ export function TaskDescriptionField({
       <span className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
         Description
       </span>
-      {changed && <UnsavedDot />}
     </div>
   );
 
@@ -109,21 +105,29 @@ export function TaskDescriptionField({
             if (scrollTopRef) scrollTopRef.current = e.currentTarget.scrollTop;
           }}
           onBlur={() => {
-            onBlur?.();
+            onBlur();
             setEditing(false);
           }}
+          onKeyDown={(e) => {
+            // Escape reverts this field first; the host closes on the next one.
+            if (e.key === 'Escape' && onCancel?.()) e.stopPropagation();
+          }}
+          aria-invalid={write?.status === 'failed' || undefined}
           rows={5}
           placeholder="Add a description…  **bold**, - lists, `code`"
           className={[
             'w-full rounded-control border border-neutral-border px-3 py-2.5 bg-neutral-surface',
             'text-sm leading-relaxed text-neutral-text-primary placeholder:text-neutral-text-secondary',
+            fieldWriteClass(write),
             'resize-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
           ].join(' ')}
         />
         <MarkdownSyntaxHint />
+        <FieldWriteStatus write={write} className="mt-1" />
         {changedElsewhere && (
           <p role="status" className="mt-1.5 text-xs text-semantic-at-risk">
-            Updated by someone else since you started editing — saving will overwrite their change.
+            Someone else changed this while you were typing. If the two edits clash, yours is kept
+            here to retry or revert.
           </p>
         )}
       </div>
@@ -162,6 +166,7 @@ export function TaskDescriptionField({
         className={[
           'w-full rounded-control border border-transparent px-3 py-2.5 -mx-3 cursor-text',
           'hover:bg-neutral-surface-sunken hover:border-neutral-border',
+          fieldWriteClass(write),
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
         ].join(' ')}
       >
@@ -171,9 +176,11 @@ export function TaskDescriptionField({
           <p className="text-sm text-neutral-text-secondary">Add a description…</p>
         )}
       </div>
+      <FieldWriteStatus write={write} className="mt-1" />
       {changedElsewhere && (
         <p role="status" className="mt-1.5 text-xs text-semantic-at-risk">
-          Updated by someone else since you started editing — saving will overwrite their change.
+          Someone else changed this while you were typing. If the two edits clash, yours is kept
+          here to retry or revert.
         </p>
       )}
     </div>

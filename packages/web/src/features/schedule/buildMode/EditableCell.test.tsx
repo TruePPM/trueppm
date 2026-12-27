@@ -1,11 +1,8 @@
 // @vitest-environment jsdom
+import type { FieldWrite } from '@/stores/fieldWriteStore';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import {
-  EditableCell,
-  parseDurationInput,
-  parsePercentInput,
-} from './EditableCell';
+import { EditableCell, parseDurationInput, parsePercentInput } from './EditableCell';
 
 describe('parseDurationInput', () => {
   it.each([
@@ -19,12 +16,9 @@ describe('parseDurationInput', () => {
     expect(parseDurationInput(input)).toBe(expected);
   });
 
-  it.each(['', '-1', '5x', 'abc', '1.5', '5dd'])(
-    'rejects %s as null',
-    (input) => {
-      expect(parseDurationInput(input)).toBeNull();
-    },
-  );
+  it.each(['', '-1', '5x', 'abc', '1.5', '5dd'])('rejects %s as null', (input) => {
+    expect(parseDurationInput(input)).toBeNull();
+  });
 });
 
 describe('parsePercentInput', () => {
@@ -179,9 +173,7 @@ describe('EditableCell — editing state', () => {
 
   it('Shift-Tab commits and retreats', () => {
     const onTabBackward = vi.fn();
-    render(
-      <EditableCell {...baseProps} isEditing={true} onTabBackward={onTabBackward} />,
-    );
+    render(<EditableCell {...baseProps} isEditing={true} onTabBackward={onTabBackward} />);
     const input = screen.getByLabelText('Task name');
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
     expect(onTabBackward).toHaveBeenCalledOnce();
@@ -276,9 +268,7 @@ describe('EditableCell — commit-and-continue / blank guard (#1666)', () => {
 
   it('passes the Enter keydown modifiers to onEnterCommit (#2727)', () => {
     const onEnterCommit = vi.fn();
-    render(
-      <EditableCell {...baseProps} isEditing={true} onEnterCommit={onEnterCommit} />,
-    );
+    render(<EditableCell {...baseProps} isEditing={true} onEnterCommit={onEnterCommit} />);
     const input = screen.getByLabelText('Task name');
     fireEvent.change(input, { target: { value: 'Design' } });
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
@@ -291,9 +281,7 @@ describe('EditableCell — commit-and-continue / blank guard (#1666)', () => {
 
   it('fires onEnterCommit even when the name is unchanged (Enter always continues)', () => {
     const onEnterCommit = vi.fn();
-    render(
-      <EditableCell {...baseProps} isEditing={true} onEnterCommit={onEnterCommit} />,
-    );
+    render(<EditableCell {...baseProps} isEditing={true} onEnterCommit={onEnterCommit} />);
     // No change — tryCommit is a no-op success, but Enter still continues.
     fireEvent.keyDown(screen.getByLabelText('Task name'), { key: 'Enter' });
     expect(onEnterCommit).toHaveBeenCalledOnce();
@@ -362,7 +350,9 @@ describe('EditableCell — empty-Backspace merge and caret positioning (#2727)',
   });
 
   it('caretPosition="end" places the caret after the last character instead of selecting all', () => {
-    render(<EditableCell {...baseProps} value="Design Phase" isEditing={true} caretPosition="end" />);
+    render(
+      <EditableCell {...baseProps} value="Design Phase" isEditing={true} caretPosition="end" />,
+    );
     const input = screen.getByLabelText<HTMLInputElement>('Task name');
     expect(input.selectionStart).toBe('Design Phase'.length);
     expect(input.selectionEnd).toBe('Design Phase'.length);
@@ -469,5 +459,75 @@ describe('EditableCell — retype on blur (#2760)', () => {
     fireEvent.keyDown(input, { key });
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledTimes(sends);
+  });
+});
+
+describe('EditableCell write state (#3261)', () => {
+  const failed: FieldWrite = {
+    taskId: 't1',
+    projectId: 'p1',
+    taskName: 'Pour slab',
+    field: 'duration',
+    label: 'Duration',
+    value: '9',
+    status: 'failed',
+    token: 1,
+    retrying: false,
+    refusal: { message: 'Duration is locked.', detail: null, retryable: false },
+    retry: vi.fn(),
+    next: null,
+  };
+  const cell = (write?: FieldWrite) => (
+    <EditableCell
+      column="duration"
+      value={write?.value ?? '5'}
+      display={`${write?.value ?? '5'}d`}
+      write={write}
+      isEditing={false}
+      inputType="duration"
+      ariaLabel="Duration"
+      onStartEdit={onStartEdit}
+      onCommit={vi.fn()}
+      onRollback={vi.fn()}
+      onTabForward={vi.fn()}
+      onTabBackward={vi.fn()}
+    />
+  );
+  const onStartEdit = vi.fn();
+
+  it('keeps the refused value and offers the reason, Retry and Revert without starting an edit', () => {
+    render(cell(failed));
+    expect(screen.getByRole('gridcell')).toHaveTextContent('9d');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Duration of Pour slab not saved. Duration is locked.',
+    );
+    // Nobody is typing, so the panel is already open.
+    const panel = screen.getByRole('group', { name: 'Duration not saved' });
+    expect(panel).toHaveTextContent('Not saved. Duration is locked.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Duration of Pour slab' }));
+    expect(failed.retry).toHaveBeenCalledTimes(1);
+    expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it('does not cover what the user is typing: the panel waits for the ✕', () => {
+    const { rerender } = render(
+      <>
+        <input aria-label="next row" />
+        {cell()}
+      </>,
+    );
+    screen.getByLabelText('next row').focus();
+    rerender(
+      <>
+        <input aria-label="next row" />
+        {cell(failed)}
+      </>,
+    );
+    expect(screen.queryByRole('group')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /not saved\. Show why/ }));
+    expect(screen.getByRole('group', { name: 'Duration not saved' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Revert/ }), { key: 'Escape' });
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getByRole('button', { name: /Show why/ })).toHaveFocus();
   });
 });

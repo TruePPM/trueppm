@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   memoryOutboxStorage,
@@ -7,6 +7,9 @@ import {
   useOutboxStore,
   type OutboxEntry,
 } from '@/lib/pwa/outbox';
+import { sendFieldWrite, settleFieldWrite } from '@/lib/fieldWrites';
+import type { UpdateTaskPayload } from '@/hooks/useTaskMutations';
+import { useSyncStatusStore } from '@/stores/syncStatusStore';
 import { StatusSlot } from './StatusSlot';
 
 let mockOnline = true;
@@ -89,5 +92,80 @@ describe('StatusSlot offline states (#5244)', () => {
     mockOnline = false;
     renderSlot();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('StatusSlot saved time and Review (#3261)', () => {
+  /** Commit a field and have the server refuse it, through the real send/settle pair. */
+  function refuse(field: string, label: string, detail: string) {
+    const attempts: UpdateTaskPayload[] = [];
+    const mutate = (p: UpdateTaskPayload) => attempts.push(p);
+    const answer = () =>
+      settleFieldWrite(attempts[attempts.length - 1], {
+        kind: 'refused',
+        error: Object.assign(new Error('400'), {
+          isAxiosError: true,
+          response: { status: 400, data: { detail } },
+        }),
+        mutate,
+      });
+    act(() => {
+      sendFieldWrite(mutate, {
+        id: 't1',
+        projectId: 'p1',
+        fieldWrite: { field, label, taskName: 'Pour slab', value: 'typed' },
+      });
+      answer();
+    });
+    return { attempts, answer };
+  }
+
+  it('shows the time of the last acknowledged write', () => {
+    useSyncStatusStore.setState({ lastSyncAt: new Date(2026, 11, 6, 9, 41).getTime() });
+    renderSlot();
+    expect(pill()).toHaveTextContent(/^Synced · 0?9:41/);
+    act(() => useSyncStatusStore.setState({ lastSyncAt: null }));
+  });
+
+  it('counts refused fields in red and opens one list of them', () => {
+    renderSlot();
+    refuse('name', 'Name', 'Name is taken.');
+    refuse('planned_start', 'Start', 'Mar 1 is before Permit submission finishes.');
+    expect(pill()).toHaveTextContent('2 changes not saved');
+    expect(pill().className).toContain('text-p1-critical');
+    expect(live()).toHaveTextContent('Some changes were not saved.');
+
+    fireEvent.click(screen.getByRole('button', { name: /Review changes not saved/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Changes not saved' }));
+    expect(dialog.getAllByRole('listitem')).toHaveLength(2);
+    expect(dialog.getByText('Name is taken.')).toBeInTheDocument();
+    expect(dialog.getByText('Mar 1 is before Permit submission finishes.')).toBeInTheDocument();
+  });
+
+  it('steps focus to the next refusal, and Revert all empties the list and the count', () => {
+    renderSlot();
+    refuse('name', 'Name', 'No.');
+    refuse('notes', 'Description', 'No.');
+    refuse('duration', 'Duration', 'No.');
+    fireEvent.click(screen.getByRole('button', { name: /Review/ }));
+    const revert = screen.getByRole('button', { name: 'Revert Description of Pour slab' });
+    revert.focus();
+    fireEvent.click(revert);
+    expect(screen.getByRole('button', { name: 'Retry Duration of Pour slab' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Revert all' }));
+    expect(screen.getByText('Nothing left to review.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(pill()).toHaveAttribute('data-kind', 'synced');
+  });
+
+  it('Retry all sends every refused field again and keeps the row until it is answered', () => {
+    renderSlot();
+    const { attempts, answer } = refuse('name', 'Name', 'No.');
+    fireEvent.click(screen.getByRole('button', { name: /Review/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry all' }));
+    expect(attempts).toHaveLength(2);
+    expect(within(screen.getByRole('listitem')).getByText(/saving/)).toBeInTheDocument();
+    act(answer);
+    expect(pill()).toHaveTextContent('1 change not saved');
   });
 });

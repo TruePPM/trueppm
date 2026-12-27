@@ -1,6 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  onlineManager,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import axios from 'axios';
+import {
+  isFieldWritePayload,
+  sendFieldWrite,
+  settleFieldWrite,
+  type FieldWriteRef,
+} from '@/lib/fieldWrites';
 import { apiClient } from '@/api/client';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import {
@@ -19,6 +32,7 @@ import {
   recordSchedulePreview,
   rejectSchedulePreview,
   scheduleDatesFromUpdatePayload,
+  withdrawSchedulePreview,
 } from '@/features/schedule/reconcile/fromMutation';
 import { captureDemoOverlayEntry, type DemoOverlayEntry } from '@/stores/demoOverlayStore';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
@@ -36,6 +50,8 @@ interface ApiTaskResponse {
   duration: number;
   status: string;
   percent_complete: number;
+  /** Row version after this write; the base for the next edit of the same field. */
+  server_version?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -227,6 +243,11 @@ export interface UpdateTaskPayload {
    * Never sent to the API.
    */
   suppressConflictToast?: boolean;
+  /**
+   * Set by `sendFieldWrite`: this PATCH is one field's commit, and its outcome is
+   * reported against that field. Never sent to the API.
+   */
+  fieldWrite?: FieldWriteRef;
   /** Unit the duration is authored/displayed in — presentation only (#2975). */
   duration_unit?: 'days' | 'hours';
 }
@@ -314,21 +335,27 @@ export function useUpdateTask() {
   const mutateRef = useRef<((p: UpdateTaskPayload) => void) | null>(null);
 
   const mutation = useMutation({
+    // The connection dropped mid-request, so the server refused nothing: wait for the
+    // network and send the same attempt again. Anything the server answered is final.
+    retry: (_count, error) =>
+      axios.isAxiosError(error) && error.response === undefined && !onlineManager.isOnline(),
     mutationFn: async ({
       id,
       projectId: _projectId,
       baseVersion,
       suppressConflictToast: _suppressConflictToast,
+      fieldWrite,
       ...data
     }: UpdateTaskPayload) => {
       // Opt into field-level merge (ADR-0217) by declaring the version this edit was
       // based on; the server merges a disjoint concurrent edit or 409s an overlap.
       // Only pass a config arg when opting in, so the default LWW call shape is unchanged.
+      const headers: Record<string, string> = {};
+      if (baseVersion !== undefined) headers['X-Base-Version'] = String(baseVersion);
+      if (fieldWrite?.idempotencyKey) headers['Idempotency-Key'] = fieldWrite.idempotencyKey;
       const res =
-        baseVersion !== undefined
-          ? await apiClient.patch<ApiTaskResponse>(`/tasks/${id}/`, data, {
-              headers: { 'X-Base-Version': String(baseVersion) },
-            })
+        Object.keys(headers).length > 0
+          ? await apiClient.patch<ApiTaskResponse>(`/tasks/${id}/`, data, { headers })
           : await apiClient.patch<ApiTaskResponse>(`/tasks/${id}/`, data);
       return res.data;
     },
@@ -350,13 +377,26 @@ export function useUpdateTask() {
     },
     onError: (err, variables, context) => {
       if (context?.snapshot) {
-        queryClient.setQueryData(['tasks', variables.projectId], context.snapshot);
+        if (variables.fieldWrite) {
+          // Fields commit one by one, so several PATCHes overlap. Put back only what this
+          // one changed: restoring the whole snapshot would undo its neighbors.
+          const before = context.snapshot.find((t) => t.id === variables.id);
+          const undo = Object.fromEntries(
+            Object.keys(optimisticTaskPatch(variables)).map((k) => [k, before?.[k as keyof Task]]),
+          );
+          queryClient.setQueryData<Task[]>(['tasks', variables.projectId], (old) =>
+            old?.map((t) => (t.id === variables.id ? { ...t, ...undo } : t)),
+          );
+        } else {
+          queryClient.setQueryData(['tasks', variables.projectId], context.snapshot);
+        }
       }
       // ADR-1197 D4 — same branch as `useRescheduleTask`: the milestone date popover
       // and build-mode date edits write through HERE, so a demo visitor who moves a
       // milestone must see it hold too. Non-date edits fall through to the ordinary
       // path and get the global toast (the named asymmetry on `captureDemoOverlay`).
       if (captureDemoOverlay(err, variables.id, scheduleDatesFromUpdatePayload(variables))) {
+        settleFieldWrite(variables, { kind: 'released' });
         return;
       }
       // ADR-1485 D1: the caller may apply this slip but owes a reason. The rollback
@@ -364,8 +404,12 @@ export function useUpdateTask() {
       // branches run BEFORE the rejection strip (as in `useRescheduleTask`): neither
       // is a refusal, and the strip's Retry would file a second pending row.
       if (isSlipReasonRequired(err)) {
+        settleFieldWrite(variables, { kind: 'released' });
         void requestSlipReason().then((reason) => {
-          if (reason) mutateRef.current?.({ ...variables, slip_reason: reason });
+          if (!reason) return;
+          const again = { ...variables, slip_reason: reason };
+          if (isFieldWritePayload(again)) sendFieldWrite((p) => mutateRef.current?.(p), again);
+          else mutateRef.current?.(again);
         });
         return;
       }
@@ -373,7 +417,24 @@ export function useUpdateTask() {
       // so the edit is waiting on an Admin+ decision. Say so; never the error toast.
       const slip = asCommitmentSlip(err);
       if (slip) {
+        settleFieldWrite(variables, { kind: 'released' });
         toast.info(commitmentSlipMessage(slip));
+        return;
+      }
+      if (variables.fieldWrite) {
+        // The cell shows this refusal, so withdraw the date preview rather than have the
+        // reconcile strip report the same one with a second Retry.
+        withdrawSchedulePreview(variables.id, scheduleDatesFromUpdatePayload(variables));
+        settleFieldWrite(variables, {
+          kind: 'refused',
+          error: err,
+          mutate: (payload) => mutateRef.current?.(payload),
+        });
+        // The field itself shows the conflict. Refetch so that Revert lands on the value
+        // that won, not on the one this client last saw.
+        if (isSyncConflict(err)) {
+          void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
+        }
         return;
       }
       // ADR-0784: surface the refusal instead of reverting the row in silence.
@@ -392,7 +453,8 @@ export function useUpdateTask() {
         void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       });
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
+      settleFieldWrite(variables, { kind: 'saved', serverVersion: data?.server_version });
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       // The cached sprint list carries task aggregates (wip_count, completed_*)
       // that a status/sprint change moves. Burndown stays snapshot-driven.

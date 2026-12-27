@@ -175,6 +175,7 @@ describe('@owner token — commit', () => {
     await user.type(input, 'Draft migration plan @ana{Enter}');
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Draft migration plan',
@@ -205,6 +206,7 @@ describe('@owner token — commit', () => {
 
     // The row still commits — dropping it to punish a typo is the worse failure.
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Draft plan @nobody',
@@ -220,6 +222,7 @@ describe('@owner token — commit', () => {
     await user.type(input, 'Discovery{Enter}');
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Discovery',
@@ -236,6 +239,7 @@ describe('@owner token — commit', () => {
     // Without the roster there is no membership index to resolve against, so the text
     // is committed verbatim rather than guessed at.
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Draft @ana',

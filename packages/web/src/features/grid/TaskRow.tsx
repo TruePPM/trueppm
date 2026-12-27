@@ -1,3 +1,5 @@
+import { CellWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import { ROW_VOCABULARY } from '../schedule/rowVocabulary';
 import { useEffect, useRef, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Task } from '@/types';
@@ -37,6 +39,8 @@ function TaskRowName({
   onCancelRename: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const write = useFieldWrite(task.id, 'name');
+  const name = write?.value ?? task.name;
 
   useEffect(() => {
     if (isRenaming) {
@@ -57,12 +61,12 @@ function TaskRowName({
   };
 
   return (
-    <span role="gridcell" className="flex-1 min-w-0 md:pr-2">
+    <span role="gridcell" className={`flex-1 min-w-0 md:pr-2 ${fieldWriteClass(write)}`}>
       {isRenaming ? (
         <input
           ref={inputRef}
           type="text"
-          defaultValue={task.name}
+          defaultValue={name}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
           aria-label={ROW_VOCABULARY.rename.row}
@@ -94,8 +98,9 @@ function TaskRowName({
           <span
             className={`text-sm truncate ${task.isSummary ? 'font-semibold' : ''} text-neutral-text-primary`}
           >
-            {task.name}
+            {name}
           </span>
+          <CellWriteStatus write={write} />
           {phase !== '—' && <span className="sr-only">, {phase}</span>}
           {phase !== '—' && (
             <span

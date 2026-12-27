@@ -905,6 +905,7 @@ describe('TaskListRow — milestone start-cell date popover (#345)', () => {
 
     await user.click(screen.getByRole('button', { name: 'End of Design Phase' }));
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       planned_start: '2026-10-20',

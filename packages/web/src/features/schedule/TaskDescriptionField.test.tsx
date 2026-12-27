@@ -99,7 +99,7 @@ describe('TaskDescriptionField', () => {
     it('surfaces the concurrent-edit notice', () => {
       renderField({ value: 'x', changedElsewhere: true });
       fireEvent.click(screen.getByRole('button', { name: 'Description' }));
-      expect(screen.getByText(/Updated by someone else/i)).toBeInTheDocument();
+      expect(screen.getByText(/Someone else changed this/i)).toBeInTheDocument();
     });
   });
 

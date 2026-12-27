@@ -248,13 +248,18 @@ test.describe('Schedule reconciliation — refusals (#2725)', () => {
     await page.getByRole('dialog', { name: 'Pick milestone date' }).waitFor();
     await page.getByRole('button', { name: 'End of Discovery' }).click();
 
-    await expect(page.getByTestId('reconcile-rejected-count')).toHaveText(/1 change refused/);
-    await expect(page.getByTestId('reconcile-rejected-list')).toContainText(
-      'You do not have permission to reschedule this task.',
-    );
-    await expect(
-      page.getByRole('button', { name: /Retry the refused change on Spec freeze/ }),
-    ).toBeVisible();
+    // The cell that was edited says so and keeps the date that was picked (#3261). The
+    // reconcile strip stays out of it: one refusal, one Retry.
+    const cell = page
+      .getByRole('row')
+      .filter({ hasText: 'Spec freeze' })
+      .getByRole('gridcell', { name: /^starts / });
+    await expect(cell).toContainText('Oct 13');
+    const panel = page.getByRole('group', { name: 'Start not saved' });
+    if (!(await panel.isVisible())) await cell.getByRole('button', { name: /Show why/ }).click();
+    await expect(panel).toContainText('You do not have permission to reschedule this task.');
+    await expect(panel.getByRole('button', { name: 'Retry Start of Spec freeze' })).toBeVisible();
+    await expect(page.getByTestId('reconcile-rejected-count')).toHaveCount(0);
   });
 
   // #3158: a CPM run above the server's delta cap ships `{count, truncated: true}`

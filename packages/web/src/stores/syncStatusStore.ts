@@ -12,7 +12,10 @@
 import { create } from 'zustand';
 
 interface SyncStatusStoreState {
-  /** Epoch ms of the last successful mutation, or null if none this session. */
+  /**
+   * Epoch ms of the last write the server acknowledged, by the server's own clock, or
+   * null if none this session.
+   */
   lastSyncAt: number | null;
   /**
    * Highest pending-write count observed during the current drain. Reset to 0
@@ -20,8 +23,8 @@ interface SyncStatusStoreState {
    * to zero rather than from an arbitrary mid-drain snapshot.
    */
   pendingPeak: number;
-  /** Bump `lastSyncAt` — called from the global MutationCache `onSuccess`. */
-  markSynced: () => void;
+  /** Move `lastSyncAt` forward — called from the global MutationCache `onSuccess`. */
+  markSynced: (at: number) => void;
   /**
    * Report the current pending-write count. Grows `pendingPeak` monotonically
    * while writes are outstanding and resets it once the queue drains to empty.
@@ -33,10 +36,26 @@ export const useSyncStatusStore = create<SyncStatusStoreState>()((set) => ({
   lastSyncAt: null,
   pendingPeak: 0,
 
-  markSynced: () => set({ lastSyncAt: Date.now() }),
+  markSynced: (at) => set((s) => ({ lastSyncAt: Math.max(at, s.lastSyncAt ?? 0) })),
 
   reportPending: (count) =>
     set((s) => ({
       pendingPeak: count === 0 ? 0 : Math.max(s.pendingPeak, count),
     })),
 }));
+
+let ackAt: number | null = null;
+
+/**
+ * Record that the server answered a write. `date` is the response's `Date` header; the
+ * client clock is used only when it is missing or unreadable.
+ */
+export function recordServerAck(date: unknown): void {
+  const parsed = typeof date === 'string' ? Date.parse(date) : Number.NaN;
+  ackAt = Number.isNaN(parsed) ? Date.now() : parsed;
+}
+
+/** When the server last answered a write, or null if it has not this session. */
+export function lastServerAckAt(): number | null {
+  return ackAt;
+}

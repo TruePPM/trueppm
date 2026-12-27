@@ -1,3 +1,4 @@
+import { commitTaskName } from '@/lib/fieldWrites';
 import { useEffect, useCallback, useState, useMemo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import {
   DndContext,
@@ -242,8 +243,7 @@ export function OutlineMode({
   const handleRename = useCallback(
     (task: Task, newName: string) => {
       setRenamingId(null);
-      if (newName.trim() === '' || newName === task.name) return;
-      if (projectId) updateTask.mutate({ id: task.id, projectId, name: newName.trim() });
+      if (projectId) commitTaskName(updateTask.mutate, task, projectId, newName);
     },
     [projectId, updateTask],
   );

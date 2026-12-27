@@ -697,10 +697,15 @@ describe('TaskListRow — Duration cell traversal (build mode)', () => {
     fireEvent.change(input, { target: { value: '4' } });
     fireEvent.keyDown(input, { key: 'Tab' });
 
-    expect(mocks.updateMutate).toHaveBeenCalledWith({ id: 't1', projectId: 'p1', duration: 4 });
+    expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
+      id: 't1',
+      projectId: 'p1',
+      duration: 4,
+    });
     expect(focus().state.mode).toBe('RowFocused');
-    // Back to the read cell — the label now belongs to the gridcell, not an input.
-    expect(screen.getByLabelText('Duration: 10 days. Press Enter to edit.').tagName).not.toBe(
+    // Back to the read cell, holding the typed value until the server answers.
+    expect(screen.getByLabelText('Duration: 4 days. Press Enter to edit.').tagName).not.toBe(
       'INPUT',
     );
   });
@@ -710,7 +715,12 @@ describe('TaskListRow — Duration cell traversal (build mode)', () => {
     fireEvent.change(input, { target: { value: '4' } });
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
 
-    expect(mocks.updateMutate).toHaveBeenCalledWith({ id: 't1', projectId: 'p1', duration: 4 });
+    expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
+      id: 't1',
+      projectId: 'p1',
+      duration: 4,
+    });
     expect(focus().state.mode).toBe('RowFocused');
   });
 });
@@ -744,7 +754,7 @@ describe('TaskListRow — Progress cell traversal + error auto-clear (build mode
     fireEvent.keyDown(input, { key: 'Tab' });
 
     expect(mocks.updateMutate).toHaveBeenCalledWith(
-      { id: 't1', projectId: 'p1', percent_complete: 90 },
+      { fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', percent_complete: 90 },
       expect.objectContaining({ onError: expect.any(Function) as unknown }),
     );
     expect(focus().state.mode).toBe('RowFocused');
@@ -756,10 +766,10 @@ describe('TaskListRow — Progress cell traversal + error auto-clear (build mode
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
 
     expect(mocks.updateMutate).toHaveBeenCalledWith(
-      { id: 't1', projectId: 'p1', percent_complete: 90 },
+      { fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', percent_complete: 90 },
       expect.objectContaining({ onError: expect.any(Function) as unknown }),
     );
-    expect(screen.getByLabelText('Progress: 50%. Press Enter to edit.').tagName).not.toBe('INPUT');
+    expect(screen.getByLabelText('Progress: 90%. Press Enter to edit.').tagName).not.toBe('INPUT');
   });
 
   it('clears the progress-anchor error toast after 5 s', () => {
@@ -817,6 +827,7 @@ describe('TaskListRow — Name cell traversal (build mode)', () => {
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Renamed',
@@ -905,6 +916,7 @@ describe('TaskListRow — classic inline rename commit guard', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Discovery',

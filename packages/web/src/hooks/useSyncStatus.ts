@@ -8,13 +8,22 @@ import { useDemoMode } from '@/hooks/useDemoMode';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { deriveSyncStatus, type SyncStatus } from '@/features/shell/syncStatus';
 import { isClientRejection } from '@/lib/apiError';
+import {
+  failedFieldWrites,
+  fieldWriteKey,
+  retryAllFieldWrites,
+  useFieldWriteStore,
+} from '@/stores/fieldWriteStore';
 import { isQueued, needsAttention, useOutboxStore, type OutboxEntry } from '@/lib/pwa/outbox';
+
+/** Prefix of a {@link PendingWrite} id that stands for one refused field. */
+export const FIELD_WRITE_ID_PREFIX = 'field:';
 
 /** How a pending write is progressing, for the badge modal's list. */
 export type PendingWriteState = 'queued' | 'sending' | 'failed';
 
 export interface PendingWrite {
-  /** A mutation id, or `outbox:<id>` for an entry of the persistent outbox. */
+  /** A mutation id, `outbox:<id>` for the persistent outbox, or `field:<key>` for a refused field. */
   id: number | string;
   /** Human label derived from the mutation's meta/key; generic fallback. */
   label: string;
@@ -28,6 +37,8 @@ interface MutationSummary {
   isPaused: boolean;
   label: string;
   error: string | null;
+  /** One field's commit: `fieldWriteStore` owns its outcome, refused ones included. */
+  isFieldWrite: boolean;
   /**
    * The write was refused by the server with a `4xx` (validation / permission /
    * conflict). Excluded from the offline-pending set: it is not a queued change
@@ -53,14 +64,18 @@ function readError(mutation: Mutation<unknown, Error, unknown, unknown>): string
   return error ? 'Save failed' : null;
 }
 
-const selectSummary = (
-  mutation: Mutation<unknown, Error, unknown, unknown>,
-): MutationSummary => ({
+function isFieldWriteMutation(mutation: Mutation<unknown, Error, unknown, unknown>): boolean {
+  const variables = mutation.state.variables;
+  return typeof variables === 'object' && variables !== null && 'fieldWrite' in variables;
+}
+
+const selectSummary = (mutation: Mutation<unknown, Error, unknown, unknown>): MutationSummary => ({
   id: mutation.mutationId,
   status: mutation.state.status,
   isPaused: mutation.state.isPaused,
   label: readLabel(mutation),
   error: readError(mutation),
+  isFieldWrite: isFieldWriteMutation(mutation),
   clientRejected: isClientRejection(mutation.state.error),
 });
 
@@ -116,6 +131,7 @@ export function useSyncStatus(): SyncStatusView {
   // Re-renders whenever the mutation cache changes (add/settle/pause/error).
   const mutations = useMutationState({ select: selectSummary });
   const outboxEntries = useOutboxStore((s) => s.entries);
+  const fieldWrites = useFieldWriteStore((s) => s.writes);
 
   let inFlightCount = 0;
   let pausedCount = 0;
@@ -127,6 +143,8 @@ export function useSyncStatus(): SyncStatusView {
     // A 4xx client rejection is surfaced inline on the offending surface, never
     // through the global sync badge — skip it entirely (#1945).
     if (m.clientRejected) continue;
+    // A refused field is counted once, from the entry that Retry and Revert act on.
+    if (m.status === 'error' && m.isFieldWrite) continue;
     if (m.status === 'error') {
       errorCount += 1;
       lastError = m.error;
@@ -142,6 +160,16 @@ export function useSyncStatus(): SyncStatusView {
     }
   }
 
+  for (const w of failedFieldWrites(fieldWrites)) {
+    errorCount += 1;
+    lastError = w.refusal?.message ?? lastError;
+    pendingWrites.push({
+      id: `${FIELD_WRITE_ID_PREFIX}${fieldWriteKey(w.taskId, w.field)}`,
+      label: `${w.label} · ${w.taskName}`,
+      state: 'failed',
+    });
+  }
+
   for (const entry of outboxEntries) {
     if (!isQueued(entry)) continue;
     const id = `outbox:${entry.id}`;
@@ -151,7 +179,11 @@ export function useSyncStatus(): SyncStatusView {
       // is not on the wire: list it as queued, not as sending.
       inFlightCount += 1;
       const backingOff = entry.state === 'pending' && entry.attempts > 0;
-      pendingWrites.push({ id, label: outboxLabel(entry), state: backingOff ? 'queued' : 'sending' });
+      pendingWrites.push({
+        id,
+        label: outboxLabel(entry),
+        state: backingOff ? 'queued' : 'sending',
+      });
     } else {
       pausedCount += 1;
       pendingWrites.push({ id, label: outboxLabel(entry), state: 'queued' });
@@ -234,6 +266,9 @@ export function getPendingWriteCount(client: QueryClient = appQueryClient): numb
 export function useRetrySync(): () => Promise<void> {
   const queryClient = useQueryClient();
   return async () => {
+    // Unlike the replay below this includes 4xx refusals: the user asked for these by
+    // name, and a field's refusal can depend on another row that has changed since.
+    retryAllFieldWrites();
     await queryClient.resumePausedMutations();
     const errored = queryClient
       .getMutationCache()
@@ -241,7 +276,12 @@ export function useRetrySync(): () => Promise<void> {
       // Never blindly replay a 4xx client rejection — the server already
       // refused it and would refuse it again; it re-validates when the user
       // edits and re-submits the offending value instead (#1945).
-      .filter((m) => m.state.status === 'error' && !isClientRejection(m.state.error));
+      .filter(
+        (m) =>
+          m.state.status === 'error' &&
+          !isClientRejection(m.state.error) &&
+          !isFieldWriteMutation(m),
+      );
     await Promise.allSettled(errored.map((m) => m.continue()));
   };
 }

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { EstimatesTab } from './EstimatesTab';
-import { TaskDraftProvider, type TaskDraftBinding } from './TaskDraftContext';
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import type { Task } from '@/types';
 
 const patchMock = vi.hoisted(() => vi.fn().mockResolvedValue({ data: {} }));
@@ -37,7 +37,10 @@ const baseTask: Task = {
   estimateStatus: null,
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  useFieldWriteStore.getState().reset();
+});
 
 describe('EstimatesTab — open mode', () => {
   it('renders three input fields', () => {
@@ -262,45 +265,48 @@ describe('EstimatesTab — blur handlers', () => {
     vi.clearAllMocks();
   });
 
-  it('fires a PATCH for optimistic duration after blur + debounce', async () => {
+  it('fires a PATCH for optimistic duration on blur', async () => {
     renderWithProviders(
       <EstimatesTab task={baseTask} projectId="p1" estimationMode="open" userIsScheduler={false} />,
     );
     const input = screen.getByLabelText(/Optimistic/i);
     fireEvent.change(input, { target: { value: '5' } });
     fireEvent.blur(input);
-    await vi.runAllTimersAsync();
+    await act(() => vi.runAllTimersAsync());
     expect(patchMock).toHaveBeenCalledWith(
       expect.stringContaining('/tasks/t1/'),
       expect.objectContaining({ optimistic_duration: 5 }),
+      expect.anything(),
     );
   });
 
-  it('fires a PATCH for most-likely duration after blur + debounce', async () => {
+  it('fires a PATCH for most-likely duration on blur', async () => {
     renderWithProviders(
       <EstimatesTab task={baseTask} projectId="p1" estimationMode="open" userIsScheduler={false} />,
     );
     const input = screen.getByLabelText(/Most Likely/i);
     fireEvent.change(input, { target: { value: '8' } });
     fireEvent.blur(input);
-    await vi.runAllTimersAsync();
+    await act(() => vi.runAllTimersAsync());
     expect(patchMock).toHaveBeenCalledWith(
       expect.stringContaining('/tasks/t1/'),
       expect.objectContaining({ most_likely_duration: 8 }),
+      expect.anything(),
     );
   });
 
-  it('fires a PATCH for pessimistic duration after blur + debounce', async () => {
+  it('fires a PATCH for pessimistic duration on blur', async () => {
     renderWithProviders(
       <EstimatesTab task={baseTask} projectId="p1" estimationMode="open" userIsScheduler={false} />,
     );
     const input = screen.getByLabelText(/Pessimistic/i);
     fireEvent.change(input, { target: { value: '15' } });
     fireEvent.blur(input);
-    await vi.runAllTimersAsync();
+    await act(() => vi.runAllTimersAsync());
     expect(patchMock).toHaveBeenCalledWith(
       expect.stringContaining('/tasks/t1/'),
       expect.objectContaining({ pessimistic_duration: 15 }),
+      expect.anything(),
     );
   });
 
@@ -316,10 +322,11 @@ describe('EstimatesTab — blur handlers', () => {
     const input = screen.getByLabelText(/Optimistic/i);
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
-    await vi.runAllTimersAsync();
+    await act(() => vi.runAllTimersAsync());
     expect(patchMock).toHaveBeenCalledWith(
       expect.stringContaining('/tasks/t1/'),
       expect.objectContaining({ optimistic_duration: null }),
+      expect.anything(),
     );
   });
 });
@@ -448,10 +455,11 @@ describe('EstimatesTab — sprint effort section', () => {
     const input = screen.getByLabelText(/Remaining \(pts\)/i);
     fireEvent.change(input, { target: { value: '3' } });
     fireEvent.blur(input);
-    await vi.runAllTimersAsync();
+    await act(() => vi.runAllTimersAsync());
     expect(patchMock).toHaveBeenCalledWith(
       expect.stringContaining('/tasks/ts1/'),
       expect.objectContaining({ remaining_points: 3 }),
+      expect.anything(),
     );
     vi.useRealTimers();
   });
@@ -639,146 +647,107 @@ describe('EstimatesTab — velocity suggestion banner', () => {
   });
 });
 
-describe('EstimatesTab — bound to the drawer draft (#1985)', () => {
-  function makeBinding(over: Partial<TaskDraftBinding> = {}): TaskDraftBinding {
-    return {
-      taskId: 't1',
-      values: { optimistic: '', mostLikely: '', pessimistic: '' },
-      changed: { optimistic: false, mostLikely: false, pessimistic: false },
-      setField: vi.fn(),
-      commitField: vi.fn(),
-      ...over,
-    };
-  }
+/** A DRF refusal as axios rejects with it. */
+const refusal = (detail: string) =>
+  Object.assign(new Error('400'), {
+    isAxiosError: true,
+    response: { status: 400, data: { detail } },
+  });
 
-  function renderBound(binding: TaskDraftBinding) {
-    return renderWithProviders(
-      <TaskDraftProvider value={binding}>
-        <EstimatesTab
-          task={baseTask}
-          projectId="p1"
-          estimationMode="open"
-          userIsScheduler={false}
-        />
-      </TaskDraftProvider>,
-    );
-  }
+const estimated = {
+  ...baseTask,
+  optimisticDuration: 2,
+  mostLikelyDuration: 4,
+  pessimisticDuration: 9,
+};
 
-  it('typing stages into the draft (setField) and blur does NOT PATCH immediately', () => {
-    const setField = vi.fn();
-    renderBound(makeBinding({ setField }));
+function renderOpen(task: Task = estimated) {
+  return renderWithProviders(
+    <EstimatesTab task={task} projectId="p1" estimationMode="open" userIsScheduler />,
+  );
+}
 
-    const opt = screen.getByLabelText(/Optimistic/i);
-    fireEvent.change(opt, { target: { value: '2' } });
-    expect(setField).toHaveBeenCalledWith('optimistic', '2');
+function edit(label: RegExp, value: string) {
+  const input = screen.getByLabelText(label);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+}
 
-    fireEvent.blur(opt);
+describe('EstimatesTab — each estimate commits when it is left (#3261)', () => {
+  it('previews PERT from the typed values before anything is sent', () => {
+    renderOpen();
+    fireEvent.change(screen.getByLabelText(/^Pessimistic \(P\)$/), { target: { value: '12' } });
+    expect(screen.getByText('5.0 days')).toBeInTheDocument();
     expect(patchMock).not.toHaveBeenCalled();
   });
 
-  it('PERT preview computes from the draft values live', () => {
-    renderBound(makeBinding({ values: { optimistic: '2', mostLikely: '4', pessimistic: '6' } }));
-    // E = (2 + 4*4 + 6) / 6 = 4.0 ; σ = (6 - 2) / 6 = 0.7
-    expect(screen.getByText('4.0 days')).toBeInTheDocument();
-    expect(screen.getByText('±0.7 days')).toBeInTheDocument();
+  it('sends one PATCH per edited field and none for a field left untouched', async () => {
+    renderOpen();
+    fireEvent.blur(screen.getByLabelText(/^Optimistic \(O\)$/));
+    edit(/^Most Likely \(M\)$/, '5');
+    await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(1));
+    expect(patchMock.mock.calls[0][1]).toEqual({ most_likely_duration: 5 });
   });
 
-  it('a changed field shows its unsaved • marker', () => {
-    renderBound(
-      makeBinding({
-        values: { optimistic: '3', mostLikely: '', pessimistic: '' },
-        changed: { optimistic: true, mostLikely: false, pessimistic: false },
-      }),
-    );
-    expect(screen.getByTitle('Unsaved')).toBeInTheDocument();
-  });
+  it('keeps a refused estimate, then sends it again once a sibling makes it valid', async () => {
+    patchMock.mockRejectedValueOnce(refusal('Optimistic must not exceed most likely.'));
+    renderOpen();
+    edit(/^Optimistic \(O\)$/, '5');
+    expect(
+      await screen.findByText('Not saved. Optimistic must not exceed most likely.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Optimistic \(O\)$/)).toHaveValue(5);
+    expect(screen.getByLabelText(/^Optimistic \(O\)$/)).toHaveAttribute('aria-invalid', 'true');
 
-  it('an out-of-order triple shows the ordering hint and suppresses σ', () => {
-    renderBound(makeBinding({ values: { optimistic: '6', mostLikely: '4', pessimistic: '2' } }));
-    expect(screen.getByText(/Optimistic ≤ Most Likely ≤ Pessimistic/i)).toBeInTheDocument();
-    // E is still meaningful ((6 + 16 + 2)/6 = 4.0); σ is suppressed.
-    expect(screen.getByText('±—')).toBeInTheDocument();
+    edit(/^Most Likely \(M\)$/, '7');
+    await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(3));
+    expect(patchMock.mock.calls.map((c) => c[1] as unknown)).toEqual([
+      { optimistic_duration: 5 },
+      { most_likely_duration: 7 },
+      { optimistic_duration: 5 },
+    ]);
+    await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
   });
 });
 
-// ---------------------------------------------------------------------------
-// Velocity Accept/Dismiss accessibility while the estimate draft is dirty (#1999)
-// ---------------------------------------------------------------------------
-
-describe('EstimatesTab — velocity Accept/Dismiss a11y while draft is dirty (#1999)', () => {
-  function routeGet(suggestionResults: unknown[]) {
-    getMock.mockImplementation((url: string) => {
-      if (url.includes('/velocity-suggestions/')) {
-        return Promise.resolve({
-          data: { count: suggestionResults.length, results: suggestionResults },
-        });
-      }
-      return Promise.resolve({ data: { id: 'p1', name: 'P1' } });
-    });
-  }
-
-  // A binding for task t1 with a staged (dirty) Optimistic edit.
-  const dirtyBinding: TaskDraftBinding = {
-    taskId: 't1',
-    values: { optimistic: '9', mostLikely: '', pessimistic: '' },
-    changed: { optimistic: true, mostLikely: false, pessimistic: false },
-    setField: vi.fn(),
-    commitField: vi.fn(),
+describe('EstimatesTab — velocity Accept while an estimate edit is open (#1999)', () => {
+  const suggestion = {
+    id: 's1',
+    sprint_name: 'Sprint 4',
+    suggested_duration: 6,
   };
 
-  function renderDirtyAdmin() {
-    return renderWithProviders(
-      <TaskDraftProvider value={dirtyBinding}>
-        <EstimatesTab
-          task={baseTask}
-          projectId="p1"
-          estimationMode="open"
-          userIsScheduler={true}
-          userIsAdmin={true}
-        />
-      </TaskDraftProvider>,
+  async function renderWithSuggestion() {
+    getMock.mockResolvedValue({ data: { count: 1, results: [suggestion] } });
+    renderWithProviders(
+      <EstimatesTab
+        task={estimated}
+        projectId="p1"
+        estimationMode="open"
+        userIsScheduler
+        userIsAdmin
+      />,
     );
+    return screen.findByRole('button', { name: 'Accept' });
   }
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    routeGet([suggestionFixture]);
-  });
-
-  it('keeps Accept in the tab order (not real-disabled) but marks it aria-disabled with a reason', async () => {
-    renderDirtyAdmin();
-    const accept = await screen.findByRole('button', { name: /Accept/i });
-    // Real `disabled` is reserved for in-flight mutations — while dirty the
-    // button stays focusable, so it must NOT be disabled.
+  it('stays focusable, says why, and posts nothing until the edit lands', async () => {
+    const accept = await renderWithSuggestion();
+    fireEvent.change(screen.getByLabelText(/^Most Likely \(M\)$/), { target: { value: '5' } });
     expect(accept).not.toBeDisabled();
     expect(accept).toHaveAttribute('aria-disabled', 'true');
-    // The accessible reason is exposed via aria-describedby → sr-only node.
-    const describedBy = accept.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
-    const reason = document.getElementById(describedBy!);
-    expect(reason).toHaveTextContent(/Save or discard your estimate edits first\./i);
-  });
-
-  it('Accept onClick is a no-op while dirty (does not post to the accept endpoint)', async () => {
-    renderDirtyAdmin();
-    const accept = await screen.findByRole('button', { name: /Accept/i });
+    expect(accept).toHaveAccessibleDescription('Finish or revert your estimate edit first.');
     fireEvent.click(accept);
-    // Give any async mutation a chance to fire, then assert it did not.
-    await waitFor(() => expect(getMock).toHaveBeenCalled());
-    expect(postMock).not.toHaveBeenCalledWith('/velocity-suggestions/sugg-1/accept/');
+    expect(postMock).not.toHaveBeenCalled();
+
+    fireEvent.blur(screen.getByLabelText(/^Most Likely \(M\)$/));
+    await waitFor(() => expect(accept).not.toHaveAttribute('aria-disabled'));
   });
 
-  it('Dismiss stays actionable while dirty and posts to the dismiss endpoint', async () => {
-    postMock.mockResolvedValueOnce({
-      data: { ...suggestionFixture, dismissed_at: '2026-05-02T00:00:00Z' },
-    });
-    renderDirtyAdmin();
-    const dismiss = await screen.findByRole('button', { name: /Dismiss/i });
-    expect(dismiss).not.toBeDisabled();
-    expect(dismiss).not.toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(dismiss);
-    await waitFor(() =>
-      expect(postMock).toHaveBeenCalledWith('/velocity-suggestions/sugg-1/dismiss/'),
-    );
+  it('leaves Dismiss actionable during an edit', async () => {
+    await renderWithSuggestion();
+    fireEvent.change(screen.getByLabelText(/^Most Likely \(M\)$/), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
   });
 });

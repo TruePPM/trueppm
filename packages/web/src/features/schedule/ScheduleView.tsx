@@ -280,6 +280,7 @@ import {
   type TaskBulkResponse,
 } from '@/hooks/useTaskMutations';
 import { toast } from '@/components/Toast';
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { wbsParentPath, siblingIdsOf } from './buildMode/insertBelow';
 import { isPhaseTask } from '@/lib/isPhaseTask';
 import {
@@ -385,7 +386,7 @@ export function ScheduleEmptyState({
 // ---------------------------------------------------------------------------
 // ScheduleActionToastRenderer — action toast surface for the Duplicate Undo
 // affordance (#477) and any future mutation that needs a follow-up button.
-// Auto-dismisses on the toast's `durationMs` (default 6000); explicit
+// Auto-dismisses on the toast's `durationMs` (default 6000, or the shared Undo window); explicit
 // dismissal on Esc and on Undo click.
 //
 // The dwell is PAUSABLE (#3356). This surface is not the global `ToastHost` — the
@@ -408,7 +409,7 @@ function ScheduleActionToastRenderer() {
   // everything else — and focus falls to `<body>` (rule 368, WCAG 2.4.3).
   const { pauseHandlers } = usePausableAutoDismiss({
     active: toast !== null,
-    durationMs: toast?.durationMs ?? 6000,
+    durationMs: toast?.durationMs ?? (toast?.action?.label === 'Undo' ? UNDO_WINDOW_MS : 6000),
     restartKey: toast,
     onDismiss: () => setToast(null),
   });

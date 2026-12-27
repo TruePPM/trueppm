@@ -1,22 +1,15 @@
 /**
- * Task detail drawer — three-point estimates batch behind Save (#1985).
+ * Task detail drawer — each three-point estimate commits when it is left (#3261).
  *
- * The Estimates section's Optimistic / Most Likely / Pessimistic inputs used to
- * PATCH immediately on blur. In the desktop task detail drawer they now STAGE
- * behind the drawer's shared Save/Cancel bar (DialogFooter, web-rule 217):
- * editing any of O/M/P raises the bar, each changed field shows a "•"
- * (title="Unsaved") marker, the footer status reads "Unsaved changes: …
- * Estimates", and Save sends ONE PATCH /tasks/:id/ carrying only the changed
- * estimate keys. Cancel reverts. On the FULL-PAGE task view (TaskDetailPage,
- * /projects/:pid/tasks/:tid) there is no Save bar and estimates stay IMMEDIATE
- * (blur → debounced PATCH) because that page mounts no TaskDraftProvider.
+ * Optimistic / Most Likely / Pessimistic have no Save on any surface: blurring a field
+ * sends one PATCH /tasks/:id/ carrying only that column, and Escape reverts it.
  *
  * Host: the Sprints backlog (SprintsView) — the simplest deterministic host for
  * this drawer (a backlog ROW is a plain "Open <name>" button that opens the
  * shared TaskDetailDrawer directly, no canvas hit-testing / drag layer). The
  * mock/auth/fixture setup mirrors e2e/task-drawer-nonmodal-swap.spec.ts and
- * e2e/wave10-sprints-backlog.spec.ts. Scenario 4 reuses the same mocks and
- * navigates directly to the full-page route (mirroring
+ * e2e/wave10-sprints-backlog.spec.ts. The full-page scenario reuses
+ * the same mocks and navigates directly to the full-page route (mirroring
  * e2e/task-detail-expand.spec.ts's direct-URL approach).
  */
 import { test, expect, type Page, type Request } from './fixtures/coverage';
@@ -352,8 +345,10 @@ async function expandEstimates(scope: ReturnType<Page['getByRole']> | Page) {
   await expect(scope.getByLabel('Optimistic (O)')).toBeVisible();
 }
 
-test.describe('#1985 — three-point estimates batch behind the drawer Save bar', () => {
-  test('editing an estimate stages behind Save — no immediate PATCH on blur', async ({ page }) => {
+test.describe('#3261 — three-point estimates commit on leave', () => {
+  test('blurring an estimate sends ONE PATCH carrying only that column, with no Save', async ({
+    page,
+  }) => {
     await setup(page);
     const patches = await trackTaskPatches(page);
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -365,56 +360,17 @@ test.describe('#1985 — three-point estimates batch behind the drawer Save bar'
     const opt = drawer.getByLabel('Optimistic (O)');
     await expect(opt).toHaveValue('3');
     await opt.fill('4');
-    // Blur the field — the immediate blur-PATCH path is disabled while bound, so
-    // no network write fires; the edit only stages.
+    await expect(drawer.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+    expect(patches).toHaveLength(0);
     await opt.blur();
 
-    // The shared Save bar (DialogFooter) is now up, scoped to the Estimates edit.
-    // The footer status is a <span>; a duplicate sr-only <div role="status">
-    // carries the same copy for AT, so scope to the visible span to avoid a
-    // strict-mode collision.
-    await expect(drawer.getByRole('button', { name: 'Save' })).toBeVisible();
-    await expect(drawer.locator('span', { hasText: 'Unsaved changes: Estimates' })).toBeVisible();
-    // The changed field carries the "•" unsaved marker (title="Unsaved").
-    await expect(drawer.getByTitle('Unsaved')).toBeVisible();
-
-    // Nothing was written — the edit is purely staged. A generous wait clears any
-    // hypothetical debounce window before asserting the absence of a PATCH.
-    await page.waitForTimeout(400);
-    expect(patches).toHaveLength(0);
+    await expect(drawer.getByTestId('task-save-readout')).toContainText('Saved');
+    expect(patches).toEqual([{ optimistic_duration: 4 }]);
   });
 
-  test('Save sends ONE PATCH carrying only the changed estimate key, then clears the bar', async ({
+  test('Escape reverts the estimate, sends nothing, and leaves the drawer open', async ({
     page,
   }) => {
-    await setup(page);
-    const patches = await trackTaskPatches(page);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(BASE_URL);
-
-    const drawer = await openDrawer(page);
-    await expandEstimates(drawer);
-
-    await drawer.getByLabel('Optimistic (O)').fill('4');
-    await expect(drawer.getByRole('button', { name: 'Save' })).toBeEnabled();
-    await drawer.getByRole('button', { name: 'Save' }).click();
-
-    // The Save bar clears once the mutation commits (baseline re-snapshot).
-    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0);
-    await expect(drawer.getByText(/Unsaved changes/)).toHaveCount(0);
-
-    // Exactly one PATCH, carrying the changed estimate key and NOT the untouched
-    // Most Likely / Pessimistic columns.
-    expect(patches).toHaveLength(1);
-    expect(patches[0].optimistic_duration).toBe(4);
-    expect(patches[0]).not.toHaveProperty('most_likely_duration');
-    expect(patches[0]).not.toHaveProperty('pessimistic_duration');
-    // The input keeps the saved value with no lingering unsaved marker.
-    await expect(drawer.getByLabel('Optimistic (O)')).toHaveValue('4');
-    await expect(drawer.getByTitle('Unsaved')).toHaveCount(0);
-  });
-
-  test('Cancel reverts the staged estimate edit and drops the bar — no PATCH', async ({ page }) => {
     await setup(page);
     const patches = await trackTaskPatches(page);
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -425,23 +381,16 @@ test.describe('#1985 — three-point estimates batch behind the drawer Save bar'
 
     const opt = drawer.getByLabel('Optimistic (O)');
     await opt.fill('4');
-    await expect(drawer.getByRole('button', { name: 'Save' })).toBeVisible();
-
-    await drawer.getByRole('button', { name: 'Cancel' }).click();
-
-    // The input returns to its original value and the bar disappears; nothing was
-    // written.
+    await opt.press('Escape');
     await expect(opt).toHaveValue('3');
-    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0);
-    await expect(drawer.getByText(/Unsaved changes/)).toHaveCount(0);
+    await expect(drawer).toBeVisible();
     expect(patches).toHaveLength(0);
   });
 
-  test('full-page estimates stay immediate — blur fires a debounced PATCH, no Save bar', async ({
+  test('the full page commits an estimate the same way', async ({
     page,
   }) => {
-    // TaskDetailPage (/projects/:pid/tasks/:tid) mounts no TaskDraftProvider, so
-    // EstimatesTab falls back to its immediate blur→debounced-PATCH path. The page
+    // The page
     // is light (just SectionList over the same task list) and reachable directly
     // by URL, so it drives deterministically with the same mock set.
     await setup(page);
@@ -457,7 +406,6 @@ test.describe('#1985 — three-point estimates batch behind the drawer Save bar'
     const opt = page.getByLabel('Optimistic (O)');
     await expect(opt).toHaveValue('3');
 
-    // The immediate path debounces 300ms after blur; wait for the write itself.
     const patchPromise: Promise<Request> = page.waitForRequest(
       (req) => req.method() === 'PATCH' && new RegExp(`/tasks/${TASK_ID}/$`).test(req.url()),
     );

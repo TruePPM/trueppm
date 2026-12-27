@@ -242,6 +242,17 @@ written; it is **not** covered by this file and is not implemented yet.
 **Do not** add a create-as-draft write path while #3129 is open, and **do not** call
 `POST /projects/` from a keystroke handler.
 
+## 6. No `Save changes` button — the ruling on one object, three write models
+
+Finding S1-4 (#3261) asked for "save changes" on tasks, phases and milestones. The package's
+answer, no per-row Save, stands. What was missing was the readout that makes it trustworthy.
+
+**Ruled 2026-12-06, Option A.** Every field of a task commits when the user leaves it, in the
+outline, the Grid, the drawer and the task page. The drawer's Save bar and its unsaved-changes
+guard are gone. Each field shows whether it landed, and the shell's status slot shows the time
+of the last write the server acknowledged. Do not draw a Save button for a task field. See
+ADR-1716 and `packages/web/CLAUDE.md` rule 501.
+
 ## If you are writing a spec from the v4 handoff
 
 Cite this file. The five corrections above are invisible to the bundle, invisible to

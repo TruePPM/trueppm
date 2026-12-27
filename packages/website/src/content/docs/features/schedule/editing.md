@@ -44,13 +44,45 @@ the drawer groups everything about the task into four tabs:
   system recalculations and schedule, risk, time and attachment events), and baseline.
 - **Files** — attachments and external links.
 
-Most fields autosave the moment you change them — picking a status, nudging
-progress, ticking a subtask, posting a comment, or attaching a file all take
-effect immediately. The one exception is the free-text **Description**: it edits
-locally and a save bar appears while you have unsaved changes, so a half-typed
-note is never committed by accident. That edit still flushes automatically when
-you blur the field, switch tabs, or close the drawer, and a notice warns you if
-someone else changed the description while you were typing.
+Picking a status, nudging progress, ticking a subtask, posting a comment, or
+attaching a file takes effect immediately.
+
+#### Saving
+
+:::note[Ships in 0.5]
+In 0.4 the name, the description, and the three estimates wait behind a **Save**
+bar in the drawer, and closing it with unsaved edits asks first.
+:::
+
+From 0.5 there will be no Save button for a task. Each field will save when you
+leave it: press **Enter** or **Tab**, or click somewhere else. This will work the
+same way in the drawer, on the task page, and in the outline and Grid cells.
+
+- **Esc** will undo what you typed in that field. A second **Esc** will close the
+  drawer.
+- The **Description** will also save after five seconds without typing. Closing the
+  drawer in the middle of a sentence will keep the sentence.
+- A comment or note you have not sent is not a field. The drawer will still ask
+  before it throws one away.
+
+The header will show **Saved** with the time once the server has the change. If the
+server refuses it, the field will keep what you typed and show the server's reason
+with two choices:
+
+- **Retry** sends the same value again.
+- **Revert** puts back the last saved value.
+
+A refused change will stay counted in the top bar after you close the drawer. In the
+new shell, select **Review** there to see every refused change in one list, with
+**Retry all** and **Revert all**.
+
+If you are offline, the change will wait in the browser tab and be sent when the
+connection returns. It is lost if you close the tab first, so the browser will warn
+you.
+
+If someone else changes the same field while you are typing, the server will refuse
+your version rather than overwrite theirs. **Retry** will then keep yours, and
+**Revert** will take theirs.
 
 The Description supports lightweight **Markdown** — `**bold**`, bullet and
 numbered lists, and `` `inline code` `` — so acceptance criteria, checklists,

@@ -119,6 +119,9 @@ export const TOAST_DEFAULT_DURATION_MS = 2600;
  */
 export const TOAST_ACTION_DURATION_MS = 8000;
 
+/** How long every Undo is offered, on every surface. */
+export const UNDO_WINDOW_MS = 10_000;
+
 /**
  * Two identical passives raised inside this window are the same event seen twice
  * (a held key, a rapid-edit burst), not two things worth two pills. They coalesce

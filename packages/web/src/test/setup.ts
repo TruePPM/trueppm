@@ -1,6 +1,7 @@
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
-import { afterAll, afterEach, expect, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, vi } from 'vitest';
 import { ACT_WARNING_BASELINE } from './actWarningBaseline';
 
 // Silence jsdom's VirtualConsole noise from unmocked apiClient XHRs. When a
@@ -186,3 +187,7 @@ vi.mock('@/hooks/useResolveRef', async (importOriginal) => {
     }),
   };
 });
+
+// Field writes outlive the component that sent them by design, so a test that leaves one
+// unanswered would queue the next test's edit of the same field behind it.
+beforeEach(() => useFieldWriteStore.getState().reset());

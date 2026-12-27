@@ -293,6 +293,7 @@ describe('GroupedMode — rename', () => {
     // After Enter, the input is removed from the DOM (handleRename clears renamingId).
     expect(screen.queryByLabelText('Rename item')).not.toBeInTheDocument();
     expect(updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'proj-1',
       name: 'New name',

@@ -55,7 +55,8 @@ describe('resolveStatusSlot', () => {
     });
     expect(m.kind).toBe('offline');
     expect(m.label).toBe('Offline · 3 changes pending');
-    expect(m.tone).toBe('warn');
+    // Neutral: the changes are waiting, not failed (AC6.11).
+    expect(m.tone).toBe('quiet');
     expect(m.more).toBe(2);
     expect(m.folded).toEqual(['Session expired', 'Rate limiting off']);
   });
@@ -101,13 +102,33 @@ describe('resolveStatusSlot', () => {
     const sync = { kind: 'error', errorCount: 2, lastError: 'boom', lastSyncAt: null } as const;
     expect(resolveStatusSlot({ ...base, sync })).toMatchObject({
       kind: 'sync-error',
-      label: '2 writes failed',
+      label: '2 changes not saved',
+      tone: 'critical',
       more: 0,
     });
     expect(resolveStatusSlot({ ...base, rateLimitDisabled: true, sync })).toMatchObject({
       kind: 'rate-limit',
       more: 1,
     });
+  });
+
+  it('carries the acknowledged time on Synced, and only there', () => {
+    expect(resolveStatusSlot({ ...base, syncedAt: '09:41' }).label).toBe('Synced · 09:41');
+    expect(resolveStatusSlot({ ...base, syncedAt: null }).label).toBe('Synced');
+    expect(resolveStatusSlot({ ...base, syncedAt: '09:41', notSaved: 1 }).label).toBe(
+      '1 change not saved',
+    );
+  });
+
+  it('keeps a refused change counted while offline', () => {
+    const m = resolveStatusSlot({
+      ...base,
+      online: false,
+      sync: { kind: 'offline', pending: 3, lastSyncAt: null },
+      notSaved: 2,
+    });
+    expect(m.label).toBe('Offline · 3 changes pending');
+    expect(m.folded).toEqual(['2 changes not saved']);
   });
 
   it('stale live updates and syncing are reported, syncing quietly', () => {

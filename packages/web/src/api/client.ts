@@ -14,6 +14,7 @@ import { DEMO_REFUSAL_TOAST, DEMO_TRY_LABEL, isDemoReadOnlyRefusal } from '@/lib
 import { DEMO_INSTALL_HREF } from '@/lib/demoInstall';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
 import { withChangesetHints } from '@/lib/changesetHints';
+import { recordServerAck } from '@/stores/syncStatusStore';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -628,6 +629,7 @@ subscribeAuthMessages((type) => {
 apiClient.interceptors.response.use(
   (response) => {
     honorKillSwitch(response.headers);
+    if (isWriteMethod(response.config?.method)) recordServerAck(response.headers.date);
     return response;
   },
   (error: unknown) => {

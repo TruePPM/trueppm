@@ -597,7 +597,7 @@ test.describe('Schedule task edit — failed rename rolls back (#1518)', () => {
     await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule`);
   }
 
-  test('a failed task rename reverts the grid row and does not crash the view', async ({ page }) => {
+  test('a failed task rename keeps the typed name, marked not saved, until it is reverted', async ({ page }) => {
     await setupForEdit(page);
     // The task-update PATCH 500s; the GET list falls through to the handler above,
     // so the grid keeps rendering.
@@ -625,17 +625,20 @@ test.describe('Schedule task edit — failed rename rolls back (#1518)', () => {
     const title = drawer.getByRole('textbox', { name: 'Task name' });
     await expect(title).toHaveValue('Discovery & Design');
     await title.fill('Renamed — will fail to save');
-    // #1977: the name stages behind the Save bar — clicking Save fires the PATCH
-    // (blur no longer auto-saves).
-    await drawer.getByRole('button', { name: 'Save' }).click();
+    await title.blur();
 
-    // The PATCH fired and failed. useUpdateTask rolled the optimistic cache patch
-    // back, so the grid row is once again the original name (the phantom rename
-    // never sticks), and the drawer + grid are intact — no error boundary.
+    // The PATCH fired and failed. Both surfaces keep what the user typed and say it is
+    // not saved; Revert puts the server's name back on both.
     await expect.poll(() => patchAttempts).toBeGreaterThan(0);
+    await expect(drawer.getByRole('alert')).toContainText('Not saved. boom');
+    await expect(title).toHaveValue('Renamed — will fail to save');
+    await expect(
+      grid.getByRole('button', { name: /^Name of Discovery & Design not saved/ }),
+    ).toBeVisible();
+    await drawer.getByRole('button', { name: 'Revert Name of Discovery & Design' }).click();
+    await expect(title).toHaveValue('Discovery & Design');
     await expect(grid.getByText('Discovery & Design', { exact: true })).toBeVisible();
     await expect(grid.getByText('Renamed — will fail to save')).toHaveCount(0);
-    await expect(drawer).toBeVisible();
   });
 });
 

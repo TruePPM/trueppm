@@ -1,4 +1,4 @@
-import { useToastStore, TOAST_ACTION_DURATION_MS } from './toastStore';
+import { useToastStore, TOAST_ACTION_DURATION_MS, UNDO_WINDOW_MS } from './toastStore';
 import type { ToastAction, ToastLink, ToastVariant } from './toastStore';
 
 /**
@@ -31,7 +31,7 @@ export const toast = {
   /**
    * A toast carrying a single inline action button (issue 1113) — the "Deleted — Undo"
    * affordance. Dwells longer (`TOAST_ACTION_DURATION_MS`) so the user can reach the
-   * button on a phone. Defaults to the neutral `info` tone; pass `variant` to override.
+   * button on a phone, and an Undo gets the shared `UNDO_WINDOW_MS`. Defaults to the neutral `info` tone; pass `variant` to override.
    *
    * Pass `trailBacked: true` **only** if this action is also recorded somewhere that
    * outlives the pill — a session trail, a server ledger — so a user who loses the
@@ -49,7 +49,7 @@ export const toast = {
       message,
       action,
       variant: opts?.variant ?? 'info',
-      durationMs: opts?.durationMs ?? TOAST_ACTION_DURATION_MS,
+      durationMs: opts?.durationMs ?? (action.label === 'Undo' ? UNDO_WINDOW_MS : TOAST_ACTION_DURATION_MS),
       trailBacked: opts?.trailBacked ?? false,
     }),
   dismiss: (id: string) => useToastStore.getState().dismiss(id),
