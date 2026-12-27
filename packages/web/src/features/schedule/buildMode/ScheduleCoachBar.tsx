@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import { CloseIcon } from '@/components/Icons';
 import { Tooltip } from '@/components/Tooltip';
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 import { formatChord } from '@/lib/platform';
 
 interface CoachLine {
@@ -46,7 +47,13 @@ const LINES: readonly CoachLine[] = [
     bold: 'wrap them in a phase',
     after: ' — name it last',
   },
-  { key: 'hover a row', label: 'row controls', before: '', bold: '+ ⇤ ⇥ ◆', after: ' — insert, move, milestone' },
+  {
+    key: 'hover a row',
+    label: 'row controls',
+    before: '',
+    bold: '+ ⇤ ⇥ ◆',
+    after: ' — insert, move, milestone',
+  },
 ];
 
 interface Props {
@@ -98,18 +105,8 @@ interface Props {
  */
 export function ScheduleCoachBar({ onDismiss, onShowCheatsheet, focusFallbackRef }: Props) {
   // The bar also unmounts without being dismissed: a collaborator deleting the
-  // last row takes it away (`T4`). If focus was inside, hand it on rather than
-  // letting it fall to <body> (#3134 `T11`, web rule 368). A layout cleanup runs
-  // while the node is still attached. It never takes focus that was elsewhere.
-  const barRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    return () => {
-      // The fallback as it is now is the one wanted, not the one at mount.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      if (bar?.contains(document.activeElement)) focusFallbackRef?.current?.focus();
-    };
-  }, [focusFallbackRef]);
+  // last row takes it away (`T4`).
+  const barRef = useFocusHandoff(() => focusFallbackRef?.current?.focus());
 
   return (
     <div

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatChord } from '@/lib/platform';
+import { useRef } from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { BuildModeHintStrip } from './BuildModeHintStrip';
 
@@ -314,5 +315,52 @@ describe('BuildModeHintStrip — what a reader is taught (#3231, web rule 302)',
     expect(screen.getByText('New row below')).toBeInTheDocument();
     expect(screen.getByText('Indent')).toBeInTheDocument();
     expect(screen.queryByText('Open details')).toBeNull();
+  });
+
+  function Host({ strip, count = 0 }: { strip: boolean; count?: number }) {
+    const fallback = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={fallback}>Display</button>
+        <button>Elsewhere</button>
+        {strip && (
+          <BuildModeHintStrip
+            mode="RowFocused"
+            hasEditRights
+            selectionCount={count}
+            onBulkEdit={() => {}}
+            onShowCheatsheet={() => {}}
+            focusFallbackRef={fallback}
+          />
+        )}
+      </>
+    );
+  }
+
+  it.each([/^Edit 2 /, 'Show all keyboard shortcuts'])(
+    'hands focus on when the strip is removed while %s holds it (T11)',
+    (name) => {
+      // A collaborator deletes the selected rows: focus returns to NoSelection.
+      const { rerender } = render(<Host strip count={2} />);
+      screen.getByRole('button', { name }).focus();
+      rerender(<Host strip={false} />);
+      expect(screen.getByRole('button', { name: 'Display' })).toHaveFocus();
+    },
+  );
+
+  it('keeps focus in the strip when the bulk control goes and the strip stays', () => {
+    const { rerender } = render(<Host strip count={2} />);
+    screen.getByRole('button', { name: /^Edit 2 / }).focus();
+    rerender(<Host strip count={1} />);
+    expect(screen.getByRole('button', { name: 'Show all keyboard shortcuts' })).toHaveFocus();
+  });
+
+  it('takes no focus from elsewhere, on re-render or removal', () => {
+    const { rerender } = render(<Host strip count={2} />);
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+    rerender(<Host strip count={1} />);
+    rerender(<Host strip={false} />);
+    expect(elsewhere).toHaveFocus();
   });
 });

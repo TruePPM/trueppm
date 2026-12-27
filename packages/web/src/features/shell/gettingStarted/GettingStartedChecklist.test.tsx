@@ -164,6 +164,21 @@ describe('GettingStartedChecklist', () => {
     trigger.remove();
   });
 
+  it('hands focus to the account trigger when dismissed from elsewhere (T11)', async () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-account-menu-trigger', '');
+    document.body.appendChild(trigger);
+    const { rerender } = renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    const button = await screen.findByRole('button', { name: 'Dismiss' });
+    act(() => button.focus());
+    h.user = admin({ getting_started_dismissed: true });
+    rerender(<GettingStartedChecklist />);
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+    expect(h.patch).not.toHaveBeenCalled();
+    trigger.remove();
+  });
+
   it('a re-open request focuses the heading (D6)', async () => {
     renderWithProvidersAndRouter(<GettingStartedChecklist />);
     const heading = await screen.findByRole('heading', { name: 'Getting started' });

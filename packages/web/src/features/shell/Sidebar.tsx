@@ -29,6 +29,7 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectRef } from '@/hooks/useProjectRef';
 import { useCarriedFilters } from './useCarriedFilters';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 import { useHasAnyProjects } from '@/hooks/useHasAnyProjects';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useProgramRef } from '@/hooks/useProgramRef';
@@ -1185,9 +1186,20 @@ function PinnedTier({
   setNewProjectImportFirst: Dispatch<SetStateAction<boolean>>;
   loadDemo: () => void;
 }) {
+  // A project arriving (a refetch, another tab, a teammate's invite) replaces the
+  // zero-project actions under whoever is on them. The group heading stays, so
+  // it takes the focus (#3134 `T11`).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const zeroProjectRef = useFocusHandoff(() => headingRef.current?.focus());
   return (
     <>
-      <h2 className={GROUP_LABEL}>Pinned</h2>
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className={`${GROUP_LABEL} focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary`}
+      >
+        Pinned
+      </h2>
       {!hasPins && (isLoading || isError) ? (
         <PinsPlaceholder isLoading={isLoading} />
       ) : hasPins ? (
@@ -1243,7 +1255,7 @@ function PinnedTier({
         // (#2034) — give them the two things they actually can do.
         // Keep `role="status"` on the advisory text only, not the
         // actions (a live region should not announce controls).
-        <div className="flex flex-col items-start gap-2 px-3 py-2">
+        <div ref={zeroProjectRef} className="flex flex-col items-start gap-2 px-3 py-2">
           {/* Reword this only on purpose: it is the `role="status"` text, so
               its wording is what a screen reader is spoken on first load, and
               it is the rail's narrowest line. */}

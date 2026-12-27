@@ -1658,6 +1658,22 @@ describe('Sidebar zero-project first run (#2034)', () => {
     expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
   });
 
+  it.each(['+ New project', 'Import from a spreadsheet', 'Load a demo'])(
+    'hands focus to the Pinned heading when a project appears under %s (#3134 T11)',
+    (name) => {
+      const { rerender } = renderRail();
+      screen.getByRole('button', { name }).focus();
+      mockUseProjects.mockReturnValue({ data: [{ id: 'p1', name: 'Alpha' }], count: 1 });
+      rerender(
+        <MemoryRouter>
+          <Sidebar />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Pinned' })).toHaveFocus();
+    },
+  );
+
   it('opens the New project modal from the empty-state CTA', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: '+ New project' }));
