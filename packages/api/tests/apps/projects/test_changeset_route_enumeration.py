@@ -31,6 +31,8 @@ STRUCTURAL: dict[str, str] = {
     "views.TaskViewSet.split": "",
     # Undelete: the undo of a delete, so it retracts that delete's entry.
     "views.TaskViewSet.restore": "",
+    # The same undo for every task one delete removed, named by its signed token.
+    "views.TaskViewSet.restore_batch": "",
     "views.TaskBulkView.post": "",
     "views.TaskIndentView.post": "",
     "views.TaskOutdentView.post": "",
@@ -120,6 +122,8 @@ _TASK_WRITE = re.compile(
     r"[Tt]emplate[Aa]pplication|apply_\w*template|[Ii]nbound[Tt]ask|ingest_\w*task|structural_operation"
 )
 
+_SELF_CALL = re.compile(r"\bself\.(_\w+)\(")
+
 
 def _walk(patterns: list[Any], prefix: str = "") -> list[tuple[str, Any]]:
     out: list[tuple[str, Any]] = []
@@ -174,6 +178,9 @@ def _candidates() -> dict[str, str]:
             handlers = {m for m in _HTTP_WRITES if hasattr(cls, m)}
         for h in handlers:
             src = _method_source(cls, h) + _method_source(cls, _PERFORM.get(h, ""))
+            # A handler that hands its write to a private method of the same class (two
+            # restore actions sharing one body) still owns that write: read one level in.
+            src += "".join(_method_source(cls, m) for m in sorted(set(_SELF_CALL.findall(src))))
             # A plain APIView may delegate to a shared base's helper, so its
             # whole class counts; a viewset's other actions must not leak in.
             whole = "" if actions else _class_source(cls)
