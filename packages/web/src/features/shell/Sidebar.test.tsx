@@ -1744,11 +1744,16 @@ describe('Sidebar zero-project first run (#2034)', () => {
     );
   });
 
-  it('disables the demo action while the sample is loading', () => {
+  // jsdom keeps focus on a button that becomes `disabled` (Chromium does not), so the
+  // attribute is what is asserted here; e2e/onboarding-rail-focus.spec.ts covers the blur.
+  it('keeps the demo action focusable and inert while the sample is loading (#3134 T11)', () => {
     mockUseLoadSample.mockReturnValue({ mutate: loadSampleMutate, isPending: true });
     renderRail();
     const demo = screen.getByRole('button', { name: 'Loading demo…' });
-    expect(demo).toBeDisabled();
+    expect(demo).not.toHaveAttribute('disabled');
+    expect(demo).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(demo);
+    expect(loadSampleMutate).not.toHaveBeenCalled();
   });
 });
 

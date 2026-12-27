@@ -348,7 +348,8 @@ Each of these is a deliberate refusal, not an oversight. Adding one is an amendm
   Enterprise.
 - **Offline authoring.** See §5.
 - **Content i18n.** #728 decides the framework at 0.5; page *content* translation is not
-  in that scope.
+  in that scope. Superseded 2026-12-27:
+  [ADR-1655](1655-defer-i18n-l10n-to-post-1-0.md) defers i18n and l10n to post-1.0.
 
 ## Threat model (STRIDE)
 

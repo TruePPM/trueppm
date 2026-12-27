@@ -557,6 +557,8 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   // holding their freshly-assigned sprint (falling back to program overview).
   const loadSample = useLoadSampleProgram();
   const loadDemo = () => {
+    // The button stays focusable while pending (`aria-disabled`), so it can still be pressed.
+    if (loadSample.isPending) return;
     loadSample.mutate(undefined, {
       onSuccess: (result) => {
         dismissSwitcher();
@@ -1290,9 +1292,10 @@ function PinnedTier({
           <button
             type="button"
             onClick={loadDemo}
-            disabled={loadingDemo}
-            // not a placeholder (rule 122 scope): disabled while the request is pending
-            className="text-xs font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary rounded-control disabled:opacity-50"
+            // Not `disabled`: Chromium drops a disabled button's focus to <body>, where the
+            // hand-off above cannot see it and a failed load would leave it (#3134 `T11`).
+            aria-disabled={loadingDemo || undefined}
+            className="text-xs font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary rounded-control aria-disabled:opacity-50"
           >
             {loadingDemo ? 'Loading demo…' : 'Load a demo'}
           </button>

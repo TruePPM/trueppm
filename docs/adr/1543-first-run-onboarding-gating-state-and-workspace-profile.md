@@ -474,7 +474,7 @@ Checked against the code on acceptance.
       (#1407, #1408, #1409, #1410, #1411 and #4816 at least). Run 2026-12-27: 837 open
       issues scanned, 0 flagged for review. The sweep reads open issues only, and #1408,
       #1409, #1410, #1411 and #732 are closed.
-- [ ] Rewrite #1409 (Q1, and the hint copy), #1411 (Q3) and #4816 (Q2) with a dated
-      correction note.
-- [ ] Update #732's closing comment pointer from `seed_demo_project` to
-      `POST /programs/load-sample/`.
+- [x] Rewrite #1409 (Q1, and the hint copy), #1411 (Q3) and #4816 (Q2) with a dated
+      correction note. Posted 2026-12-27 as a comment on each issue.
+- [x] Update #732's closing comment pointer from `seed_demo_project` to
+      `POST /programs/load-sample/`. Posted 2026-12-27 as a follow-up comment.
