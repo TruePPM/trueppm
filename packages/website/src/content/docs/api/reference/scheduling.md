@@ -224,6 +224,8 @@ Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and
 | `histogram_buckets` | `array` | The finish-date distribution as buckets |
 | `confidence_curve` | `array` | The cumulative probability of finishing by each date |
 | `sensitivity` | `array` | The tasks that move the finish most, with their index |
+| `targets` | `array` | From 0.5. Percentiles for each committed milestone, up to 50 in WBS order: `task_id`, `qualified_id`, `p50`, `p80`, `p95` and `p50_at_day_start`, `p80_at_day_start`, `p95_at_day_start`. A milestone deleted since the run is left out of the latest forecast and the run history; the stored task-run result of a run that did not become latest is not filtered again. Absent on a run recorded before 0.5 |
+| `targets_truncated` | `boolean` | From 0.5. `true` when the project had more than 50 committed milestones, so `targets` is not all of them. Absent when `targets` is |
 | `distribution` | `array` | The full sorted per-run finish sample. Present on a live run or a cache hit; absent on the persisted fallback |
 | `forecast_diagnostic` | `object \| null` | Why the forecast has or lacks an uncertainty band: `deterministic` (no band), `reason` (set only when `deterministic` is true), `tasks_total`, `tasks_with_variance`, `tasks_pending_approval`, `agile_tasks_without_velocity`, `tasks_estimates_below_plan` |
 | `forecast_staleness` | `string` | `current`, `project_changed`, `aged`, `unknown` or `engine_superseded`: whether the plan changed since the run |
@@ -297,7 +299,7 @@ The same `forecast` object will appear in three reads: each `milestone_confidenc
 Rules for a client:
 
 - Show `p50` and `p80` together. One date, or the tier alone, is not the forecast.
-- When `basis` is `velocity_band`, label the dates as an estimate. They are not simulated percentiles.
+- When `basis` is `velocity_band`, label the dates as an estimate. They are not simulated percentiles. Those will be in `targets` on [`monte-carlo/latest/`](#latest-and-history), and the two can differ for the same milestone.
 - When `is_stale` is true, say so next to the dates.
 - `confidence` is not a percent chance of meeting the date. The API does not serve one for a milestone.
 

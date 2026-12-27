@@ -48,8 +48,9 @@ sprint close. `false` therefore means "these two checks pass", not "nothing chan
 ### 4. No probability percent
 
 `confidence` is a tier. A percent chance of meeting a date needs a simulated distribution
-for that milestone. The velocity band is a formula, and the per-milestone Monte Carlo
-percentiles are not stored by the API yet (#5143). A number here would be invented.
+for that milestone. The velocity band is a formula, and a Monte Carlo run keeps
+three percentiles per milestone (`targets`, #5143), not the milestone's distribution. A
+number here would be invented. The two forecasts stay separate reads and can differ.
 
 ### 5. No band per selection in the story picker
 

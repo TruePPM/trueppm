@@ -153,6 +153,37 @@ In 0.4 and earlier, a run from any project member replaces the latest result.
 Only a **Scheduler** or above will be able to replace the project's latest forecast, and only with a run of at least 100 simulations. Everyone from Viewer up will still be able to run a simulation and receive the result, but a Viewer's or Member's run, or any run of fewer than 100 simulations, will be returned to the caller and not stored: the latest forecast other members read will be unchanged. The **Run** and **Rerun** controls will be shown only to a Scheduler or above; a Viewer or Member will see a note saying so where the control would be. That result will not be broadcast to other members. For how a script reads it, see [Queue a run](/api/reference/scheduling/#queue-a-run). A project whose operator caps (`MC_SIMULATION_CAP`, or `MC_CELL_CAP` divided by the project's task count) admit fewer than 100 runs will lower the minimum to that admitted count, so a default Scheduler run on such a project will be stored and `latest/` will keep serving it after the 24 hour cache entry expires.
 ::::
 
+### Milestone dates
+
+:::note[Ships in 0.5]
+Per-milestone percentiles will ship in 0.5. In 0.4 a run reports P50/P80/P95 for
+the project finish only.
+:::
+
+A run will also answer the milestone question, such as "what is the P80 on Design
+Complete?". The API will report it in `targets`. The web app will not show these
+dates yet.
+
+`targets` will hold one entry for each committed milestone, up to 50 milestones in
+WBS order. Each entry will carry `task_id`, `qualified_id`, `p50`, `p80`, `p95` and
+the three `*_at_day_start` flags, read the same way as the project's.
+
+- The dates will come from the same simulated runs as the project finish. A
+  milestone's date is never later than the project's at the same level.
+- A completed milestone will report its recorded date at every level.
+- A phase marked as a milestone is not listed, because a phase is not simulated.
+- `targets_truncated` will be `true` when the project has more than 50 committed
+  milestones. The list then holds only the first 50.
+- A milestone deleted after the run will be left out of the latest forecast and
+  the run history. The stored result of a background run that did not become the
+  latest forecast is not filtered again.
+- A run recorded before this shipped will carry neither field.
+- A milestone with a sprint bound to it also has a [forecast from recent sprint
+  results](/api/reference/scheduling/#the-milestone-forecast-shape). The two are
+  worked out differently, so their P50 and P80 can differ.
+
+Asking for milestone dates does not change the project P50/P80/P95.
+
 ## Which forecast a project headlines
 
 ::::note[Ships in 0.5]

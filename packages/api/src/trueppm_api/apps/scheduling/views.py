@@ -501,16 +501,48 @@ def _confidence_curve(histogram: list[dict[str, object]], total: int) -> list[di
     return curve
 
 
+def _mc_targets(db_tasks: list[Task], sched_tasks: list[Any], cap: int) -> tuple[list[str], bool]:
+    """The milestones a run reports per-target percentiles for, and whether any were cut (#4135).
+
+    Every committed milestone that is in the simulated network (a summary is not),
+    capped at the engine's ``MC_TARGET_CAP`` so the per-target payload stays bounded
+    however many milestones a project carries. ``db_tasks`` arrives in
+    ``ENGINE_TASK_ORDER``, which is WBS order, so the cap keeps the plan's
+    earliest-listed milestones rather than an arbitrary set. The flag is reported
+    because a capped list otherwise reads as the project's whole set.
+    """
+    simulated = {t.id for t in sched_tasks}
+    ids = [str(t.id) for t in db_tasks if t.is_milestone and str(t.id) in simulated]
+    return ids[:cap], len(ids) > cap
+
+
+def _served_targets(targets: list[dict[str, Any]], refs: dict[str, str]) -> list[dict[str, Any]]:
+    """Copies of the targets whose task is in ``refs``, each with its ``qualified_id``.
+
+    A run is stored and cached, so a milestone deleted after it must be left out at
+    read time: ``refs`` holds live tasks only.
+    """
+    return [{**t, "qualified_id": refs[t["task_id"]]} for t in targets if t["task_id"] in refs]
+
+
+def _qualified_targets(project: Project, targets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The per-milestone percentiles as served: live milestones, cited by reference."""
+    refs = qualified_task_refs(project, {t["task_id"] for t in targets}, live_only=True)
+    return _served_targets(targets, refs)
+
+
 def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
     """Shrink the distribution payload to fit MC_DISTRIBUTION_MAX_BYTES for storage (#1231).
 
-    Takes the ``{histogram_buckets, confidence_curve, sensitivity}`` slice of the
-    full result and, if its serialized size exceeds the cap, merges neighboring
-    histogram buckets (each group keeps the last bucket's date and the group's
-    summed count) until it fits. Merging keeps every run counted, so the curve
+    Takes the ``{histogram_buckets, confidence_curve, sensitivity, targets,
+    targets_truncated}`` slice of the full result and, if its serialized size
+    exceeds the cap, merges neighboring histogram buckets (each group keeps the
+    last bucket's date and the group's summed count) until it fits. Merging keeps
+    every run counted, so the curve
     recomputed from the merged buckets still ends at 100% on the last finish
     date; sensitivity is left intact (it is bounded by the task count, not the
-    bucket count).
+    bucket count), and so are the per-milestone percentiles (#4135), bounded by
+    ``MC_TARGET_CAP``.
 
     Returns a NEW dict. The caller's full ``result_dict`` (and the cache copy it
     feeds) is never mutated, so the live view still serves the full-resolution
@@ -520,6 +552,9 @@ def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
         "histogram_buckets": payload.get("histogram_buckets", []),
         "confidence_curve": payload.get("confidence_curve", []),
         "sensitivity": payload.get("sensitivity", []),
+        # Absent, not empty, when the payload has none: an empty list says the
+        # project had no milestones.
+        **{k: payload[k] for k in ("targets", "targets_truncated") if k in payload},
     }
     cap = settings.MC_DISTRIBUTION_MAX_BYTES
     if len(json.dumps(dist).encode()) <= cap:
@@ -537,9 +572,9 @@ def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
             for chunk in (buckets[i : i + group] for i in range(0, len(buckets), group))
         ]
         dist = {
+            **dist,
             "histogram_buckets": merged,
             "confidence_curve": _confidence_curve(merged, total),
-            "sensitivity": dist["sensitivity"],
         }
         group += 1
     return dist
@@ -1099,7 +1134,12 @@ def simulate_and_record_monte_carlo(
     is unchanged — only where it is delivered moved.
     """
     from trueppm_scheduler import InvalidScheduleInput
-    from trueppm_scheduler.engine import CyclicDependencyError, SimulationCapExceeded, monte_carlo
+    from trueppm_scheduler.engine import (
+        MC_TARGET_CAP,
+        CyclicDependencyError,
+        SimulationCapExceeded,
+        monte_carlo,
+    )
     from trueppm_scheduler.models import Project as SchedProject
 
     try:
@@ -1234,6 +1274,8 @@ def simulate_and_record_monte_carlo(
         cost_model = None
         logger.warning("monte carlo: project %s has invalid cost inputs; run not priced", pk)
 
+    target_ids, targets_truncated = _mc_targets(db_tasks, graph.tasks, MC_TARGET_CAP)
+
     try:
         # Manual Monte Carlo span (#709): times the simulation in the worker
         # and records the run count; a no-op span unless OTel is configured.
@@ -1251,6 +1293,9 @@ def simulate_and_record_monte_carlo(
                     **_mc_lag_delta_kwargs(),
                     **mc_deadline_kwargs(),
                     cost=cost_model,
+                    # Per-milestone P50/P80/P95 (#4135). Draws nothing from the RNG,
+                    # so the seeded project percentiles are what they were without it.
+                    targets=target_ids,
                 )
     except SimulationCapExceeded as exc:
         # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
@@ -1302,6 +1347,7 @@ def simulate_and_record_monte_carlo(
         # Canonical name for the simulation count (#4663); the library's own `runs`
         # key stays alongside it as a deprecated alias.
         "n_simulations": mc_result.runs,
+        "targets_truncated": targets_truncated,
         "cpm_finish": cpm_finish.isoformat() if cpm_finish else None,
         "cpm_finish_at_day_start": cpm_finish_at_day_start,
         "delta_vs_cpm": _mc_deltas_vs_cpm(
@@ -1437,6 +1483,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                 **payload,
                 "sensitivity": _qualified_drivers(project, payload["sensitivity"]),
             }
+        if isinstance(payload.get("targets"), list):
+            payload = {**payload, "targets": _qualified_targets(project, payload["targets"])}
         return Response(apply_agent_strips(payload, request, self.agent_strips[None]))
 
     @extend_schema(
@@ -1451,7 +1499,9 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                     "null on a run persisted before #4204), delta_vs_cpm ({p50, p80, p95} "
                     "calendar-day deltas vs the CPM finish, measured in working time), "
                     "runs (n_simulations), "
-                    "confidence_curve, histogram_buckets, sensitivity, last_run_at, "
+                    "confidence_curve, histogram_buckets, sensitivity, "
+                    "targets (per-milestone P50/P80/P95, #4135) and targets_truncated "
+                    "(both absent on a run recorded before them), last_run_at, "
                     "status_date (the data date this run was computed against — "
                     "project.status_date or today when unset, ADR-0132/#2638; null for "
                     "runs persisted before #2638), from_history (true when served from a "
@@ -1598,6 +1648,9 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                 "n_simulations": latest.n_simulations,
                 "histogram_buckets": dist.get("histogram_buckets", []),
                 "sensitivity": dist.get("sensitivity", []),
+                # Per-milestone percentiles (#4135). Left out for a run recorded
+                # before they were, never sent as an empty list.
+                **{k: dist[k] for k in ("targets", "targets_truncated") if k in dist},
                 # Persisted with the run since #2483, so the "why is this flat"
                 # explanation now survives cache expiry alongside the distribution.
                 # Legacy rows have none; the client already treats an absent
@@ -2237,7 +2290,8 @@ def _mc_attribution_visible(request: Request, project: Project, pk: str) -> bool
     parameters=[
         *INCLUDE.parameters(
             "Set to 'distribution' to include each run's persisted distribution "
-            "({histogram_buckets, confidence_curve, sensitivity}) payload (#1231). "
+            "({histogram_buckets, confidence_curve, sensitivity, targets, "
+            "targets_truncated}) payload (#1231, #4135). "
             "Omitted by default to keep the list lightweight; distribution is null "
             "unless included or for legacy runs with no stored distribution."
         ),
@@ -2352,6 +2406,7 @@ class MonteCarloHistoryView(ApiReadTokenMixin, APIView):
         ).data
         if expand_distribution:
             _qualify_run_sensitivity(project, cast("list[dict[str, Any]]", data))
+            _qualify_run_targets(project, cast("list[dict[str, Any]]", data))
         return Response({"results": data, "cap": cap, "enabled": True})
 
 
@@ -3128,6 +3183,19 @@ def _qualified_drivers(
     rows = drivers or []
     refs = qualified_task_refs(project, {d["task_id"] for d in rows})
     return [{**d, "qualified_id": refs.get(d["task_id"], "")} for d in rows]
+
+
+def _qualify_run_targets(project: Project, runs: list[dict[str, Any]]) -> None:
+    """Apply :func:`_served_targets` to every expanded run's targets, in one query."""
+    expanded = [r for r in runs if (r.get("distribution") or {}).get("targets")]
+    refs = qualified_task_refs(
+        project,
+        {t["task_id"] for r in expanded for t in r["distribution"]["targets"]},
+        live_only=True,
+    )
+    for run in expanded:
+        dist = run["distribution"]
+        run["distribution"] = {**dist, "targets": _served_targets(dist["targets"], refs)}
 
 
 def _qualify_run_sensitivity(project: Project, runs: list[dict[str, Any]]) -> None:

@@ -209,8 +209,28 @@ class MonteCarloSensitivitySerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
+class MonteCarloTargetSerializer(serializers.Serializer[dict[str, Any]]):
+    """One milestone's own completion percentiles (#4135).
+
+    Read from the same simulated runs as the project percentiles, so at every level
+    a milestone is never later than the project. Each ``*_at_day_start`` flag says
+    which edge of its shown day the percentile is, as for the project finish.
+    """
+
+    task_id = serializers.CharField()
+    qualified_id = serializers.CharField(
+        help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
+    p50 = serializers.DateField()
+    p80 = serializers.DateField()
+    p95 = serializers.DateField()
+    p50_at_day_start = serializers.BooleanField()
+    p80_at_day_start = serializers.BooleanField()
+    p95_at_day_start = serializers.BooleanField()
+
+
 class MonteCarloDistributionFieldsSerializer(serializers.Serializer[dict[str, Any]]):
-    """The ``{histogram_buckets, confidence_curve, sensitivity}`` shape (#1231).
+    """The histogram, curve, sensitivity and per-milestone shape (#1231, #4135).
 
     Mixed into :class:`MonteCarloForecastSerializer` as flat top-level fields
     (the live-run and ``latest`` payloads), and used standalone — nested under
@@ -222,6 +242,22 @@ class MonteCarloDistributionFieldsSerializer(serializers.Serializer[dict[str, An
     histogram_buckets = MonteCarloHistogramBucketSerializer(many=True)
     confidence_curve = MonteCarloConfidencePointSerializer(many=True)
     sensitivity = MonteCarloSensitivitySerializer(many=True)
+    targets = MonteCarloTargetSerializer(
+        many=True,
+        required=False,
+        help_text=(
+            "Per-milestone P50/P80/P95, for up to 50 committed milestones in WBS "
+            "order. A milestone deleted since the run is left out. Absent on a run "
+            "recorded before it shipped."
+        ),
+    )
+    targets_truncated = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "True when the project had more committed milestones than `targets` can "
+            "hold, so the list is not all of them. Absent when `targets` is."
+        ),
+    )
 
 
 class ExternalInputsSerializer(serializers.Serializer[dict[str, Any]]):
@@ -1035,8 +1071,9 @@ class MonteCarloRunSerializer(serializers.ModelSerializer[MonteCarloRun]):
     def get_distribution(self, obj: MonteCarloRun) -> dict[str, Any] | None:
         """The persisted per-run distribution — only when explicitly expanded (#1231).
 
-        Returns the stored ``{histogram_buckets, confidence_curve, sensitivity}``
-        payload (snake_case, matching the ``/latest/`` response shape) ONLY when the
+        Returns the stored ``{histogram_buckets, confidence_curve, sensitivity,
+        targets, targets_truncated}`` payload (snake_case, matching the
+        ``/latest/`` response shape) ONLY when the
         view sets ``context['expand_distribution']`` — the history *list* stays
         lightweight by default and a single detail fetch opts in via
         ``?include=distribution``. ``None`` for legacy runs with no stored
