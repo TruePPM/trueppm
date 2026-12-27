@@ -113,7 +113,7 @@ plan but wrong for a report you want reproducible on a specific date.
 
 Open **Project settings → General** and set **Status date (data date)**. Leave
 it blank to keep defaulting to today, or pin an explicit date for a frozen
-report. See [Progress-aware forecasting](/features/monte-carlo/#progress-aware-forecasting)
+report. See [Progress-aware forecasting](/features/monte-carlo-method/#progress-aware-forecasting)
 for how this anchors both the deterministic schedule and the Monte Carlo pass.
 
 ## 6. Run Monte Carlo and read the forecast

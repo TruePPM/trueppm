@@ -261,6 +261,102 @@ Errors: `400` for a project with no committed tasks, a task that is not a commit
 | `n_simulations`, `seed` | `integer` | Simulations per leg, and the fixed seed both legs share so the delta isolates the change. `runs` is a deprecated alias of `n_simulations` |
 | `cpm_status_date`, `mc_status_date` | `date` | The data dates the CPM and simulation legs used, shared by `current` and `whatif`. Both use today, on the project's own clock, when the project has no status date, so they agree. A what-if stores no run, so these are the only record of which data date produced the answer |
 
+#### How a what-if applies the change
+
+Both forecasts sample with the same fixed RNG seed, so the delta isolates the effect
+of your change rather than run-to-run noise, and the same query always returns the
+same answer. From 0.5, every task will draw from its own random stream, so the tasks
+you did not change will take the same draws in both forecasts, run by run
+([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)). In 0.4 one shared stream
+ran through every task, so a change to one task's estimate re-dealt the draws of the
+others and a small delta could come out with the wrong sign.
+
+**In-progress tasks.** On a task that is already partly done, the change applies to
+the work that is *left*. The working days already completed stay fixed. The task's
+percent complete is adjusted internally so that its completed days stay the same.
+On a critical task, a slip of `+N` days moves `cpm_finish` by `N` working days, and a
+pull-in of `-N` days moves it `N` working days earlier, whatever its percent
+complete. This holds when the task's outgoing links have no lag. A lag counted in
+calendar days can gain or lose weekend days, so the shift can then differ from `N`.
+A pull-in can move the finish less than this if another path becomes
+critical first. The largest possible pull-in equals the remaining working days, and a
+bigger one moves `cpm_finish` no further. The bands can keep moving on a task with a
+three-point estimate, because the estimate keeps shrinking.
+
+Once a pull-in uses up the remaining work, the what-if treats the task as open with no
+work left. It does not record a finish for it, and its percent complete and actual
+start stay as they were. Its predecessors still drive what comes after it, so they stay
+on the critical path and their risk stays in the bands. A recorded actual start still
+holds the task at or after that date, which can limit how far the finish moves. With
+no lag on finish-to-start or finish-to-finish links out of the task, `cpm_finish` moves
+earlier by the remaining days. On a finish-to-start chain, the bands of a task with no
+estimate of its own move by the same amount. Start-to-start and start-to-finish links
+out of the task keep measuring from its recorded actual start; with progress and no
+recorded start they measure from the task itself, as a milestone's do (this reading ships in 0.5; 0.4 measures such links from the derived span start). So pulling in
+more work never moves the finish later, on any link type
+([ADR-1474](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1474-open-work-with-no-remaining-work.md)).
+
+:::note[Ships in 0.5]
+Keeping the task open ships in 0.5. Through 0.4, a pull-in of all remaining work marks
+the task finished on the working day before its remaining work would have started, so
+its predecessors can drop off the critical path and the bands can move further than
+the pull-in.
+:::
+
+On a sprint-delivered task, a what-if pull-in will move the story's remaining points at
+the team's mean pace from 0.5, so its bands will move day by day on the shared team
+capacity rather than in sprint-sized steps
+([ADR-1412](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1412-shared-team-capacity-velocity-forecasting.md)).
+When a pull-in uses up the remaining work of a task that has already started, its bands
+can still move further than the days you pulled in.
+
+From 0.5, a sprint-delivered task whose story points a pull-in reduces to zero will
+stay on the velocity forecast with no sprint work left. It will be forecast at its
+remaining planned duration and will not fall back to its three-point estimate, so a
+pull-in that uses up its points will not land a band later than a smaller one
+([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)). From 0.5, a what-if that
+changes story points will no longer change the sampled sprint velocities: every run draws
+the same velocity for each sprint whatever the backlog size, so the current and
+pulled-in forecasts share their random numbers run by run under the same seed, and a
+seeded pull-in will not land a band later
+([#4910](https://gitlab.com/trueppm/trueppm/-/issues/4910)).
+
+Before the fix
+([#4432](https://gitlab.com/trueppm/trueppm/-/issues/4432)), the change was spread
+over both the done and the remaining share of the task. A `+1` slip on a task that
+was 50% done could report no impact.
+
+**Sprint-delivered tasks.** A task set to the SCRUM delivery mode with story points,
+on a project that has a velocity history, is simulated from that team's throughput
+rather than from a duration estimate — so a day offset is translated into the
+equivalent story points at the team's mean pace before the simulation runs. The
+`cpm_finish` still moves by exactly the days you asked for; the `p50`/`p80`/`p95`
+bands move by about that much on average. In the current release they move in whole
+sprints, so a one-day slip on a two-week cadence either changes nothing or costs a
+sprint; from 0.5 they will move by the remaining points at the team's mean pace.
+
+From 0.5, a what-if will start from the same input the saved forecast used, including the
+dates of any [other project this one waits on](/features/monte-carlo/#work-that-waits-on-another-project). Moving
+a held task earlier will leave it at the date the other project allows.
+
+#### Forecast staleness signal
+
+When a schedule recalculation finishes successfully and the
+project's latest forecast is `project_changed` or `aged`, TruePPM fires the
+`forecast_recompute_requested` extension signal once for that run. The community
+edition only emits it and never re-runs a simulation by itself; a receiver (for
+example an Enterprise scheduled-recompute job) decides whether to rerun.
+
+The signal carries `project_id`, `run_id` (the run that is now stale), `staleness`
+(`project_changed` or `aged`), `plan_version` (the run's) and `plan_version_current`
+(the project's now). Receivers must be idempotent, because a cache outage can repeat
+a signal, and must not simulate inline: enqueue the work and return. A receiver that fails is not retried for that run, because the once-per-run guard is claimed before dispatch.
+
+The limit, stated plainly: the signal fires at the end of a successful recalculation.
+A run that merely ages past seven days, or an edit that is never followed by a
+recalculation, does not signal until a recalculation happens. It does not change
+`risk_premium_state` either.
+
 ## Forecasts
 
 ### Bridge forecast
@@ -276,6 +372,25 @@ Errors: `400` for a project with no committed tasks, a task that is not a commit
 | `milestone_confidence` | `array` | Ships in 0.5. Every milestone a sprint is bound to: `milestone_id`, `milestone_qualified_id`, `milestone_name` and `forecast`, in the shape below |
 | `headline_forecast_kind` | `string` | Which method the headline uses: `cpm_monte_carlo` or `team_velocity` |
 | `headline_forecast_reason` | `string \| null` | Why: `sparse_dependency_network`, `no_sprints`, `no_scheduled_tasks`, `dependency_network`, `no_velocity_forecast` or `velocity_withheld` (the caller is below the velocity audience, which says nothing about the project) |
+
+#### Which forecast leads
+
+:::note[Ships in 0.5]
+0.4 and earlier return no headline field.
+:::
+
+The kind will be `team_velocity` when all three hold: the project has sprints, the [sprint forecast](/features/sprints/) has velocity-based values, and fewer than half of the scheduled tasks touch a dependency. A task under a linked summary counts as linked. Otherwise it will be `cpm_monte_carlo`.
+
+| `headline_forecast_kind` | `headline_forecast_reason` | Meaning |
+|---|---|---|
+| `team_velocity` | `sparse_dependency_network` | Fewer than half of scheduled tasks are linked |
+| `cpm_monte_carlo` | `no_sprints` | The project has no sprints |
+| `cpm_monte_carlo` | `no_scheduled_tasks` | No task has computed dates |
+| `cpm_monte_carlo` | `dependency_network` | At least half of scheduled tasks are linked |
+| `cpm_monte_carlo` | `no_velocity_forecast` | Not enough velocity history, or the team forecasts by throughput |
+| `cpm_monte_carlo` | `velocity_withheld` | You are below the project's velocity audience |
+
+The answer will be per caller. Below the velocity audience you will always get `velocity_withheld`, whether or not a velocity forecast exists. The server checks the project's kind for the [`schedule.finish_changed` webhook](/features/webhooks/#event-types) at two moments: after a schedule recalculation and after a sprint close. If the kind differs from the last check and the team shares velocity outward (`program_shared`), the event is sent; a switch that happens between those moments is sent at the next one. Under any other audience no event is sent. Both lists are part of the API contract; a new value is announced in the changelog.
 
 #### The milestone forecast shape
 
