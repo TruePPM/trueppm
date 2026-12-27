@@ -2795,6 +2795,10 @@ SPECTACULAR_SETTINGS = {
         "MilestoneForecastStaleReasonEnum": (
             "trueppm_api.apps.projects.milestone_confidence.MilestoneForecastStaleReason.choices"
         ),
+        # #4501: the Board preferences `group` and `density`; pinned so a second choice
+        # set on either field name cannot rename the published component.
+        "DensityEnum": ["comfortable", "compact"],
+        "GroupEnum": ["phase", "person", "none"],
         # The CSV import and the workflow step both read the shared outbox lifecycle; pinned
         # so the existing ImportRequestProvenanceStatusEnum keeps its name rather than the
         # pair being named by a hash of their choices.
