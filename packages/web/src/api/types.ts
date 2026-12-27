@@ -1434,6 +1434,48 @@ export interface ScheduleMonteCarloDerivation {
   plan_version_current: number | null
 }
 
+/** The computed values the CPM form of the derivation can explain. */
+export type ScheduleCpmQuantity =
+  | 'early_start'
+  | 'early_finish'
+  | 'late_start'
+  | 'late_finish'
+  | 'total_float'
+  | 'free_float'
+  | 'scheduled_start'
+
+/** One term the engine weighed. `kind` is an open vocabulary: a later engine may add one. */
+export interface ScheduleDerivationContribution {
+  kind: string
+  source_task_id: string | null
+  source_qualified_id: string | null
+  source_task_name: string | null
+  dep_type: 'FS' | 'SS' | 'FF' | 'SF' | null
+  /** Calendar days. */
+  lag_days: number | null
+  imposed_date: string | null
+  /** Calendar days the working-day snap moved the date. */
+  calendar_days_added: number | null
+  /** Working days of slack, or of duration on the duration kinds. */
+  slack_days: number | null
+  is_binding: boolean
+}
+
+/** The task form (`task_id` + a CPM `quantity`): computed afresh from the plan as it is now. */
+export interface ScheduleCpmDerivation {
+  task_id: string
+  qualified_id: string
+  task_name: string
+  quantity: ScheduleCpmQuantity
+  /** An ISO date, or a working-day count for the float quantities. */
+  value: string | number | null
+  pass: 'forward' | 'backward' | 'float'
+  is_critical: boolean
+  binding: ScheduleDerivationContribution | null
+  contributions: ScheduleDerivationContribution[]
+  external_predecessors: ExternalPredecessor[]
+}
+
 // ── GET /me/people-load/ (#4777, ADR-1314) ─────────────────────────────────
 // A person's weekly load across the projects where the viewer holds Scheduler or
 // above. The server computes every figure; the client bins `load_pct` for color

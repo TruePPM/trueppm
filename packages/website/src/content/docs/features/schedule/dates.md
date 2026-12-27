@@ -39,6 +39,37 @@ they start on the data date. Its bar still begins on 1 March, when the work
 began. Build and Test follow. Nobody edited the plan between the last two rows:
 only the data date moved.
 
+### Ask the schedule what sets a date
+
+:::note[Ships in 0.5]
+In 0.4 this explanation is available only through the
+[derivation endpoint](/api/reference/scheduling/#derivation-why-a-value-is-what-it-is)
+and the MCP `get_schedule_derivation` tool.
+:::
+
+From 0.5 you will be able to open a task in the Schedule view, where **Why these
+dates**, under the task's dates, will offer **Start**, **Finish**, **Latest start**, **Latest finish** and
+**Float**. Choose one to see:
+
+- the value, whether the engine worked forwards or backwards to reach it, and
+  whether the task is on the critical path;
+- every term the engine weighed: links from or to other tasks (with their type
+  and lag), the status date, your committed start, recorded actual dates, the
+  project's start or finish, and the duration;
+- which term sets the value, and how far the working calendar moved it.
+
+A linked task's name opens that task, so you can follow a chain one step at a
+time. Every project member can ask, Viewers included.
+
+It explains the value **as the plan stands now**, not how it moved: it does not
+know what the date was before, or which edit changed it. Summary tasks, whose
+dates roll up from their subtasks, and backlog items have no explanation.
+
+Nothing is requested until you choose a value. Each request reschedules the
+project and counts against a rate limit; if you reach it, the panel counts down
+until you can try again. If the schedule recalculates while an explanation is
+open, the panel says so and waits for you to ask again.
+
 ### Why is nothing critical, or everything?
 
 A task is **critical** when its float is zero and it is not complete. Float is
@@ -295,8 +326,11 @@ adds a reason only where one can be proven from the project's work week (*"Oct
 13 is not a working day"*). When the move came from a holiday, a dependency
 cascade, or a constraint, the strip says what changed but not why: the browser
 is not told the cause, and a plausible-sounding guess would be worse than
-silence. To see why a specific date moved, open the task's
-[change history](/features/change-history/).
+silence. To see what was edited, open the task's
+[change history](/features/change-history/). It does not record dates the engine
+recalculates, so it cannot say why a cascade moved one. From 0.5,
+[Why these dates](#ask-the-schedule-what-sets-a-date) will show what sets the
+date now.
 
 Only dates **you** authored are marked. A teammate's edit arriving over the
 live channel updates the plan as it always has — see

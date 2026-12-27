@@ -141,7 +141,7 @@ Start with **why this date** on the task, which names the predecessor, lag or co
 ## In this section
 
 - [Schedule view reference](/features/schedule/view/) — layout, filtering, phone, toolbar, bar types, zoom, drag and resize, PDF export and accessibility.
-- [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
+- [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move) (from 0.5, the drawer will [answer for one task](/features/schedule/dates/#ask-the-schedule-what-sets-a-date)), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
 - [Editing the schedule](/features/schedule/editing/) — the task detail drawer, dependency types, creating dependencies, and placing unscheduled tasks on the timeline.
 - [Sprint windows on the schedule](/features/schedule/sprint-windows/) — how sprint windows are drawn on the Schedule, and what they tell a PM and a Scrum Master.
 

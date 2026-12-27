@@ -12,7 +12,7 @@ pre-release (May 31, 2026). 0.2 is an alpha release. The [Activity feed
 
 TruePPM records a **change history** for tasks, projects, dependencies, sprints, and more. Each edit
 captures a field-level diff — the old value, the new value, and when it happened — so you
-can answer "when did this task's finish date slip, and why?" without a spreadsheet.
+can answer "who changed this task, and when?" without a spreadsheet.
 
 :::note[Edition]
 Change history is part of the **Community (OSS)** edition, and it records changes
@@ -49,6 +49,11 @@ internal bookkeeping used to keep your data in sync across devices. Those recomp
 automatically on every schedule run, so recording them would bury the changes you
 actually care about — duration, status, percent complete, planned dates, assignee, and
 notes — under recalculation noise.
+
+So history cannot tell you why a date moved when another task, the calendar or the status
+date moved it. From 0.5, [Why these dates](/features/schedule/dates/#ask-the-schedule-what-sets-a-date)
+in the task drawer will show what sets a task's current dates and float. It explains the
+value as it stands, not what it was before.
 
 ## API
 

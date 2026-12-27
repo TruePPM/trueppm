@@ -1,6 +1,10 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { ScheduleMonteCarloDerivation } from '@/api/types';
+import type {
+  ScheduleCpmDerivation,
+  ScheduleCpmQuantity,
+  ScheduleMonteCarloDerivation,
+} from '@/api/types';
 
 /** Percentiles whose derivation the server serves from the last saved forecast. */
 type ForecastQuantity = ScheduleMonteCarloDerivation['quantity'];
@@ -39,5 +43,46 @@ export function useScheduleDerivation(
     enabled,
     retry: false,
     refetchOnWindowFocus: false,
+  });
+}
+
+function isDateDerivation(data: unknown): data is ScheduleCpmDerivation {
+  const d = data as Partial<ScheduleCpmDerivation> | null;
+  return d?.pass !== undefined && Array.isArray(d.contributions);
+}
+
+/**
+ * The server's reason behind one computed date or float of one task
+ * (`GET /projects/{id}/schedule/derivation/?task_id=&quantity=`, ADR-0218).
+ *
+ * The server runs a full CPM pass per call under a shared rate limit, so nothing is
+ * fetched until a quantity is chosen, nothing retries or refetches by itself, and the
+ * answer is dropped as soon as it leaves the screen.
+ *
+ * @param projectId - Project the task belongs to.
+ * @param taskId - Task whose value is explained.
+ * @param quantity - The value the user asked about, or `null` before they ask.
+ */
+export function useDateDerivation(
+  projectId: string,
+  taskId: string,
+  quantity: ScheduleCpmQuantity | null,
+): UseQueryResult<ScheduleCpmDerivation> {
+  return useQuery({
+    queryKey: ['schedule-derivation', projectId, taskId, quantity],
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get<unknown>(`/projects/${projectId}/schedule/derivation/`, {
+        params: { task_id: taskId, quantity },
+        signal,
+      });
+      if (!isDateDerivation(data)) throw new Error('Unexpected derivation response');
+      return data;
+    },
+    enabled: quantity !== null,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }

@@ -57,6 +57,8 @@ import { SectionErrorBoundary } from './sections/SectionErrorBoundary';
 import { rowKindLabel, rowKindNoun } from './rowKindNoun';
 import { OpenHistoryProvider } from './sections/ClassificationFields';
 import { TaskScheduleStrip } from './TaskScheduleStrip';
+import { DateExplanationSection } from './derivation/DateExplanationSection';
+import { canExplainDates } from './derivation/dateDerivationModel';
 import { TaskSummaryStrip } from './TaskSummaryStrip';
 import { DrawerRecentActivity } from './DrawerRecentActivity';
 import { TaskDescriptionField } from './TaskDescriptionField';
@@ -1336,6 +1338,19 @@ function DrawerContent({
                   />
                   <TaskSummaryStrip task={task} />
                   <TaskScheduleStrip task={task} projectId={projectId} canEdit={canEdit} />
+                  {/* Directly under the dates it explains (#3460); Schedule view only,
+                      like its two neighbors above. */}
+                  {showWhatIf && canExplainDates(task) && (
+                    <SectionErrorBoundary sectionTitle="Why these dates">
+                      <DateExplanationSection
+                        key={task.id}
+                        projectId={projectId}
+                        task={task}
+                        tasks={allTasks ?? []}
+                        onOpenTask={whyCritical?.onOpenTask}
+                      />
+                    </SectionErrorBoundary>
+                  )}
                   {OverviewComp && (
                     <SectionErrorBoundary sectionTitle="Overview">
                       <OpenHistoryProvider value={viewActivity}>
