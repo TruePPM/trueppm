@@ -155,6 +155,7 @@ program or workspace was created, the line will say that instead.
 - The name will be shown to people who can change the setting: project Schedulers and
   above, Program Managers and above, and workspace Admins. Everyone else with access to
   the page will see the date only. API tokens will never receive the name.
+- A change made with an API token will record the date and no name.
 - The name will stay after the account is deleted.
 - If TruePPM does not know when the value was set, there will be no line. This can happen
   for a project whose change records were already removed by the

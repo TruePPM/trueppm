@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.config_notice import (
     notify_workspace_surface_changes,
 )
 from trueppm_api.apps.projects.methodology_provenance import MethodologyProvenanceSerializer
+from trueppm_api.apps.projects.models import ApiToken
 from trueppm_api.apps.workspace import services
 from trueppm_api.apps.workspace.capabilities import (
     CAPABILITY_FIELDS,
@@ -413,7 +414,10 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         ),
     )
     def patch(self, request: Request) -> Response:
-        workspace = Workspace.load()
+        # Locked for the request's transaction: an overlapping save would otherwise
+        # write its stale copy back over this one, and its before/after compare would
+        # record nothing (#3297). NO KEY so membership inserts are not blocked.
+        workspace = Workspace.objects.select_for_update(no_key=True).get(pk=Workspace.load().pk)
         # The workspace calendar (or its override policy) is the root of the calendar
         # inheritance chain (ADR-0441): changing either re-points every project that
         # inherits up to the workspace, so capture the before-values to fan out a CPM
@@ -472,12 +476,18 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         # the client sent. A save that changed nothing leaves no row.
         changed = sorted(key for key in sent if getattr(workspace, key) != before[key])
         if changed:
+            metadata: dict[str, Any] = {
+                "fields": changed,
+                "fields_basis": services.FIELDS_BASIS_CHANGED,
+            }
+            if isinstance(request.auth, ApiToken):
+                metadata["via_api_token"] = True
             services.record_audit_event(
                 event_type=AuditEventType.SETTINGS_CHANGED,
                 actor=request.user,
                 target_type="workspace",
                 target_label="Workspace settings",
-                metadata={"fields": changed, "fields_basis": services.FIELDS_BASIS_CHANGED},
+                metadata=metadata,
             )
         return Response(serializer.data)
 

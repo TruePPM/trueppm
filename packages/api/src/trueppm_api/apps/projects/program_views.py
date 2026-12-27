@@ -120,6 +120,7 @@ from trueppm_api.apps.projects.serializers import (
     ProgramScheduleSerializer,
     ProgramSerializer,
     ProgramSplitBodySerializer,
+    ProgramSplitDraftsSerializer,
     ProjectIntegrationsSummarySerializer,
     SeedImportRequestSerializer,
     SponsorshipTransferBodySerializer,
@@ -1068,6 +1069,7 @@ class ProgramViewSet(
             "reopen",
             "transfer_sponsorship",
             "split",
+            "split_drafts",
             "remove_sample",
             "shift_sample_dates",
         ):
@@ -3035,6 +3037,42 @@ class ProgramViewSet(
         return Response(
             ProgramSerializer(fresh, context=self.get_serializer_context()).data,
             status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        summary="List draft projects a program split covers",
+        responses={200: ProgramSplitDraftsSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="split-drafts")
+    def split_drafts(self, request: Request, pk: str | None = None) -> Response:
+        """Draft projects a split moves or leaves behind (#1276).
+
+        ``GET /programs/{pk}/projects/`` hides drafts (``visible_projects``), but
+        ``split_program`` covers every live project, so the split review needs
+        them. A draft is named only when the caller is a member of it (a draft is
+        member-only, ADR-1434). The rest are counted and stay on the closed
+        program.
+
+        Owner only, the same gate as ``split``.
+        """
+        from trueppm_api.apps.access.permissions import live_member_project_ids
+        from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
+
+        program = self.get_object()
+        # Everything the roster's draft exclusion drops, without restating it.
+        live = Project.objects.filter(program=program, is_deleted=False)
+        drafts = list(
+            live.exclude(pk__in=visible_projects(live).values("pk"))
+            .order_by("name", "pk")
+            .values_list("pk", "name")
+        )
+        readable = live_member_project_ids(request.user, [pk for pk, _ in drafts])
+        readable -= set(mcp_excluded_project_ids(request) or ())
+        named = [{"id": pk, "name": name} for pk, name in drafts if pk in readable]
+        return Response(
+            ProgramSplitDraftsSerializer(
+                {"projects": named, "hidden_count": len(drafts) - len(named)}
+            ).data
         )
 
     @extend_schema(

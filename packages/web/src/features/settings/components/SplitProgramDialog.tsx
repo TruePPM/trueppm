@@ -28,7 +28,7 @@ import { Button } from '@/components/Button';
 import { WarningIcon } from '@/components/Icons';
 import { useEffect, useRef, useState } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useProgramProjects } from '@/hooks/useProgramProjects';
+import { useProgramProjects, useProgramSplitDrafts } from '@/hooks/useProgramProjects';
 
 interface SplitProgramDialogProps {
   programId: string | undefined;
@@ -60,7 +60,11 @@ export function SplitProgramDialog({
   onCancel,
   onConfirm,
 }: SplitProgramDialogProps) {
-  const { data: projects, isLoading, refetch } = useProgramProjects(programId);
+  const roster = useProgramProjects(programId);
+  // The roster hides drafts, but a split covers them too.
+  const drafts = useProgramSplitDrafts(programId);
+  const isLoading = roster.isLoading || drafts.isLoading;
+  const refetch = () => Promise.all([roster.refetch(), drafts.refetch()]);
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -106,12 +110,25 @@ export function SplitProgramDialog({
     setSubs((prev) => prev.map((s) => (s.localId === localId ? { ...s, name } : s)));
   };
 
-  const projectList = projects ?? [];
+  // A project committed between the two reads can show up in both.
+  const rosterIds = new Set((roster.data ?? []).map((p) => p.id));
+  const projectList = [
+    ...(roster.data ?? []),
+    ...(drafts.data?.projects ?? [])
+      .filter((p) => !rosterIds.has(p.id))
+      .map((p) => ({ id: p.id, name: `${p.name} (draft)` })),
+  ];
+  const hiddenDrafts = drafts.data?.hidden_count ?? 0;
+  const hiddenDraftsNote =
+    hiddenDrafts === 0
+      ? null
+      : `${hiddenDrafts} draft project${hiddenDrafts === 1 ? '' : 's'} you are not a member of ` +
+        `${hiddenDrafts === 1 ? 'stays' : 'stay'} on ${programName}.`;
 
   const allNamed = subs.length > 0 && subs.every((s) => s.name.trim() !== '');
   // An unread project list is not an empty one. Reviewing without it would claim
   // that no project stays behind, so the review waits for the read.
-  const projectsKnown = projects !== undefined;
+  const projectsKnown = roster.data !== undefined && drafts.data !== undefined;
   const canReview = allNamed && projectsKnown;
   const canConfirm = canReview && !busy;
   const projectsIn = (localId: string) => projectList.filter((p) => assignment[p.id] === localId);
@@ -184,9 +201,18 @@ export function SplitProgramDialog({
                 <ReviewGroup
                   name={`Stays on ${programName} (closed)`}
                   projects={staying}
-                  emptyText="Every project moves to a sub-program."
+                  emptyText={
+                    hiddenDraftsNote
+                      ? 'No other projects stay behind.'
+                      : 'Every project moves to a sub-program.'
+                  }
                 />
               </ul>
+              {hiddenDraftsNote && (
+                <p role="note" className="mt-1.5 text-[11px] text-neutral-text-secondary">
+                  {hiddenDraftsNote}
+                </p>
+              )}
             </div>
           ) : (
             <>
@@ -271,7 +297,7 @@ export function SplitProgramDialog({
                       Retry loading projects
                     </button>
                   </div>
-                ) : projectList.length === 0 ? (
+                ) : projectList.length === 0 && !hiddenDraftsNote ? (
                   <p role="note" className="text-[11px] text-neutral-text-secondary">
                     This program has no projects — the sub-programs are created as empty shells.
                   </p>
@@ -319,6 +345,11 @@ export function SplitProgramDialog({
                       {projectList.length === 1 ? '' : 's'} assigned
                       {staysCount > 0 ? ` · ${staysCount} stays on ${programName}` : ''}
                     </p>
+                    {hiddenDraftsNote && (
+                      <p role="note" className="mt-1 text-[11px] text-neutral-text-secondary">
+                        {hiddenDraftsNote}
+                      </p>
+                    )}
                   </>
                 )}
               </div>

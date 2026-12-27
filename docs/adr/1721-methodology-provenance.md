@@ -30,7 +30,10 @@ someone chose. A record that a schedule deletes cannot answer a question about t
 `MethodologyStampedModel` therefore adds two facts to `Project` and `Program`:
 `methodology_set_at` and `methodology_set_by_label`. `save()` writes them when the stored
 value moves. The name is a copy, not a foreign key, so it survives the account. A write with
-no signed-in person (a worker, a command) records the date with no name.
+no signed-in person (a worker, a command, an API token) records the date with no name.
+A token is not its owner signing in. A workspace change made with a token is flagged
+`via_api_token` on its settings record; the record keeps the owner as actor, and this
+line shows the date with no name.
 
 A third column, `methodology_origin_unknown`, is storage only. The migration sets it for a
 row whose records cannot prove either answer. It never reaches a payload.
@@ -85,6 +88,8 @@ value that returns when the lock is lifted, and the control above already says i
 
 - Adding a new way to write `methodology` with a queryset update would skip the stamp. None
   exists today. Writes must go through `save()`.
+- The upgrade backfill reads change records, which do not say whether a token made the
+  write. A backfilled row can carry a token owner's name.
 - During a rolling upgrade, a change made by a pod still on the old version is not stamped.
   The line then shows the earlier answer until the next change.
 - A project Scheduler can see this name while the project activity record hides names below

@@ -9,10 +9,17 @@ auditDialogsAfterEach();
 
 // Mutable, hoisted projects result so individual tests can flip to the empty
 // case (vi.mock is hoisted above the file, so it cannot close over a plain let).
-const { projectsState } = vi.hoisted(() => ({
+const { projectsState, draftsState } = vi.hoisted(() => ({
   projectsState: {
     current: {
       data: [] as { id: string; name: string }[] | undefined,
+      isLoading: false,
+      refetch: vi.fn(),
+    },
+  },
+  draftsState: {
+    current: {
+      data: { projects: [] as { id: string; name: string }[], hidden_count: 0 },
       isLoading: false,
       refetch: vi.fn(),
     },
@@ -21,6 +28,7 @@ const { projectsState } = vi.hoisted(() => ({
 
 vi.mock('@/hooks/useProgramProjects', () => ({
   useProgramProjects: () => projectsState.current,
+  useProgramSplitDrafts: () => draftsState.current,
 }));
 
 function setup(overrides: Partial<ComponentProps<typeof SplitProgramDialog>> = {}) {
@@ -39,6 +47,11 @@ function setup(overrides: Partial<ComponentProps<typeof SplitProgramDialog>> = {
 }
 
 beforeEach(() => {
+  draftsState.current = {
+    data: { projects: [], hidden_count: 0 },
+    isLoading: false,
+    refetch: vi.fn(),
+  };
   projectsState.current = {
     data: [
       { id: 'proj-a', name: 'Apollo' },
@@ -170,6 +183,25 @@ describe('SplitProgramDialog', () => {
     expect(onConfirm).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Split program' }), { detail: 1 });
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists drafts, assigns them, and never claims every project moves', async () => {
+    const user = userEvent.setup();
+    draftsState.current.data = { projects: [{ id: 'proj-d', name: 'Delta' }], hidden_count: 1 };
+    const { onConfirm } = setup();
+    await user.type(screen.getByLabelText('Sub-program 1 name'), 'Alpha');
+    for (const name of ['Apollo', 'Beacon', 'Delta (draft)']) {
+      await user.selectOptions(screen.getByLabelText(`Assign project ${name} to`), 'sub-0');
+    }
+    await user.click(screen.getByRole('button', { name: 'Review split' }));
+    expect(screen.queryByText('Every project moves to a sub-program.')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('1 draft project you are not a member of stays on Phase 2.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Split program' }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { name: 'Alpha', project_ids: ['proj-a', 'proj-b', 'proj-d'] },
+    ]);
   });
 
   it('blocks the review when the projects could not be read', async () => {

@@ -29,6 +29,11 @@ vi.mock('@/hooks/useProgramMutations', () => ({
   useSplitProgram: () => splitMutation,
 }));
 vi.mock('@/hooks/useProgramProjects', () => ({
+  useProgramSplitDrafts: () => ({
+    data: { projects: [], hidden_count: 0 },
+    isLoading: false,
+    refetch: vi.fn(),
+  }),
   useProgramProjects: () => ({
     data: [
       { id: 'proj-a', name: 'Apollo' },

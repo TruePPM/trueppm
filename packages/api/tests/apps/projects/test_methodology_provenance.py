@@ -11,6 +11,7 @@ from django.apps import apps as live_apps
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -18,6 +19,7 @@ from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership,
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.backfill import backfill_methodology_stamps
 from trueppm_api.apps.projects.models import (
+    SCOPE_LEGACY_FULL,
     SCOPE_MCP_READ,
     ApiToken,
     Calendar,
@@ -46,8 +48,8 @@ def _client(user: Any) -> APIClient:
     return c
 
 
-def _agent(user: Any) -> APIClient:
-    """A client holding a real ``mcp:read`` token, so the token guards run too."""
+def _agent(user: Any, scope: str = SCOPE_MCP_READ) -> APIClient:
+    """A client holding a real token (``mcp:read`` by default), so token guards run too."""
     raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
     ApiToken.objects.create(
         owner=user,
@@ -55,7 +57,8 @@ def _agent(user: Any) -> APIClient:
         token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
         token_hash=sha256_hex(raw),
         created_by=user,
-        scopes=[SCOPE_MCP_READ],
+        scopes=[scope],
+        expires_at=timezone.now() + timedelta(days=30),
     )
     c = APIClient()
     c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
@@ -335,6 +338,42 @@ def test_workspace_name_is_for_admins_signed_in_as_a_person(admin: Any) -> None:
 
     c = _agent(admin)
     assert c.get(WORKSPACE_URL).json()["set_by"] is None
+
+
+def test_a_token_write_is_stamped_without_its_owners_name(obj: Any, owner: Any) -> None:
+    kind = "programs" if isinstance(obj, Program) else "projects"
+    _flip(obj, owner, "AGILE")  # a signed-in change first, so a stale name could survive
+    resp = _agent(owner, SCOPE_LEGACY_FULL).patch(
+        f"/api/v1/{kind}/{obj.pk}/", {"methodology": "WATERFALL"}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+    data = _client(owner).get(_url(obj)).json()
+    assert data["set_at"] is not None
+    assert data["set_by"] is None
+
+
+def test_a_workspace_token_write_is_dated_without_a_name(admin: Any) -> None:
+    resp = _agent(admin, SCOPE_LEGACY_FULL).patch(
+        WORKSPACE, {"methodology": "AGILE"}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+    data = _client(admin).get(WORKSPACE_URL).json()
+    assert data["set_at"] is not None
+    assert data["set_by"] is None
+    # The audit record still says whose token it was.
+    row = AuditEvent.objects.get(event_type=AuditEventType.SETTINGS_CHANGED)
+    assert row.actor == admin
+    assert row.metadata["via_api_token"] is True
+
+
+def test_workspace_save_locks_the_row_it_compares(admin: Any) -> None:
+    """An overlapping save must not revert the methodology without a record."""
+    with CaptureQueriesContext(connection) as queries:
+        _client(admin).patch(WORKSPACE, {"methodology": "AGILE"}, format="json")
+    assert any(
+        "FOR NO KEY UPDATE" in q["sql"] and 'FROM "workspace_workspace"' in q["sql"]
+        for q in queries.captured_queries
+    )
 
 
 # --- backfill ----------------------------------------------------------------

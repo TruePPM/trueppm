@@ -126,6 +126,7 @@
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/rollup-config/$::rollup_config
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/rollup/$::rollup
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/schedule/$::schedule
+-++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/split-drafts/$::split_drafts
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/task-search/$::task_search
 --+++++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/$::list
 --+++++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/$::retrieve

@@ -48,7 +48,8 @@ class MethodologyProvenanceSerializer(serializers.Serializer[Any]):
         help_text=(
             "Who made that change, as named at the time. `null` when the caller may not "
             "change the methodology here, when the caller is an API token, or when no "
-            "person made the change (an import or a system write). Absent with `set_at`."
+            "signed-in person made the change (an API token, an import or a system "
+            "write). Absent with `set_at`."
         ),
     )
 

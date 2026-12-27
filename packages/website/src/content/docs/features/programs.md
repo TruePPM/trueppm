@@ -332,8 +332,10 @@ Deeper program configuration lives under **/programs/:id/settings**:
   unassigned stays on the original program, which is closed (read-only) after the
   split. In 0.5 the dialog will add a **Review split** step before anything is saved.
   It will list each new sub-program with its projects, and the projects that stay on the
-  closed program with their count. **Back** will return to the form with every choice
-  kept. The split will also be recorded in the workspace
+  closed program with their count. Draft projects will be listed too when you are a member
+  of them, so you can assign them. Drafts you are not a member of will be counted, not
+  named, and will stay on the closed program. **Back** will return to the form with every
+  choice kept. The split will also be recorded in the workspace
   [audit log](/administration/audit-log/). Only the `Project → program` link moves — each project keeps its full
   schedule, dependencies, baselines, and history under its new program.
 

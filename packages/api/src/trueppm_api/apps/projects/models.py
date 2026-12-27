@@ -948,13 +948,18 @@ def _signed_in_person_label() -> str:
     """Name of the person whose request this is, or ``""`` outside one.
 
     Reads the request simple-history already tracks, so the stamp and ``history_user``
-    cannot name different people. A worker has no request, so an import or a system write
-    is recorded without a name rather than under a guessed one. Falls back to the username
-    and never the email: readers of this name cannot necessarily read the address.
+    cannot name different people. A worker has no request, and an API token is not its
+    owner signing in, so an import, a system write or a token write is recorded without
+    a name. Falls back to the username and never the email: readers of this name cannot
+    necessarily read the address.
     """
     request = getattr(HistoricalRecords.context, "request", None)
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
+        return ""
+    from trueppm_api.apps.projects.authentication import API_TOKEN_REQUEST_MARKER
+
+    if getattr(request, API_TOKEN_REQUEST_MARKER, False):
         return ""
     return str(user.get_full_name().strip() or user.get_username())[:255]
 

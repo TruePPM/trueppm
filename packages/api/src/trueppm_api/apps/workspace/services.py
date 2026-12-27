@@ -216,9 +216,12 @@ def workspace_methodology_provenance(*, show_actor: bool) -> dict[str, Any]:
         return {"set_at": None, "set_by": None}
     if row.metadata.get("fields_basis") != FIELDS_BASIS_CHANGED:
         return {}
+    # The audit row keeps the token owner as actor. This line names only a person who
+    # was signed in (ADR-1721).
+    named = show_actor and not row.metadata.get("via_api_token")
     return {
         "set_at": row.created_at,
-        "set_by": (row.actor_label or None) if show_actor else None,
+        "set_by": (row.actor_label or None) if named else None,
     }
 
 

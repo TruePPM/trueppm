@@ -34,6 +34,7 @@ from trueppm_api.apps.projects.models import (
     Dependency,
     Program,
     Project,
+    ProjectLifecycle,
     Risk,
     Sprint,
     SprintState,
@@ -1375,3 +1376,39 @@ def test_sponsorship_transfer_accepts_int_and_numeric_string_ids(
     assert ProgramMembership.objects.get(program=program, user=other_user).role == Role.OWNER
     program.refresh_from_db()
     assert program.lead_id == other_user.pk
+
+
+@pytest.mark.django_db
+def test_split_drafts_names_own_drafts_and_counts_the_rest(
+    owner: object, other_user: object, program: Program, calendar: Calendar
+) -> None:
+    """The split review sees drafts the roster hides, without naming others' (#1276)."""
+    mine = _project_in_program(program, calendar, "My draft")
+    theirs = _project_in_program(program, calendar, "Their draft")
+    Project.objects.filter(pk__in=[mine.pk, theirs.pk]).update(lifecycle=ProjectLifecycle.DRAFT)
+    _project_in_program(program, calendar, "Active")
+    ProjectMembership.objects.create(project=mine, user=owner, role=Role.OWNER)
+    ProjectMembership.objects.filter(project=theirs, user=owner).delete()
+    ProjectMembership.objects.create(project=theirs, user=other_user, role=Role.OWNER)
+
+    url = f"/api/v1/programs/{program.pk}/split-drafts/"
+    resp = _client(owner).get(url)
+    assert resp.status_code == 200, resp.content
+    assert resp.json() == {
+        "projects": [{"id": str(mine.pk), "name": "My draft"}],
+        "hidden_count": 1,
+    }
+
+    ProgramMembership.objects.create(program=program, user=other_user, role=Role.ADMIN)
+    assert _client(other_user).get(url).status_code == 403
+
+    moved = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/split/",
+        {"splits": [{"name": "North", "project_ids": [str(mine.pk)]}]},
+        format="json",
+    )
+    assert moved.status_code == 200, moved.content
+    mine.refresh_from_db()
+    theirs.refresh_from_db()
+    assert str(mine.program_id) == moved.data["sub_programs"][0]["id"]
+    assert theirs.program_id == program.pk

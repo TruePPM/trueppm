@@ -2514,6 +2514,24 @@ class ProjectRestoreSerializer(ProjectSerializer):
         fields = [*ProjectSerializer.Meta.fields, "skipped_links"]
 
 
+class ProgramSplitDraftSerializer(serializers.Serializer[Any]):
+    """One draft project the caller may name and assign in a split."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class ProgramSplitDraftsSerializer(serializers.Serializer[Any]):
+    """Response of ``GET /programs/{id}/split-drafts/`` (#1276).
+
+    ``hidden_count`` covers drafts the caller is not a member of: they are
+    counted, never named.
+    """
+
+    projects = ProgramSplitDraftSerializer(many=True)
+    hidden_count = serializers.IntegerField()
+
+
 class ProgramProjectRowSerializer(ProjectSerializer):
     """One row of a program's project roster — deliberately far narrower than its parent.
 
