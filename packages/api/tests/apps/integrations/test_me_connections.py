@@ -392,7 +392,7 @@ def test_connect_accepts_a_balanced_grouped_jql(client: APIClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# poll_enabled — the background-poll opt-in (#3104, ADR-0097 §4)
+# poll_enabled — the background-poll setting (#3104, #2707, ADR-0097 §4)
 # ---------------------------------------------------------------------------
 
 
@@ -402,20 +402,51 @@ def _poll_flag(user: AbstractBaseUser) -> object:
     return (row.config or {}).get("poll_enabled")
 
 
-def test_connect_defaults_polling_off(client: APIClient, user: AbstractBaseUser) -> None:
-    """A connection nobody opted in is default-off (ADR-0097 §4) — both in the
-    stored config the poll worker filters on, and in the summary the switch reads."""
+def test_connecting_turns_polling_on(client: APIClient, user: AbstractBaseUser) -> None:
+    """Connecting is the opt-in (#2707) — both in the stored config the poll worker
+    filters on, and in the summary the switch reads."""
     body = client.put("/api/v1/me/connections/jira/", _connect_body(), format="json").json()
+    assert body["poll_enabled"] is True
+    assert _poll_flag(user) is True
+
+
+@pytest.mark.parametrize("sent", [True, False])
+def test_an_explicit_value_wins_at_connect_time(
+    client: APIClient, user: AbstractBaseUser, sent: bool
+) -> None:
+    response = client.put(
+        "/api/v1/me/connections/jira/", _connect_body(poll_enabled=sent), format="json"
+    )
+    assert response.status_code == 200
+    assert response.json()["poll_enabled"] is sent
+    assert _poll_flag(user) is sent
+
+
+@pytest.mark.parametrize("stored", [{}, {"poll_enabled": False}], ids=["never-set", "off"])
+def test_reconnect_leaves_a_connection_that_was_not_polling_off(
+    client: APIClient, user: AbstractBaseUser, stored: dict[str, bool]
+) -> None:
+    """The on-by-default rule applies to new connections only (#2707)."""
+    client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")
+    row = IntegrationCredential.objects.get(user=user, provider="jira")
+    config = {k: v for k, v in row.config.items() if k != "poll_enabled"}
+    row.config = {**config, **stored}
+    row.save(update_fields=["config"])
+
+    body = client.put("/api/v1/me/connections/jira/", _connect_body(), format="json").json()
+
     assert body["poll_enabled"] is False
     assert _poll_flag(user) is False
 
 
-def test_connect_can_opt_in_at_connect_time(client: APIClient, user: AbstractBaseUser) -> None:
-    response = client.put(
-        "/api/v1/me/connections/jira/", _connect_body(poll_enabled=True), format="json"
-    )
-    assert response.status_code == 200
-    assert response.json()["poll_enabled"] is True
+def test_connecting_again_after_a_disconnect_turns_polling_on(
+    client: APIClient, user: AbstractBaseUser
+) -> None:
+    client.put("/api/v1/me/connections/jira/", _connect_body(poll_enabled=False), format="json")
+    client.delete("/api/v1/me/connections/jira/")
+
+    client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")
+
     assert _poll_flag(user) is True
 
 
@@ -425,7 +456,7 @@ def test_reconnect_without_the_field_keeps_polling_on(
     """Rotating a token must not silently stop a connection polling.
 
     The PUT rebuilds ``config`` wholesale, so an omitted ``poll_enabled`` that
-    defaulted to False would switch the poll off on every re-connect — with
+    was dropped would switch the poll off on every re-connect — with
     nothing in the UI to say it had happened. The connect wizard does not carry
     the switch, so this is the *normal* re-connect path, not an edge case.
     """
@@ -548,7 +579,7 @@ def test_patch_cannot_enable_polling_on_another_users_connection(
     connection another user owns simply does not exist for this caller — a 404
     that says "you have no such connection", never "someone else does".
     """
-    client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")
+    client.put("/api/v1/me/connections/jira/", _connect_body(poll_enabled=False), format="json")
 
     other = APIClient()
     other.force_authenticate(user=other_user)
@@ -558,29 +589,30 @@ def test_patch_cannot_enable_polling_on_another_users_connection(
     assert _poll_flag(user) is False
 
 
-def test_opted_in_connection_is_picked_up_by_the_poll(
+def test_the_poll_picks_a_connection_up_until_its_owner_turns_it_off(
     client: APIClient, user: AbstractBaseUser
 ) -> None:
-    """End-to-end on the seam this ticket exists to close.
+    """End to end: connecting is enough (#2707), and the switch stops and restarts it.
 
-    The poll task, the beat entry, and the ``poll_enabled`` filter all shipped in
-    #1419 — but nothing in the product could write the key, so the task fanned out
-    zero pulls on every install. Asserting the switch's write is *the* thing
-    ``_do_poll`` selects on is what proves the wiring, not that the field persists.
+    Asserting that these writes are what ``_do_poll`` selects on is what proves the
+    wiring (#3104), not that the field persists.
     """
     from trueppm_api.apps.integrations.models import ExternalSyncRequest
     from trueppm_api.apps.integrations.tasks import _do_poll
 
-    client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")
-    ExternalSyncRequest.objects.all().delete()
+    def polled() -> bool:
+        ExternalSyncRequest.objects.all().delete()
+        _do_poll()
+        return ExternalSyncRequest.objects.filter(user=user, source="jira").exists()
 
-    _do_poll()
-    assert not ExternalSyncRequest.objects.filter(user=user, source="jira").exists()
+    client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")
+    assert polled()
+
+    client.patch("/api/v1/me/connections/jira/", {"poll_enabled": False}, format="json")
+    assert not polled()
 
     client.patch("/api/v1/me/connections/jira/", {"poll_enabled": True}, format="json")
-    _do_poll()
-
-    assert ExternalSyncRequest.objects.filter(user=user, source="jira").exists()
+    assert polled()
 
 
 def test_summary_reports_a_non_boolean_flag_as_off(

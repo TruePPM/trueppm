@@ -7,7 +7,9 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 The `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS_INTEGRATIONS` setting for a self-hosted
 instance on a private network ships in 0.5. In 0.4 that host goes in
-`TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. Everything else on this page is in 0.4.
+`TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. **Check for new items automatically** will be on for
+a newly connected source from 0.5; in 0.4 it starts off. Everything else on this page is
+in 0.4.
 :::
 
 TruePPM lets each contributor connect their **own** Git host credentials and
@@ -214,11 +216,12 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   **Disconnect** (with a confirmation step) removes the stored token and clears the
   source's items from My Work. Nothing in Jira is ever modified — you can reconnect
   at any time.
-- **Check for new items automatically** — a switch on the connected card, **off by
-  default**. Off, the source refreshes only when you press **Sync now** (or when
+- **Check for new items automatically** — a switch on the connected card. From
+  0.5 it will be **on** for a source you newly connect, and the connect wizard will say
+  so; in 0.4 it starts off. An upgrade changes no existing connection. Off, the source refreshes only when you press **Sync now** (or when
   opening My Work finds the cache stale). On, TruePPM checks the source for you
   about every 15 minutes. It is per connection and per person: nobody else — not a
-  project Admin, not an Owner — can turn it on for your account, and turning it on
+  project Admin, not an Owner — can change it for your account, and it
   spends only your own Jira rate budget. The pull it makes is the same read-only,
   one-way pull as **Sync now**; nothing is written back either way. The setting
   survives reconnecting with a new token, so rotating an expired credential does

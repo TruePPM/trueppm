@@ -9,10 +9,10 @@ Four tasks, all registered under short names for Beat (#319):
   ``@idempotent_task`` lock.
 - ``drain_external_sync`` — 300 s outbox drain: dispatch stranded ``PENDING``
   rows and recover orphaned ``DISPATCHED`` ones (ADR-0097 §Durable Execution #2).
-- ``poll_external_sources`` — low-frequency opt-in poll: enqueue a pull for every
-  connection whose owner opted in (``config["poll_enabled"]``, set from the
-  Connected Accounts toggle). Default-off, so this no-ops until a user turns
-  polling on (ADR-0097 §4).
+- ``poll_external_sources`` — low-frequency poll: enqueue a pull for every
+  connection with ``config["poll_enabled"]`` set. Connecting a source sets it, and the
+  Connected Accounts toggle turns it off (ADR-0097 §4, #2707 amendment). No-ops until
+  a user connects a source.
 - ``purge_external_sync`` — nightly cleanup: hard-delete terminal outbox rows and
   long-stale ``ExternalWorkItem`` cache rows (ADR-0097 §Durable Execution #6).
 
@@ -639,13 +639,14 @@ def _do_drain() -> None:
     name="integrations.poll_external_sources",
 )
 def poll_external_sources(self: object) -> None:
-    """Enqueue a pull for every connection whose owner opted into polling.
+    """Enqueue a pull for every connection that has polling on.
 
-    Default-off (ADR-0097 §4): a connection polls only when its ``config`` carries
-    ``poll_enabled: true`` and it is in neither ``auth_failed`` nor
-    ``invalid_filter``. Owners opt in from the Connected Accounts page (#3104,
-    ``PATCH /me/connections/{source}/``), so an install where nobody has turned it
-    on still fans out zero pulls.
+    A connection polls only when its ``config`` carries ``poll_enabled: true`` and it
+    is in neither ``auth_failed`` nor ``invalid_filter``. Connecting a source turns it
+    on (#2707); the owner turns it off from the Connected Accounts page
+    (``PATCH /me/connections/{source}/``). A connection made before that default, whose
+    owner never turned it on, stays off. An install with no connected source fans out
+    zero pulls.
     """
     _do_poll()
 
@@ -657,14 +658,14 @@ def _do_poll() -> None:
     source_keys = set(EXTERNAL_TASK_SOURCES.keys())
     if not source_keys:
         return
-    # Push the opt-in gates into the DB so a default-off install scans (and
-    # returns) ~zero rows each tick rather than every registered-source
-    # credential: poll_enabled must be truthy and the connection must be in
-    # neither auth_failed nor invalid_filter — the two states a retry cannot clear
-    # without the user reconnecting, so polling them just burns a pull per tick.
+    # Push the gates into the DB so a tick returns only the rows it will pull
+    # rather than every registered-source credential: poll_enabled must be truthy
+    # and the connection must be in neither auth_failed nor invalid_filter — the
+    # two states a retry cannot clear without the user reconnecting, so polling them
+    # just burns a pull per tick.
     # The Python re-check below is belt-and-suspenders for the rare config shapes
     # a JSON lookup can't express (e.g. poll_enabled stored as a string).
-    # ``.iterator()` keeps memory flat if the opted-in set ever grows.
+    # ``.iterator()` keeps memory flat as the polled set grows.
     blocked_statuses = (STATUS_AUTH_FAILED, STATUS_INVALID_FILTER)
     candidates = (
         IntegrationCredential.objects.filter(

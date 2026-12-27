@@ -141,11 +141,11 @@ class ExternalConnectionUpsertSerializer(serializers.Serializer[Any]):
     and is **ANDed onto** the query, whether that query is the default or a
     custom ``jql``, so the project filter can only ever restrict the pull.
 
-    ``poll_enabled`` opts the connection into the background poll (ADR-0097 §4).
-    It is declared **without** a ``default`` on purpose: a PUT rebuilds ``config``
-    wholesale, so a defaulted field would silently switch polling off every time
-    the owner re-connected to rotate a token. Absent from the payload therefore
-    means "keep what this connection already had" — see
+    ``poll_enabled`` turns the background poll on or off (ADR-0097 §4 and its #2707
+    amendment). It is declared **without** a ``default`` on purpose: a PUT rebuilds
+    ``config`` wholesale, so a defaulted field would silently overwrite the owner's
+    choice every time they re-connected to rotate a token. Absent from the payload
+    therefore means "on for a new connection, unchanged for an existing one" — see
     :meth:`ExternalConnectionView.put`.
     """
 
@@ -188,9 +188,9 @@ class ExternalConnectionUpsertSerializer(serializers.Serializer[Any]):
     poll_enabled = serializers.BooleanField(
         required=False,
         help_text=(
-            "Opt this connection into the background poll (ADR-0097 §4). Omit to "
-            "leave the current setting untouched — a re-connect must not silently "
-            "switch polling off. Default off for a connection that never set it."
+            "Whether the background poll (ADR-0097 §4) picks this connection up. "
+            "Omit it to turn polling on for a new connection and to leave an existing "
+            "connection's setting unchanged. An explicit value always wins."
         ),
     )
 
@@ -606,12 +606,18 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         existing = self._row(request, source)
         # ``poll_enabled`` is the one key a rebuild must *not* drop. The rest of
         # ``config`` describes the credential and its filter, both of which this
-        # payload replaces; the poll opt-in is an independent standing preference
+        # payload replaces; the poll setting is an independent standing preference
         # the owner set elsewhere (the Connected Accounts toggle → PATCH below).
         # Rotating a token would otherwise silently stop a connection polling,
         # with nothing in the UI to say it had happened.
-        existing_cfg = (existing.config if existing else None) or {}
-        current_poll = bool(existing_cfg.get("poll_enabled", False))
+        #
+        # A new connection polls (#2707): it exists only because its owner has just
+        # connected it, and that is the opt-in. An existing row that never stored the
+        # key predates that default and stays off, because its owner was told it was.
+        if existing is None:
+            current_poll = True
+        else:
+            current_poll = (existing.config or {}).get("poll_enabled") is True
         config: dict[str, Any] = {
             "deployment": data.get("deployment", DEPLOYMENT_CLOUD),
             "account_email": data.get("account_email", ""),

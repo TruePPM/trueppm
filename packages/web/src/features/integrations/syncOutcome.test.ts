@@ -102,7 +102,7 @@ describe('syncFailureMessage', () => {
   });
 
   it('does not promise automatic recovery on a rate limit', () => {
-    // Polling is default-off with no toggle and a pull has no resume cursor, so
+    // Automatic checks may be off and a pull has no resume cursor, so
     // "the next sync will pick up where this one stopped" would be a capability
     // claim with no code path behind it.
     const msg = syncFailureMessage({ ...ok, ok: false, reason: 'rate_limited' }, 'Jira');

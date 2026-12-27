@@ -86720,7 +86720,7 @@
             },
             "ExternalConnectionUpsertRequest": {
                 "type": "object",
-                "description": "Payload for ``PUT /me/connections/{source}/`` (connect or update).\n\n``secret`` is the user's own API token / PAT (write-only, never echoed).\n``base_url`` is the source host — Jira Cloud ``https://<tenant>.atlassian.net``\nor a self-hosted Jira Data Center / Server host — allow-listed downstream.\n``deployment`` (``cloud`` default | ``server``) selects the Cloud vs DC/Server\nAPI + auth shape. ``account_email`` (Cloud Basic auth only) + ``jql`` +\n``project_keys`` are stored in the credential's ``config`` — the source reads\nthem at pull time. ``jql`` selects what to pull; ``project_keys`` narrows it\nand is **ANDed onto** the query, whether that query is the default or a\ncustom ``jql``, so the project filter can only ever restrict the pull.\n\n``poll_enabled`` opts the connection into the background poll (ADR-0097 §4).\nIt is declared **without** a ``default`` on purpose: a PUT rebuilds ``config``\nwholesale, so a defaulted field would silently switch polling off every time\nthe owner re-connected to rotate a token. Absent from the payload therefore\nmeans \"keep what this connection already had\" — see\n:meth:`ExternalConnectionView.put`.",
+                "description": "Payload for ``PUT /me/connections/{source}/`` (connect or update).\n\n``secret`` is the user's own API token / PAT (write-only, never echoed).\n``base_url`` is the source host — Jira Cloud ``https://<tenant>.atlassian.net``\nor a self-hosted Jira Data Center / Server host — allow-listed downstream.\n``deployment`` (``cloud`` default | ``server``) selects the Cloud vs DC/Server\nAPI + auth shape. ``account_email`` (Cloud Basic auth only) + ``jql`` +\n``project_keys`` are stored in the credential's ``config`` — the source reads\nthem at pull time. ``jql`` selects what to pull; ``project_keys`` narrows it\nand is **ANDed onto** the query, whether that query is the default or a\ncustom ``jql``, so the project filter can only ever restrict the pull.\n\n``poll_enabled`` turns the background poll on or off (ADR-0097 §4 and its #2707\namendment). It is declared **without** a ``default`` on purpose: a PUT rebuilds\n``config`` wholesale, so a defaulted field would silently overwrite the owner's\nchoice every time they re-connected to rotate a token. Absent from the payload\ntherefore means \"on for a new connection, unchanged for an existing one\" — see\n:meth:`ExternalConnectionView.put`.",
                 "properties": {
                     "secret": {
                         "type": "string",
@@ -86772,7 +86772,7 @@
                     },
                     "poll_enabled": {
                         "type": "boolean",
-                        "description": "Opt this connection into the background poll (ADR-0097 §4). Omit to leave the current setting untouched — a re-connect must not silently switch polling off. Default off for a connection that never set it."
+                        "description": "Whether the background poll (ADR-0097 §4) picks this connection up. Omit it to turn polling on for a new connection and to leave an existing connection's setting unchanged. An explicit value always wins."
                     }
                 },
                 "required": [
