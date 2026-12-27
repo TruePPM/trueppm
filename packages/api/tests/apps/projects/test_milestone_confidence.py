@@ -77,12 +77,14 @@ def _milestone(project: Project, n: int = 1, finish: date | None = FINISH) -> Ta
     )
 
 
-def _bind(project: Project, milestone: Task, state: str = SprintState.PLANNED) -> Sprint:
+def _bind(
+    project: Project, milestone: Task, state: str = SprintState.PLANNED, days: int = 14
+) -> Sprint:
     return Sprint.objects.create(
         project=project,
         name="Bound",
         start_date=date(2026, 4, 1),
-        finish_date=date(2026, 4, 14),
+        finish_date=date(2026, 4, 1) + timedelta(days=days - 1),
         state=state,
         target_milestone=milestone,
     )
@@ -252,10 +254,23 @@ def test_weekend_hop_is_not_a_move(project: Project) -> None:
     assert _one(milestone)["is_stale"] is False
 
 
-@pytest.mark.parametrize(("days", "stale"), [(7, None), (8, "aged")])
-def test_age_marks_the_forecast_stale(project: Project, days: int, stale: str | None) -> None:
+@pytest.mark.parametrize(
+    ("sprint_length", "days", "stale"),
+    [
+        (14, 8, None),
+        (14, 14, None),
+        (14, 15, "aged"),
+        (28, 28, None),
+        (28, 29, "aged"),
+        (5, 7, None),  # never aged within a week, however short the sprint
+        (5, 8, "aged"),
+    ],
+)
+def test_age_marks_the_forecast_stale(
+    project: Project, sprint_length: int, days: int, stale: str | None
+) -> None:
     milestone = _milestone(project)
-    _bind(project, milestone)
+    _bind(project, milestone, days=sprint_length)
     _snap(milestone, days_ago=days)
     body = _one(milestone)
     assert body["age_days"] == days

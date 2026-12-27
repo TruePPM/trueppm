@@ -276,7 +276,7 @@ test.describe('Unified Today view (ADR-0180)', () => {
     await base(page, { overview: withForecast(NO_FORECAST) });
     await page.goto(`/projects/${PROJECT_ID}/today`);
     await expect(page.getByTestId('pulse-milestone-confidence')).toContainText(
-      'Not computed: no bound sprint has closed yet',
+      'Not computed: no forecast has been made since its sprint was bound',
     );
   });
 

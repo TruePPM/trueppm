@@ -165,7 +165,7 @@ describe('SchedulePulse', () => {
     it('gives the reason when no forecast was computed', () => {
       withForecast(notComputedForecast('no_forecast_yet'));
       expect(screen.getByTestId('pulse-milestone-confidence')).toHaveTextContent(
-        'Not computed: no bound sprint has closed yet',
+        'Not computed: no forecast has been made since its sprint was bound',
       );
     });
 

@@ -244,13 +244,13 @@ The same `forecast` object will appear in three reads: each `milestone_confidenc
 | Field | Type | Meaning |
 |---|---|---|
 | `status` | `string` | `computed`, or `not_computed` when there is no band |
-| `reason` | `string \| null` | Why there is no band: `no_sprint_bound`, `no_forecast_yet` (no bound sprint has closed), `no_computed_finish`, or `no_range` (fewer than two closed sprints, or no points left) |
+| `reason` | `string \| null` | Why there is no band: `no_sprint_bound`, `no_forecast_yet` (no forecast has been made since a sprint was bound), `no_computed_finish`, or `no_range` (fewer than two closed sprints, or no points left) |
 | `p50`, `p80` | `date \| null` | The two ends of the band |
 | `confidence` | `string \| null` | `high`, `medium` or `low`: how steady the forecast is |
 | `definition` | `string` | What `confidence` measures, in words |
 | `basis` | `string \| null` | `velocity_band` (estimated from recent sprints) or `monte_carlo` (simulated) |
 | `as_of`, `as_of_sprint_name`, `age_days` | `datetime`, `string`, `integer`, each or `null` | When the forecast was taken, the last sprint that had closed by then, and its age in days |
-| `is_stale`, `stale_reason` | `boolean`, `string \| null` | `finish_moved` when the milestone's computed finish has moved since, `aged` when the forecast is more than 7 days old |
+| `is_stale`, `stale_reason` | `boolean`, `string \| null` | `finish_moved` when the milestone's computed finish has moved since, `aged` when the forecast is older than the bound sprint is long in days, and never before it is more than 7 days old |
 
 Rules for a client:
 

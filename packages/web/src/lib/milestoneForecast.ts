@@ -24,7 +24,7 @@ function notComputedReason(reason: string | null, iteration: string): string {
     case 'no_sprint_bound':
       return `no ${iteration} is bound to it`;
     case 'no_forecast_yet':
-      return `no bound ${iteration} has closed yet`;
+      return `no forecast has been made since its ${iteration} was bound`;
     case 'no_computed_finish':
       return 'it had no computed finish date';
     case 'no_range':
@@ -73,7 +73,7 @@ export function milestoneForecastText(
       ? null
       : forecast.stale_reason === 'finish_moved'
         ? 'Out of date: the plan has moved since'
-        : 'Out of date: more than a week old',
+        : `Out of date: more than one ${iteration} old`,
     definition: forecast.definition,
   };
 }

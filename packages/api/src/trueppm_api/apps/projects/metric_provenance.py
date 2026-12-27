@@ -109,10 +109,10 @@ METRIC_DEFINITIONS: dict[str, str] = {
     ),
     "milestone_confidence": (
         "How steady the forecast behind a milestone's P50 and P80 dates is. High when the "
-        "team's completed work per sprint varies by up to 20% around its average, medium "
-        "up to 50%, low above that. Always low when the milestone waits on work no bound "
-        "sprint holds, or when a bound sprint's scope changed after it was bound. It is "
-        "not the probability of meeting the date. P50 and P80 are the finish dates with "
+        "team's completed work changes little from sprint to sprint, medium when it changes "
+        "somewhat, low when it changes a lot. Always low when the milestone waits on work "
+        "no bound sprint holds, or when a bound sprint's scope changed after it was bound. "
+        "It is not the probability of meeting the date. P50 and P80 are the finish dates with "
         "even odds and with some slow sprints allowed for; under the basis velocity_band "
         "they are estimated from recent sprints, not simulated."
     ),

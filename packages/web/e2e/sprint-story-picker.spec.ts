@@ -649,6 +649,6 @@ test.describe('Story picker target milestone (#3606)', () => {
 
   test('a milestone with no forecast gives the reason', async ({ page }) => {
     const panel = await openPicker(page, milestoneDetail(false));
-    await expect(panel).toContainText(/No forecast: no bound \w+ has closed yet\./);
+    await expect(panel).toContainText(/No forecast: no forecast has been made since its \w+ was bound\./);
   });
 });

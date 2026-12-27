@@ -143,8 +143,9 @@ The figures on the pulse will open what they count:
 **Milestone confidence** will appear beside the next milestone: High, Medium or Low, with
 both ends of the date range and the sprint the forecast was made after. Read the dates
 together with the word. The word says how steady the forecast is, not how likely the date
-is. The pulse will say when the forecast is out of date, and when there is no forecast it
-will give the reason. [Metric vocabulary](/features/metric-vocabulary/) defines the levels.
+is. The pulse will say when the forecast is out of date: the plan has moved since, or the
+forecast is older than its sprint is long (and more than a week old). When there is no
+forecast it will give the reason. [Metric vocabulary](/features/metric-vocabulary/) defines the levels.
 
 An agile project hides its schedule figures, so its pulse will have none of these links.
 

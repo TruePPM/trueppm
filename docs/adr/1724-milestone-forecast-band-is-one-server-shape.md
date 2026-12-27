@@ -33,11 +33,14 @@ derived from the P50 to P80 spread in a browser.
 below two closed sprints, or with no points left, the reforecast stores P50 = P80 = the
 computed finish. Serving that as a band would claim certainty nobody computed.
 
-### 3. Stale is judged on what the snapshot recorded
+### 3. Stale is judged on the computed finish and the forecast's age
 
 `is_stale` is true when the milestone's computed finish has moved in working time since the
-forecast (`finish_moved`), or the forecast is more than seven days old (`aged`, the
-Monte Carlo threshold). The Monte Carlo `plan_version` rule does not fit: a snapshot
+forecast (`finish_moved`), or the forecast is older than the bound sprint is long in days and
+more than seven days old (`aged`). This forecast is refreshed at sprint close, so the
+seven-day Monte Carlo threshold alone would mark a two-week sprint's forecast out of date for
+half of every sprint. With several bound sprints the length is their mean, as the reforecast
+counts it. The age is served either way. The Monte Carlo `plan_version` rule does not fit: a snapshot
 records no plan version, and "the project was written to since" is true minutes after every
 sprint close. `false` therefore means "these two checks pass", not "nothing changed".
 
@@ -50,10 +53,17 @@ percentiles are not stored by the API yet (#5143). A number here would be invent
 ### 5. No band per selection in the story picker
 
 The picker shows the band of the last forecast and, live, how many selected stories the
-milestone waits on. A preview endpoint that took a selection was rejected for two reasons.
-The reforecast's formula only moves P80 later as points are added, so it would tell a
-Product Owner that pulling in the milestone's own work hurts it. And a caller who can
-vary the points and read back P80 can solve for the team's pace, which ADR-0104 withholds.
+milestone waits on. A preview endpoint that took a selection was rejected because the
+reforecast's formula only moves P80 later as points are added, so it would tell a Product
+Owner that pulling in the milestone's own work hurts it.
+
+Privacy was not a reason that decides this. P80 minus P50 is one combined term (the
+remaining points times the difference between the slow pace and the average pace), so it
+limits what a reader can infer and does not give the pace by itself. A reader who knows the
+points can still learn something from it, and the existing `reforecast_preview` read already
+responds to committed points for any project member. ADR-0106 §3 accepts that residue.
+Keeping the picker to the last forecast adds no new way to vary the input, but it does not
+close that one.
 
 ## Consequences
 

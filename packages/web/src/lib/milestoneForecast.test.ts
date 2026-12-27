@@ -27,7 +27,7 @@ describe('milestoneForecastText', () => {
 
   it.each([
     ['finish_moved', 'Out of date: the plan has moved since'],
-    ['aged', 'Out of date: more than a week old'],
+    ['aged', 'Out of date: more than one sprint old'],
   ])('says why a %s band is out of date', (stale_reason, words) => {
     expect(computed({ is_stale: true, stale_reason }).stale).toBe(words);
   });
@@ -41,7 +41,7 @@ describe('milestoneForecastText', () => {
 
   it.each([
     ['no_sprint_bound', 'no iteration is bound to it'],
-    ['no_forecast_yet', 'no bound iteration has closed yet'],
+    ['no_forecast_yet', 'no forecast has been made since its iteration was bound'],
     ['no_computed_finish', 'it had no computed finish date'],
     ['no_range', 'too little history, or no points left, to give a range'],
     ['a_later_reason', 'no reason given'],

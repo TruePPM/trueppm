@@ -442,14 +442,16 @@ describe('target milestone (#3606)', () => {
   it('says when the forecast is out of date', () => {
     const forecast = makeMilestoneForecast({ is_stale: true, stale_reason: 'aged' });
     expect(renderFor({ ...MILESTONE, forecast })).toHaveTextContent(
-      'Out of date: more than a week old',
+      'Out of date: more than one sprint old',
     );
   });
 
   it('gives the reason when there is no forecast', () => {
     const forecast = notComputedForecast('no_forecast_yet');
     const panel = renderFor({ ...MILESTONE, forecast });
-    expect(panel).toHaveTextContent('No forecast: no bound sprint has closed yet.');
+    expect(panel).toHaveTextContent(
+      'No forecast: no forecast has been made since its sprint was bound.',
+    );
     expect(panel).not.toHaveTextContent('Last forecast');
   });
 

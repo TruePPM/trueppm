@@ -31,14 +31,14 @@ class MilestoneForecastReason(TextChoices):
     """Why a milestone has no band. Part of the public contract: clients branch on it."""
 
     NO_SPRINT_BOUND = "no_sprint_bound", "No open or completed sprint is bound to the milestone"
-    NO_FORECAST_YET = "no_forecast_yet", "No bound sprint has closed yet"
+    NO_FORECAST_YET = "no_forecast_yet", "No forecast has been made since a sprint was bound"
     NO_COMPUTED_FINISH = "no_computed_finish", "The milestone had no computed finish date"
     NO_RANGE = "no_range", "Too little history, or no points left, to give a range"
 
 
 class MilestoneForecastStaleReason(TextChoices):
     FINISH_MOVED = "finish_moved", "The computed finish has moved since the forecast"
-    AGED = "aged", "The forecast is more than a week old"
+    AGED = "aged", "The forecast is older than its sprint is long, and more than a week old"
 
 
 def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]:
@@ -52,17 +52,13 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
     that as two equal percentiles would claim certainty nobody computed, so it is
     ``not_computed`` with the reason ``no_range``.
     """
-    from trueppm_api.apps.projects.models import ForecastSnapshot, Sprint, SprintState
+    from trueppm_api.apps.projects.models import ForecastSnapshot
     from trueppm_api.apps.scheduling.services import project_zones
 
     by_pk = {m.pk: m for m in milestones}
     if not by_pk:
         return {}
-    bound = set(
-        Sprint.objects.filter(target_milestone_id__in=by_pk, is_deleted=False)
-        .exclude(state=SprintState.CANCELLED)
-        .values_list("target_milestone_id", flat=True)
-    )
+    bound = _bound_sprint_days(by_pk)
     snapshots = {
         snap.milestone_id: snap
         for snap in ForecastSnapshot.objects.filter(milestone_id__in=bound)
@@ -84,6 +80,7 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
                 zone=zones.get(project_id),
                 closes=closes.get(project_id, []),
                 finish_moved=pk in moved,
+                sprint_days=bound[pk],
             )
     for pk in by_pk:
         if pk in out:
@@ -148,6 +145,25 @@ def _gap(snap: Any) -> MilestoneForecastReason | None:
     return None
 
 
+def _bound_sprint_days(milestone_pks: Iterable[Any]) -> dict[Any, int]:
+    """``{milestone_pk: days}`` for the milestones a live sprint is bound to.
+
+    The length of the bound sprint, counted as the reforecast counts it (the mean, when
+    several are bound). It is how long a forecast that refreshes at sprint close stays
+    current.
+    """
+    from trueppm_api.apps.projects.models import Sprint, SprintState
+
+    lengths: dict[Any, list[int]] = {}
+    for pk, start, finish in (
+        Sprint.objects.filter(target_milestone_id__in=milestone_pks, is_deleted=False)
+        .exclude(state=SprintState.CANCELLED)
+        .values_list("target_milestone_id", "start_date", "finish_date")
+    ):
+        lengths.setdefault(pk, []).append(max(1, (finish - start).days + 1))
+    return {pk: round(sum(days) / len(days)) for pk, days in lengths.items()}
+
+
 def _sprint_closes(project_ids: set[Any]) -> dict[Any, list[tuple[Any, str]]]:
     """``{project_id: [(closed_at, sprint name)]}``, newest close first."""
     from trueppm_api.apps.projects.models import Sprint, SprintState
@@ -201,7 +217,12 @@ def _finish_moved(pairs: dict[Any, tuple[Any, Any]]) -> set[Any]:
 
 
 def _computed(
-    snap: Any, *, zone: Any, closes: list[tuple[Any, str]], finish_moved: bool
+    snap: Any,
+    *,
+    zone: Any,
+    closes: list[tuple[Any, str]],
+    finish_moved: bool,
+    sprint_days: int,
 ) -> dict[str, Any]:
     from django.utils import timezone
 
@@ -213,7 +234,7 @@ def _computed(
     stale_reason: str | None = None
     if finish_moved:
         stale_reason = MilestoneForecastStaleReason.FINISH_MOVED.value
-    elif age_days is not None and age_days > STALE_AFTER_DAYS:
+    elif age_days is not None and age_days > max(STALE_AFTER_DAYS, sprint_days):
         stale_reason = MilestoneForecastStaleReason.AGED.value
     return {
         "status": MilestoneForecastStatus.COMPUTED.value,

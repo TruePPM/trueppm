@@ -90393,7 +90393,7 @@
                     },
                     "confidence": {
                         "nullable": true,
-                        "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work per sprint varies by up to 20% around its average, medium up to 50%, low above that. Always low when the milestone waits on work no bound sprint holds, or when a bound sprint's scope changed after it was bound. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
+                        "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, or when a bound sprint's scope changed after it was bound. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ForecastConfidenceEnum"
@@ -90474,7 +90474,7 @@
                     "no_range"
                 ],
                 "type": "string",
-                "description": "* `no_sprint_bound` - No open or completed sprint is bound to the milestone\n* `no_forecast_yet` - No bound sprint has closed yet\n* `no_computed_finish` - The milestone had no computed finish date\n* `no_range` - Too little history, or no points left, to give a range",
+                "description": "* `no_sprint_bound` - No open or completed sprint is bound to the milestone\n* `no_forecast_yet` - No forecast has been made since a sprint was bound\n* `no_computed_finish` - The milestone had no computed finish date\n* `no_range` - Too little history, or no points left, to give a range",
                 "x-trueppm-enum": "open"
             },
             "MilestoneForecastStaleReasonEnum": {
@@ -90483,7 +90483,7 @@
                     "aged"
                 ],
                 "type": "string",
-                "description": "* `finish_moved` - The computed finish has moved since the forecast\n* `aged` - The forecast is more than a week old",
+                "description": "* `finish_moved` - The computed finish has moved since the forecast\n* `aged` - The forecast is older than its sprint is long, and more than a week old",
                 "x-trueppm-enum": "open"
             },
             "MilestoneForecastStatusEnum": {
