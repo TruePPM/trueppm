@@ -122280,7 +122280,7 @@
             },
             "TaskBulkRequest": {
                 "type": "object",
-                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).\nOr, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),\nreported under ``placement``.",
+                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete/reparent operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).\nOr, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),\nreported under ``placement``.",
                 "properties": {
                     "operations": {
                         "type": "array",

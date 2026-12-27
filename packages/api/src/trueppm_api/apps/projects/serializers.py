@@ -9681,7 +9681,7 @@ class TaskBatchRestoreSerializer(serializers.Serializer[Any]):
 class TaskBulkSerializer(serializers.Serializer[Any]):
     """Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.
 
-    Accepts a list of create/update/delete operations plus an optional
+    Accepts a list of create/update/delete/reparent operations plus an optional
     ``dependencies`` bucket, and applies them per row inside a single transaction.
     Returns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).
     Or, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),
