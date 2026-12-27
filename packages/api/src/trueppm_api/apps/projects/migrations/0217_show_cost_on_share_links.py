@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0213_project_recalculated_version"),
+        ("projects", "0216_bundled_template_estimates"),
     ]
 
     operations = [
