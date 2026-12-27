@@ -125,12 +125,13 @@ test.describe('Integration — Task CRUD', () => {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${tk}` },
         });
-        return res.status;
+        const body = (await res.json()) as { undo_token?: string };
+        return { status: res.status, hasUndoToken: Boolean(body.undo_token) };
       },
       [token, taskId] as [string, string],
     );
-    // Django returns 204 No Content on successful delete.
-    expect(deleteResult).toBe(204);
+    // A task delete answers 200 with a receipt carrying the signed undo token.
+    expect(deleteResult).toEqual({ status: 200, hasUndoToken: true });
 
     await page.reload();
     await expect(page.getByText(UPDATED_TASK_NAME, { exact: true })).toHaveCount(0, {
