@@ -13,6 +13,15 @@ const navigateMock = vi.hoisted(() => vi.fn());
 /** Mutable so a test can switch lens without re-mocking (#2441). */
 const lensMock = vi.hoisted(() => ({ current: 'pm' as 'pm' | 'scrum_master' | 'unified' }));
 
+// Area switches (ADR-1460) are their own specs; everything is on here.
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({
+    capabilities: [],
+    off: new Set(),
+    isPathOff: () => false,
+    isLoading: false,
+  }),
+}));
 vi.mock('@/hooks/useNotifications', () => ({
   useUpdateNotification: () => ({ mutate: mutateMock, isPending: false }),
   useSnoozeNotification: () => ({ mutate: snoozeMock, isPending: false }),

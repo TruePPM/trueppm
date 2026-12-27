@@ -1,3 +1,4 @@
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useNavigate } from 'react-router';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import { DemoMarker } from './DemoMarker';
@@ -60,6 +61,7 @@ interface Props {
  * #2531 needs.
  */
 export function TopBar({ onHamburgerClick }: Props) {
+  const { isPathOff } = useCapabilities();
   // The demo marker needs the room on a phone, and both controls it displaces
   // there are about writes the demo refuses (#4502).
   const demoCompact = useDemoMode().isDemoReadOnly ? 'hidden md:contents' : 'contents';
@@ -266,9 +268,11 @@ export function TopBar({ onHamburgerClick }: Props) {
               from anywhere: task picker + duration presets, no timer needed. Anchored
               popover from md up; below md the same form opens in a bottom sheet
               (#1770), so the 15-second capture path exists on phones too. */}
-          <span className={demoCompact}>
-            <QuickLogTime />
-          </span>
+          {!isPathOff('/me/timesheet') && (
+            <span className={demoCompact}>
+              <QuickLogTime />
+            </span>
+          )}
 
           {/* Context-aware "+ New" (ADR-0131) — self-gates by route + RBAC. */}
           <CreateMenu />

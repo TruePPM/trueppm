@@ -3,6 +3,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { Rail2 } from './Rail2';
 
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      capabilities: [],
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+      workspaceName: 'Northwind',
+      isLoading: false,
+    }),
+  };
+});
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(() => ({
     user: { id: '1', display_name: 'Priya Raman', initials: 'PR', landing: { path: '/me/work' } },
@@ -117,5 +130,16 @@ describe('Rail2', () => {
   it('hides the Expand control when the width, not the person, collapsed the rail', () => {
     renderWithRouter(<Rail2 collapsed canExpand={false} />, { initialEntries: ['/me/work'] });
     expect(screen.queryByRole('button', { name: 'Expand navigation' })).toBeNull();
+  });
+});
+
+describe('Rail2 with an area off (ADR-1460)', () => {
+  it('drops the People destination while Resources is off', () => {
+    areas.off = new Set(['resources']);
+    renderWithRouter(<Rail2 collapsed={false} canExpand />, { initialEntries: ['/me/work'] });
+    const nav = screen.getByRole('navigation', { name: 'Destinations' });
+    expect(within(nav).queryByRole('link', { name: 'People' })).not.toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Agents' })).toBeInTheDocument();
+    areas.off = new Set();
   });
 });

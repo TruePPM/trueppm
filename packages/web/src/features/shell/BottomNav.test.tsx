@@ -4,6 +4,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { BottomNav } from './BottomNav';
 
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      capabilities: [],
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+      workspaceName: 'Northwind',
+      isLoading: false,
+    }),
+  };
+});
 // Default: has a project ID.
 vi.mock('@/hooks/useProjectId', () => ({
   useProjectId: vi.fn(() => 'proj-1'),
@@ -314,5 +327,16 @@ describe('BottomNav — project unavailable', () => {
     });
     renderWithRouter(<BottomNav />, { initialEntries: ['/projects/proj-1/overview'] });
     expect(screen.getAllByRole('navigation').length).toBeGreaterThan(0);
+  });
+});
+
+describe('BottomNav with an area off (ADR-1460)', () => {
+  it('drops the Agile tabs', () => {
+    areas.off = new Set(['agile']);
+    renderWithRouter(<BottomNav />, { initialEntries: ['/projects/proj-1/overview'] });
+    expect(screen.queryByRole('link', { name: /Board/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Backlog/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Dashboard/ })).toBeInTheDocument();
+    areas.off = new Set();
   });
 });

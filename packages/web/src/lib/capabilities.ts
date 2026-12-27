@@ -54,3 +54,20 @@ export function areaForEvent(eventType: string): WorkspaceCapabilityKey | null {
   if (eventType.startsWith('agent.')) return 'agents';
   return null;
 }
+
+/**
+ * For destinations the app picks itself. ADR-1460 lets a link a person follows
+ * land on the explanation page; a default must not, so it goes somewhere that is
+ * on: the Schedule for a task or label link (keeping the query), else the
+ * project's Dashboard.
+ */
+export function reachablePath(path: string, isPathOff: (path: string) => boolean): string {
+  if (!isPathOff(path)) return path;
+  const project = /^\/projects\/[^/]+/.exec(path)?.[0];
+  if (!project) return '/';
+  const query = path.split('?')[1] ?? '';
+  const params = new URLSearchParams(query);
+  return params.has('task') || params.has('fl')
+    ? `${project}/schedule?${query}`
+    : `${project}/overview`;
+}

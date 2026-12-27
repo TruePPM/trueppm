@@ -1,3 +1,4 @@
+import { reachablePath } from '@/lib/capabilities';
 import {
   useId,
   useMemo,
@@ -383,6 +384,7 @@ function railLayout(isDrawer: boolean, sidebarWidth: number) {
  * In the drawer every tier is expanded and row clicks call `onClose()`.
  */
 export function Sidebar({ isDrawer = false, onClose }: Props) {
+  const { isPathOff } = useCapabilities();
   const navigate = useNavigate();
   const { sidebarCollapsed, sidebarUserControlled, toggleSidebar, setSidebarCollapsed } =
     useShellStore();
@@ -560,7 +562,7 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
         onClose?.();
         void navigate(
           result.landing_project_id
-            ? `/projects/${result.landing_project_id}/board`
+            ? reachablePath(`/projects/${result.landing_project_id}/board`, isPathOff)
             : `/programs/${result.program.id}/overview`,
           { state: { startExploringSample: result.sample_key } },
         );
@@ -679,10 +681,7 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
                   collapsed={collapsed}
                   onClose={onClose}
                 />
-              ) : collapsed ? // The pinned list is the off-project fallback and its rows are
-              // user-named projects and programs, not taxonomy items. ADR-0979 §4
-              // scopes the collapsed rail to "the taxonomy's own items at icon
-              // size", and a pinned project has no authored icon — only an
+              ) : collapsed ? // size", and a pinned project has no authored icon — only an // scopes the collapsed rail to "the taxonomy's own items at icon // user-named projects and programs, not taxonomy items. ADR-0979 §4 // The pinned list is the off-project fallback and its rows are
               // initial square, which at 16px is a letter, not a mark. Suppressed
               // rather than guessed at; the Browse switcher and ⌘K both reach
               // them, and expanding is one keystroke.
@@ -1451,6 +1450,7 @@ function SidebarModals({
   navigate: NavigateFunction;
   onClose?: () => void;
 }) {
+  const { isPathOff } = useCapabilities();
   return (
     <>
       {showNewProject && (
@@ -1463,7 +1463,7 @@ function SidebarModals({
             // Centralized in `createdProjectDestination` (#2710, #2731, #2734) —
             // see that module for the CSV-import, seeded-schedule and
             // agile-backlog landing rationale.
-            void navigate(createdProjectDestination(projectId, intent));
+            void navigate(reachablePath(createdProjectDestination(projectId, intent), isPathOff));
           }}
         />
       )}

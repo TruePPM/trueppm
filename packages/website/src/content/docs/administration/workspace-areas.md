@@ -32,7 +32,10 @@ will:
 - show **⊘ Agile is off · Why** under the project's **More** menu, in the
   [new interface](/features/interface/);
 - show **⊘ Off in {workspace}** and "Ask an admin" in **Customize views**;
-- open an explanation page from a direct link, instead of the page itself.
+- open an explanation page from a direct link, instead of the page itself;
+- send you somewhere that is on when the app picks the page for you: a project
+  opens on its Dashboard, and a task from search or a notification opens on the
+  Schedule.
 
 Turning **Agile** off while a sprint is active will ask you to type the workspace name.
 

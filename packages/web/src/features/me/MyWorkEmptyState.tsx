@@ -17,6 +17,8 @@
  * v2 design (ADR-0126): a line icon (navy stroke, aria-hidden) replaces the
  * emoji; borders over shadows; color is signal-only.
  */
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { reachablePath } from '@/lib/capabilities';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/Button';
@@ -102,6 +104,7 @@ function ExploreDemoButton({
   disabled?: boolean;
   variant?: 'primary' | 'secondary';
 }) {
+  const { isPathOff } = useCapabilities();
   const navigate = useNavigate();
   const loadSample = useLoadSampleProgram();
   const [failed, setFailed] = useState(false);
@@ -117,7 +120,7 @@ function ExploreDemoButton({
         // Program Overview. Fall back to overview when the sample has no open
         // sprint. Carry the sample key so the "Start exploring" callout renders.
         const dest = result.landing_project_id
-          ? `/projects/${result.landing_project_id}/board`
+          ? reachablePath(`/projects/${result.landing_project_id}/board`, isPathOff)
           : `/programs/${result.program.id}/overview`;
         void navigate(dest, { state: { startExploringSample: result.sample_key } });
       },
@@ -157,6 +160,7 @@ export function MyWorkEmptyState({
   hasConnectedExternalSource = false,
   reachableOnlyViaProgram = false,
 }: Props) {
+  const { isPathOff } = useCapabilities();
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const showConnectJira = !hasConnectedExternalSource;
   const navigate = useNavigate();
@@ -242,7 +246,7 @@ export function MyWorkEmptyState({
             onClose={() => setShowNewProject(false)}
             onCreated={(projectId, intent) => {
               setShowNewProject(false);
-              void navigate(createdProjectDestination(projectId, intent));
+              void navigate(reachablePath(createdProjectDestination(projectId, intent), isPathOff));
             }}
           />
         )}

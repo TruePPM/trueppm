@@ -107,11 +107,6 @@ const TAB =
   'border-b-2 border-transparent -mb-px hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset ' +
   'aria-[current=page]:border-p1-brand aria-[current=page]:text-p1-text-1 data-[active=true]:border-p1-brand data-[active=true]:text-p1-text-1';
 
-/**
- * The project/program header's "More" menu button: overflow views, views hidden from
- * the tabs, workspace-off views (focusable, announced disabled) and "Customize views…",
- * in one arrow-key order.
- */
 export interface OffAreas {
   areas: readonly WorkspaceCapabilityKey[];
   workspaceName: string | undefined;
@@ -126,6 +121,12 @@ function areaRoute(area: WorkspaceCapabilityKey, basePath: string): string {
   return area === 'time_cost' ? '/me/timesheet' : '/agents';
 }
 
+/**
+ * The project/program header's "More" menu button: overflow views, views hidden from
+ * the tabs, off areas (one row each with a Why link), other
+ * workspace-off views (focusable, announced disabled) and "Customize views…",
+ * in one arrow-key order.
+ */
 export function MoreMenu({
   model,
   offAreas,

@@ -1,3 +1,4 @@
+import { reachablePath } from '@/lib/capabilities';
 import { useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -700,8 +701,11 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       go,
       carried,
     );
+    // Task and label rows move to the Schedule when their view's area is off,
+    // rather than being dropped by the filter below (ADR-1460).
+    const goReachable = (path: string) => go(reachablePath(path, isPathOff));
     // Query-gated like the task/people tiers: a cold palette is not a label browser.
-    const labelItems = buildLabelItems(trimmedQuery.length > 0, tier2Id, labels, go);
+    const labelItems = buildLabelItems(trimmedQuery.length > 0, tier2Id, labels, goReachable);
     const peopleItems = buildPeopleItems(peopleEnabled, people, go);
 
     // ---- Epic / Story (global, query-gated cross-program omni-search) --------
@@ -711,17 +715,25 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     // task drawer on the lens's own landing view (#2441) or the program backlog (an
     // intake item).
     const omniItems: CommandItem[] = omniEnabled
-      ? buildOmniSearchItems(omniResults ?? [], go, user?.role_context ?? 'unified').map((i) => ({
-          ...i,
-          moreOnServer: omniHasMore,
-        }))
+      ? buildOmniSearchItems(omniResults ?? [], goReachable, user?.role_context ?? 'unified').map(
+          (i) => ({
+            ...i,
+            moreOnServer: omniHasMore,
+          }),
+        )
       : [];
     const epicItems = omniItems.filter((i) => i.group === 'epic');
     const storyItems = omniItems.filter((i) => i.group === 'story');
     const milestoneItems = omniItems.filter((i) => i.group === 'milestone');
     const omniTaskItems = omniItems.filter((i) => i.group === 'omniTask');
 
-    const refItems = buildRefItems(resolvedRef, trimmedQuery, go, user?.role_context ?? 'unified');
+    // A sprint reference is an Agile thing, so it drops with the area; a task one moves.
+    const refItems = buildRefItems(
+      resolvedRef,
+      trimmedQuery,
+      resolvedRef?.type === 'sprint' ? go : goReachable,
+      user?.role_context ?? 'unified',
+    );
     const pinnedRows = buildPinnedItems(pinnedEnabled, pinnedItems, go);
     const recentItems = buildRecentItems(recentEnabled, recentProjects, go);
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;

@@ -51,6 +51,13 @@ export function WorkspaceAreasPage() {
   const [failed, setFailed] = useState(false);
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // The confirm form unmounts with focus inside it; send focus back to the switch
+  // that opened it rather than letting it fall to <body>.
+  const focusAgileSwitch = () =>
+    listRef.current
+      ?.querySelector<HTMLElement>(`[role="switch"][aria-label="${AREA_LABEL.agile} area"]`)
+      ?.focus();
   // The admin just asked for this; seat them on the one thing left to do.
   useEffect(() => {
     if (sprints !== null) inputRef.current?.focus();
@@ -83,12 +90,16 @@ export function WorkspaceAreasPage() {
     setFailed(false);
     try {
       await update.mutateAsync(patch);
+      if (sprints !== null) focusAgileSwitch();
       setSprints(null);
       setTyped('');
     } catch (err) {
       const active = activeSprintCount(err);
-      if (active === null) setFailed(true);
-      else setSprints(active);
+      if (active === null) {
+        setFailed(true);
+        // The submit button was disabled while saving, which drops its focus.
+        inputRef.current?.focus();
+      } else setSprints(active);
     }
   };
 
@@ -98,7 +109,7 @@ export function WorkspaceAreasPage() {
         title="Areas"
         subtitle="Turn whole areas off for everyone. Data is kept. Hiding an area does not change what anyone is allowed to do."
       />
-      <div className="px-6 pb-8 max-w-[720px]">
+      <div ref={listRef} className="px-6 pb-8 max-w-[720px]">
         {AREA_KEYS.map((key) => {
           const on = ws.capabilities.find((c) => c.key === key)?.enabled ?? true;
           return (
@@ -137,6 +148,7 @@ export function WorkspaceAreasPage() {
               className="mt-2 h-9 w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
             <div className="mt-3 flex gap-2">
+              {/* boundary + pending, not a placeholder (rule 122): off until the name matches */}
               <button
                 type="submit"
                 className={BTN}
@@ -148,6 +160,7 @@ export function WorkspaceAreasPage() {
                 type="button"
                 className={BTN}
                 onClick={() => {
+                  focusAgileSwitch();
                   setSprints(null);
                   setTyped('');
                 }}

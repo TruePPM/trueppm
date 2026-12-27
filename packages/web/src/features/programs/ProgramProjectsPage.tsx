@@ -1,3 +1,5 @@
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { reachablePath } from '@/lib/capabilities';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useProgram } from '@/hooks/useProgram';
@@ -23,6 +25,7 @@ import { projectPath } from '@/lib/refPath';
  * program?" while Backlog is stubbed.
  */
 export function ProgramProjectsPage() {
+  const { isPathOff } = useCapabilities();
   const programId = useProgramId();
   const navigate = useNavigate();
   const { data: program } = useProgram(programId);
@@ -147,7 +150,10 @@ export function ProgramProjectsPage() {
         These projects belong to the program. Their member lists are managed separately on each
         project.
         {hasUnopenableRow && (
-          <> Projects marked “No access” need a project owner to add you before you can open them.</>
+          <>
+            {' '}
+            Projects marked “No access” need a project owner to add you before you can open them.
+          </>
         )}
       </p>
 
@@ -380,7 +386,9 @@ export function ProgramProjectsPage() {
           onClose={() => setShowNewProjectModal(false)}
           onCreated={(newProjectId, intent) => {
             setShowNewProjectModal(false);
-            void navigate(createdProjectDestination(newProjectId, intent));
+            void navigate(
+              reachablePath(createdProjectDestination(newProjectId, intent), isPathOff),
+            );
           }}
         />
       )}

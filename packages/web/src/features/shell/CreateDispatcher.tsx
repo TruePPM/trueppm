@@ -1,3 +1,5 @@
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { reachablePath } from '@/lib/capabilities';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useCreateIntentStore } from '@/stores/createIntentStore';
@@ -26,6 +28,7 @@ import { authorLink } from '@/features/schedule/authorParam';
  * all, so it can never be silently injected into an active one.
  */
 export function CreateDispatcher() {
+  const { isPathOff } = useCapabilities();
   const intent = useCreateIntentStore((s) => s.intent);
   const close = useCreateIntentStore((s) => s.close);
   const navigate = useNavigate();
@@ -59,7 +62,7 @@ export function CreateDispatcher() {
           // deep link (#2710), the seeded-schedule landing (#2731) and the
           // agile-backlog landing (#2734) apply the same way at every entry point
           // that can open this modal — see that module for the full rationale.
-          void navigate(createdProjectDestination(projectId, intent));
+          void navigate(reachablePath(createdProjectDestination(projectId, intent), isPathOff));
         }}
       />
     );

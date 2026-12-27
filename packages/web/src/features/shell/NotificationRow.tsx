@@ -9,6 +9,8 @@
  * panel for the settings page to turn a noisy type down.
  */
 
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { reachablePath } from '@/lib/capabilities';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from '@/components/Toast/toast';
@@ -49,6 +51,7 @@ const UNMUTABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export function NotificationRow({ notification, onNavigate }: Props) {
+  const { isPathOff } = useCapabilities();
   const navigate = useNavigate();
   const { user } = useCurrentUser();
   const lens = user?.role_context ?? 'unified';
@@ -70,9 +73,7 @@ export function NotificationRow({ notification, onNavigate }: Props) {
     ? notification.subject
     : `${mentioner} ${isGroup ? `mentioned @${groupKey}` : 'mentioned you'}`;
   const ts = formatRelative(new Date(notification.created_at));
-  const preview = isEvent
-    ? notification.body
-    : notification.snippet || '(comment unavailable)';
+  const preview = isEvent ? notification.body : notification.snippet || '(comment unavailable)';
   const ariaLabel = isEvent
     ? `${notification.subject}, ${ts}${notification.is_read ? '' : ', unread'}`
     : `Mention by ${mentioner}, ${ts}${notification.is_read ? '' : ', unread'}`;
@@ -123,9 +124,14 @@ export function NotificationRow({ notification, onNavigate }: Props) {
       // Open the drawer on the lens's own landing view, not a hardcoded Schedule: a
       // Scrum Master clicking a story on their board should stay on the board rather
       // than being teleported onto the CPM Gantt (#2441).
-      void navigate(taskDeepLinkPath(notification.project, notification.task_id, lens));
+      void navigate(
+        reachablePath(
+          taskDeepLinkPath(notification.project, notification.task_id, lens),
+          isPathOff,
+        ),
+      );
     } else {
-      void navigate(`/projects/${notification.project}/board`);
+      void navigate(reachablePath(`/projects/${notification.project}/board`, isPathOff));
     }
     onNavigate?.();
   }

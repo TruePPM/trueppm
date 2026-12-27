@@ -46,6 +46,18 @@ beforeEach(() => {
 });
 
 describe('useUpdateWorkspaceSettings', () => {
+  it('invalidates the project view sets, which follow the area switches (ADR-1460)', async () => {
+    const qc = makeQC();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useUpdateWorkspaceSettings(), {
+      wrapper: makeWrapper(qc),
+    });
+
+    result.current.mutate({ agileEnabled: false });
+
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['project-views'] }));
+  });
+
   it('PATCHes /workspace/ with only the defined fields, remapped to snake_case', async () => {
     const qc = makeQC();
     const { result } = renderHook(() => useUpdateWorkspaceSettings(), {

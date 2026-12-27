@@ -1,6 +1,8 @@
 import { Navigate } from 'react-router';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import type { CurrentUser } from '@/hooks/useCurrentUser';
 import { useProjectId } from '@/hooks/useProjectId';
+import { reachablePath } from '@/lib/capabilities';
 import { readLastProjectView, resolveProjectLandingView } from './lastProjectView';
 import { useVisibleProjectViews } from './useVisibleProjectViews';
 
@@ -13,17 +15,16 @@ import { useVisibleProjectViews } from './useVisibleProjectViews';
 export function ProjectLanding({ user }: { user: CurrentUser }) {
   const projectId = useProjectId();
   const { visibleViews, isPending, isError, roleLoading } = useVisibleProjectViews(projectId);
+  const { isPathOff, isLoading: areasLoading } = useCapabilities();
   const lastView = projectId ? readLastProjectView(user.id, projectId) : null;
 
   if (isError) return <Navigate to="overview" replace />;
-  if (isPending) return null;
+  if (isPending || areasLoading) return null;
   // Team is the one role-gated view; it reads as hidden while the role loads.
   if (lastView === 'resources' && roleLoading) return null;
 
-  return (
-    <Navigate
-      to={resolveProjectLandingView({ lastView, lens: user.role_context, visibleViews })}
-      replace
-    />
-  );
+  const view = resolveProjectLandingView({ lastView, lens: user.role_context, visibleViews });
+  // A landing is a destination the app picks, so it never names an area that is off.
+  const base = `/projects/${projectId ?? '_'}/`;
+  return <Navigate to={reachablePath(base + view, isPathOff).slice(base.length)} replace />;
 }

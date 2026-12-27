@@ -54,6 +54,24 @@ describe('WorkspaceAreasPage', () => {
     expect(mutateAsync).toHaveBeenLastCalledWith({ agileEnabled: false, confirmText: 'Acme' });
   });
 
+  it.each(['Cancel', 'Turn Agile off'])(
+    'returns focus to the Agile switch after %s',
+    async (action) => {
+      mutateAsync.mockRejectedValueOnce(refusal()).mockResolvedValue({});
+      render(<WorkspaceAreasPage />);
+      const agile = screen.getByRole('switch', { name: 'Agile area' });
+      fireEvent.click(agile);
+      const input = await screen.findByRole('textbox');
+      fireEvent.change(input, { target: { value: 'Acme' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: action }));
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(agile).toHaveFocus();
+    },
+  );
+
   it('says so when a change fails for another reason', async () => {
     mutateAsync.mockImplementation(() => Promise.reject(new Error('offline')));
     render(<WorkspaceAreasPage />);

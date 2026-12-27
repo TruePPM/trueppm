@@ -86,9 +86,12 @@ test.describe('Workspace area switches', () => {
     await page.goto('/settings#areas');
 
     const toggle = page.getByRole('switch', { name: 'Time & cost area' });
+    const timesheet = page.locator('a[href="/me/timesheet"]');
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(timesheet.first()).toBeVisible();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(timesheet).toHaveCount(0);
     expect(patches).toEqual([{ time_cost_enabled: false }]);
   });
 

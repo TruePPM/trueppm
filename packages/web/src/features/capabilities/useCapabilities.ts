@@ -12,6 +12,8 @@ export interface Capabilities {
   /** Whether `path` belongs to an area that is off. */
   isPathOff: (path: string) => boolean;
   workspaceName: string | undefined;
+  /** True until the first read settles. A redirect waits on this; hiding does not. */
+  isLoading: boolean;
 }
 
 /**
@@ -20,7 +22,7 @@ export interface Capabilities {
  * still refuses MCP tokens on its own while Agents is off).
  */
 export function useCapabilities(): Capabilities {
-  const { data } = useWorkspaceSettings();
+  const { data, isLoading } = useWorkspaceSettings();
   const capabilities = data?.capabilities ?? NONE;
   const off = useMemo(
     () => new Set(capabilities.filter((c) => !c.enabled).map((c) => c.key)),
@@ -33,5 +35,5 @@ export function useCapabilities(): Capabilities {
     },
     [off],
   );
-  return { capabilities, off, isPathOff, workspaceName: data?.name };
+  return { capabilities, off, isPathOff, workspaceName: data?.name, isLoading };
 }
