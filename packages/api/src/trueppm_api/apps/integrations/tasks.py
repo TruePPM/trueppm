@@ -209,8 +209,9 @@ def _do_sync(request_id: str) -> None:
     the connection before the items too, so it either runs first (and step 3 finds no
     connection) or waits and then deletes what step 3 wrote.
 
-    Rate limiting also locks the connection's waiting outbox row, last. Nothing that holds
-    a waiting row asks for another lock, so that cannot deadlock.
+    Rate limiting also locks the connection's waiting outbox row, last. Whoever holds a
+    waiting row asks for another lock only after claiming it, which is refused while the
+    pull being rate-limited is running, so that cannot deadlock.
 
     A finished row is a no-op, so a re-dispatch is safe. A ``PENDING`` one is claimed and run
     only when it is ready and no other pull of the connection is running: a duplicate
