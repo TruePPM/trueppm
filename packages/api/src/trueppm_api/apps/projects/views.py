@@ -363,8 +363,10 @@ from trueppm_api.apps.projects.serializers import (
     TaskAnchorReorderBodySerializer,
     TaskAttachmentSerializer,
     TaskBulkSerializer,
+    TaskClassificationQuerySerializer,
     TaskClassificationResponseSerializer,
     TaskClassificationSerializer,
+    TaskClassificationStateSerializer,
     TaskCommentSerializer,
     TaskCreateSerializer,
     TaskDurationChangeEventSerializer,
@@ -13475,6 +13477,60 @@ class TaskClassificationView(IdempotencyMixin, APIView):
         # role" with no way to tell them apart. The client requires both.
         report["can_undo"] = can_user_undo_batch_operation(request, project.pk)
         return Response(report, status=status.HTTP_200_OK)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="A task's delivery mode and governance class, with a dry run of a change",
+        parameters=[TaskClassificationQuerySerializer],
+        responses={200: TaskClassificationStateSerializer},
+    )
+)
+class TaskClassificationStateView(APIView):
+    """Read one task's classification, and preview a cascade without running it.
+
+    ``delivery_mode`` decides how progress rolls up and how the forecast samples the
+    work. ``governance_class`` is advisory: nothing enforces it.
+
+    Naming ``delivery_mode`` or ``governance_class`` in the query fills ``preview`` with
+    what ``PATCH /projects/{pk}/tasks/classification/`` would do for the same values.
+    Nothing is written. Every project member may read this, archived projects included:
+    the preview is worked out from tasks the caller can already list.
+    """
+
+    permission_classes = [IsAuthenticated, IsProjectMember]
+
+    def get(self, request: Request, project_pk: str, task_pk: str) -> Response:
+        from trueppm_api.apps.projects.task_classification import (
+            ClassificationSpec,
+            SubtreeTooLarge,
+            describe_task_classification,
+        )
+        from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
+
+        project = get_object_or_404(
+            Project.objects.select_related("program"), pk=project_pk, is_deleted=False
+        )
+        self.check_object_permissions(request, project)
+        task = get_object_or_404(Task, pk=task_pk, project_id=project_pk, is_deleted=False)
+
+        serializer = TaskClassificationQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        spec = ClassificationSpec(subtree_id=task.pk, **serializer.validated_data)
+        try:
+            state = describe_task_classification(project, task, spec)
+        except SubtreeTooLarge as exc:
+            raise DRFValidationError(
+                {
+                    "code": "subtree_too_large",
+                    "detail": str(exc),
+                    "matched": str(exc.matched),
+                    "max": str(exc.cap),
+                }
+            ) from exc
+        return Response(
+            stamp_answer(state, engine_inputs={"state": state, "query": dataclasses.asdict(spec)})
+        )
 
 
 def _lock_bulk_targets(

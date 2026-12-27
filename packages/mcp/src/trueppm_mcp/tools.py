@@ -658,6 +658,17 @@ async def _get_task(client: TruePPMClient, task_id: str) -> dict[str, Any]:
     return result
 
 
+async def _get_task_classification(
+    client: TruePPMClient, project_id: str, task_id: str
+) -> dict[str, Any]:
+    """One task's delivery mode and governance class, as the server explains them.
+
+    ``preview`` is dropped: it is null unless a change is named, and this tool names none.
+    """
+    payload = await client.get(f"projects/{project_id}/tasks/{task_id}/classification/")
+    return _compact_mapping(payload if isinstance(payload, Mapping) else {})
+
+
 async def _get_board_state(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """Board columns composed with the project's task cards (two endpoints)."""
     board_config = await client.get(f"projects/{project_id}/board-config/")
@@ -1552,6 +1563,28 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("task_id", task_id)
         return await _get_task(client, task_id)
+
+    @tool()
+    async def get_task_classification(project_id: str, task_id: str) -> dict[str, Any]:
+        """How one task is delivered and governed, and how its progress rolls up.
+
+        ``delivery_mode`` decides how progress is worked out and how the forecast samples
+        the work; ``rolls_up_as`` names the result. A phase rolls up from the tasks inside
+        it, counted by mode in ``mode_counts`` with milestones left out, and reads
+        ``mixed`` when they differ. ``options`` is how many rows each choice would change.
+        A task has no "inherited" flag for its mode: compare ``delivery_mode`` with
+        ``default_delivery_mode``.
+
+        ``governance_class`` is advisory. Nothing enforces it, so do not tell a user that
+        ``gated`` work is blocked. Carries a ``_provenance`` stamp.
+
+        Args:
+            project_id: The project's UUID.
+            task_id: The task's UUID.
+        """
+        _require_uuid("project_id", project_id)
+        _require_uuid("task_id", task_id)
+        return await _get_task_classification(client, project_id, task_id)
 
     @tool()
     async def get_board_state(project_id: str) -> dict[str, Any]:

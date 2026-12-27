@@ -132,6 +132,7 @@ from trueppm_api.apps.projects.views import (
     TaskAttachmentViewSet,
     TaskBaselineDetailView,
     TaskBulkView,
+    TaskClassificationStateView,
     TaskClassificationView,
     TaskCommentViewSet,
     TaskCustomFieldValueView,
@@ -383,6 +384,11 @@ urlpatterns = [
         "projects/<project_pk>/tasks/<task_pk>/history/",
         TaskHistoryView.as_view(),
         name="project-task-history",
+    ),
+    path(
+        "projects/<project_pk>/tasks/<task_pk>/classification/",
+        TaskClassificationStateView.as_view(),
+        name="project-task-classification-state",
     ),
     path(
         "projects/<project_pk>/tasks/<task_pk>/baseline/",

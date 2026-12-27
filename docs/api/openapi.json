@@ -52214,6 +52214,159 @@
                 }
             }
         },
+        "/api/v1/projects/{project_pk}/tasks/{task_pk}/classification/": {
+            "get": {
+                "operationId": "v1_projects_tasks_classification_retrieve",
+                "description": "Read one task's classification, and preview a cascade without running it.\n\n``delivery_mode`` decides how progress rolls up and how the forecast samples the\nwork. ``governance_class`` is advisory: nothing enforces it.\n\nNaming ``delivery_mode`` or ``governance_class`` in the query fills ``preview`` with\nwhat ``PATCH /projects/{pk}/tasks/classification/`` would do for the same values.\nNothing is written. Every project member may read this, archived projects included:\nthe preview is worked out from tasks the caller can already list.",
+                "summary": "A task's delivery mode and governance class, with a dry run of a change",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "cascade",
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Include everything beneath the task, not only the task itself."
+                    },
+                    {
+                        "in": "query",
+                        "name": "delivery_mode",
+                        "schema": {
+                            "enum": [
+                                "waterfall",
+                                "scrum",
+                                "kanban",
+                                "milestone",
+                                null
+                            ],
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "* `waterfall` - Waterfall\n* `scrum` - Scrum\n* `kanban` - Kanban\n* `milestone` - Milestone"
+                    },
+                    {
+                        "in": "query",
+                        "name": "governance_class",
+                        "schema": {
+                            "enum": [
+                                "gated",
+                                "flow",
+                                "hybrid",
+                                null
+                            ],
+                            "type": "string",
+                            "nullable": true,
+                            "minLength": 1,
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
+                    },
+                    {
+                        "in": "query",
+                        "name": "preserve_governance_overrides",
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Leave a governance class that was set on a task directly."
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "skip_milestones",
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Leave the governance class of milestones. Their delivery mode is never changed."
+                    },
+                    {
+                        "in": "path",
+                        "name": "task_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the task."
+                    }
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TaskClassificationState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{project_pk}/tasks/{task_pk}/comments/": {
             "get": {
                 "operationId": "v1_projects_tasks_comments_list",
@@ -96886,7 +97039,8 @@
                     },
                     "cascade": {
                         "type": "boolean",
-                        "default": true
+                        "default": true,
+                        "description": "Include everything beneath the task, not only the task itself."
                     },
                     "governance_class": {
                         "nullable": true,
@@ -96912,11 +97066,13 @@
                     },
                     "preserve_governance_overrides": {
                         "type": "boolean",
-                        "default": true
+                        "default": true,
+                        "description": "Leave a governance class that was set on a task directly."
                     },
                     "skip_milestones": {
                         "type": "boolean",
-                        "default": true
+                        "default": true,
+                        "description": "Leave the governance class of milestones. Their delivery mode is never changed."
                     }
                 }
             },
@@ -101592,6 +101748,22 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "default_delivery_mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DeliveryModeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "default_governance_class": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
                         "oneOf": [
@@ -102028,6 +102200,8 @@
                     "can_author",
                     "can_subscribe_live",
                     "can_undo_batch_operations",
+                    "default_delivery_mode",
+                    "default_governance_class",
                     "default_member_role_label",
                     "draft_started_at",
                     "effective_allow_guests",
@@ -103166,6 +103340,22 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "default_delivery_mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DeliveryModeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "default_governance_class": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
                         "oneOf": [
@@ -103672,6 +103862,8 @@
                     "can_subscribe_live",
                     "can_undo_batch_operations",
                     "data_date",
+                    "default_delivery_mode",
+                    "default_governance_class",
                     "default_member_role_label",
                     "draft_started_at",
                     "effective_allow_guests",
@@ -106176,6 +106368,22 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "default_delivery_mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DeliveryModeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "default_governance_class": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
                         "oneOf": [
@@ -106619,6 +106827,8 @@
                     "can_author",
                     "can_subscribe_live",
                     "can_undo_batch_operations",
+                    "default_delivery_mode",
+                    "default_governance_class",
                     "default_member_role_label",
                     "draft_started_at",
                     "effective_allow_guests",
@@ -121044,6 +121254,56 @@
                     "unchanged"
                 ]
             },
+            "TaskClassificationOptions": {
+                "type": "object",
+                "description": "Rows each choice would change, the phases inside the branch included.",
+                "properties": {
+                    "delivery_mode": {
+                        "$ref": "#/components/schemas/TaskModeCounts"
+                    },
+                    "governance_class": {
+                        "$ref": "#/components/schemas/TaskGovernanceOptionCounts"
+                    }
+                },
+                "required": [
+                    "delivery_mode",
+                    "governance_class"
+                ]
+            },
+            "TaskClassificationPreview": {
+                "type": "object",
+                "description": "What the cascade described by the query would do. Nothing is written.",
+                "properties": {
+                    "rows_changed": {
+                        "type": "integer"
+                    },
+                    "milestones_skipped": {
+                        "type": "integer"
+                    },
+                    "overrides_kept": {
+                        "type": "integer",
+                        "description": "Rows that keep the governance class set on them directly."
+                    },
+                    "rolls_up_as": {
+                        "$ref": "#/components/schemas/TaskRollupBasisChange"
+                    },
+                    "velocity_sampled_tasks": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskCountChange"
+                            }
+                        ],
+                        "description": "Open Scrum tasks with story points. The Monte Carlo forecast samples these from the team's velocity once the team has a velocity history."
+                    }
+                },
+                "required": [
+                    "milestones_skipped",
+                    "overrides_kept",
+                    "rolls_up_as",
+                    "rows_changed",
+                    "velocity_sampled_tasks"
+                ]
+            },
             "TaskClassificationResponse": {
                 "type": "object",
                 "description": "200 response for the subtree classification cascade (ADR-0790 §5).\n\nAn axis the request omitted is absent from the response entirely, rather than\npresent with zeroed counters that read as \"nothing matched\".",
@@ -121114,6 +121374,108 @@
                     "code",
                     "id",
                     "message"
+                ]
+            },
+            "TaskClassificationState": {
+                "type": "object",
+                "description": "One task's delivery mode and governance class, explained.",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "delivery_mode": {
+                        "$ref": "#/components/schemas/DeliveryModeEnum"
+                    },
+                    "governance_class": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "description": "Advisory: a label naming which overlay governs the work. Nothing enforces it.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
+                    },
+                    "default_delivery_mode": {
+                        "$ref": "#/components/schemas/DeliveryModeEnum"
+                    },
+                    "default_governance_class": {
+                        "$ref": "#/components/schemas/GovernanceClassEnum"
+                    },
+                    "rolls_up_as": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskRollupBasisEnum"
+                            }
+                        ],
+                        "description": "How this row's percent complete is worked out. A phase takes it from the tasks inside it, never from its own delivery_mode, and reads `mixed` when they differ.\n\n* `entered_percent` - Percent complete you enter\n* `burndown` - Burndown of points\n* `throughput` - Done ÷ total items\n* `gate` - Zero-duration gate\n* `mixed` - Weighted average of its tasks"
+                    },
+                    "mode_counts": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskModeCounts"
+                            }
+                        ],
+                        "description": "The tasks inside this row, by mode. Phases are not counted. All zero on a task."
+                    },
+                    "milestones_not_counted": {
+                        "type": "integer"
+                    },
+                    "delivery_mode_changed_by": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "delivery_mode_changed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "Null when the value has not changed since the task was created."
+                    },
+                    "governance_class_changed_by": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "governance_class_changed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "options": {
+                        "$ref": "#/components/schemas/TaskClassificationOptions"
+                    },
+                    "preview": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskClassificationPreview"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Null unless the query names an axis."
+                    },
+                    "_provenance": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AnswerProvenance"
+                            }
+                        ],
+                        "title": " provenance"
+                    }
+                },
+                "required": [
+                    "_provenance",
+                    "default_delivery_mode",
+                    "default_governance_class",
+                    "delivery_mode",
+                    "delivery_mode_changed_at",
+                    "delivery_mode_changed_by",
+                    "governance_class",
+                    "governance_class_changed_at",
+                    "governance_class_changed_by",
+                    "milestones_not_counted",
+                    "mode_counts",
+                    "options",
+                    "preview",
+                    "rolls_up_as",
+                    "task_id"
                 ]
             },
             "TaskComment": {
@@ -121231,6 +121593,22 @@
                 },
                 "required": [
                     "body"
+                ]
+            },
+            "TaskCountChange": {
+                "type": "object",
+                "description": "A count of tasks, before and after.",
+                "properties": {
+                    "before": {
+                        "type": "integer"
+                    },
+                    "after": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "after",
+                    "before"
                 ]
             },
             "TaskCreateRequest": {
@@ -121654,6 +122032,26 @@
                 "type": "string",
                 "description": "* `keep` - Keep percent-complete\n* `prorate` - Prorate percent-complete\n* `confirm` - Confirm percent-complete (client prompt)",
                 "x-trueppm-enum": "open"
+            },
+            "TaskGovernanceOptionCounts": {
+                "type": "object",
+                "description": "Rows a cascade to each governance class would change.",
+                "properties": {
+                    "flow": {
+                        "type": "integer"
+                    },
+                    "gated": {
+                        "type": "integer"
+                    },
+                    "hybrid": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "flow",
+                    "gated",
+                    "hybrid"
+                ]
             },
             "TaskGroupContainer": {
                 "type": "object",
@@ -122153,6 +122551,26 @@
                 "required": [
                     "count",
                     "ids"
+                ]
+            },
+            "TaskModeCounts": {
+                "type": "object",
+                "description": "Tasks per delivery mode. Milestones are left out: a gate is not a mode of work.",
+                "properties": {
+                    "waterfall": {
+                        "type": "integer"
+                    },
+                    "scrum": {
+                        "type": "integer"
+                    },
+                    "kanban": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "kanban",
+                    "scrum",
+                    "waterfall"
                 ]
             },
             "TaskNote": {
@@ -123115,6 +123533,34 @@
                     "updated",
                     "warning"
                 ]
+            },
+            "TaskRollupBasisChange": {
+                "type": "object",
+                "description": "How the row's percent is worked out, before and after.",
+                "properties": {
+                    "before": {
+                        "$ref": "#/components/schemas/TaskRollupBasisEnum"
+                    },
+                    "after": {
+                        "$ref": "#/components/schemas/TaskRollupBasisEnum"
+                    }
+                },
+                "required": [
+                    "after",
+                    "before"
+                ]
+            },
+            "TaskRollupBasisEnum": {
+                "enum": [
+                    "entered_percent",
+                    "burndown",
+                    "throughput",
+                    "gate",
+                    "mixed"
+                ],
+                "type": "string",
+                "description": "* `entered_percent` - Percent complete you enter\n* `burndown` - Burndown of points\n* `throughput` - Done ÷ total items\n* `gate` - Zero-duration gate\n* `mixed` - Weighted average of its tasks",
+                "x-trueppm-enum": "open"
             },
             "TaskRun": {
                 "type": "object",

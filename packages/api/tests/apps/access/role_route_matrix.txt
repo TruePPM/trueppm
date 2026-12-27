@@ -326,6 +326,7 @@
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/attachments/<pk>/::retrieve
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/attachments/<pk>/signed-url/::signed_url
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/baseline/::get
+--+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/classification/::get
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/comments/::list
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/comments/<pk>/::retrieve
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/history/::get

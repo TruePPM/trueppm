@@ -2799,6 +2799,10 @@ SPECTACULAR_SETTINGS = {
         # set on either field name cannot rename the published component.
         "DensityEnum": ["comfortable", "compact"],
         "GroupEnum": ["phase", "person", "none"],
+        # #3300: read as `rolls_up_as` and as its `before` / `after`; one component.
+        "TaskRollupBasisEnum": (
+            "trueppm_api.apps.projects.task_classification_defaults.ROLLUP_BASIS_CHOICES"
+        ),
         # The CSV import and the workflow step both read the shared outbox lifecycle; pinned
         # so the existing ImportRequestProvenanceStatusEnum keeps its name rather than the
         # pair being named by a hash of their choices.
