@@ -92,12 +92,20 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
     itemRefs.current[activeIndex]?.focus();
   }, [anchor, activeIndex, items]);
 
-  // Reset focus to first non-disabled item whenever the menu opens.
+  // Reset focus to first non-disabled item whenever the menu opens. `items` is a new
+  // array on every parent render, so a refetch while the menu is open must not count
+  // as opening: it would move focus off the item the user arrowed to, and Enter would
+  // run the wrong one. Only an active item that is gone or now disabled resets.
+  const openedFor = useRef<BuildModeRowMenuProps['anchor']>(null);
   useEffect(() => {
+    const alreadyOpen = openedFor.current === anchor;
+    openedFor.current = anchor;
     if (!anchor) return;
+    const active = items[activeIndex];
+    if (alreadyOpen && active && !active.disabled) return;
     const firstEnabled = items.findIndex((it) => !it.disabled);
     setActiveIndex(firstEnabled === -1 ? 0 : firstEnabled);
-  }, [anchor, items]);
+  }, [anchor, items, activeIndex]);
 
   // Listen for Escape, click-outside, and scroll to dismiss.
   useEffect(() => {

@@ -231,6 +231,34 @@ describe('BuildModeRowMenu — focus management (#1621)', () => {
   });
 });
 
+describe('BuildModeRowMenu — items rebuilt while open', () => {
+  it('keeps focus on the item the user arrowed to', () => {
+    const { rerender } = render(
+      <BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />,
+    );
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: /Indent/ })).toHaveFocus();
+    // A background refetch re-renders the row and hands the menu a new array.
+    rerender(<BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />);
+    expect(screen.getByRole('menuitem', { name: /Indent/ })).toHaveFocus();
+  });
+
+  it('moves to the first enabled item when the active one becomes disabled', () => {
+    const { rerender } = render(
+      <BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />,
+    );
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    rerender(
+      <BuildModeRowMenu
+        anchor={ANCHOR}
+        items={makeItems([{}, { disabled: true }])}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('menuitem', { name: /Edit/ })).toHaveFocus();
+  });
+});
+
 describe('BuildModeRowMenu — axe (#2211)', () => {
   it('has no violations when open', async () => {
     render(<BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />);
