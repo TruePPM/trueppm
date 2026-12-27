@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("workspace", "0038_auditevent_resource_user_link"),
+        ("workspace", "0039_auditevent_program_split"),
     ]
 
     operations = [
@@ -45,6 +45,7 @@ class Migration(migrations.Migration):
                     ("resource_user_linked", "Resource linked to user"),
                     ("resource_user_unlinked", "Resource unlinked from user"),
                     ("member_set_password_link_sent", "Member set-password link sent"),
+                    ("program_split", "Program split"),
                 ],
                 db_index=True,
                 max_length=40,
