@@ -628,6 +628,7 @@ capped sample naming them:
 | `apply_in_progress` | `409` | Ships in 0.5. `POST /project-templates/{id}/apply/` refused: this template is still being applied to the project with a different `exclude_phases`. Wait for that application to finish | — |
 | `template_retired` | `409` | Ships in 0.5. `POST /project-templates/{id}/apply/` or `/preview/` refused: the template was retired from the gallery. Trying again cannot succeed; pick a template the gallery still lists | — |
 | `stale_schedule` | `409` | Ships in 0.5. `POST /projects/{id}/unscheduled/accept/` was sent a `plan_version` or `computed_at` that no longer matches, or a recalculation is outstanding, or the last one failed. Nothing was saved. Read `GET /projects/{id}/unscheduled/` again and send its `_provenance` values | — |
+| `not_placeable` | `200`, in `rejected[]` | Ships in 0.5. `POST /projects/{id}/unscheduled/accept/` named a task the engine has no start to accept for: nothing it schedules leads to that task, or the task is already dated. The other tasks in the request are still accepted | — |
 | `seed_replace_required` | `409` | A live program you own already uses this seed's slug as its code, and the import did not confirm the replacement | `conflict` |
 | `seed_replace_mismatch` | `409` | `expected_program_id` does not name the program that would actually be replaced | `conflict` |
 | `seed_replace_ambiguous` | `409` | Two live programs you own already share this seed's slug as their `code` — a reload can't tell which one to replace | — |

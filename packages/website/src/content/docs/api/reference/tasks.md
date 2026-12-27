@@ -385,6 +385,11 @@ The full request and response tables, and how this differs from the Monte Carlo 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/projects/{id}/schedule/whatif/` | Ask what a set of proposed task moves would do, without writing anything. Body `{mode, moves: [{task_id, start, finish}]}`, `mode` being `evaluate` (the default; no scheduling pass, cheap enough for a held drag) or `recompute` (two scheduling passes; refused above the operator's task ceiling). Answers a verdict with its provenance |
+| GET | `/api/v1/projects/{id}/unscheduled/` | Tasks with no planned start, split by what each one is waiting for. Ships in 0.5 |
+| POST | `/api/v1/projects/{id}/unscheduled/accept/` | Commit the engine's start on the tasks you name, as one change. `409` `stale_schedule` when the dates moved since you read them. Ships in 0.5 |
+| POST | `/api/v1/projects/{id}/dependencies/dry-run/` | What linking tasks after one predecessor would do, without writing anything. Ships in 0.5 |
+
+The three unscheduled-work endpoints are described in the [Scheduling and forecast API](/api/reference/scheduling/#unscheduled-work-what-each-undated-task-is-waiting-for).
 
 :::note[Ships in 0.5]
 The what-if verdict ships in 0.5. Its two modes are throttled separately; see the
