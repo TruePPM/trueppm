@@ -1,11 +1,12 @@
 import { ROW_VOCABULARY } from '../rowVocabulary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { DeliveryMode, Task, TaskStatus } from '@/types';
+import type { ApiSprint, DeliveryMode, Task, TaskStatus } from '@/types';
 import { rowModeSpeech, type RowMode } from '../deliveryModePresentation';
 import { ModeChip, ModeFootLine } from '../RowModeIndicators';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
+import { MobileUnscheduled } from '../unscheduled/MobileUnscheduled';
 import { useToggleComplete } from '@/hooks/useTaskMutations';
 import { toast } from '@/components/Toast';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
@@ -14,14 +15,7 @@ import { AgileScheduleEmptyState } from '../AgileScheduleEmptyState';
 import { MethodologyMismatchBanner } from '@/features/shell/MethodologyMismatchBanner';
 import { ScheduleSeedingState } from '../ScheduleSeedingState';
 import { Button } from '@/components/Button';
-import {
-  CalendarIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  GanttIcon,
-  PlusIcon,
-  WarningIcon,
-} from '@/components/Icons';
+import { CalendarIcon, CheckIcon, GanttIcon, PlusIcon, WarningIcon } from '@/components/Icons';
 import { statusRollupPhrase } from '@/features/grid/ui';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { Methodology } from '@/types';
@@ -44,8 +38,6 @@ import {
 import { MobileQuickAdd } from './MobileQuickAdd';
 import { ScheduleSearchButton } from '../ScheduleSearchButton';
 
-const UNSCHEDULED_COLLAPSED_KEY = 'trueppm.mobile.schedule.unscheduled.collapsed';
-
 const STATUS_LABEL: Record<TaskStatus, string> = {
   BACKLOG: 'Backlog',
   NOT_STARTED: 'Not started',
@@ -63,6 +55,9 @@ export interface MobileScheduleProps {
   readOnly: boolean;
   isLoading: boolean;
   error: Error | null;
+  sprints?: ApiSprint[];
+  /** Whether this role may link tasks. */
+  canLink?: boolean;
   /** Opens the desktop-shared "add task" form (mounted by ScheduleView). */
   onAddTask: () => void;
   /** Server-resolved preset (web-rule 196, issue #2619) — AGILE hides this
@@ -121,6 +116,8 @@ export function MobileSchedule({
   v2,
   rowModes,
   defaultMode,
+  sprints = [],
+  canLink = false,
 }: MobileScheduleProps) {
   const queryClient = useQueryClient();
   const setSelectedTaskId = useScheduleStore((s) => s.setSelectedTaskId);
@@ -316,7 +313,16 @@ export function MobileSchedule({
         !(tasks.length === 0 && effectiveMethodology === 'AGILE') && (
           <MobileQuickAdd key={projectId} projectId={projectId} />
         )}
-      <UnscheduledTray tasks={unscheduled} onOpen={(id) => setSelectedTaskId(id)} />
+      {projectId && !isLoading && !error && (
+        <MobileUnscheduled
+          projectId={projectId}
+          tasks={tasks}
+          sprints={sprints}
+          canEdit={!readOnly}
+          canLink={canLink}
+          onOpenTask={setSelectedTaskId}
+        />
+      )}
       {v2 && !isLoading && !error && listTasks.length > 0 && (
         <div className="flex-shrink-0 border-b border-neutral-border bg-neutral-surface px-4 py-1.5">
           {v2.legend}
@@ -619,99 +625,6 @@ function MobileScheduleRow({
 // ---------------------------------------------------------------------------
 // Unscheduled tray
 // ---------------------------------------------------------------------------
-
-function readCollapsed(): boolean {
-  try {
-    return localStorage.getItem(UNSCHEDULED_COLLAPSED_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-interface TrayProps {
-  tasks: Task[];
-  onOpen: (id: string) => void;
-}
-
-function UnscheduledTray({ tasks, onOpen }: TrayProps) {
-  const [collapsed, setCollapsed] = useState<boolean>(() => readCollapsed());
-  const prevCount = useRef(tasks.length);
-
-  // Auto-expand once when unscheduled work first appears, mirroring the desktop
-  // gutter — a task that just fell out of a plan shouldn't hide behind a chevron.
-  useEffect(() => {
-    if (prevCount.current === 0 && tasks.length > 0) setCollapsed(false);
-    prevCount.current = tasks.length;
-  }, [tasks.length]);
-
-  const toggle = () => {
-    setCollapsed((c) => {
-      const next = !c;
-      try {
-        localStorage.setItem(UNSCHEDULED_COLLAPSED_KEY, String(next));
-      } catch {
-        // Non-fatal — private mode / disabled storage just loses persistence.
-      }
-      return next;
-    });
-  };
-
-  // No tasks → no tray at all (absence is the empty state).
-  if (tasks.length === 0) return null;
-
-  return (
-    <div className="flex-shrink-0 border-b border-neutral-border bg-neutral-surface">
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={!collapsed}
-        aria-controls="mobile-unscheduled-list"
-        className="flex min-h-11 w-full items-center gap-2 px-4 text-sm font-medium text-neutral-text-primary
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary"
-      >
-        <ChevronRightIcon
-          aria-hidden="true"
-          className={`h-4 w-4 text-neutral-text-secondary motion-safe:transition-transform ${
-            collapsed ? '' : 'rotate-90'
-          }`}
-        />
-        Unscheduled
-        <span className="tppm-mono ml-auto rounded-chip bg-semantic-at-risk-bg px-1.5 py-0.5 text-xs text-semantic-at-risk">
-          {tasks.length}
-        </span>
-      </button>
-      {/* Capped so a run of quick-adds (#1634) cannot push the timeline off screen. */}
-      {!collapsed && (
-        <ul
-          id="mobile-unscheduled-list"
-          className="max-h-[30vh] divide-y divide-neutral-border overflow-y-auto"
-        >
-          {tasks.map((task) => (
-            <li key={task.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(task.id)}
-                aria-label={`${task.name}, unscheduled — open to set a start date`}
-                className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left active:bg-neutral-surface-sunken
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary"
-              >
-                {(task.qualifiedId ?? task.shortIdDisplay) && (
-                  <span className="tppm-mono shrink-0 rounded-chip bg-neutral-surface-sunken px-1.5 py-0.5 text-xs text-neutral-text-secondary">
-                    {task.qualifiedId ?? task.shortIdDisplay}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 truncate text-sm text-neutral-text-primary">
-                  {task.name}
-                </span>
-                <span className="shrink-0 text-xs text-neutral-text-secondary">Schedule ›</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Loading skeleton (rule 248 idiom — labeled list, pulsing aria-hidden ghosts)

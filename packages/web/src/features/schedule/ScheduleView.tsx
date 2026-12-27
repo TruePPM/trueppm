@@ -46,7 +46,7 @@ import {
   parseAuthorIntent,
   type AuthorIntent,
 } from './authorParam';
-import { findUndatedRow } from './buildMode/undatedNav';
+import { nextUndated } from './buildMode/undatedNav';
 import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_STEP_FACTOR } from './engine';
@@ -161,6 +161,8 @@ import { TaskFormModal } from '@/features/board/TaskFormModal';
 import { RecalculatingBadge } from '@/features/project/RecalculatingBadge';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { UnscheduledGutter } from './UnscheduledGutter';
+import { useUnscheduled } from './unscheduled/useUnscheduled';
+import { isUnscheduledActHandle, useUnscheduledActs } from './unscheduled/unscheduledActs';
 import { MobileSchedule } from './mobile/MobileSchedule';
 import { ScheduleSearchButton } from './ScheduleSearchButton';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
@@ -1765,6 +1767,7 @@ export function ScheduleView() {
   }, [hashTaskId, allTasks.length, isDemoReadOnly]);
 
   const unscheduledTasks = useUnscheduledTasks(allTasks);
+  const { data: unscheduled } = useUnscheduled(projectId);
 
   // "N planned" phase badges (#1798). Attribute the sprint-assigned backlog
   // subset of the unscheduled set to its ancestor phase rows, then resolve
@@ -3104,6 +3107,10 @@ export function ScheduleView() {
         if (deletion) undoTaskDelete(deletion);
         // The undo was tried and refused; Trash is where that task can be dealt with.
         else if (projectId) useDeleteSession.getState().openTrash(projectId);
+        return;
+      }
+      if (isUnscheduledActHandle(operationId)) {
+        useUnscheduledActs.getState().take(operationId)?.();
         return;
       }
       undoStructuralMut.mutate(operationId, {
@@ -4524,68 +4531,10 @@ export function ScheduleView() {
   });
 
   /**
-   * Schedule many unscheduled rows at once — the gutter's "Schedule N…" button
-   * (#2987). The tray names the problem with a count; this is the route from
-   * that count to the sheet that already knows how to write dates in one batch.
-   *
-   * The three steps before the selection are not optional. `selectedTasks`
-   * resolves against `visibleTasks`, which is the WBS tree flattened through
-   * `expandedIds` and then narrowed by the render filters — so a target row in a
-   * collapsed phase, or one hidden by an active critical/milestone/review
-   * filter, is absent from that array and would be dropped from the batch
-   * silently. "Selected 18, edited 4" is the failure this prevents.
-   *
-   * Clearing a filter the user switched on is a state change they did not ask
-   * for, so it is announced rather than done quietly.
-   */
-  const handleScheduleMany = useCallback(
-    (taskIds: string[]) => {
-      if (readOnly || !projectId || taskIds.length === 0) return;
-
-      const ancestors = ancestorIdsOf(allTasks, taskIds);
-      if (ancestors.length > 0) expand(ancestors);
-
-      const filtersWereActive = rowsAreHidden;
-      if (filtersWereActive) showHiddenRows();
-
-      // Order is load-bearing, in both directions.
-      //
-      // `focusRow` FIRST: `SELECT_IDS` returns the state untouched when the mode
-      // is `NoSelection` or no row is focused, and it anchors the selection on
-      // `state.rowId`. Clicking the tray's button from an idle Schedule is
-      // exactly that state, so selecting before focusing is a silent no-op.
-      //
-      // `selectIds` SECOND: `FOCUS_ROW` sets `selectedIds: null` by design — a
-      // plain focus collapses a multi-row selection, which is how a planner
-      // escapes one. Focusing after selecting would throw the batch away and
-      // open the sheet over a single row.
-      //
-      // Deliberately NOT `focusRowByIdSoon`: that helper retries `el.focus()`
-      // across ~10 animation frames, so on the branch this handler exists to
-      // serve (a row inside a collapsed phase, mounting a frame or two after the
-      // expand) it lands *after* the sheet's focus trap has seated focus and
-      // drags focus out of an open modal.
-      focus.focusRow(taskIds[0]);
-      focus.selectIds(taskIds);
-      // `openForIds`, not `open`: `open` guards on the selection captured in this
-      // render's closure, which predates the `selectIds` dispatch above.
-      bulkEdit.openForIds(taskIds);
-
-      if (ariaLiveRef.current) {
-        const n = taskIds.length;
-        const selected = `${n} unscheduled ${n === 1 ? 'row' : 'rows'} selected.`;
-        ariaLiveRef.current.textContent = filtersWereActive
-          ? `Render filters cleared so all ${n} rows are selectable. ${selected}`
-          : selected;
-      }
-    },
-    [readOnly, projectId, allTasks, expand, rowsAreHidden, showHiddenRows, focus, bulkEdit],
-  );
-
-  /**
-   * A Next-strip chip selects the rows it counts (#3086). Same ordering rules as
-   * `handleScheduleMany` (expand, clear render filters, focus then select), but
-   * it opens no editor, so read-only viewers can use it too.
+   * A Next-strip chip selects the rows it counts (#3086). The order is
+   * load-bearing: a row in a collapsed phase or behind a filter is not in the outline, and
+   * `focusRow` clears a selection while `selectIds` needs a focused row. It opens no
+   * editor, so read-only viewers can use it too.
    */
   const handleSelectFlagged = useCallback(
     (taskIds: string[]) => {
@@ -4607,76 +4556,29 @@ export function ScheduleView() {
   );
 
   /**
-   * Walk the outline to the next row the Unscheduled tray is counting (#3131).
-   *
-   * The tray's count used to be a caption — it named N rows and offered no way
-   * to reach one. This is the route from the number to its members, and it is
-   * navigation only: it moves focus and scrolls, writes nothing, and is
-   * therefore offered to a read-only viewer as well (unlike
-   * `handleScheduleMany`, which opens a batch-write sheet).
-   *
-   * The predicate is tray MEMBERSHIP, not `needsDates`. F7's `findUndatedRow`
-   * is right there and is the wrong set: `!plannedStart` over `visibleTasks`
-   * also catches summaries, IN_PROGRESS rows and sprint-committed work that
-   * `useUnscheduledTasks` filters out, so walking from "(3)" could land on a
-   * row that is not one of those 3. Redefining what the count means is #2986's
-   * job, and that issue is grounded in a real user report; this one only makes
-   * the existing count's members reachable.
-   *
-   * Two-step target resolution, for the same reason `handleScheduleMany`
-   * expands ancestors: a tray row inside a collapsed phase is absent from
-   * `visibleTasks` entirely. Prefer a row already on screen — that keeps the
-   * common click a pure move with no layout change — and only when none is
-   * visible fall back to the first tray row in WBS order and disclose it by
-   * expanding its ancestors.
-   *
-   * The render filters are the case that has to be handled separately, and it
-   * is not hypothetical: everything behind `rowsAreHidden` narrows
-   * `visibleTasks`, and an undated leaf is exactly
-   * what they drop — so with one of them on, EVERY tray row can be missing
-   * from `visibleTasks` for a reason no amount of expanding fixes. Expanding
-   * ancestors there would change the outline's shape and still land nowhere:
-   * `FOCUS_ROW` validates nothing (it would also null any multi-row
-   * selection), and `focusRowByIdSoon` would burn its retries against a row
-   * that has no DOM node, leaving the store's focus and the real focus
-   * disagreeing. So this refuses before acting, and says so — a navigation
-   * that cannot land must not silently rearrange the view on its way to not
-   * landing. It does NOT clear the filters the way `handleScheduleMany` does;
-   * that one clears them because dropping a row from a *batch write* is silent
-   * data loss, which is a different stake from a walk that can just decline.
+   * F7 / ⇧F7: walk to the next task the Unscheduled strip counts, and say which half it
+   * is in. Moves focus only, so a viewer has it too. A task inside a collapsed phase is
+   * disclosed first; one hidden by a filter cannot be, so the walk says why it stayed put.
    */
-  const handleWalkToUnscheduled = useCallback(() => {
-    if (unscheduledTasks.length === 0) return;
-    const trayIds = new Set(unscheduledTasks.map((t) => t.id));
-    const onScreen = findRowByPredicate(visibleTasks, focus.state.rowId, 'forward', (task) =>
-      trayIds.has(task.id),
-    );
-
-    let target = onScreen;
-    if (!target) {
-      // Nothing on screen. If a render filter is active it is the reason, and
-      // expanding cannot help — refuse and explain rather than half-acting.
-      if (rowsAreHidden) {
-        if (ariaLiveRef.current) {
-          const n = unscheduledTasks.length;
-          ariaLiveRef.current.textContent =
-            `${n} unscheduled ${n === 1 ? 'row is' : 'rows are'} hidden by the active render filters. ` +
-            'Clear a filter to walk to them.';
-        }
+  const walkUndated = useCallback(
+    (direction: 'forward' | 'backward') => {
+      const stop = nextUndated(unscheduled, focus.state.rowId, direction);
+      if (!stop) return;
+      if (rowsAreHidden && !visibleTasks.some((t) => t.id === stop.id)) {
+        setScheduleActionToast({
+          message: `${stop.status}. A filter hides this task; clear it to go there.`,
+        });
         return;
       }
-      // Otherwise the rows are simply inside collapsed phases — disclose them.
-      target = unscheduledTasks[0] ?? null;
-      if (!target) return;
-      const ancestors = ancestorIdsOf(allTasks, [target.id]);
+      const ancestors = ancestorIdsOf(allTasks, [stop.id]);
       if (ancestors.length > 0) expand(ancestors);
-    }
-
-    focus.focusRow(target.id);
-    useScheduleStore.getState().scrollToTask(target.id);
-    focusRowByIdSoon(target.id);
-    // `focusRowByIdSoon` is a module-scope helper, not a dependency.
-  }, [unscheduledTasks, visibleTasks, focus, allTasks, expand, rowsAreHidden]);
+      focus.focusRow(stop.id);
+      useScheduleStore.getState().scrollToTask(stop.id);
+      focusRowByIdSoon(stop.id);
+      setScheduleActionToast({ message: stop.status });
+    },
+    [unscheduled, focus, rowsAreHidden, visibleTasks, allTasks, expand, setScheduleActionToast],
+  );
 
   const keyBindings = useMemo<Record<string, (e: KeyboardEvent) => void>>(() => {
     const out: Record<string, (e: KeyboardEvent) => void> = {};
@@ -4817,29 +4719,14 @@ export function ScheduleView() {
         useScheduleStore.getState().scrollToTask(target.id);
         focusRowByIdSoon(target.id);
       };
-      // F7 / Shift+F7 (#2733): jump to the next/previous visible row that still
-      // needs a committed date, wrapping around. Rows without dates are legal, so
-      // this is navigation, not error triage — it just makes the "needs dates"
-      // count actionable instead of decorative.
-      //
-      // F7 rather than the F8 the design handoff names: F8 is already "next
-      // unresolved @owner" (#2727, ADR-0776 §3), shipped and in the cheatsheet.
-      // The handoff predates it. See undatedNav.ts.
+      // F7 / Shift+F7 (#2733): walk the tasks the Unscheduled strip counts.
       out['f7'] = (e) => {
         e.preventDefault();
-        const target = findUndatedRow(visibleTasks, focus.state.rowId, 'forward');
-        if (!target) return;
-        focus.focusRow(target.id);
-        useScheduleStore.getState().scrollToTask(target.id);
-        focusRowByIdSoon(target.id);
+        walkUndated('forward');
       };
       out['shift+f7'] = (e) => {
         e.preventDefault();
-        const target = findUndatedRow(visibleTasks, focus.state.rowId, 'backward');
-        if (!target) return;
-        focus.focusRow(target.id);
-        useScheduleStore.getState().scrollToTask(target.id);
-        focusRowByIdSoon(target.id);
+        walkUndated('backward');
       };
       // ⌘Z / Ctrl+Z (#2724): undo the most recent paste-many batch while its
       // receipt strip is still up. Claimed only while a receipt is showing —
@@ -4918,6 +4805,7 @@ export function ScheduleView() {
     projectId,
     readOnly,
     undoStructuralAct,
+    walkUndated,
     handleAddMilestone,
     handleAddPhase,
     handleGroupRows,
@@ -5599,7 +5487,6 @@ export function ScheduleView() {
         mcResult={mcResult}
         scheduleScales={scheduleScales}
         panelWidth={panelWidth}
-        unscheduledTasks={unscheduledTasks}
         sprints={sprints}
         effectiveMethodology={effectiveMethodology}
         rowModes={rowModes}
@@ -5611,8 +5498,8 @@ export function ScheduleView() {
         onAnnounce={(sentence) => {
           if (ariaLiveRef.current) ariaLiveRef.current.textContent = sentence;
         }}
-        onScheduleMany={readOnly ? undefined : handleScheduleMany}
-        onWalkToUnscheduled={handleWalkToUnscheduled}
+        canLink={!readOnly && canAuthorDependencies(currentRole)}
+        onShowTasks={handleSelectFlagged}
         // Absent for a viewer, present-and-inert for an editor in Read (#2949,
         // web rule 302) — the two states the `readOnly ? undefined` idiom above
         // deliberately collapses, and which this affordance must keep apart.
@@ -7615,7 +7502,6 @@ interface ScheduleMainAreaProps {
   mcResult: ReturnType<typeof useMonteCarloResult>['data'];
   scheduleScales: GanttScaleData | null;
   panelWidth: number;
-  unscheduledTasks: Task[];
   sprints: ComponentProps<typeof UnscheduledGutter>['sprints'];
   effectiveMethodology: Methodology;
   /** Resolved delivery mode per task id (#2737). */
@@ -7630,12 +7516,10 @@ interface ScheduleMainAreaProps {
   onMoveToRequest?: (taskId: string) => void;
   /** Sink for the drag's running "what this drop would do" sentence (#2954). */
   onAnnounce?: (sentence: string) => void;
-  /** Selects the tray's rows in the outline and opens the bulk-edit sheet
-   *  (#2987); omitted when read-only, so the button is absent not disabled. */
-  onScheduleMany?: (taskIds: string[]) => void;
-  /** Walks the outline to the next row the tray is counting (#3131). Navigation
-   *  only, so it is passed for a read-only viewer too. */
-  onWalkToUnscheduled?: () => void;
+  /** Whether this role may link tasks, which needs more than editing them does. */
+  canLink: boolean;
+  /** Selects tasks in the outline; navigation only, so a viewer has it too. */
+  onShowTasks: (taskIds: string[]) => void;
   /** Footer append-at-the-end (#2957) — undefined for a reader with no rights. */
   onAppendTaskAtEnd?: () => void;
   /** Read mode: the footer stays present and inert. */
@@ -7916,7 +7800,6 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     mcResult,
     scheduleScales,
     panelWidth,
-    unscheduledTasks,
     sprints,
     effectiveMethodology,
     rowModes,
@@ -7925,8 +7808,8 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     onMoveRow,
     onMoveToRequest,
     onAnnounce,
-    onScheduleMany,
-    onWalkToUnscheduled,
+    canLink,
+    onShowTasks,
     onAppendTaskAtEnd,
     appendAtEndReadOnly,
   } = props;
@@ -7990,6 +7873,8 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         v2={props.mobileV2 ?? undefined}
         rowModes={rowModes}
         defaultMode={defaultMode}
+        sprints={sprints}
+        canLink={canLink}
       />
     );
   }
@@ -8260,25 +8145,19 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         )}
       </div>
 
-      {/* Unscheduled gutter — tasks with no planned/CPM dates (#213). Desktop
-          only; the mobile surface carries its own Unscheduled tray (#1671).
-
-          The "nothing unscheduled → no tray" gate (#3131) is deliberately NOT
-          here: the component owns an `aria-live` region that must outlive the
-          count reaching zero, because `usePromoteTask` is optimistic and the
-          last row leaves the tray before its success announcement is written.
-          Gating the mount here instead would eat that announcement. See the
-          long note at the top of `UnscheduledGutter`'s return. */}
+      {/* Unscheduled strip and trays (#213, #2986). Desktop only; the phone has its own two
+          cards. Whether the strip shows is the component's call: its live region has to
+          outlive the act that empties it (#3131). */}
       {projectId && (
         <UnscheduledGutter
-          tasks={unscheduledTasks}
+          tasks={allTasks}
           projectId={projectId}
           scaleData={scheduleScales}
           canvasScrollRef={canvasScrollRef}
-          taskListWidth={overlayAnchorWidth}
           sprints={sprints}
-          onScheduleMany={onScheduleMany}
-          onWalkToUnscheduled={onWalkToUnscheduled}
+          canEdit={!readOnly}
+          canLink={canLink}
+          onShowTasks={onShowTasks}
         />
       )}
     </>

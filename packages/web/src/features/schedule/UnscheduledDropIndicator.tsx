@@ -9,14 +9,25 @@ interface UnscheduledDropIndicatorProps {
  * Positioned using canvas bounding rect + pointer X from GanttScaleData.
  * pointer-events-none aria-hidden — never intercepts events (rule 27).
  */
-export function UnscheduledDropIndicator({ x, canvasRect, dateLabel }: UnscheduledDropIndicatorProps) {
+export function UnscheduledDropIndicator({
+  x,
+  canvasRect,
+  dateLabel,
+}: UnscheduledDropIndicatorProps) {
   const lineX = canvasRect.left + x;
 
   return (
     <div
       aria-hidden="true"
       data-testid="schedule-drop-indicator"
-      style={{ position: 'fixed', left: lineX, top: canvasRect.top, height: canvasRect.height, pointerEvents: 'none', zIndex: 9998 }}
+      style={{
+        position: 'fixed',
+        left: lineX,
+        top: canvasRect.top,
+        height: canvasRect.height,
+        pointerEvents: 'none',
+        zIndex: 9998,
+      }}
     >
       {/* Vertical guide line */}
       <div className="w-px h-full bg-brand-primary" />

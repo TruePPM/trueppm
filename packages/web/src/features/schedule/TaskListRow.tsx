@@ -4191,7 +4191,10 @@ function OpenTaskButton({ task }: { task: Task }) {
           setSelectedTaskId(task.id);
         }}
         className={[
-          'relative inline-flex shrink-0 items-center justify-center rounded-control p-0.5',
+          // Above the row's ⋯ button, which is positioned over the end of this cell: a long
+          // name slides this one underneath it, where it could not be clicked. Both open the
+          // same drawer, so covering ⋯ takes nothing away, and the name keeps its width.
+          'relative z-10 inline-flex shrink-0 items-center justify-center rounded-control p-0.5',
           'text-neutral-text-secondary transition-opacity hover:text-brand-primary',
           // A `group-hover` reveal never fires on a touch device (rule 287a), so
           // on a coarse pointer the resting state IS the state — same treatment

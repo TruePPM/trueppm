@@ -2,14 +2,9 @@ import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
- * E2E for the Unscheduled gutter filter rules — originally introduced in
- * issue #317 and updated for issue #332:
- * - BACKLOG without planned_start → in the gutter (#332 — was excluded under #317)
- * - BACKLOG with planned_start → excluded (PM has committed dates)
- * - NOT_STARTED + no planned_start + no sprint → in the gutter
- * - NOT_STARTED + sprint → excluded (sprint is a scheduling commitment)
- * - IN_PROGRESS / REVIEW / COMPLETE without start → not in gutter, but render
- *   a `⚠ no committed start` data-integrity chip on the task list row
+ * The `⚠ no committed start` chip on started work with no dates (#317, #2313, #5355).
+ * Which tasks count as unscheduled is the server's rule, tested in
+ * packages/api/tests/apps/projects/test_unscheduled.py.
  */
 
 const FIXTURE_PROJECT_ID = 'e2e-fixture-00000000-0000-0000-0000-000000000001';
@@ -139,7 +134,6 @@ const FIXTURE_TASKS = [
 
 async function setupRoutes(page: import('@playwright/test').Page, tasks = FIXTURE_TASKS) {
   await page.addInitScript(() => {
-    localStorage.removeItem('trueppm.gantt.unscheduledGutter.collapsed');
     localStorage.setItem(
       'trueppm-auth',
       JSON.stringify({
@@ -296,55 +290,7 @@ async function gotoSchedule(
   await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 }
 
-test.describe('Unscheduled gutter — filter rules (#317)', () => {
-  test('BACKLOG without planned_start appears in the gutter (#332)', async ({ page }) => {
-    await gotoSchedule(page);
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Backlog Idea')).toBeVisible();
-  });
-
-  test('BACKLOG with a PM-committed planned_start is excluded from the gutter', async ({
-    page,
-  }) => {
-    await gotoSchedule(page);
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Backlog Committed')).toHaveCount(0);
-  });
-
-  test('NOT_STARTED with no sprint and no dates appears in the gutter', async ({ page }) => {
-    await gotoSchedule(page);
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Ready For Schedule')).toBeVisible();
-  });
-
-  test('NOT_STARTED with CPM-only start (no planned_start) still appears in the gutter', async ({
-    page,
-  }) => {
-    // Regression guard for !203 review: previously the filter checked
-    // `!t.start`, which excluded any task CPM had touched. Now it checks
-    // `!t.plannedStart` — a card promoted from BACKLOG with no PM-committed
-    // date must remain visible until the PM commits.
-    await gotoSchedule(page);
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Promoted From Backlog')).toBeVisible();
-  });
-
-  test('NOT_STARTED assigned to a sprint is excluded from the gutter', async ({ page }) => {
-    await gotoSchedule(page);
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Committed To Sprint')).toHaveCount(0);
-  });
-
-  test('gutter count reflects the eligible BACKLOG + NOT_STARTED set', async ({ page }) => {
-    await gotoSchedule(page);
-    // Eligible: t-backlog (BACKLOG, no planned_start), t-todo and t-cpm-only
-    // (NOT_STARTED, no planned_start, no sprint). Excluded: t-scheduled,
-    // t-backlog-committed (BACKLOG with planned_start), t-sprint, t-broken.
-    await expect(page.getByText('(3)')).toBeVisible();
-  });
-});
-
-test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
+test.describe('No-committed-start chip (#317)', () => {
   test('IN_PROGRESS task with no dates renders the missing-dates chip in the task list', async ({
     page,
   }) => {
@@ -354,12 +300,6 @@ test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
       .getByLabel('No committed start date — dates shown are auto-calculated, not committed.')
       .first();
     await expect(chip).toBeVisible();
-  });
-
-  test('IN_PROGRESS task with no dates is NOT in the unscheduled gutter', async ({ page }) => {
-    await gotoSchedule(page);
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('In Progress No Dates')).toHaveCount(0);
   });
 
   test('the flagged row keeps its name readable beside the badges (#5355)', async ({ page }) => {

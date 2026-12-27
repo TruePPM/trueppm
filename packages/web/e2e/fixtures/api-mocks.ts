@@ -1,4 +1,5 @@
 import { taskMatchBody } from './task-match';
+import { setupUnscheduled } from './unscheduled';
 import { TASK_CLASSIFICATION_PATH, classificationAnswer } from './classification';
 import type { Page } from '@playwright/test';
 
@@ -339,6 +340,9 @@ export async function setupCatchAll(page: Page): Promise<void> {
   await page.route(TASK_CLASSIFICATION_PATH, (route) =>
     route.fulfill(jsonResponse(classificationAnswer([], '', new URLSearchParams()), 200)),
   );
+  // Every Schedule render reads this (#2986). Default: nothing unscheduled, so no strip.
+  // A spec about the strip calls `setupUnscheduled` after this.
+  await setupUnscheduled(page);
   await setupIdentityResolver(page);
 }
 

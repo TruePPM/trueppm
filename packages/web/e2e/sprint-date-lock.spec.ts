@@ -86,7 +86,6 @@ const SCHEDULED = {
 };
 
 const LOCKED = backlogRow('b1', 'Locked idea', true);
-const UNLOCKED = backlogRow('b2', 'Datable idea', false);
 
 const json = (body: unknown) => ({
   status: 200,
@@ -104,7 +103,6 @@ async function setup(page: Page) {
   // Pinned inside the active sprint so nothing about "today" varies by run date.
   await page.clock.setFixedTime(new Date('2026-04-08T12:00:00Z'));
   await page.addInitScript(() => {
-    localStorage.removeItem('trueppm.gantt.unscheduledGutter.collapsed');
     localStorage.setItem(
       'trueppm-auth',
       JSON.stringify({
@@ -214,7 +212,7 @@ async function setup(page: Page) {
     ),
   );
   // Stateful task rows: a GET after any write serves what the write left.
-  return setupTaskStore(page, { tasks: [SCHEDULED, LOCKED, UNLOCKED] });
+  return setupTaskStore(page, { tasks: [SCHEDULED, LOCKED] });
 }
 
 test.describe('Sprint date lock (#4938)', () => {
@@ -239,22 +237,4 @@ test.describe('Sprint date lock (#4938)', () => {
     ).toBeVisible();
   });
 
-  test('an unlocked item in an active sprint is draggable from the Backlog section', async ({
-    page,
-  }) => {
-    await setup(page);
-    await page.goto(`/projects/${PROJECT_ID}/schedule`);
-    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
-      timeout: 10_000,
-    });
-
-    const backlog = page.getByRole('group', { name: /^Ideas, / });
-    await expect(backlog.getByText('Datable idea', { exact: true })).toBeVisible();
-    // Only a draggable row carries the row actions (promote / pick a date).
-    await expect(backlog.getByRole('button', { name: 'Actions for Datable idea' })).toBeVisible();
-
-    const sprintGroup = page.getByRole('group', { name: /Targeted for Build Sprint 1/ });
-    await expect(sprintGroup.getByText('Locked idea', { exact: true })).toBeVisible();
-    await expect(sprintGroup.getByText('Datable idea', { exact: true })).toHaveCount(0);
-  });
 });

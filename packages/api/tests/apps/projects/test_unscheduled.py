@@ -562,3 +562,15 @@ def test_the_read_does_not_grow_with_the_rows(
         _task(project, f"{n + 50}")
     with django_assert_max_num_queries(14):
         _get(admin, project)
+
+
+def test_an_unlinked_task_already_counts_as_load_at_the_engines_date(project: Project) -> None:
+    """The tray tells people this, so it has to stay true."""
+    from trueppm_api.apps.projects.utilization import aggregate_utilization_weekly
+
+    task = _task(project, "1", duration=5)
+    wei = Resource.objects.create(name="Wei L.", max_units=Decimal("1.0"))
+    TaskResource.objects.create(task=task, resource=wei, units=Decimal("1.0"))
+    _recalc(project)
+    weekly = aggregate_utilization_weekly(project, START, 2)
+    assert weekly["resources"][0]["util"] == [100, 0]

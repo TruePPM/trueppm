@@ -207,21 +207,4 @@ test.describe('Backlog cards must not display as scheduled (#332)', () => {
     await expect(card.getByText('CP', { exact: true })).toHaveCount(0);
   });
 
-  test('Schedule view: uncommitted backlog task surfaces in the Unscheduled gutter', async ({ page }) => {
-    await setup(page, null);
-    await page.goto(`${BASE_URL}/schedule`);
-    // The gutter heading renders only while the tray holds something (#3131),
-    // and this fixture's backlog task is exactly that — so waiting on it is
-    // still a valid readiness gate here, but it is no longer an unconditional
-    // "the Schedule view is ready" signal on any other fixture.
-    await expect(page.getByText('Unscheduled', { exact: true })).toBeVisible({ timeout: 10_000 });
-    // The backlog task name should appear in the gutter row list — proving
-    // useUnscheduledTasks now widens to BACKLOG (#332). Scope the lookup to
-    // the gutter region: the task name also appears in the task list panel,
-    // which would trip strict-mode on a top-level getByText.
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Backlog Idea')).toBeVisible();
-    // And the empty-state copy must NOT be visible — there IS an unscheduled task.
-    await expect(page.getByText('All To Do and Backlog tasks have planned dates')).toHaveCount(0);
-  });
 });

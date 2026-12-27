@@ -2015,7 +2015,11 @@ export function useProjectWebSocket(
       lastSeqRef,
       scheduleInvalidate,
       taskRowSplicer,
-      refreshScheduleFailedMarker: (outcome) => scheduleMarkerRef.current?.refresh(outcome),
+      refreshScheduleFailedMarker: (outcome) => {
+        scheduleMarkerRef.current?.refresh(outcome);
+        // A run that moved no date still settles which engine run the dates came from.
+        void queryClient.invalidateQueries({ queryKey: ['unscheduled', projectIdRef.current] });
+      },
       setRecalculating,
       setCpmError,
       setCpmComplete,

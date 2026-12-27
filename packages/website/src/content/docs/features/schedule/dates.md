@@ -127,8 +127,7 @@ TruePPM also moves it to **In progress**. If the date is in the past, the task's
 **actual start** is recorded as that day too.
 
 Every control that can trigger it says so before you click — the drawer's *Set
-committed start*, and the unscheduled gutter's quick actions and **Promote to
-schedule**. Each gains a clause naming the status change, and the confirmation
+committed start* and the Board's **Promote to schedule**. Each gains a clause naming the status change, and the confirmation
 after the write repeats what actually happened. A future date changes nothing but
 the date, and the controls read as they always have.
 

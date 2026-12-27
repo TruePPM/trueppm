@@ -47,3 +47,4 @@ export {
 } from './openapi-schema';
 export { useFullToolbar, FULL_TOOLBAR_VIEWPORT } from './toolbar-width';
 export { modeChip, toggleAuthorMode, openScheduleCheatsheet } from './schedule-mode';
+export { setupUnscheduled, unscheduledAnswer, type UnscheduledAnswer } from './unscheduled';

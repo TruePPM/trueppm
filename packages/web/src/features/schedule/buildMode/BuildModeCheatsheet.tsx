@@ -37,8 +37,8 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['Shift', 'Click'], label: 'Extend the selection to the row you click' },
       { keys: ['F8'], label: 'Jump to next unresolved @owner or missing duration' },
       { keys: ['Shift', 'F8'], label: 'Jump to previous unresolved @owner or missing duration' },
-      { keys: ['F7'], label: 'Jump to next row that needs dates' },
-      { keys: ['Shift', 'F7'], label: 'Jump to previous row that needs dates' },
+      { keys: ['F7'], label: 'Jump to the next unscheduled task' },
+      { keys: ['Shift', 'F7'], label: 'Jump to the previous unscheduled task' },
       // A read, not an edit — it is in this section rather than under the
       // authoring actions because it is the one row action every role has (#2979).
       { keys: [ALT, '⏎'], label: 'Open the focused row’s details' },

@@ -5,10 +5,12 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-Placing by dependencies ships in 0.5. In 0.4, **Schedule N…** opens the bulk-edit sheet, where you write a start date on the selected tasks yourself.
+Placing by dependencies ships in 0.5. In 0.4, the unscheduled tray's **Schedule N…** button opens the bulk-edit sheet, where you write a start date on the selected tasks yourself.
 :::
 
-When tasks arrive without dates (an import, a brainstorm, a backlog pulled into the plan), the unscheduled tray above the Schedule offers **Schedule N…**. It opens the bulk-edit sheet for those tasks, and the sheet's **Place by dependencies** section schedules them in one step.
+When tasks arrive without dates (an import, a brainstorm, a backlog pulled into the plan), select them in the outline and press `⌘⇧K` (`Ctrl+Shift+K`). The bulk-edit sheet's **Place by dependencies** section will schedule them in one step.
+
+To accept the engine's own dates, or to link several tasks after one, use the [unscheduled strip](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline) instead.
 
 ## How placement works
 

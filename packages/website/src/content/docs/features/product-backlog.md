@@ -44,7 +44,7 @@ genuinely empty backlog and a not-yet-arrived one never read the same.
 A **Not [iteration]-assigned** strip (the label follows the project's configured
 iteration term — Sprint by default) summarizes stories with no sprint commitment yet
 and how many of those are still unestimated. It is the same "committed vs. not"
-concept the Schedule view's Unscheduled gutter shows for waterfall work, read here in
+concept the Schedule view's unscheduled counts show for waterfall work, read here in
 backlog terms.
 
 ## Where this lives in the story

@@ -5,7 +5,6 @@
  *  - scheduled tasks render as rows; a row tap sets scheduleStore.selectedTaskId
  *    (the shared TaskDetailDrawer open path)
  *  - one-tap complete issues the toggle PATCH { status: 'COMPLETE' }
- *  - the Unscheduled tray shows only when there are unscheduled tasks
  *  - loading / error / empty / not-scheduled states each render
  *  - a critical row exposes the critical state in its accessible name
  */
@@ -147,29 +146,6 @@ describe('MobileSchedule', () => {
     expect(
       screen.getByRole('button', { name: /^Busy phase, In progress, rolled up from 4 tasks/ }),
     ).toBeInTheDocument();
-  });
-
-  it('shows the Unscheduled tray with a count only when there are unscheduled tasks', () => {
-    const scheduled = makeTask({ id: 's', name: 'Scheduled work' });
-    const unscheduled = makeTask({
-      id: 'u',
-      name: 'Backlog item',
-      status: 'NOT_STARTED',
-      plannedStart: null,
-      start: '',
-      finish: '',
-    });
-    renderSchedule({ tasks: [scheduled, unscheduled] });
-
-    const tray = screen.getByRole('button', { name: /Unscheduled/ });
-    expect(tray).toHaveAttribute('aria-expanded');
-    // The unscheduled task is reachable (tray auto-expands on first appearance).
-    expect(screen.getByRole('button', { name: /Backlog item, unscheduled/ })).toBeInTheDocument();
-  });
-
-  it('does not render the tray when nothing is unscheduled', () => {
-    renderSchedule({ tasks: [makeTask()] });
-    expect(screen.queryByRole('button', { name: /Unscheduled/ })).not.toBeInTheDocument();
   });
 
   it('renders the loading skeleton while the query is in flight', () => {

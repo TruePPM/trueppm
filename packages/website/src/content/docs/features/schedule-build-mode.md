@@ -79,8 +79,8 @@ The Schedule list is in one of three focus states at any time. The same keys do 
 | ⌘ Z / Ctrl + Z | Undo the most recent structural change — a move, indent, outdent, reorder, or grouping. While a paste receipt strip is showing, undoes the paste instead. See [Undoing a structural change](#undoing-a-structural-change) |
 | F8 | Jump to the next row that needs attention — an unresolved `@owner` mention, a pasted row nobody has given a duration yet, or a row a recent paste couldn't infer an owner for |
 | Shift + F8 | Jump to the previous such row |
-| F7 | Jump to the next row that still **needs dates** — no committed start yet |
-| Shift + F7 | Jump to the previous such row |
+| F7 | Jump to the next unscheduled task. From 0.5 this walks the tasks that **can be placed** first, then the ones that are **not linked**, and says which |
+| Shift + F7 | Jump to the previous one |
 | Alt + A | Toggle **Author** / **Read** mode for the whole Schedule (see below) — persists per project, per browser |
 | Space | Mark the focused row complete / un-complete |
 | ⌘ D / Ctrl + D | Duplicate the row **and its subtree**, appended below with "(copy)" on the duplicated root only — neither **dependencies** (including those internal to the subtree) nor **assignees** are cloned, matching single-row duplicate's existing rule. A toast after the duplicate says so, and offers **Copy assignees** when a source row had any (when the duplicate also lands in an active sprint, the toast offers that sprint's **Undo** instead). With a multi-row selection, duplicates every top-level selected row as its own subtree |
@@ -108,7 +108,7 @@ A project with no tasks opens as a working surface, not an empty card:
 ### Rows without dates are legal
 
 A row with no committed start is not an error. It renders with em-dashes and joins
-the **needs dates** count, which `F7` / `Shift + F7` walk. Getting the shape down
+the [unscheduled counts](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline), which `F7` / `Shift + F7` walk. Getting the shape down
 first and dating it afterwards is a normal way to plan, so the outline never refuses
 a row for want of a date.
 

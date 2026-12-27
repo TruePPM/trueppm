@@ -1,6 +1,6 @@
 /**
- * "Schedule selected…" placement (ADR-1485 D5, #5132): select undated tasks from the
- * unscheduled tray, place them by dependencies, and read the result line.
+ * "Schedule selected…" placement (ADR-1485 D5, #5132): select undated tasks in the
+ * outline, open the bulk-edit sheet, place them by dependencies, and read the result line.
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar } from './fixtures';
@@ -32,6 +32,33 @@ function undated(id: string, wbs: string, name: string) {
 }
 
 const TASKS = [undated('u1', '1', 'Survey site'), undated('u2', '2', 'Order steel')];
+
+async function selectRows(page: Page, ids: string[]) {
+  // Click the Name cell's text, not the row box: a click at the row's centre
+  // lands on whichever cell sits there and can open it for edit, and
+  // `handleBuildModeKeyDown` returns early while any cell is in edit — so the
+  // Shift+↓ that follows is swallowed and the selection never grows.
+  const firstName = TASKS.find((t) => t.id === ids[0])?.name as string;
+  await expect(page.getByText(firstName)).toBeVisible();
+  await page.getByText(firstName).click();
+  const selected = page.locator('[role="row"][aria-selected="true"]');
+  await expect(selected).toHaveCount(1);
+  for (let n = 1; n < ids.length; n++) {
+    // `:focus-within`, not `:focus`: the row handler is reached by bubbling, and
+    // a click lands on a cell inside the row rather than the row element itself,
+    // so the row only ever *contains* focus on that path. What matters is which
+    // row would receive the next keydown — and that is the one focus is inside.
+    await expect(page.locator(`[data-row-id="${ids[n - 1]}"]:focus-within`)).toHaveCount(1);
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect(selected).toHaveCount(n + 1);
+  }
+}
+
+/** The same way any selection reaches the bulk-edit sheet. */
+async function openSheet(page: Page) {
+  await selectRows(page, ['u1', 'u2']);
+  await page.keyboard.press('ControlOrMeta+Shift+KeyK');
+}
 
 async function setup(page: Page): Promise<string[]> {
   const sent: string[] = [];
@@ -89,7 +116,7 @@ async function setup(page: Page): Promise<string[]> {
 test('select undated tasks, place them, and read what happened', async ({ page }) => {
   const sent = await setup(page);
   await page.goto(BASE_URL);
-  await page.getByRole('button', { name: /^Schedule 2/ }).click();
+  await openSheet(page);
 
   const section = page.getByRole('region', { name: 'Place by dependencies' });
   await expect(section).toBeVisible();
@@ -143,7 +170,7 @@ test('a refused placement names the task and the reason', async ({ page }) => {
     });
   });
   await page.goto(BASE_URL);
-  await page.getByRole('button', { name: /^Schedule 2/ }).click();
+  await openSheet(page);
   const section = page.getByRole('region', { name: 'Place by dependencies' });
   await section.getByRole('radio', { name: 'Chain them in list order' }).check();
   await section.getByRole('button', { name: 'Place 2 tasks' }).click();
@@ -206,7 +233,7 @@ test('committed work past sprint end asks for a reason and sends it on the retry
     });
   });
   await page.goto(BASE_URL);
-  await page.getByRole('button', { name: /^Schedule 2/ }).click();
+  await openSheet(page);
   const section = page.getByRole('region', { name: 'Place by dependencies' });
   await section.getByRole('radio', { name: 'Start them on the floor date' }).check();
   await section.getByLabel('Start no earlier than').fill('2026-03-02');

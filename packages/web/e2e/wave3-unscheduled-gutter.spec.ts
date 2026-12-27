@@ -1,17 +1,11 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { setupUnscheduled, unscheduledAnswer } from './fixtures/unscheduled';
 
 /**
- * E2E tests for wave 3 unscheduled gutter (#213):
- * - Gutter renders below the Gantt with count badge
- * - Task rows appear for NOT_STARTED tasks with no start date and no sprint (#317)
- * - Collapse / expand toggle persists
- * - Nothing at all renders when no task is unscheduled (#3131 — this replaced
- *   the "All tasks have planned dates" reassurance caption)
- * - The count is a control that walks the outline (#3131)
- * - Overflow menu → one-click quick action, or "Or pick a date" → submit → PATCH
- *   sent with planned_start
- * - Esc dismisses overflow menu
+ * Backlog items targeted to a sprint on the Schedule: a read-only group per sprint (#1790)
+ * and the "N planned" badge that opens it (#1798). The strip's two diagnoses and their
+ * acts are in schedule-unscheduled.spec.ts.
  */
 
 const FIXTURE_PROJECT_ID = 'e2e-fixture-00000000-0000-0000-0000-000000000001';
@@ -113,43 +107,11 @@ const FIXTURE_API_TASKS = [
   },
 ];
 
-const FIXTURE_API_TASKS_ALL_SCHEDULED = [
-  {
-    id: 't1',
-    wbs_path: '1',
-    name: 'Design Sprint',
-    early_start: '2026-04-07',
-    early_finish: '2026-04-21',
-    planned_start: null,
-    duration: 14,
-    percent_complete: 40,
-    is_critical: false,
-    is_milestone: false,
-    is_summary: false,
-    parent_id: null,
-    status: 'IN_PROGRESS',
-    actual_start: null,
-    actual_finish: null,
-    schedule_variance_days: null,
-    baseline_start: null,
-    baseline_finish: null,
-    optimistic_duration: null,
-    most_likely_duration: null,
-    pessimistic_duration: null,
-    estimate_status: null,
-    total_float: 5,
-    assignee_is_overallocated: false,
-    assignments: [],
-  },
-];
-
 async function setupRoutes(
   page: import('@playwright/test').Page,
   tasks: Record<string, unknown>[] = FIXTURE_API_TASKS,
 ) {
   await page.addInitScript(() => {
-    // Clear any persisted collapsed state so tests start with gutter expanded
-    localStorage.removeItem('trueppm.gantt.unscheduledGutter.collapsed');
     localStorage.setItem(
       'trueppm-auth',
       JSON.stringify({
@@ -305,265 +267,15 @@ test.beforeEach(async ({ page }) => {
 
 // ---------------------------------------------------------------------------
 // Gutter header — count and empty state
-// ---------------------------------------------------------------------------
-
-test.describe('Unscheduled gutter — header (#213)', () => {
-  test('shows correct unscheduled count', async ({ page }) => {
-    await gotoSchedule(page);
-    // 2 unscheduled tasks (t2, t3). exact:true targets the header-strip count
-    // span, not the "To Do · Unscheduled (2)" section sub-header (#318 two-section
-    // tray now renders the count in both places).
-    await expect(page.getByText('(2)', { exact: true })).toBeVisible();
-  });
-
-  /**
-   * #3131 — the inverse of the case this replaces.
-   *
-   * This spec used to assert that a project with nothing unscheduled STILL
-   * rendered the gutter: a 44px lane, an `Unscheduled (0)`, and a reassurance
-   * caption reachable through the collapse toggle. An empty queue is not a
-   * status, so absence is the empty state now. The assertions are inverted
-   * rather than deleted — the zero case is exactly what regressed, so it has
-   * to keep a test.
-   */
-  test('renders nothing at all when no task is unscheduled', async ({ page }) => {
-    await gotoSchedule(page, FIXTURE_API_TASKS_ALL_SCHEDULED);
-
-    // The whole region is gone — not collapsed, not empty: absent.
-    await expect(page.getByRole('region', { name: 'Unscheduled tasks' })).toHaveCount(0);
-    await expect(page.getByText('Unscheduled', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('(0)', { exact: true })).toHaveCount(0);
-    // The caption is deleted copy — it must not return by any route, including
-    // the toggle that used to disclose it.
-    await expect(page.getByText('All To Do and Backlog tasks have planned dates')).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: /(expand|collapse) unscheduled tasks/i }),
-    ).toHaveCount(0);
-  });
-
-  /**
-   * #3131 — the count is a control that walks the outline to the rows it is
-   * counting, not a caption that describes them. The `Schedule N…` button
-   * beside it is a DIFFERENT act (it opens the bulk-edit sheet) and both stay.
-   */
-  test('the count is a control that walks the outline to an unscheduled row', async ({ page }) => {
-    await gotoSchedule(page);
-
-    const walk = page.getByRole('button', {
-      name: /Go to the next unscheduled item in the outline/i,
-    });
-    await expect(walk).toBeVisible();
-    // The visible affordance is still the count.
-    await expect(walk).toContainText('(2)');
-    // ...and the accessible name carries the number, since the arrow is
-    // decorative and announces nothing.
-    await expect(walk).toHaveAccessibleName(/2 items unscheduled/i);
-
-    await walk.click();
-
-    // Focus landed on a row the tray is counting — 't2'/'Parking Lot Item' is
-    // the first unscheduled row in WBS order. The walk only moves focus; it
-    // writes nothing, so there is no PATCH to assert.
-    await expect(page.locator('[data-row-id="t2"]')).toBeFocused();
-  });
-
-  test('shows "Unscheduled" section heading', async ({ page }) => {
-    await gotoSchedule(page);
-    // exact:true targets the header-strip label, not "To Do · Unscheduled (N)".
-    await expect(page.getByText('Unscheduled', { exact: true })).toBeVisible();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Task rows in gutter
-// ---------------------------------------------------------------------------
-
-test.describe('Unscheduled gutter — task rows (#213)', () => {
-  test.beforeEach(async ({ page }) => {
-    await gotoSchedule(page);
-  });
-
-  test('unscheduled task names appear in gutter', async ({ page }) => {
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('Parking Lot Item')).toBeVisible();
-    await expect(gutter.getByText('Future Feature')).toBeVisible();
-  });
-
-  test('scheduled task does not appear in gutter', async ({ page }) => {
-    // "Design Sprint" is scheduled (early_start set); should not be in gutter rows
-    // The task name still appears in the task list panel — but there should be exactly
-    // one instance (in the task list, not doubled in the gutter)
-    const allMatches = page.getByText('Design Sprint', { exact: true });
-    await expect(allMatches).toHaveCount(1);
-  });
-
-  test('task row shows duration', async ({ page }) => {
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    await expect(gutter.getByText('5d')).toBeVisible();
-    await expect(gutter.getByText('3d')).toBeVisible();
-  });
-
-  test('each row has an overflow actions button', async ({ page }) => {
-    const actionsBtn = page.getByRole('button', { name: 'Actions for Parking Lot Item' });
-    await expect(actionsBtn).toBeVisible();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Collapse / expand
-// ---------------------------------------------------------------------------
-
-test.describe('Unscheduled gutter — collapse / expand (#213)', () => {
-  test.beforeEach(async ({ page }) => {
-    await gotoSchedule(page);
-  });
-
-  test('collapse button is present when there are unscheduled tasks', async ({ page }) => {
-    const collapseBtn = page.getByRole('button', { name: /collapse unscheduled tasks/i });
-    await expect(collapseBtn).toBeVisible();
-  });
-
-  test('clicking collapse hides task rows', async ({ page }) => {
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    const collapseBtn = page.getByRole('button', { name: /collapse unscheduled tasks/i });
-    await collapseBtn.click();
-    await expect(gutter.getByText('Parking Lot Item')).not.toBeVisible();
-  });
-
-  test('clicking expand after collapse shows task rows again', async ({ page }) => {
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    const collapseBtn = page.getByRole('button', { name: /collapse unscheduled tasks/i });
-    await collapseBtn.click();
-    const expandBtn = page.getByRole('button', { name: /expand unscheduled tasks/i });
-    await expect(expandBtn).toBeVisible();
-    await expandBtn.click();
-    await expect(gutter.getByText('Parking Lot Item')).toBeVisible();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Overflow menu — keyboard promote path
-// ---------------------------------------------------------------------------
-
-test.describe('Unscheduled gutter — overflow menu promote (#213)', () => {
-  test.beforeEach(async ({ page }) => {
-    await gotoSchedule(page);
-  });
-
-  test('discloses the status change when the picked date has already arrived (#3075)', async ({
-    page,
-  }) => {
-    // Promoting a NOT_STARTED task onto a date that has arrived does not only set the
-    // date — the server also flips it to In progress (#336). The control is named for
-    // the date and used to say nothing about that.
-    //
-    // Both dates are fixed and neither comes from a clock: the server's "today" is
-    // mocked to June and the date picked is April, so "has arrived" is settled by the
-    // fixture rather than by when the suite happens to run. That is also the real
-    // contract — the rule is judged against the SERVER's date, and this spec would be
-    // testing the browser's if it used one.
-    await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/`, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...FIXTURE_API_PROJECTS[0], server_date: '2026-06-01' }),
-      }),
-    );
-    await page.reload();
-    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
-      timeout: 10_000,
-    });
-
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    await page.locator('input[type="date"]').first().fill('2026-04-10');
-
-    await expect(
-      page.getByRole('button', { name: /Promote to schedule.*In progress, backdated/i }),
-    ).toBeVisible();
-    await expect(page.getByText(/marks this task In progress, backdated/i)).toBeVisible();
-  });
-
-  test('stays silent when the server sends no date of its own (#3075)', async ({ page }) => {
-    // The default fixture's project-detail mock carries no `server_date` — the
-    // older-server / not-yet-loaded case. The labels must read exactly as they did
-    // before the disclosure existed rather than falling back to the browser clock,
-    // and the exact-name locator below is what the rest of this spec relies on.
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    await expect(page.getByRole('button', { name: 'Promote to schedule' })).toBeVisible();
-    await expect(page.getByText(/In progress/i)).toHaveCount(0);
-  });
-
-  test('overflow menu opens on button click', async ({ page }) => {
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    await expect(page.getByText('Or pick a date')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Promote to schedule' })).toBeVisible();
-  });
-
-  test('the picker opens seeded and submittable, and only blocks once cleared (#3064)', async ({
-    page,
-  }) => {
-    // This assertion is the inverse of the one it replaces. The old test pinned
-    // "opens empty, so the submit is disabled" — which was the friction #3064
-    // removes, not a contract worth keeping: the planner was asked to invent a
-    // date from nothing before the menu would do anything. Parking Lot Item has
-    // no early_start, so the seed falls back to today.
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    const promoteBtn = page.getByRole('button', { name: 'Promote to schedule' });
-    const dateInput = page.locator('input[type="date"]').first();
-
-    await expect(dateInput).not.toHaveValue('');
-    await expect(promoteBtn).toBeEnabled();
-
-    // Clearing it by hand is still a refusal — there is nothing to commit.
-    await dateInput.fill('');
-    await expect(promoteBtn).toBeDisabled();
-  });
-
-  test('a one-click quick action commits without touching the date field (#3064)', async ({
-    page,
-  }) => {
-    let patchBody: Record<string, unknown> | null = null;
-    await page.route('**/api/v1/tasks/*/', async (route) => {
-      if (route.request().method() === 'PATCH') {
-        patchBody = route.request().postDataJSON() as Record<string, unknown>;
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ id: 'unscheduled-1', status: 'NOT_STARTED' }),
-        });
-      } else {
-        // Hand every other method back to the mocks registered before this one;
-        // `continue()` would send it to the network, where nothing is listening.
-        await route.fallback();
-      }
-    });
-
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    await page.getByRole('menuitem', { name: /Start today/ }).click();
-
-    await expect.poll(() => patchBody).not.toBeNull();
-    // Only planned_start goes on the wire — the NOT_STARTED → IN_PROGRESS
-    // transition is the server's call (#336), exactly as on the picker path.
-    expect(patchBody!['planned_start']).toEqual(expect.any(String));
-    expect(patchBody!['status']).toBeUndefined();
-  });
-
-  test('Esc closes overflow menu', async ({ page }) => {
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    await expect(page.getByText('Or pick a date')).toBeVisible();
-    // Escape is handled by the menu container's own `onKeyDown`, so it only
-    // closes the menu once focus is INSIDE it — and opening moves focus to the
-    // first quick action on a `setTimeout(0)`, which under worker contention can
-    // land after the keypress. Gate on that focus (it is the #3064 contract
-    // anyway) rather than on the menu's visibility, or Escape hits the still-
-    // focused ··· button and the menu stays open — 2 of 10 at 6 workers. This
-    // used to pass regardless because the ProjectNotFound swap (#3222, see
-    // setupRoutes) tore the menu down about a second in, Escape or not.
-    await expect(page.getByRole('menu').getByRole('menuitem').first()).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(page.getByText('Or pick a date')).not.toBeVisible();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Sprint-assigned backlog — grouped, read-only (#1790)
@@ -635,29 +347,30 @@ test.describe('Unscheduled gutter — sprint-assigned backlog (#1790)', () => {
         }),
       }),
     );
+    await setupUnscheduled(page, () =>
+      unscheduledAnswer({ unlinked_ids: ['t2', 't3'], targeted: { s3: ['sb1'] } }),
+    );
     await gotoSchedule(page, [...FIXTURE_API_TASKS, FIXTURE_SPRINT_BACKLOG_TASK]);
+    await page.getByRole('button', { name: 'Build Sprint 3' }).click();
   });
 
   test('groups the backlog task under its target sprint with an honest, non-committal header', async ({
     page,
   }) => {
-    const group = page.getByRole('group', {
+    const group = page.getByRole('region', {
       name: /Targeted for Build Sprint 3, planned, read-only/i,
     });
     await expect(group).toBeVisible();
     await expect(group.getByText('Contact dedupe')).toBeVisible();
-    await expect(group.getByText('pending team plan — not scheduled')).toBeVisible();
+    await expect(group.getByText('pending team plan · not scheduled')).toBeVisible();
   });
 
-  test('the backlog row is READ-ONLY — no scheduling actions menu', async ({ page }) => {
-    // The ··· "Actions for …" menu (drag/date scheduling) must not exist for a
-    // sprint-committed backlog item — sprint sovereignty.
-    await expect(page.getByRole('button', { name: 'Actions for Contact dedupe' })).toHaveCount(0);
-    const group = page.getByRole('group', { name: /Targeted for Build Sprint 3/i });
-    // exact:true so the lowercase "planned" label doesn't also match the
-    // "· Planned" state word in the group header (Playwright text is substring
-    // + case-insensitive by default).
-    await expect(group.getByText('planned', { exact: true })).toBeVisible();
+  test('the backlog row is read-only', async ({ page }) => {
+    // Sprint planning dates this work, so the row offers nothing to press or drag.
+    const group = page.getByRole('region', { name: /Targeted for Build Sprint 3/i });
+    await expect(group.getByText('Contact dedupe')).toBeVisible();
+    await expect(group.getByRole('button')).toHaveCount(0);
+    await expect(group.getByRole('checkbox')).toHaveCount(0);
   });
 });
 
@@ -717,6 +430,7 @@ test.describe('Schedule — "N planned" phase badge (#1798)', () => {
         }),
       }),
     );
+    await setupUnscheduled(page, () => unscheduledAnswer({ targeted: { s3: ['sb5'] } }));
     await gotoSchedule(page, [...FIXTURE_API_TASKS, FIXTURE_PHASE, FIXTURE_PHASE_BACKLOG_CHILD]);
   });
 
@@ -732,70 +446,13 @@ test.describe('Schedule — "N planned" phase badge (#1798)', () => {
     );
   });
 
-  test('clicking the badge reveals the target sprint group in the collapsed tray', async ({
+  test('clicking the badge opens the target sprint group, with no strip showing', async ({
     page,
   }) => {
-    const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
-    // Collapse the tray so the reveal is observable.
-    await page.getByRole('button', { name: /collapse unscheduled tasks/i }).click();
-    await expect(gutter.getByText('Backfill emails')).not.toBeVisible();
-
+    const group = page.getByRole('region', { name: /Targeted for Build Sprint 3/i });
+    await expect(group).toHaveCount(0);
     await page.getByTestId('planned-badge').click();
-
-    // The badge expands the tray and brings the sprint group back into view.
-    const group = gutter.getByRole('group', { name: /Targeted for Build Sprint 3/i });
-    await expect(group).toBeVisible();
     await expect(group.getByText('Backfill emails')).toBeVisible();
-  });
-});
-
-test.describe('Unscheduled gutter — promote sends PATCH (#213)', () => {
-  test.beforeEach(async ({ page }) => {
-    await gotoSchedule(page);
-  });
-
-  test('submitting a date sends PATCH with planned_start', async ({ page }) => {
-    // Intercept the PATCH and record the request body
-    let patchBody: Record<string, unknown> | null = null;
-    await page.route('**/api/v1/tasks/t2/', async (route) => {
-      if (route.request().method() === 'PATCH') {
-        patchBody = (await route.request().postDataJSON()) as Record<string, unknown>;
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            id: 't2',
-            name: 'Parking Lot Item',
-            project: FIXTURE_PROJECT_ID,
-            wbs_path: '2',
-            duration: 5,
-            status: 'NOT_STARTED',
-            percent_complete: 0,
-          }),
-        });
-      } else {
-        // Hand every other method back to the mocks registered before this one;
-        // `continue()` would send it to the network, where nothing is listening.
-        await route.fallback();
-      }
-    });
-
-    await page.getByRole('button', { name: 'Actions for Parking Lot Item' }).click();
-    const dateInput = page.locator('input[type="date"]').first();
-    await dateInput.fill('2026-05-12');
-    await page.getByRole('button', { name: 'Promote to schedule' }).click();
-
-    // Verify the PATCH was issued with the correct fields. The frontend now
-    // sends only planned_start; the date-gated NOT_STARTED → IN_PROGRESS
-    // transition is enforced server-side in TaskSerializer.update so it
-    // applies uniformly across gutter promote, Gantt drag, drawer date edits,
-    // and integration sync (#336). pytest covers the server-side branches
-    // exhaustively; this E2E only confirms the wire shape.
-    // Poll until the PATCH route handler has captured the body rather than
-    // sleeping a fixed 500ms — the assertion runs the instant the request lands.
-    await expect.poll(() => patchBody).not.toBeNull();
-    expect(patchBody!['planned_start']).toBe('2026-05-12');
-    expect(patchBody!['status']).toBeUndefined();
-    expect(patchBody!['actual_start']).toBeUndefined();
+    await expect(page.getByRole('region', { name: 'Unscheduled tasks' })).toHaveCount(0);
   });
 });

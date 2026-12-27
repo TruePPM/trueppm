@@ -197,7 +197,7 @@ while this split was open.
 
 ### Schedule Backlog-Promote Rules (Issue #318)
 
-- **133** — [The Unscheduled gutter is a two-section tray (To Do above, Backlog below) in one scroll container](133-the-unscheduled-gutter-is-a-two-section-tray-to-do-above-bac.md)
+- **133** — [The Unscheduled gutter is a two-section tray (To Do above, Backlog below) in one scroll container](133-the-unscheduled-gutter-is-a-two-section-tray-to-do-above-bac.md) (superseded by #2986)
 - **134** — [Backlog chips differ from To Do chips by a 2px dashed left edge + a readiness label, never color alone](134-backlog-chips-differ-from-to-do-chips-by-a-2px-dashed-left-e.md)
 - **135** — [Promoting a backlog item is a { planned_start, status: 'NOT_STARTED' } PATCH via usePromoteTask (decision A2)](135-promoting-a-backlog-item-is-a-planned-start-status-not-start.md)
 - **136** — [The keyboard alternative for backlog scheduling is the shared ScheduleTaskDialog (the rule-105 parallel)](136-the-keyboard-alternative-for-backlog-scheduling-is-the-share.md)

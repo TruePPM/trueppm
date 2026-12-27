@@ -24,8 +24,12 @@ export function UnscheduledDragPreview({ task, x, y }: UnscheduledDragPreviewPro
         {task.wbs || '—'}
       </span>
       <span className="flex-1 min-w-0 truncate">{task.name}</span>
-      <span className="tppm-mono text-xs text-neutral-text-secondary shrink-0">{task.duration}d</span>
-      <span className="text-xs text-neutral-text-secondary shrink-0 ml-1">Drop on timeline · Esc to cancel</span>
+      <span className="tppm-mono text-xs text-neutral-text-secondary shrink-0">
+        {task.duration}d
+      </span>
+      <span className="text-xs text-neutral-text-secondary shrink-0 ml-1">
+        Drop on timeline · Esc to cancel
+      </span>
     </div>
   );
 }
