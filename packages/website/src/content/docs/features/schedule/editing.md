@@ -58,6 +58,8 @@ From 0.5 there will be no Save button for a task. Each field will save when you
 leave it: press **Enter** or **Tab**, or click somewhere else. This will work the
 same way in the drawer, on the task page, and in the outline and Grid cells.
 
+- **Planned start** will be under the Start, Finish and Duration figures. It is the start you
+  ask for; **Start** is where the schedule puts the task. On a milestone the field is **Set date**.
 - **Esc** will undo what you typed in that field. A second **Esc** will close the
   drawer.
 - The **Description** will also save after five seconds without typing. Closing the

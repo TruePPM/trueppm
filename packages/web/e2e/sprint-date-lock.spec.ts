@@ -218,7 +218,7 @@ async function setup(page: Page) {
 }
 
 test.describe('Sprint date lock (#4938)', () => {
-  test('the edit form disables Planned start on a locked backlog item and says why', async ({
+  test('the drawer disables Planned start on a locked backlog item and says why', async ({
     page,
   }) => {
     await setup(page);

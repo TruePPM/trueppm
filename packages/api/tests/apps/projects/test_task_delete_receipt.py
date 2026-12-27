@@ -217,6 +217,10 @@ def test_a_token_from_an_earlier_delete_does_not_undo_a_later_one(
     assert SprintScopeChange.objects.filter(
         kind=ScopeChangeKind.REMOVAL, status=ScopeChangeStatus.RECORDED
     ).exists()
+    # And the old token bought no way round the gate: this restore waits for acceptance.
+    assert SprintScopeChange.objects.filter(
+        kind=ScopeChangeKind.INJECTION, status=ScopeChangeStatus.PENDING
+    ).exists()
 
 
 @pytest.mark.parametrize("token", [None, "", "nonsense", 7, ["x"]])
