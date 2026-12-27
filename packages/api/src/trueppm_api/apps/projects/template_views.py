@@ -1369,8 +1369,12 @@ class TemplateApplicationViewSet(
         member_project_ids = ProjectMembership.objects.filter(
             user=cast("Any", self.request.user), is_deleted=False, project__is_deleted=False
         ).values_list("project_id", flat=True)
-        qs = TemplateApplication.objects.filter(project_id__in=member_project_ids).select_related(
-            "template"
+        # The join is only for ``template.retired_at``. This route is polled every 2s, and
+        # ``structure`` is the whole frozen plan.
+        qs = (
+            TemplateApplication.objects.filter(project_id__in=member_project_ids)
+            .select_related("template")
+            .defer("template__structure")
         )
         project_id = self.request.query_params.get("project")
         if project_id:

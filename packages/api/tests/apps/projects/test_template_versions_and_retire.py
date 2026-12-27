@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -306,6 +308,28 @@ def test_the_application_read_says_the_template_was_retired(
     # A deleted template is gone, not retired: `template: null` already says so.
     TemplateApplication.objects.filter(pk=application.pk).update(template=None)
     assert client.get(url).json()["template_retired"] is False
+
+
+@pytest.mark.django_db
+def test_the_application_poll_does_not_load_the_template_structure(
+    client: APIClient, publisher: Any, project: Project
+) -> None:
+    """The join is for ``retired_at``; the frozen plan must not ride along every 2s."""
+    [template] = _chain(publisher, 1)
+    application = TemplateApplication.objects.create(
+        template=template,
+        template_name=template.name,
+        template_version=1,
+        project=project,
+        applied_by=publisher,
+    )
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get(f"/api/v1/template-applications/{application.pk}/").status_code == 200
+
+    table = ProjectTemplate._meta.db_table
+    joined = [q["sql"] for q in queries if f'"{table}"."retired_at"' in q["sql"]]
+    assert joined, "the template is no longer joined; this test would pass vacuously"
+    assert not any(f'"{table}"."structure"' in q["sql"] for q in queries)
 
 
 @pytest.mark.django_db(transaction=True)
