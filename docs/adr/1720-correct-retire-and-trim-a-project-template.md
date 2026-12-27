@@ -65,6 +65,11 @@ or `running`, including after the seeding state gives up at 60 seconds. The serv
 second, different template (#3015), so a stalled job that recovers would write both. This
 covers the page that started the apply. A reload forgets the application.
 
+An unknown status withholds it too: if the read and its retry fail, the job may still be
+writing. The cost is that a permanent `404` or `403` on the followed application keeps the
+entry away until a reload. The followed id belongs to one project and is not carried to
+another when the view stays mounted across a project switch.
+
 **A project that already has rows gets no entry point.** The server does not refuse it: an
 apply there appends the template after the existing rows (#3061), and undo removes exactly
 what it wrote. That stays as it is for API clients. The UI does not offer it because the

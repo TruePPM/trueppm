@@ -843,7 +843,9 @@ function resolveEffectiveViewMode(
  *
  * The wait on an in-flight application outlasts the seeding skeleton's 60s exit on purpose: a stalled
  * worker writes its rows when it recovers, and the server queues a second, different
- * template rather than refusing it, so both would be written.
+ * template rather than refusing it, so both would be written. An unknown status (the read
+ * and its retry failed) withholds it too. A permanent 404 or 403 on the followed
+ * application therefore keeps the entry away until a reload.
  */
 function resolveTemplateApply(
   project: ReturnType<typeof useProject>['data'],
@@ -853,7 +855,6 @@ function resolveTemplateApply(
     isDemoReadOnly,
     applicationId,
     application,
-    applicationLoading,
     onApplied,
   }: {
     currentRole: number | null;
@@ -861,14 +862,15 @@ function resolveTemplateApply(
     isDemoReadOnly: boolean;
     applicationId: string | null;
     application: { status: string } | undefined;
-    applicationLoading: boolean;
     onApplied: (applicationId: string) => void;
   },
 ): ComponentProps<typeof BlankProjectStart>['templateApply'] {
   if (!project || project.is_archived || taskCount > 0 || isDemoReadOnly) return undefined;
-  const inFlight =
-    applicationLoading || application?.status === 'pending' || application?.status === 'running';
-  if (applicationId !== null && inFlight) return undefined;
+  const mayBeWriting =
+    application === undefined ||
+    application.status === 'pending' ||
+    application.status === 'running';
+  if (applicationId !== null && mayBeWriting) return undefined;
   if (currentRole === null || currentRole < ROLE_ADMIN) return undefined;
   return {
     projectId: project.id,
@@ -876,6 +878,22 @@ function resolveTemplateApply(
     programId: project.program ?? null,
     onApplied,
   };
+}
+
+/**
+ * The template application this page is following, tied to the project it was followed on.
+ * The router keeps this view mounted across a switch between two resolved projects, so an
+ * untagged id would show project A's banner on project B and withhold B's gallery.
+ */
+function useFollowedApplication(
+  projectId: string | null,
+): [string | null, (applicationId: string | null) => void] {
+  const [followed, setFollowed] = useState<{ projectId: string | null; id: string } | null>(null);
+  const follow = useCallback(
+    (id: string | null) => setFollowed(id === null ? null : { projectId, id }),
+    [projectId],
+  );
+  return [followed?.projectId === projectId ? followed.id : null, follow];
 }
 
 /** Project start + effective scheduling floor for the before-start prompt (#868/#884). */
@@ -2810,16 +2828,15 @@ export function ScheduleView() {
   // once, then stripped so a refresh does not reopen a banner for an apply the
   // user may have already dismissed or undone.
   const seedQueryClient = useQueryClient();
-  const [seedApplicationId, setSeedApplicationId] = useState<string | null>(null);
-  const seedParamConsumedRef = useRef(false);
+  const [seedApplicationId, setSeedApplicationId] = useFollowedApplication(projectId);
+  const seedParamConsumedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (seedParamConsumedRef.current) return;
     const applicationId = searchParams.get('templateApplication');
-    if (!applicationId) return;
-    seedParamConsumedRef.current = true;
+    if (!applicationId || seedParamConsumedRef.current === applicationId) return;
+    seedParamConsumedRef.current = applicationId;
     setSeedApplicationId(applicationId);
     setSearchParam(setSearchParams, 'templateApplication', null);
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, setSeedApplicationId]);
 
   // The same polled application the seed banner reads (#3312) — same query key,
   // so this shares its cache entry and adds no request. The banner summarizes a
@@ -2870,12 +2887,15 @@ export function ScheduleView() {
   // is sticky state whose effect only restarts a timer, so past 60s the retry would
   // never show the seeding skeleton at all. Both are invisible when wrong — the
   // retry appears to work and then quietly lands on an empty canvas.
-  const handleSeedStarted = useCallback((nextApplicationId: string) => {
-    seedTerminalHandledRef.current = false;
-    setSeedingTimedOut(false);
-    setSeedFailureDismissed(false);
-    setSeedApplicationId(nextApplicationId);
-  }, []);
+  const handleSeedStarted = useCallback(
+    (nextApplicationId: string) => {
+      seedTerminalHandledRef.current = false;
+      setSeedingTimedOut(false);
+      setSeedFailureDismissed(false);
+      setSeedApplicationId(nextApplicationId);
+    },
+    [setSeedApplicationId],
+  );
 
   const templateApply = resolveTemplateApply(projectDetail, {
     currentRole,
@@ -2883,7 +2903,6 @@ export function ScheduleView() {
     isDemoReadOnly,
     applicationId: seedApplicationId,
     application: seedApplication,
-    applicationLoading: seedApplicationLoading,
     onApplied: handleSeedStarted,
   });
 

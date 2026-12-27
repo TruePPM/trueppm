@@ -219,6 +219,9 @@ neither will an agile project.
   project will not offer it.
 - It will be there after an apply that failed, and after an apply that you undid, as
   long as the undo left no rows behind.
+- It will be withheld while an apply that this page started is still running, or while
+  its status cannot be read. Reloading the page will bring it back, even if the apply
+  has not finished (#5581 tracks that limit).
 - A project that already has rows will not offer it. A template writes a whole plan's
   shape. Added to a plan that is under way, it would put a second set of phases under
   the first.

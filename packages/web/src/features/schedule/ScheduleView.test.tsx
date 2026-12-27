@@ -79,21 +79,25 @@ let mockSurfaces = { monte_carlo: true, baselines: true };
 // status reaches `success`, and crashes the whole render without it.
 let mockArchived = false;
 let mockApplicationStatus: string | undefined = 'success';
+let mockApplicationUnreadable = false;
+let mockProjectId = 'project-1';
 vi.mock('@/hooks/useProjectTemplates', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   useTemplateApplication: (applicationId: string | null) => ({
-    data: applicationId
-      ? {
-          id: applicationId,
-          template: 'tpl-1',
-          template_name: 'Delivery skeleton',
-          error_detail: 'Template structure is no longer valid.',
-          status: mockApplicationStatus,
-          result_summary: { tasks_created: 0, milestones_created: 0, dependencies_created: 0 },
-          undone_at: null,
-        }
-      : undefined,
-    isPending: applicationId !== null && mockApplicationStatus === undefined,
+    data:
+      applicationId && !mockApplicationUnreadable && mockApplicationStatus !== undefined
+        ? {
+            id: applicationId,
+            template: 'tpl-1',
+            template_name: 'Delivery skeleton',
+            error_detail: 'Template structure is no longer valid.',
+            status: mockApplicationStatus,
+            result_summary: { tasks_created: 0, milestones_created: 0, dependencies_created: 0 },
+            undone_at: null,
+          }
+        : undefined,
+    isPending:
+      applicationId !== null && !mockApplicationUnreadable && mockApplicationStatus === undefined,
   }),
 }));
 let mockBreakpoint: 'sm' | 'md' | 'lg' = 'lg';
@@ -270,7 +274,7 @@ let capturedKeyBindings: Record<string, (e: KeyboardEvent) => void> = {};
 // ---------------------------------------------------------------------------
 // Data-hook mocks
 // ---------------------------------------------------------------------------
-vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'project-1' }));
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => mockProjectId }));
 vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({
     tasks: mockTasks,
@@ -948,6 +952,8 @@ beforeEach(() => {
   mockArchived = false;
   mockSurfaces = { monte_carlo: true, baselines: true };
   mockApplicationStatus = 'success';
+  mockApplicationUnreadable = false;
+  mockProjectId = 'project-1';
   mockBreakpoint = 'lg';
   mockMobile = false;
   mockIsExporting = false;
@@ -3065,6 +3071,40 @@ describe('ScheduleView — apply a template from the blank canvas (#3423)', () =
       }
     },
   );
+
+  it('withholds it when the followed application cannot be read', () => {
+    // The first read and its retry failed: no data, and no longer pending. The job may
+    // still be writing.
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = ROLE_ADMIN;
+    mockApplicationUnreadable = true;
+    renderSchedule(['/?templateApplication=app-1']);
+    expect(
+      screen.getByRole('complementary', { name: /ways to fill this project/i }),
+    ).toBeInTheDocument();
+    expect(offer()).toBeNull();
+  });
+
+  it('stops following the application when the view switches project', () => {
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = ROLE_ADMIN;
+    mockApplicationStatus = 'failed';
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/?templateApplication=app-1']}>
+          <ScheduleView />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    expect(screen.getByTestId('seed-failure-banner')).toBeInTheDocument();
+    mockProjectId = 'project-2';
+    view.rerender(tree());
+    expect(screen.queryByTestId('seed-failure-banner')).toBeNull();
+  });
 
   it('offers it to a Project Manager on an empty project, and opens the gallery', async () => {
     mockTasks = [];
