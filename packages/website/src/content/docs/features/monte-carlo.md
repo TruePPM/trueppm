@@ -76,39 +76,20 @@ forecast, the sprint release-horizon chips, and the board's flow analytics card.
 The current release shows that "a floor, not a percentile" qualifier on every
 affected number whether or not any run was actually cut off. Release 0.5 will change
 the qualifier to read "a lower bound" and show it only when the server reports that
-runs were truncated (`horizon_saturated`); when none were, the number will be shown
+runs were truncated; when none were, the number will be shown
 without it, and when the server cannot say (no forecast yet, or a reader below the
 velocity audience) nothing will be claimed either way. The finish-date forecast on
 the Schedule view will also gain a note with the share of runs that reached the
-horizon when `velocity_saturated_runs` is non-zero.
+horizon when any did.
 :::
 
 This does **not** affect the schedule forecast built from three-point (PERT) task
 estimates, which is unclamped. For a date you must commit to externally, estimate
 that work with PERT durations rather than reading it off a velocity forecast.
 
-Whether the horizon actually cut a run off is reported rather than left to the
-reader ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The backlog
-forecast response carries `horizon_saturated`, `true` when at least one simulated
-run hit the horizon. The project Monte Carlo forecast, and the scheduler library's
-`MonteCarloResult`, carry `velocity_saturated_runs`, the number of runs in which an
-open scrum task's velocity draw hit it. A forecast read back from history after its
-cache entry expires does not carry it. When either is false or zero, nothing was truncated and the upper
-percentiles are ordinary estimates. The backlog and throughput forecasts' horizon is
-`min(ceil(remaining / mean pace) × 4 + 10, 10,000)` sprints or weeks, and the API and
-the library share that one cap
-([#2645](https://gitlab.com/trueppm/trueppm/-/issues/2645)).
-
-:::note[Ships in 0.5]
-From 0.5 the project Monte Carlo forecast will not stop at that horizon for a lumpy
-team. Its drawn team capacity will be the larger of that formula and a bound sized
-from the spread of the velocity history, long enough for the backlog to burn down in
-all but about one run in a million, so its slow runs will be sampled rather than
-clamped. Only the 10,000-sprint cap, or the longest span the engine can represent,
-will still cut a run off, and `velocity_saturated_runs` will be non-zero only then
-([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The backlog and
-throughput forecasts will keep the fixed horizon above.
-:::
+The API reports whether the horizon actually cut a run off. When it did not, the
+upper percentiles are ordinary estimates. The fields and the horizon formula are
+under [Velocity and throughput horizons](/api/reference/scheduling/#velocity-and-throughput-horizons).
 
 **Read the distribution, not just the percentiles.** The `distribution` field
 contains every simulated finish date. A bimodal distribution — two clusters of
@@ -178,7 +159,7 @@ with 11 days of added time is not forecast to run 11 days late — it is forecas
 to need 11 days of buffer beyond the plan to reach 80% confidence.
 
 **Compare projects by ratio, not by days.** `risk_premium_ratio` expresses the
-premium as a share of the duration remaining between today and the computed
+added time as a share of the duration remaining between today and the computed
 finish. Eleven days on a six-week project and eleven days on a three-year
 program are very different findings, and only the ratio says so.
 
@@ -192,7 +173,7 @@ difference matters:
 | *Can't be measured yet* | **Not** measured. No task could contribute duration variance, so the simulation had nothing to work with. |
 
 The third case is the one to watch. A project with no three-point estimates
-and no velocity forecast simulates flat, which makes its premium exactly zero days — numerically identical
+and no velocity forecast simulates flat, which makes its added time exactly zero days — numerically identical
 to a well-estimated project with low variance. TruePPM will not print that zero,
 because doing so would tell the least-understood project in your portfolio that
 it carries no schedule risk. Add estimates to the tasks you are unsure about and
@@ -532,7 +513,7 @@ Forecast history answers "is my confidence eroding?" over time. A what-if answer
 the forward question: "*if* this task slips a week, where does the whole forecast
 land?" It changes nothing in the plan.
 
-**The web app has no what-if screen.** You ask through the API
+You can ask through the API
 ([Monte Carlo what-if](/api/reference/scheduling/#monte-carlo-what-if)) or through
 the MCP `whatif` read tool, so an AI client with a read-only token can ask "what
 happens to the Apollo forecast if design review slips two weeks?" and the engine,
@@ -714,24 +695,6 @@ not 1.2× M.
 
 Self-hosted operators can change the run and task caps with the `TRUEPPM_MC_SIMULATION_CAP` and `TRUEPPM_MC_TASK_CAP` environment variables (an empty value or `0` removes the cap); see [Rate limits and import caps](/administration/configuration/limits/#monte-carlo-simulation-caps). The caps are resource-safety limits, not license-enforced. The run-history default is different: `MC_HISTORY_CAP = None` does not remove the limit in OSS, it falls back to 100, and a per-workspace limit is clamped to 500 (see [Retention](#retention)).
 
-Exceeding either cap returns HTTP 400 with a structured error body; `max_runs` and `max_tasks` echo the configured caps:
-
-```json
-{
-  "error": "simulation_cap_exceeded",
-  "code": "simulation_cap_exceeded",
-  "max_runs": 1000,
-  "max_tasks": 5000,
-  "message": "Requested runs (2000) exceeds the configured maximum (max_runs=1000); raise max_runs (or pass None to disable the cap) to allow more iterations.",
-  "detail": "Requested runs (2000) exceeds the configured maximum (max_runs=1000); raise max_runs (or pass None to disable the cap) to allow more iterations."
-}
-```
-
-:::note[Ships in 0.5]
-In 0.4 an over-cap request answers HTTP 402 with `"tier": "team"` and no `max_runs` / `max_tasks`, and the caps are not environment-configurable.
-:::
-
-The engine also has a hard memory ceiling that no setting or edition raises: a run
-whose sampled durations (runs × tasks) would exceed 250,000,000 cells is refused
-with HTTP 400 and a `detail` message naming the sizes, both here and on the what-if
-endpoint. Reduce the number of runs.
+A request over a cap is refused, not trimmed. No setting or edition raises the
+engine's hard ceiling of 250,000,000 sampled durations (runs × tasks). The
+response bodies are under [Cap refusals](/api/reference/scheduling/#cap-refusals).

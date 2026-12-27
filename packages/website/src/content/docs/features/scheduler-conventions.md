@@ -13,8 +13,9 @@ The **vs MS Project / P6** column says how far each rule has been compared:
 
 - **Differs**: a schedule built in MS Project or Primavera P6 can come out
   differently here.
-- **Same**: the convention matches. The section says which cases were checked
-  against a saved MS Project file.
+- **Same**: the convention matches. Where cases were checked against a saved MS
+  Project file, the section lists them; a section that lists none records no such
+  check.
 - **Unverified**: nobody has checked what those tools do.
 - **Not compared**: the rule describes this engine's own behavior, and the page
   makes no claim either way.
@@ -538,9 +539,11 @@ Lags out of a closed milestone:
 - With a predecessor still open and no hand-back, the milestone links from the start
   of its recorded day, so closing it can move its lagged successors.
 
-**Changed in 0.5:** earlier 0.5 development builds read the edge from where
-completed work's links placed the milestone, which was not monotone. The TruePPM
-API will hand the link back from 0.5, so closing a milestone moves nothing there.
+**Changed in 0.5:** from 0.5 the sign-off pin is authoritative. 0.4.0 also reads
+the predecessors: for a milestone signed off on a Thursday, whose FS predecessor
+finished that same day, 0.4.0 starts the successor on Friday and 0.5 starts it on
+Thursday. The TruePPM API will hand a live milestone's end of day back from 0.5, so
+closing a milestone moves nothing there.
 
 **Go deeper:** [#4458](https://gitlab.com/trueppm/trueppm/-/issues/4458),
 [#4690](https://gitlab.com/trueppm/trueppm/-/issues/4690),

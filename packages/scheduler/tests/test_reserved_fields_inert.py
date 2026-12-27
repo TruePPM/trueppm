@@ -1,6 +1,6 @@
 """Pin the reserved-but-inert contract for ``hours_per_day``, ``timezone`` and ``planned_finish``.
 
-``models.py`` and the README document these three fields as accepted, round-tripped and
+``models.py`` and Scheduler Conventions document these three fields as accepted, round-tripped and
 *not consumed* by the engine (#826, sub-day scheduling is #1216). Before this file no
 test asserted that, so someone wiring ``hours_per_day`` into date math would break the
 documented contract with every suite green, and the Rust engine (which ignores the

@@ -14,6 +14,25 @@ draws nothing from the random stream, so seeded P50/P80/P95 and the tornado
 ranking do not move when you turn it on.
 
 ```python
+from datetime import date, timedelta
+from trueppm_scheduler import Dependency, DependencyType, Project, Task, monte_carlo
+
+project = Project(
+    id="p-1", name="My Project", start_date=date(2026, 1, 5),
+    tasks=[
+        Task(id="t-1", name="Design", duration=timedelta(days=5),
+             optimistic_duration=timedelta(days=4),
+             most_likely_duration=timedelta(days=5),
+             pessimistic_duration=timedelta(days=10)),
+        Task(id="t-2", name="Build", duration=timedelta(days=10),
+             optimistic_duration=timedelta(days=8),
+             most_likely_duration=timedelta(days=10),
+             pessimistic_duration=timedelta(days=20)),
+    ],
+    dependencies=[Dependency(predecessor_id="t-1", successor_id="t-2",
+                             dep_type=DependencyType.FS)],
+)
+
 result = monte_carlo(project, runs=10_000, seed=42, targets=["t-1"])
 design = result.targets["t-1"]               # a TargetForecast
 design.p80                                   # the P80 on that one milestone

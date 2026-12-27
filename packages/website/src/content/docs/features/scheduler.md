@@ -932,10 +932,7 @@ If the lock is already held, the task re-queues itself with a 10-second countdow
 
 The engine's known limitations against the current release, what 0.5 is
 committed to fixing, and the capability sequence beyond that are tracked in
-one canonical place — the scheduler package's own README, since that is what
-an embedder (`pip install trueppm-scheduler`) reads first:
-
-[**Status and roadmap**](/architecture/scheduler-correctness-ledger/#library-status-and-open-limitations)
+one place: [**Status and roadmap**](/architecture/scheduler-correctness-ledger/#library-status-and-open-limitations)
 on the correctness ledger.
 
 In short: the CPM pass and Monte Carlo simulation are stable. 0.5 will run a

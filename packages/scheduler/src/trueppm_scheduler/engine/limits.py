@@ -121,7 +121,7 @@ MAX_CALENDAR_EXCEPTIONS = 100_000
 # sharing a pod with other requests) should pass a much smaller
 # ``max_lag_delta_cells`` to :func:`monte_carlo`. Provisional, like ``MAX_INDEX_CELLS``
 # (#4472): the cell is this implementation's unit, so neither the constant nor the
-# parameter is covered by the 1.x signature freeze (README "API stability").
+# parameter is covered by the 1.x signature freeze (the reference page's "API stability").
 MAX_LAG_DELTA_CELLS = 50_000_000
 
 

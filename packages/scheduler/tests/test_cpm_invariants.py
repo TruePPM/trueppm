@@ -1279,7 +1279,7 @@ def test_link_that_places_its_successor_is_a_driving_edge_on_any_link_type(
 
 
 # ---------------------------------------------------------------------------
-# README sentence: "is_critical is total_float == 0 on live work; completed work
+# Documented sentence: "is_critical is total_float == 0 on live work; completed work
 # has total float 0 and is never critical" (#4670)
 # ---------------------------------------------------------------------------
 
@@ -1295,7 +1295,7 @@ def test_readme_is_critical_sentence_holds(project: Project) -> None:
     float zero and is never critical.
 
     A consumer who reads the old "exactly ``total_float == 0``" wording and filters
-    on float alone gets every completed task, which is why the README states both
+    on float alone gets every completed task, which is why the docs state both
     halves.
     """
     try:
@@ -1319,7 +1319,7 @@ def test_readme_is_critical_sentence_holds(project: Project) -> None:
 
 
 def test_completed_task_has_zero_float_but_is_not_critical() -> None:
-    """Deterministic witness for the README sentence (a float-only filter over-selects)."""
+    """Deterministic witness for that documented sentence (a float-only filter over-selects)."""
     project = Project(
         id="p",
         name="p",

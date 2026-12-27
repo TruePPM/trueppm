@@ -17,7 +17,24 @@ that any renderer can draw. It is a pure read of the result: no new scheduling
 math, no graph library, and the same schedule always serializes to the same JSON.
 
 ```python
-from trueppm_scheduler import GraphExport, to_graph
+from datetime import date, timedelta
+from trueppm_scheduler import Dependency, DependencyType, Project, Task, GraphExport, schedule, to_graph
+
+project = Project(
+    id="p-1", name="My Project", start_date=date(2026, 1, 5),
+    tasks=[
+        Task(id="t-1", name="Design", duration=timedelta(days=5),
+             optimistic_duration=timedelta(days=4),
+             most_likely_duration=timedelta(days=5),
+             pessimistic_duration=timedelta(days=10)),
+        Task(id="t-2", name="Build", duration=timedelta(days=10),
+             optimistic_duration=timedelta(days=8),
+             most_likely_duration=timedelta(days=10),
+             pessimistic_duration=timedelta(days=20)),
+    ],
+    dependencies=[Dependency(predecessor_id="t-1", successor_id="t-2",
+                             dep_type=DependencyType.FS)],
+)
 
 result = schedule(project)
 graph = to_graph(result, project)

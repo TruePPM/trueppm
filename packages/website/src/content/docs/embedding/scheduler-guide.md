@@ -11,7 +11,8 @@ This page describes the `trueppm-scheduler` library on `main`. The latest stable
 > **Which version this page describes.** This is the copy on `main`. It states what
 > the latest stable release, 0.4.0, does in the present tense; anything newer is
 > marked "From 0.5". The 0.5.0a3 pre-release (`pip install --pre
-> trueppm-scheduler`) already contains everything marked "From 0.5". 0.5.0a1 and
+> trueppm-scheduler`) contains what is marked "From 0.5" except the changes listed
+> under `[Unreleased]` in the changelog, which no published package has yet. 0.5.0a1 and
 > 0.5.0a2 lack the `[0.5.0a3]` entries of
 > [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
 > (among them `Project.children_map`, `Task.summary_at_day_end`, keyword-only
@@ -49,7 +50,19 @@ A task with none of them uses its fixed `duration` on every run, unless it is
 [velocity-forecast](/embedding/scheduler-guide/#mixing-agile-and-waterfall-in-one-schedule).
 
 ```python
-from trueppm_scheduler import monte_carlo
+from datetime import date, timedelta
+from trueppm_scheduler import (
+    Calendar, Dependency, DependencyType, Project, Task, monte_carlo, schedule,
+)
+
+calendar = Calendar()  # Mon–Fri, no holidays
+task_a = Task(id="t-1", name="Design", duration=timedelta(days=5))
+task_b = Task(id="t-2", name="Build", duration=timedelta(days=10))
+dep = Dependency(predecessor_id="t-1", successor_id="t-2", dep_type=DependencyType.FS)
+project = Project(
+    id="p-1", name="My Project", start_date=date(2026, 1, 5),
+    tasks=[task_a, task_b], dependencies=[dep], calendar=calendar,
+)
 
 estimated = Project(
     id="p-1",
@@ -305,7 +318,8 @@ The same framing, with the underlying math, is in
 > in conformance.
 >
 > Both engines are tested against each other and, separately, against an
-> independent reference CPM written from the conventions below. The fields that
+> independent reference CPM written from the
+> [Scheduler Conventions](/features/scheduler-conventions/). The fields that
 > comparison covers exactly, and the ones it does not, are listed in
 > [CONTRIBUTING.md](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CONTRIBUTING.md#the-independent-cpm-oracle).
 

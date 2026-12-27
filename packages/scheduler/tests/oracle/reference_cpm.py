@@ -52,8 +52,8 @@ Every float is a difference of positions.
 Documented rules modeled
 ------------------------
 * Durations count working days; a lag counts **calendar** days added to the
-  link's anchor, and the resulting date snaps forward to a working day (README,
-  "Duration and lag are counted in different units"; #2534). This snaps
+  link's anchor, and the resulting date snaps forward to a working day (Scheduler
+  Conventions, "Lag"; #2534). This snaps
   **forward** for a lead (negative lag) too, which is what both engines do and
   what the docs now say (#4274 decided the docs, not the engines, were wrong).
 * Anchors: FS and FF anchor on the predecessor's finish (the midnight closing its
@@ -97,7 +97,7 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   own calendar, and at the project start as above. A data date on or before the
   project start (compared as calendar dates) is no floor at all, and neither is
   an SNET that snaps to a day at or before the project start's on a task with no
-  SF link (#4635, the package README): it is the project-start floor, which an
+  SF link (#4635, Scheduler Conventions): it is the project-start floor, which an
   SF-linked task and a milestone's link instant do not take. A data date after
   the project start binds every live task, even when it snaps to the project
   start's own day (#5184). An SF-linked task's SNET binds wherever it falls. A
@@ -119,8 +119,8 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   are that remaining window. ``p`` is read as the decimal it prints as (its shortest
   round-trip ``repr``), not as the binary double nor through float arithmetic, and
   ``x = n * p / 100`` snaps to its nearest whole day when within ``1e-9`` days of it,
-  else floors; below 100% elapsed is capped at ``n - 1`` (README, "Progress and
-  actuals"; #5034). Computed here with ``decimal.Decimal`` and rounding rather than
+  else floors; below 100% elapsed is capped at ``n - 1`` (Scheduler Conventions,
+  "Elapsed days"; #5034). Computed here with ``decimal.Decimal`` and rounding rather than
   the engines' ``Fraction`` and ``divmod`` so the two do not share an
   implementation.
 * **Start-side links (ADR-0132 §2a).** SS and SF links out of live work measure
@@ -680,7 +680,7 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
     to the data date, so its last day is the last of *those* days that works on its
     calendar; when none of them works, the only day on record is the start itself.
     There are no such days when the start is after the data date, and the task keeps
-    its full span (the one exemption the README states).
+    its full span (the one exemption Scheduler Conventions states).
     """
     cal = project.calendar_of(tid)
     n = project.durations[tid]
@@ -764,8 +764,8 @@ def _signed_off_link_reads_start(project: RefProject, tid: str) -> bool:
 def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
     """A completed milestone with recorded actuals: its instant and its link instant.
 
-    The sign-off pin (ADR-0136 as amended by #5017 and #5089; README, "Progress and
-    actuals"; the Scheduler Conventions completed-task row). Its recorded day ``R`` is
+    The sign-off pin (ADR-0136 as amended by #5017 and #5089; Scheduler Conventions,
+    "Completed milestones"). Its recorded day ``R`` is
     its ``actual_finish``, else its ``actual_start``, kept verbatim. It sits at the end
     of ``R`` exactly when the caller's ``live_day_end_on`` names ``R``, else at the start
     of ``R``; no predecessor is read for that edge. At the end of the day its

@@ -40,7 +40,7 @@ each is individually catchable:
 — the untrusted-input path — type-check and coerce every field, so a malformed
 document of *any* shape raises `InvalidScheduleInput` and never a bare
 AttributeError/TypeError. Constructing `Project`/`Task`/`Dependency` directly in
-Python (the **direct-object API**, as in every example above) is held to the same
+Python (the **direct-object API**, as in the examples in the [library guide](/embedding/scheduler-guide/)) is held to the same
 field rules `from_dict()` applies, on every field of `Project`, `Task`,
 `Dependency` and `Calendar` — including the fields the engine never reads: the
 reserved `Calendar.hours_per_day` (a finite number) and `timezone` (a string), the
@@ -125,7 +125,13 @@ field 'successor_id'.` The wording is for people and may change in any release, 
 on the exception type, not on the text.
 
 ```python
-from trueppm_scheduler import schedule, InvalidScheduleInput
+from datetime import date, timedelta
+from trueppm_scheduler import InvalidScheduleInput, Project, Task, schedule
+
+project = Project(
+    id="p-1", name="My Project", start_date=date(2026, 1, 5),
+    tasks=[Task(id="t-1", name="Design", duration=timedelta(days=5))],
+)
 
 try:
     result = schedule(project)

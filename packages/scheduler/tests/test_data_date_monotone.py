@@ -12,8 +12,8 @@ by construction (:func:`_project`):
 
 - a data date **on or before the project start** is no data date at all (#4635), so
   crossing it switches the cap on and pulls completed work in;
-- an ``actual_start`` **after the data date** is left uncapped, as recorded (README,
-  "Progress and actuals"), so the data date reaching it switches that cap on. Actuals
+- an ``actual_start`` **after the data date** is left uncapped, as recorded (Scheduler
+  Conventions, "Progress and actuals"), so the data date reaching it switches that cap on. Actuals
   are therefore drawn on or before the earlier of the two data dates.
 """
 

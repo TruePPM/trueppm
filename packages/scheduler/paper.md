@@ -81,7 +81,7 @@ Carlo engine for studying delivery risk.
   durations, lag, and overall project span are validated up front against
   explicit bounds, so malformed input is refused rather than scheduled and the engine never
   spins on a degenerate graph. Open correctness limits for valid input are listed
-  in the package README.
+  on the project's correctness ledger.
 - **Serialization and tooling.** Plans round-trip losslessly to and from JSON,
   Monte Carlo runs are reproducible for a fixed seed on the same numpy and
   `trueppm-scheduler` versions (supporting reproducible reports and regression

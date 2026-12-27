@@ -21,7 +21,7 @@ It is pure Python with only `numpy` underneath: no Django, web server or GUI. Pu
 - **Explainable.** `derive_value()` says which predecessor or constraint set a date.
 - **Fails loud on bad input.** Cycles are named; out-of-range input is refused. Open correctness limits are on the [correctness ledger](https://docs.trueppm.com/architecture/scheduler-correctness-ledger/).
 
-This page describes `main`. The latest stable release is 0.4.0. Anything newer is marked "From 0.5", and is in the 0.5.0a3 pre-release.
+This page describes `main`. The latest stable release is 0.4.0. Anything newer is marked "From 0.5". Most of it is in the 0.5.0a3 pre-release; the changes listed under `[Unreleased]` in the [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md) are in no published package yet.
 
 ## Install
 
@@ -93,7 +93,7 @@ The [notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/schedule
 | `p80` | 4 in 5 runs finished by this date | **Internal and stakeholder plans** |
 | `p95` | 19 in 20 runs finished by this date | Contracts, launches, regulatory submissions |
 
-If `p50 == p80 == p95`, nothing was sampled. Add estimates to the tasks that drive the date; `forecast.sensitivity` ranks them.
+If `p50 == p80 == p95`, nothing that drives the finish varied. Add estimates to the tasks that drive the date; `forecast.sensitivity` ranks them.
 
 For work in progress, draw each bar from `scheduled_start`, not `early_start`, which is where the *remaining* work begins:
 

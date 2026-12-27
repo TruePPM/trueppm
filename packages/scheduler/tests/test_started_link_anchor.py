@@ -680,7 +680,7 @@ def test_no_ss_sf_route_reaches_the_late_window_floor_for_work() -> None:
 # the SNET — "resume no earlier than" — while its span start stays on the recorded
 # ``actual_start``. A 2026-10-18 audit read this as a defect because ADR-0132 §2's
 # in-progress bullet omits the SNET; that bullet is what was wrong (its 2026-11-01 status
-# note). The library README, the published conventions and the reference oracle all say
+# note). The published Scheduler Conventions and the reference oracle both say
 # the SNET holds every task, and the Gantt commits a drag of an in-progress bar as
 # ``planned_start``, so dropping this floor would make every such drop snap back.
 # Shared with the Rust engine as ``fixtures/progress_started_snet_resume.json``.

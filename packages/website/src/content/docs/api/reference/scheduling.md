@@ -202,6 +202,37 @@ On `failed`, `result_summary` holds the error body plus `status_code`. The refus
 
 A `running` simulation cannot be canceled, because the engine is one uninterruptible call; a `pending` one can. If a worker is killed or lost mid-run, a sweep that runs every five minutes marks the run `failed` with `{error: simulation_abandoned, status_code: 503}` once it is older than the task's time limit plus `TRUEPPM_TASK_RUN_REAP_MARGIN_SECONDS` (default 120).
 
+### Cap refusals
+
+A request over `MC_SIMULATION_CAP` or `MC_TASK_CAP` answers HTTP 400 with a structured error body; `max_runs` and `max_tasks` echo the configured caps. See [Monte Carlo simulation caps](/administration/configuration/limits/#monte-carlo-simulation-caps).
+
+```json
+{
+  "error": "simulation_cap_exceeded",
+  "code": "simulation_cap_exceeded",
+  "max_runs": 1000,
+  "max_tasks": 5000,
+  "message": "Requested runs (2000) exceeds the configured maximum (max_runs=1000); raise max_runs (or pass None to disable the cap) to allow more iterations.",
+  "detail": "Requested runs (2000) exceeds the configured maximum (max_runs=1000); raise max_runs (or pass None to disable the cap) to allow more iterations."
+}
+```
+
+:::note[Ships in 0.5]
+In 0.4 an over-cap request answers HTTP 402 with `"tier": "team"` and no `max_runs` / `max_tasks`, and the caps are not environment-configurable.
+:::
+
+The engine also has a hard memory ceiling that no setting or edition raises: a run whose sampled durations (runs &times; tasks) would exceed 250,000,000 cells is refused with status 400 and a `detail` message naming the sizes, on a queued run and on the what-if endpoint alike. Reduce the number of runs.
+
+### Velocity and throughput horizons
+
+The backlog and throughput forecasts bound each simulated run at `min(ceil(remaining / mean pace) × 4 + 10, 10,000)` sprints or weeks, and the API and the scheduler library share that one cap ([#2645](https://gitlab.com/trueppm/trueppm/-/issues/2645)). A run that reaches the horizon is counted as finishing there, so the upper percentiles are then lower bounds.
+
+Whether that happened is reported ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The backlog forecast response carries `horizon_saturated`, `true` when at least one simulated run hit the horizon. The project Monte Carlo forecast, and the library's `MonteCarloResult`, carry `velocity_saturated_runs`, the number of runs in which an open scrum task's velocity draw hit it. A forecast read back from history after its cache entry expires does not carry it. When either is `false` or zero, nothing was truncated.
+
+:::note[Ships in 0.5]
+From 0.5 the project Monte Carlo forecast will not stop at that horizon for a lumpy team. Its drawn team capacity will be the larger of that formula and a bound sized from the spread of the velocity history, long enough for the backlog to burn down in all but about one run in a million. Only the 10,000-sprint cap, or the longest span the engine can represent, will still cut a run off, and `velocity_saturated_runs` will be non-zero only then. The backlog and throughput forecasts will keep the fixed horizon above.
+:::
+
 ### Latest and history
 
 `GET /projects/{id}/monte-carlo/latest/` returns the most recent run, from the 24-hour cache or, past that, from the persisted record (`from_history: true`). `404` when no run exists. `GET /projects/{id}/monte-carlo/history/` returns `{results, cap, enabled}`, newest first; `?include=distribution` adds each run's persisted distribution (from 0.5; the current release takes only `?expand=distribution`, which will stay as a deprecated alias). Who a run is attributed to is shown to Admin and above by default, an operator setting.

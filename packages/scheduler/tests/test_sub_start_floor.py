@@ -17,7 +17,7 @@ outgoing lag from that earlier day, and ``K -FS(+10cd)-> A`` finished ``A`` up t
 ``timezone.localdate()`` as the status date whenever none is set
 (``resolve_cpm_status_date``), so this was every future-start project in production.
 
-The rule these tests pin, in both engines (the package README): a data date on or
+The rule these tests pin, in both engines (Scheduler Conventions): a data date on or
 before the project start, compared as a calendar date, is no floor at all, for every
 task, SF-linked ones included (one after it floors even when it snaps to the
 project-start floor's day, ``test_data_date_on_start_day.py``, #5184); an SNET that
