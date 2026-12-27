@@ -7,6 +7,7 @@ import {
   type ProjectHealthRow,
 } from '@/hooks/useProjectsHealthSummary';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { commitmentDeltaText } from '@/features/project/HealthEvidence';
 
 /**
  * Compact "my projects" health triage for the My Work page (ADR-0401/#1941).
@@ -25,24 +26,28 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 
 const BAND_ORDINAL: Record<HealthBand, number> = {
   on_track: 0,
-  at_risk: 1,
-  critical: 2,
+  // Above on track: "nobody can say" needs a look before a project that is fine.
+  not_computable: 1,
+  at_risk: 2,
+  critical: 3,
 };
 
 const BAND_DOT: Record<HealthBand, string> = {
   critical: 'bg-semantic-critical',
   at_risk: 'bg-semantic-at-risk',
   on_track: 'bg-semantic-on-track',
+  not_computable: 'border border-neutral-text-secondary',
 };
 
 const BAND_LABEL: Record<HealthBand, string> = {
   critical: 'critical',
   at_risk: 'at risk',
   on_track: 'on track',
+  not_computable: 'not computable',
 };
 
 /** Rank order for the tally row and the "worst project" pick — worst leads. */
-const TALLY_ORDER: HealthBand[] = ['critical', 'at_risk', 'on_track'];
+const TALLY_ORDER: HealthBand[] = ['critical', 'at_risk', 'on_track', 'not_computable'];
 
 function pickWorst(rows: ProjectHealthRow[]): ProjectHealthRow | null {
   let worst: ProjectHealthRow | null = null;
@@ -63,30 +68,18 @@ function pickWorst(rows: ProjectHealthRow[]): ProjectHealthRow | null {
 /**
  * The one-line explanation under the worst project's name.
  *
- * The band is the SERVER's, and it puts a PM's manual report ahead of the two
- * counts — so the counts do not always explain it. Built from the counts alone,
- * this row rendered "0 critical tasks" under a red dot for a project a PM had
- * reported Critical on a clean plan: a header disagreeing with its own evidence,
- * which reads as a broken tool rather than as somebody's judgement (rule 403,
- * the same defect #3525 fixed on the shell health chip).
- *
- * So a reported band names the report instead of counting tasks. The source is
- * read off `health-summary`, never inferred: a report that agrees with the counts
- * is indistinguishable from no report at all, so comparing band against counts
- * would miss it on exactly the projects where nothing looks wrong.
+ * The band is the SERVER's: a PM's report when one is filed, otherwise the P80
+ * against the commitment (ADR-1464). Task counts explain neither, so this names the
+ * report or the served delta and never counts tasks (rule 403). The source is read off
+ * `health-summary`, never inferred.
  */
 function worstReason(worst: ProjectHealthRow): string | null {
   if (worst.healthBandSource === 'reported') {
     return 'reported by the project manager';
   }
-  if (worst.healthBand === 'critical') {
-    const n = worst.criticalCount;
-    return `${n} critical ${n === 1 ? 'task' : 'tasks'}`;
-  }
-  if (worst.healthBand === 'at_risk') {
-    const n = worst.atRiskCount;
-    return `${n} at-risk ${n === 1 ? 'task' : 'tasks'}`;
-  }
+  if (worst.healthBand === 'not_computable') return 'no commitment or forecast to measure';
+  const delta = worst.derivation?.delta ?? null;
+  if (delta !== null) return `P80 is ${commitmentDeltaText(delta)}`;
   return null;
 }
 
@@ -94,7 +87,12 @@ export function MyProjectsHealthSummary() {
   const { data, isLoading, error, refetch } = useProjectsHealthSummary();
 
   const counts = useMemo(() => {
-    const acc: Record<HealthBand, number> = { critical: 0, at_risk: 0, on_track: 0 };
+    const acc: Record<HealthBand, number> = {
+      critical: 0,
+      at_risk: 0,
+      on_track: 0,
+      not_computable: 0,
+    };
     for (const row of data ?? []) acc[row.healthBand] += 1;
     return acc;
   }, [data]);
@@ -150,6 +148,8 @@ export function MyProjectsHealthSummary() {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {TALLY_ORDER.map((band) => {
             const n = counts[band];
+            // Not a health word, so it earns its place only when it explains a project.
+            if (band === 'not_computable' && n === 0) return null;
             return (
               <span key={band} className="flex items-center gap-1.5">
                 <span

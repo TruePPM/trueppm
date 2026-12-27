@@ -12,6 +12,12 @@ vi.mock('./workModel', async (orig) => ({
   useWorkModel: () => model.current,
 }));
 
+const health = vi.hoisted(() => ({ current: [] as unknown[] }));
+vi.mock('@/hooks/useProjectsHealthSummary', () => ({
+  useProjectsHealthSummary: () => ({ data: health.current }),
+}));
+vi.mock('@/features/me/ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null }));
+
 const programs: WorkRow[] = [
   { key: 'program:pm', label: 'Platform', to: '/programs/pm/overview', kind: 'program' },
   {
@@ -54,6 +60,17 @@ describe('WorkPage', () => {
     setFeatureFlag(SHELL_V2_FLAG, false);
     renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
     expect(screen.queryByRole('heading', { name: 'Work' })).toBeNull();
+  });
+
+  it("shows each project's own band and none for a program", () => {
+    health.current = [
+      { id: 'a', healthBand: 'critical' },
+      { id: 's', healthBand: 'not_computable' },
+    ];
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    const names = screen.getAllByRole('treeitem').map((el) => el.textContent);
+    expect(names).toEqual(['Platform ', 'Atlas ▲Critical', 'Solo ●Not computable']);
+    health.current = [];
   });
 
   it('renders a tree with one tab stop and arrow-key navigation', () => {

@@ -16,6 +16,7 @@ import type { PeopleLoadResponse } from '@/api/types';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import { asHealthBand } from '@/lib/ragBand';
+import { knownHealthBand } from '@/lib/healthBand';
 import { ROLE_OWNER } from '@/lib/roles';
 import { useProgramMembers } from './hooks/useProgramMembers';
 import { outOfDateForecastIds } from './outOfDateForecasts';
@@ -281,13 +282,51 @@ function Narrative({ row }: { row: ProgramRollupRow }) {
   const computed = asHealthBand(u.computed_health);
   return (
     <p className="truncate text-xs text-p1-text-2" data-testid="program-row-narrative">
-      {computed && <span>computed {HEALTH_LABEL[computed].toLowerCase()} · </span>}
+      {computed && computed !== 'not_computable' && <span>computed {HEALTH_LABEL[computed].toLowerCase()} · </span>}
       <span className="text-p1-text-1">{u.first_line || `Update ${u.seq}`}</span>
       <span>
         {' '}
         · {u.author_name ?? 'Former member'}, {formatInstantDate(u.posted_at, 'medium')}
       </span>
     </p>
+  );
+}
+
+/**
+ * The worst health band among the projects (ADR-1464 §4), with how many it covers. It
+ * sits beside the schedule-based program health because the two answer different
+ * questions: how the work is going, and whether the promised date still holds.
+ */
+function WorstProjectHealth({ rollup }: { rollup: ProgramRollup }) {
+  const d = rollup.derivation;
+  if (rollup.health_band === undefined || !d) return null;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-p1-text-2"
+      data-testid="program-overview2-health-band"
+    >
+      <DefinitionTip
+        term="Worst project health"
+        definition={rollup.definitions?.health_band}
+        asOf={rollup.health_as_of ?? rollup.as_of}
+      />
+      <HealthBandChip band={knownHealthBand(rollup.health_band)} />
+      {rollup.health_reason === 'no_child_computable' ? (
+        <span>No project has both a commitment and a forecast.</span>
+      ) : rollup.health_reason === 'no_projects' ? (
+        <span>No projects yet.</span>
+      ) : (
+        <span>
+          {d.driver_project
+            ? `Set by ${d.driver_project.name}. `
+            : d.driver_restricted
+              ? "Set by a project you can't open. "
+              : ''}
+          {d.computable} of {d.total} projects computable
+          {d.reported > 0 && `, ${d.reported} reported by a project manager`}.
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -580,6 +619,8 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                 </span>
               )}
             </div>
+
+            <WorstProjectHealth rollup={rollup} />
 
             {isCostRestricted(rollup) && (
               <CostAccessNote className="max-w-prose text-xs text-p1-text-2" />

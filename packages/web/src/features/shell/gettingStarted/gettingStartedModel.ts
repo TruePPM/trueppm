@@ -1,10 +1,11 @@
 /**
  * The getting-started checklist's pure model (#1413, #3134 `T7`, #3272 `D16`).
  *
- * Three fixed items (design `G`), each a fact about the WORKSPACE, never about a
- * plan (`D15`): a would-be fourth item that is a property of a plan ("link your
- * dependencies", "set a baseline") belongs to ADR-0799's derived Next strip, which
- * is plan-scoped and continuous, not to this terminal ledger. Rows never reorder
+ * Four fixed items (design `G`; the fourth added by the 2026-11-23 design update).
+ * Each is a first-run milestone (`D15`): a would-be fifth item that is upkeep of a plan
+ * ("link your dependencies", "set a baseline") belongs to ADR-0799's derived Next strip,
+ * which is continuous, not to this terminal ledger. "Set a commitment" is here because
+ * project health cannot be computed without one (ADR-1464). Rows never reorder
  * and never leave (`D8`).
  */
 
@@ -15,12 +16,14 @@ export interface GettingStartedFacts {
   schedule_project_id: string | null;
   schedule_has_items: boolean;
   schedule_has_dependencies: boolean;
+  /** That project has a commitment from any source: baseline, its own date, program target. */
+  commitment_set: boolean;
 }
 
 export type ChecklistItemState = 'not-started' | 'partial' | 'done';
 
 export interface ChecklistItem {
-  key: 'project' | 'invite' | 'schedule';
+  key: 'project' | 'invite' | 'schedule' | 'commitment';
   label: string;
   to: string;
   state: ChecklistItemState;
@@ -32,7 +35,7 @@ export interface ChecklistItem {
  * Whether the checklist mounts at all.
  *
  * `T7` sequences it after the rail's "No projects yet" empty state by
- * `projectCount > 0`: two of the three items are not actionable before a project
+ * `projectCount > 0`: three of the four items are not actionable before a project
  * exists, so its first appearance is a receipt (item 1 already Done), never a nag.
  * Mutually exclusive with the rail empty state by construction — this function
  * never consults that surface, and that surface never consults this one.
@@ -97,6 +100,15 @@ export function deriveChecklistItems(facts: GettingStartedFacts): ChecklistItem[
       state: scheduleState,
       status: statusFor(scheduleState),
     },
+    {
+      key: 'commitment',
+      label: 'Set a commitment',
+      to: facts.schedule_project_id
+        ? `/projects/${facts.schedule_project_id}/overview?commitment=1`
+        : '/',
+      state: facts.commitment_set ? 'done' : 'not-started',
+      status: statusFor(facts.commitment_set ? 'done' : 'not-started'),
+    },
   ];
 }
 
@@ -105,7 +117,7 @@ export function remainingCount(items: readonly ChecklistItem[]): number {
   return items.filter((i) => i.state !== 'done').length;
 }
 
-/** The counter paragraph's text, e.g. `1 of 3 done`. */
+/** The counter paragraph's text, e.g. `1 of 4 done`. */
 export function progressText(items: readonly ChecklistItem[]): string {
   const done = items.length - remainingCount(items);
   return `${done} of ${items.length} done`;

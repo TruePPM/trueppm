@@ -1,8 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { useProjectId } from '@/hooks/useProjectId';
-import type { HealthBandSource, MetricDefinitions, ShellStats } from '@/types';
-import type { HealthBand } from '@/lib/healthBand';
+import type {
+  BandBasis,
+  HealthBandSource,
+  HealthDerivation,
+  HealthReason,
+  MetricDefinitions,
+  ShellStats,
+} from '@/types';
+import { knownHealthBand } from '@/lib/healthBand';
 
 export interface UseShellStatsResult {
   data: ShellStats | undefined;
@@ -38,15 +45,22 @@ interface StatusSummaryResponse {
    * so this value is read, never re-derived from `at_risk_count` /
    * `critical_count`.
    */
-  health_band: HealthBand;
+  health_band: string;
   /**
    * Which of the server's two branches produced `health_band` (#3525): the PM's
-   * manual report, or the counts below. Also not derivable here — a report that
+   * manual report, or the engine. Also not derivable here — a report that
    * agrees with the counts is indistinguishable from no report at all, so
    * comparing the band against the counts misses it exactly where nothing looks
    * wrong.
    */
   health_band_source: HealthBandSource;
+  /** ADR-1464. Optional for payloads from before it shipped. */
+  band_basis?: BandBasis;
+  engine_band?: string;
+  health_reason?: HealthReason | null;
+  health_reported_at?: string | null;
+  health_report_note?: string;
+  derivation?: HealthDerivation;
   monte_carlo_p80: string | null;
   at_risk_count: number;
   critical_count: number;
@@ -69,8 +83,14 @@ function toShellStats(r: StatusSummaryResponse): ShellStats {
     // surviving server field, which carried the identical value.
     criticalPathCount: r.critical_count,
     monteCarlop80: r.monte_carlo_p80,
-    healthBand: r.health_band,
+    healthBand: knownHealthBand(r.health_band),
     healthBandSource: r.health_band_source,
+    bandBasis: r.band_basis,
+    engineBand: knownHealthBand(r.engine_band),
+    healthReason: r.health_reason,
+    healthReportedAt: r.health_reported_at,
+    healthReportNote: r.health_report_note,
+    derivation: r.derivation,
     atRiskCount: r.at_risk_count,
     criticalCount: r.critical_count,
     atRiskTasks: r.at_risk_tasks,

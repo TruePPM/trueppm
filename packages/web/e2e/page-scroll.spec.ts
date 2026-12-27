@@ -607,6 +607,7 @@ const EMPTY_READS: Record<string, unknown> = {
     schedule_project_id: null,
     schedule_has_items: true,
     schedule_has_dependencies: true,
+    commitment_set: true,
   },
   'me/connections/jira/': {
     name: 'jira',

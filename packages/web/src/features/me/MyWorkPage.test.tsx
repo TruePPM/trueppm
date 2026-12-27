@@ -9,6 +9,7 @@ vi.mock('./MyWorkEmptyState', () => ({ MyWorkEmptyState: () => <p>empty state</p
 vi.mock('./LandingContextHint', () => ({ LandingContextHint: () => null }));
 vi.mock('./LandingPrimaryUsePrompt', () => ({ LandingPrimaryUsePrompt: () => null }));
 vi.mock('./MyProjectsHealthSummary', () => ({ MyProjectsHealthSummary: () => null }));
+vi.mock('./ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null }));
 vi.mock('./MyCommitmentRequestsPanel', () => ({ MyCommitmentRequestsPanel: () => null }));
 vi.mock('@/features/pwa/OfflineChangesPanel', () => ({ OfflineChangesPanel: () => null }));
 vi.mock('@/features/shell/gettingStarted/GettingStartedPhoneRow', () => ({

@@ -24,5 +24,5 @@ export function ragLabel(rag: Rag): string {
 
 /** Narrow an API string to a band the vocabulary knows; anything else is not a band. */
 export function asHealthBand(value: string | null | undefined): HealthBand | null {
-  return value === 'on_track' || value === 'at_risk' || value === 'critical' ? value : null;
+  return value != null && Object.hasOwn(HEALTH_BAND_LABEL, value) ? (value as HealthBand) : null;
 }

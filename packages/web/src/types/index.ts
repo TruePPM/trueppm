@@ -1181,7 +1181,25 @@ export type ForecastStaleness = 'current' | 'projectChanged' | 'aged' | 'unknown
 export type MetricDefinitions = Partial<Record<string, string>>;
 
 /** Which rule supplied the forecast's commitment date (ADR-1314). */
-export type CommitmentSource = 'baseline' | 'program_target' | 'none';
+export type CommitmentSource = 'baseline' | 'project_target' | 'program_target' | 'none';
+
+/** Which rule produced a health band (ADR-1464). `float_counts` is the deprecated one. */
+export type BandBasis = 'p80_vs_commitment' | 'float_counts';
+
+/** Why the engine has no health band. */
+export type HealthReason = 'no_commitment' | 'no_forecast';
+
+/** What a project's engine band was computed from, as served (ADR-1464). */
+export interface HealthDerivation {
+  basis: BandBasis;
+  p80: string | null;
+  commitment_date: string | null;
+  commitment_source: CommitmentSource | null;
+  /** P80 minus the commitment in days, server-measured. Never recomputed here. */
+  delta: number | null;
+  mc_run_id: string | null;
+  as_of: string | null;
+}
 
 /** Why the P80-vs-commitment delta is null (rule 119). */
 export type CommitmentDeltaReason = 'no_commitment' | 'no_forecast';
@@ -1458,8 +1476,7 @@ export interface ShellStatTask {
  * (`status-summary` / `health-summary`'s `health_band_source`, #3525).
  *
  * `'reported'` — a project manager set `Project.health` by hand and that report
- * decided the band. `'derived'` — no report is filed and the at-risk / critical
- * counts decided it. Two values, not three: `AUTO` is "no report", which *is* the
+ * decided the band. `'derived'` — no report is filed and the engine decided it. Two values, not three: `AUTO` is "no report", which *is* the
  * derived case.
  *
  * It lives here rather than in `lib/healthBand.ts` on purpose. That module's whole
@@ -1493,6 +1510,16 @@ export interface ShellStats {
    * know when those rows do NOT explain it.
    */
   healthBandSource: HealthBandSource;
+  /** The rule behind the band. Optional, like the five fields below, for older mocks. */
+  bandBasis?: BandBasis;
+  /** The band the engine computes, whether or not a report outranks it. */
+  engineBand?: HealthBand;
+  /** Why `engineBand` is `not_computable`; null when it is a band. */
+  healthReason?: HealthReason | null;
+  /** When the report was filed or last confirmed; null with no report or an undated one. */
+  healthReportedAt?: string | null;
+  healthReportNote?: string;
+  derivation?: HealthDerivation;
   atRiskCount: number;
   criticalCount: number;
   /** Tasks with health = at-risk (up to 5 shown in badge popover) */

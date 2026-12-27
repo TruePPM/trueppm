@@ -44,6 +44,8 @@ export interface ApiProjectDetail {
   name: string;
   description: string;
   start_date: string;
+  /** The finish the project is measured against when it has no active baseline (ADR-1464). */
+  commitment_date?: string | null;
   /**
    * First working day on or after `start_date` — the effective schedule floor
    * (#884). The CPM engine floors task `early_start` here, so the before-start

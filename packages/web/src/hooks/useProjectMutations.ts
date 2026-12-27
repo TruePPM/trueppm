@@ -114,7 +114,9 @@ export interface UpdateProjectPayload {
   description?: string;
   /** Short code; empty string clears it. Server validates uppercase A-Z, 0-9, hyphen, ≤12 chars. */
   code?: string;
-  /** PM health override; AUTO defers to the (future) rollup. */
+  /** The finish the project is measured against (ADR-1464); null clears it. Admin+. */
+  commitment_date?: string | null;
+  /** PM health override; AUTO defers to the engine's band. */
   health?: ProjectHealth;
   /** Workspace or private listing scope. */
   visibility?: ProjectVisibility;
@@ -249,7 +251,9 @@ export function useUpdateProject(projectId: string | null | undefined) {
       const res = await apiClient.patch<ApiProject>(`/projects/${projectId}/`, payload);
       return res.data;
     },
-    onSuccess: (_project, payload) => {
+    onSuccess: (_data, payload) => {
+      // The checklist's "Set a commitment" item reads this date.
+      if ('commitment_date' in payload) invalidateGettingStarted(queryClient);
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
         // Turning cost off removes it from links the Sharing section lists on the same page.
@@ -274,6 +278,7 @@ export function useUpdateProject(projectId: string | null | undefined) {
         // person who just saved, whose own top bar would otherwise keep the old
         // word for the 30s `staleTime` and then only if something refetched.
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
+        void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
         // `budget` is an input to figures served by the cost endpoint, not this one.
         invalidateCost(queryClient, projectId);
       }

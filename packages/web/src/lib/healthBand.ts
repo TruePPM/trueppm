@@ -37,11 +37,24 @@
  * for at-risk), so the top bar and the page beneath it disagreed about the same
  * project, and "On watch" appeared nowhere else in the product (#3470).
  */
-export type HealthBand = 'on_track' | 'at_risk' | 'critical';
+export type HealthBand = 'on_track' | 'at_risk' | 'critical' | 'not_computable';
 
 /** The band word every surface prints. Never inline one of these strings. */
 export const HEALTH_BAND_LABEL: Record<HealthBand, string> = {
   on_track: 'On track',
   at_risk: 'At risk',
   critical: 'Critical',
+  not_computable: 'Not computable',
 };
+
+/**
+ * Read a band off the wire. `health_band` is an open enum (ADR-1464 §3): a value this
+ * bundle does not know means "no band we can state", never a word it would have to guess.
+ * `undefined` passes through, because an absent field is a failed read, not a band.
+ */
+export function knownHealthBand<T extends string | undefined>(
+  value: T,
+): HealthBand | Extract<T, undefined> {
+  if (value === undefined) return undefined as Extract<T, undefined>;
+  return Object.hasOwn(HEALTH_BAND_LABEL, value) ? (value as HealthBand) : 'not_computable';
+}

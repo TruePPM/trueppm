@@ -39,12 +39,13 @@ beforeEach(() => {
       schedule_project_id: 'p1',
       schedule_has_items: false,
       schedule_has_dependencies: false,
+      commitment_set: false,
     },
   });
   useGettingStartedFocusStore.setState({ focusRequested: false });
 });
 
-const summary = () => screen.findByRole('button', { name: /^Getting started · 1 of 3 done$/ });
+const summary = () => screen.findByRole('button', { name: /^Getting started · 1 of 4 done$/ });
 
 describe('GettingStartedPhoneRow (#1413 D7)', () => {
   it('starts collapsed, expands to the three items, and leaves focus alone on arrival', async () => {
@@ -56,7 +57,7 @@ describe('GettingStartedPhoneRow (#1413 D7)', () => {
 
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
   });
 
@@ -84,7 +85,7 @@ describe('GettingStartedPhoneRow (#1413 D7)', () => {
       <GettingStartedMenuRow onClose={() => {}} className="" />,
     );
     await waitFor(() => expect(h.get).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: /2 left/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /3 left/ })).toBeNull();
     menuOnly.unmount();
 
     renderWithProvidersAndRouter(
@@ -93,7 +94,7 @@ describe('GettingStartedPhoneRow (#1413 D7)', () => {
         <GettingStartedPhoneRow />
       </>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Getting started · 2 left' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Getting started · 3 left' }));
     const button = await summary();
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(button).toHaveFocus();

@@ -75,7 +75,7 @@ export interface StatusSummaryFixture {
    * override, so it is NOT derivable from the two counts below — a spec that
    * wants the shell chip to read a word must set this, not the counts.
    */
-  health_band: 'on_track' | 'at_risk' | 'critical';
+  health_band: 'on_track' | 'at_risk' | 'critical' | 'not_computable';
   /**
    * Which of the server's two branches produced `health_band` (#3525):
    * `'reported'` = the PM set `Project.health` by hand, `'derived'` = it fell
@@ -87,6 +87,13 @@ export interface StatusSummaryFixture {
    * happens to agree with the counts is still `'reported'`.
    */
   health_band_source: 'reported' | 'derived';
+  /** What the band stands on (ADR-1464); the popover's evidence block needs both. */
+  band_basis?: 'p80_vs_commitment' | 'float_counts';
+  engine_band?: 'on_track' | 'at_risk' | 'critical' | 'not_computable';
+  health_reason?: 'no_commitment' | 'no_forecast' | null;
+  health_reported_at?: string | null;
+  health_report_note?: string;
+  derivation?: Record<string, unknown>;
   monte_carlo_p80: string | null;
   at_risk_count: number;
   critical_count: number;

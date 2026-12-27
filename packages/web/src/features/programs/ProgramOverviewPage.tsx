@@ -201,6 +201,18 @@ export interface ProgramRollup {
   /** The SPI schedule-health rollup under the aggregation policy (ADR-0088, ADR-1314). */
   program_health: HealthBand;
   program_health_reason?: 'no_projects' | 'no_planned_work' | null;
+  /** The worst health band among the program's projects (ADR-1464), beside `program_health`. */
+  health_band?: string;
+  health_reason?: 'no_projects' | 'no_child_computable' | null;
+  health_as_of?: string | null;
+  derivation?: {
+    total: number;
+    computable: number;
+    reported: number;
+    /** Null when nothing is computable, or when the caller may not open it. */
+    driver_project: { id: string; name: string } | null;
+    driver_restricted: boolean;
+  };
   kpis: Record<string, RollupKpiEntry>;
   /** When the server computed the payload; `p80_completion` carries its own. */
   as_of?: string;
@@ -255,6 +267,7 @@ export const HEALTH_VARIANT: Record<HealthBand, KpiVariant> = {
   on_track: 'on-track',
   at_risk: 'at-risk',
   critical: 'critical',
+  not_computable: 'neutral',
   unknown: 'neutral',
 };
 
@@ -647,6 +660,7 @@ function HealthHero({ rollup }: { rollup: ProgramRollup }) {
     on_track: 'border-semantic-on-track/40 text-semantic-on-track',
     at_risk: 'border-semantic-at-risk/40 text-semantic-at-risk',
     critical: 'border-semantic-critical/40 text-semantic-critical',
+    not_computable: 'border-neutral-border text-neutral-text-secondary',
     unknown: 'border-neutral-border text-neutral-text-disabled',
   }[band];
 

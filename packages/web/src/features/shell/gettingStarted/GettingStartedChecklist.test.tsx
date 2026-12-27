@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
     schedule_project_id: 'p1',
     schedule_has_items: true,
     schedule_has_dependencies: false,
+    commitment_set: false,
   },
   get: vi.fn(),
   patch: vi.fn(),
@@ -62,14 +63,15 @@ const FINISHED = {
   teammate_invited: true,
   schedule_has_items: true,
   schedule_has_dependencies: true,
+  commitment_set: true,
 };
 
 describe('GettingStartedChecklist', () => {
   it('renders a named section with three rows, the counter, and no live region', async () => {
     renderWithProvidersAndRouter(<GettingStartedChecklist />);
     const region = await screen.findByRole('region', { name: 'Getting started' });
-    expect(region.querySelectorAll('li')).toHaveLength(3);
-    expect(screen.getByText('1 of 3 done')).toBeInTheDocument();
+    expect(region.querySelectorAll('li')).toHaveLength(4);
+    expect(screen.getByText('1 of 4 done')).toBeInTheDocument();
     expect(screen.getByText('1 of 2')).toBeInTheDocument();
     expect(region.querySelector('[aria-live],[role="status"]')).toBeNull();
     // Done row is static text, not a link (D4); open rows are links (D2).
@@ -86,10 +88,10 @@ describe('GettingStartedChecklist', () => {
   it('finished: every row reads done, nothing links on, and Dismiss is the one control', async () => {
     h.get.mockImplementation(() => Promise.resolve({ data: { ...h.facts, ...FINISHED } }));
     renderWithProvidersAndRouter(<GettingStartedChecklist />);
-    expect(await screen.findByText('3 of 3 done')).toBeInTheDocument();
+    expect(await screen.findByText('4 of 4 done')).toBeInTheDocument();
     const region = screen.getByRole('region', { name: 'Getting started' });
     const rows = within(region).getAllByRole('listitem');
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     for (const row of rows) expect(row).toHaveTextContent(/Done/);
     expect(screen.queryByRole('link')).toBeNull();
     expect(
@@ -225,6 +227,7 @@ describe('GettingStartedChecklist when the last project is deleted (#1413)', () 
       schedule_project_id: null as never,
       schedule_has_items: false,
       schedule_has_dependencies: false,
+      commitment_set: false,
     };
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: ['getting-started'] });
@@ -267,6 +270,39 @@ describe('ChecklistRow', () => {
   });
 });
 
+describe('GettingStartedChecklist: Escape and unstyled reading', () => {
+  it('Escape does nothing, from a link, the heading or Dismiss', async () => {
+    renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    const region = await screen.findByRole('region', { name: 'Getting started' });
+    for (const el of [
+      screen.getByRole('link', { name: 'Set a commitment' }),
+      screen.getByRole('heading', { name: 'Getting started' }),
+      screen.getByRole('button', { name: 'Dismiss' }),
+    ]) {
+      act(() => el.focus());
+      fireEvent.keyDown(el, { key: 'Escape' });
+      expect(el).toHaveFocus();
+    }
+    expect(region).toBeInTheDocument();
+    expect(h.patch).not.toHaveBeenCalled();
+    expect(h.announce).not.toHaveBeenCalled();
+  });
+
+  it('reads as words with CSS disabled: label and status never run together', async () => {
+    h.get.mockImplementation(() =>
+      Promise.resolve({ data: { ...h.facts, schedule_has_items: true } }),
+    );
+    renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    await screen.findByRole('region', { name: 'Getting started' });
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent?.trim())).toEqual([
+      'Create a project Done',
+      'Invite a teammate',
+      'Build a schedule 1 of 2',
+      'Set a commitment',
+    ]);
+  });
+});
+
 describe('GettingStartedMenuRow', () => {
   it('is absent with no hosting rail, and for a non-admin', async () => {
     renderWithProvidersAndRouter(<GettingStartedMenuRow onClose={() => {}} className="" />);
@@ -279,7 +315,7 @@ describe('GettingStartedMenuRow', () => {
     h.user = admin({ getting_started_dismissed: true });
     const onClose = vi.fn();
     renderWithProvidersAndRouter(<GettingStartedMenuRow onClose={onClose} className="" />);
-    const row = await screen.findByRole('button', { name: 'Getting started · 2 left' });
+    const row = await screen.findByRole('button', { name: 'Getting started · 3 left' });
     fireEvent.click(row);
     expect(onClose).toHaveBeenCalled();
     await waitFor(() =>
@@ -287,6 +323,24 @@ describe('GettingStartedMenuRow', () => {
         getting_started_dismissed: false,
       }),
     );
+    act(() => release());
+  });
+
+  it('announces the restore through the polite region, and not when nothing was restored', async () => {
+    const release = useGettingStartedFocusStore.getState().addHost();
+    h.user = admin({ getting_started_dismissed: true });
+    const { unmount } = renderWithProvidersAndRouter(
+      <GettingStartedMenuRow onClose={() => {}} className="" />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Getting started/ }));
+    expect(h.announce).toHaveBeenCalledExactlyOnceWith('Getting started restored.');
+    unmount();
+
+    h.announce.mockReset();
+    h.user = admin({ getting_started_dismissed: false });
+    renderWithProvidersAndRouter(<GettingStartedMenuRow onClose={() => {}} className="" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Getting started/ }));
+    expect(h.announce).not.toHaveBeenCalled();
     act(() => release());
   });
 

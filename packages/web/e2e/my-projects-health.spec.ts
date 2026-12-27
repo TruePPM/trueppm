@@ -12,6 +12,16 @@ import { setupCatchAll } from './fixtures/api-mocks';
 const PROJECT_ID = 'e2e-health-00000000-0000-0000-0000-000000001941';
 const WORST_ID = 'e2e-health-worst-0000-0000-0000-000000001941';
 
+const LATE_BY_9 = {
+  basis: 'p80_vs_commitment',
+  p80: '2026-06-21',
+  commitment_date: '2026-06-12',
+  commitment_source: 'baseline',
+  delta: 9,
+  mc_run_id: null,
+  as_of: null,
+};
+
 const PROJECT_DETAIL = {
   id: PROJECT_ID,
   name: 'Design App',
@@ -100,7 +110,7 @@ test.describe('My Work — my projects health summary (#1941)', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([
-          { id: WORST_ID, name: 'Apollo Migration', health_band: 'critical', at_risk_count: 1, critical_count: 3 },
+          { id: WORST_ID, name: 'Apollo Migration', health_band: 'critical', at_risk_count: 1, critical_count: 3, derivation: LATE_BY_9 },
           { id: 'p2', name: 'Gemini Rollout', health_band: 'at_risk', at_risk_count: 2, critical_count: 0 },
           { id: 'p3', name: 'Mercury', health_band: 'on_track', at_risk_count: 0, critical_count: 0 },
         ]),
@@ -122,7 +132,7 @@ test.describe('My Work — my projects health summary (#1941)', () => {
     const worst = summary.getByRole('link', { name: /Apollo Migration/ });
     await expect(worst).toBeVisible();
     await expect(worst).toHaveAttribute('href', `/projects/${WORST_ID}/overview`);
-    await expect(summary.getByText('3 critical tasks')).toBeVisible();
+    await expect(summary.getByText('P80 is 9 days late')).toBeVisible();
   });
 
   test('shows a calm "All on track" state when nothing needs attention', async ({ page }) => {
@@ -163,5 +173,51 @@ test.describe('My Work — my projects health summary (#1941)', () => {
     await page.goto('/me/work');
     await waitForMyWork(page);
     await expect(page.getByRole('region', { name: 'Project health summary' })).toHaveCount(0);
+  });
+
+  test('confirms every old health report with one request', async ({ page }) => {
+    await setupCatchAll(page);
+    await setupAuthenticatedPage(page);
+    let reportedAt = '2020-01-01T00:00:00Z';
+    const row = (id: string, name: string) => ({
+      id,
+      name,
+      health_band: 'at_risk',
+      health_band_source: 'reported',
+      health_reported_at: reportedAt,
+      can_report_health: true,
+      at_risk_count: 0,
+      critical_count: 0,
+    });
+    await page.route('**/api/v1/projects/health-summary/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([row(WORST_ID, 'Apollo Migration'), row(PROJECT_ID, 'Design App')]),
+      }),
+    );
+    const bodies: unknown[] = [];
+    await page.route('**/api/v1/projects/reconfirm-health/', (route) => {
+      bodies.push(route.request().postDataJSON());
+      reportedAt = new Date().toISOString();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [WORST_ID, PROJECT_ID].map((id) => ({
+            project_id: id,
+            status: 'reconfirmed',
+            health_reported_at: reportedAt,
+          })),
+        }),
+      });
+    });
+
+    await page.goto('/me/work');
+    const notice = page.getByRole('region', { name: 'Are these health reports still right?' });
+    await expect(notice.getByRole('listitem')).toHaveCount(2);
+    await notice.getByRole('button', { name: 'Reconfirm all 2' }).click();
+    await expect(notice).toHaveCount(0);
+    expect(bodies).toEqual([{ project_ids: [WORST_ID, PROJECT_ID] }]);
   });
 });

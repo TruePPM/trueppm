@@ -341,4 +341,58 @@ test.describe('Health popover explains its own header (#3525)', () => {
     await expect(shellChip(page)).toContainText('Critical');
     await expect(shellChip(page)).toHaveAttribute('data-health-source', 'reported');
   });
+
+  test('no commitment reads Not computable, and the badge leads to setting one', async ({
+    page,
+  }) => {
+    await setup(page, {
+      health: 'AUTO',
+      statusSummary: {
+        task_count: 6,
+        health_band: 'not_computable',
+        health_band_source: 'derived',
+        band_basis: 'p80_vs_commitment',
+        engine_band: 'not_computable',
+        health_reason: 'no_commitment',
+        health_reported_at: null,
+        health_report_note: '',
+        at_risk_count: 0,
+        critical_count: 0,
+      },
+    });
+    const saved: unknown[] = [];
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      saved.push(route.request().postDataJSON());
+      if (saved.length === 1) {
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'Server error.' }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
+    await expect(shellChip(page)).toContainText('Not computable');
+    await shellChip(page).click();
+    const popover = page.getByRole('dialog', { name: 'Project health' });
+    await expect(popover).toContainText('No commitment date to measure against.');
+    await popover.getByRole('button', { name: 'Set commitment' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Set commitment' });
+    await dialog.getByLabel('Commitment date').fill('2026-06-12');
+    await dialog.getByRole('button', { name: 'Save commitment' }).click();
+    // A refused save keeps the dialog and the date.
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByLabel('Commitment date')).toHaveValue('2026-06-12');
+    await dialog.getByRole('button', { name: 'Save commitment' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(saved).toEqual([
+      { commitment_date: '2026-06-12' },
+      { commitment_date: '2026-06-12' },
+    ]);
+    await expect(page).not.toHaveURL(/commitment=/);
+  });
 });

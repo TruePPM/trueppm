@@ -75,6 +75,7 @@ export const BAND_TONE: Record<HealthBand, StatusTone> = {
   critical: 'critical',
   at_risk: 'risk',
   on_track: 'ok',
+  not_computable: 'neutral',
 };
 
 /**

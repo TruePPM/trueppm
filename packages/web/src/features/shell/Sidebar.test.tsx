@@ -193,6 +193,7 @@ vi.mock('./gettingStarted/useGettingStarted', async (importOriginal) => {
         schedule_project_id: null,
         schedule_has_items: false,
         schedule_has_dependencies: false,
+        commitment_set: false,
       });
       return {
         eligible: model.eligibleForChecklist({ isWorkspaceAdmin, projectCount }),

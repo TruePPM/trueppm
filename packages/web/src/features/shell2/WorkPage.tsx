@@ -5,6 +5,9 @@ import { EmptyState } from '@/components/EmptyState';
 import { FolderIcon, SearchIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { HealthBandChip } from '@/components/page2/StatusChip';
+import { ReconfirmHealthNotice } from '@/features/me/ReconfirmHealthNotice';
+import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
 import { SHELL_V2_FLAG } from './ShellGate';
 import { useWorkModel, type WorkRow } from './workModel';
 
@@ -51,6 +54,10 @@ function WorkPageBody() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const itemRefs = useRef(new Map<string, HTMLAnchorElement>());
   const { rows, loading, failed, refetch, isEmpty } = useWorkModel(q);
+  // Each project's OWN band, side by side (ADR-1464 §5). Never count or combine them
+  // here: health across programs is an Enterprise read.
+  const { data: health } = useProjectsHealthSummary();
+  const bandByKey = new Map((health ?? []).map((h) => [`project:${h.id}`, h.healthBand]));
   const searching = q.trim() !== '';
 
   const visible = visibleTreeRows(rows.programs, collapsed, searching);
@@ -150,6 +157,9 @@ function WorkPageBody() {
         />
       ) : (
         <>
+          <div className="-mx-4 mt-3 md:-mx-6">
+            <ReconfirmHealthNotice />
+          </div>
           {rows.pinned.length > 0 && (
             <section aria-labelledby="work-pinned">
               <h2 id="work-pinned" className={sectionHead}>
@@ -193,7 +203,8 @@ function WorkPageBody() {
                     onKeyDown={(e) => onKeyDown(e, r)}
                     className={`${ROW} ${r.parentKey ? 'pl-8 text-p1-text-2' : 'font-medium text-p1-text-1'}`}
                   >
-                    <span className="truncate">{r.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{r.label}</span>{' '}
+                    {bandByKey.has(r.key) && <HealthBandChip band={bandByKey.get(r.key)!} />}
                   </Link>
                 );
               })}

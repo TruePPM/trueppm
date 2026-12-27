@@ -26,6 +26,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { PinToggle } from '@/components/PinToggle';
 import type { PaginatedResponse, ProjectHealth } from '@/api/types';
 import { UpdateStatusDialog } from '@/features/project/UpdateStatusDialog';
+import { SetCommitmentDialogHost } from '@/features/project/SetCommitmentDialog';
 import {
   HEALTH_LABEL as REPORTED_HEALTH_LABEL,
   HEALTH_ACTIVE as REPORTED_HEALTH_ACTIVE,
@@ -471,6 +472,8 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
           onClose={() => setStatusDialogOpen(false)}
         />
       )}
+
+      <SetCommitmentDialogHost projectId={projectId} />
     </div>
   );
 }
@@ -1496,7 +1499,14 @@ function CriticalPathSection({
 export function ProjectOverviewPage() {
   const projectId = useProjectId();
   const v2 = useFeatureFlag(SHELL_V2_FLAG);
-  if (v2 && projectId) return <ProjectOverview2 projectId={projectId} />;
+  if (v2 && projectId) {
+    return (
+      <>
+        <ProjectOverview2 projectId={projectId} />
+        <SetCommitmentDialogHost projectId={projectId} />
+      </>
+    );
+  }
   return <ProjectOverviewV1 projectId={projectId} />;
 }
 
