@@ -169,8 +169,8 @@ function PreviousRationale({
   return (
     <details open={defaultOpen} className="text-sm text-neutral-text-secondary">
       <summary
-        className="cursor-pointer min-h-6 rounded focus-visible:outline-none
-          focus-visible:ring-2 focus-visible:ring-brand-primary"
+        className="cursor-pointer min-h-6 rounded focus:outline-none
+          focus:ring-2 focus:ring-brand-primary"
       >
         Why the last estimate
       </summary>
