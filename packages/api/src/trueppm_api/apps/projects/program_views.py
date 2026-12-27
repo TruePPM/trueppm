@@ -140,6 +140,7 @@ from trueppm_api.core.openapi import (
     suppress_list_pagination,
     validation_envelope_400,
 )
+from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.request_body import object_body, require_text
 
 # Upper bound on sub-programs created by a single split call (#967). Generous
@@ -3790,11 +3791,9 @@ class ProgramViewSet(
     @extend_schema(
         summary="Search tasks across a program's projects (cross-project dep picker)",
         parameters=[
-            OpenApiParameter(
-                "q",
-                OpenApiTypes.STR,
-                description="Case-insensitive substring matched against task name or notes.",
-                required=True,
+            *SEARCH.parameters(
+                "Case-insensitive substring matched against task name or notes. An absent "
+                "or blank term returns an empty list."
             ),
             OpenApiParameter(
                 "exclude_project",
@@ -3838,10 +3837,11 @@ class ProgramViewSet(
         },
     )
     @action(detail=True, methods=["get"], url_path="task-search")
+    @SEARCH.flag
     def task_search(self, request: Request, pk: str | None = None) -> Response:
         """Search tasks across a program's projects, to pick a cross-project edge.
 
-        URL: ``GET /api/v1/programs/{pk}/task-search/?q=<term>&exclude_project=<uuid>``
+        URL: ``GET /api/v1/programs/{pk}/task-search/?search=<term>&exclude_project=<uuid>``
 
         Backs the ADR-0120 cross-project dependency picker: the schedule picker is
         single-project, so a user cannot today reach a sibling project's task to
@@ -3878,7 +3878,7 @@ class ProgramViewSet(
         if not (user and user.is_authenticated):
             return Response([], status=status.HTTP_200_OK)
 
-        raw_q = (request.query_params.get("q") or "").strip()
+        raw_q = (SEARCH.get(request) or "").strip()
         if not raw_q:
             return Response([], status=status.HTTP_200_OK)
         # DoS guard: a pathological term can't force an unbounded trigram scan.

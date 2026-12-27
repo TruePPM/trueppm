@@ -1,4 +1,6 @@
-"""The one interpolated-SQL site in the API: atomic counter allocation (#2567).
+"""Database primitives: atomic counter allocation, deadlock detection, bounded waits.
+
+:func:`increment_returning` is the one interpolated-SQL site in the API (#2567).
 
 Two counters are drawn the same way and must be: ``VersionedModel.server_version``
 (a row's own save count, ADR-0142) and ``Project.last_sync_version`` (the allocator
@@ -32,7 +34,48 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db import connections, models, router
+from django.db import OperationalError, connection, connections, models, router
+
+#: PostgreSQL ``deadlock_detected``.
+DEADLOCK_SQLSTATE = "40P01"
+
+
+def is_deadlock_abort(exc: BaseException) -> bool:
+    """Whether ``exc`` is PostgreSQL aborting this transaction as a deadlock victim.
+
+    Matched on the driver's SQLSTATE, because every other ``OperationalError`` (a lock
+    or statement timeout, a lost connection) means something else to a caller that is
+    deciding whether to repeat the work.
+    """
+    return (
+        isinstance(exc, OperationalError)
+        and getattr(exc.__cause__, "sqlstate", None) == DEADLOCK_SQLSTATE
+    )
+
+
+def bound_transaction_waits(*, lock_ms: int, statement_ms: int) -> None:
+    """Cap lock waits and statement run time for the rest of the current transaction.
+
+    ``lock_timeout`` applies to each lock separately, so a statement that locks many
+    rows can wait many times over; ``statement_timeout`` bounds the total. Both are
+    transaction-local (the ``SET LOCAL`` form that accepts bind parameters), so neither
+    reaches the next user of a persistent or pooled connection. Call inside ``atomic()``.
+
+    It only ever tightens. An operator may have set a stricter limit on the database or
+    the role, and that one stays; ``0`` is PostgreSQL's "no limit", not a strict one.
+    """
+    if lock_ms < 1 or statement_ms < 1:
+        raise ValueError("a timeout of 0 would switch the limit off")
+    with connection.cursor() as cursor:
+        # pg_settings gives both values as plain milliseconds. SHOW would give "5s".
+        cursor.execute(
+            "SELECT set_config("
+            "s.name, LEAST(NULLIF(s.setting::bigint, 0), cap.ms)::text, true) "
+            "FROM pg_settings s JOIN (VALUES "
+            "('lock_timeout', %s::bigint), ('statement_timeout', %s::bigint)"
+            ") AS cap (name, ms) ON cap.name = s.name",
+            [lock_ms, statement_ms],
+        )
 
 
 def increment_returning(

@@ -58,7 +58,7 @@ async function setup(page: import('@playwright/test').Page) {
   // {count,results} object where the search hook expects a slim array. The plain
   // /tasks/ list is still served by setupApiMocks (this glob requires "search/").
   await page.route('**/api/v1/tasks/search/**', (route) => {
-    const q = (new URL(route.request().url()).searchParams.get('q') ?? '').toLowerCase();
+    const q = (new URL(route.request().url()).searchParams.get('search') ?? '').toLowerCase();
     const matches: SlimTask[] = FIXTURE_TASKS.filter(
       (t) => !t.is_summary && t.name.toLowerCase().includes(q),
     ).map((t) => ({ id: t.id, name: t.name, status: t.status, short_id: t.wbs_path }));

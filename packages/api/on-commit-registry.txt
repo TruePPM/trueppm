@@ -17,6 +17,7 @@ outbox | notify_surface_changes | ConfigNoticeRequest | drain_config_notice_requ
 outbox | enqueue_project_cascade_soft_delete | ProjectCascadeRequest | drain_project_cascade_requests
 outbox | enqueue_jira_import | JiraImportRequest | jira import drain
 outbox | enqueue_csv_import | CsvImportRequest | csv import drain
+outbox | dispatch_external_sync | ExternalSyncRequest | drain_external_sync
 best-effort | broadcast_board_event | WebSocket push; every event is also persisted, clients reconcile via sync delta on reconnect
 best-effort | broadcast_task_updated | thin wrapper over broadcast_board_event for task updates
 best-effort | defer_task_updated | defers broadcast_task_updated

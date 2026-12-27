@@ -1289,7 +1289,7 @@ describe('ConnectedAccountsPage — anchor scroll & enterprise slot', () => {
 });
 
 /**
- * Background-poll opt-in (#3104, ADR-0097 §4).
+ * Background-poll switch (#3104, ADR-0097 §4).
  *
  * `integrations.poll_external_sources` reads `config.poll_enabled` and nothing in
  * the product could write it, so the poll fanned out zero pulls on every install.

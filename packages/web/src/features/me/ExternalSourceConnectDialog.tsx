@@ -390,6 +390,15 @@ export function ExternalSourceConnectDialog({ source, onDismiss, onConnected, co
               </span>
             </label>
 
+            {/* Connecting turns the background poll on (#2707), so the step that commits to
+                it has to say so. A reconnect keeps whatever the owner already chose. */}
+            {!connection?.exists && (
+              <p className="text-xs text-neutral-text-secondary">
+                TruePPM will check {source.name} for new items about every 15 minutes. You can
+                turn this off in Connected Accounts.
+              </p>
+            )}
+
             {error && (
               <p className="text-[12px] text-semantic-critical" role="alert">
                 {error}

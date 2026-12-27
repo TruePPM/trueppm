@@ -66,7 +66,7 @@ describe('useOmniSearch', () => {
     await waitFor(() => expect(result.current.data?.length).toBe(1));
     expect(result.current.data?.[0].title).toBe('Login flow');
     expect(getMock).toHaveBeenCalledWith('/me/search/', {
-      params: { q: 'login', type: 'epic,story,task,milestone' },
+      params: { search: 'login', type: 'epic,story,task,milestone' },
     });
   });
 
@@ -110,7 +110,7 @@ describe('useOmniSearch', () => {
     });
     await waitFor(() =>
       expect(getMock).toHaveBeenCalledWith('/me/search/', {
-        params: { q: 'login', type: 'epic,story,task' },
+        params: { search: 'login', type: 'epic,story,task' },
       }),
     );
   });

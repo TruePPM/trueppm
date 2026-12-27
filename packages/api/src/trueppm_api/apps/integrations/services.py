@@ -14,9 +14,11 @@ what makes the pull survive a broker outage (ADR-0097 §Durable Execution #4).
 from __future__ import annotations
 
 import logging
-import uuid
+from datetime import datetime
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .external_sources import EXTERNAL_TASK_SOURCES
@@ -32,7 +34,7 @@ logger = logging.getLogger(__name__)
 # §Resolution #5 "per-user cooldown ≥60 s"). The partial-unique constraint
 # already coalesces a burst onto one in-flight pull; this outer bound also
 # rate-limits back-to-back refreshes *after* a pull completes, so a user
-# hammering the button cannot walk Jira's rate budget. The opt-in poll and the
+# hammering the button cannot walk Jira's rate budget. The periodic poll and the
 # on-open refresh are exempt — they are already low-frequency by construction.
 MANUAL_SYNC_COOLDOWN_SECONDS = 60
 
@@ -54,17 +56,22 @@ def enqueue_external_sync(
     source: str,
     *,
     reason: ExternalSyncRequestReason = ExternalSyncRequestReason.MANUAL,
+    ignore_cooldown: bool = False,
 ) -> ExternalSyncRequest | None:
     """Queue a read-only pull of one external-source connection (outbox + dispatch).
 
     Idempotent: if a ``PENDING`` row already exists for ``(user, source)`` it is
     adopted (coalescing a burst of triggers onto one pull) rather than stacking a
-    second Jira fetch — mirrors ``scheduling.enqueue_recalculate``.
+    second Jira fetch — mirrors ``scheduling.enqueue_recalculate``. While a pull is
+    already running, the row waits for it to finish (:func:`dispatch_external_sync`).
 
     Args:
         user_id: Owner of the connection (rows are strictly per-user).
         source: An ``EXTERNAL_TASK_SOURCES`` key (e.g. ``"jira"``).
         reason: Why the pull was queued — forensics only.
+        ignore_cooldown: Skip the manual cooldown. For the worker, which replaces a
+            pull it had to drop because the owner changed the connection under it;
+            the cooldown would count from the dropped pull.
 
     Returns:
         The queued (or adopted) ``ExternalSyncRequest``, or ``None`` if a race
@@ -84,7 +91,7 @@ def enqueue_external_sync(
     # recent request's ``requested_at`` regardless of its terminal state, so a
     # completed pull still blocks an immediate re-trigger. Poll / on-open reasons
     # skip this — they are already spaced by their Beat cadence.
-    if reason == ExternalSyncRequestReason.MANUAL:
+    if reason == ExternalSyncRequestReason.MANUAL and not ignore_cooldown:
         last = (
             ExternalSyncRequest.objects.filter(user_id=user_id, source=source)
             .order_by("-requested_at")
@@ -97,75 +104,162 @@ def enqueue_external_sync(
                     retry_after=max(1, int(MANUAL_SYNC_COOLDOWN_SECONDS - elapsed))
                 )
 
-    req: ExternalSyncRequest
-    try:
-        with transaction.atomic():
-            req = ExternalSyncRequest.objects.create(user_id=user_id, source=source, reason=reason)
-    except IntegrityError:
-        # A PENDING row already exists (partial-unique constraint). Adopt it — it
-        # may be stranded (its own dispatch failed on a broker blip) and every
-        # subsequent trigger would otherwise pile up behind it. Re-dispatching now
-        # collapses them into one pull with the latest Jira data.
-        existing = ExternalSyncRequest.objects.filter(
-            user_id=user_id,
-            source=source,
-            status=ExternalSyncRequestStatus.PENDING,
-        ).first()
-        if existing is None:
-            # Race: the row left PENDING between the insert and this lookup — the
-            # other writer already dispatched it, so there is nothing to do.
-            return None
-        req = existing
+    waiting = ExternalSyncRequest.objects.filter(
+        user_id=user_id, source=source, status=ExternalSyncRequestStatus.PENDING
+    )
+    # Look before inserting. While another request is sending the waiting row to the
+    # broker, an insert would wait on that row's unique-index entry until the send is
+    # over, which takes seconds when the broker is down. A plain read does not wait.
+    req = waiting.first()
+    if req is None:
+        try:
+            with transaction.atomic():
+                req = ExternalSyncRequest.objects.create(
+                    user_id=user_id, source=source, reason=reason
+                )
+        except IntegrityError:
+            # Another trigger inserted the PENDING row after the look above.
+            req = waiting.first()
+            if req is None:
+                # Race: the row left PENDING between the insert and this lookup — the
+                # other writer already dispatched it, so there is nothing to do.
+                return None
 
-        # An adopted row may be a rate-limited pull sitting out the clock the
-        # source itself gave us (``_requeue_rate_limited`` puts it back in PENDING
-        # with ``next_attempt_at``). Dispatching it now would re-hit the source
-        # inside its own ``Retry-After`` and earn another 429 — the ADR-0097 §4
-        # "backoff that respects Retry-After" promise, broken by the trigger rather
-        # than by the backoff.
-        #
-        # This became routine with the background-poll opt-in (#3104): the poll
-        # ticks every 15 minutes and ``_RATE_LIMIT_MAX_BACKOFF`` is also 15
-        # minutes, so an always-on connection reliably ticks inside an active
-        # backoff window with nobody touching the UI. ``drain_external_sync``
-        # already honors the same clock and re-dispatches on its own 300 s cadence,
-        # so leaving the row alone loses nothing — the pull still happens, just
-        # when the source said it could.
-        if req.next_attempt_at is not None and req.next_attempt_at > now:
-            return req
+    # A PENDING row that already existed is adopted. It may be stranded (its own dispatch
+    # failed on a broker blip) and every subsequent trigger would otherwise pile up behind
+    # it. Re-dispatching now collapses them into one pull with the latest Jira data.
+    #
+    # Unless it is a rate-limited pull sitting out the clock the source itself gave us
+    # (``_requeue_rate_limited`` puts it back in PENDING with ``next_attempt_at``).
+    # Dispatching it now would re-hit the source inside its own ``Retry-After`` and earn
+    # another 429 — the ADR-0097 §4 "backoff that respects Retry-After" promise, broken by
+    # the trigger rather than by the backoff.
+    #
+    # This is routine, because a new connection polls by default (#2707): the poll ticks
+    # every 15 minutes and ``_RATE_LIMIT_MAX_BACKOFF`` is also 15 minutes, so an always-on
+    # connection reliably ticks inside an active backoff window with nobody touching the
+    # UI. ``drain_external_sync`` already honors the same clock and re-dispatches on its own
+    # 300 s cadence, so leaving the row alone loses nothing — the pull still happens, just
+    # when the source said it could.
+    if req.next_attempt_at is not None and req.next_attempt_at > now:
+        return req
 
-    _dispatch_on_commit(req.id)
+    dispatch_on_commit(user_id, source, wait=False)
     return req
 
 
-def _dispatch_on_commit(request_id: uuid.UUID) -> None:
-    """Register a best-effort ``external_sync`` dispatch for after commit.
+def ready_to_run(now: datetime) -> Q:
+    """Select the waiting pulls that may start at ``now``.
 
-    The dispatch is deferred to ``transaction.on_commit`` so the outbox row is
-    durably committed before the worker reads it. A broker error is swallowed —
-    the row stays ``PENDING`` and ``drain_external_sync`` re-dispatches it.
+    A rate-limited pull carries the time the source gave us; sending it earlier would only
+    earn another 429 (#2924). Null is the ordinary case and means "ready".
     """
+    return Q(status=ExternalSyncRequestStatus.PENDING) & (
+        Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now)
+    )
 
-    def _dispatch() -> None:
-        from .tasks import external_sync
 
-        try:
-            result = external_sync.delay(str(request_id))
-        except Exception:
-            logger.exception(
-                "enqueue_external_sync: immediate dispatch failed for request %s "
-                "— drain_external_sync will retry",
-                request_id,
+def violates(exc: IntegrityError, constraint: str) -> bool:
+    """Whether ``exc`` was raised by exactly this database constraint."""
+    diag = getattr(exc.__cause__, "diag", None)
+    return getattr(diag, "constraint_name", None) == constraint
+
+
+class _SendFailed(Exception):
+    """The broker refused the message; raised to roll the claim back."""
+
+
+def claim(req: ExternalSyncRequest, now: datetime) -> bool:
+    """Mark a waiting pull as the running one, unless another pull is running.
+
+    The only place a row goes from ``PENDING`` to ``DISPATCHED``. The caller must hold the
+    lock on ``req`` and have checked :func:`ready_to_run`.
+    """
+    running = ExternalSyncRequest.objects.filter(
+        user_id=req.user_id, source=req.source, status=ExternalSyncRequestStatus.DISPATCHED
+    )
+    if running.exists():
+        return False
+    req.status = ExternalSyncRequestStatus.DISPATCHED
+    req.dispatched_at = now
+    try:
+        with transaction.atomic():
+            req.save(update_fields=["status", "dispatched_at"])
+    except IntegrityError as exc:
+        # Another pull started after the check above. No other claim can do that, because
+        # the row it would start is the one locked here, but a pod of the previous release
+        # updates rows without locking them.
+        if not violates(exc, "external_sync_one_dispatched_per_user_source"):
+            raise
+        return False
+    return True
+
+
+def dispatch_external_sync(user_id: int, source: str, *, wait: bool = True) -> bool:
+    """Claim the connection's waiting pull and send it, unless one is already running.
+
+    A connection has at most one waiting row, so ``(user_id, source)`` names it, and its
+    row lock lets one of several dispatchers (request, drain, poll, a finishing pull)
+    through.
+
+    While another pull is running, the waiting row stays ``PENDING``: retiring the running
+    one calls this again, and the drain covers a worker that died before it could.
+
+    The message is sent inside the claim's transaction. A failed send therefore rolls the
+    row back to ``PENDING`` with no release step that a crash could skip, and a worker that
+    picks the message up early waits on the row lock until the claim is committed. The
+    lock is held for as long as the send takes: well under a second when the broker refuses
+    the connection, and up to its socket timeout (10 s) when it accepts one and says nothing.
+
+    Args:
+        user_id: Owner of the connection.
+        source: An ``EXTERNAL_TASK_SOURCES`` key.
+        wait: Whether to wait for the row lock. ``False`` for a trigger, which can run in a
+            web request: whoever holds the row is already sending it or parking it. A
+            finishing pull and the drain must wait. The holder may have looked before that
+            pull was retired and be about to leave the row alone, and then no one else
+            would start it until the next drain.
+
+    Returns:
+        Whether this call claimed the row and sent it to Celery. ``False`` when nothing is
+        ready, another pull is running, the broker is unavailable, or the row is locked
+        and ``wait`` is ``False``.
+    """
+    from .tasks import external_sync
+
+    now = timezone.now()
+    try:
+        with transaction.atomic():
+            req = (
+                ExternalSyncRequest.objects.select_for_update(skip_locked=not wait)
+                .filter(ready_to_run(now), user_id=user_id, source=source)
+                .first()
             )
-            return
-        # Flip to DISPATCHED only if still PENDING, so a concurrent drain that
-        # already dispatched this row is not clobbered.
-        ExternalSyncRequest.objects.filter(
-            id=request_id, status=ExternalSyncRequestStatus.PENDING
-        ).update(
-            status=ExternalSyncRequestStatus.DISPATCHED,
-            celery_task_id=result.id,
-            dispatched_at=timezone.now(),
+            if req is None or not claim(req, now):
+                return False
+            try:
+                result = external_sync.delay(str(req.pk))
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception as exc:
+                raise _SendFailed from exc
+            req.celery_task_id = result.id
+            req.save(update_fields=["celery_task_id"])
+    except _SendFailed:
+        logger.exception(
+            "external_sync: could not send the pull for user=%s source=%s "
+            "— it stays pending and drain_external_sync will retry",
+            user_id,
+            source,
         )
+        return False
+    return True
 
-    transaction.on_commit(_dispatch)
+
+def dispatch_on_commit(user_id: int, source: str, *, wait: bool = True) -> None:
+    """Start the connection's waiting pull once the current transaction commits.
+
+    Deferred so the outbox row, or the retirement of the pull it waits for, is committed
+    before :func:`dispatch_external_sync` looks. ``wait`` is passed on to it.
+    """
+    transaction.on_commit(lambda: dispatch_external_sync(user_id, source, wait=wait))

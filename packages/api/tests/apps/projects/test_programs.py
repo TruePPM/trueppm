@@ -945,7 +945,10 @@ def test_program_action_filter_params_are_declared_only_where_they_are_honored()
     overrides" and emits the backends' parameters anyway, so only the ``exclude=True``
     form actually removes them.
     """
+    from django.urls import resolve
     from drf_spectacular.generators import SchemaGenerator
+
+    from tests.filter_params import FILTER_PARAMS, honored_params
 
     schema = SchemaGenerator().get_schema(request=None, public=True)
 
@@ -975,10 +978,18 @@ def test_program_action_filter_params_are_declared_only_where_they_are_honored()
             if p.get("in") == "query"
         }
 
+    def alias_read(path: str) -> set[str]:
+        match = resolve(path.replace("{id}", "00000000-0000-0000-0000-000000000000"))
+        view = match.func.cls()  # type: ignore[attr-defined]
+        view.action = match.func.actions["get"]  # type: ignore[attr-defined]
+        return honored_params("GET", view)
+
     offenders = sorted(
         path
         for path in own_routes
-        if path not in honors_them and ({"search", "ordering"} & query_params(path))
+        if path not in honors_them
+        and FILTER_PARAMS & query_params(path)
+        and (FILTER_PARAMS & query_params(path)) - alias_read(path)
     )
     assert not offenders, (
         f"{offenders} declare `search`/`ordering` but never call filter_queryset() — "

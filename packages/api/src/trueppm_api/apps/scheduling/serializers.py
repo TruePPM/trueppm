@@ -204,7 +204,7 @@ class MonteCarloSensitivitySerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "The task's citable reference (``PLAT-T-10``). Present on "
             "``GET /projects/{pk}/monte-carlo/latest/``, on a task run's result and on "
-            "``?expand=distribution`` history rows; empty for a task that no longer exists."
+            "``?include=distribution`` history rows; empty for a task that no longer exists."
         ),
     )
 
@@ -215,7 +215,7 @@ class MonteCarloDistributionFieldsSerializer(serializers.Serializer[dict[str, An
     Mixed into :class:`MonteCarloForecastSerializer` as flat top-level fields
     (the live-run and ``latest`` payloads), and used standalone — nested under
     a ``distribution`` key — by :meth:`MonteCarloRunSerializer.get_distribution`
-    for the history endpoint's opt-in ``?expand=distribution``. One field
+    for the history endpoint's opt-in ``?include=distribution``. One field
     definition, two positions on the wire.
     """
 
@@ -1039,7 +1039,7 @@ class MonteCarloRunSerializer(serializers.ModelSerializer[MonteCarloRun]):
         payload (snake_case, matching the ``/latest/`` response shape) ONLY when the
         view sets ``context['expand_distribution']`` — the history *list* stays
         lightweight by default and a single detail fetch opts in via
-        ``?expand=distribution``. ``None`` for legacy runs with no stored
+        ``?include=distribution``. ``None`` for legacy runs with no stored
         distribution, or whenever the flag is unset.
         """
         if not self.context.get("expand_distribution"):

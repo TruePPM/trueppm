@@ -8,7 +8,7 @@ import operator
 import re
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any, NamedTuple, cast
 
@@ -2355,6 +2355,9 @@ def _run_schedule(
         perf_counter() - _selfcheck_started,
         task_count=len(result.tasks),
     )
+    # The engine's input is one instance per task and nothing reads it past the
+    # self-check, so release it before the write-back allocates (#3831).
+    del sched_tasks, sched_project, leaf_tasks, expanded_deps, sched_deps, graph
 
     _update(80, "Writing results…")
     _writeback_started = perf_counter()
@@ -2393,6 +2396,10 @@ def _run_schedule(
         float_only_ids,
         link_only_tasks,
     ) = _apply_cpm_results(db_tasks, result_map, summary_durations)
+    # Every computed value is now on the ORM rows; drop the engine's per-task output
+    # and keep only the schedule-level fields read below (#3831).
+    del result_map
+    result = replace(result, tasks=[])
 
     # ADR-0752 §7: the suppression only makes sense once there is a prior
     # schedule to have moved *from*. A project's very first-ever CPM pass
@@ -3461,6 +3468,8 @@ def _run_program_schedule(
             cpm_seconds=graph.cpm_seconds,
             scope="program",
         )
+        # The merged engine input is read by the self-check only (#3831).
+        graph.engine_project = None
 
     now = timezone.now()
     tasks_to_update: list[Task] = []

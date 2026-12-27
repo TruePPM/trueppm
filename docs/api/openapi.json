@@ -2922,7 +2922,7 @@
         "/api/v1/assets/": {
             "get": {
                 "operationId": "v1_assets_retrieve",
-                "description": "Unified Assets feed across every project the caller can read (ADR-0428).\n\n``GET /api/v1/assets/?mine=&program=&kind=&label=&provider=&q=&cursor=&page_size=``\n\nThe workspace tier of the Assets surface. Any authenticated user reaches the\nendpoint; results are narrowed to the caller's **readable** projects via the\nsame ``ProjectMembership`` pattern the program view uses, extended from a single\nprogram to the whole instance. A user with no readable projects gets an empty\nlist, never a 403 — and the feed can never surface an asset from a project the\ncaller cannot already open, so it grants **no new reach** (this is what keeps it\nOSS rather than portfolio governance; ADR-0428).\n\n**RBAC contract (mirrors ``MeWorkView``)**: with ``mine=true`` the feed is\nhard-scoped to ``task.assignee = request.user``; there is no ``?user=`` escape\nhatch, so it can never be used as a cross-team surveillance surface (Morgan's\nboundary). ``McpReadableViewMixin`` additionally exposes the read to ``mcp:read``\ntokens with a per-token throttle (the agent asset-index use case) while leaving\nhuman traffic on the default ``user`` throttle.",
+                "description": "Unified Assets feed across every project the caller can read (ADR-0428).\n\n``GET /api/v1/assets/?mine=&program=&kind=&label=&provider=&search=&cursor=&page_size=``\n\nThe workspace tier of the Assets surface. Any authenticated user reaches the\nendpoint; results are narrowed to the caller's **readable** projects via the\nsame ``ProjectMembership`` pattern the program view uses, extended from a single\nprogram to the whole instance. A user with no readable projects gets an empty\nlist, never a 403 — and the feed can never surface an asset from a project the\ncaller cannot already open, so it grants **no new reach** (this is what keeps it\nOSS rather than portfolio governance; ADR-0428).\n\n**RBAC contract (mirrors ``MeWorkView``)**: with ``mine=true`` the feed is\nhard-scoped to ``task.assignee = request.user``; there is no ``?user=`` escape\nhatch, so it can never be used as a cross-team surveillance surface (Morgan's\nboundary). ``McpReadableViewMixin`` additionally exposes the read to ``mcp:read``\ntokens with a per-token throttle (the agent asset-index use case) while leaving\nhuman traffic on the default ``user`` throttle.",
                 "summary": "Unified Assets feed across all readable projects (workspace scope)",
                 "parameters": [
                     {
@@ -2984,6 +2984,15 @@
                     {
                         "in": "query",
                         "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
                         "schema": {
                             "type": "string"
                         },
@@ -9372,7 +9381,7 @@
         "/api/v1/me/connections/{source}/": {
             "get": {
                 "operationId": "v1_me_connections_retrieve",
-                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   flip the background-poll opt-in\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
+                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   turn the background poll on or off\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
                 "parameters": [
                     {
                         "in": "path",
@@ -12418,12 +12427,21 @@
         "/api/v1/me/search/": {
             "get": {
                 "operationId": "v1_me_search_list",
-                "description": "``GET /api/v1/me/search/`` — global cross-program work-item omni-search (ADR-0508 D4).\n\nThe ⌘K palette's global result tier (the marquee #1557 VoC ask). Spans two\nsources with **different** RBAC scopes and merges them into one ranked, paginated\nlist, each row carrying an **agile-vocabulary** breadcrumb (program / project /\nparent epic) — never a WBS code (the Product-Owner persona's hard-NO):\n\n* committed ``Task`` rows of type EPIC / STORY / TASK, plus milestones\n  (``is_milestone=True``, reported as type ``milestone``) — **project-membership** scope;\n* program ``BacklogItem`` intake rows — **program-membership** scope.\n\n**🔴 RBAC / IDOR contract**: every row is filtered to the requesting user's *live*\nmembership — a ``Task`` only via ``project__memberships__user`` (project not\ndeleted, membership not deleted) and a ``BacklogItem`` only via\n``program__memberships__user`` (program not deleted, membership not deleted). There\nis no ``?user=`` / ``?project=`` / ``?program=`` escape hatch: the search is keyed\non ``request.user`` alone, so it can never surface an epic/story/backlog title from\na project or program the caller is not a member of. Mirrors the membership\nre-filter of ``MeWorkView`` / ``/me/recent-projects/``.\n\n**Query params**:\n  * ``q`` — the search term. Fewer than :data:`_OMNI_SEARCH_MIN_Q` characters\n    (after trim) returns an empty page; the term is truncated to\n    :data:`_OMNI_SEARCH_MAX_Q` characters as a DoS guard.\n  * ``type`` — comma-separated kinds to include, from ``epic`` / ``story`` /\n    ``task`` / ``milestone``. Unknown values are ignored; an empty/absent value\n    defaults to all four (:data:`_OMNI_SEARCH_DEFAULT_TYPES`). The kinds are\n    mutually exclusive: every agile kind excludes milestones and ``milestone``\n    requires one, so no combination returns a row twice (ADR-0662).\n  * ``page`` — standard DRF page number over the merged result list.\n\n**Response**: the standard ``{count, next, previous, results}`` envelope where each\nresult is an :class:`~trueppm_api.apps.projects.serializers.OmniSearchResultSerializer`\nrow. Results are bounded to the top :data:`_OMNI_SEARCH_SCAN_CAP` matches per source\n(a search palette reads only the first page), ranked title-prefix-first, then by kind\n(epic, story, milestone, task), then alphabetically.\n\n**API-first / agent**: ``McpReadableViewMixin`` exposes the read to a personal\n``mcp:read`` token so an MCP agent can resolve \"find the Login epic\" under its own\nowner-scoped token — the resolution fact is not stranded in the web client.",
+                "description": "``GET /api/v1/me/search/`` — global cross-program work-item omni-search (ADR-0508 D4).\n\nThe ⌘K palette's global result tier (the marquee #1557 VoC ask). Spans two\nsources with **different** RBAC scopes and merges them into one ranked, paginated\nlist, each row carrying an **agile-vocabulary** breadcrumb (program / project /\nparent epic) — never a WBS code (the Product-Owner persona's hard-NO):\n\n* committed ``Task`` rows of type EPIC / STORY / TASK, plus milestones\n  (``is_milestone=True``, reported as type ``milestone``) — **project-membership** scope;\n* program ``BacklogItem`` intake rows — **program-membership** scope.\n\n**🔴 RBAC / IDOR contract**: every row is filtered to the requesting user's *live*\nmembership — a ``Task`` only via ``project__memberships__user`` (project not\ndeleted, membership not deleted) and a ``BacklogItem`` only via\n``program__memberships__user`` (program not deleted, membership not deleted). There\nis no ``?user=`` / ``?project=`` / ``?program=`` escape hatch: the search is keyed\non ``request.user`` alone, so it can never surface an epic/story/backlog title from\na project or program the caller is not a member of. Mirrors the membership\nre-filter of ``MeWorkView`` / ``/me/recent-projects/``.\n\n**Query params**:\n  * ``search`` — the search term. Fewer than :data:`_OMNI_SEARCH_MIN_Q` characters\n    (after trim) returns an empty page; the term is truncated to\n    :data:`_OMNI_SEARCH_MAX_Q` characters as a DoS guard.\n  * ``type`` — comma-separated kinds to include, from ``epic`` / ``story`` /\n    ``task`` / ``milestone``. Unknown values are ignored; an empty/absent value\n    defaults to all four (:data:`_OMNI_SEARCH_DEFAULT_TYPES`). The kinds are\n    mutually exclusive: every agile kind excludes milestones and ``milestone``\n    requires one, so no combination returns a row twice (ADR-0662).\n  * ``page`` — standard DRF page number over the merged result list.\n\n**Response**: the standard ``{count, next, previous, results}`` envelope where each\nresult is an :class:`~trueppm_api.apps.projects.serializers.OmniSearchResultSerializer`\nrow. Results are bounded to the top :data:`_OMNI_SEARCH_SCAN_CAP` matches per source\n(a search palette reads only the first page), ranked title-prefix-first, then by kind\n(epic, story, milestone, task), then alphabetically.\n\n**API-first / agent**: ``McpReadableViewMixin`` exposes the read to a personal\n``mcp:read`` token so an MCP agent can resolve \"find the Login epic\" under its own\nowner-scoped token — the resolution fact is not stranded in the web client.",
                 "summary": "Global cross-program work-item omni-search",
                 "parameters": [
                     {
                         "in": "query",
                         "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
                         "schema": {
                             "type": "string"
                         },
@@ -18058,7 +18076,7 @@
         "/api/v1/programs/{id}/task-search/": {
             "get": {
                 "operationId": "v1_programs_task_search_retrieve",
-                "description": "Search tasks across a program's projects, to pick a cross-project edge.\n\nURL: ``GET /api/v1/programs/{pk}/task-search/?q=<term>&exclude_project=<uuid>``\n\nBacks the ADR-0120 cross-project dependency picker: the schedule picker is\nsingle-project, so a user cannot today reach a sibling project's task to\ngate against it. This returns a slim, sensitive-field-free list scoped to\nthe program's member projects **the caller can actively read** — the D5\n\"creator needs read access to both tasks\" creation rule. A member project\nthe caller cannot read is simply not searched (its tasks are not offered),\nso no unauthorized task titles leak through the picker.\n\nSlim shape (``[{id, name, short_id, short_id_display, qualified_id,\nproject_id, project_name}]``) carries no cost/budget/status/assignee\nfields, so role-based field visibility is moot — project readability is\nthe only gate (same rationale as the per-project ``TaskViewSet.search``\naction). ``short_id`` is still returned for callers that need the raw\nvalue, but ``short_id_display``/``qualified_id`` are what a UI must\nrender (#2671) — this hand-built row bypassed ``TaskSerializer``\nentirely and returned the raw hex, which is exactly the leak both the\ncross-project dependency picker (``ScheduleDependencyPicker``) and the\ncross-project relation picker (``RelatedLinkPicker``) inherited from it.\n``qualified_id`` is where this endpoint matters most: it is the only one\nof the six/seven #2671 sites where results are genuinely cross-project,\nso the project-code prefix is what disambiguates two sibling projects'\ntask 3 from each other.",
+                "description": "Search tasks across a program's projects, to pick a cross-project edge.\n\nURL: ``GET /api/v1/programs/{pk}/task-search/?search=<term>&exclude_project=<uuid>``\n\nBacks the ADR-0120 cross-project dependency picker: the schedule picker is\nsingle-project, so a user cannot today reach a sibling project's task to\ngate against it. This returns a slim, sensitive-field-free list scoped to\nthe program's member projects **the caller can actively read** — the D5\n\"creator needs read access to both tasks\" creation rule. A member project\nthe caller cannot read is simply not searched (its tasks are not offered),\nso no unauthorized task titles leak through the picker.\n\nSlim shape (``[{id, name, short_id, short_id_display, qualified_id,\nproject_id, project_name}]``) carries no cost/budget/status/assignee\nfields, so role-based field visibility is moot — project readability is\nthe only gate (same rationale as the per-project ``TaskViewSet.search``\naction). ``short_id`` is still returned for callers that need the raw\nvalue, but ``short_id_display``/``qualified_id`` are what a UI must\nrender (#2671) — this hand-built row bypassed ``TaskSerializer``\nentirely and returned the raw hex, which is exactly the leak both the\ncross-project dependency picker (``ScheduleDependencyPicker``) and the\ncross-project relation picker (``RelatedLinkPicker``) inherited from it.\n``qualified_id`` is where this endpoint matters most: it is the only one\nof the six/seven #2671 sites where results are genuinely cross-project,\nso the project-code prefix is what disambiguates two sibling projects'\ntask 3 from each other.",
                 "summary": "Search tasks across a program's projects (cross-project dep picker)",
                 "parameters": [
                     {
@@ -18086,8 +18104,16 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Case-insensitive substring matched against task name or notes.",
-                        "required": true
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Case-insensitive substring matched against task name or notes. An absent or blank term returns an empty list."
                     }
                 ],
                 "tags": [
@@ -18972,7 +18998,7 @@
         "/api/v1/programs/{program_pk}/assets/": {
             "get": {
                 "operationId": "v1_programs_assets_retrieve",
-                "description": "Unified Assets feed across a program's member projects (ADR-0215).\n\n``GET /api/v1/programs/{program_pk}/assets/?kind=&label=&provider=&q=&cursor=&page_size=``\n\nAny program member reaches the endpoint; results are narrowed to the caller's\n**readable** member projects (the audited ``ProgramViewSet.task_search``\npattern) so no asset from a project the caller cannot read leaks through. A\nprogram member with no readable child projects gets an empty list, never a\n403. Cross-program / portfolio rollups are Enterprise and out of scope.",
+                "description": "Unified Assets feed across a program's member projects (ADR-0215).\n\n``GET /api/v1/programs/{program_pk}/assets/?kind=&label=&provider=&search=&cursor=&page_size=``\n\nAny program member reaches the endpoint; results are narrowed to the caller's\n**readable** member projects (the audited ``ProgramViewSet.task_search``\npattern) so no asset from a project the caller cannot read leaks through. A\nprogram member with no readable child projects gets an empty list, never a\n403. Cross-program / portfolio rollups are Enterprise and out of scope.",
                 "summary": "Unified Assets feed for a program (files + external links across member projects)",
                 "parameters": [
                     {
@@ -19028,6 +19054,15 @@
                     {
                         "in": "query",
                         "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
                         "schema": {
                             "type": "string"
                         },
@@ -19101,7 +19136,7 @@
         "/api/v1/programs/{program_pk}/backlog-items/": {
             "get": {
                 "operationId": "v1_programs_backlog_items_list",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "List the program's backlog items, optionally filtered.",
                 "parameters": [
                     {
                         "in": "query",
@@ -19161,6 +19196,15 @@
                     {
                         "in": "query",
                         "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
                         "schema": {
                             "type": "string"
                         },
@@ -32075,7 +32119,8 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Set to 'distribution' to include each run's persisted distribution ({histogram_buckets, confidence_curve, sensitivity}) payload (#1231). Omitted by default to keep the list lightweight; distribution is null unless expanded or for legacy runs with no stored distribution."
+                        "description": "Deprecated alias of `include` (#4480), read only when `include` is absent; earliest removal 0.6.",
+                        "deprecated": true
                     },
                     {
                         "in": "path",
@@ -32086,6 +32131,14 @@
                         },
                         "required": true,
                         "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "include",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Set to 'distribution' to include each run's persisted distribution ({histogram_buckets, confidence_curve, sensitivity}) payload (#1231). Omitted by default to keep the list lightweight; distribution is null unless included or for legacy runs with no stored distribution."
                     }
                 ],
                 "tags": [
@@ -32111,7 +32164,7 @@
                                 }
                             }
                         },
-                        "description": "Project Monte Carlo run history (ADR-0175/0143). When the per-workspace config disables history, enabled is false and results is empty. Each run carries P50/P80/P95, cpm_finish, n_simulations, task_count, status_date (the data date the run was computed against — null for runs persisted before #2638), a per-percentile delta vs the previous run (null on the oldest row), triggered_by_name (non-null only for the resolved attribution audience), and distribution (only when ?expand=distribution)."
+                        "description": "Project Monte Carlo run history (ADR-0175/0143). When the per-workspace config disables history, enabled is false and results is empty. Each run carries P50/P80/P95, cpm_finish, n_simulations, task_count, status_date (the data date the run was computed against — null for runs persisted before #2638), a per-percentile delta vs the previous run (null on the oldest row), triggered_by_name (non-null only for the resolved attribution audience), and distribution (only when ?include=distribution)."
                     },
                     "404": {
                         "content": {
@@ -38889,7 +38942,7 @@
         "/api/v1/projects/{project_pk}/assets/": {
             "get": {
                 "operationId": "v1_projects_assets_retrieve",
-                "description": "Unified Assets feed for a single project (ADR-0215).\n\n``GET /api/v1/projects/{project_pk}/assets/?kind=&label=&provider=&q=&cursor=&page_size=``\n\nAny project member (Viewer+) may read; a non-member gets 403 (membership is\nchecked at ``has_permission`` via the ``project_pk`` kwarg). Archived projects\nstay readable — this is a read-only browse surface (``IsProjectNotArchived`` is\ndeliberately omitted, matching the history/changelog reads).",
+                "description": "Unified Assets feed for a single project (ADR-0215).\n\n``GET /api/v1/projects/{project_pk}/assets/?kind=&label=&provider=&search=&cursor=&page_size=``\n\nAny project member (Viewer+) may read; a non-member gets 403 (membership is\nchecked at ``has_permission`` via the ``project_pk`` kwarg). Archived projects\nstay readable — this is a read-only browse surface (``IsProjectNotArchived`` is\ndeliberately omitted, matching the history/changelog reads).",
                 "summary": "Unified Assets feed for a project (files + external links, cursor-paginated)",
                 "parameters": [
                     {
@@ -38945,6 +38998,15 @@
                     {
                         "in": "query",
                         "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
                         "schema": {
                             "type": "string"
                         },
@@ -72543,7 +72605,7 @@
         "/api/v1/tasks/search/": {
             "get": {
                 "operationId": "v1_tasks_search_list",
-                "description": "Board card full-text search (#323, ADR-0145).\n\nReturns a slim ``[{id, name, status, short_id}]`` list of cards whose title\n(``name``), description (``notes``) or any live comment body contains ``?q=``\n(case-insensitive substring), so the board client can dim non-matching cards in place. The\nslim shape deliberately carries no cost/budget/sensitive fields, so\nrole-based field visibility is moot — project membership is the only gate.\nIDOR-safe: ``ProjectScopedViewSet`` already restricts the queryset to\nprojects the requester is an active member of, and ``?project=`` is required.\n\nA comment match is a filter, not a projection: the response shape is\nunchanged. Comments carry no per-comment visibility (every project member\nreads every non-deleted comment on a task they can read), so matching them\nleaks nothing the membership-scoped queryset does not already expose;\nsoft-deleted comments are excluded. Matched through one ``EXISTS`` subquery\n(no join, so no row duplication) backed by the ``comment_body_trgm`` index.",
+                "description": "Board card full-text search (#323, ADR-0145).\n\nReturns a slim ``[{id, name, status, short_id}]`` list of cards whose title\n(``name``), description (``notes``) or any live comment body contains ``?search=``\n(case-insensitive substring), so the board client can dim non-matching cards in place. The\nslim shape deliberately carries no cost/budget/sensitive fields, so\nrole-based field visibility is moot — project membership is the only gate.\nIDOR-safe: ``ProjectScopedViewSet`` already restricts the queryset to\nprojects the requester is an active member of, and ``?project=`` is required.\n\nA comment match is a filter, not a projection: the response shape is\nunchanged. Comments carry no per-comment visibility (every project member\nreads every non-deleted comment on a task they can read), so matching them\nleaks nothing the membership-scoped queryset does not already expose;\nsoft-deleted comments are excluded. Matched through one ``EXISTS`` subquery\n(no join, so no row duplication) backed by the ``comment_body_trgm`` index.",
                 "summary": "Full-text search board cards by title, description and comments (#323)",
                 "parameters": [
                     {
@@ -72562,8 +72624,16 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Search term. Case-insensitive substring match over a card's name (title) and notes (description). Trimmed; capped at 100 chars.",
-                        "required": true
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Search term. Case-insensitive substring match over a card's name (title), notes (description) and comments. Trimmed; capped at 100 chars. An absent or blank term returns an empty list."
                     }
                 ],
                 "tags": [
@@ -73315,11 +73385,20 @@
         "/api/v1/users/search/": {
             "get": {
                 "operationId": "v1_users_search_list",
-                "description": "GET /api/v1/users/search/?q=<term> — workspace user typeahead for member invite.\n\nReturns up to 10 active users matching username or email (case-insensitive).\nThe email is matched but never returned (#815, ADR-0061 amended): the previous\nserializer echoed every matched user's email, so a single authenticated account\ncould paginate the typeahead to harvest the whole workspace's email list. The\nsubstantive fix is dropping ``email`` from the payload + a per-user throttle.\nDefense in depth:\n\n- ``IsWorkspaceMember`` — a deactivated membership (or, once explicit\n  memberships/multi-workspace land, a non-member) is denied. In a single-\n  workspace OSS deploy every active account is an implicit member, so this is\n  the semantically-correct gate rather than an added restriction today; and\n- a per-user 60/min throttle (``user_search`` scope) bounds bulk scraping.\n\nEmail matches only on the full address (``iexact``); a fragment matches usernames\nonly (#3639).\n\nReturns an empty list when q is fewer than 2 characters.",
+                "description": "GET /api/v1/users/search/?search=<term> — workspace user typeahead for member invite.\n\nReturns up to 10 active users matching username or email (case-insensitive).\nThe email is matched but never returned (#815, ADR-0061 amended): the previous\nserializer echoed every matched user's email, so a single authenticated account\ncould paginate the typeahead to harvest the whole workspace's email list. The\nsubstantive fix is dropping ``email`` from the payload + a per-user throttle.\nDefense in depth:\n\n- ``IsWorkspaceMember`` — a deactivated membership (or, once explicit\n  memberships/multi-workspace land, a non-member) is denied. In a single-\n  workspace OSS deploy every active account is an implicit member, so this is\n  the semantically-correct gate rather than an added restriction today; and\n- a per-user 60/min throttle (``user_search`` scope) bounds bulk scraping.\n\nEmail matches only on the full address (``iexact``); a fragment matches usernames\nonly (#3639).\n\nReturns an empty list when the term is fewer than 2 characters.",
                 "parameters": [
                     {
                         "in": "query",
                         "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated alias of `search` (#4480), read only when `search` is absent; earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
                         "schema": {
                             "type": "string"
                         },
@@ -86720,7 +86799,7 @@
             },
             "ExternalConnectionUpsertRequest": {
                 "type": "object",
-                "description": "Payload for ``PUT /me/connections/{source}/`` (connect or update).\n\n``secret`` is the user's own API token / PAT (write-only, never echoed).\n``base_url`` is the source host — Jira Cloud ``https://<tenant>.atlassian.net``\nor a self-hosted Jira Data Center / Server host — allow-listed downstream.\n``deployment`` (``cloud`` default | ``server``) selects the Cloud vs DC/Server\nAPI + auth shape. ``account_email`` (Cloud Basic auth only) + ``jql`` +\n``project_keys`` are stored in the credential's ``config`` — the source reads\nthem at pull time. ``jql`` selects what to pull; ``project_keys`` narrows it\nand is **ANDed onto** the query, whether that query is the default or a\ncustom ``jql``, so the project filter can only ever restrict the pull.\n\n``poll_enabled`` opts the connection into the background poll (ADR-0097 §4).\nIt is declared **without** a ``default`` on purpose: a PUT rebuilds ``config``\nwholesale, so a defaulted field would silently switch polling off every time\nthe owner re-connected to rotate a token. Absent from the payload therefore\nmeans \"keep what this connection already had\" — see\n:meth:`ExternalConnectionView.put`.",
+                "description": "Payload for ``PUT /me/connections/{source}/`` (connect or update).\n\n``secret`` is the user's own API token / PAT (write-only, never echoed).\n``base_url`` is the source host — Jira Cloud ``https://<tenant>.atlassian.net``\nor a self-hosted Jira Data Center / Server host — allow-listed downstream.\n``deployment`` (``cloud`` default | ``server``) selects the Cloud vs DC/Server\nAPI + auth shape. ``account_email`` (Cloud Basic auth only) + ``jql`` +\n``project_keys`` are stored in the credential's ``config`` — the source reads\nthem at pull time. ``jql`` selects what to pull; ``project_keys`` narrows it\nand is **ANDed onto** the query, whether that query is the default or a\ncustom ``jql``, so the project filter can only ever restrict the pull.\n\n``poll_enabled`` turns the background poll on or off (ADR-0097 §4 and its #2707\namendment). It is declared **without** a ``default`` on purpose: a PUT rebuilds\n``config`` wholesale, so a defaulted field would silently overwrite the owner's\nchoice every time they re-connected to rotate a token. Absent from the payload\ntherefore means \"on for a new connection, unchanged for an existing one\" — see\n:meth:`ExternalConnectionView.put`.",
                 "properties": {
                     "secret": {
                         "type": "string",
@@ -86772,7 +86851,7 @@
                     },
                     "poll_enabled": {
                         "type": "boolean",
-                        "description": "Opt this connection into the background poll (ADR-0097 §4). Omit to leave the current setting untouched — a re-connect must not silently switch polling off. Default off for a connection that never set it."
+                        "description": "Whether the background poll (ADR-0097 §4) picks this connection up. Omit it to turn polling on for a new connection and to leave an existing connection's setting unchanged. An explicit value always wins."
                     }
                 },
                 "required": [
@@ -90621,7 +90700,7 @@
             },
             "MonteCarloDistributionFields": {
                 "type": "object",
-                "description": "The ``{histogram_buckets, confidence_curve, sensitivity}`` shape (#1231).\n\nMixed into :class:`MonteCarloForecastSerializer` as flat top-level fields\n(the live-run and ``latest`` payloads), and used standalone — nested under\na ``distribution`` key — by :meth:`MonteCarloRunSerializer.get_distribution`\nfor the history endpoint's opt-in ``?expand=distribution``. One field\ndefinition, two positions on the wire.",
+                "description": "The ``{histogram_buckets, confidence_curve, sensitivity}`` shape (#1231).\n\nMixed into :class:`MonteCarloForecastSerializer` as flat top-level fields\n(the live-run and ``latest`` payloads), and used standalone — nested under\na ``distribution`` key — by :meth:`MonteCarloRunSerializer.get_distribution`\nfor the history endpoint's opt-in ``?include=distribution``. One field\ndefinition, two positions on the wire.",
                 "properties": {
                     "histogram_buckets": {
                         "type": "array",
@@ -91203,7 +91282,7 @@
                     },
                     "qualified_id": {
                         "type": "string",
-                        "description": "The task's citable reference (``PLAT-T-10``). Present on ``GET /projects/{pk}/monte-carlo/latest/``, on a task run's result and on ``?expand=distribution`` history rows; empty for a task that no longer exists."
+                        "description": "The task's citable reference (``PLAT-T-10``). Present on ``GET /projects/{pk}/monte-carlo/latest/``, on a task run's result and on ``?include=distribution`` history rows; empty for a task that no longer exists."
                     }
                 },
                 "required": [

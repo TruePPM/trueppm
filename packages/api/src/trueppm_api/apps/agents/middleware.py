@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.http import HttpRequest, HttpResponse
 
 from trueppm_api.apps.agents.deferred import drain_agent_actions, queue_agent_action
@@ -28,6 +28,7 @@ from trueppm_api.apps.agents.write_audit import (
     resolves_to_non_atomic_view,
     token_write_audit_kwargs,
 )
+from trueppm_api.core.commit_deadlock import deadlock_response
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +42,12 @@ class AgentActionAuditMiddleware:
     returns — still inside the outer transaction — a successful write
     (``request.auth`` is an ``ApiToken``, status < 400) appends its hash-chained row.
     The single ``COMMIT`` on leaving the block makes the write and its row durable
-    together; an append that raises rolls the write back and the request 500s. A view
-    that raised has already rolled its savepoint back, so no success is recorded for a
-    write that did not happen. Human session/JWT writes never open the outer block.
+    together; an append that raises rolls the write back and the request 500s. A
+    deadlock in the append or at that COMMIT rolls both back too and answers the
+    retryable 409 (#5534): this block is the request's real transaction, so no other
+    layer sees the error. A view that raised has already rolled its savepoint back, so
+    no success is recorded for a write that did not happen. Human session/JWT writes
+    never open the outer block.
 
     A view that opted out of ``ATOMIC_REQUESTS`` is not wrapped (it chose to commit as
     it goes), and a token write that reached a view without presenting the header is
@@ -80,11 +84,18 @@ class AgentActionAuditMiddleware:
 
     def _atomic_token_write(self, request: HttpRequest) -> HttpResponse:
         prime_request_body(request)
-        with transaction.atomic():
-            response = self.get_response(request)
-            # Fail-closed: a raise here leaves the block with an exception, so the
-            # write rolls back with the row it could not get.
-            record_token_write(request, response)
+        try:
+            with transaction.atomic():
+                response = self.get_response(request)
+                # Fail-closed: a raise here leaves the block with an exception, so the
+                # write rolls back with the row it could not get.
+                record_token_write(request, response)
+        except OperationalError as exc:
+            # Caught outside the block, so the write and its row are already undone.
+            conflict = deadlock_response(request, exc)
+            if conflict is None:
+                raise
+            return conflict
         return response
 
     def _audit_after_the_fact(self, request: HttpRequest, response: HttpResponse) -> None:

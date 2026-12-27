@@ -164,6 +164,13 @@ Planned for 0.5: `get_project` will return the server's own `health_band` (`on_t
 | `list_my_work` | — | Your assigned tasks across every project you belong to. |
 | `list_my_assets` | optional `kind` (`file` or `link`), `provider`, `label`, `program_id`, `q` (text in the title or URL, at most 100 characters), `cursor`, `page_size` (1–100, default 50) | The files and links on your assigned tasks across every project you belong to, newest first: title, address, provider, status, labels, the task, project and program, who added a file, and when. Always your own tasks only, and never file contents. Projects closed to agent reads are left out. `provider` and `label` match links only, so they exclude files. A blank `q`, `provider`, `label` or `cursor` is refused; omit the argument instead. A stored file has a `download_url`, which is an API path for the web app: it is not a signed link, and a read-only token cannot open it. There is no total count: when more rows exist the result carries `truncated: true` and a `next_cursor` to pass back as `cursor` with the same filters. Ships in 0.5. |
 
+In 0.5, a blank filter value will be refused before any request is made: each
+`list_tasks` text filter (`status`, `sprint`, `type`, `q`, `owner`, `label`,
+`due`, `epic`), and an empty `resource_ids` list on `get_resource_allocation` and
+`get_resource_contention`. The server reads a blank value as not given, so the
+answer would otherwise cover everything. Omit the argument (or send null) to leave
+a filter off.
+
 The `list_tasks` keys `q`, `owner`, `label`, `due`, `epic`, `critical` and `blocked`
 will need a server from the release that ships them, 0.5. An older server will ignore
 them and return unfiltered results. `owner` other than `me` will need Resources read,

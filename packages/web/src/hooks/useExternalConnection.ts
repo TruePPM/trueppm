@@ -146,9 +146,9 @@ export interface ConnectExternalSourceInput {
   jql?: string;
   project_keys?: string[];
   /**
-   * Opt this connection into the background poll (#3104). Omit to leave the
-   * existing setting alone — the backend preserves it across a re-connect, so a
-   * token rotation never silently stops a connection polling.
+   * Whether the background poll picks this connection up (#3104). Omit it: the
+   * backend turns polling on for a new connection (#2707) and preserves the setting
+   * across a re-connect, so a token rotation never silently changes it.
    */
   poll_enabled?: boolean;
 }
@@ -255,7 +255,7 @@ export function useSyncExternalSource(
 }
 
 /**
- * `PATCH /me/connections/<source>/` — flip the background-poll opt-in (#3104).
+ * `PATCH /me/connections/<source>/` — turn the background poll on or off (#3104).
  *
  * A separate call from `useConnectExternalSource` because the `PUT` requires the
  * user's API token, which is write-only and can never be read back — a toggle

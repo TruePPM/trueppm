@@ -6,6 +6,7 @@ documentedFor: "0.5"
 
 :::note[Ships in 0.5]
 The `sync_id_collision` response code described under offline sync ships in 0.5. In 0.4 that `409` carries only `detail`.
+Polling that starts on for a new external connection also ships in 0.5. In 0.4 it starts off.
 :::
 
 ## Webhooks
@@ -169,10 +170,11 @@ the same reason every other action here is scoped — the `(user, source)` filte
 is the only lookup.
 
 `poll_enabled` also appears on the summary and is accepted by `PUT`. On `PUT` it
-is the one config key that is **preserved when omitted**: the rest of the stored
-config is rebuilt from the payload, but silently switching a connection's polling
-off on every token rotation would be a change the caller never asked for. Send
-`poll_enabled: false` explicitly to turn it off. A connection whose `status` is
+is the one config key that is **preserved when omitted** on a connection you already
+have: the rest of the stored config is rebuilt from the payload, but silently switching a connection's polling
+off on every token rotation would be a change the caller never asked for. From 0.5, a
+`PUT` that creates a **new** connection and omits `poll_enabled` will turn polling on;
+in 0.4 it starts off. Send `poll_enabled: false` explicitly to turn it off. A connection whose `status` is
 `auth_failed` or `invalid_filter` is skipped by the poll regardless of the flag —
 those states need a re-connect, and polling them would spend a request per tick to
 fail the same way.
@@ -310,9 +312,9 @@ Program Manager+. A group in an archived project or a closed program is read-onl
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/assets/?mine=&program=&kind=&label=&provider=&q=&cursor=&page_size=` | Workspace-wide feed across every project the caller can read |
-| GET | `/api/v1/projects/{id}/assets/?kind=&label=&provider=&q=&cursor=&page_size=` | One project's feed (Viewer+; readable even on an archived project) |
-| GET | `/api/v1/programs/{id}/assets/?kind=&label=&provider=&q=&cursor=&page_size=` | A program's feed, aggregated across its member projects |
+| GET | `/api/v1/assets/?mine=&program=&kind=&label=&provider=&search=&cursor=&page_size=` | Workspace-wide feed across every project the caller can read |
+| GET | `/api/v1/projects/{id}/assets/?kind=&label=&provider=&search=&cursor=&page_size=` | One project's feed (Viewer+; readable even on an archived project) |
+| GET | `/api/v1/programs/{id}/assets/?kind=&label=&provider=&search=&cursor=&page_size=` | A program's feed, aggregated across its member projects |
 
 Read-only, cursor-paginated aggregation of every task's file attachments and
 external links (ADR-0215/ADR-0428). The workspace tier never surfaces an asset

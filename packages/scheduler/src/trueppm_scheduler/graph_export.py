@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import (
     dataclass,
 )
@@ -63,12 +64,15 @@ from trueppm_scheduler.engine.summary import (
 from trueppm_scheduler.models import (
     DependencyType,
     Project,
+    _dependency_label,
     _error_text,
     _parse_date,
+    _read,
     _reject_duplicate_keys,
     _reject_nonfinite,
     _short_list,
     _short_repr,
+    _task_label,
 )
 
 GRAPH_FORMAT_VERSION = 1
@@ -245,7 +249,9 @@ class GraphExport:
 
     @classmethod
     def _from_dict(cls, data: dict[str, Any]) -> GraphExport:
-        version = data["format_version"]
+        _require_object(data, "graph export")
+        # An absent version is left to the key check below, which names it.
+        version = data.get("format_version", GRAPH_FORMAT_VERSION)
         # ``1.0 == 1`` in Python, so the type is checked too: the format is
         # versioned by integer and a float spelling is a different document.
         if type(version) is not int or version != GRAPH_FORMAT_VERSION:
@@ -264,8 +270,13 @@ class GraphExport:
                 raise InvalidScheduleInput(
                     f"Graph export has {len(items)} {what}, over the maximum of {MAX_DEPENDENCIES}."
                 )
-        nodes = tuple(_node_from_dict(n) for n in raw_nodes)
-        edges = tuple(_edge_from_dict(e) for e in raw_edges)
+        nodes = tuple(
+            _read(f"nodes[{i}]", _node_from_dict, n, _task_label) for i, n in enumerate(raw_nodes)
+        )
+        edges = tuple(
+            _read(f"edges[{i}]", _edge_from_dict, e, _dependency_label)
+            for i, e in enumerate(raw_edges)
+        )
         export = cls(
             project_id=_req_str(data["project_id"], "project_id"),
             project_start=_parse_date(data["project_start"], "project_start"),
@@ -335,11 +346,23 @@ _NODE_KEYS = frozenset(
 _EDGE_KEYS = frozenset({"predecessor_id", "successor_id", "dep_type", "lag_days", "is_driving"})
 
 
-def _require_keys(d: dict[str, Any], allowed: frozenset[str], what: str) -> None:
-    """Refuse a key the format does not define, so a typo or a newer document is loud."""
-    extra = sorted(k for k in d if k not in allowed)
+def _require_object(d: Any, what: str) -> None:
+    if not isinstance(d, Mapping):
+        raise InvalidScheduleInput(f"A {what} must be a JSON object, got {type(d).__name__}.")
+
+
+def _require_keys(d: dict[str, Any], keys: frozenset[str], what: str) -> None:
+    """Refuse a key the format does not define (a typo, a newer document), or a missing one.
+
+    Every key of the graph format is required, so ``keys`` is both lists.
+    """
+    # Sorted by repr: a dict built in Python can mix key types, which do not compare.
+    extra = sorted((k for k in d if k not in keys), key=_short_repr)
     if extra:
         raise InvalidScheduleInput(f"Unknown key(s) in {what}: " + _short_list(extra))
+    missing = sorted(k for k in keys if k not in d)
+    if missing:
+        raise InvalidScheduleInput(f"Missing required key(s) in {what}: " + _short_list(missing))
 
 
 def _req_str(value: Any, name: str) -> str:
@@ -371,6 +394,7 @@ def _req_days(value: Any, name: str) -> float:
 
 
 def _node_from_dict(d: dict[str, Any]) -> GraphNode:
+    _require_object(d, "graph node")
     _require_keys(d, _NODE_KEYS, "graph node")
     return GraphNode(
         id=_req_str(d["id"], "node id"),
@@ -386,6 +410,7 @@ def _node_from_dict(d: dict[str, Any]) -> GraphNode:
 
 
 def _edge_from_dict(d: dict[str, Any]) -> GraphEdge:
+    _require_object(d, "graph edge")
     _require_keys(d, _EDGE_KEYS, "graph edge")
     dep_type = _req_str(d["dep_type"], "dep_type")
     if dep_type not in _DEP_TYPES:

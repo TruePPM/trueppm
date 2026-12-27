@@ -94,7 +94,7 @@ export function assetParams(filters: AssetFilterState): Record<string, string> {
   if (filters.provider) params.provider = filters.provider;
   if (filters.program) params.program = filters.program;
   const q = filters.q.trim();
-  if (q) params.q = q;
+  if (q) params.search = q;
   return params;
 }
 

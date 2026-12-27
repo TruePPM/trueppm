@@ -70,6 +70,8 @@ _SEMANTIC_ONLY = {
         "zero_working_days",
     },
     "parse_rejects": {
+        # ``const: 1`` accepts 1.0; the description says to write the integer.
+        "project_format_version_float",
         "project_sprint_length_days_float_integral",
         "task_duration_out_of_range",
     },

@@ -7,7 +7,10 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 The `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS_INTEGRATIONS` setting for a self-hosted
 instance on a private network ships in 0.5. In 0.4 that host goes in
-`TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. Everything else on this page is in 0.4.
+`TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. **Check for new items automatically** will be on for
+a newly connected source from 0.5; in 0.4 it starts off. **Changes while a sync is
+running** and **When a pull is already running** also describe 0.5. Everything else on
+this page is in 0.4.
 :::
 
 TruePPM lets each contributor connect their **own** Git host credentials and
@@ -214,15 +217,22 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   **Disconnect** (with a confirmation step) removes the stored token and clears the
   source's items from My Work. Nothing in Jira is ever modified — you can reconnect
   at any time.
-- **Check for new items automatically** — a switch on the connected card, **off by
-  default**. Off, the source refreshes only when you press **Sync now** (or when
+- **Changes while a sync is running** — from 0.5, if you disconnect, or save a new
+  token, host or filter, before a running sync finishes, TruePPM will discard that
+  sync's result. After a disconnect nothing will come back into My Work. After a change,
+  TruePPM will sync again with the new settings. If Jira had just rate-limited you, that
+  sync will first wait as long as Jira asked for, unless you changed the host.
+- **Check for new items automatically** — a switch on the connected card. From
+  0.5 it will be **on** for a source you newly connect, and the connect wizard will say
+  so; in 0.4 it starts off. An upgrade changes no existing connection. Off, the source refreshes only when you press **Sync now** (or when
   opening My Work finds the cache stale). On, TruePPM checks the source for you
   about every 15 minutes. It is per connection and per person: nobody else — not a
-  project Admin, not an Owner — can turn it on for your account, and turning it on
+  project Admin, not an Owner — can change it for your account, and it
   spends only your own Jira rate budget. The pull it makes is the same read-only,
   one-way pull as **Sync now**; nothing is written back either way. The setting
   survives reconnecting with a new token, so rotating an expired credential does
-  not silently stop the automatic check.
+  not silently stop the automatic check. From 0.5, TruePPM will not check a source
+  whose owner's account is deactivated.
 - **When automatic checking is paused** — a connection that needs a **Reconnect**
   or an **Update filter** stops being checked automatically until you fix it, even
   with the switch on. The card says so beside the switch rather than claiming a
@@ -240,6 +250,9 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   shortly after. The connection stays **Active** and your existing items stay in
   My Work throughout — a rate limit is the source asking for a moment, not a
   broken connection, and it is deliberately not reported as one.
+- **When a pull is already running** — from 0.5, a second one, for example from opening
+  My Work, will wait and start when the first ends. If Jira rate-limited the first, the
+  second will wait as long as Jira asked for.
 - Enterprise sources appear here automatically when the Enterprise edition is
   installed — the OSS build shows only OSS sources.
 

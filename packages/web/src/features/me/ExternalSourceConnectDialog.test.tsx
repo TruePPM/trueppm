@@ -55,6 +55,17 @@ describe('ExternalSourceConnectDialog', () => {
     expect(cont).toBeEnabled();
   });
 
+  it('says a new connection is checked automatically, and leaves the setting to the server', () => {
+    render(<ExternalSourceConnectDialog source={JIRA} onDismiss={vi.fn()} />);
+    fillCredentials();
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(
+      screen.getByText(/check Jira for new items about every 15 minutes.*turn this off in Connected Accounts/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Start importing/i }));
+    expect(connectMutate.mock.calls[0][0]).not.toHaveProperty('poll_enabled');
+  });
+
   it('frames the connection as read-only, not an OAuth redirect', () => {
     render(<ExternalSourceConnectDialog source={JIRA} onDismiss={vi.fn()} />);
     expect(screen.getByText(/Read-only access/i)).toBeInTheDocument();
@@ -197,6 +208,8 @@ describe('ExternalSourceConnectDialog', () => {
     fireEvent.change(screen.getByLabelText(/API token/i), { target: { value: 'fresh_token' } });
     fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
     expect(screen.getByDisplayValue('project in (RIV, BAY) AND labels = mine')).toBeInTheDocument();
+    // A reconnect keeps the owner's setting, so it promises nothing about it.
+    expect(screen.queryByText(/about every 15 minutes/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Start importing/i }));
     expect(connectMutate).toHaveBeenCalledWith(
       expect.objectContaining({

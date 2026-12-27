@@ -9,10 +9,10 @@ Four tasks, all registered under short names for Beat (#319):
   ``@idempotent_task`` lock.
 - ``drain_external_sync`` — 300 s outbox drain: dispatch stranded ``PENDING``
   rows and recover orphaned ``DISPATCHED`` ones (ADR-0097 §Durable Execution #2).
-- ``poll_external_sources`` — low-frequency opt-in poll: enqueue a pull for every
-  connection whose owner opted in (``config["poll_enabled"]``, set from the
-  Connected Accounts toggle). Default-off, so this no-ops until a user turns
-  polling on (ADR-0097 §4).
+- ``poll_external_sources`` — low-frequency poll: enqueue a pull for every
+  connection with ``config["poll_enabled"]`` set. Connecting a source sets it, and the
+  Connected Accounts toggle turns it off (ADR-0097 §4, #2707 amendment). No-ops until
+  a user connects a source.
 - ``purge_external_sync`` — nightly cleanup: hard-delete terminal outbox rows and
   long-stale ``ExternalWorkItem`` cache rows (ADR-0097 §Durable Execution #6).
 
@@ -23,12 +23,14 @@ recorded. The pull can **never** mint a ``Task`` (the §2 read-only invariant).
 
 from __future__ import annotations
 
+import copy
 import logging
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import UUID
 
-from celery.exceptions import SoftTimeLimitExceeded
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from trueppm_api.core.idempotent import idempotent_task
@@ -61,6 +63,14 @@ from .models import (
     ExternalSyncRequestStatus,
     ExternalWorkItem,
     IntegrationCredential,
+)
+from .services import (
+    claim,
+    dispatch_external_sync,
+    dispatch_on_commit,
+    enqueue_external_sync,
+    ready_to_run,
+    violates,
 )
 
 logger = logging.getLogger(__name__)
@@ -129,6 +139,10 @@ _STALE_ITEM_RETENTION = timedelta(days=7)
     time_limit=30,
     acks_late=True,
     reject_on_worker_lost=True,
+    # The outcome is on the outbox row; nothing reads the Celery result. Keeping one would
+    # also make every send subscribe to the result store first, which retries for about
+    # 20 s when Valkey is down, and the send can be in a web request.
+    ignore_result=True,
     name="integrations.external_sync",
 )
 def external_sync(self: object, request_id: str) -> None:
@@ -141,131 +155,286 @@ def external_sync(self: object, request_id: str) -> None:
     _do_sync(request_id)
 
 
+#: ``config`` keys a fetch does not depend on: the worker's own two, and the poll switch.
+#: Every other key counts as a fetch setting, including one a source outside this repo adds.
+_NON_FETCH_CONFIG_KEYS = frozenset({"status", "last_sync", "poll_enabled"})
+
+
+def _fetch_settings(config: dict[str, Any] | None) -> dict[str, Any]:
+    """The part of ``config`` that decides what a fetch asks the source for."""
+    return {k: v for k, v in (config or {}).items() if k not in _NON_FETCH_CONFIG_KEYS}
+
+
+@dataclass(frozen=True)
+class _PullInputs:
+    """What one fetch was made with, kept to check the connection still says the same.
+
+    The plaintext secret is compared, not the ciphertext: Fernet output differs on every
+    encryption, so ``reencrypt_integration_secrets`` rewrites the column without
+    changing the token.
+    """
+
+    credential_id: UUID
+    source: str
+    base_url: str
+    config: dict[str, Any]
+    secret: str = field(repr=False)
+
+    def still_match(self, cred: IntegrationCredential) -> bool:
+        """Whether ``cred`` is the same connection with the same fetch settings."""
+        if cred.pk != self.credential_id or cred.base_url != self.base_url:
+            return False
+        if _fetch_settings(cred.config) != _fetch_settings(self.config):
+            return False
+        try:
+            return decrypt_secret(cred.secret_ciphertext) == self.secret
+        except Exception:
+            # Unreadable now but readable before the fetch, so it was replaced.
+            return False
+
+
 def _do_sync(request_id: str) -> None:
     """Business logic for ``external_sync`` — extracted for direct testing.
 
-    Loads and locks the outbox row, decrypts the owner's PAT, fetches their
-    assigned items, upserts the cache, soft-removes anything that vanished, and
-    marks the row ``DONE``/``DEAD``. Terminal rows (already ``DONE``/``DEAD``) are
-    a no-op so a re-dispatch is safe.
+    Three steps, so that no row lock is held across the network call:
+
+    1. In one transaction, check the outbox row and read the connection.
+    2. Fetch the owner's assigned items, outside any transaction.
+    3. In a second transaction, lock the row and the connection again and write the
+       outcome, but only if the connection is still the one the fetch used. The owner
+       can disconnect, rotate the token or change the filter while the source answers,
+       and an outcome of the old settings says nothing about the new ones.
+
+    Lock order is outbox row, then connection, then cached items. Disconnecting takes
+    the connection before the items too, so it either runs first (and step 3 finds no
+    connection) or waits and then deletes what step 3 wrote.
+
+    Rate limiting also locks the connection's waiting outbox row, last. Whoever holds a
+    waiting row asks for another lock only after claiming it, which is refused while the
+    pull being rate-limited is running, so that cannot deadlock.
+
+    A finished row is a no-op, so a re-dispatch is safe. A ``PENDING`` one is claimed and run
+    only when it is ready and no other pull of the connection is running: a duplicate
+    message must not end a rate-limit wait.
     """
     now = timezone.now()
     with transaction.atomic():
-        req = ExternalSyncRequest.objects.select_for_update().filter(id=request_id).first()
-        if req is None:
-            # Purged between dispatch and execution — nothing to do.
-            return
-        if req.status in (
-            ExternalSyncRequestStatus.DONE,
-            ExternalSyncRequestStatus.DEAD,
-        ):
-            # Already processed by the winning dispatch — idempotent skip.
-            return
+        inputs = _open_pull(request_id, now)
+    if inputs is None:
+        return
 
-        cred = IntegrationCredential.objects.filter(
-            user_id=req.user_id, kind=CredentialKind.EXTERNAL_SOURCE, provider=req.source
-        ).first()
-        source_cls = EXTERNAL_TASK_SOURCES.get(req.source)
-        if cred is None or source_cls is None:
-            # The connection was deleted (or its source de-registered) after the
-            # pull was queued. Nothing to sync; retire the row.
-            _mark_dead(req, "connection no longer exists")
-            return
+    source_cls = EXTERNAL_TASK_SOURCES.get(inputs.source)
+    assert source_cls is not None  # _open_pull retired the row otherwise
+    outcome: ExternalFetchResult | ExternalSourceError
+    try:
+        outcome = source_cls().fetch_assigned_items_result(
+            base_url=inputs.base_url,
+            secret=inputs.secret,
+            # A copy, because ``inputs`` is what the connection is compared with below. A
+            # source that edits its argument would make every pull look out of date.
+            config=copy.deepcopy(inputs.config),
+        )
+    except ExternalSourceError as exc:
+        outcome = exc
 
-        try:
-            secret = decrypt_secret(cred.secret_ciphertext)
-        except Exception:
-            # A corrupt/undecryptable ciphertext is not user-recoverable by a
-            # retry; retire the row without leaking the plaintext into the log
-            # (only user_id/source are interpolated below, never the value).
-            logger.warning(
-                "external_sync: stored connection data could not be decrypted "
-                "for user=%s source=%s",
-                req.user_id,
-                req.source,
-            )
-            _record_failed_pull(cred, SYNC_REASON_DECRYPT_FAILED, now)
-            _mark_dead(req, "credential could not be decrypted")
+    with transaction.atomic():
+        locked = _lock_live_pull(request_id)
+        if locked is None:
             return
-
-        try:
-            result = source_cls().fetch_assigned_items_result(
-                base_url=cred.base_url, secret=secret, config=cred.config or {}
-            )
-        except ExternalSourceAuthError:
-            # 401/403: the token is dead. Flip the connection to auth_failed so My
-            # Work shows "Reconnect", stop using the token, keep the last-good
-            # cache (ADR-0097 §5). No retry loop on an auth failure.
+        req, cred = locked
+        if not inputs.still_match(cred):
+            _supersede(req, cred, inputs, outcome, now)
+        elif isinstance(outcome, ExternalSourceError):
+            _record_fetch_error(req, cred, outcome, now)
+        else:
+            stored = _apply_pull(req.user_id, req.source, outcome.items, now)
+            # Successful pull: stamp the connection with its outcome and retire the row.
+            cred.last_used_at = now
             _set_connection_status(
                 cred,
-                STATUS_AUTH_FAILED,
-                last_sync=_failed_outcome(SYNC_REASON_AUTH_FAILED, now),
+                STATUS_CONNECTED,
+                last_sync=_successful_outcome(outcome, stored, now),
+                extra_save_fields=["last_used_at"],
             )
-            _mark_dead(req, "auth_failed")
-            logger.info(
-                "external_sync: auth failed for user=%s source=%s — connection flagged",
-                req.user_id,
-                req.source,
-            )
-            return
-        except ExternalSourceConfigError:
-            # The stored filter cannot be scoped safely (a project key that is not
-            # a project key, or a JQL whose parentheses do not balance — both are
-            # reachable on rows written before those values were validated). A
-            # retry can never fix it, and the alternative to refusing is pulling
-            # wider than the owner selected, so flag the connection with a state
-            # whose remedy is the connect wizard and stop. Must precede the generic
-            # ExternalSourceError arm below — this is a subclass of it.
-            _set_connection_status(
-                cred,
-                STATUS_INVALID_FILTER,
-                last_sync=_failed_outcome(SYNC_REASON_INVALID_FILTER, now),
-            )
-            _mark_dead(req, "invalid_filter")
-            logger.info(
-                "external_sync: stored filter unusable for user=%s source=%s — connection flagged",
-                req.user_id,
-                req.source,
-            )
-            return
-        except ExternalSourceRateLimited as exc:
-            # 429: the source told us WHEN to come back, so re-queue against that
-            # clock instead of dead-lettering (#2924). Before this the row was
-            # marked DEAD "unreachable" and the owner saw a broken connection for
-            # what is a routine, self-healing condition. Deliberately does NOT
-            # touch the connection status: the credential is valid and the host is
-            # reachable, so flagging it would send the user to re-issue a token
-            # that was never the problem. Must precede the generic arm below —
-            # this is a subclass of it.
-            _requeue_rate_limited(req, exc.retry_after, now, cred=cred)
-            return
-        except ExternalSourceError as exc:
-            # Transient (5xx / timeout): keep the last-good cache and retire this
-            # attempt. The user (or the next poll) re-triggers; the cooldown keeps
-            # the retry cadence sane. No data is lost.
-            _record_failed_pull(cred, SYNC_REASON_UNREACHABLE, now)
-            _mark_dead(req, f"unreachable: {type(exc).__name__}")
-            logger.info(
-                "external_sync: source unreachable for user=%s source=%s (%s)",
-                req.user_id,
-                req.source,
-                type(exc).__name__,
-            )
-            return
+            _retire(req, ExternalSyncRequestStatus.DONE)
 
-        stored = _apply_pull(req.user_id, req.source, result.items, now)
 
-        # Successful pull: stamp the connection with its outcome and retire the row.
-        cred.last_used_at = now
+def _lock_live_pull(
+    request_id: str, *, claim_at: datetime | None = None
+) -> tuple[ExternalSyncRequest, IntegrationCredential] | None:
+    """Lock the outbox row and its connection, or retire the row and return ``None``.
+
+    The caller must be in a transaction. ``of=("self",)`` keeps the lock off the joined
+    user row, which every write of the account needs.
+
+    ``claim_at`` is set when the pull starts. A pod of the previous release sends the
+    message first and marks the row ``DISPATCHED`` afterwards, so during a rolling deploy
+    the message can arrive while the row is still ``PENDING``. Ignoring it would leave the
+    row ``DISPATCHED`` with no message until the drain recovers it 10 minutes later.
+    """
+    req = ExternalSyncRequest.objects.select_for_update().filter(id=request_id).first()
+    if req is None:
+        # Purged between dispatch and execution — nothing to do.
+        return None
+    if req.status != ExternalSyncRequestStatus.DISPATCHED:
+        # Already processed by the winning dispatch, or back in the queue. A queued row
+        # that may not start yet stays there: whoever claims it later sends its own message.
+        if claim_at is None:
+            return None
+        ready = ExternalSyncRequest.objects.filter(ready_to_run(claim_at), pk=req.pk)
+        if not (ready.exists() and claim(req, claim_at)):
+            return None
+
+    cred = (
+        IntegrationCredential.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(user_id=req.user_id, kind=CredentialKind.EXTERNAL_SOURCE, provider=req.source)
+        .first()
+    )
+    if cred is None or EXTERNAL_TASK_SOURCES.get(req.source) is None:
+        # The connection was deleted (or its source de-registered) after the pull was
+        # queued, or while it was fetching. Nothing to sync; retire the row.
+        _mark_dead(req, "connection no longer exists")
+        return None
+    if not cred.user.is_active:
+        # Deactivated after the pull was queued, parked by a rate limit, or started.
+        # Their token must not be used, nor its result kept, once they are
+        # off-boarded. Not a failed pull, so the connection's own status is left alone.
+        _mark_dead(req, "owner is deactivated")
+        return None
+    return req, cred
+
+
+def _open_pull(request_id: str, now: datetime) -> _PullInputs | None:
+    """Read what the fetch needs, or retire the row and return ``None``."""
+    locked = _lock_live_pull(request_id, claim_at=now)
+    if locked is None:
+        return None
+    req, cred = locked
+    try:
+        secret = decrypt_secret(cred.secret_ciphertext)
+    except Exception:
+        # A corrupt/undecryptable ciphertext is not user-recoverable by a
+        # retry; retire the row without leaking the plaintext into the log
+        # (only user_id/source are interpolated below, never the value).
+        logger.warning(
+            "external_sync: stored connection data could not be decrypted for user=%s source=%s",
+            req.user_id,
+            req.source,
+        )
+        _record_failed_pull(cred, SYNC_REASON_DECRYPT_FAILED, now)
+        _mark_dead(req, "credential could not be decrypted")
+        return None
+    return _PullInputs(
+        credential_id=cred.pk,
+        source=req.source,
+        base_url=cred.base_url,
+        config=dict(cred.config or {}),
+        secret=secret,
+    )
+
+
+def _supersede(
+    req: ExternalSyncRequest,
+    cred: IntegrationCredential,
+    inputs: _PullInputs,
+    outcome: ExternalFetchResult | ExternalSourceError,
+    now: datetime,
+) -> None:
+    """Drop the outcome of a pull whose connection changed under it, and pull again.
+
+    Nothing is written to the connection. The replacement is queued here because no one
+    else reliably does: the sync the connect wizard asks for after saving is refused by
+    the manual cooldown, which counts from the pull being dropped. Each replacement needs
+    another edit by the owner during a fetch, so this cannot loop by itself. That holds for
+    a poll whose owner has since turned the automatic check off too: the replacement answers
+    the edit, it is not an automatic check.
+
+    The one part of the outcome that still counts is a 429. The host asked for a pause, and
+    new settings on the same host do not end it. A different host never asked for one.
+    """
+    _mark_dead(req, "superseded: the connection changed during the pull")
+    logger.info(
+        "external_sync: connection changed during the pull for user=%s source=%s — dropped",
+        req.user_id,
+        req.source,
+    )
+    enqueue_external_sync(
+        req.user_id,
+        req.source,
+        reason=ExternalSyncRequestReason(req.reason),
+        ignore_cooldown=True,
+    )
+    if isinstance(outcome, ExternalSourceRateLimited) and cred.base_url == inputs.base_url:
+        # Set before the commit, so the dispatch queued above finds a pull that is not ready.
+        req.next_attempt_at = now + _rate_limit_backoff(outcome.retry_after)
+        _hold_waiting_pull(req, attempt_count=0)
+
+
+def _record_fetch_error(
+    req: ExternalSyncRequest,
+    cred: IntegrationCredential,
+    error: ExternalSourceError,
+    now: datetime,
+) -> None:
+    """Write a failed fetch to the connection and retire or re-queue the row.
+
+    The specific errors are tested first because they subclass the generic one.
+    """
+    if isinstance(error, ExternalSourceAuthError):
+        # 401/403: the token is dead. Flip the connection to auth_failed so My
+        # Work shows "Reconnect", stop using the token, keep the last-good
+        # cache (ADR-0097 §5). No retry loop on an auth failure.
         _set_connection_status(
             cred,
-            STATUS_CONNECTED,
-            last_sync=_successful_outcome(result, stored, now),
-            extra_save_fields=["last_used_at"],
+            STATUS_AUTH_FAILED,
+            last_sync=_failed_outcome(SYNC_REASON_AUTH_FAILED, now),
         )
-        req.status = ExternalSyncRequestStatus.DONE
-        req.last_error = ""
-        req.save(update_fields=["status", "last_error"])
+        _mark_dead(req, "auth_failed")
+        logger.info(
+            "external_sync: auth failed for user=%s source=%s — connection flagged",
+            req.user_id,
+            req.source,
+        )
+    elif isinstance(error, ExternalSourceConfigError):
+        # The stored filter cannot be scoped safely (a project key that is not
+        # a project key, or a JQL whose parentheses do not balance — both are
+        # reachable on rows written before those values were validated). A
+        # retry can never fix it, and the alternative to refusing is pulling
+        # wider than the owner selected, so flag the connection with a state
+        # whose remedy is the connect wizard and stop.
+        _set_connection_status(
+            cred,
+            STATUS_INVALID_FILTER,
+            last_sync=_failed_outcome(SYNC_REASON_INVALID_FILTER, now),
+        )
+        _mark_dead(req, "invalid_filter")
+        logger.info(
+            "external_sync: stored filter unusable for user=%s source=%s — connection flagged",
+            req.user_id,
+            req.source,
+        )
+    elif isinstance(error, ExternalSourceRateLimited):
+        # 429: the source told us WHEN to come back, so re-queue against that
+        # clock instead of dead-lettering (#2924). Before this the row was
+        # marked DEAD "unreachable" and the owner saw a broken connection for
+        # what is a routine, self-healing condition. Deliberately does NOT
+        # touch the connection status: the credential is valid and the host is
+        # reachable, so flagging it would send the user to re-issue a token
+        # that was never the problem.
+        _requeue_rate_limited(req, error.retry_after, now, cred=cred)
+    else:
+        # Transient (5xx / timeout): keep the last-good cache and retire this
+        # attempt. The user (or the next poll) re-triggers; the cooldown keeps
+        # the retry cadence sane. No data is lost.
+        _record_failed_pull(cred, SYNC_REASON_UNREACHABLE, now)
+        _mark_dead(req, f"unreachable: {type(error).__name__}")
+        logger.info(
+            "external_sync: source unreachable for user=%s source=%s (%s)",
+            req.user_id,
+            req.source,
+            type(error).__name__,
+        )
 
 
 def _apply_pull(
@@ -403,40 +572,17 @@ def _merge_config(
     *,
     extra_save_fields: list[str] | None = None,
 ) -> None:
-    """Merge keys into the credential's ``config`` under a row lock.
+    """Merge this worker's keys into the ``config`` of a locked credential row.
 
     ``config`` is one JSON column holding several independently-owned keys: the
-    owner writes ``{jql, project_keys, account_email, deployment}`` from the
-    connect wizard, and this worker writes ``{status, last_sync}``. A save from
-    either side rewrites the **whole** column, so writing from the snapshot
-    ``cred`` was loaded with — before an outbound fetch that can take seconds —
-    silently reverts anything the owner changed while the pull was in flight.
-
-    That is not a cosmetic lost update. ``project_keys`` is ANDed into the JQL
-    (#2888) precisely so the filter narrows what leaves the provider, so reverting
-    it *widens* the next pull past what the owner selected; and reinstating a
-    stale ``status`` re-shows "Reconnect" on a connection the owner just repaired.
-
-    So: re-read the row ``SELECT … FOR UPDATE`` immediately before the write, and
-    merge only this module's own keys onto whatever is there now. The lock is
-    taken *after* the fetch, never across it, so a slow provider cannot hold it.
-    A row deleted mid-pull (the owner disconnected) is a no-op rather than a
-    resurrection.
+    owner writes ``{jql, project_keys, account_email, deployment, poll_enabled}``, and
+    this worker writes ``{status, last_sync}``. A save from either side rewrites the
+    **whole** column, so ``cred`` must be the row :func:`_lock_live_pull` returned in
+    *this* transaction. A copy loaded before the fetch would revert anything the owner
+    changed while the pull was in flight, such as turning the automatic check off.
     """
-    fresh = IntegrationCredential.objects.select_for_update().filter(pk=cred.pk).first()
-    if fresh is None:
-        return
-    config = dict(fresh.config or {})
-    config.update(updates)
-    fresh.config = config
-    # Fields the caller already set on its own instance (``last_used_at``) have to
-    # be carried onto the locked row, which was loaded before they were assigned.
-    for field in extra_save_fields or []:
-        setattr(fresh, field, getattr(cred, field))
-    fresh.save(update_fields=["config", *(extra_save_fields or [])])
-    # Keep the caller's instance consistent with what was persisted, so a later
-    # read off ``cred`` in the same call does not see the pre-merge snapshot.
-    cred.config = config
+    cred.config = {**(cred.config or {}), **updates}
+    cred.save(update_fields=["config", *(extra_save_fields or [])])
 
 
 def _record_failed_pull(cred: IntegrationCredential, reason: str, now: datetime) -> None:
@@ -472,38 +618,51 @@ def _set_connection_status(
     _merge_config(cred, updates, extra_save_fields=extra_save_fields)
 
 
+def _rate_limit_backoff(retry_after: float | None) -> timedelta:
+    """How long to leave a source alone after a 429.
+
+    ``Retry-After`` wins when the source sent a usable one; otherwise a default applies.
+    Either way the value is clamped to :data:`_RATE_LIMIT_MAX_BACKOFF` so a hostile or
+    clock-skewed header cannot park the pull indefinitely.
+    """
+    if retry_after is None:
+        return _RATE_LIMIT_DEFAULT_BACKOFF
+    return min(timedelta(seconds=retry_after), _RATE_LIMIT_MAX_BACKOFF)
+
+
 def _requeue_rate_limited(
     req: ExternalSyncRequest,
     retry_after: float | None,
     now: datetime,
     *,
-    cred: IntegrationCredential | None = None,
+    cred: IntegrationCredential,
 ) -> None:
     """Put a rate-limited pull back in the PENDING pool behind a retry clock.
 
-    ``Retry-After`` wins when the source sent a usable one; otherwise a default
-    backoff applies. Either way the value is clamped to
-    :data:`_RATE_LIMIT_MAX_BACKOFF` so a hostile or clock-skewed header cannot park
-    the pull indefinitely.
+    The clock comes from :func:`_rate_limit_backoff`.
 
-    The row goes back to PENDING rather than staying DISPATCHED because PENDING is
-    what the drain re-dispatches. That is safe against the partial-unique
-    ``one pending per (user, source)`` constraint: this row *is* that connection's
-    live pull — anything else that wanted one adopted it while it was in flight.
+    Another pull may have been queued while this one ran (opening My Work does that). A
+    connection keeps one waiting row, so that one inherits the wait and the attempt count,
+    and this one retires. Without the count, opening My Work during each pull would reset
+    the budget every time.
 
     Once the attempt budget is spent the row retires DEAD, so a source that 429s
     forever cannot cycle forever. That is not a permanent give-up: the owner's next
-    manual refresh writes a fresh row.
+    manual refresh writes a fresh row. A pull already waiting keeps its own budget but
+    still sits out the wait.
 
     Only that terminal give-up is recorded as a failed outcome on the connection
     (#2925). A re-queue is not an outcome — the pull is still in flight, and
     writing "last pull: rate limited" for a request that succeeds forty seconds
     later would show the owner a failure that did not happen.
     """
+    backoff = _rate_limit_backoff(retry_after)
+    req.next_attempt_at = now + backoff
     req.attempt_count += 1
+
     if req.attempt_count >= _MAX_RATE_LIMIT_ATTEMPTS:
-        if cred is not None:
-            _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
+        _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
+        _hold_waiting_pull(req, attempt_count=0)
         _mark_dead(req, f"rate_limited: retry budget spent after {req.attempt_count} attempt(s)")
         logger.info(
             "external_sync: rate-limit budget spent for user=%s source=%s",
@@ -512,26 +671,10 @@ def _requeue_rate_limited(
         )
         return
 
-    backoff = _RATE_LIMIT_DEFAULT_BACKOFF
-    if retry_after is not None:
-        backoff = timedelta(seconds=retry_after)
-    backoff = min(backoff, _RATE_LIMIT_MAX_BACKOFF)
-
-    req.status = ExternalSyncRequestStatus.PENDING
-    req.next_attempt_at = now + backoff
-    req.celery_task_id = ""
-    req.dispatched_at = None
     req.last_error = f"rate_limited: retrying in {int(backoff.total_seconds())}s"[:512]
-    req.save(
-        update_fields=[
-            "status",
-            "next_attempt_at",
-            "attempt_count",
-            "celery_task_id",
-            "dispatched_at",
-            "last_error",
-        ]
-    )
+    if not _return_to_queue(req):
+        _hold_waiting_pull(req, attempt_count=req.attempt_count)
+        _mark_dead(req, "rate_limited: the pull already queued takes over the wait")
     logger.info(
         "external_sync: rate limited for user=%s source=%s — re-queued in %ss (attempt %d)",
         req.user_id,
@@ -541,11 +684,73 @@ def _requeue_rate_limited(
     )
 
 
-def _mark_dead(req: ExternalSyncRequest, error: str) -> None:
-    """Retire an outbox row as ``DEAD`` with a scrubbed error note."""
-    req.status = ExternalSyncRequestStatus.DEAD
+def _waiting_pull(req: ExternalSyncRequest) -> models.QuerySet[ExternalSyncRequest]:
+    """The PENDING row of the same connection, if there is one."""
+    return ExternalSyncRequest.objects.filter(
+        user_id=req.user_id, source=req.source, status=ExternalSyncRequestStatus.PENDING
+    )
+
+
+def _hold_waiting_pull(req: ExternalSyncRequest, *, attempt_count: int) -> None:
+    """Make the connection's waiting pull, if any, sit out the wait ``req`` was given.
+
+    Never shortens a wait or lowers a count the waiting row already has.
+    """
+    waiting = _waiting_pull(req).select_for_update().first()
+    if waiting is None or req.next_attempt_at is None:
+        return
+    waiting.next_attempt_at = max(
+        waiting.next_attempt_at or req.next_attempt_at, req.next_attempt_at
+    )
+    waiting.attempt_count = max(waiting.attempt_count, attempt_count)
+    waiting.save(update_fields=["next_attempt_at", "attempt_count"])
+
+
+def _return_to_queue(req: ExternalSyncRequest) -> bool:
+    """Move a locked DISPATCHED row back to PENDING, unless the connection has a waiting one.
+
+    A row being inserted by a request that has not committed yet is invisible to the check,
+    so the constraint decides that case.
+
+    Returns:
+        ``False`` if another row is waiting. ``req`` is then still DISPATCHED in the
+        database and the caller must retire it.
+    """
+    if _waiting_pull(req).exists():
+        return False
+    req.status = ExternalSyncRequestStatus.PENDING
+    req.celery_task_id = ""
+    req.dispatched_at = None
+    try:
+        with transaction.atomic():
+            req.save(
+                update_fields=[
+                    "status",
+                    "next_attempt_at",
+                    "attempt_count",
+                    "celery_task_id",
+                    "dispatched_at",
+                    "last_error",
+                ]
+            )
+    except IntegrityError as exc:
+        if not violates(exc, "external_sync_one_pending_per_user_source"):
+            raise
+        return False
+    return True
+
+
+def _retire(req: ExternalSyncRequest, status: ExternalSyncRequestStatus, error: str = "") -> None:
+    """End a running pull, and start the one that waited for it once that is committed."""
+    req.status = status
     req.last_error = error[:512]
     req.save(update_fields=["status", "last_error"])
+    dispatch_on_commit(req.user_id, req.source)
+
+
+def _mark_dead(req: ExternalSyncRequest, error: str) -> None:
+    """Retire an outbox row as ``DEAD`` with a scrubbed error note."""
+    _retire(req, ExternalSyncRequestStatus.DEAD, error)
 
 
 # ---------------------------------------------------------------------------
@@ -576,55 +781,51 @@ def _do_drain() -> None:
     """Business logic for ``drain_external_sync`` — extracted for testability."""
     now = timezone.now()
 
-    recovered = ExternalSyncRequest.objects.filter(
+    lost = ExternalSyncRequest.objects.filter(
         status=ExternalSyncRequestStatus.DISPATCHED,
         dispatched_at__lt=now - _DRAIN_ORPHAN_CUTOFF,
-    ).update(status=ExternalSyncRequestStatus.PENDING, celery_task_id="")
+    )
+    recovered = sum(_recover_lost_pull(lost, pk) for pk in lost.values_list("pk", flat=True))
     if recovered:
         logger.warning("drain_external_sync: recovered %d orphaned dispatched row(s)", recovered)
 
     # Only dispatch PENDING rows past the floor — younger ones were just handed to
-    # on_commit dispatch and would double-fire (the per-request lock would drop
-    # the loser, but skipping avoids the churn).
-    pending = list(
-        ExternalSyncRequest.objects.filter(
-            status=ExternalSyncRequestStatus.PENDING,
-            requested_at__lt=now - _DRAIN_PENDING_FLOOR,
-        ).filter(
-            # A rate-limited row carries the clock the source itself gave us;
-            # re-dispatching before it would just earn another 429 (#2924). Null
-            # is the ordinary case and means "eligible now", so this narrows
-            # nothing for any row that was never rate-limited.
-            models.Q(next_attempt_at__isnull=True) | models.Q(next_attempt_at__lte=now)
-        )
+    # on_commit dispatch, which holds their lock while it sends.
+    running = ExternalSyncRequest.objects.filter(
+        user_id=models.OuterRef("user_id"),
+        source=models.OuterRef("source"),
+        status=ExternalSyncRequestStatus.DISPATCHED,
     )
-    dispatched = 0
-    for req in pending:
-        try:
-            result = external_sync.delay(str(req.id))
-        except SoftTimeLimitExceeded:
-            raise
-        except Exception:
-            logger.warning(
-                "drain_external_sync: broker unavailable — request %s stays pending",
-                req.id,
-            )
-            continue
+    stranded = list(
         ExternalSyncRequest.objects.filter(
-            id=req.id, status=ExternalSyncRequestStatus.PENDING
-        ).update(
-            status=ExternalSyncRequestStatus.DISPATCHED,
-            celery_task_id=result.id,
-            dispatched_at=now,
+            ready_to_run(now), requested_at__lt=now - _DRAIN_PENDING_FLOOR
         )
-        dispatched += 1
+        .exclude(models.Exists(running))
+        .values_list("user_id", "source")
+    )
+    dispatched = sum(dispatch_external_sync(user_id, source) for user_id, source in stranded)
 
     if dispatched or recovered:
         logger.info("drain_external_sync: dispatched=%d recovered=%d", dispatched, recovered)
 
 
+def _recover_lost_pull(lost: models.QuerySet[ExternalSyncRequest], pk: UUID) -> bool:
+    """Queue a pull whose worker died again, or retire it if another one is waiting.
+
+    One transaction per row, so one connection cannot hold up the recovery of the others.
+    A row that is locked, or no longer matches ``lost``, is being handled by its worker.
+    """
+    with transaction.atomic():
+        req = lost.select_for_update(skip_locked=True).filter(pk=pk).first()
+        if req is None:
+            return False
+        if not _return_to_queue(req):
+            _mark_dead(req, "worker lost: the pull already queued replaces it")
+        return True
+
+
 # ---------------------------------------------------------------------------
-# poll_external_sources — opt-in low-frequency poll
+# poll_external_sources — low-frequency poll, on for a new connection
 # ---------------------------------------------------------------------------
 
 
@@ -639,35 +840,37 @@ def _do_drain() -> None:
     name="integrations.poll_external_sources",
 )
 def poll_external_sources(self: object) -> None:
-    """Enqueue a pull for every connection whose owner opted into polling.
+    """Enqueue a pull for every connection that has polling on.
 
-    Default-off (ADR-0097 §4): a connection polls only when its ``config`` carries
-    ``poll_enabled: true`` and it is in neither ``auth_failed`` nor
-    ``invalid_filter``. Owners opt in from the Connected Accounts page (#3104,
-    ``PATCH /me/connections/{source}/``), so an install where nobody has turned it
-    on still fans out zero pulls.
+    A connection polls only when its ``config`` carries ``poll_enabled: true`` and it
+    is in neither ``auth_failed`` nor ``invalid_filter``. Connecting a source turns it
+    on (#2707); the owner turns it off from the Connected Accounts page
+    (``PATCH /me/connections/{source}/``). A connection made before that default, whose
+    owner never turned it on, stays off. An install with no connected source fans out
+    zero pulls.
+
+    The connection of a deactivated owner is skipped while the account is inactive.
     """
     _do_poll()
 
 
 def _do_poll() -> None:
     """Business logic for ``poll_external_sources`` — extracted for testability."""
-    from .services import enqueue_external_sync
-
     source_keys = set(EXTERNAL_TASK_SOURCES.keys())
     if not source_keys:
         return
-    # Push the opt-in gates into the DB so a default-off install scans (and
-    # returns) ~zero rows each tick rather than every registered-source
-    # credential: poll_enabled must be truthy and the connection must be in
-    # neither auth_failed nor invalid_filter — the two states a retry cannot clear
-    # without the user reconnecting, so polling them just burns a pull per tick.
+    # Push the gates into the DB so a tick returns only the rows it will pull
+    # rather than every registered-source credential: poll_enabled must be true,
+    # the owner active, and the connection in neither auth_failed nor invalid_filter — the
+    # two states a retry cannot clear without the user reconnecting, so polling them
+    # just burns a pull per tick.
     # The Python re-check below is belt-and-suspenders for the rare config shapes
     # a JSON lookup can't express (e.g. poll_enabled stored as a string).
-    # ``.iterator()` keeps memory flat if the opted-in set ever grows.
+    # ``.iterator()` keeps memory flat as the polled set grows.
     blocked_statuses = (STATUS_AUTH_FAILED, STATUS_INVALID_FILTER)
     candidates = (
         IntegrationCredential.objects.filter(
+            user__is_active=True,
             kind=CredentialKind.EXTERNAL_SOURCE,
             provider__in=source_keys,
             config__poll_enabled=True,

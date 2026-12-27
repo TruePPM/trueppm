@@ -80,6 +80,7 @@ from trueppm_api.core.openapi import (
     state_refusal_400,
     suppress_list_pagination,
 )
+from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.request_body import object_body
 
 _PK = str | uuid.UUID
@@ -1537,7 +1538,7 @@ class ExternalStakeholderViewSet(IdempotencyMixin, viewsets.ModelViewSet[Externa
 
 
 class UserSearchView(APIView):
-    """GET /api/v1/users/search/?q=<term> — workspace user typeahead for member invite.
+    """GET /api/v1/users/search/?search=<term> — workspace user typeahead for member invite.
 
     Returns up to 10 active users matching username or email (case-insensitive).
     The email is matched but never returned (#815, ADR-0061 amended): the previous
@@ -1555,7 +1556,7 @@ class UserSearchView(APIView):
     Email matches only on the full address (``iexact``); a fragment matches usernames
     only (#3639).
 
-    Returns an empty list when q is fewer than 2 characters.
+    Returns an empty list when the term is fewer than 2 characters.
     """
 
     permission_classes = [IsWorkspaceMember]
@@ -1564,21 +1565,16 @@ class UserSearchView(APIView):
 
     @extend_schema(
         parameters=[
-            OpenApiParameter(
-                name="q",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description=(
-                    "Search term: a username fragment, or a full email address. Fewer "
-                    "than 2 characters returns an empty list."
-                ),
+            *SEARCH.parameters(
+                "Search term: a username fragment, or a full email address. Fewer "
+                "than 2 characters returns an empty list."
             ),
         ],
         responses={200: UserSearchResultSerializer(many=True)},
     )
+    @SEARCH.flag
     def get(self, request: Request) -> Response:
-        q = (request.query_params.get("q") or "").strip()
+        q = (SEARCH.get(request) or "").strip()
         if len(q) < 2:
             return Response([])
         User = get_user_model()

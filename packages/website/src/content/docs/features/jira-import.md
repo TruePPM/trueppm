@@ -1,6 +1,7 @@
 ---
 title: Jira import
 description: Import a Jira Server / Data Center XML export into an existing TruePPM project — one task per issue, durations from original estimates, and Finish-to-Start dependencies from Blocks links — as a CPM-schedulable network. An offline, one-way, file-based migration path, not a live connector.
+documentedFor: "0.5"
 ---
 
 This page is for a Project Manager bringing an existing Jira issue set into
@@ -44,7 +45,7 @@ by what you want at the end:
 | How it connects | An `.xml` file you upload; no connection to Jira | A live, authenticated connection to your own Jira account |
 | Jira Cloud | **Not supported** — Cloud has no XML export | **Supported**, as well as Data Center / Server |
 | Who sets it up | A **Project Manager**, once per file | **You**, for your own account |
-| How it refreshes | It doesn't. Importing the same issues again **adds a second set of tasks** rather than updating the first — the import-into-existing-project path is additive | **Sync now**, plus an automatic pull when you open My Work and the cached items have gone stale |
+| How it refreshes | It doesn't. Importing the same issues again **adds a second set of tasks** rather than updating the first — the import-into-existing-project path is additive | **Sync now**, an automatic pull when you open My Work and the cached items have gone stale, and an optional check about every 15 minutes |
 
 Use the **import** to lift a Jira issue set into a schedule you will manage in
 TruePPM. Use the **personal pull** to keep working in Jira while still seeing
@@ -57,13 +58,12 @@ connect wizard, the JQL and project filters, and what it does and does not
 mirror. It is **read-only, one-way, and never writes back to Jira**, and it is
 per-user — only you see your own items.
 
-:::note[The pull refreshes on demand, not continuously]
-Today the personal pull happens when you ask for one (**Sync now**) or when
-opening My Work finds a stale cache — it is **not** a continuously-polling sync.
-A background poll exists behind it but is **dormant**: it is off for every
-connection and there is no switch in the UI to turn it on yet. An opt-in switch
-that makes the pull genuinely continuous is tracked separately
-([#3104](https://gitlab.com/trueppm/trueppm/-/issues/3104)).
+:::note[Ships in 0.5]
+The **Check for new items automatically** switch on the connected card makes TruePPM check
+Jira about every 15 minutes. In 0.4 it starts off. From 0.5 it will be on for an account
+you newly connect, and you will be able to turn it off. Existing connections will keep
+their setting. Everything else on this page is in 0.4. With the switch off, the pull happens when you choose **Sync now** or when
+opening My Work finds a stale cache.
 :::
 
 ## Export your issues from Jira (Server / Data Center)
