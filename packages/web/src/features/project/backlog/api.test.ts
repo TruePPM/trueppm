@@ -5,9 +5,7 @@ import { apiClient } from '@/api/client';
 import {
   createBacklogStory,
   createEpic,
-  deleteEpic,
   fromApiProductBacklog,
-  patchEpic,
   postReorderBacklog,
   reparentStory,
 } from './api';
@@ -210,27 +208,6 @@ describe('epic CRUD (#1339)', () => {
       status: 'BACKLOG',
       type: 'epic',
     });
-  });
-
-  it('patchEpic sends only the changed scalar fields', async () => {
-    vi.mocked(apiClient.patch).mockResolvedValue({ data: {} } as never);
-    await patchEpic('EP1', { name: 'Platform Core & SSO', notes: 'OIDC + group sync.' });
-    expect(apiClient.patch).toHaveBeenCalledWith('/tasks/EP1/', {
-      name: 'Platform Core & SSO',
-      notes: 'OIDC + group sync.',
-    });
-  });
-
-  it('patchEpic omits undefined keys so a description-only edit never clobbers the name', async () => {
-    vi.mocked(apiClient.patch).mockResolvedValue({ data: {} } as never);
-    await patchEpic('EP1', { notes: 'Just the description.' });
-    expect(apiClient.patch).toHaveBeenCalledWith('/tasks/EP1/', { notes: 'Just the description.' });
-  });
-
-  it('deleteEpic deletes the task (children reparent to Ungrouped server-side)', async () => {
-    vi.mocked(apiClient.delete).mockResolvedValue({ data: {} } as never);
-    await deleteEpic('EP1');
-    expect(apiClient.delete).toHaveBeenCalledWith('/tasks/EP1/');
   });
 
   it('createEpic propagates a 403 to the caller', async () => {

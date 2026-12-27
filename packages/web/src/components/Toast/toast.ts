@@ -1,5 +1,5 @@
 import { useToastStore, TOAST_ACTION_DURATION_MS, UNDO_WINDOW_MS } from './toastStore';
-import type { ToastAction, ToastLink, ToastVariant } from './toastStore';
+import type { ToastAction, ToastInput, ToastLink, ToastVariant } from './toastStore';
 
 /**
  * Imperative toast API (v2 fluidity, ADR-0126; issue 1225). Callable from
@@ -37,19 +37,25 @@ export const toast = {
    * outlives the pill — a session trail, a server ledger — so a user who loses the
    * toast can still reach the undo. It governs whether a later actionable toast may
    * displace this one (#3149 D6); left `false`, a later one queues behind it instead.
-   * No caller sets it today: the one surface with a session trail is the Schedule,
-   * and it renders its own toast rather than using this host.
+   * A task delete sets it: ⌘Z and Trash both still reach that undo.
    */
   action: (
     message: string,
     action: ToastAction,
-    opts?: { variant?: ToastVariant; durationMs?: number; trailBacked?: boolean },
+    opts?: Pick<
+      ToastInput,
+      'variant' | 'durationMs' | 'trailBacked' | 'detail' | 'detailOptional' | 'link'
+    >,
   ) =>
     useToastStore.getState().push({
       message,
       action,
+      detail: opts?.detail,
+      detailOptional: opts?.detailOptional,
+      link: opts?.link,
       variant: opts?.variant ?? 'info',
-      durationMs: opts?.durationMs ?? (action.label === 'Undo' ? UNDO_WINDOW_MS : TOAST_ACTION_DURATION_MS),
+      durationMs:
+        opts?.durationMs ?? (action.label === 'Undo' ? UNDO_WINDOW_MS : TOAST_ACTION_DURATION_MS),
       trailBacked: opts?.trailBacked ?? false,
     }),
   dismiss: (id: string) => useToastStore.getState().dismiss(id),

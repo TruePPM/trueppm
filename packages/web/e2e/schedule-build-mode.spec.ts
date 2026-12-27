@@ -13,8 +13,16 @@
  * the vitest layer where they can be asserted without canvas/network coupling.
  */
 import { test, expect } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar, modeChip, openScheduleCheatsheet, readFields, expectNoA11yViolations } from './fixtures';
-import { setupTaskStore } from './fixtures/task-store';
+import {
+  setupAuth,
+  setupApiMocks,
+  setupCatchAll,
+  useFullToolbar,
+  modeChip,
+  openScheduleCheatsheet,
+  readFields,
+} from './fixtures';
+import { deleteReceipt, setupTaskStore } from './fixtures/task-store';
 
 const FIXTURE_PROJECT_ID = 'e2e-build-00000000-0000-0000-0000-000000000349';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -31,24 +39,44 @@ const FIXTURE_PROJECTS = [
 
 const FIXTURE_TASKS = [
   {
-    id: 'bm1', wbs_path: '1', name: 'Foundation',
-    early_start: '2026-04-05', early_finish: '2026-04-09',
+    id: 'bm1',
+    wbs_path: '1',
+    name: 'Foundation',
+    early_start: '2026-04-05',
+    early_finish: '2026-04-09',
     planned_start: '2026-04-05',
-    duration: 5, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: null,
-    status: 'NOT_STARTED', total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    duration: 5,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: null,
+    status: 'NOT_STARTED',
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'bm2', wbs_path: '2', name: 'Framing',
-    early_start: '2026-04-12', early_finish: '2026-04-16',
+    id: 'bm2',
+    wbs_path: '2',
+    name: 'Framing',
+    early_start: '2026-04-12',
+    early_finish: '2026-04-16',
     planned_start: '2026-04-12',
-    duration: 5, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: null,
-    status: 'NOT_STARTED', total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    duration: 5,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: null,
+    status: 'NOT_STARTED',
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
 ];
 
@@ -82,7 +110,9 @@ test.describe('Schedule build-mode — default on desktop (#2682)', () => {
     await expect(page.getByRole('dialog', { name: 'Schedule shortcuts' })).toHaveCount(0);
   });
 
-  test('hint strip is hidden when idle and reveals contextual hints once a row is focused (#1250)', async ({ page }) => {
+  test('hint strip is hidden when idle and reveals contextual hints once a row is focused (#1250)', async ({
+    page,
+  }) => {
     await page.goto(BASE_URL);
     // Gate on the page having rendered before asserting the strip's absence.
     await expect(page.getByText('Foundation')).toBeVisible();
@@ -106,7 +136,9 @@ test.describe('Schedule build-mode — default on desktop (#2682)', () => {
     await expect(page.getByRole('dialog', { name: 'Schedule shortcuts' })).toHaveCount(0);
   });
 
-  test('cheatsheet renders every section (Quick actions + Dependencies added in #475+#477)', async ({ page }) => {
+  test('cheatsheet renders every section (Quick actions + Dependencies added in #475+#477)', async ({
+    page,
+  }) => {
     await page.goto(BASE_URL);
     await openScheduleCheatsheet(page);
     const dialog = page.getByRole('dialog', { name: 'Schedule shortcuts' });
@@ -197,13 +229,15 @@ test.describe('Schedule build-mode — delete does not block subsequent right-cl
       if (route.request().method() === 'DELETE') {
         const idx = currentTasks.findIndex((t) => t.id === 'bm1');
         if (idx >= 0) currentTasks.splice(idx, 1);
-        return route.fulfill({ status: 204, body: '' });
+        return route.fulfill({ json: deleteReceipt([FIXTURE_TASKS[0]]) });
       }
       return route.continue();
     });
   });
 
-  test('after deleting one row, right-click on a sibling row still opens its menu', async ({ page }) => {
+  test('after deleting one row, right-click on a sibling row still opens its menu', async ({
+    page,
+  }) => {
     await page.goto(BASE_URL);
     const firstRow = page.getByText('Foundation');
     await expect(firstRow).toBeVisible();
@@ -228,329 +262,6 @@ test.describe('Schedule build-mode — delete does not block subsequent right-cl
 });
 
 // ───────────────────────────────────────────────────────────────────────────
-// #1762 — build-mode delete is destructive with no confirm (Backspace/Delete
-// keybinding and the ⋮ menu both fire it). The safety net the keybinding always
-// assumed but never had is a "Deleted — Undo" toast that recreates the task.
-// Both entry points route through the same buildMode.deleteTask, so exercising
-// the (reliable) menu path covers the keybinding's undo net too; the keybinding
-// → deleteTask call itself is asserted at the vitest layer.
-// ───────────────────────────────────────────────────────────────────────────
-test.describe('Schedule build-mode — delete surfaces an Undo toast (#1762)', () => {
-  let currentTasks: Array<Record<string, unknown>>;
-  let restoreCalls: string[];
-
-  test.beforeEach(async ({ page }) => {
-    await setupAuth(page);
-    await setupCatchAll(page);
-    currentTasks = FIXTURE_TASKS.map((t) => ({ ...t }));
-    restoreCalls = [];
-    await setupApiMocks(page, {
-      projects: FIXTURE_PROJECTS,
-      projectId: FIXTURE_PROJECT_ID,
-      tasks: currentTasks,
-    });
-
-    // DELETE bm1 → splice the shared array the GET catch-all reads by reference,
-    // so the refetch after invalidation unmounts the row (mirrors #806).
-    await page.route('**/api/v1/tasks/bm1/', (route) => {
-      if (route.request().method() === 'DELETE') {
-        const idx = currentTasks.findIndex((t) => t.id === 'bm1');
-        if (idx >= 0) currentTasks.splice(idx, 1);
-        return route.fulfill({ status: 204, body: '' });
-      }
-      return route.fallback();
-    });
-
-    // POST /tasks/bm1/restore/ → the faithful Undo (#2078). Push the SAME task
-    // back into the shared list under its original id so the refetch re-renders it,
-    // and record the restore call so the test can assert the endpoint (not a
-    // create-a-new-row) was hit.
-    await page.route('**/api/v1/tasks/bm1/restore/', (route) => {
-      if (route.request().method() === 'POST') {
-        restoreCalls.push('bm1');
-        const restored = { ...FIXTURE_TASKS[0] };
-        currentTasks.push(restored);
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(restored),
-        });
-      }
-      return route.fallback();
-    });
-  });
-
-  test('deleting a row surfaces a "Deleted — Undo" toast', async ({ page }) => {
-    await page.goto(BASE_URL);
-    const row = page.getByText('Foundation');
-    await expect(row).toBeVisible();
-
-    await row.click({ button: 'right' });
-    const menu = page.getByRole('menu', { name: 'Row actions' });
-    await expect(menu).toBeVisible();
-    await menu.getByRole('menuitem', { name: /Delete/ }).click();
-
-    // The grid row unmounts on refetch (scope to role=row: the toast also names
-    // the task, so a bare getByText would still match it)…
-    await expect(page.getByRole('row').filter({ hasText: 'Foundation' })).toHaveCount(0);
-    // …and the schedule action toast offers the Undo safety net. Located by
-    // testid, not by role + text: the Schedule carries three `role="status"`
-    // regions, and since #3018 the structural-act region speaks a sentence about
-    // the SAME act ("Foundation deleted."), so `filter({ hasText: 'Deleted' })`
-    // matches two nodes and trips strict mode.
-    const toast = page.getByTestId('schedule-action-toast');
-    await expect(toast).toContainText('Deleted');
-    await expect(toast).toContainText('Foundation');
-    await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
-  });
-
-  test('clicking Undo restores the deleted task via the restore endpoint (#2078)', async ({
-    page,
-  }) => {
-    await page.goto(BASE_URL);
-    await expect(page.getByText('Foundation')).toBeVisible();
-
-    await page.getByText('Foundation').click({ button: 'right' });
-    await page
-      .getByRole('menu', { name: 'Row actions' })
-      .getByRole('menuitem', { name: /Delete/ })
-      .click();
-    const foundationRow = page.getByRole('row').filter({ hasText: 'Foundation' });
-    await expect(foundationRow).toHaveCount(0);
-
-    await page.getByTestId('schedule-action-toast').getByRole('button', { name: 'Undo' }).click();
-
-    // Undo POSTs to the restore endpoint (not a create), and the row returns; the
-    // faithful-recovery toast is a plain "Restored".
-    await expect(foundationRow).toHaveCount(1);
-    expect(restoreCalls).toEqual(['bm1']);
-    await expect(page.getByTestId('schedule-action-toast')).toContainText('Restored');
-  });
-
-  test('the dwell pauses for a keyboard user on the Undo, and the button meets 44px (#3356)', async ({
-    page,
-  }) => {
-    // Real wall clock against the 6s default dwell, twice over plus the resume —
-    // there is no way to assert "did NOT auto-dismiss" faster than the dwell.
-    test.setTimeout(90_000);
-    await page.goto(BASE_URL);
-    await expect(page.getByText('Foundation')).toBeVisible();
-
-    await page.getByText('Foundation').click({ button: 'right' });
-    await page
-      .getByRole('menu', { name: 'Row actions' })
-      .getByRole('menuitem', { name: /Delete/ })
-      .click();
-    await expect(page.getByRole('row').filter({ hasText: 'Foundation' })).toHaveCount(0);
-
-    const toast = page.getByTestId('schedule-action-toast');
-    const undo = toast.getByRole('button', { name: 'Undo', exact: true });
-    await expect(undo).toBeVisible();
-
-    // Web rule 5's touch floor, MEASURED — jsdom has no layout, so the vitest side
-    // can only assert the utility class that is supposed to produce this box.
-    const box = await undo.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
-
-    // Park the pointer in the corner FIRST. Hover pauses the dwell too, and a test
-    // that left the cursor over the toast would pass with the focus pause deleted.
-    await page.mouse.move(2, 2);
-
-    // `.focus()` rather than a Tab count: the number of stops between the grid and
-    // the toast is not a stable premise, and the focusin this dispatches is the one
-    // Tab produces. What is under test is what happens AFTER focus is inside.
-    await undo.focus();
-    await expect(undo).toBeFocused();
-
-    // Well past the 6s dwell: the toast is still there, and focus has not been
-    // dropped to `<body>` by an unmount underneath it (web rules 356(d)/368,
-    // WCAG 2.2.1 Pause Stop Hide, 2.4.3 Focus Order).
-    await page.waitForTimeout(9_000);
-    await expect(toast).toBeVisible();
-    await expect(undo).toBeFocused();
-    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
-
-    // Negative control: leaving restarts the dwell and it DOES dismiss. Without
-    // this, a toast that had simply stopped auto-dismissing would pass above.
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await expect(toast).toBeHidden({ timeout: 20_000 });
-  });
-});
-
-// ───────────────────────────────────────────────────────────────────────────
-// #2029 — deleting a SUMMARY/phase row takes its whole subtree, so that specific
-// delete is gated behind a confirm naming the descendant count (leaf deletes,
-// above, stay confirm-free). Since #2078 the Undo faithfully restores the whole
-// subtree, so the confirm is a "you're about to move a lot" heads-up, not a
-// point-of-no-return — but still worth surfacing the blast radius.
-// ───────────────────────────────────────────────────────────────────────────
-test.describe('Schedule build-mode — subtree delete confirms, Undo restores it (#2029/#2078)', () => {
-  const SUBTREE_TASKS = [
-    {
-      id: 'phase', wbs_path: '1', name: 'Design Phase',
-      early_start: '2026-04-05', early_finish: '2026-04-20', planned_start: '2026-04-05',
-      duration: 12, percent_complete: 0, is_critical: false,
-      is_milestone: false, is_summary: true, parent_id: null,
-      status: 'IN_PROGRESS', total_float: null,
-      predecessor_count: 0, is_blocked: false,
-      linked_risks_count: 0, linked_risks_max_severity: null,
-    },
-    {
-      id: 'child-a', wbs_path: '1.1', name: 'Wireframes',
-      early_start: '2026-04-05', early_finish: '2026-04-09', planned_start: '2026-04-05',
-      duration: 5, percent_complete: 0, is_critical: false,
-      is_milestone: false, is_summary: false, parent_id: 'phase',
-      status: 'NOT_STARTED', total_float: null,
-      predecessor_count: 0, is_blocked: false,
-      linked_risks_count: 0, linked_risks_max_severity: null,
-    },
-    {
-      id: 'child-b', wbs_path: '1.2', name: 'Mockups',
-      early_start: '2026-04-10', early_finish: '2026-04-14', planned_start: '2026-04-10',
-      duration: 5, percent_complete: 0, is_critical: false,
-      is_milestone: false, is_summary: false, parent_id: 'phase',
-      status: 'NOT_STARTED', total_float: null,
-      predecessor_count: 0, is_blocked: false,
-      linked_risks_count: 0, linked_risks_max_severity: null,
-    },
-  ];
-
-  let currentTasks: Array<Record<string, unknown>>;
-  let deleteCount: number;
-
-  test.beforeEach(async ({ page }) => {
-    await setupAuth(page);
-    await setupCatchAll(page);
-    currentTasks = SUBTREE_TASKS.map((t) => ({ ...t }));
-    deleteCount = 0;
-    await setupApiMocks(page, {
-      projects: FIXTURE_PROJECTS,
-      projectId: FIXTURE_PROJECT_ID,
-      tasks: currentTasks,
-    });
-
-    // DELETE phase → drop the summary and its children so the refetch unmounts them.
-    await page.route('**/api/v1/tasks/phase/', (route) => {
-      if (route.request().method() === 'DELETE') {
-        deleteCount += 1;
-        for (let i = currentTasks.length - 1; i >= 0; i -= 1) {
-          if (currentTasks[i].id === 'phase' || currentTasks[i].parent_id === 'phase') {
-            currentTasks.splice(i, 1);
-          }
-        }
-        return route.fulfill({ status: 204, body: '' });
-      }
-      return route.fallback();
-    });
-
-    // POST /tasks/phase/restore/ → the faithful Undo (#2078): the whole subtree
-    // comes back (phase + both children), not just the parent row. Push all three
-    // back under their original ids and return the restored summary.
-    await page.route('**/api/v1/tasks/phase/restore/', (route) => {
-      if (route.request().method() === 'POST') {
-        currentTasks.push(...SUBTREE_TASKS.map((t) => ({ ...t })));
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(SUBTREE_TASKS[0]),
-        });
-      }
-      return route.fallback();
-    });
-  });
-
-  test('deleting a phase row raises a confirm naming the descendant count', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await expect(page.getByText('Design Phase')).toBeVisible();
-
-    await page.getByText('Design Phase').click({ button: 'right' });
-    await page
-      .getByRole('menu', { name: 'Row actions' })
-      .getByRole('menuitem', { name: /Delete/ })
-      .click();
-
-    // The subtree confirm — not an immediate delete.
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Delete “Design Phase” and its 2 subtasks?');
-    expect(deleteCount).toBe(0);
-  });
-
-  test('Backspace on a focused phase row also confirms (the CRITICAL one-keypress case)', async ({
-    page,
-  }) => {
-    await page.goto(BASE_URL);
-    const phaseRow = page.locator('[data-row-id="phase"]');
-    await expect(phaseRow).toBeVisible();
-    await phaseRow.focus();
-    await page.keyboard.press('Backspace');
-
-    // The keybinding routes through the same guard as the menu — no immediate
-    // destroy; the confirm names the subtree.
-    await expect(page.getByRole('alertdialog')).toContainText(
-      'Delete “Design Phase” and its 2 subtasks?',
-    );
-    expect(deleteCount).toBe(0);
-  });
-
-  test('the subtree delete confirmation passes axe in dark mode (#4669)', async ({ page }, testInfo) => {
-    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(BASE_URL);
-    await page.locator('[data-row-id="phase"]').focus();
-    await page.keyboard.press('Backspace');
-    await expect(page.getByRole('alertdialog')).toBeVisible();
-    await expect(page.locator('html')).toHaveClass(/dark/);
-
-    await expectNoA11yViolations(page, testInfo, {
-      gateModerate: true,
-    });
-  });
-
-  test('canceling the confirm keeps the phase and issues no delete', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.getByText('Design Phase').click({ button: 'right' });
-    await page
-      .getByRole('menu', { name: 'Row actions' })
-      .getByRole('menuitem', { name: /Delete/ })
-      .click();
-
-    await page.getByRole('alertdialog').getByRole('button', { name: /Cancel/ }).click();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(page.getByText('Design Phase')).toBeVisible();
-    expect(deleteCount).toBe(0);
-  });
-
-  test('confirming deletes the subtree and Undo faithfully restores it (#2078)', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.getByText('Design Phase').click({ button: 'right' });
-    await page
-      .getByRole('menu', { name: 'Row actions' })
-      .getByRole('menuitem', { name: /Delete/ })
-      .click();
-
-    await page.getByRole('alertdialog').getByRole('button', { name: /Delete 3 rows/ }).click();
-
-    await expect(page.getByRole('row').filter({ hasText: 'Design Phase' })).toHaveCount(0);
-    expect(deleteCount).toBe(1);
-    // Toast names the blast radius and offers Undo.
-    const toast = page.getByTestId('schedule-action-toast');
-    await expect(toast).toContainText('Deleted “Design Phase” and its 2 subtasks');
-    await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
-
-    // Clicking Undo now faithfully restores the WHOLE subtree (#2078) — the parent
-    // AND both children come back — so the copy is a plain "Restored", no caveat.
-    await toast.getByRole('button', { name: 'Undo' }).click();
-    await expect(page.getByRole('row').filter({ hasText: 'Design Phase' })).toHaveCount(1);
-    await expect(page.getByRole('row').filter({ hasText: 'Wireframes' })).toHaveCount(1);
-    await expect(page.getByRole('row').filter({ hasText: 'Mockups' })).toHaveCount(1);
-    await expect(page.getByTestId('schedule-action-toast')).toContainText('Restored');
-  });
-});
-
-// ───────────────────────────────────────────────────────────────────────────
 // #1666 — Enter = new sibling row (the previously broken insertBelow/Enter
 // binding). Enter on a focused row creates a sibling under the SAME parent
 // (not the WBS root) and drops the cursor into its Name cell; Enter in the
@@ -563,35 +274,65 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
   // the summary, never null/root.
   const NESTED_TASKS = [
     {
-      id: 'phase', wbs_path: '1', name: 'Design Phase',
-      early_start: '2026-04-05', early_finish: '2026-04-20',
+      id: 'phase',
+      wbs_path: '1',
+      name: 'Design Phase',
+      early_start: '2026-04-05',
+      early_finish: '2026-04-20',
       planned_start: '2026-04-05',
-      duration: 12, percent_complete: 0, is_critical: false,
-      is_milestone: false, is_summary: true, parent_id: null,
-      status: 'IN_PROGRESS', total_float: null,
-      predecessor_count: 0, is_blocked: false,
-      linked_risks_count: 0, linked_risks_max_severity: null,
+      duration: 12,
+      percent_complete: 0,
+      is_critical: false,
+      is_milestone: false,
+      is_summary: true,
+      parent_id: null,
+      status: 'IN_PROGRESS',
+      total_float: null,
+      predecessor_count: 0,
+      is_blocked: false,
+      linked_risks_count: 0,
+      linked_risks_max_severity: null,
     },
     {
-      id: 'task-a', wbs_path: '1.1', name: 'Wireframes',
-      early_start: '2026-04-05', early_finish: '2026-04-09',
+      id: 'task-a',
+      wbs_path: '1.1',
+      name: 'Wireframes',
+      early_start: '2026-04-05',
+      early_finish: '2026-04-09',
       planned_start: '2026-04-05',
-      duration: 5, percent_complete: 0, is_critical: false,
-      is_milestone: false, is_summary: false, parent_id: 'phase',
+      duration: 5,
+      percent_complete: 0,
+      is_critical: false,
+      is_milestone: false,
+      is_summary: false,
+      parent_id: 'phase',
       delivery_mode: 'scrum',
-      status: 'NOT_STARTED', total_float: null,
-      predecessor_count: 0, is_blocked: false,
-      linked_risks_count: 0, linked_risks_max_severity: null,
+      status: 'NOT_STARTED',
+      total_float: null,
+      predecessor_count: 0,
+      is_blocked: false,
+      linked_risks_count: 0,
+      linked_risks_max_severity: null,
     },
     {
-      id: 'task-b', wbs_path: '1.2', name: 'Mockups',
-      early_start: '2026-04-05', early_finish: '2026-04-09',
+      id: 'task-b',
+      wbs_path: '1.2',
+      name: 'Mockups',
+      early_start: '2026-04-05',
+      early_finish: '2026-04-09',
       planned_start: '2026-04-05',
-      duration: 5, percent_complete: 0, is_critical: false,
-      is_milestone: false, is_summary: false, parent_id: 'phase',
-      status: 'NOT_STARTED', total_float: null,
-      predecessor_count: 0, is_blocked: false,
-      linked_risks_count: 0, linked_risks_max_severity: null,
+      duration: 5,
+      percent_complete: 0,
+      is_critical: false,
+      is_milestone: false,
+      is_summary: false,
+      parent_id: 'phase',
+      status: 'NOT_STARTED',
+      total_float: null,
+      predecessor_count: 0,
+      is_blocked: false,
+      linked_risks_count: 0,
+      linked_risks_max_severity: null,
     },
   ];
 
@@ -618,7 +359,9 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
     // Reorder endpoint — used by insertAbove (#2727) to move the newly
     // created row before the focused one (the create endpoint only appends).
     await page.route('**/api/v1/projects/**/tasks/reorder/', (route) => {
-      reorderBodies.push(route.request().postDataJSON() as { parent_path?: string; ordered_ids?: string[] });
+      reorderBodies.push(
+        route.request().postDataJSON() as { parent_path?: string; ordered_ids?: string[] },
+      );
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
 
@@ -635,27 +378,45 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
           parent_id?: string | null;
           delivery_mode?: string;
         };
-        postBodies.push({ parent_id: body.parent_id, name: body.name, delivery_mode: body.delivery_mode });
+        postBodies.push({
+          parent_id: body.parent_id,
+          name: body.name,
+          delivery_mode: body.delivery_mode,
+        });
         createdCount += 1;
         const id = `new-${createdCount}`;
         const parentId = body.parent_id ?? null;
         currentTasks.push({
-          id, wbs_path: `1.${createdCount + 1}`, name: body.name ?? '',
-          early_start: '2026-04-10', early_finish: '2026-04-10',
+          id,
+          wbs_path: `1.${createdCount + 1}`,
+          name: body.name ?? '',
+          early_start: '2026-04-10',
+          early_finish: '2026-04-10',
           planned_start: '2026-04-10',
-          duration: body.duration ?? 1, percent_complete: 0, is_critical: false,
-          is_milestone: false, is_summary: false, parent_id: parentId,
-          status: 'NOT_STARTED', total_float: null,
-          predecessor_count: 0, is_blocked: false,
-          linked_risks_count: 0, linked_risks_max_severity: null,
+          duration: body.duration ?? 1,
+          percent_complete: 0,
+          is_critical: false,
+          is_milestone: false,
+          is_summary: false,
+          parent_id: parentId,
+          status: 'NOT_STARTED',
+          total_float: null,
+          predecessor_count: 0,
+          is_blocked: false,
+          linked_risks_count: 0,
+          linked_risks_max_severity: null,
         });
         return route.fulfill({
           status: 201,
           contentType: 'application/json',
           body: JSON.stringify({
-            id, name: body.name ?? '', project: FIXTURE_PROJECT_ID,
-            wbs_path: `1.${createdCount + 1}`, duration: body.duration ?? 1,
-            status: 'NOT_STARTED', percent_complete: 0,
+            id,
+            name: body.name ?? '',
+            project: FIXTURE_PROJECT_ID,
+            wbs_path: `1.${createdCount + 1}`,
+            duration: body.duration ?? 1,
+            status: 'NOT_STARTED',
+            percent_complete: 0,
           }),
         });
       }
@@ -671,8 +432,13 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            id: idMatch?.[1], name: body.name ?? '', project: FIXTURE_PROJECT_ID,
-            wbs_path: '1.1', duration: 5, status: 'NOT_STARTED', percent_complete: 0,
+            id: idMatch?.[1],
+            name: body.name ?? '',
+            project: FIXTURE_PROJECT_ID,
+            wbs_path: '1.1',
+            duration: 5,
+            status: 'NOT_STARTED',
+            percent_complete: 0,
           }),
         });
       }
@@ -681,13 +447,18 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
         const deleteIdMatch = req.url().match(/tasks\/([^/]+)\//);
         const idx = currentTasks.findIndex((t) => t.id === deleteIdMatch?.[1]);
         if (idx >= 0) currentTasks.splice(idx, 1);
-        return route.fulfill({ status: 204, body: '' });
+        return route.fulfill({ json: deleteReceipt([FIXTURE_TASKS[0]]) });
       }
       // GET
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ count: currentTasks.length, next: null, previous: null, results: currentTasks }),
+        body: JSON.stringify({
+          count: currentTasks.length,
+          next: null,
+          previous: null,
+          results: currentTasks,
+        }),
       });
     });
   });
@@ -695,7 +466,7 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
   const nameInput = (page: import('@playwright/test').Page) =>
     page.locator('input[aria-label^="Rename item"]');
 
-  test('Enter inherits the focused row\'s delivery mode (#2727)', async ({ page }) => {
+  test("Enter inherits the focused row's delivery mode (#2727)", async ({ page }) => {
     await page.goto(BASE_URL);
     const row = page.locator('[data-row-id="task-a"]');
     await expect(row).toBeVisible();
@@ -931,11 +702,13 @@ test.describe('Schedule build-mode — duplicate names what was not cloned (#291
         const { owners, ...rest } = body;
         const next = { ...current, ...readFields(rest) };
         if (Array.isArray(owners)) {
-          next.assignments = (owners as { resource: string; units: number | string }[]).map((o) => ({
-            resource_id: o.resource,
-            resource_name: 'Ana',
-            units: Number(o.units).toFixed(2),
-          }));
+          next.assignments = (owners as { resource: string; units: number | string }[]).map(
+            (o) => ({
+              resource_id: o.resource,
+              resource_name: 'Ana',
+              units: Number(o.units).toFixed(2),
+            }),
+          );
         }
         return next;
       },

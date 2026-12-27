@@ -274,9 +274,9 @@ describe('TaskListRow — structural keys act on the whole selection (#2727, ADR
     act(() => c.current.focus.focusRow('t-m1'));
     fireEvent.keyDown(screen.getAllByRole('row')[0], { key: 'ArrowDown', shiftKey: true });
     fireEvent.keyDown(screen.getAllByRole('row')[1], { key: 'Delete' });
-    expect(deleteTask).toHaveBeenCalledWith('t-m1');
-    expect(deleteTask).toHaveBeenCalledWith('t-m2');
-    expect(deleteTask).toHaveBeenCalledTimes(2);
+    // One call: the batch is one change with one Undo.
+    expect(deleteTask).toHaveBeenCalledTimes(1);
+    expect(deleteTask).toHaveBeenCalledWith(['t-m1', 't-m2']);
   });
 
   it('Backspace with no active selection still only deletes the focused row', () => {

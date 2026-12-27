@@ -15,6 +15,7 @@ import datetime
 from collections.abc import Iterable
 from typing import Any
 
+from django.conf import settings
 from django.core import signing
 from django.db.models import Q
 from django.utils import timezone
@@ -34,6 +35,16 @@ _TOKEN_SALT = "trueppm.projects.task-delete-undo"
 
 INVALID_UNDO_TOKEN = "invalid_undo_token"
 RESTORE_UNAVAILABLE = "restore_unavailable"
+
+
+def tombstone_retention_days() -> int | None:
+    """How long Trash keeps a deleted task, or ``None`` when nothing is purged.
+
+    Read straight from the setting the nightly reaper enforces (ADR-0689), so the
+    number shown is the one that decides when the row disappears.
+    """
+    days = getattr(settings, "TRUEPPM_TOMBSTONE_RETENTION_DAYS", 90)
+    return days if isinstance(days, int) and days > 0 else None
 
 
 class InvalidUndoToken(Exception):
@@ -204,6 +215,7 @@ def build_receipt(
             "id": actor.pk,
             "name": actor.get_full_name() or actor.get_username(),
         },
+        "retention_days": tombstone_retention_days(),
         "undo_token": token.dumps(),
         "expires_at": expires_at.isoformat(),
     }

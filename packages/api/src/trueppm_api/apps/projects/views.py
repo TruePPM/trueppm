@@ -423,6 +423,7 @@ from trueppm_api.apps.projects.task_delete import (
     UndoToken,
     build_receipt,
     snapshot_before_delete,
+    tombstone_retention_days,
     webhook_payloads,
 )
 from trueppm_api.apps.projects.task_filters import (
@@ -8899,8 +8900,6 @@ class TaskViewSet(
         the panel can say so. A silent cap on a recovery surface reads as "that task is
         gone" when it is not.
         """
-        from django.conf import settings as django_settings
-
         project_id = request.query_params.get("project", "").strip()
         if not project_id:
             return Response(
@@ -8914,9 +8913,7 @@ class TaskViewSet(
                 {"detail": _PROJECT_MUST_BE_UUID_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
 
-        retention_days = getattr(django_settings, "TRUEPPM_TOMBSTONE_RETENTION_DAYS", 90)
-        if not isinstance(retention_days, int) or retention_days <= 0:
-            retention_days = None
+        retention_days = tombstone_retention_days()
         now = timezone.now()
 
         # `_trashed_task_queryset` deliberately bypasses get_queryset()/filter_queryset()

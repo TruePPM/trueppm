@@ -35,7 +35,6 @@ import {
   withdrawSchedulePreview,
 } from '@/features/schedule/reconcile/fromMutation';
 import { captureDemoOverlayEntry, type DemoOverlayEntry } from '@/stores/demoOverlayStore';
-import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
 import type { Task, TaskType, GovernanceClass, DeliveryMode } from '@/types';
 
 // ---------------------------------------------------------------------------
@@ -175,6 +174,19 @@ export interface UpdateTaskPayload {
   sprint?: string | null;
   /** Original commitment estimate in story points. */
   story_points?: number | null;
+  /** Product-backlog epic link; null ungroups the story. Manager-gated server-side. */
+  parent_epic?: string | null;
+  /** Prioritization inputs (ADR-0105). Which ones apply depends on the project's model. */
+  business_value?: number | null;
+  time_criticality?: number | null;
+  risk_reduction?: number | null;
+  job_size?: number | null;
+  reach?: number | null;
+  impact?: number | null;
+  confidence?: number | null;
+  effort?: number | null;
+  value?: number | null;
+  effort_estimate?: number | null;
   /** Live remaining-effort for burndown (issue #366). Auto-zeroed on COMPLETE by the API. */
   remaining_points?: number | null;
   /** Three-point (PERT) estimate columns in working days (#1985), each committed on
@@ -456,6 +468,8 @@ export function useUpdateTask() {
     onSuccess: (data, variables) => {
       settleFieldWrite(variables, { kind: 'saved', serverVersion: data?.server_version });
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
+      // The Product Backlog reads its rows, scores and readiness from its own query.
+      void queryClient.invalidateQueries({ queryKey: ['product-backlog', variables.projectId] });
       // The cached sprint list carries task aggregates (wip_count, completed_*)
       // that a status/sprint change moves. Burndown stays snapshot-driven.
       void queryClient.invalidateQueries({ queryKey: ['sprints', variables.projectId] });
@@ -909,33 +923,6 @@ export function usePromoteTask() {
 }
 
 // ---------------------------------------------------------------------------
-// useDeleteTask — DELETE /api/v1/tasks/{id}/
-// ---------------------------------------------------------------------------
-
-/** DELETE /api/v1/tasks/{id}/ — delete a single task. */
-export function useDeleteTask(projectId: string | null) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (taskId: string) => {
-      await apiClient.delete(`/tasks/${taskId}/`);
-    },
-    onSuccess: (_data, taskId) => {
-      invalidateGettingStarted(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
-      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
-      // The task just became a Trash row — keep an open Recently-deleted panel honest (#2494).
-      void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
-      // Refresh the deleted task's Activity feed so an open drawer shows the
-      // deletion record instead of going stale (#1867).
-      void queryClient.invalidateQueries({
-        queryKey: ['task-history', projectId ?? undefined, taskId],
-      });
-    },
-  });
-}
-
-// ---------------------------------------------------------------------------
 // useBulkDeleteTasks — POST /api/v1/projects/{pk}/tasks/bulk/ (delete ops)
 // ---------------------------------------------------------------------------
 
@@ -1313,6 +1300,8 @@ export interface TrashedTasksResponse {
   results: TrashedTask[];
   /** True when the server capped the list — the panel must say so, not imply completeness. */
   truncated: boolean;
+  /** How long Trash keeps a task, stated even when the list is empty; null for no limit. */
+  retention_days: number | null;
 }
 
 /**
@@ -1363,84 +1352,6 @@ export function useRestoreTask(projectId: string | null) {
       void queryClient.invalidateQueries({
         queryKey: ['task-history', projectId ?? undefined, taskId],
       });
-    },
-  });
-}
-
-// ---------------------------------------------------------------------------
-// useBulkRestoreTasks — fan out POST /api/v1/tasks/{id}/restore/ per id,
-// capped at BULK_RESTORE_CONCURRENCY requests in flight
-// ---------------------------------------------------------------------------
-
-/** Max restore POSTs in flight at once — bounds the undo burst of a select-all delete (#3121). */
-const BULK_RESTORE_CONCURRENCY = 4;
-
-/**
- * Thrown by `useBulkRestoreTasks` when at least one restore failed. Carries which
- * ids were restored and which were not, because the restores are independent
- * writes (no shared transaction) and a bare rejection would leave the caller
- * unable to say what state the project is in.
- */
-export class BulkRestoreError extends Error {
-  readonly restored: string[];
-  readonly failed: string[];
-
-  constructor(restored: string[], failed: string[]) {
-    super(`Restored ${restored.length} of ${restored.length + failed.length} tasks`);
-    this.name = 'BulkRestoreError';
-    this.restored = restored;
-    this.failed = failed;
-  }
-}
-
-/**
- * Restore several soft-deleted tasks by calling the single restore endpoint per id
- * (ADR-0494 §3 — the bulk-delete undo is "backed by the same endpoint"). Recalc is
- * coalesced server-side, so N calls collapse to one recompute.
- *
- * Requests run through `mapWithConcurrency` so a select-all undo never dispatches N
- * simultaneous writes (#3121). Every id is attempted even if an earlier one fails
- * (each restore is independent), and a partial failure rejects with a
- * `BulkRestoreError` naming the restored and failed ids.
- */
-export function useBulkRestoreTasks(projectId: string | null) {
-  const queryClient = useQueryClient();
-
-  const invalidate = (taskIds: string[]) => {
-    invalidateGettingStarted(queryClient);
-    void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
-    void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
-    void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
-    for (const taskId of taskIds) {
-      void queryClient.invalidateQueries({
-        queryKey: ['task-history', projectId ?? undefined, taskId],
-      });
-    }
-  };
-
-  return useMutation({
-    mutationFn: async (taskIds: string[]) => {
-      const outcomes = await mapWithConcurrency(taskIds, BULK_RESTORE_CONCURRENCY, async (id) => {
-        try {
-          await apiClient.post(`/tasks/${id}/restore/`);
-          return { id, ok: true };
-        } catch {
-          return { id, ok: false };
-        }
-      });
-      const failed = outcomes.filter((o) => !o.ok).map((o) => o.id);
-      if (failed.length > 0) {
-        throw new BulkRestoreError(
-          outcomes.filter((o) => o.ok).map((o) => o.id),
-          failed,
-        );
-      }
-    },
-    onSuccess: (_data, taskIds) => invalidate(taskIds),
-    // A partial failure still restored some rows — refresh so the grid shows them.
-    onError: (err, taskIds) => {
-      if (err instanceof BulkRestoreError) invalidate(err.restored);
-      else invalidate(taskIds);
     },
   });
 }

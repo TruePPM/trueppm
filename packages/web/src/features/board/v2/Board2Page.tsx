@@ -50,6 +50,8 @@ import { useScrollLinkedCardIntoView } from '../useScrollLinkedCardIntoView';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCreateTask } from '@/hooks/useTaskMutations';
+import { useDeleteSession } from '@/features/taskDelete/deleteSession';
+import { useDeleteUndoKey, useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import { useMinWidth } from '@/features/shell2/useMinWidth';
 import type { Task, TaskStatus } from '@/types';
 import { boardReadOnly, useBoardIdentity } from '../boardView/useBoardIdentity';
@@ -505,6 +507,20 @@ export function Board2Page() {
     [readOnly, updateStatus, columns, heads, projectId, selectedSprint],
   );
 
+  const { deleteTasks, undo: undoDelete } = useTaskDelete(projectIdOrNull ?? null);
+  useDeleteUndoKey(projectIdOrNull ?? null, undoDelete);
+  const deleteCard = (task: Task) => {
+    // The card goes at once, so focus moves to a neighbor before it does (rule 368).
+    const cards = [...(board.current?.querySelectorAll<HTMLElement>('[data-board2-card]') ?? [])];
+    const i = cards.findIndex((c) => c.dataset['board2Card'] === task.id);
+    const col = cards[i]?.dataset['col'];
+    const next = [cards[i + 1], cards[i - 1]].find((c) => c?.dataset['col'] === col);
+    (next ?? cards.find((_, n) => n !== i))?.focus();
+    deleteTasks([task]);
+  };
+  const cardDelete = (task: Task) =>
+    task.canDelete === true && !readOnly ? deleteCard : undefined;
+
   const onCardKey = (e: KeyboardEvent<HTMLButtonElement>, task: Task) => {
     if (held?.id === task.id) {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -525,6 +541,11 @@ export function Board2Page() {
         setHeld(null);
         setAnnounce('Move canceled');
       }
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      cardDelete(task)?.(task);
       return;
     }
     if (e.key === ' ') {
@@ -742,6 +763,17 @@ export function Board2Page() {
             <span aria-hidden="true" className="w-4" />
             Print board
           </button>
+          {projectIdOrNull && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => useDeleteSession.getState().openTrash(projectIdOrNull)}
+              className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 md:h-9 ${FOCUS_RING}`}
+            >
+              <span aria-hidden="true" className="w-4" />
+              Recently deleted…
+            </button>
+          )}
         </Popover>
       )}
       {isDesktop && (
@@ -789,6 +821,11 @@ export function Board2Page() {
           collapseLabel={collapseLabel}
           onCollapseAll={toggleAllLanes}
           onAdd={canCompose ? () => setAdding('NOT_STARTED') : undefined}
+          onOpenTrash={
+            projectIdOrNull
+              ? () => useDeleteSession.getState().openTrash(projectIdOrNull)
+              : undefined
+          }
         />
       )}
     </div>
@@ -893,6 +930,7 @@ export function Board2Page() {
                 onKeyDown={onCardKey}
                 onDragStart={(task) => (dragged.current = task)}
                 onOpen={(task) => setSelectedTaskId(task.id)}
+                onDelete={cardDelete(t)}
               />
             ))}
         {hidden > 0 && (
@@ -1072,6 +1110,7 @@ export function Board2Page() {
                   onKeyDown={onCardKey}
                   onDragStart={(task) => (dragged.current = task)}
                   onOpen={(task) => setSelectedTaskId(task.id)}
+                  onDelete={cardDelete(t)}
                 />
               ))}
             </ul>
@@ -1107,6 +1146,7 @@ export function Board2Page() {
         readOnly ? undefined : columns.map((c) => ({ status: c.status, label: c.label }))
       }
       onMoveTo={readOnly ? undefined : move}
+      onDelete={cardDelete(t)}
     />
   );
   const phoneBoard = (

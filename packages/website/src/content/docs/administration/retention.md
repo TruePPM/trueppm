@@ -242,10 +242,12 @@ long.
 A deleted task stays restorable for `TRUEPPM_TOMBSTONE_RETENTION_DAYS` (default 90 days),
 after which the nightly tombstone reaper removes it permanently. Two ways back:
 
-- **Undo, immediately.** The inline **"Deleted — Undo"** toast right after the delete.
+- **Undo, immediately.** The message shown right after the delete offers **Undo** for 10
+  seconds, or for as long as you hover or focus it. In 0.5 ⌘Z / Ctrl+Z will work after the message has gone.
 - **Recently deleted, later.** **Recently deleted…** in the Schedule's Project-actions (⋯)
   menu or the Board's ⋯ More menu lists every restorable task in the project, newest
-  first, with how long ago it was deleted and how many days remain.
+  first, with how long ago it was deleted and how many days remain. In 0.5 the list will also
+  state the retention period, even when it is empty.
 
 Restoring is **atomic and faithful**: the task comes back with its original id, history,
 resource assignments, and its subtask subtree, and every dependency edge whose two

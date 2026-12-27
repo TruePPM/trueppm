@@ -45,7 +45,6 @@ let mockPredsError: Error | null = null;
 
 const createMutate = vi.fn().mockResolvedValue({ id: 'new-task-id' });
 const updateMutate = vi.fn().mockResolvedValue({});
-const deleteMutate = vi.fn().mockResolvedValue(undefined);
 const addAssignmentMutate = vi.fn().mockResolvedValue({ assignment: {}, warnings: [] });
 const updateAssignmentMutate = vi.fn().mockResolvedValue({});
 const removeAssignmentMutate = vi.fn().mockResolvedValue(undefined);
@@ -95,7 +94,6 @@ const mockParseAnchor = vi.hoisted(() =>
 vi.mock('@/hooks/useTaskMutations', () => ({
   useCreateTask: () => ({ mutate: vi.fn(), mutateAsync: createMutate, isPending: mockCreatePending }),
   useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: updateMutate, isPending: mockUpdatePending }),
-  useDeleteTask: () => ({ mutate: vi.fn(), mutateAsync: deleteMutate, isPending: false }),
   useAddDependency: () => ({ mutate: vi.fn(), mutateAsync: addDependencyMutate, isPending: false }),
   useRemoveDependency: () => ({ mutate: vi.fn(), mutateAsync: removeDependencyMutate, isPending: false }),
   parseCyclicDependencyError: mockParseCyclic,
@@ -551,20 +549,6 @@ describe('predecessor hydration + removal', () => {
 
 // ----- Delete blast radius --------------------------------------------------
 
-it('delete confirm quantifies the cascade of subtasks and dependency edges', () => {
-  mockUserRole = 400;
-  mockTasks = [
-    { id: 'edit-task-id', wbs: '1.1', name: 'Existing task', isSubtask: false } as Partial<Task>,
-    { id: 'sub-1', wbs: '1.1.1', name: 'Child A', isSubtask: true } as Partial<Task>,
-    { id: 'sub-2', wbs: '1.1.2', name: 'Child B', isSubtask: true } as Partial<Task>,
-  ];
-  mockLinks = [{ sourceId: 'edit-task-id', targetId: 'other' }];
-  renderModal({ task: baseTask({ name: 'Parent' }) });
-  fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByText(/2 subtasks and 1 dependency link/)).toBeInTheDocument();
-});
-
 // ----- Desktop scrim ------------------------------------------------------
 
 describe('desktop backdrop', () => {
@@ -612,27 +596,6 @@ describe('mobile shell', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('mobile: the delete dialog Cancel button dismisses without deleting', () => {
-    mockUserRole = 400;
-    renderModal({ task: baseTask(), isMobile: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    const dialog = screen.getByRole('alertdialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(deleteMutate).not.toHaveBeenCalled();
-  });
-
-  it('mobile: confirming delete calls deleteTask and closes', async () => {
-    mockUserRole = 400;
-    const onClose = vi.fn();
-    renderModal({ task: baseTask(), isMobile: true, onClose });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(deleteMutate).toHaveBeenCalledWith('edit-task-id');
-    expect(onClose).toHaveBeenCalled();
-  });
 });
 
 // ----- Multi-field 409 conflict banner -------------------------------------
@@ -855,21 +818,6 @@ describe('unresolved dependent queries', () => {
     expect(screen.getByLabelText('Search people to assign')).toBeInTheDocument();
   });
 
-  // Until #3424 this test pinned the opposite: "claims no cascade when the
-  // schedule cache holds nothing". An unresolved cache is not an empty one —
-  // the confirm now says the counts are unavailable instead of claiming zero.
-  it('delete confirm says the cascade counts are unavailable when the schedule cache holds nothing', () => {
-    mockUserRole = 400;
-    renderModal({ task: baseTask({ name: 'Orphan', wbs: '' }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    const dialog = screen.getByRole('alertdialog');
-    expect(
-      within(dialog).getByText(
-        '“Orphan” will be permanently removed, along with any subtasks and dependency links on it (counts unavailable). This can’t be undone.',
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByText(/\d+ (subtask|dependency link)/)).not.toBeInTheDocument();
-  });
 });
 
 // ----- Predecessor whose task is not in the schedule cache ------------------
@@ -981,31 +929,6 @@ it('submitting the form while the name is empty is a guarded no-op', async () =>
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it('shows the server reason when a delete is refused (#5046)', async () => {
-  mockUserRole = 400;
-  const refusal = new AxiosError('Request failed with status code 400', undefined, undefined, undefined, {
-    status: 400,
-    data: { code: 'unschedulable_change', detail: 'The schedule cannot be recalculated.' },
-  } as AxiosResponse);
-  deleteMutate.mockRejectedValueOnce(refusal);
-  renderModal({ task: baseTask() });
-  fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  expect(await screen.findByText('The schedule cannot be recalculated.')).toBeInTheDocument();
-  expect(screen.queryByText(/status code 400/)).not.toBeInTheDocument();
-});
-
-it('shows the generic delete-failure copy when the rejection is not an Error', async () => {
-  mockUserRole = 400;
-  deleteMutate.mockRejectedValueOnce('nope');
-  renderModal({ task: baseTask() });
-  fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  expect(await screen.findByText('Couldn’t delete the task.')).toBeInTheDocument();
-  // The confirm dialog is dismissed so the form is reachable again.
-  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-});
-
 // ----- Conflict banner without a field list ---------------------------------
 
 it('conflict banner falls back to "this task" when the server names no fields', async () => {
@@ -1053,33 +976,7 @@ describe('in-flight submit labels', () => {
 // `allLinks` comes from a separate query BoardView never waits on; `?? []`
 // there made the confirm silently drop the dependency clause mid-load.
 
-it('delete confirm names dependency links as uncounted while the dependency query is unresolved', () => {
-  mockUserRole = 400;
-  mockTasks = [{ id: 'edit-task-id', wbs: '1.1', name: 'Existing task' } as Partial<Task>];
-  mockLinks = undefined;
-  renderModal({ task: baseTask() });
-  fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  const dialog = screen.getByRole('alertdialog');
-  expect(
-    within(dialog).getByText(/along with any dependency links on it \(count unavailable\)/),
-  ).toBeInTheDocument();
-  expect(within(dialog).queryByText(/\d+ dependency link/)).not.toBeInTheDocument();
-});
-
 // ----- Blast radius counts both edge directions ----------------------------
-
-it('delete confirm counts dependency edges where the task is the successor', () => {
-  mockUserRole = 400;
-  mockTasks = [{ id: 'edit-task-id', wbs: '1.1', name: 'Existing task' } as Partial<Task>];
-  mockLinks = [
-    { sourceId: 'upstream', targetId: 'edit-task-id' },
-    { sourceId: 'unrelated-a', targetId: 'unrelated-b' },
-  ];
-  renderModal({ task: baseTask() });
-  fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByText(/1 dependency link/)).toBeInTheDocument();
-});
 
 // #2760: the server clears the placeholder mark on any sent `duration`.
 it.each([

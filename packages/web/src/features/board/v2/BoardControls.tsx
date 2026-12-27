@@ -257,6 +257,7 @@ export interface PhoneSheetProps {
   collapseLabel?: string;
   onCollapseAll: () => void;
   onAdd?: () => void;
+  onOpenTrash?: () => void;
 }
 
 /** The phone's ⋯ sheet: everything the desktop toolbar carries beside Filter. */
@@ -323,6 +324,11 @@ export function BoardPhoneSheet(p: PhoneSheetProps) {
         {p.onAdd && (
           <button type="button" className={ROW} onClick={then(p.onAdd)}>
             Add card
+          </button>
+        )}
+        {p.onOpenTrash && (
+          <button type="button" className={ROW} onClick={then(p.onOpenTrash)}>
+            Recently deleted…
           </button>
         )}
       </div>

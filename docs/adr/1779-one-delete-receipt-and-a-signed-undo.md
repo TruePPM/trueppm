@@ -19,7 +19,7 @@ is reopened, was guessed from a 15-second clock.
    are the guard. A project or program delete keeps its typed-name confirmation.
 2. **The server describes the delete.** `DELETE /tasks/{id}/` returns `200` with a receipt:
    `deleted[]`, `links_removed[]`, `epic_children[]`, `sprint_impact[]`, `forecast_change`, `actor`,
-   `undo_token` and `expires_at`. `POST /projects/{id}/tasks/bulk/` carries one `delete_receipt` for
+   `retention_days`, `undo_token` and `expires_at`. `POST /projects/{id}/tasks/bulk/` carries one `delete_receipt` for
    all its delete rows. Clients show it and do not add to it. `forecast_change` is null because the
    engine runs after the commit.
 3. **The undo token is signed, not stored.** It names the restore roots with their

@@ -35,7 +35,7 @@ export function ToastHost() {
   const action = useToastStore((s) => s.action);
   return (
     <div
-      className="pointer-events-none fixed bottom-[max(22px,calc(var(--offline-banner-top,0px)+8px))] left-1/2 z-[70] flex -translate-x-1/2 flex-col items-center gap-2.5"
+      className="pointer-events-none fixed bottom-[max(22px,calc(var(--offline-banner-top,0px)+8px),calc(var(--bottom-bar-height,0px)+12px))] left-1/2 max-md:w-[calc(100vw-24px)] z-[70] flex -translate-x-1/2 flex-col items-center gap-2.5"
       role="status"
       aria-live="polite"
       aria-atomic="false"
@@ -117,7 +117,7 @@ function ToastPill({ toast }: { toast: ToastItem }) {
             <span className="sr-only">{`, repeated ${toast.count} times`}</span>
           </>
         ) : null}
-        {toast.link ? (
+        {toast.link?.href ? (
           <a
             href={toast.link.href}
             target="_blank"
@@ -129,7 +129,28 @@ function ToastPill({ toast }: { toast: ToastItem }) {
             {toast.link.label}
           </a>
         ) : null}
+        {toast.detail ? (
+          <span
+            data-testid="toast-detail"
+            className={`block text-xs font-normal ${toast.detailOptional ? 'max-md:hidden' : ''}`}
+          >
+            {toast.detail}
+          </span>
+        ) : null}
       </span>
+      {toast.link?.onClick ? (
+        <button
+          type="button"
+          title={toast.link.title}
+          onClick={() => {
+            toast.link?.onClick?.();
+            dismissNow();
+          }}
+          className="min-h-[44px] shrink-0 rounded-[8px] px-1.5 text-xs font-medium text-neutral-text-inverse underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-text-inverse"
+        >
+          {toast.link.label}
+        </button>
+      ) : null}
       {toast.action ? (
         // Inline action (issue 1113 "Undo"). A real focusable button inside the live
         // region and in normal tab order — the region is aria-live=polite (announces

@@ -93,6 +93,7 @@
  * `can_subscribe_live`), and stops for good on a 4003 refusal — both leave the
  * store in `refused`, not `stale` (#4375).
  */
+import { announceForecast } from '@/features/taskDelete/forecastSignal';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore';
@@ -555,6 +556,12 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // project this event, and a client that connected mid-run knows no run name.
     setCpmComplete();
     staleDrivingChains(queryClient, projectIdRef.current);
+    if (projectIdRef.current) {
+      announceForecast(
+        projectIdRef.current,
+        typeof payload.project_finish === 'string' ? payload.project_finish : null,
+      );
+    }
     refreshScheduleFailedMarker('succeeded');
     // The tasks cache is maintained by task_dates_updated (ADR-0091); the
     // coarse compat event no longer invalidates it. Pill + stats only.

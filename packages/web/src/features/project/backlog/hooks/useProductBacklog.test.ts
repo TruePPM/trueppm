@@ -28,8 +28,6 @@ import {
   useReparentStory,
   useQuickAddStory,
   useCreateEpic,
-  usePatchEpic,
-  useDeleteEpic,
   useEnsureFullProductBacklog,
   useLoadMoreProductBacklog,
 } from './useProductBacklog';
@@ -43,8 +41,6 @@ const {
   reparentStoryMock,
   createBacklogStoryMock,
   createEpicMock,
-  patchEpicMock,
-  deleteEpicMock,
 } = vi.hoisted(() => ({
   fetchProductBacklogMock: vi.fn(),
   postAutoRankMock: vi.fn(),
@@ -54,8 +50,6 @@ const {
   reparentStoryMock: vi.fn(),
   createBacklogStoryMock: vi.fn(),
   createEpicMock: vi.fn(),
-  patchEpicMock: vi.fn(),
-  deleteEpicMock: vi.fn(),
 }));
 
 vi.mock('../api', async () => ({
@@ -70,8 +64,6 @@ vi.mock('../api', async () => ({
   reparentStory: reparentStoryMock,
   createBacklogStory: createBacklogStoryMock,
   createEpic: createEpicMock,
-  patchEpic: patchEpicMock,
-  deleteEpic: deleteEpicMock,
 }));
 
 function makeBacklog(overrides: Partial<ProductBacklog> = {}): ProductBacklog {
@@ -126,8 +118,6 @@ beforeEach(() => {
   reparentStoryMock.mockResolvedValue(undefined);
   createBacklogStoryMock.mockResolvedValue(undefined);
   createEpicMock.mockResolvedValue(undefined);
-  patchEpicMock.mockResolvedValue(undefined);
-  deleteEpicMock.mockResolvedValue(undefined);
 });
 
 describe('useProductBacklog (read)', () => {
@@ -420,33 +410,6 @@ describe('epic CRUD (#1339)', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(invalidateSpy).not.toHaveBeenCalled();
-  });
-
-  it('usePatchEpic patches the scalar fields and invalidates the backlog', async () => {
-    const qc = makeQC();
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const { result } = renderHook(() => usePatchEpic('p1'), { wrapper: makeWrapper(qc) });
-
-    result.current.mutate({ epicId: 'e1', patch: { name: 'Platform Core & SSO', notes: 'OIDC.' } });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(patchEpicMock).toHaveBeenCalledWith('e1', {
-      name: 'Platform Core & SSO',
-      notes: 'OIDC.',
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: productBacklogKeys.root('p1') });
-  });
-
-  it('useDeleteEpic deletes the epic and invalidates the backlog', async () => {
-    const qc = makeQC();
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const { result } = renderHook(() => useDeleteEpic('p1'), { wrapper: makeWrapper(qc) });
-
-    result.current.mutate({ epicId: 'e1' });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(deleteEpicMock).toHaveBeenCalledWith('e1');
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: productBacklogKeys.root('p1') });
   });
 });
 

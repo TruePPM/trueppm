@@ -86,7 +86,7 @@ The Schedule list is in one of three focus states at any time. The same keys do 
 | ⌘ D / Ctrl + D | Duplicate the row **and its subtree**, appended below with "(copy)" on the duplicated root only — neither **dependencies** (including those internal to the subtree) nor **assignees** are cloned, matching single-row duplicate's existing rule. A toast after the duplicate says so, and offers **Copy assignees** when a source row had any (when the duplicate also lands in an active sprint, the toast offers that sprint's **Undo** instead). With a multi-row selection, duplicates every top-level selected row as its own subtree |
 | Right-click | Open the row context menu (Edit / Indent / Outdent / Move to… / Convert to milestone / Delete) |
 | Hover a row | Reveal its row controls: **`+`** (insert below), **`⇤`** (outdent), **`⇥`** (indent) and **`◆`** (toggle milestone) — the same acts as the menu, one click each |
-| Delete / Backspace | Delete the focused row — or, with a multi-row selection active, every selected row (no confirm; undo via re-adding, or the delete toast's Undo action) |
+| Delete / Backspace | Delete the focused row — or, with a multi-row selection active, every selected row, with everything under it. There is no confirmation. **Undo** in the message that follows, or ⌘ Z, brings back the rows, their links and their places (one Undo for the whole selection, from 0.5) |
 | Esc | Clear the current selection or row focus |
 
 ### A blank project is a canvas
@@ -322,7 +322,7 @@ press **Undo** on the entry.
 | Reordering rows within a level | Yes |
 | Grouping rows into a phase | Yes — the phase is removed again |
 | Ungrouping a phase | Yes — the phase comes back **with its original name, notes and links** |
-| Deleting a row | Yes, but through the delete toast's own **Undo**, not ⌘ Z |
+| Deleting rows | Yes. Up to 0.4 only through the delete message's own **Undo**; from 0.5 ⌘ Z works too |
 | Duplicating a row (`⌘ D`) | **No** — delete the copy instead |
 | Turning a row into a milestone | **Not through ⌘ Z** — press the row's **`◆`** again (or **Milestone** in the row menu) and it is an item again, at the estimate it had before |
 | Adding a single row | **No** — delete it |

@@ -120,6 +120,7 @@ def test_receipt_describes_the_subtree_the_links_and_the_actor(
     assert body["sprint_impact"] == []
     assert body["epic_children"] == []
     assert body["forecast_change"] is None
+    assert body["retention_days"] == 90
     assert body["actor"] == {"id": owner.pk, "name": "Rae"}
     remaining = (
         timezone.datetime.fromisoformat(body["expires_at"]) - timezone.now()

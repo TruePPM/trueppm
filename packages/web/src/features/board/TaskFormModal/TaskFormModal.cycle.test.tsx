@@ -22,7 +22,6 @@ auditDialogsAfterEach();
 let mockServerPredecessors: Array<{ id: string; predecessorId: string; successorId: string }> = [];
 
 const updateMutate = vi.fn().mockResolvedValue({});
-const deleteMutate = vi.fn().mockResolvedValue(undefined);
 
 // `addDependencyMutate` is the surface under test — overridden per test to
 // reject with a cycle 400 payload.
@@ -82,7 +81,6 @@ vi.mock('@/hooks/useTaskMutations', async (orig) => {
       isPending: false,
     }),
     useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: updateMutate, isPending: false }),
-    useDeleteTask: () => ({ mutate: vi.fn(), mutateAsync: deleteMutate, isPending: false }),
     useAddDependency: () => ({
       mutate: vi.fn(),
       mutateAsync: addDependencyMutate,

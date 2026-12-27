@@ -1,10 +1,9 @@
 /**
  * Mutation hooks for the story-detail grooming drawer (#1043 / #731).
  *
- * The drawer batches the editable scalar fields (title, description, type, epic,
- * points, scoring inputs) into one PATCH, and mutates acceptance criteria through
- * their own flat endpoint. Every mutation invalidates the product-backlog query so
- * the row, AC meter, computed score, DoR gate, and grooming-health strip all
+ * Acceptance criteria mutate through their own flat endpoint; the scalar fields commit
+ * through `useUpdateTask` as the user leaves them. Every mutation here invalidates the
+ * product-backlog query so the row, AC meter, computed score, DoR gate, and grooming-health strip all
  * reconcile from the server (the same source-of-truth posture as the page's other
  * mutations — never re-derive the score/health client-side).
  */
@@ -13,9 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   createCriterion,
   deleteCriterion,
-  patchStory,
   updateCriterion,
-  type StoryScalarPatch,
 } from '../api';
 import { productBacklogKeys } from './useProductBacklog';
 
@@ -24,16 +21,6 @@ function useInvalidateBacklog(projectId: string | undefined): () => void {
   return () => {
     void qc.invalidateQueries({ queryKey: productBacklogKeys.root(projectId) });
   };
-}
-
-/** Batch-save the drawer's scalar story edits (#1043). */
-export function usePatchStory(projectId: string | undefined) {
-  const invalidate = useInvalidateBacklog(projectId);
-  return useMutation({
-    mutationFn: ({ taskId, patch }: { taskId: string; patch: StoryScalarPatch }) =>
-      patchStory(taskId, patch),
-    onSuccess: invalidate,
-  });
 }
 
 /** Append an acceptance criterion to a story (#731). */

@@ -28,7 +28,7 @@ import { taskMatchBody } from './task-match';
  *
  * Register AFTER `setupApiMocks` — Playwright matches routes in reverse registration
  * order, so the last registration wins. Requests this store does not own
- * (`POST`, `DELETE`, nested paths like `/tasks/{id}/notes/`) fall through via
+ * (other `POST`s, nested paths like `/tasks/{id}/notes/`) fall through via
  * `route.fallback()`, leaving existing mocks untouched.
  *
  * ```ts
@@ -66,11 +66,40 @@ export interface TaskStoreOptions {
    * derived value because the store has no role of its own to derive it from.
    */
   canUndoBatchOperations?: boolean;
+  /** Receipt fields the store cannot derive, e.g. what a delete did to a sprint. */
+  deleteReceipt?: Record<string, unknown>;
+}
+
+/** The server's answer to a task delete (ADR-1779), for the rows given. */
+export function deleteReceipt(
+  deleted: Record<string, unknown>[],
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    deleted: deleted.map((row) => ({
+      id: row.id,
+      name: row.name ?? '',
+      type: row.type ?? 'task',
+      wbs_path: row.wbs_path ?? '',
+      cascaded: row.cascaded ?? false,
+    })),
+    links_removed: [],
+    epic_children: [],
+    sprint_impact: [],
+    forecast_change: null,
+    actor: { id: 1, name: 'E2E User' },
+    retention_days: 90,
+    undo_token: 'e2e-undo',
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    ...overrides,
+  };
 }
 
 export interface TaskStoreHandle {
   /** PATCH bodies the app sent, in order — the request-side contract to assert on. */
   patches: Record<string, unknown>[];
+  /** Ids per delete request, in order: one entry per change the server saw. */
+  deleteCalls: string[][];
   /** POST bodies the app sent, in order (#2957 — which parent an insert asked for). */
   creates: Record<string, unknown>[];
   /** The store's current rows: exactly what the next refetch will return. */
@@ -201,6 +230,31 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     return route.fulfill(json(rows[index]));
   };
 
+  const trash = new Map<string, { index: number; row: TaskRow }[]>();
+  const deleteCalls: string[][] = [];
+
+  /** Take rows and their descendants out, and answer with the server's receipt. */
+  const removeTasks = (ids: string[]) => {
+    const gone = new Set<unknown>(ids);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const row of rows) {
+        if (gone.has(row.parent_id) && !gone.has(row.id)) {
+          gone.add(row.id);
+          grew = true;
+        }
+      }
+    }
+    const taken = rows.flatMap((row, index) => (gone.has(row.id) ? [{ index, row }] : []));
+    for (const { row } of taken) rows.splice(rows.indexOf(row), 1);
+    const token = `e2e-undo-${trash.size + 1}-${deleteCalls.length}`;
+    trash.set(token, taken);
+    return deleteReceipt(
+      taken.map(({ row }) => ({ ...row, cascaded: gone.has(row.parent_id) })),
+      { undo_token: token, ...opts.deleteReceipt },
+    );
+  };
+
   await page.route('**/api/v1/tasks/**', async (route: Route) => {
     const request = route.request();
     const method = request.method();
@@ -220,6 +274,26 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
 
     if (method === 'PATCH' && id !== undefined) return handlePatch(route, id);
 
+    if (method === 'DELETE' && id !== undefined) {
+      deleteCalls.push([id]);
+      return route.fulfill(json(removeTasks([id])));
+    }
+
+    // The one undo every view uses: the token names a delete, never a list of ids.
+    if (method === 'POST' && new URL(request.url()).pathname.endsWith('/api/v1/tasks/restore/')) {
+      const { undo_token: token } = (request.postDataJSON() ?? {}) as { undo_token?: string };
+      const gone = trash.get(token ?? '');
+      if (!gone) {
+        return route.fulfill(
+          json({ detail: 'This undo is not valid.', code: 'invalid_undo_token' }, 400),
+        );
+      }
+      trash.delete(token ?? '');
+      // Back at their old positions: ascending, so each index is right when reached.
+      for (const { index, row } of gone) rows.splice(index, 0, row);
+      return route.fulfill(json({ restored: gone.map(({ row }) => row.id) }));
+    }
+
     return route.fallback();
   });
 
@@ -237,6 +311,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     const applied: Record<string, unknown>[] = [];
     const rejected: Record<string, unknown>[] = [];
     const createdIds: string[] = [];
+    const deletedIds: string[] = [];
     (body.operations ?? []).forEach((op, index) => {
       if (op.op === 'create') {
         const id = op.id ?? `bulk-${rows.length}-${index}`;
@@ -254,7 +329,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
           rejected.push({ index, id: op.id ?? null, code: 'not_found', message: 'No such task.' });
           return;
         }
-        rows.splice(idx, 1);
+        deletedIds.push(op.id as string);
         applied.push({ index, id: op.id, op: 'delete', outcome: 'deleted' });
         return;
       }
@@ -295,6 +370,8 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     // through this endpoint is undoable" behavior. `/paste-many-operations/
     // {id}/undo/` below deletes exactly this batch's created ids.
     const operationId = createdIds.length > 0 ? 'e2e-paste-many-op-1' : null;
+    if (deletedIds.length > 0) deleteCalls.push(deletedIds);
+    const receipt = deletedIds.length > 0 ? removeTasks(deletedIds) : null;
     if (createdIds.length > 0) lastPasteManyUndo = createdIds;
     return route.fulfill(
       json(
@@ -306,6 +383,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
           skipped: [],
           capabilities_denied: [],
           operation_id: operationId,
+          delete_receipt: receipt,
           // #3353: the caller's authority over `/paste-many-operations/{id}/undo/`,
           // which sits above this endpoint's own floor. Shares the option with the
           // classification cascade below — one store, one simulated caller, so a
@@ -458,6 +536,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
   };
 
   return {
+    deleteCalls,
     patches,
     creates,
     classifications,

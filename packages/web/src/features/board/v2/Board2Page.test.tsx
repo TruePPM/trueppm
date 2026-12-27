@@ -952,6 +952,7 @@ describe('Board2Page', () => {
         'Card fields✓',
         'Collapse all phases',
         'Add card',
+        'Recently deleted…',
       ]);
       expect(rows[0].getAttribute('aria-disabled')).toBe('true');
       const note = document.getElementById(rows[0].getAttribute('aria-describedby')!);

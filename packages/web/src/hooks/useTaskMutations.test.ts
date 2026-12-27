@@ -16,14 +16,11 @@ import {
   useUpdateTask,
   useIndentTask,
   useOutdentTask,
-  useDeleteTask,
   BulkRowRejectedError,
   useBulkCreateTasks,
   useBulkDeleteTasks,
   useBulkUpdateTasks,
   useRestoreTask,
-  useBulkRestoreTasks,
-  BulkRestoreError,
   useReorderTasks,
   usePromoteTask,
   useRemoveDependency,
@@ -822,33 +819,6 @@ describe('useReparentTask null projectId branch', () => {
   });
 });
 
-describe('useDeleteTask', () => {
-  let qc: QueryClient;
-  beforeEach(() => {
-    qc = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
-    vi.clearAllMocks();
-  });
-
-  it('issues DELETE for the task and invalidates the project cache', async () => {
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const { result } = renderHook(() => useDeleteTask('p1'), { wrapper: makeWrapper(qc) });
-    result.current.mutate('t1');
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/tasks/t1/'));
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] }));
-  });
-
-  it('falls back to undefined query key when projectId is null', async () => {
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const { result } = renderHook(() => useDeleteTask(null), { wrapper: makeWrapper(qc) });
-    result.current.mutate('t1');
-    await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', undefined] }),
-    );
-  });
-});
-
 describe('useBulkDeleteTasks', () => {
   let qc: QueryClient;
   beforeEach(() => {
@@ -1044,69 +1014,6 @@ describe('useRestoreTask (#2078)', () => {
     await waitFor(() => expect(postMock).toHaveBeenCalledWith('/tasks/t1/restore/'));
     await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] }));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-history', 'p1', 't1'] });
-  });
-});
-
-describe('useBulkRestoreTasks (#2078)', () => {
-  let qc: QueryClient;
-  beforeEach(() => {
-    qc = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
-    vi.clearAllMocks();
-    postMock.mockResolvedValue({ data: {} });
-  });
-
-  it('sends one restore POST per id (the single endpoint, not a bulk op)', async () => {
-    const { result } = renderHook(() => useBulkRestoreTasks('p1'), { wrapper: makeWrapper(qc) });
-    result.current.mutate(['t1', 't2']);
-    await waitFor(() => expect(postMock).toHaveBeenCalledWith('/tasks/t1/restore/'));
-    expect(postMock).toHaveBeenCalledWith('/tasks/t2/restore/');
-    expect(postMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('caps concurrent restore POSTs (#3121)', async () => {
-    let inFlight = 0;
-    let peak = 0;
-    postMock.mockImplementation(async () => {
-      inFlight++;
-      peak = Math.max(peak, inFlight);
-      await new Promise((r) => setTimeout(r, 1));
-      inFlight--;
-      return { data: {} };
-    });
-    const ids = Array.from({ length: 30 }, (_, i) => `t${i}`);
-    const { result } = renderHook(() => useBulkRestoreTasks('p1'), { wrapper: makeWrapper(qc) });
-    result.current.mutate(ids);
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(postMock).toHaveBeenCalledTimes(30);
-    expect(peak).toBeLessThanOrEqual(4);
-  });
-
-  it('attempts every id on partial failure and reports restored vs failed (#3121)', async () => {
-    postMock.mockImplementation((url: string) => {
-      if (url === '/tasks/t2/restore/') return Promise.reject(new Error('409'));
-      return Promise.resolve({ data: {} });
-    });
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const { result } = renderHook(() => useBulkRestoreTasks('p1'), { wrapper: makeWrapper(qc) });
-    result.current.mutate(['t1', 't2', 't3']);
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    const err = result.current.error as BulkRestoreError;
-    expect(err).toBeInstanceOf(BulkRestoreError);
-    expect(err.restored).toEqual(['t1', 't3']);
-    expect(err.failed).toEqual(['t2']);
-    expect(postMock).toHaveBeenCalledTimes(3);
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] });
-  });
-
-  it('falls back to undefined query key when projectId is null', async () => {
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const { result } = renderHook(() => useBulkRestoreTasks(null), { wrapper: makeWrapper(qc) });
-    result.current.mutate(['t1']);
-    await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', undefined] }),
-    );
   });
 });
 

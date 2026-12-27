@@ -2,6 +2,7 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { Avatar, UnassignedAvatar } from '@/components/page2/Avatar';
 import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
+import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
 import type { Task, TaskStatus } from '@/types';
 import { cardChips, type CardChip } from './board2Model';
 
@@ -28,6 +29,8 @@ export interface Board2CardProps {
    */
   moveTargets?: { status: TaskStatus; label: string }[];
   onMoveTo?: (task: Task, status: TaskStatus) => void;
+  /** Absent when the viewer may not delete this card. */
+  onDelete?: (task: Task) => void;
 }
 
 /**
@@ -49,6 +52,7 @@ export function Board2Card({
   onOpen,
   moveTargets,
   onMoveTo,
+  onDelete,
 }: Board2CardProps) {
   const chips = cardChips(task);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -56,7 +60,7 @@ export function Board2Card({
   const destinations = (moveTargets ?? []).filter((t) => t.status !== task.status);
   const owner = task.assignees[0];
   return (
-    <li className="list-none">
+    <li className="relative list-none">
       <button
         type="button"
         data-board2-card={task.id}
@@ -71,7 +75,7 @@ export function Board2Card({
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
         className={`flex w-full min-w-0 rounded-md border border-p1-hairline bg-p1-surface-1 text-left ${
           compact
-            ? 'min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11'
+            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${onDelete ? 'pr-9 max-md:pr-12' : ''}`
             : 'flex-col gap-1.5 p-2.5'
         } text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
           task.isCritical ? 'border-l-[3px] border-l-p1-critical' : ''
@@ -80,7 +84,11 @@ export function Board2Card({
         {compact ? (
           <CompactBody task={task} chips={chips} />
         ) : (
-          <span className="line-clamp-2 break-words font-medium">{task.name}</span>
+          <span
+            className={`line-clamp-2 break-words font-medium ${onDelete ? 'pr-7 max-md:pr-9' : ''}`}
+          >
+            {task.name}
+          </span>
         )}
         {!compact && showFields && chips.length > 0 && (
           <span className="flex flex-wrap items-center gap-1.5">
@@ -116,6 +124,13 @@ export function Board2Card({
           </span>
         )}
       </button>
+      {onDelete && (
+        <TaskActionsMenu
+          taskName={task.name}
+          onDelete={() => onDelete(task)}
+          className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11"
+        />
+      )}
       {onMoveTo && destinations.length > 0 && (
         <div className="mt-1">
           <button

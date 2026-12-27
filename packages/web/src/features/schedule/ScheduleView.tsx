@@ -61,9 +61,7 @@ import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
 import {
   LINK_REFUSAL_TOAST_MS,
   linkRefusalMessage,
-  restoreRefusalMessage,
 } from '@/hooks/restoreRefusal';
-import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
@@ -137,7 +135,13 @@ import { TaskTrashDialog } from '@/features/project/TaskTrashDialog';
 import { BaselinedAuthorConfirmDialog } from './BaselinedAuthorConfirmDialog';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
 import { useBaselinedAuthorGate } from './useBaselinedAuthorGate';
-import { SubtreeDeleteConfirmDialog } from './SubtreeDeleteConfirmDialog';
+import { useTaskDelete } from '@/features/taskDelete/useTaskDelete';
+import {
+  deleteForTrailHandle,
+  deleteTrailHandle,
+  isDeleteTrailHandle,
+  useDeleteSession,
+} from '@/features/taskDelete/deleteSession';
 import { MoveToDialog } from './MoveToDialog';
 import type { OutlineDragRow, OutlineMovePlan } from './outlineDrag';
 import { ScheduleForecastBar } from './ScheduleForecastBar';
@@ -267,8 +271,6 @@ import {
   useIndentTask,
   useOutdentTask,
   useUpdateTask,
-  useDeleteTask,
-  useRestoreTask,
   useCreateTask,
   useReorderTasks,
   useReparentTask,
@@ -2749,8 +2751,10 @@ export function ScheduleView() {
   const indentTask = useIndentTask(projectId);
   const outdentTask = useOutdentTask(projectId);
   const updateTaskMut = useUpdateTask();
-  const deleteTaskMut = useDeleteTask(projectId);
-  const restoreTaskMut = useRestoreTask(projectId);
+  const {
+    deleteTasks: sendTaskDelete,
+    undo: undoTaskDelete,
+  } = useTaskDelete(projectId);
   const createTaskMut = useCreateTask(projectId);
   const reorderTaskMut = useReorderTasks(projectId);
   const reparentTaskMut = useReparentTask(projectId);
@@ -3035,47 +3039,6 @@ export function ScheduleView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [breakpoint, canExportSchedule, openExportDialog]);
 
-  // Subtree-delete confirm (#2029). Deleting a summary/phase row takes its whole
-  // WBS subtree with it, and the Undo below can only recover the row itself —
-  // never its descendants — so a one-key Backspace on a phase is unrecoverable.
-  // Gate that specific case behind a confirm that names the descendant count.
-  const [pendingSubtreeDelete, setPendingSubtreeDelete] = useState<{
-    id: string;
-    name: string;
-    count: number;
-  } | null>(null);
-
-  // The Undo handler for a build-mode delete, extracted so the delete toast's
-  // onClick is a single call rather than a mutate-inside-onClick-inside-onSuccess
-  // stack (keeps the callback nesting shallow).
-  //
-  // Faithful restore (#2078, ADR-0494): the server un-tombstones the whole graph
-  // — the task under its original id, its whole wbs_path subtree, its dependency
-  // edges, and its assignments — so Undo is truthful and the copy is a plain
-  // "Restored" regardless of subtree size (no more create-a-new-row approximation
-  // or the "subtasks were not recovered" caveat). The subtree half of that only
-  // became true in #3173; before it, the delete cascade reached is_subtask rows
-  // only and structural children were never tombstoned to restore.
-  const undoBuildModeDelete = useCallback(
-    (taskId: string) => {
-      restoreTaskMut.mutate(taskId, {
-        onSuccess: () => {
-          focus.focusRow(taskId);
-          setScheduleActionToast({ message: 'Restored', durationMs: 2000 });
-        },
-        onError: (error) => {
-          // A 409 refusal is permanent until the occupying task moves, so it must not
-          // wear the generic retryable copy (#3071).
-          setScheduleActionToast({
-            message: restoreRefusalMessage(error) ?? 'Couldn’t restore the task.',
-            durationMs: LINK_REFUSAL_TOAST_MS,
-          });
-        },
-      });
-    },
-    [restoreTaskMut, focus, setScheduleActionToast],
-  );
-
   /**
    * Say what a structural act did — once, to both audiences (#2948).
    *
@@ -3136,6 +3099,13 @@ export function ScheduleView() {
    */
   const undoStructuralAct = useCallback(
     (entryId: number, operationId: string) => {
+      if (isDeleteTrailHandle(operationId)) {
+        const deletion = deleteForTrailHandle(operationId);
+        if (deletion) undoTaskDelete(deletion);
+        // The undo was tried and refused; Trash is where that task can be dealt with.
+        else if (projectId) useDeleteSession.getState().openTrash(projectId);
+        return;
+      }
       undoStructuralMut.mutate(operationId, {
         onSuccess: (data) => {
           markTrailUndone(entryId);
@@ -3151,7 +3121,7 @@ export function ScheduleView() {
         },
       });
     },
-    [undoStructuralMut, markTrailUndone, setScheduleActionToast],
+    [undoStructuralMut, undoTaskDelete, projectId, markTrailUndone, setScheduleActionToast],
   );
 
   /** A row reduced to what a sentence needs: its name and what travels with it. */
@@ -3318,52 +3288,39 @@ export function ScheduleView() {
     [allTasks],
   );
 
-  // The actual build-mode delete + Undo toast, factored out so both the fast
-  // path (leaf rows, no confirm) and the confirmed subtree path share it.
-  // `descendantCount` only sizes the "Deleted X and its N subtasks" message; the
-  // Undo itself is a faithful server restore (#2078), so the recovery copy is a
-  // plain "Restored" whether or not a subtree was involved.
+  // Delete rows at once, subtree or not. The toast and its Undo are the shared ones
+  // (ADR-1779); the trail entry carries the same undo, so ⌘Z reaches it later.
   const performBuildModeDelete = useCallback(
-    (taskId: string, descendantCount: number, onDeleted?: () => void) => {
-      if (!projectId) {
-        deleteTaskMut.mutate(taskId);
-        return;
-      }
-      const snapshot = allTasks.find((t) => t.id === taskId);
-      deleteTaskMut.mutate(taskId, {
-        onSuccess: () => {
+    (taskIds: readonly string[], onDeleted?: () => void) => {
+      if (!projectId) return;
+      const rows = taskIds.flatMap((id) => allTasks.find((t) => t.id === id) ?? []);
+      sendTaskDelete(rows, {
+        onDeleted: (receipt) => {
           onDeleted?.();
-          if (!snapshot) return;
-          // The trail entry is written on SUCCESS, not on the click: a delete
-          // that the server refused must not leave a record claiming it
-          // happened (#2948).
-          recordAct(deleteSentence({ name: snapshot.name, descendantCount: descendantCount }));
-          // Neutral noun (#3031): this toast reports the deletion of whatever
-          // row was focused — a phase and a milestone reach it too — so a
-          // blank-named one must not be announced as a task.
-          const label = snapshot.name || ROW_VOCABULARY.minted.untitledRow;
-          const subtaskSuffix =
-            descendantCount > 0
-              ? ` and its ${descendantCount} subtask${descendantCount === 1 ? '' : 's'}`
-              : '';
-          setScheduleActionToast({
-            message: `Deleted “${label}”${subtaskSuffix}`,
-            action: {
-              label: 'Undo',
-              onClick: () => undoBuildModeDelete(taskId),
-            },
-          });
+          const roots = receipt.deleted.filter((t) => !t.cascaded);
+          // Written on success, not on the click: a refused delete must not leave a
+          // record claiming it happened (#2948). `recordTrailAct` and not `recordAct`,
+          // because the toast already speaks and a second live region would repeat it.
+          recordTrailAct(
+            projectId,
+            roots.length === 1
+              ? deleteSentence({
+                  name: roots[0].name,
+                  descendantCount: receipt.deleted.length - 1,
+                })
+              : `${countRows(receipt.deleted.length)} deleted.`,
+            deleteTrailHandle(receipt),
+          );
         },
-        // The row is still there, so say why: a delete the recalculation could not
-        // survive answers 400 with the reason in `detail` (#5046).
-        onError: (error) => {
-          setScheduleActionToast({
-            message: formatDrfErrorSummary(error, 'Couldn’t delete the task.'),
-          });
+        onUndone: (receipt) => {
+          const handle = deleteTrailHandle(receipt);
+          const entry = useTrailStore.getState().entries.find((e) => e.operationId === handle);
+          if (entry) markTrailUndone(entry.id);
+          if (rows[0]) focus.focusRow(rows[0].id);
         },
       });
     },
-    [projectId, allTasks, deleteTaskMut, undoBuildModeDelete, setScheduleActionToast, recordAct],
+    [projectId, allTasks, sendTaskDelete, recordTrailAct, markTrailUndone, focus],
   );
 
   // The one task, if any, that `insertBelow`/`insertAbove`/`insertChild` just
@@ -3692,31 +3649,7 @@ export function ScheduleView() {
           setScheduleActionToast({ message: READ_ONLY_REFUSAL });
           return;
         }
-        // Leaf rows delete immediately with the Undo safety net (#1762) — the
-        // fast daily build path. A summary/phase row takes its whole WBS subtree
-        // with it, so gate that case behind a confirm that names the descendant
-        // count (#2029). `childCountById` only holds summaries, so a plain leaf
-        // never trips the guard.
-        //
-        // The confirm is about SIZE, not recoverability: since #3173 the server
-        // cascades the subtree and `cascade_task_children_restore` brings all of
-        // it back, so Undo is a faithful inverse here too. Deleting 37 rows on one
-        // keypress still deserves to be announced before it happens.
-        const summary = childCountById.get(taskId);
-        if (summary && summary.count > 0) {
-          setPendingSubtreeDelete({
-            id: taskId,
-            // Neutral noun, not "Untitled task" (#3031). This branch is reached
-            // only when the row HAS children, so calling it a task is the one
-            // claim we positively know may be wrong — and it is made on a
-            // destructive confirm, the worst place to misdescribe what is about
-            // to be deleted.
-            name: summary.name || ROW_VOCABULARY.minted.untitledRow,
-            count: summary.count,
-          });
-          return;
-        }
-        performBuildModeDelete(taskId, 0);
+        performBuildModeDelete(typeof taskId === 'string' ? [taskId] : taskId);
       },
       mergeIntoPreviousRow: (taskId) => {
         if (readOnly) {
@@ -3726,23 +3659,11 @@ export function ScheduleView() {
         // Backspace on an empty row (#2727): delete it and land the caret at
         // the end of the previous VISIBLE row's Name cell — the outliner
         // "backspace merges into the line above" convention. No-op if this is
-        // already the first visible row (nothing above to merge into). A
-        // blank-named row that still carries a subtree falls back to the
-        // ordinary subtree-confirm gate (the merge is skipped, not the
-        // delete) — the same safe default `deleteTask` already uses.
+        // already the first visible row (nothing above to merge into).
         const idx = visibleTasks.findIndex((t) => t.id === taskId);
         if (idx <= 0) return;
         const prevTask = visibleTasks[idx - 1];
-        const summary = childCountById.get(taskId);
-        if (summary && summary.count > 0) {
-          setPendingSubtreeDelete({
-            id: taskId,
-            name: summary.name || ROW_VOCABULARY.minted.untitledRow,
-            count: summary.count,
-          });
-          return;
-        }
-        performBuildModeDelete(taskId, 0, () => {
+        performBuildModeDelete([taskId], () => {
           focus.focusRow(prevTask.id);
           focus.enterCellEdit(prevTask.id, 'name');
           setCaretAtEndRowId(prevTask.id);
@@ -3750,16 +3671,9 @@ export function ScheduleView() {
       },
       isCaretAtEndRow: (taskId) => taskId === caretAtEndRowId,
       clearCaretAtEndRow: (taskId) => setCaretAtEndRowId((cur) => (cur === taskId ? null : cur)),
-      // #806: include deleteTask so the row gets the "in-flight" treatment during
-      // delete and downstream guards (context-menu suppression, auto-close of an
-      // already-open menu) fire. Without delete here, the row unmounts on cache
-      // invalidation while its BuildModeRowMenu portal still has a live menuAnchor,
-      // which orphans the menu's global Escape/click-outside listeners and blocks
-      // subsequent right-clicks until a full page refresh.
       isMutationPending: (taskId) =>
         (indentTask.isPending && indentTask.variables === taskId) ||
-        (outdentTask.isPending && outdentTask.variables === taskId) ||
-        (deleteTaskMut.isPending && deleteTaskMut.variables === taskId),
+        (outdentTask.isPending && outdentTask.variables === taskId),
     }),
     [
       focus,
@@ -3767,13 +3681,11 @@ export function ScheduleView() {
       outdentTask,
       attachTrailOperation,
       updateTaskMut,
-      deleteTaskMut,
       createNewTask,
       reorderTaskMut,
       projectId,
       allTasks,
       visibleTasks,
-      childCountById,
       performBuildModeDelete,
       pristineNewRowId,
       caretAtEndRowId,
@@ -5892,9 +5804,6 @@ export function ScheduleView() {
         activeBaselineName={activeBaselineName}
         createBaselineMut={createBaselineMut}
         onCaptureBaseline={handleCaptureBaseline}
-        pendingSubtreeDelete={pendingSubtreeDelete}
-        setPendingSubtreeDelete={setPendingSubtreeDelete}
-        performBuildModeDelete={performBuildModeDelete}
         isExporting={isExporting}
         exportError={exportError}
         depPickerState={depPickerState}
@@ -6039,11 +5948,6 @@ interface ScheduleOverlayLayerProps {
   activeBaselineName: string | undefined;
   createBaselineMut: ReturnType<typeof useCreateBaseline>;
   onCaptureBaseline: () => void;
-  pendingSubtreeDelete: { id: string; name: string; count: number } | null;
-  setPendingSubtreeDelete: Dispatch<
-    SetStateAction<{ id: string; name: string; count: number } | null>
-  >;
-  performBuildModeDelete: (taskId: string, descendantCount: number) => void;
   isExporting: boolean;
   exportError: string | null;
   depPickerState: { task: Task; direction?: DependencyDirection } | null;
@@ -6118,9 +6022,6 @@ function ScheduleOverlayLayer({
   activeBaselineName,
   createBaselineMut,
   onCaptureBaseline,
-  pendingSubtreeDelete,
-  setPendingSubtreeDelete,
-  performBuildModeDelete,
   isExporting,
   exportError,
   depPickerState,
@@ -6379,20 +6280,6 @@ function ScheduleOverlayLayer({
             const said = 'Author mode. Edits are allowed.';
             if (ariaLiveRef.current) ariaLiveRef.current.textContent = said;
             baselinedAuthorGate.confirm();
-          }}
-        />
-      )}
-
-      {/* Subtree-delete confirm (#2029) — only raised for summary rows with
-          descendants; leaf deletes stay confirm-free. */}
-      {pendingSubtreeDelete && (
-        <SubtreeDeleteConfirmDialog
-          name={pendingSubtreeDelete.name}
-          count={pendingSubtreeDelete.count}
-          onCancel={() => setPendingSubtreeDelete(null)}
-          onConfirm={() => {
-            performBuildModeDelete(pendingSubtreeDelete.id, pendingSubtreeDelete.count);
-            setPendingSubtreeDelete(null);
           }}
         />
       )}

@@ -569,7 +569,8 @@ function isUnmodifiedAlphanumericKey(e: React.KeyboardEvent): boolean {
 function deleteSelectedOrFocusedRows(authoring: BuildMode, focusedTaskId: string): void {
   const selectedIds = authoring.focus.state.selectedIds;
   if (selectedIds && selectedIds.size > 1) {
-    selectedIds.forEach((id) => authoring.deleteTask(id));
+    // One call, so the server sees one change with one Undo.
+    authoring.deleteTask([...selectedIds]);
   } else {
     authoring.deleteTask(focusedTaskId);
   }

@@ -13,10 +13,8 @@ import { setSearchParam } from '@/hooks/useUrlSelectedId';
 import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { QueryErrorState } from '@/components/QueryErrorState';
-import { toast } from '@/components/Toast';
-import { useQueryClient } from '@tanstack/react-query';
 import { useProject } from '@/hooks/useProject';
-import { BulkRestoreError, BulkRowRejectedError, useBulkDeleteTasks, useBulkRestoreTasks } from '@/hooks/useTaskMutations';
+import { useDeleteUndoKey, useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
 import { useWbsStore } from '@/stores/wbsStore';
 import { exportTasksToCsv } from '@/utils/exportCsv';
@@ -24,7 +22,6 @@ import type { Task } from '@/types';
 import { Tooltip } from '@/components/Tooltip';
 import { ModeToggle } from './ModeToggle';
 import { GroupBySelector } from './GroupBySelector';
-import { ConfirmDeleteStrip } from './ConfirmDeleteStrip';
 import { GridEmptyState, GridFilteredEmptyState } from './GridEmptyState';
 import {
   loadMode,
@@ -46,7 +43,6 @@ import { GRID_FILTERS } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
 import { setChangesetSurface } from '@/lib/changesetHints';
 
-type DeletePhase = 'idle' | 'confirming' | 'deleting';
 
 /** Live-region copy for a mode switch. */
 function modeSwitchAnnouncement(next: GridMode, taskCount: number, groupBy: GridGroupBy): string {
@@ -103,14 +99,10 @@ function EmptyGridShell({
       agileFeatures={agileFeatures}
       filterBar={filterBar}
       rowTotal={null}
-      deletePhase="idle"
       selectedSize={0}
       allSelected={false}
       onSelectAll={() => {}}
       onDeleteClick={() => {}}
-      onConfirmDelete={() => {}}
-      onCancelDelete={() => {}}
-      isDeleting={false}
       onAddTask={onOpenAddForm}
       onAddChild={() => {}}
       showAddChild={false}
@@ -166,9 +158,8 @@ export function GridView() {
   const { selectedIds, selectAll, clearSelection } = useTaskSelectionStore();
   const { setSelectedTaskId: setOutlineSelectedTaskId, selectedTaskId: outlineSelectedTaskId } =
     useWbsStore();
-  const queryClient = useQueryClient();
-  const bulkDelete = useBulkDeleteTasks(projectId);
-  const bulkRestore = useBulkRestoreTasks(projectId);
+  const { deleteTasks, undo: undoDelete, isPending: isDeleting } = useTaskDelete(projectId);
+  useDeleteUndoKey(projectId, undoDelete);
 
   const methodology = project.data?.methodology ?? 'HYBRID';
   const agileFeatures = project.data?.agile_features === true;
@@ -283,102 +274,40 @@ export function GridView() {
   const [collapseAllCounter, setCollapseAllCounter] = useState(0);
 
   // Bulk delete — Flat / Grouped only (Outline keeps single-row select via wbsStore).
-  const [deletePhase, setDeletePhase] = useState<DeletePhase>('idle');
-  const handleDeleteClick = useCallback(() => {
-    if (selectedIds.size === 0 || !projectId) return;
-    setDeletePhase('confirming');
-  }, [selectedIds, projectId]);
+  // It happens at once and is one change with one Undo; nothing asks first.
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const handleDelete = useCallback(() => {
+    if (selectedIds.size === 0 || isDeleting) return;
+    const names = new Map((tasks ?? []).map((t) => [t.id, t.name]));
+    const targets = [...selectedIds].map((id) => ({ id, name: names.get(id) ?? '' }));
+    // The rows, and the Delete button their selection shows, are about to go. Hand
+    // focus to a control that stays, or it falls to the page (rule 368).
+    selectAllRef.current?.focus();
+    clearSelection();
+    // A batch can be refused in part: keep just the rows that stayed selected.
+    deleteTasks(targets, { onRefused: selectAll });
+  }, [selectedIds, isDeleting, tasks, clearSelection, deleteTasks, selectAll]);
 
-  /**
-   * Rule 368 with a destination that does not exist yet (#3445).
-   *
-   * `ConfirmDeleteStrip` takes focus on mount and then removes itself — on the dwell
-   * expiring, on Cancel, or on Escape — and the focused button goes with it, so focus
-   * fell to `<body>` (WCAG 2.4.3). Rule 368(b) says move focus synchronously in the
-   * handler before React commits, which is impossible here: the destination is the
-   * bulk **Delete** button, and that button is only rendered once `deletePhase` is
-   * back to `'idle'`, i.e. on the very commit that unmounts the strip. So the move is
-   * armed by the handler and performed by an effect on the following commit, when the
-   * ref is populated.
-   *
-   * The guard is the part that matters. A dwell that expires while the user has moved
-   * focus somewhere else entirely — the strip pauses on focus-WITHIN, so focus outside
-   * it lets the countdown run — must not yank them back to the toolbar; that is an
-   * unrequested context change (WCAG 3.2). So the handoff is armed only when the focus
-   * being orphaned is the strip's own (or already lost to `<body>`).
-   */
-  const bulkDeleteButtonRef = useRef<HTMLButtonElement>(null);
-  const confirmRowRef = useRef<HTMLDivElement>(null);
-  const pendingDeleteFocusRef = useRef(false);
-
-  const handleCancelDelete = useCallback(() => {
-    const active = document.activeElement;
-    pendingDeleteFocusRef.current =
-      active === null || active === document.body || confirmRowRef.current?.contains(active) === true;
-    setDeletePhase('idle');
-  }, []);
-
+  const deleteKeyArmed = canEdit && mode !== 'outline' && selectedIds.size > 0;
   useEffect(() => {
-    if (deletePhase !== 'idle' || !pendingDeleteFocusRef.current) return;
-    pendingDeleteFocusRef.current = false;
-    // Absent only if the selection or the authoring right vanished under us, in
-    // which case there is no undo control to hand back to and dropping to `<body>`
-    // is what any other unmount here would do — no regression, just no rescue.
-    bulkDeleteButtonRef.current?.focus();
-  }, [deletePhase]);
-
-  // Faithful bulk restore (#2078): each task (and its subtree/deps/assignments)
-  // comes back under its original id, so the delete is genuinely undoable. Hoisted
-  // out of the delete toast's `onUndo` closure to keep that handler flat.
-  const handleUndoBulkDelete = useCallback(
-    (ids: string[], count: number) => {
-      bulkRestore.mutate(ids, {
-        onSuccess: () =>
-          toast.success(`${count} task${count !== 1 ? 's' : ''} restored.`),
-        onError: (err) =>
-          toast.error(
-            err instanceof BulkRestoreError && err.restored.length > 0
-              ? `Restored ${err.restored.length} of ${count} tasks — ${err.failed.length} couldn't be restored.`
-              : "Couldn't restore tasks — try again.",
-          ),
-      });
-    },
-    [bulkRestore],
-  );
-
-  const handleConfirmDelete = useCallback(() => {
-    const ids = [...selectedIds];
-    const count = ids.length;
-    setDeletePhase('deleting');
-    bulkDelete.mutate(ids, {
-      onSuccess: () => {
-        clearSelection();
-        setDeletePhase('idle');
-        // The global host gives an actionable toast the long dwell and the
-        // hover/focus pause (rule 378), so the Undo is not removed from under a
-        // keyboard user — the same guarantees the local toast hand-rolled.
-        toast.action(
-          `${count} task${count !== 1 ? 's' : ''} deleted.`,
-          { label: 'Undo', onClick: () => handleUndoBulkDelete(ids, count) },
-          { variant: 'success' },
-        );
-      },
-      onError: (err) => {
-        setDeletePhase('idle');
-        if (err instanceof BulkRowRejectedError) {
-          // A 207: the other rows were deleted and only the refused ones remain.
-          // The mutation's own onSuccess never ran, so refresh the list here, and
-          // keep just the refused rows selected so the user sees what is left.
-          void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
-          const refused = new Set(err.rejected.map((r) => r.id).filter((id): id is string => !!id));
-          selectAll(ids.filter((id) => refused.has(id)));
-          toast.error(err.message);
-          return;
-        }
-        toast.error("Couldn't delete tasks — try again.");
-      },
-    });
-  }, [selectedIds, bulkDelete, clearSelection, handleUndoBulkDelete, queryClient, projectId, selectAll]);
+    if (!deleteKeyArmed) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      // Typing in a field or working in a dialog is not about the selected rows.
+      if (
+        el?.closest(
+          'input:not([type="checkbox"]), textarea, select, [contenteditable="true"], [role="dialog"]',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      handleDelete();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [deleteKeyArmed, handleDelete]);
 
   // TaskFormModal state — opened from "+ Task" or "+ Child" toolbar buttons.
   const [showAddForm, setShowAddForm] = useState(false);
@@ -409,7 +338,6 @@ export function GridView() {
     // A deliberate toolbar mode change wins over the overdue drill-down's
     // derived flat view (and persists, since the user chose it).
     setManualModeSinceDrill(true);
-    setDeletePhase('idle');
     if (next !== 'outline') clearSelection();
     setModeAnnouncement(modeSwitchAnnouncement(next, tasks?.length ?? 0, groupBy));
   };
@@ -482,16 +410,11 @@ export function GridView() {
         agileFeatures={agileFeatures}
         filterBar={<FilterBar view={view} />}
         rowTotal={view.status === 'idle' ? tasks.length : null}
-        deletePhase={deletePhase}
         selectedSize={selectedIds.size}
         allSelected={selectionAllSelected || allSelected}
         onSelectAll={() => (selectionAllSelected ? clearSelection() : selectAll(allTaskIds))}
-        onDeleteClick={handleDeleteClick}
-        onConfirmDelete={handleConfirmDelete}
-        onCancelDelete={handleCancelDelete}
-        isDeleting={deletePhase === 'deleting'}
-        deleteButtonRef={bulkDeleteButtonRef}
-        confirmRowRef={confirmRowRef}
+        onDeleteClick={handleDelete}
+        selectAllRef={selectAllRef}
         onAddTask={() => {
           setAddFormParentId(null);
           setShowAddForm(true);
@@ -556,25 +479,12 @@ interface ToolbarProps {
   filterBar: ReactNode;
   /** Row count to show while nothing filters; the filter's result line replaces it. */
   rowTotal: number | null;
-  deletePhase: DeletePhase;
   selectedSize: number;
   allSelected: boolean;
   onSelectAll: () => void;
   onDeleteClick: () => void;
-  onConfirmDelete: () => void;
-  onCancelDelete: () => void;
-  isDeleting: boolean;
-  /**
-   * Owned by `GridView`, not by the Toolbar, because the focus handoff on
-   * #3445 crosses the two branches this component returns: the confirm row is
-   * what loses focus, and the bulk Delete button in the idle row is where it
-   * goes — and neither exists while the other is mounted. Rule 368(c): reaching
-   * a sibling's control means owning the ref at the common parent. Optional
-   * because `EmptyGridShell` renders this toolbar with no selection and no
-   * delete flow, so it has nothing to hand back to.
-   */
-  deleteButtonRef?: RefObject<HTMLButtonElement | null>;
-  confirmRowRef?: RefObject<HTMLDivElement | null>;
+  /** Where focus goes when a delete removes the row or button that held it. */
+  selectAllRef?: RefObject<HTMLInputElement | null>;
   onAddTask: () => void;
   onAddChild: () => void;
   showAddChild: boolean;
@@ -596,16 +506,11 @@ function Toolbar({
   agileFeatures,
   filterBar,
   rowTotal,
-  deletePhase,
   selectedSize,
   allSelected,
   onSelectAll,
   onDeleteClick,
-  onConfirmDelete,
-  onCancelDelete,
-  isDeleting,
-  deleteButtonRef,
-  confirmRowRef,
+  selectAllRef,
   onAddTask,
   onAddChild,
   showAddChild,
@@ -616,26 +521,6 @@ function Toolbar({
   canEdit,
 }: ToolbarProps) {
   const inline = useBreakpoint() !== 'sm';
-  if (deletePhase !== 'idle') {
-    return (
-      // `relative z-10` is what makes the buttons' 44px hit pad real (#3446): the
-      // pad overhangs the row by 8px, and without a stacking context the list
-      // below paints later, wins the hit test in that band, and the pad becomes
-      // decoration. See the geometry comment in `ConfirmDeleteStrip`.
-      <div
-        ref={confirmRowRef}
-        className="relative z-10 flex items-center gap-3 px-3 h-11 border-b border-neutral-border flex-shrink-0"
-      >
-        <ConfirmDeleteStrip
-          count={selectedSize}
-          isDeleting={isDeleting}
-          onConfirm={onConfirmDelete}
-          onCancel={onCancelDelete}
-        />
-      </div>
-    );
-  }
-
   // Selection exists only to feed bulk Delete, so it is gated with authoring
   // (#2145): a Viewer has nothing to do with a selection and must not reach the
   // Delete button it enables.
@@ -739,6 +624,7 @@ function Toolbar({
           "
         >
           <input
+            ref={selectAllRef}
             type="checkbox"
             checked={allSelected}
             onChange={onSelectAll}
@@ -757,7 +643,6 @@ function Toolbar({
         <>
           <span className="text-xs text-neutral-text-secondary">{selectedSize} selected</span>
           <button
-            ref={deleteButtonRef}
             type="button"
             onClick={onDeleteClick}
             className="text-xs text-semantic-critical hover:underline

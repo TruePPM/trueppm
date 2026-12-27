@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Task, TaskStatus, TaskType, GovernanceClass, DeliveryMode } from '@/types';
-import { ROLE_VIEWER, ROLE_ADMIN, canAuthorDependencies, canEditTaskRow } from '@/lib/roles';
+import { ROLE_VIEWER, canAuthorDependencies, canEditTaskRow } from '@/lib/roles';
 import { Button } from '@/components/Button';
 import { FieldHelp } from '@/components/FieldHelp';
 import { toast } from '@/components/Toast';
@@ -26,7 +26,6 @@ import { useTaskDependencies } from '@/hooks/useTaskDependencies';
 import {
   useCreateTask,
   useUpdateTask,
-  useDeleteTask,
   useAddDependency,
   useRemoveDependency,
   parseCyclicDependencyError,
@@ -55,9 +54,8 @@ import { OverallocBadge } from '@/components/Overalloc';
 import { AssignmentCheckNotice } from '@/features/allocation/AssignmentCheckNotice';
 import { AssigneesEditor, type AssigneeWorkingRow } from './AssigneesEditor';
 import { PredecessorsEditor, type PredecessorWorkingRow } from './PredecessorsEditor';
-import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { SyncConflictBanner } from './SyncConflictBanner';
-import { extractValidationMessage, formatDrfErrorSummary, isClientRejection } from '@/lib/apiError';
+import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 import { isPhaseTask } from '@/lib/isPhaseTask';
 import { classifyPertTriple, parsePertInput, type PertTripleState } from '@/lib/pertTriple';
 import { StoryPointField } from '@/features/backlog/StoryPointField';
@@ -89,10 +87,8 @@ export interface TaskFormModalProps {
    *  `is_milestone: true, duration: 0`. Only valid when `task` is null
    *  (create-mode); ignored in edit mode. */
   isMilestone?: boolean;
-  /** Close handler — fires on Cancel, Esc (if not dirty), close button, or after a successful save/delete. */
+  /** Close handler — fires on Cancel, Esc (if not dirty), close button, or after a successful save. */
   onClose: () => void;
-  /** Optional notification when a task is deleted; caller can clear popover state, etc. */
-  onDeleted?: (taskId: string) => void;
   /** Optional notification when create-mode save succeeds. Fires before
    *  onClose so the caller can run side effects keyed to the new task id
    *  (e.g. canvas pulse, aria-live announce). Edit-mode saves do not fire
@@ -129,8 +125,16 @@ const TYPE_OPTIONS: Array<TaxonomyOption<TaskType>> = [
   { value: 'story', label: 'Story', desc: 'User-facing increment, estimated in story points.' },
   { value: 'bug', label: 'Bug', desc: 'A defect against accepted scope.' },
   { value: 'spike', label: 'Spike', desc: 'Time-boxed research; ships no deliverable.' },
-  { value: 'tech_debt', label: 'Tech Debt', desc: 'Refactoring or remediation. Scheduled like a task and counts toward velocity; reported separately.' },
-  { value: 'epic', label: 'Epic', desc: 'Structural parent — groups child work and rolls up. Excluded from scheduling.' },
+  {
+    value: 'tech_debt',
+    label: 'Tech Debt',
+    desc: 'Refactoring or remediation. Scheduled like a task and counts toward velocity; reported separately.',
+  },
+  {
+    value: 'epic',
+    label: 'Epic',
+    desc: 'Structural parent — groups child work and rolls up. Excluded from scheduling.',
+  },
 ];
 
 // No option below carries a hardcoded "(default)" marker — which value is the
@@ -144,9 +148,17 @@ const GOVERNANCE_OPTIONS: Array<TaxonomyOption<GovernanceClass>> = [
 ];
 
 const DELIVERY_OPTIONS: Array<TaxonomyOption<DeliveryMode>> = [
-  { value: 'waterfall', label: 'Waterfall', desc: 'Explicit percent-complete; participates in CPM and the baseline.' },
+  {
+    value: 'waterfall',
+    label: 'Waterfall',
+    desc: 'Explicit percent-complete; participates in CPM and the baseline.',
+  },
   { value: 'scrum', label: 'Scrum', desc: 'Rolls up from story-point burndown; velocity-tracked.' },
-  { value: 'kanban', label: 'Kanban', desc: 'Rolls up from item throughput on a WIP-limited board.' },
+  {
+    value: 'kanban',
+    label: 'Kanban',
+    desc: 'Rolls up from item throughput on a WIP-limited board.',
+  },
   { value: 'milestone', label: 'Milestone', desc: 'Zero-duration gate marking a date or phase.' },
 ];
 
@@ -532,7 +544,6 @@ export function TaskFormModal({
   defaultStatus = 'NOT_STARTED',
   isMilestone = false,
   onClose,
-  onDeleted,
   onCreated,
   isMobile,
   defaultSprintId,
@@ -588,7 +599,6 @@ export function TaskFormModal({
   // silently duplicate the row. Once set, `handleSubmit` reuses this id and
   // retries only the tail instead of creating a second task.
   const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // #838: dirty-discard confirmation now uses the ARIA-managed ConfirmDiscardDialog
   // instead of window.confirm (which is unmanaged by the focus trap / screen reader).
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
@@ -598,13 +608,13 @@ export function TaskFormModal({
   const [selectedParentId, setSelectedParentId] = useState<string | null>(parentId ?? null);
 
   // Dependent queries
-  const { tasks: allTasks, links: allLinks } = useScheduleTasks(projectId);
+  const { tasks: allTasks } = useScheduleTasks(projectId);
   // A phase never gets an assignee, mirroring the backend's `assignee_on_phase`
   // rejection (ADR-0293, #1753). Only meaningful in edit mode — a freshly
   // create-mode task has no children yet, so it can never already be a phase.
   const isEditingPhase = isEdit && task != null && isPhaseTask(task, allTasks ?? []);
   // `sprints` is `[]` while loading and after a failure, and the two write
-  // guards below (`pointsReadOnly`, the delete blast radius) must not read
+  // guards below (`pointsReadOnly`, ) must not read
   // that as "no sprint" / "no links" — an unresolved read is unknown (#3424).
   const { sprints, isLoading: sprintsLoading, error: sprintsError } = useSprints(projectId);
   const { data: projectDetail } = useProject(projectId);
@@ -655,7 +665,6 @@ export function TaskFormModal({
   // Mutations
   const createTask = useCreateTask(projectId);
   const updateTask = useUpdateTask();
-  const deleteTask = useDeleteTask(projectId);
   const addAssignment = useAddAssignment(projectId);
   const updateAssignment = useUpdateAssignment(task?.id ?? '', projectId);
   const removeAssignment = useRemoveAssignment(task?.id ?? '', projectId);
@@ -688,38 +697,6 @@ export function TaskFormModal({
     return check !== undefined && (!check.result || (checkBreaks(check) && !row.overageReason));
   });
   const removeDependency = useRemoveDependency(projectId);
-
-  // Blast radius for the delete confirm (#2055). Mirrors `Task.soft_delete`:
-  // the task cascade-deletes its drawer-created subtask descendants and
-  // soft-deletes every dependency edge on which it is predecessor or successor.
-  // Both counts come from data the schedule cache already holds — no extra
-  // fetch. WBS display codes are true hierarchical prefixes (computeWbsCodes),
-  // so a subtree prefix match reproduces the backend's `wbs_path__startswith`
-  // rule exactly. Comments/attachments/time entries are NOT in the cascade, so
-  // they are deliberately not claimed.
-  //
-  // A count is `null`, not `0`, while its source list is unresolved (#3424).
-  // `allLinks` comes from a separate `['dependencies', …]` query that BoardView
-  // triggers but never waits on, so on a large graph it can still be in flight
-  // when Delete is opened; `?? []` there made the confirm silently omit "…and
-  // its N dependency links". The dialog says the count is unavailable instead.
-  const deleteBlastRadius = useMemo((): {
-    subtaskCount: number | null;
-    dependencyCount: number | null;
-  } => {
-    if (!task) return { subtaskCount: 0, dependencyCount: 0 };
-    let subtaskCount: number | null = null;
-    if (allTasks) {
-      const selfWbs = allTasks.find((t) => t.id === task.id)?.wbs ?? task.wbs;
-      subtaskCount = selfWbs
-        ? allTasks.filter((t) => t.isSubtask && t.wbs.startsWith(`${selfWbs}.`)).length
-        : 0;
-    }
-    const dependencyCount = allLinks
-      ? allLinks.filter((l) => l.sourceId === task.id || l.targetId === task.id).length
-      : null;
-    return { subtaskCount, dependencyCount };
-  }, [task, allTasks, allLinks]);
 
   // Hydrate predecessors once the dependency query resolves (edit mode only).
   // Comparing length + first id stabilises the effect against React Query's
@@ -764,10 +741,6 @@ export function TaskFormModal({
     hydratedPredKey.current = key;
   }, [isEdit, serverPredecessors, allTasks, predsHaveResolved, pristine.predecessors.length]);
 
-  // Permission gate for Delete action — PM+ only. Members with task ownership
-  // can still delete via existing surfaces (board card menu); the modal
-  // takes the safe-narrow path of role >= PROJECT_MANAGER (3).
-  const canDelete = isEdit && role !== null && role >= ROLE_ADMIN;
   const isViewer = role !== null && role === ROLE_VIEWER;
 
   /**
@@ -810,9 +783,7 @@ export function TaskFormModal({
     (form.sprintId === (task.sprintId ?? null) ||
       (targetSprintState !== 'COMPLETED' && targetSprintState !== 'CANCELLED'));
   const isReadOnly =
-    mode === 'edit'
-      ? !canEditTaskRow(task?.canEdit, role, roleUnsettled)
-      : isViewer;
+    mode === 'edit' ? !canEditTaskRow(task?.canEdit, role, roleUnsettled) : isViewer;
 
   // Candidate parents for create mode — every task that can author a child:
   // existing summaries AND leaf tasks. Picking a leaf parent will turn it
@@ -856,17 +827,14 @@ export function TaskFormModal({
   const isPending = createTask.isPending || updateTask.isPending;
 
   // #838: trap focus inside the desktop modal (the mobile BottomSheet already
-  // traps). Yields while a sub-dialog owns focus — safe only because BOTH
-  // sub-dialogs run their own trap (ConfirmDiscardDialog, and per #1776
-  // DeleteConfirmDialog too; an untrapped child here lets Tab escape into the
-  // background form). Escape is handled by the document keydown handler above,
+  // traps). Yields while the discard dialog owns focus, which runs its own trap. Escape is handled by the document keydown handler above,
   // so no onEscape is passed.
   // `isPending` is the focusKey (web-rule 362): a save disables the whole footer
-  // (Delete, Cancel, Save), emptying the trap's focusable set — the browser
+  // (Cancel, Save), emptying the trap's focusable set — the browser
   // blurs the pressed button to <body> and nothing re-seats it on an error path
   // that leaves the modal open.
   const desktopTrapRef = useFocusTrap<HTMLDivElement>(
-    !isMobile && !showDeleteConfirm && !showDiscardConfirm,
+    !isMobile && !showDiscardConfirm,
     undefined,
     isPending,
   );
@@ -891,7 +859,7 @@ export function TaskFormModal({
       }
       if (e.key === 'Escape') {
         // Sub-dialogs own their own Escape handling.
-        if (showDeleteConfirm || showDiscardConfirm) return;
+        if (showDiscardConfirm) return;
         if (isDirty) {
           setShowDiscardConfirm(true);
         } else {
@@ -902,14 +870,7 @@ export function TaskFormModal({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    formIsValid,
-    isPending,
-    isDirty,
-    isReadOnly,
-    showDeleteConfirm,
-    showDiscardConfirm,
-  ]);
+  }, [formIsValid, isPending, isDirty, isReadOnly, showDiscardConfirm]);
 
   function setOverageReason(resourceId: string, overageReason: string | undefined) {
     setForm((s) => ({
@@ -1103,23 +1064,6 @@ export function TaskFormModal({
     }
   }
 
-  async function handleDelete() {
-    if (!task) return;
-    try {
-      await deleteTask.mutateAsync(task.id);
-      onDeleted?.(task.id);
-      onClose();
-    } catch (err) {
-      setShowDeleteConfirm(false);
-      setSubmitError(
-        // The server's reason, not axios's "Request failed with status code 400" (#5046).
-        err instanceof Error
-          ? formatDrfErrorSummary(err, 'Couldn’t delete the task.')
-          : 'Couldn’t delete the task.',
-      );
-    }
-  }
-
   // Last-edited footer source. The feed is now a merged activity stream (#1883),
   // so pick the newest actual field edit (only field-diff entries carry
   // history_date) rather than the newest event of any type.
@@ -1149,8 +1093,14 @@ export function TaskFormModal({
       >
         {/* Name — always first */}
         <div>
-          <label htmlFor="task-name" className="block text-xs font-medium text-neutral-text-secondary mb-1">
-            {isMilestoneCreate ? 'Milestone name' : 'Task name'} <span className="text-semantic-critical" aria-hidden="true">*</span>
+          <label
+            htmlFor="task-name"
+            className="block text-xs font-medium text-neutral-text-secondary mb-1"
+          >
+            {isMilestoneCreate ? 'Milestone name' : 'Task name'}{' '}
+            <span className="text-semantic-critical" aria-hidden="true">
+              *
+            </span>
           </label>
           <input
             id="task-name"
@@ -1169,7 +1119,10 @@ export function TaskFormModal({
         {/* Progress slider — edit mode only, second position per Priya's contributor speed */}
         {isEdit && (
           <div>
-            <label htmlFor="task-progress" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+            <label
+              htmlFor="task-progress"
+              className="block text-xs font-medium text-neutral-text-secondary mb-1"
+            >
               Progress
             </label>
             <div className="flex items-center gap-3">
@@ -1197,7 +1150,10 @@ export function TaskFormModal({
 
         {/* Status (full width — single-select; Readiness omitted because the API computes it). */}
         <div>
-          <label htmlFor="task-status" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+          <label
+            htmlFor="task-status"
+            className="block text-xs font-medium text-neutral-text-secondary mb-1"
+          >
             Status
           </label>
           <select
@@ -1209,7 +1165,9 @@ export function TaskFormModal({
             className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
           >
             {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
             ))}
           </select>
         </div>
@@ -1235,7 +1193,10 @@ export function TaskFormModal({
 
             <div>
               <div className="mb-1 flex items-center gap-1">
-                <label htmlFor="task-type" className="text-xs font-medium text-neutral-text-secondary">
+                <label
+                  htmlFor="task-type"
+                  className="text-xs font-medium text-neutral-text-secondary"
+                >
                   Type
                 </label>
                 <FieldHelp
@@ -1259,7 +1220,9 @@ export function TaskFormModal({
                 className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               >
                 {TYPE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
                 ))}
               </select>
               <p id="task-type-hint" className="mt-1 text-xs text-neutral-text-secondary">
@@ -1269,7 +1232,10 @@ export function TaskFormModal({
 
             <div>
               <div className="mb-1 flex items-center gap-1">
-                <label htmlFor="task-governance" className="text-xs font-medium text-neutral-text-secondary">
+                <label
+                  htmlFor="task-governance"
+                  className="text-xs font-medium text-neutral-text-secondary"
+                >
                   Governance class
                 </label>
                 <FieldHelp
@@ -1287,12 +1253,18 @@ export function TaskFormModal({
                 id="task-governance"
                 disabled={isReadOnly}
                 value={form.governanceClass}
-                onChange={(e) => setForm({ ...form, governanceClass: e.target.value as GovernanceClass })}
+                onChange={(e) =>
+                  setForm({ ...form, governanceClass: e.target.value as GovernanceClass })
+                }
                 aria-describedby="task-governance-hint"
                 // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               >
-                {renderTaxonomyOptions(GOVERNANCE_OPTIONS, governanceOptionGroups, 'Other governance classes')}
+                {renderTaxonomyOptions(
+                  GOVERNANCE_OPTIONS,
+                  governanceOptionGroups,
+                  'Other governance classes',
+                )}
               </select>
               <p id="task-governance-hint" className="mt-1 text-xs text-neutral-text-secondary">
                 {taxonomyDesc(GOVERNANCE_OPTIONS, form.governanceClass)}
@@ -1301,7 +1273,10 @@ export function TaskFormModal({
 
             <div>
               <div className="mb-1 flex items-center gap-1">
-                <label htmlFor="task-delivery" className="text-xs font-medium text-neutral-text-secondary">
+                <label
+                  htmlFor="task-delivery"
+                  className="text-xs font-medium text-neutral-text-secondary"
+                >
                   Delivery mode
                 </label>
                 <FieldHelp
@@ -1324,7 +1299,11 @@ export function TaskFormModal({
                 // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               >
-                {renderTaxonomyOptions(DELIVERY_OPTIONS, deliveryOptionGroups, 'Other delivery modes')}
+                {renderTaxonomyOptions(
+                  DELIVERY_OPTIONS,
+                  deliveryOptionGroups,
+                  'Other delivery modes',
+                )}
               </select>
               <p id="task-delivery-hint" className="mt-1 text-xs text-neutral-text-secondary">
                 {taxonomyDesc(DELIVERY_OPTIONS, form.deliveryMode)}
@@ -1340,7 +1319,10 @@ export function TaskFormModal({
             "No parent" leaves the task at root. */}
         {mode === 'create' && parentOptions.length > 0 && (
           <div>
-            <label htmlFor="task-parent" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+            <label
+              htmlFor="task-parent"
+              className="block text-xs font-medium text-neutral-text-secondary mb-1"
+            >
               Parent phase <span className="text-neutral-text-disabled">(optional)</span>
             </label>
             <select
@@ -1354,7 +1336,9 @@ export function TaskFormModal({
             >
               <option value="">— No parent (root)</option>
               {parentOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>{opt.label}</option>
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
               ))}
             </select>
             <p id="task-parent-hint" className="mt-1 text-xs text-neutral-text-secondary">
@@ -1384,7 +1368,9 @@ export function TaskFormModal({
           // A list that resolved and lacks the id is not unknown — that sprint
           // simply is not on the page the hook returns.
           const sprintStateUnknown =
-            !!form.sprintId && selectedSprint === undefined && (sprintsLoading || sprintsError != null);
+            !!form.sprintId &&
+            selectedSprint === undefined &&
+            (sprintsLoading || sprintsError != null);
           // Commitment is frozen once a sprint goes ACTIVE — match EstimatesTab —
           // and stays frozen while the sprint's state is unknown: the freeze is a
           // withheld affordance, so its safe default is "withheld" (rule 379).
@@ -1397,7 +1383,10 @@ export function TaskFormModal({
             >
               {showSprint && (
                 <div>
-                  <label htmlFor="task-sprint" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+                  <label
+                    htmlFor="task-sprint"
+                    className="block text-xs font-medium text-neutral-text-secondary mb-1"
+                  >
                     {itl.singular}
                   </label>
                   <select
@@ -1420,7 +1409,10 @@ export function TaskFormModal({
                 </div>
               )}
               <div className="w-20">
-                <label htmlFor="task-story-points" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+                <label
+                  htmlFor="task-story-points"
+                  className="block text-xs font-medium text-neutral-text-secondary mb-1"
+                >
                   Pts
                 </label>
                 {pointsReadOnly ? (
@@ -1463,7 +1455,10 @@ export function TaskFormModal({
           return (
             <div className={`grid grid-cols-1 ${showDuration ? 'md:grid-cols-2' : ''} gap-3`}>
               <div>
-                <label htmlFor="task-start" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+                <label
+                  htmlFor="task-start"
+                  className="block text-xs font-medium text-neutral-text-secondary mb-1"
+                >
                   {isMilestoneCreate ? 'Date' : 'Planned start'}
                 </label>
                 <input
@@ -1477,14 +1472,20 @@ export function TaskFormModal({
                   className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
                 />
                 {datesLockedBySprint && (
-                  <p id="task-start-sprint-lock" className="mt-1 text-xs text-neutral-text-secondary">
+                  <p
+                    id="task-start-sprint-lock"
+                    className="mt-1 text-xs text-neutral-text-secondary"
+                  >
                     {SPRINT_DATE_LOCK_EXPLANATION}
                   </p>
                 )}
               </div>
               {showDuration && (
                 <div>
-                  <label htmlFor="task-duration" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+                  <label
+                    htmlFor="task-duration"
+                    className="block text-xs font-medium text-neutral-text-secondary mb-1"
+                  >
                     Duration <span className="text-neutral-text-disabled">(working days)</span>
                   </label>
                   <input
@@ -1642,7 +1643,10 @@ export function TaskFormModal({
 
         {/* Description */}
         <div>
-          <label htmlFor="task-notes" className="block text-xs font-medium text-neutral-text-secondary mb-1">
+          <label
+            htmlFor="task-notes"
+            className="block text-xs font-medium text-neutral-text-secondary mb-1"
+          >
             Description
           </label>
           <textarea
@@ -1667,7 +1671,10 @@ export function TaskFormModal({
         )}
 
         {submitError && (
-          <div role="alert" className="bg-semantic-critical-bg border border-semantic-critical/30 text-semantic-critical text-xs px-3 py-2 rounded-card">
+          <div
+            role="alert"
+            className="bg-semantic-critical-bg border border-semantic-critical/30 text-semantic-critical text-xs px-3 py-2 rounded-card"
+          >
             {submitError}
           </div>
         )}
@@ -1691,7 +1698,11 @@ export function TaskFormModal({
           <div className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-0.5">
             {eyebrow}
           </div>
-          <h2 id={TITLE_ID} className="text-base font-semibold text-neutral-text-primary line-clamp-2 m-0" title={headerTitle}>
+          <h2
+            id={TITLE_ID}
+            className="text-base font-semibold text-neutral-text-primary line-clamp-2 m-0"
+            title={headerTitle}
+          >
             {headerTitle || (isMilestoneCreate ? 'New milestone' : 'Add task')}
           </h2>
         </div>
@@ -1725,18 +1736,6 @@ export function TaskFormModal({
     return (
       <div className="px-5 py-3 border-t border-neutral-border bg-neutral-surface-raised flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          {isEdit && canDelete && (
-            <button
-              type="button"
-              onClick={() => setShowDeleteConfirm(true)}
-              disabled={isPending || deleteTask.isPending}
-              // not a placeholder (rule 122 scope): disabled while the request is pending
-              className="text-[13px] text-semantic-critical hover:bg-semantic-critical/5 px-2 py-1 rounded-control focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1 focus:outline-none disabled:opacity-50"
-              aria-haspopup="dialog"
-            >
-              Delete task
-            </button>
-          )}
           {isEdit ? (
             lastEditLabel && (
               <span className="text-xs text-neutral-text-disabled truncate">{lastEditLabel}</span>
@@ -1771,7 +1770,9 @@ export function TaskFormModal({
             className="min-h-11 md:min-h-0"
           >
             {isPending
-              ? (isEdit ? 'Saving…' : 'Creating…')
+              ? isEdit
+                ? 'Saving…'
+                : 'Creating…'
               : isEdit
                 ? 'Save changes'
                 : isMilestoneCreate
@@ -1794,16 +1795,6 @@ export function TaskFormModal({
             {renderFooter()}
           </div>
         </BottomSheet>
-        {showDeleteConfirm && task && (
-          <DeleteConfirmDialog
-            taskName={task.name}
-            isPending={deleteTask.isPending}
-            subtaskCount={deleteBlastRadius.subtaskCount}
-            dependencyCount={deleteBlastRadius.dependencyCount}
-            onCancel={() => setShowDeleteConfirm(false)}
-            onConfirm={() => { void handleDelete(); }}
-          />
-        )}
         {showDiscardConfirm && (
           <ConfirmDiscardDialog
             onKeepEditing={() => setShowDiscardConfirm(false)}
@@ -1844,16 +1835,6 @@ export function TaskFormModal({
           {renderFooter()}
         </div>
       </div>
-      {showDeleteConfirm && task && (
-        <DeleteConfirmDialog
-          taskName={task.name}
-          isPending={deleteTask.isPending}
-          subtaskCount={deleteBlastRadius.subtaskCount}
-          dependencyCount={deleteBlastRadius.dependencyCount}
-          onCancel={() => setShowDeleteConfirm(false)}
-          onConfirm={() => { void handleDelete(); }}
-        />
-      )}
       {showDiscardConfirm && (
         <ConfirmDiscardDialog
           onKeepEditing={() => setShowDiscardConfirm(false)}
@@ -1918,7 +1899,11 @@ function PertCreateFields({
       : state.kind === 'out_of_order'
         ? 'Estimates must satisfy optimistic \u2264 most likely \u2264 pessimistic.'
         : null;
-  const fields: { id: string; label: string; key: 'pertOptimistic' | 'pertMostLikely' | 'pertPessimistic' }[] = [
+  const fields: {
+    id: string;
+    label: string;
+    key: 'pertOptimistic' | 'pertMostLikely' | 'pertPessimistic';
+  }[] = [
     { id: 'task-pert-optimistic', label: 'Optimistic', key: 'pertOptimistic' },
     { id: 'task-pert-most-likely', label: 'Most likely', key: 'pertMostLikely' },
     { id: 'task-pert-pessimistic', label: 'Pessimistic', key: 'pertPessimistic' },
@@ -1931,7 +1916,10 @@ function PertCreateFields({
       <div className="mt-2 grid grid-cols-3 gap-3">
         {fields.map((f) => (
           <div key={f.id}>
-            <label htmlFor={f.id} className="block text-xs font-medium text-neutral-text-secondary mb-1">
+            <label
+              htmlFor={f.id}
+              className="block text-xs font-medium text-neutral-text-secondary mb-1"
+            >
               {f.label} <span className="text-neutral-text-secondary">(days)</span>
             </label>
             <input

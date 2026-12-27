@@ -3,14 +3,15 @@
  *
  * Backend is unchanged — create/edit/delete reuse the generic `/tasks/` endpoints —
  * so this spec asserts the UI exposure: the gated "+ Add epic" affordance, the detail
- * drawer that edits an epic's name + description (#1346), and the delete confirmation
- * that states the ungroup-not-delete outcome. The permission gating is verified three
+ * drawer that edits an epic's name + description (#1346), and a delete that
+ * happens at once and says the stories keep their link. The permission gating is verified three
  * ways: a backlog manager (PO facet + per-epic can_edit/can_delete) gets all three; a
  * Product Owner who lacks delete (can_delete:false) can edit but sees no delete kebab; a
  * plain viewer (can_edit:false) sees a read-only header with no edit button at all.
  */
 import { expect, test } from './fixtures/coverage';
-import { expectNoA11yViolations, setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { deleteReceipt } from './fixtures/task-store';
+import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-epic-00000000-0000-0000-0000-000000001339';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -163,7 +164,13 @@ async function setup(
     }
     if (method === 'DELETE') {
       deleted = true;
-      return route.fulfill({ status: 204, body: '' });
+      return route.fulfill(
+        json(
+          deleteReceipt([{ id: 'EP1', name: 'Telemetry', type: 'epic' }], {
+            epic_children: ['S1', 'S2'],
+          }),
+        ),
+      );
     }
     return route.fulfill(json(apiStory({ id: 'EP1', type: 'epic' })));
   });
@@ -212,52 +219,34 @@ test.describe('Product backlog epic management (#1339)', () => {
 
     await drawer.getByLabel('Epic name').fill('Telemetry & Alerting');
     await drawer.getByLabel('Epic description').fill('Telemetry, alerting, and on-call rotation.');
-    await drawer.getByRole('button', { name: 'Save' }).click();
+    await drawer.getByLabel('Epic description').blur();
 
-    await expect.poll(() => patched.length).toBeGreaterThan(0);
-    // Both changed scalars batch into one PATCH.
-    expect(patched[0]).toEqual({
-      name: 'Telemetry & Alerting',
-      notes: 'Telemetry, alerting, and on-call rotation.',
-    });
+    // Each field is its own PATCH, sent as the user leaves it. There is no Save button.
+    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0);
+    await expect
+      .poll(() => patched)
+      .toEqual([
+        { name: 'Telemetry & Alerting' },
+        { notes: 'Telemetry, alerting, and on-call rotation.' },
+      ]);
   });
 
-  test('closing the drawer with unsaved edits guards, then Discard closes it (web-rule 217)', async ({
-    page,
-  }) => {
+  test('closing the drawer mid-edit asks nothing and saves what was typed', async ({ page }) => {
     const { patched } = await setup(page);
     await page.goto(`${BASE_URL}/product-backlog`);
 
     await expect(page.getByText('Telemetry')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Edit epic Telemetry' }).click();
-
     const drawer = page.getByRole('dialog', { name: 'Telemetry' });
-    await expect(drawer).toBeVisible();
-
-    // Make the form dirty, then try to dismiss via the close button.
-    await drawer.getByLabel('Epic description').fill('Half-typed edit that must not vanish.');
+    await drawer.getByLabel('Epic description').fill('Typed, then closed.');
     await drawer.getByRole('button', { name: 'Close epic detail' }).click();
 
-    // The unsaved-changes guard interrupts instead of silently committing/discarding.
-    const guard = page.getByRole('alertdialog');
-    await expect(guard).toBeVisible();
-    await expect(guard).toContainText('Discard unsaved changes?');
-
-    // Keep editing returns to the drawer with the edit intact.
-    await guard.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(drawer).toHaveCount(0);
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(drawer.getByLabel('Epic description')).toHaveValue(
-      'Half-typed edit that must not vanish.',
-    );
-
-    // Close again and Discard — the drawer closes and nothing was PATCHed.
-    await drawer.getByRole('button', { name: 'Close epic detail' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Discard changes' }).click();
-    await expect(page.getByRole('dialog', { name: 'Telemetry' })).toHaveCount(0);
-    expect(patched.length).toBe(0);
+    await expect.poll(() => patched).toEqual([{ notes: 'Typed, then closed.' }]);
   });
 
-  test('delete shows a confirmation stating the ungroup outcome, then deletes', async ({ page }) => {
+  test('delete happens at once and says the stories keep their link', async ({ page }) => {
     const { isDeleted } = await setup(page);
     await page.goto(`${BASE_URL}/product-backlog`);
 
@@ -265,17 +254,16 @@ test.describe('Product backlog epic management (#1339)', () => {
     await page.getByRole('button', { name: 'Epic actions: Telemetry' }).click();
     await page.getByRole('menuitem', { name: 'Delete epic' }).click();
 
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(
-      'This epic has 2 stories. They will move to Ungrouped — they are not deleted.',
-    );
-
-    await dialog.getByRole('button', { name: 'Delete epic' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    const pill = page.getByTestId('toast-pill');
+    await expect(pill).toContainText('Deleted epic “Telemetry”.');
+    await expect(pill).toContainText('Its 2 tasks keep the link until it is purged.');
     await expect.poll(() => isDeleted()).toBe(true);
   });
 
-  test('the delete-epic confirmation passes axe in dark mode (#4669)', async ({ page }, testInfo) => {
+  test('the delete-epic confirmation passes axe in dark mode (#4669)', async ({
+    page,
+  }, testInfo) => {
     await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
     await page.emulateMedia({ colorScheme: 'dark' });
     await setup(page);

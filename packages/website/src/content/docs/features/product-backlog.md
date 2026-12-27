@@ -158,12 +158,12 @@ stories underneath it.
   in later.
 - **Edit an epic** — clicking an epic's name opens an **epic detail drawer** (the same
   side panel a story opens into) where you can edit the epic's **name** and **description**.
-  Edits batch behind a **Save** bar that appears only once you have unsaved changes, exactly
-  like the story drawer.
+  In 0.5 neither drawer will have a **Save** button: each field saves when you leave it, and a
+  change the server refuses stays in its field with the reason.
 - **Delete an epic** — each epic group header carries an actions (**⋯**) menu with a
-  **Delete** action. Deleting an epic **never deletes its stories**: they move to the
-  **Ungrouped** group instead, and the confirmation states exactly how many stories are
-  affected before you commit.
+  **Delete** action. Deleting an epic **never deletes its stories**: they show in the
+  **Ungrouped** group. In 0.5 the delete will happen at once and offer **Undo**. The stories
+  keep their link while the epic is in Trash, so Undo or a restore puts them back under it.
 
 Assigning an *existing* story to an epic stays on the story drawer — set or change the
 story's parent epic there. This section is for creating and reorganizing the epics

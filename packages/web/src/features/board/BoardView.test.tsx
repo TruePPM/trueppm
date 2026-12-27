@@ -145,7 +145,6 @@ vi.mock('@/hooks/useTaskMutations', () => ({
     isError: false,
   }),
   useUpdateTask: () => ({ mutate: updateTaskMutate, mutateAsync: vi.fn(), isPending: false }),
-  useDeleteTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   // The backlog "Schedule…" dialog (#318) commits through this (#2459).
   usePromoteTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useAddDependency: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
@@ -1298,14 +1297,12 @@ describe('BoardView', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('clicking "Edit" opens the unified TaskFormModal in edit mode (#305)', () => {
+    it('clicking "Edit" opens the task drawer, where fields commit on leave', () => {
       renderBoard();
       const card = getDraggableCardRoot(/Backend Implementation/);
       fireEvent.click(card);
       fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-      // The redesigned modal header surfaces the task name as the dialog's
-      // accessible name in edit mode (eyebrow `EDIT TASK` + title = task.name).
-      expect(screen.getByRole('dialog', { name: /^Backend Implementation$/ })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /Task drawer/ })).toBeInTheDocument();
     });
 
     it('drawer onClose unmounts the drawer (selectedTaskId reset)', () => {
@@ -2793,12 +2790,12 @@ describe('keyboard card navigation (#195)', () => {
 
   // #2194 — the cheatsheet advertised "E — Edit card" but the handler was never
   // wired into useBoardKeyboard. Pressing E on a focused card now opens the
-  // unified TaskFormModal in edit mode.
-  it('E opens the focused card in the edit modal', () => {
+  // task drawer.
+  it('E opens the focused card in the task drawer', () => {
     renderBoard();
     fireEvent.pointerDown(card(/Backend Implementation/));
     fireEvent.keyDown(window, { key: 'e' });
-    expect(screen.getByRole('dialog', { name: /^Backend Implementation$/ })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /Task drawer/ })).toBeInTheDocument();
   });
 });
 

@@ -9578,6 +9578,10 @@ class TaskDeleteReceiptSerializer(serializers.Serializer[Any]):
         ),
     )
     actor = DeleteActorSerializer()
+    retention_days = serializers.IntegerField(
+        allow_null=True,
+        help_text="How long Trash keeps the tasks before they are purged. Null for no limit.",
+    )
     undo_token = serializers.CharField()
     expires_at = serializers.DateTimeField(
         help_text="Until then `undo_token` means Undo. After it, a restore is from Trash."

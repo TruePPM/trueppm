@@ -1,3 +1,4 @@
+import { TaskDeleteMenu } from '@/features/taskDelete/TaskActionsMenu';
 import { EmptyState } from '@/components/EmptyState';
 import { SearchIcon } from '@/components/Icons';
 import { QueryErrorState } from '@/components/QueryErrorState';
@@ -208,6 +209,14 @@ export function TaskDetailPage() {
         >
           ← Back to schedule
         </Link>
+        {task.canDelete === true && (
+          <TaskDeleteMenu
+            task={task}
+            projectId={projectId ?? null}
+            className="float-right h-11 w-11"
+            onLeave={() => void navigate(backLink)}
+          />
+        )}
 
         {/* sr-only heading keeps the page's landmark/heading structure stable for
             AT and tests while the visible title is an inline editable input. */}

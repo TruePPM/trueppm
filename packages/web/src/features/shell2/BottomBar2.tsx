@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useUnreadNotificationCount } from '@/hooks/useNotifications';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
@@ -31,6 +31,12 @@ export function BottomBar2() {
   const { user } = useCurrentUser();
   const intent = useIntentPrefetch();
   const [logOpen, setLogOpen] = useState(false);
+  // The toast sits above this bar, so its Undo is never under a tab.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--bottom-bar-height', 'calc(56px + env(safe-area-inset-bottom, 0px))');
+    return () => void root.style.removeProperty('--bottom-bar-height');
+  }, []);
   const logRef = useRef<HTMLButtonElement>(null);
   const openPalette = useCommandPaletteStore((s) => s.setOpen);
   const items = resolveRailItems({

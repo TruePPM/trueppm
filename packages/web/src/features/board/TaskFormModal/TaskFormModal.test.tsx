@@ -34,7 +34,6 @@ let mockPredsError: Error | null = null;
 
 const createMutate = vi.fn().mockResolvedValue({ id: 'new-task-id' });
 const updateMutate = vi.fn().mockResolvedValue({});
-const deleteMutate = vi.fn().mockResolvedValue(undefined);
 const addAssignmentMutate = vi.fn().mockResolvedValue({ assignment: {}, warnings: [] });
 const addDependencyMutate = vi.fn().mockResolvedValue({});
 const toastSuccessSpy = vi.hoisted(() => vi.fn());
@@ -122,7 +121,6 @@ const mockParseProgressAnchorError = vi.hoisted(() =>
 vi.mock('@/hooks/useTaskMutations', () => ({
   useCreateTask: () => ({ mutate: vi.fn(), mutateAsync: createMutate, isPending: false }),
   useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: updateMutate, isPending: false }),
-  useDeleteTask: () => ({ mutate: vi.fn(), mutateAsync: deleteMutate, isPending: false }),
   useAddDependency: () => ({ mutate: vi.fn(), mutateAsync: addDependencyMutate, isPending: false }),
   useRemoveDependency: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   parseCyclicDependencyError: () => null,
@@ -699,48 +697,6 @@ describe('TaskFormModal (issue #305)', () => {
     }));
   });
 
-  // ----- Delete + role gate ------------------------------------------------
-
-  it('shows the Delete button in edit mode when role is PROJECT_MANAGER (3)', () => {
-    mockUserRole = 300;
-    renderModal({ task: baseTask() });
-    expect(screen.getByRole('button', { name: 'Delete task' })).toBeInTheDocument();
-  });
-
-  it('hides the Delete button when the user is a Member (ROLE_MEMBER)', () => {
-    mockUserRole = 100;
-    renderModal({ task: baseTask() });
-    expect(screen.queryByRole('button', { name: 'Delete task' })).not.toBeInTheDocument();
-  });
-
-  it('hides the Delete button when the user is a Resource Manager (ROLE_SCHEDULER — API forbids)', () => {
-    mockUserRole = 200;
-    renderModal({ task: baseTask() });
-    expect(screen.queryByRole('button', { name: 'Delete task' })).not.toBeInTheDocument();
-  });
-
-  it('opens the destructive confirm dialog when Delete is clicked', () => {
-    mockUserRole = 400;
-    renderModal({ task: baseTask({ name: 'To be deleted' }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    expect(screen.getByText(/“To be deleted”/)).toBeInTheDocument();
-  });
-
-  it('calls deleteTask.mutateAsync on confirm and notifies onDeleted', async () => {
-    mockUserRole = 400;
-    const onClose = vi.fn();
-    const onDeleted = vi.fn();
-    renderModal({ task: baseTask(), onClose, onDeleted });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(deleteMutate).toHaveBeenCalledWith('edit-task-id');
-    expect(onDeleted).toHaveBeenCalledWith('edit-task-id');
-    expect(onClose).toHaveBeenCalled();
-  });
-
   // ----- Last edited footer ------------------------------------------------
 
   it('renders the "Edited by …" footer when history.history_user is present', () => {
@@ -799,14 +755,6 @@ describe('TaskFormModal (issue #305)', () => {
     expect(dialog.className).toContain('inset-0');
   });
 
-  it('renders the destructive confirm dialog inside the mobile shell as well', () => {
-    mockUserRole = 400;
-    renderModal({ task: baseTask({ name: 'Mobile delete' }), isMobile: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    expect(screen.getByText(/“Mobile delete”/)).toBeInTheDocument();
-  });
-
   // ----- Dirty-check escape paths ------------------------------------------
 
   it('prompts for confirmation on Cancel when the form is dirty and closes only when confirmed', () => {
@@ -851,17 +799,6 @@ describe('TaskFormModal (issue #305)', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('Esc is a no-op while the destructive confirm dialog is open (the dialog handles its own Esc)', () => {
-    mockUserRole = 400;
-    const onClose = vi.fn();
-    renderModal({ task: baseTask(), onClose });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    onClose.mockClear();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    // Modal's onKey returns early when the confirm dialog is mounted.
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
   it('surfaces the create error message and keeps the modal open when mutateAsync rejects', async () => {
     createMutate.mockRejectedValueOnce(new Error('Server exploded'));
     const onClose = vi.fn();
@@ -872,19 +809,6 @@ describe('TaskFormModal (issue #305)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(await screen.findByText('Server exploded')).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('surfaces the delete error and keeps the modal open when deleteMutate rejects', async () => {
-    mockUserRole = 400;
-    deleteMutate.mockRejectedValueOnce(new Error('Forbidden'));
-    const onClose = vi.fn();
-    renderModal({ task: baseTask(), onClose });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(await screen.findByText('Forbidden')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 

@@ -37,8 +37,8 @@ export interface TrailEntry {
    * Server ledger handle for `POST /structural-operations/{id}/undo/` (ADR-0880).
    *
    * Absent on acts this tree cannot reverse — duplicate, convert-to-milestone and
-   * single-row insert have no ledger row, and delete keeps its own restore path. An
-   * entry without one renders as a record with no control, which is the whole point:
+   * single-row insert have no ledger row. A delete puts its own handle here, one that
+   * names its undo token (`deleteTrailHandle`). An entry without one renders as a record with no control, which is the whole point:
    * the trail must never offer an Undo it cannot honour (#2974).
    */
   operationId?: string;

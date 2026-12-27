@@ -55,11 +55,14 @@ export interface ToastAction {
   ariaLabel?: string;
 }
 
-/** An inline link in the pill (#4502, the demo's "Try it"). Opens in a new tab. */
-export interface ToastLink {
-  label: string;
-  href: string;
-}
+/**
+ * A secondary, text-weight control: either an inline link that opens in a new tab
+ * (#4502, the demo's "Try it") or a button. `title` explains where it leads.
+ */
+export type ToastLink = { label: string; title?: string } & (
+  | { href: string; onClick?: undefined }
+  | { onClick: () => void; href?: undefined }
+);
 
 export interface ToastItem {
   id: string;
@@ -68,6 +71,14 @@ export interface ToastItem {
   /** Auto-dismiss after this many ms (handled by the host). */
   durationMs: number;
   action?: ToastAction;
+  /** A quieter second line, e.g. what a delete did to a sprint. */
+  detail?: string;
+  /**
+   * The detail is progress rather than news, so a phone leaves it out: the pill
+   * there sits over the content and one line is all it can spare.
+   */
+  detailOptional?: boolean;
+  /** A secondary way out beside the action, e.g. "In Trash" next to Undo. */
   link?: ToastLink;
   /** The slot this toast owns. `action ? 'action' : 'transient'`. */
   slot: ToastSlot;
@@ -104,6 +115,8 @@ export interface ToastInput {
   variant?: ToastVariant;
   durationMs?: number;
   action?: ToastAction;
+  detail?: string;
+  detailOptional?: boolean;
   link?: ToastLink;
   /** See `ToastItem.trailBacked`. Defaults to `false`. */
   trailBacked?: boolean;
@@ -173,6 +186,12 @@ interface ToastState {
   push: (input: ToastInput) => string;
   dismiss: (id: string) => void;
   /**
+   * Change what a toast already on screen says, without restarting its clock: a fact
+   * it was waiting for arrived, or its action stopped being available. No-op once the
+   * toast has gone.
+   */
+  update: (id: string, patch: Pick<Partial<ToastItem>, 'detail' | 'action' | 'link'>) => void;
+  /**
    * The host reports focus entering or leaving a pill. The store needs this — not
    * just the host — because focus decides *displacement*, which is a store rule.
    */
@@ -192,7 +211,16 @@ export const useToastStore = create<ToastState>((set) => ({
   pending: null,
   trail: [],
   focusedId: null,
-  push: ({ message, variant = 'info', durationMs, action, link, trailBacked = false }) => {
+  push: ({
+    message,
+    variant = 'info',
+    durationMs,
+    action,
+    detail,
+    detailOptional,
+    link,
+    trailBacked = false,
+  }) => {
     const slot: ToastSlot = action ? 'action' : 'transient';
     const dwell = durationMs ?? (action ? TOAST_ACTION_DURATION_MS : TOAST_DEFAULT_DURATION_MS);
     const now = Date.now();
@@ -276,6 +304,9 @@ export const useToastStore = create<ToastState>((set) => ({
         variant,
         durationMs: dwell,
         action,
+        detail,
+        detailOptional,
+        link,
         slot,
         count: 1,
         revision: 0,
@@ -330,6 +361,12 @@ export const useToastStore = create<ToastState>((set) => ({
       // and the first change that renders `pending` would otherwise inherit a
       // stuck claim that queues every later action toast behind a dead id.
       if (s.pending?.id === id) return { pending: null, focusedId };
+      return {};
+    }),
+  update: (id, patch) =>
+    set((s) => {
+      if (s.action?.id === id) return { action: { ...s.action, ...patch } };
+      if (s.pending?.id === id) return { pending: { ...s.pending, ...patch } };
       return {};
     }),
   setFocusWithin: (id, within) =>

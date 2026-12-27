@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { BuildModeRowMenu, type RowMenuItem } from '@/features/schedule/buildMode/BuildModeRowMenu';
 import type { Task } from '@/types';
-import { useDeleteEpic } from '../hooks/useProductBacklog';
+import { useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import type { EpicGroup } from '../types';
-import { EpicDeleteConfirmDialog } from './EpicDeleteConfirmDialog';
 import { TrashIcon } from '@/components/Icons';
 import { Tooltip } from '@/components/Tooltip';
 
@@ -43,27 +42,9 @@ export function EpicHeader({
   const pct =
     rollup.pointsTotal > 0 ? Math.round((rollup.pointsDone / rollup.pointsTotal) * 100) : 0;
 
-  const del = useDeleteEpic(projectId);
+  const { deleteTasks } = useTaskDelete(projectId);
 
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  // Set when the delete dialog opens so focus returns to the kebab when it closes — the
-  // dialog pulls focus away, so this can't be a direct `.focus()` in the close handler.
-  const restoreFocusRef = useRef(false);
-
-  // Return focus to the kebab once the delete dialog closes.
-  useEffect(() => {
-    if (!confirming && restoreFocusRef.current) {
-      restoreFocusRef.current = false;
-      menuButtonRef.current?.focus();
-    }
-  }, [confirming]);
-
-  function confirmDelete() {
-    del.mutate({ epicId: epic.id }, { onSuccess: () => setConfirming(false) });
-  }
-
   // Only Delete lives on the kebab now; the name button owns edit (rename + description).
   const items: RowMenuItem[] = [];
   if (canDelete) {
@@ -73,8 +54,7 @@ export function EpicHeader({
       icon: <TrashIcon className="h-4 w-4" aria-hidden="true" />,
       destructive: true,
       onSelect: () => {
-        restoreFocusRef.current = true;
-        setConfirming(true);
+        deleteTasks([epic]);
       },
     });
   }
@@ -158,7 +138,6 @@ export function EpicHeader({
           )}
           {items.length > 0 && (
             <button
-              ref={menuButtonRef}
               type="button"
               aria-haspopup="menu"
               aria-expanded={menuAnchor != null}
@@ -176,20 +155,6 @@ export function EpicHeader({
       )}
 
       <BuildModeRowMenu anchor={menuAnchor} items={items} onClose={() => setMenuAnchor(null)} />
-
-      {confirming && (
-        <EpicDeleteConfirmDialog
-          epicName={epic.name}
-          storyCount={rollup.storyCount}
-          isPending={del.isPending}
-          isError={del.isError}
-          onCancel={() => {
-            del.reset();
-            setConfirming(false);
-          }}
-          onConfirm={confirmDelete}
-        />
-      )}
     </div>
   );
 }

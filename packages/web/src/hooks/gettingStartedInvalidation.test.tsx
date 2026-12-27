@@ -57,7 +57,6 @@ import {
 import { useBulkInvite } from '@/features/onboarding/useInviteTeam';
 import {
   useCreateEpic,
-  useDeleteEpic,
   useQuickAddStory,
   useSetDor,
   useSplitStory,
@@ -87,9 +86,7 @@ import { useUndoStructuralOperation } from '@/hooks/useStructuralUndo';
 import {
   useAddDependency,
   useBulkCreateTasks,
-  useBulkRestoreTasks,
   useCreateTask,
-  useDeleteTask,
   useDuplicateTask,
   usePlaceTasks,
   useRemoveDependency,
@@ -134,9 +131,7 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
     { file: new File([''], 'a.xml') },
   ],
   ['create task', () => useCreateTask(P) as never, { name: 'T', duration: 1 }],
-  ['delete task', () => useDeleteTask(P) as never, 't1'],
   ['restore task', () => useRestoreTask(P) as never, 't1'],
-  ['restore tasks in bulk', () => useBulkRestoreTasks(P) as never, ['t1']],
   ['bulk-create tasks', () => useBulkCreateTasks(P) as never, []],
   [
     'place tasks by dependencies',
@@ -167,7 +162,6 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
   ['quick-add backlog story', () => useQuickAddStory(P) as never, { name: 'S' }],
   ['split backlog story', () => useSplitStory(P) as never, { taskId: 't1' }],
   ['create epic', () => useCreateEpic(P) as never, { name: 'E' }],
-  ['delete epic', () => useDeleteEpic(P) as never, { epicId: 'e1' }],
   ['undo a paste', () => useUndoPasteManyOperation(P) as never, 'op1'],
   ['undo a CSV import', () => useUndoImportFixOperation(P) as never, 'op1'],
   ['undo a structural change', () => useUndoStructuralOperation(P) as never, 'op1'],

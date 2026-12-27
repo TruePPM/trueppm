@@ -63,8 +63,8 @@ export interface BuildModeApi {
    * its own subtree root in the same operation.
    */
   duplicateSubtree: (taskId: string) => void;
-  /** Delete a task. Used by the row menu and the Delete key. */
-  deleteTask: (taskId: string) => void;
+  /** Delete a task, or several as one change. Used by the row menu and the Delete key. */
+  deleteTask: (taskId: string | readonly string[]) => void;
   /**
    * Backspace on an empty row (#2727): delete it and focus the previous
    * visible row's Name cell with the caret at the end of its text. No-op

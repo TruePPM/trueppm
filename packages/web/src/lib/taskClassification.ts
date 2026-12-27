@@ -1,4 +1,28 @@
-import type { GovernanceClass, RollupBasis, WorkMode } from '@/types';
+import type { GovernanceClass, RollupBasis, TaskType, WorkMode } from '@/types';
+
+/** The kinds of work a task can be, in the order every surface lists them. */
+export const TASK_TYPES: readonly TaskType[] = [
+  'task',
+  'story',
+  'bug',
+  'spike',
+  'tech_debt',
+  'epic',
+];
+
+const TASK_TYPE_LABEL: Record<TaskType, string> = {
+  task: 'Task',
+  story: 'Story',
+  bug: 'Bug',
+  spike: 'Spike',
+  tech_debt: 'Tech debt',
+  epic: 'Epic',
+};
+
+/** A stored `type` in words. */
+export function taskTypeLabel(value: string): string {
+  return TASK_TYPE_LABEL[value as TaskType] ?? 'Unknown';
+}
 
 /** The delivery modes a task of work can carry, in the order every surface lists them. */
 export const WORK_MODES: readonly WorkMode[] = ['waterfall', 'scrum', 'kanban'];

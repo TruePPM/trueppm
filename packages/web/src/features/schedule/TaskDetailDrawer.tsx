@@ -1,3 +1,4 @@
+import { TaskDeleteMenu } from '@/features/taskDelete/TaskActionsMenu';
 import { ROW_VOCABULARY } from './rowVocabulary';
 import { isNearCriticalByFloat } from './nearCritical';
 import {
@@ -970,6 +971,7 @@ function DrawerContent({
   // so a Viewer never sees a flash of editable controls and Scheduler /
   // Member-on-others-tasks / PO cases the client rule gets wrong are corrected.
   const canEdit = task.canEdit ?? canEditTask(userRole);
+  const canDelete = task.canDelete === true && !readOnly && !deletedExternally;
 
   return (
     <>
@@ -1050,6 +1052,16 @@ function DrawerContent({
           )}
           <div className="flex-1" />
           <TaskSaveReadout taskId={task.id} />
+          {canDelete && (
+            <TaskDeleteMenu
+              task={task}
+              projectId={projectId}
+              className="h-11 w-11"
+              // Closed first: the drawer must not read its own delete as someone
+              // else's, and there is no task left for it to show.
+              onLeave={onRequestClose}
+            />
+          )}
           {/* Icon-only: Tooltip surfaces the aria-label (#2454, rule 287);
               describe={false} since it would otherwise restate the label. */}
           <Tooltip content="Expand to full page" describe={false}>

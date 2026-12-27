@@ -122296,6 +122296,11 @@
                     "actor": {
                         "$ref": "#/components/schemas/DeleteActor"
                     },
+                    "retention_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How long Trash keeps the tasks before they are purged. Null for no limit."
+                    },
                     "undo_token": {
                         "type": "string"
                     },
@@ -122312,6 +122317,7 @@
                     "expires_at",
                     "forecast_change",
                     "links_removed",
+                    "retention_days",
                     "sprint_impact",
                     "undo_token"
                 ]

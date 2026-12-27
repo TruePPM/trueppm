@@ -76,7 +76,7 @@ function row(over: Partial<TrashedTask> = {}): TrashedTask {
 function setTrash(results: TrashedTask[], over: Partial<MockQuery & TrashedTasksResponse> = {}) {
   const { truncated = false, ...queryOver } = over;
   trashSpy.mockReturnValue({
-    data: { results, truncated },
+    data: { results, truncated, retention_days: 90 },
     isLoading: false,
     isError: false,
     refetch: vi.fn(),

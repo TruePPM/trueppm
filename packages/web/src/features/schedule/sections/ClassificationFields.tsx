@@ -22,10 +22,12 @@ import {
   DELIVERY_MODE_DOC,
   GOVERNANCE_CLASSES,
   GOVERNANCE_HELP,
+  TASK_TYPES,
   WORK_MODES,
   governanceLabel,
   modeCountsText,
   rollupLabel,
+  taskTypeLabel,
 } from '@/lib/taskClassification';
 import { useDrawerSectionStore } from '@/stores/drawerSectionStore';
 import { useFieldWrite } from '@/stores/fieldWriteStore';
@@ -107,6 +109,7 @@ function LastChange({ to, by, at }: { to: string; by: string | null; at: string 
 function EditableFields({ task, projectId }: ClassificationFieldsProps) {
   const ids = useId();
   const { mutate: updateTask } = useUpdateTask();
+  const typeWrite = useFieldWrite(task.id, 'type');
   const modeWrite = useFieldWrite(task.id, 'delivery_mode');
   const governanceWrite = useFieldWrite(task.id, 'governance_class');
   const {
@@ -116,13 +119,14 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
   } = useTaskClassificationState(projectId, task.id, {
     version: task.serverVersion,
   });
+  const type: string | undefined = typeWrite?.value ?? task.taskType;
   const mode: string | undefined = modeWrite?.value ?? task.deliveryMode;
   const governance: string | undefined = governanceWrite?.value ?? task.governanceClass;
   const isPhase = task.isSummary;
   const counts = state && modeCountsText(state.mode_counts);
 
   function commit(
-    field: 'delivery_mode' | 'governance_class',
+    field: 'type' | 'delivery_mode' | 'governance_class',
     label: string,
     value: string,
     display: string,
@@ -137,6 +141,31 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
 
   return (
     <div className="space-y-4" data-testid="classification-fields">
+      <Field
+        id={`${ids}-type`}
+        label="Type"
+        value={type}
+        note={null}
+        input={(described) => (
+          <select
+            id={`${ids}-type`}
+            aria-describedby={described}
+            value={type}
+            onChange={(e) => commit('type', 'Type', e.target.value, taskTypeLabel(e.target.value))}
+            className={SELECT_CLASS}
+          >
+            {TASK_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {taskTypeLabel(t)}
+              </option>
+            ))}
+            <UnknownOption value={type} known={TASK_TYPES} />
+          </select>
+        )}
+      >
+        <FieldWriteStatus write={typeWrite} inputId={`${ids}-type`} className="mt-1" />
+      </Field>
+
       <Field
         id={`${ids}-mode`}
         label={isPhase ? 'Delivery mode (this row)' : 'Delivery mode'}
@@ -350,6 +379,8 @@ function PlanningDetails({ task, projectId }: ClassificationFieldsProps) {
         {open && (
           <>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-neutral-text-primary">
+              <dt className="text-neutral-text-secondary">Type</dt>
+              <dd>{task.taskType ? taskTypeLabel(task.taskType) : 'Loading…'}</dd>
               <dt className="text-neutral-text-secondary">Delivery mode</dt>
               <dd title={deliveryMode}>
                 {deliveryMode ? deliveryModeLabel(deliveryMode) : 'Loading…'}
