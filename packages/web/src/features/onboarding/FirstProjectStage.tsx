@@ -1,3 +1,5 @@
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { reachablePath } from '@/lib/capabilities';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isAxiosError } from 'axios';
 import { Button } from '@/components/Button';
@@ -78,6 +80,7 @@ export function FirstProjectStage({
   onNext,
   onSetUpLater,
 }: Props) {
+  const { isPathOff } = useCapabilities();
   const { step, way, template, sampleKey, name, start, calendar } = draft;
   const [failed, setFailed] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -152,11 +155,14 @@ export function FirstProjectStage({
       name: name.trim(),
       projectId: result.projectId,
       settled: result.settled,
-      path: createdProjectDestination(result.projectId, {
-        methodology: template.methodology,
-        templateApplied: true,
-        templateApplicationId: result.applicationId,
-      }),
+      path: reachablePath(
+        createdProjectDestination(result.projectId, {
+          methodology: template.methodology,
+          templateApplied: true,
+          templateApplicationId: result.applicationId,
+        }),
+        isPathOff,
+      ),
     });
   }
 
@@ -171,7 +177,10 @@ export function FirstProjectStage({
         name: name.trim(),
         projectId: project.id,
         settled: true,
-        path: createdProjectDestination(project.id, { methodology, blank: true }),
+        path: reachablePath(
+          createdProjectDestination(project.id, { methodology, blank: true }),
+          isPathOff,
+        ),
       });
     } catch (err: unknown) {
       setFailed(
@@ -193,7 +202,7 @@ export function FirstProjectStage({
         projectId: result.landing_project_id,
         settled: true,
         path: result.landing_project_id
-          ? `/projects/${result.landing_project_id}/board`
+          ? reachablePath(`/projects/${result.landing_project_id}/board`, isPathOff)
           : `/programs/${result.program.id}/overview`,
       });
     } catch (err: unknown) {

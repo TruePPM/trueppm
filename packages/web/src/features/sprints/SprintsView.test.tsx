@@ -1,4 +1,4 @@
-import { screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { SprintsView } from './SprintsView';
@@ -681,6 +681,66 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /Telemetry & FAT prep/ }),
     ).toBeInTheDocument();
+  });
+
+  describe('links from the Board', () => {
+    const at = (query: string, active: typeof ACTIVE | null) => {
+      useSprintsMock.mockReturnValue({
+        sprints: active ? [active] : [],
+        isLoading: false,
+        error: null,
+      });
+      useSprintsByStateMock.mockReturnValue({
+        closed: [],
+        active,
+        planned: [],
+        isLoading: false,
+        error: null,
+      });
+      return renderWithRouter(<SprintsView />, {
+        initialEntries: [`/projects/proj-1/sprints?${query}`],
+      });
+    };
+
+    it('?plan=1 opens the plan dialog and ?close=1 the close dialog, once', async () => {
+      const userEvent = (await import('@testing-library/user-event')).default;
+      const plan = at('plan=1', null);
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveAccessibleName(/plan/i);
+      await userEvent.click(within(dialog).getByRole('button', { name: /^Cancel$/ }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      plan.unmount();
+      at(`close=1&sprint=${ACTIVE.id}`, ACTIVE);
+      expect(screen.getByRole('dialog')).toHaveAccessibleName(/close/i);
+    });
+
+    it('consumes an unusable ?close=1 so a later activation cannot open Close', async () => {
+      const view = at('close=1&sprint=sp-new', null);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });
+      useSprintsByStateMock.mockReturnValue({
+        closed: [],
+        active: ACTIVE,
+        planned: [],
+        isLoading: false,
+        error: null,
+      });
+      const userEvent = (await import('@testing-library/user-event')).default;
+      await userEvent.click(screen.getByRole('button', { name: /^Filter$/i }));
+      expect(screen.queryByRole('dialog', { name: /close/i })).not.toBeInTheDocument();
+      view.unmount();
+    });
+
+    it('does not open Close for a link that names another sprint', () => {
+      at('close=1&sprint=sp-other', ACTIVE);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('opens neither for a role that cannot plan or close', () => {
+      currentRoleMock.mockReturnValue(100);
+      at('plan=1&close=1', ACTIVE);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
   it('opens the filter popover on the first Filter click and closes it on the second', async () => {

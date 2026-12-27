@@ -3641,6 +3641,16 @@ describe('useProjectWebSocket — remaining invalidation handlers', () => {
     });
   });
 
+  it('refreshes the sprint totals on tasks_bulk_mutated', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatch('tasks_bulk_mutated');
+    flushDebounce();
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['sprints', 'proj-1'] });
+  });
+
   it.each(['assignment_created', 'assignment_updated', 'assignment_deleted', 'roster_changed'])(
     'invalidates the resource pool and tasks on %s (#2793)',
     (eventType) => {

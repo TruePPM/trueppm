@@ -16,6 +16,8 @@ import { ROLE_SCHEDULER } from '@/lib/roles';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useShellStore } from '@/stores/shellStore';
 import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { areaForProjectView } from '@/lib/capabilities';
 
 // Bottom navigation rail — shown at < md (768px) in place of the top-bar view
 // tabs (ADR-0134 rule 3: mobile carries view nav here, never the desktop
@@ -63,6 +65,7 @@ export function BottomNav() {
   // rail matches ViewTabs even when the label is inherited from the program or
   // workspace (effective_iteration_label set, project override null).
   const sprintsLabel = useIterationLabel(projectId).plural;
+  const { off } = useCapabilities();
 
   // Compose the reachable set the same way the desktop rail does: methodology
   // filter → per-project surface visibility (ADR-0193) → per-user hidden_views
@@ -87,9 +90,11 @@ export function BottomNav() {
   // menu is their way in, and it links straight to the section's anchor. Strict
   // `!== false` so the row is visible while the signal loads (#2147).
   const canAccessSettings = user?.can_access_admin_settings !== false;
-  const reachable = grouped.filter(
-    (v) => (v !== 'resources' || canSeeTeam) && (v !== 'settings' || canAccessSettings),
-  );
+  const reachable = grouped.filter((v) => {
+    const area = areaForProjectView(v);
+    if (area && off.has(area)) return false;
+    return (v !== 'resources' || canSeeTeam) && (v !== 'settings' || canAccessSettings);
+  });
 
   // Promote the user's pinned views (issue 1591) into the primary slots ahead
   // of the methodology defaults; Overview/Today stay anchored (see ANCHOR_VIEWS).

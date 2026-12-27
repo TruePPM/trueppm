@@ -117,6 +117,7 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
         { id: 'roles',   label: 'Roles & permissions',  to: anchor('roles'),   keywords: 'rbac access control owner admin scheduler viewer permission', icon: <NavIcon><ShieldNavIcon /></NavIcon> },
         { id: 'sso',     label: 'Single sign-on',       to: anchor('sso'),     keywords: 'sso oidc oauth saml login identity provider keycloak authentik google github idp', icon: <NavIcon><LockNavIcon /></NavIcon> },
         { id: 'agents',  label: 'Agents',               to: anchor('agents'),  keywords: 'ai agent mcp llm assistant read access opt out consent privacy', icon: <NavIcon><AgentIcon aria-hidden="true" /></NavIcon> },
+        { id: 'areas',   label: 'Areas',                to: anchor('areas'),   keywords: 'area switch capability turn off hide agile resources time cost agents feature', icon: <NavIcon><SlidersIcon aria-hidden="true" /></NavIcon> },
       ],
     },
     {

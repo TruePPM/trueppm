@@ -1026,6 +1026,16 @@ export interface ApiSprint {
   pending_count?: number;
   /** When the longest-waiting commitment change in this sprint was requested (ADR-1485 D8); null when none is pending. Sent on every sprint payload. */
   oldest_pending_request_at?: string | null;
+  /**
+   * Live scope totals over accepted work (ADR-0102 §1): a pending addition is not
+   * counted and a removed task drops out. Not the snapshots — `committed_points` is
+   * the scope at activation and `completed_points` is null until close. Optional in
+   * the type only for legacy fixtures; the API always sends all four.
+   */
+  current_points?: number;
+  done_points?: number;
+  current_task_count?: number;
+  done_task_count?: number;
   /** PENDING date-slip requests in this sprint (ADR-1485 D8). `pending_count` counts added scope only, so a slip shows here. Sent on every sprint payload. */
   pending_slip_count?: number;
   /**

@@ -6221,6 +6221,43 @@ def current_committed_points(sprint_pk: str | uuid.UUID) -> int:
     )
 
 
+def sprint_live_scope_aggregates(prefix: str = "") -> dict[str, Any]:
+    """The four live scope totals of a sprint, as aggregates over its tasks.
+
+    ``prefix`` is the path from the queried model to the task (``"tasks__"`` from a
+    sprint). The filter is :func:`committed_sprint_tasks` written as a condition, so a
+    list of sprints is one join instead of a query per row; numerator and denominator
+    share it, so done can never exceed current.
+    """
+    from django.db.models import Count, Q, Sum
+    from django.db.models.functions import Coalesce
+
+    from trueppm_api.apps.projects.models import TaskStatus, TaskType
+
+    scope = Q(**{f"{prefix}is_deleted": False, f"{prefix}sprint_pending": False}) & ~Q(
+        **{f"{prefix}type": TaskType.EPIC}
+    )
+    done = scope & Q(**{f"{prefix}status": TaskStatus.COMPLETE})
+    points = f"{prefix}story_points"
+    task = f"{prefix}pk"
+    return {
+        "current_points": Coalesce(Sum(points, filter=scope), 0),
+        "done_points": Coalesce(Sum(points, filter=done), 0),
+        "current_task_count": Count(task, filter=scope),
+        "done_task_count": Count(task, filter=done),
+    }
+
+
+def sprint_live_scope_totals(sprint_pk: str | uuid.UUID) -> dict[str, int]:
+    """:func:`sprint_live_scope_aggregates` for one sprint, in one query."""
+    from trueppm_api.apps.projects.models import Task
+
+    totals: dict[str, int] = Task.objects.filter(sprint_id=sprint_pk).aggregate(
+        **sprint_live_scope_aggregates()
+    )
+    return totals
+
+
 def _create_milestone_for_sprint(
     sprint: Any,
     *,

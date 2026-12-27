@@ -42,6 +42,7 @@ const WORKSPACE_DOCS: Record<string, string> = {
   roles: 'administration/rbac/',
   sso: 'administration/single-sign-on/',
   agents: 'administration/mcp-server/#team-level-opt-out',
+  areas: 'administration/workspace-areas/',
   methodology: 'features/methodology-preset/',
   schedule: 'features/scheduler/',
   calendar: 'administration/working-calendars/',

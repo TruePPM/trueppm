@@ -5,9 +5,9 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-Four parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
-the sprint commitment status endpoint, the `pending_slip_count` field on a sprint, and
-the estimation-poker cards accepted on a Linear or T-shirt project.
+Five parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
+the sprint commitment status endpoint, the `pending_slip_count` field on a sprint, the
+live scope totals on a sprint, and the estimation-poker cards accepted on a Linear or T-shirt project.
 The current release has none of them; everything else on the page is in it.
 :::
 
@@ -138,6 +138,17 @@ pending counts, kept apart because they count different requests:
 - `pending_slip_count` (ships in 0.5): date-slip requests on the sprint's committed tasks
   that still await a decision. A slip leaves its task committed, so it never appears in
   `pending_count`. Requests on deleted tasks are not counted.
+
+It also carries four live scope totals (ship in 0.5). They count the sprint's accepted
+tasks as they are now: an accepted addition counts, a pending one does not, and a task
+that left the sprint drops out. Epics are not counted.
+
+- `current_points` and `done_points`: story points, and the part of them that is complete.
+- `current_task_count` and `done_task_count`: the same in tasks, for a sprint nobody has
+  estimated.
+
+They are not the snapshots. `committed_points` is the scope when the sprint started, and
+`completed_points` is written when it closes and is `null` until then.
 
 ## Sprint commitment status
 

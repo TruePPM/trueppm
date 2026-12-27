@@ -302,6 +302,8 @@ class ProjectViewsView(McpReadableViewMixin, IdempotencyMixin, _ProjectViewsBase
             seed_line_dismissed=bool(data.get("seed_line_dismissed")),
             lens_offer_dismissed=data.get("lens_offer_dismissed"),
             last_layouts=data.get("last_layouts"),
+            board_prefs=data.get("board_prefs"),
+            sprint_card_seen=data.get("sprint_card_seen"),
             clear_seed=bool(data.get("clear_seed")),
         )
         resolved = services.resolve_project_views(request.user, project)

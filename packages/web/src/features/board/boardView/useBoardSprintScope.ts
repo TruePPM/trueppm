@@ -17,6 +17,8 @@ import type { ApiSprint } from '@/types';
 
 export interface BoardSprintScope {
   sprints: ApiSprint[];
+  /** When the sprint list was read, epoch ms. */
+  sprintsAsOf?: number;
   /**
    * The raw `?sprint=` param — set even while `sprints` is still loading. With
    * `defaultInUrl: false` it is the default sprint when the URL names none.
@@ -65,7 +67,12 @@ export function useBoardSprintScope(
   const projectIdOrNull = projectId || null;
   const projectIdOrUndefined = projectId || undefined;
 
-  const { sprints, isLoading: sprintsLoading, error: sprintsError } = useSprints(projectIdOrNull);
+  const {
+    sprints,
+    isLoading: sprintsLoading,
+    error: sprintsError,
+    dataUpdatedAt: sprintsAsOf,
+  } = useSprints(projectIdOrNull);
   const urlSprintId = searchParams.get('sprint');
   const defaultSprint = useDefaultBoardSprint(projectIdOrUndefined);
   const { resolveDefault, isLoading: defaultLoading } = defaultSprint;
@@ -147,6 +154,7 @@ export function useBoardSprintScope(
 
   return {
     sprints,
+    sprintsAsOf,
     selectedSprintId,
     selectedSprint,
     selectedSprintName: selectedSprint?.name,

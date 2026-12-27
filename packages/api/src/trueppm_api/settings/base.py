@@ -434,7 +434,7 @@ if not DEMO_READ_ONLY and _demo_login_hint_raw and _demo_login_hint_raw.strip():
         "this install's environment. Unset it unless this really is a demo."
     )
 
-# The reset CronJob's own cadence, restated so the demo bar and login page can say
+# The reset CronJob's own cadence, restated so the demo explainer and login page can say
 # "resets daily at HH:MM" from the value that actually drives the CronJob rather than
 # a hardcoded number (#4152, ADR-1197 D9). The chart renders this empty whenever
 # demo.reset is disabled, so `None` here already means "no schedule to state" without
@@ -2795,6 +2795,10 @@ SPECTACULAR_SETTINGS = {
         "MilestoneForecastStaleReasonEnum": (
             "trueppm_api.apps.projects.milestone_confidence.MilestoneForecastStaleReason.choices"
         ),
+        # #4501: the Board preferences `group` and `density`; pinned so a second choice
+        # set on either field name cannot rename the published component.
+        "DensityEnum": ["comfortable", "compact"],
+        "GroupEnum": ["phase", "person", "none"],
         # The CSV import and the workflow step both read the shared outbox lifecycle; pinned
         # so the existing ImportRequestProvenanceStatusEnum keeps its name rather than the
         # pair being named by a hash of their choices.

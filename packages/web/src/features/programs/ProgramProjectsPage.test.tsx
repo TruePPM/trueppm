@@ -15,6 +15,15 @@ const refetchProjects = vi.fn();
 const removeMutateAsync =
   vi.fn<(args: { projectId: string; programId: string | null }) => Promise<unknown>>();
 
+// Area switches (ADR-1460) are their own specs; everything is on here.
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({
+    capabilities: [],
+    off: new Set(),
+    isPathOff: () => false,
+    isLoading: false,
+  }),
+}));
 vi.mock('@/hooks/useProgram', () => ({
   useProgram: () => useProgram() as { data: unknown },
 }));

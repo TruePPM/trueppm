@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Task } from '@/types';
+import type { Task, TaskStatus } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
 import {
   cardChips,
   columnHeads,
+  columnTemplate,
   groupIntoLanes,
   groupIntoPersonLanes,
+  isDoneCollapsed,
   splitDone,
   summarizeLane,
 } from './board2Model';
@@ -112,7 +114,9 @@ describe('Done folding', () => {
 
 describe('groupIntoPersonLanes', () => {
   const owner = (resourceId: string, name: string) => ({ resourceId, name, units: 100 });
-  const phase = task({ id: 'ph', isSummary: true, parentId: null } as Partial<Task> & { id: string });
+  const phase = task({ id: 'ph', isSummary: true, parentId: null } as Partial<Task> & {
+    id: string;
+  });
 
   it('makes one lane per first assignee, sorted by name, unassigned last', () => {
     const lanes = groupIntoPersonLanes([
@@ -149,5 +153,26 @@ describe('blocked chip without a visible reason', () => {
       kind: 'blocked',
       reason: 'flagged by the team',
     });
+  });
+});
+
+describe('columns', () => {
+  const four: TaskStatus[] = ['NOT_STARTED', 'IN_PROGRESS', 'REVIEW', 'COMPLETE'];
+
+  it('gives every column the same share with a 152px floor', () => {
+    expect(columnTemplate(four, false)).toBe(Array(4).fill('minmax(152px, 1fr)').join(' '));
+    expect(columnTemplate([], false)).toBe('minmax(152px, 1fr)');
+  });
+
+  it('narrows only a folded Done', () => {
+    expect(columnTemplate(four, true).split(' ').at(-1)).toBe('60px');
+    expect(columnTemplate(four, true).match(/152px/g)).toHaveLength(3);
+  });
+
+  it('folds Done on its own from seven columns, and a choice always wins', () => {
+    expect(isDoneCollapsed(null, 6)).toBe(false);
+    expect(isDoneCollapsed(null, 7)).toBe(true);
+    expect(isDoneCollapsed(false, 7)).toBe(false);
+    expect(isDoneCollapsed(true, 4)).toBe(true);
   });
 });

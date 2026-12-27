@@ -142,7 +142,7 @@ describe('useScheduleAuthorMode \u2014 read-only demo (#4050 A6)', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     act(() => result.current.setMode('author'));
     expect(result.current.mode).toBe('author');
-    // The demo bar's switcher navigates between sample projects without a page
+    // The project switcher navigates between sample projects without a page
     // load; a visitor who chose to author Migration Tooling has not asked to
     // author Platform Core.
     rerender({ id: 'p2' });

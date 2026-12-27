@@ -1,3 +1,4 @@
+import { reachablePath } from '@/lib/capabilities';
 import { useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -41,6 +42,7 @@ import {
 import { useEntitySettings } from './useEntitySettings';
 import { usePaletteRefLookup } from '@/hooks/usePaletteRefLookup';
 import { useFeedbackStore } from '@/stores/feedbackStore';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { programPath, projectPath } from '@/lib/refPath';
 
@@ -577,6 +579,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // the palette offers nothing, rather than a dead entry.
   const setFeedbackOpen = useFeedbackStore((s) => s.setOpen);
   const { data: workspaceSettings } = useWorkspaceSettings();
+  const { isPathOff } = useCapabilities();
   const openFeedback =
     workspaceSettings?.feedbackEnabled !== false ? () => setFeedbackOpen(true) : null;
   // Held in a ref so the items memo does not rebuild on every render just
@@ -663,10 +666,16 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       setOpen(false);
       fn();
     };
-    const go: Go = (path) =>
-      act(() => {
+    // Each jump remembers its path, so one filter below can drop every row that
+    // leads into a workspace-off area (ADR-1460), whichever builder made it.
+    const targets = new WeakMap<() => void, string>();
+    const go: Go = (path) => {
+      const run = act(() => {
         void navigate(path);
       });
+      targets.set(run, path);
+      return run;
+    };
 
     // Each tier is assembled by a module-scope builder so this callback stays a
     // thin orchestration seam (issue 2369). Gating notes preserved on the builders.
@@ -692,8 +701,11 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       go,
       carried,
     );
+    // Task and label rows move to the Schedule when their view's area is off,
+    // rather than being dropped by the filter below (ADR-1460).
+    const goReachable = (path: string) => go(reachablePath(path, isPathOff));
     // Query-gated like the task/people tiers: a cold palette is not a label browser.
-    const labelItems = buildLabelItems(trimmedQuery.length > 0, tier2Id, labels, go);
+    const labelItems = buildLabelItems(trimmedQuery.length > 0, tier2Id, labels, goReachable);
     const peopleItems = buildPeopleItems(peopleEnabled, people, go);
 
     // ---- Epic / Story (global, query-gated cross-program omni-search) --------
@@ -703,17 +715,25 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     // task drawer on the lens's own landing view (#2441) or the program backlog (an
     // intake item).
     const omniItems: CommandItem[] = omniEnabled
-      ? buildOmniSearchItems(omniResults ?? [], go, user?.role_context ?? 'unified').map((i) => ({
-          ...i,
-          moreOnServer: omniHasMore,
-        }))
+      ? buildOmniSearchItems(omniResults ?? [], goReachable, user?.role_context ?? 'unified').map(
+          (i) => ({
+            ...i,
+            moreOnServer: omniHasMore,
+          }),
+        )
       : [];
     const epicItems = omniItems.filter((i) => i.group === 'epic');
     const storyItems = omniItems.filter((i) => i.group === 'story');
     const milestoneItems = omniItems.filter((i) => i.group === 'milestone');
     const omniTaskItems = omniItems.filter((i) => i.group === 'omniTask');
 
-    const refItems = buildRefItems(resolvedRef, trimmedQuery, go, user?.role_context ?? 'unified');
+    // A sprint reference is an Agile thing, so it drops with the area; a task one moves.
+    const refItems = buildRefItems(
+      resolvedRef,
+      trimmedQuery,
+      resolvedRef?.type === 'sprint' ? go : goReachable,
+      user?.role_context ?? 'unified',
+    );
     const pinnedRows = buildPinnedItems(pinnedEnabled, pinnedItems, go);
     const recentItems = buildRecentItems(recentEnabled, recentProjects, go);
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
@@ -726,13 +746,18 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const { backlog, board } = buildBacklogAndBoard(projects, go, tier2Id, carried);
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
-      ...buildLogTimeAction(lastTask, canEditTask(lastTaskRole), startLogTime),
+      // Logging time is part of Time & cost; it swaps the palette body, not the route.
+      ...buildLogTimeAction(
+        lastTask,
+        canEditTask(lastTaskRole) && !isPathOff('/me/timesheet'),
+        startLogTime,
+      ),
       ...buildPinActions(trimmedQuery.length > 0, projects, programs, togglePin, act),
     ];
 
     // Order matches the palette's GROUP_ORDER so keyboard nav and the visual
     // sections agree.
-    return [
+    const rows: CommandItem[] = [
       ...refItems,
       ...sprintJumps,
       ...sprintTaskItems,
@@ -753,7 +778,9 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       ...board,
       ...actions,
     ];
+    return rows.filter((row) => !isPathOff(targets.get(row.run) ?? ''));
   }, [
+    isPathOff,
     carried,
     navigate,
     programs,

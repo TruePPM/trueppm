@@ -8,6 +8,11 @@ let projects: Array<{ id: string; name: string; methodology: string }> = [
   { id: 'p1', name: 'Atlas', methodology: 'HYBRID' },
   { id: 'p2', name: 'Hoover Dam', methodology: 'WATERFALL' },
 ];
+let agileOff = false;
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ off: new Set(agileOff ? ['agile'] : []) }),
+}));
+
 vi.mock('./useProjects', () => ({ useProjects: () => ({ data: projects }) }));
 
 let inContextSprint: { id: string; name: string } | null = { id: 's1', name: 'Sprint 14' };
@@ -29,10 +34,20 @@ afterEach(() => {
   ];
   inContextSprint = { id: 's1', name: 'Sprint 14' };
   myActiveSprints = [];
+  agileOff = false;
   vi.clearAllMocks();
 });
 
 describe('useCurrentSprintTargets', () => {
+  it('returns no targets while the Agile area is off', () => {
+    agileOff = true;
+    myActiveSprints = [
+      { project_id: 'p3', project_name: 'Zephyr', sprint: { id: 's9', name: 'Sprint 3' } },
+    ];
+    const { result } = renderHook(() => useCurrentSprintTargets('p1'));
+    expect(result.current).toEqual([]);
+  });
+
   it('builds an in-context target that deep-links to the sprint board', () => {
     const { result } = renderHook(() => useCurrentSprintTargets('p1'));
     expect(result.current).toEqual([

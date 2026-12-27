@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useProgramProjects } from '@/hooks/useProgramProjects';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
@@ -27,6 +28,7 @@ const LINK =
  */
 export function PmHome() {
   const programsQuery = usePrograms();
+  const { isPathOff } = useCapabilities();
   const [chosen, setChosen] = useState<string | null>(null);
   const program = chooseProgram(programsQuery.data, chosen);
   const forecast = useProgramForecast(program?.id);
@@ -137,9 +139,11 @@ export function PmHome() {
                   <span className="text-sm text-p1-text-2">
                     Longest waiting: {blocked.data.blocked[0]?.title}
                   </span>
-                  <Link to={projectPath(driver, 'board')} className={LINK}>
-                    Open in Deliver
-                  </Link>
+                  {!isPathOff(projectPath(driver, 'board')) && (
+                    <Link to={projectPath(driver, 'board')} className={LINK}>
+                      Open in Deliver
+                    </Link>
+                  )}
                 </>
               )
             ) : (

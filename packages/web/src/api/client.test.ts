@@ -1296,6 +1296,10 @@ describe('apiClient — read-only demo refusal (ADR-1197 D3, #3926)', () => {
 
     const toast = useToastStore.getState().transient;
     expect(toast?.message).toBe("Read-only demo — that change wasn't saved.");
+    expect(toast?.link).toEqual({
+      label: 'Try it',
+      href: 'https://docs.trueppm.com/getting-started/installation/',
+    });
     // `info`, not `error`: the mode working is not a failure.
     expect(toast?.variant).toBe('info');
   });

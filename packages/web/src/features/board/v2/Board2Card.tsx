@@ -1,9 +1,9 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Avatar, UnassignedAvatar } from '@/components/page2/Avatar';
-import { StatusChip } from '@/components/page2/StatusChip';
+import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
 import type { Task, TaskStatus } from '@/types';
-import { cardChips } from './board2Model';
+import { cardChips, type CardChip } from './board2Model';
 
 export interface Board2CardProps {
   task: Task;
@@ -13,6 +13,8 @@ export interface Board2CardProps {
   held: boolean;
   draggable: boolean;
   showFields: boolean;
+  /** One line: title, id and avatar. The status chips shrink to their glyphs. */
+  compact?: boolean;
   /** A search is active and this card is not a match: dim it in place (never hide it). */
   dimmed?: boolean;
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>, task: Task) => void;
@@ -41,6 +43,7 @@ export function Board2Card({
   held,
   draggable,
   showFields,
+  compact = false,
   onKeyDown,
   onDragStart,
   onOpen,
@@ -66,12 +69,20 @@ export function Board2Card({
         onKeyDown={(e) => onKeyDown(e, task)}
         // Space picks the card up on keydown; stop the keyup from also clicking it.
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
-        className={`flex w-full min-w-0 flex-col gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 p-2.5 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
+        className={`flex w-full min-w-0 rounded-md border border-p1-hairline bg-p1-surface-1 text-left ${
+          compact
+            ? 'min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11'
+            : 'flex-col gap-1.5 p-2.5'
+        } text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
           task.isCritical ? 'border-l-[3px] border-l-p1-critical' : ''
         } ${held ? 'ring-2 ring-p1-focus' : ''}`}
       >
-        <span className="line-clamp-2 break-words font-medium">{task.name}</span>
-        {showFields && chips.length > 0 && (
+        {compact ? (
+          <CompactBody task={task} chips={chips} />
+        ) : (
+          <span className="line-clamp-2 break-words font-medium">{task.name}</span>
+        )}
+        {!compact && showFields && chips.length > 0 && (
           <span className="flex flex-wrap items-center gap-1.5">
             {chips.map((c) =>
               c.kind === 'critical' ? (
@@ -89,7 +100,7 @@ export function Board2Card({
             )}
           </span>
         )}
-        {showFields && (
+        {!compact && showFields && (
           <span className="flex items-center gap-1.5 text-xs text-p1-text-2">
             {owner ? (
               <>
@@ -142,5 +153,38 @@ export function Board2Card({
         </div>
       )}
     </li>
+  );
+}
+
+/** The one-line card. A state keeps its glyph on screen and its word in the name and tooltip. */
+function CompactBody({ task, chips }: { task: Task; chips: CardChip[] }) {
+  const owner = task.assignees[0];
+  const id = task.qualifiedId ?? task.shortIdDisplay;
+  return (
+    <>
+      <span className="min-w-0 flex-1 truncate font-medium" title={task.name}>
+        {task.name}
+      </span>
+      {chips.map((c) => {
+        const word =
+          c.kind === 'critical'
+            ? 'Critical'
+            : c.kind === 'blocked'
+              ? `Blocked: ${c.reason}`
+              : `Near-critical · ${c.floatDays}d float`;
+        return (
+          <span
+            key={c.kind}
+            title={word}
+            className={`shrink-0 text-xs ${c.kind === 'near' ? 'text-p1-risk-text' : 'text-p1-critical'}`}
+          >
+            <span aria-hidden="true">{STATUS_GLYPH[c.kind === 'near' ? 'risk' : c.kind]}</span>
+            <span className="sr-only">{word}</span>
+          </span>
+        );
+      })}
+      {id && <span className="shrink-0 text-xs text-p1-text-2">{id}</span>}
+      {owner ? <Avatar name={owner.name} size={22} /> : <UnassignedAvatar size={22} />}
+    </>
   );
 }

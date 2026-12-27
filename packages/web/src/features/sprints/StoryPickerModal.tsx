@@ -670,6 +670,7 @@ export function StoryPickerModal({
       const response = await commitStories.mutateAsync(buildStoryCommitOperations(ids, sprint.id));
       void queryClient.invalidateQueries({ queryKey: ['product-backlog', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['sprint-backlog', projectId, sprint.id] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       const result = reconcileStoryCommit(sent, response);
       if (result.isClean) {
         toast.success(

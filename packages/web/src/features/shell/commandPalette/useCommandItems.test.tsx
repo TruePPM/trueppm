@@ -11,6 +11,17 @@ let currentLocation: { pathname: string; hash: string; search?: string } = {
   pathname: '/',
   hash: '',
 };
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+    }),
+  };
+});
+
 vi.mock('react-router', () => ({
   useNavigate: () => navigate,
   useLocation: () => currentLocation,
@@ -161,12 +172,14 @@ vi.mock('@/hooks/useMyFacets', () => ({ useCanManageBacklog: (pid?: string) => c
 // gates the admin-only Workspace-settings jump (#2298); default non-admin.
 let hiddenViews: string[] = [];
 let userWorkspaceRole: number | undefined;
+let userRoleContext: string | undefined;
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     user: {
       id: 'u1',
       hidden_views: hiddenViews,
       workspace_role: userWorkspaceRole,
+      role_context: userRoleContext,
       can_access_admin_settings: adminSettingsAccess,
     },
     isLoading: false,
@@ -976,5 +989,48 @@ describe('useCommandItems — tier assembly', () => {
       const { result } = renderHook(() => useCommandItems(false, ''));
       expect(byId(result.current).has(ID)).toBe(false);
     });
+  });
+});
+
+describe('useCommandItems — workspace-off areas (ADR-1460)', () => {
+  afterEach(() => {
+    areas.off = new Set();
+  });
+
+  it('drops every jump into an off area and keeps the rest', () => {
+    const before = renderHook(() => useCommandItems(true)).result.current.map((i) => i.id);
+    expect(before.some((id) => id.startsWith('board:'))).toBe(true);
+    areas.off = new Set(['agile']);
+    const after = renderHook(() => useCommandItems(true)).result.current.map((i) => i.id);
+    expect(after.filter((id) => /^(board|backlog):/.test(id))).toEqual([]);
+    expect(after.filter((id) => id.startsWith('jump:'))).toEqual(
+      before.filter((id) => id.startsWith('jump:')),
+    );
+  });
+});
+
+describe('useCommandItems — task search with Agile off (ADR-1460)', () => {
+  afterEach(() => {
+    areas.off = new Set();
+  });
+
+  it("keeps a Scrum Master's task results and opens them on the Schedule", () => {
+    areas.off = new Set(['agile']);
+    userRoleContext = 'scrum_master';
+    omniResults = [
+      {
+        kind: 'task',
+        id: 't9',
+        name: 'Pour footing',
+        project_id: 'p2',
+        project_name: 'Hoover Dam',
+      } as unknown as import('@/api/types').OmniSearchResult,
+    ];
+    const { result } = renderHook(() => useCommandItems(true, 'pour'));
+    const row = result.current.find((i) => i.id === 'omni:task:t9');
+    expect(row).toBeDefined();
+    row?.run();
+    expect(navigate).toHaveBeenCalledWith('/projects/p2/schedule?task=t9');
+    userRoleContext = undefined;
   });
 });

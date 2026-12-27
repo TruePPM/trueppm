@@ -17,27 +17,34 @@ changes something.
 
 ## The four areas
 
-| Area | Key | What turning it off does |
+| Area | Key | What turning it off will hide |
 |---|---|---|
-| Agile | `agile` | Marks Backlog, Sprints and Board off in every project's resolved views. |
-| Resources | `resources` | Marks the Team (resources) view off in every project's resolved views. |
-| Time & cost | `time_cost` | Records the switch. **Hides nothing yet.** |
-| Agents | `agents` | **Refuses every MCP token.** This is the existing `mcp_enabled` switch. |
+| Agile | `agile` | Product backlog, Sprints and Board in every project, and the sprint links and sprint rows that lead to them. |
+| Resources | `resources` | Team, People, the resource catalog and program resource views. The timesheet approval queue on People stays. |
+| Time & cost | `time_cost` | The timesheet, the timesheet approval queue on People, and the log-time actions in navigation and the palette. |
+| Agents | `agents` | The Agents pages. **Also refuses every MCP token** (the existing `mcp_enabled` switch). |
 
-"Resolved views" means the answer of `GET /api/v1/projects/{id}/views/` and what
-reads it: the project header and **Customize views** dialog of the
-[new interface](/features/interface/) (shell v2, behind the `shell_v2` flag). The
-default interface does not read it, so its navigation does not change.
+To change a switch, open **Workspace settings → Areas**. In the web app, an off area
+will:
+
+- leave the navigation (both interfaces) and the ⌘K palette;
+- leave your notification preference rows (saved choices are kept);
+- show **⊘ Agile is off · Why** under the project's **More** menu, in the
+  [new interface](/features/interface/);
+- show **⊘ Off in {workspace}** and "Ask an admin" in **Customize views**;
+- open an explanation page from a direct link, instead of the page itself;
+- send you somewhere that is on when the app picks the page for you: a project
+  opens on its Dashboard, and a task from search or a notification opens on the
+  Schedule.
+
+Turning **Agile** off while a sprint is active will ask you to type the workspace name.
 
 :::note[Not built yet]
-- A page explaining that an area is off, and why, will be what a link into an off area
-  opens. Today a direct link to a hidden view still opens the view.
-- Settings rows for Agile, Resources and Time & cost will let an Admin change them in
-  the web app. Until then they are changed only through the API (see below), including
-  when the Customize views dialog says "Ask an admin". Agents already has its toggle
-  under **Workspace settings → Agents**.
-- Hiding in workspace navigation and in the ⌘K palette will follow.
-- Time & cost will hide time and cost surfaces. Today its switch hides nothing.
+- Time logging from inside a task, and cost fields inside pages that belong to no
+  area, will stay visible while Time & cost is off.
+- A program's Backlog stays visible while Agile is off.
+- Sprint owners are not notified when Agile is turned off.
+- Other people will see a change when their app next reloads workspace settings.
 :::
 
 ## Hidden is not the same as blocked
@@ -100,11 +107,10 @@ email and the audit log is for Admins only. `changed_at` is shown to everyone.
 `GET /api/v1/workspace/capabilities/` also accepts an MCP (`mcp:read`) token, which
 `GET /api/v1/workspace/` does not. It refuses MCP tokens while Agents is off.
 
-To change a switch, a workspace Admin sends
-`PATCH /api/v1/workspace/`, authenticated with a sign-in access token (JWT), with
-`agile_enabled`, `resources_enabled`, `time_cost_enabled` or `mcp_enabled`, plus an
-optional `capability_reason`. For Agile, Resources and Time & cost this is the only
-way to change them today.
+The web app's switches send `PATCH /api/v1/workspace/`. You can send it yourself,
+authenticated with a sign-in access token (JWT), with `agile_enabled`,
+`resources_enabled`, `time_cost_enabled` or `mcp_enabled`, plus an optional
+`capability_reason`.
 
 `GET /api/v1/projects/{id}/views/` reports each view owned by an off area as
 `source: "capability"` and `binding: "enforced"`. A person's own "show this view"

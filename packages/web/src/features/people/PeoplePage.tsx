@@ -1,5 +1,6 @@
 import { Suspense, useRef, type KeyboardEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { usePeopleLoad } from '@/hooks/usePeopleLoad';
@@ -71,6 +72,8 @@ export function PeoplePage() {
 function PeoplePageBody() {
   const [params, setParams] = useSearchParams();
   const access = useRateAccess();
+  const { isPathOff } = useCapabilities();
+  const resourcesOff = isPathOff('/people');
   const requested = params.get('view');
   const view: PeopleView = VIEWS.some((v) => v.key === requested)
     ? (requested as PeopleView)
@@ -82,7 +85,11 @@ function PeoplePageBody() {
     timesheets: true,
     grants: access.isAdmin,
   };
-  const tabs = VIEWS.filter((v) => visible[v.key]);
+  // Timesheets belongs to Time & cost and every other tab to Resources.
+  const tabs = VIEWS.filter(
+    (v) =>
+      visible[v.key] && !isPathOff(v.key === 'timesheets' ? '/people?view=timesheets' : '/people'),
+  );
   const tabRefs = useRef(new Map<PeopleView, HTMLButtonElement>());
   const intent = useIntentPrefetch();
 
@@ -103,7 +110,7 @@ function PeoplePageBody() {
     <div className="mx-auto w-full max-w-6xl px-4 py-4 md:py-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold text-p1-text-1">People</h1>
-        <MakeHomeControl />
+        {!resourcesOff && <MakeHomeControl />}
       </div>
       <div
         role="tablist"

@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { NotificationPreferencesPage } from './NotificationPreferencesPage';
 import type { NotificationPreferenceRow } from '@/hooks/useNotificationPreferences';
 
@@ -29,6 +29,11 @@ vi.mock('@/hooks/useUpdateNotificationSettings', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useUpdateNotificationSettings')>();
   return { ...actual, useUpdateNotificationSettings: () => ({ mutate: dndMutate }) };
 });
+
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ off: areas.off }),
+}));
 
 function pref(
   id: number,
@@ -306,5 +311,32 @@ describe('NotificationPreferencesPage', () => {
     );
     expect(screen.queryByText('Signal-only')).not.toBeInTheDocument();
     expect(screen.getAllByRole('switch').length).toBeGreaterThan(0);
+  });
+});
+
+describe('NotificationPreferencesPage — workspace-off areas (ADR-1460)', () => {
+  afterEach(() => {
+    areas.off = new Set();
+  });
+
+  it("hides an off area's preference rows", () => {
+    useCurrentUser.mockReturnValue(adminUser());
+    useNotificationPreferences.mockReturnValue({
+      preferences: [...PREFERENCES, pref(11, 'sprint.commitment_at_risk', 'in_app', true)],
+      isLoading: false,
+      error: null,
+    });
+    const page = () => (
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>
+    );
+    const title = 'When committed work is at risk of missing the sprint end';
+    const on = render(page());
+    expect(screen.getAllByText(title).length).toBeGreaterThan(0);
+    on.unmount();
+    areas.off = new Set(['agile']);
+    render(page());
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
 });

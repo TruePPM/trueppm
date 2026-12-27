@@ -1,5 +1,5 @@
 import { useToastStore, TOAST_ACTION_DURATION_MS } from './toastStore';
-import type { ToastAction, ToastVariant } from './toastStore';
+import type { ToastAction, ToastLink, ToastVariant } from './toastStore';
 
 /**
  * Imperative toast API (v2 fluidity, ADR-0126; issue 1225). Callable from
@@ -18,6 +18,14 @@ export const toast = {
   success: (message: string, durationMs?: number) => show(message, 'success', durationMs),
   info: (message: string, durationMs?: number) => show(message, 'info', durationMs),
   error: (message: string, durationMs?: number) => show(message, 'error', durationMs),
+  /**
+   * A neutral toast carrying one inline link (#4502). Dwells as long as an action
+   * toast so the link can be reached.
+   */
+  linked: (message: string, link: ToastLink) =>
+    useToastStore
+      .getState()
+      .push({ message, link, variant: 'info', durationMs: TOAST_ACTION_DURATION_MS }),
   /** A success-toned toast with celebratory copy (e.g. the task-complete moment). */
   warm: (message: string, durationMs?: number) => show(message, 'success', durationMs),
   /**

@@ -19260,6 +19260,8 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 qs = qs.filter(state=state_filter)
         from django.db.models.functions import Coalesce
 
+        from trueppm_api.apps.projects.services import sprint_live_scope_aggregates
+
         # ADR-0102 §5/§8: annotate pending_count so SprintSerializer reads it
         # without an N+1 COUNT per row (the serializer falls back to a single
         # COUNT only for actions that build a sprint outside this queryset).
@@ -19300,6 +19302,10 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 ),
                 0,
             ),
+            # The Board's sprint line (#4501). Same ``tasks`` join as the Counts here.
+            **{
+                f"live_{name}": agg for name, agg in sprint_live_scope_aggregates("tasks__").items()
+            },
             # #546: in-flight task count for the SprintPanel WIP chip. IN_PROGRESS
             # + REVIEW are the in-flight columns (the two carrying default
             # per-column WIP limits). Both filtered Counts target the same

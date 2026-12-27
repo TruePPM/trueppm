@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { formatDrfErrorSummary } from '@/lib/apiError';
-import { DEMO_REFUSAL_TOAST, isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
+import { DEMO_INSTALL_HREF } from '@/lib/demoInstall';
+import { DEMO_REFUSAL_TOAST, DEMO_TRY_LABEL, isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import type { Risk } from '@/api/types';
 import { useCreateRisk, useUpdateRisk } from '@/hooks/useRisks';
 import { RiskChip } from './RiskChip';
@@ -478,7 +479,17 @@ export function RiskForm({ projectId, risk, onSuccess, onCancel }: RiskFormProps
             role="status"
             className="rounded-card border border-neutral-border bg-neutral-surface px-3 py-2"
           >
-            <p className="text-sm text-neutral-text-secondary">{DEMO_REFUSAL_TOAST}</p>
+            <p className="text-sm text-neutral-text-secondary">
+              {DEMO_REFUSAL_TOAST}{' '}
+              <a
+                href={DEMO_INSTALL_HREF}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded font-semibold text-brand-primary underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+              >
+                {DEMO_TRY_LABEL}
+              </a>
+            </p>
           </div>
         ) : (
           <div

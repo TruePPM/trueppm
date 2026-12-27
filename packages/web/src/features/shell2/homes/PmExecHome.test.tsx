@@ -1,3 +1,4 @@
+import { areaForPath } from '@/lib/capabilities';
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
@@ -22,6 +23,12 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('./ProgramShareStatus', () => ({
   ProgramShareStatus: () => <div data-testid="share-status" />,
+}));
+const areas = vi.hoisted(() => ({ off: [] as string[] }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({
+    isPathOff: (path: string) => areas.off.includes(areaForPath(path) ?? ''),
+  }),
 }));
 vi.mock('@/hooks/usePrograms', () => ({ usePrograms: () => h.programs }));
 vi.mock('@/hooks/useProgramProjects', () => ({ useProgramProjects: () => h.projects }));
@@ -128,6 +135,19 @@ describe('PmHome', () => {
     renderWithRouter(<PmHome />);
     expect(screen.getByText('No project has a forecast yet')).toBeInTheDocument();
     expect(screen.queryByTestId('scurve')).toBeNull();
+  });
+
+  it('offers no Deliver link while the Agile area is off', () => {
+    h.blocked = {
+      data: { count: 1, blocked: [{ title: 'Waiting on vendor' }], truncated: false },
+      error: null,
+      refetch: vi.fn(),
+    };
+    areas.off = ['agile'];
+    renderWithRouter(<PmHome />);
+    expect(screen.getByText('1 blocked in Atlas')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open in Deliver' })).not.toBeInTheDocument();
+    areas.off = [];
   });
 
   it('switches program in the view only', () => {

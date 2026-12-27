@@ -227,18 +227,18 @@ def parse_demo_access_gate(
 
 
 def parse_demo_reset_schedule(raw: str | None) -> str | None:
-    """Parse ``TRUEPPM_DEMO_RESET_SCHEDULE`` into the cadence the demo bar states (#4152).
+    """Parse ``TRUEPPM_DEMO_RESET_SCHEDULE`` into the cadence the demo explainer states (#4152).
 
     The chart renders the CronJob's own ``demo.reset.schedule`` cron expression onto
     this variable — empty when ``demo.reset.enabled`` is false (ADR-1197 D9) — so the
-    login page and the shell's demo bar can state the cadence from the one value the
+    login page and the shell's demo explainer can state the cadence from the one value the
     CronJob is actually driven by, rather than a hardcoded number that silently drifts
     the moment an operator retunes the schedule.
 
     Deliberately **not** validated as a cron expression here. Unlike
     :func:`parse_demo_read_only`, a malformed value here is cosmetic, not a safety
     guarantee: the worst case is the web falling back to "resets periodically" (see
-    ``DemoModeBar``'s daily-cadence parser), never a control that looks armed and is
+    ``DemoMarker``'s daily-cadence parser), never a control that looks armed and is
     not. The CronJob's own schedule field is what Kubernetes validates.
 
     Args:

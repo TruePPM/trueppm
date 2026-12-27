@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useProjects } from './useProjects';
 import { useActiveSprint } from './useSprints';
 import { useMyActiveSprints } from './useMyActiveSprints';
@@ -46,8 +47,11 @@ export function useCurrentSprintTargets(
   const { data: projects } = useProjects();
   const { sprint: inContextSprint } = useActiveSprint(currentProjectId ?? null);
   const { data: myActiveSprints } = useMyActiveSprints();
+  // No sprint jumps while the workspace has the Agile area off (ADR-1460).
+  const agileOff = useCapabilities().off.has('agile');
 
   return useMemo(() => {
+    if (agileOff) return [];
     const targets: SprintJumpTarget[] = [];
     const seen = new Set<string>();
 
@@ -80,5 +84,5 @@ export function useCurrentSprintTargets(
     }
 
     return targets;
-  }, [currentProjectId, inContextSprint, projects, myActiveSprints]);
+  }, [agileOff, currentProjectId, inContextSprint, projects, myActiveSprints]);
 }

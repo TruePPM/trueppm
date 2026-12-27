@@ -19,6 +19,19 @@ let programData: unknown = { id: 'prog-1', name: 'Apollo', color: '#3E8C6D', cod
 let presenceUsers: { user_id: string; display_name: string }[] = [];
 let currentUser: { id: string } | null = null;
 
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      capabilities: [],
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+      workspaceName: 'Northwind',
+      isLoading: false,
+    }),
+  };
+});
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => projectId }));
 vi.mock('@/hooks/useProgramId', () => ({ useProgramId: () => programId }));
 vi.mock('@/hooks/useProject', () => ({
@@ -60,6 +73,9 @@ vi.mock('./HealthCluster', () => ({
       </div>
     );
   },
+}));
+vi.mock('@/features/timeentry/QuickLogTime', () => ({
+  QuickLogTime: () => <button type="button">Quick log stub</button>,
 }));
 vi.mock('./CreateMenu', () => ({ CreateMenu: () => null }));
 // The running-timer chip owns its own /me/timer/ query (covered by its own spec);
@@ -364,5 +380,18 @@ describe('TopBar (unified shell bar, ADR-0134)', () => {
       expect(scroller).not.toHaveAttribute('inert');
       expect(scroller).not.toHaveAttribute('aria-hidden');
     });
+  });
+});
+
+describe('TopBar with Time & cost off (ADR-1460)', () => {
+  it('drops the quick log control, and keeps it while the area is on', () => {
+    areas.off = new Set();
+    const on = renderWithRouter(<TopBar onHamburgerClick={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Quick log stub' })).toBeInTheDocument();
+    on.unmount();
+    areas.off = new Set(['time_cost']);
+    renderWithRouter(<TopBar onHamburgerClick={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Quick log stub' })).not.toBeInTheDocument();
+    areas.off = new Set();
   });
 });

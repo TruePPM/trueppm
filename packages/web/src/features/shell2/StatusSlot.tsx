@@ -1,6 +1,5 @@
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useAuthStore } from '@/stores/authStore';
-import { useDemoMode } from '@/hooks/useDemoMode';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSystemHealth } from '@/hooks/useSystemHealth';
 import { useSyncStatus } from '@/hooks/useSyncStatus';
@@ -18,7 +17,6 @@ const ANNOUNCEMENT: Record<StatusSlotModel['kind'], string> = {
   offline: 'You are offline. Changes will sync when you reconnect.',
   session: 'Your session has expired.',
   'signing-in': 'Signing in.',
-  demo: 'This is a read-only demo.',
   'rate-limit': 'API rate limiting is off on this server.',
   'offline-unsaved': 'Some changes made offline were not saved. Review them on My Work.',
   'sync-error': 'Some changes failed to save.',
@@ -31,7 +29,7 @@ const ANNOUNCEMENT: Record<StatusSlotModel['kind'], string> = {
  * The shell's ONE status pill. Replaces the stackable status-only banners of the
  * v1 shell (offline, rate-limit) and the sync badge with a single slot that shows
  * the highest-priority condition and folds the rest behind "+N". Bars that carry
- * an ACTION (the signed-out "Sign in again" bar, the demo-mode controls) stay
+ * an ACTION (the signed-out "Sign in again" bar) stay
  * mounted by `AppShell2`; this slot only states.
  *
  * The live region is a permanently mounted `sr-only` element separate from the
@@ -44,7 +42,6 @@ export function StatusSlot() {
   const sessionExpired = useAuthStore((s) => s.sessionExpired);
   const sessionReadOnly = useAuthStore((s) => s.sessionExpiredReadOnly);
   const waitingOnSiblingTab = useAuthStore((s) => s.waitingOnSiblingTab);
-  const { isDemoReadOnly } = useDemoMode();
   const { user } = useCurrentUser();
   const isOperator = user?.is_workspace_operator === true;
   const { data: health } = useSystemHealth({ poll: false, enabled: isOperator });
@@ -55,7 +52,6 @@ export function StatusSlot() {
     sessionExpired,
     sessionReadOnly,
     waitingOnSiblingTab,
-    demoReadOnly: isDemoReadOnly,
     // Strict `=== false`: an unresolved health read is "unknown", not "off" (rule 392).
     rateLimitDisabled: isOperator && health?.security?.rate_limiting_enabled === false,
     sync,

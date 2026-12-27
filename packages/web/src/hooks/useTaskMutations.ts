@@ -126,6 +126,7 @@ export function useCreateTask(projectId: string | null) {
     onSuccess: () => {
       invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       // Prefix invalidation (#1867): the new task's id isn't in the variables
       // shape, so refresh all task-history queries in the project.
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId ?? undefined] });
@@ -860,6 +861,7 @@ export function useDeleteTask(projectId: string | null) {
     onSuccess: (_data, taskId) => {
       invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       // The task just became a Trash row — keep an open Recently-deleted panel honest (#2494).
       void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
       // Refresh the deleted task's Activity feed so an open drawer shows the
@@ -923,6 +925,7 @@ export function useBulkDeleteTasks(projectId: string | null) {
     },
     onSuccess: (_data, taskIds) => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
       // Refresh the Activity feed of each deleted task (#1867).
       for (const taskId of taskIds) {
@@ -1120,6 +1123,7 @@ export function useBulkCreateTasks(projectId: string | null, origin?: 'paste') {
     onSuccess: () => {
       invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId ?? undefined] });
     },
   });
@@ -1160,6 +1164,7 @@ export function useBulkUpdateTasks(projectId: string | null) {
     },
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       // An owner write creates TaskResource rows, which every capacity,
       // utilization and heat-map number reads (never `Task.assignee`) — so the
       // resource pool and assignment views are stale the moment a batch lands.
@@ -1291,6 +1296,7 @@ export function useRestoreTask(projectId: string | null) {
     onSuccess: (_data, taskId) => {
       invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
       void queryClient.invalidateQueries({
         queryKey: ['task-history', projectId ?? undefined, taskId],
@@ -1342,6 +1348,7 @@ export function useBulkRestoreTasks(projectId: string | null) {
     invalidateGettingStarted(queryClient);
     void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
     void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
     for (const taskId of taskIds) {
       void queryClient.invalidateQueries({
         queryKey: ['task-history', projectId ?? undefined, taskId],
@@ -1842,6 +1849,7 @@ export function useToggleComplete() {
     },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', variables.projectId] });
       // Refresh the toggled task's Activity feed (#1867).
       void queryClient.invalidateQueries({
         queryKey: ['task-history', variables.projectId, variables.id],
@@ -1943,6 +1951,7 @@ export function useDuplicateTask() {
     onSuccess: (_data, variables) => {
       invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['sprints', variables.projectId] });
       // Prefix invalidation (#1867): the clone's id isn't known to the caller's
       // variables shape, so refresh all task-history queries in the project.
       void queryClient.invalidateQueries({ queryKey: ['task-history', variables.projectId] });

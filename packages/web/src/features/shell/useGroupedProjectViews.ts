@@ -9,6 +9,8 @@ import {
 } from '@/features/shell/methodologyTabs';
 import { applyRoleContextLensOrder } from '@/features/shell/lensOrder';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { areaForProjectView } from '@/lib/capabilities';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { ROLE_SCHEDULER } from '@/lib/roles';
@@ -62,6 +64,7 @@ export function useGroupedProjectViews(projectId: string | null | undefined): Gr
   const project = useProject(projectId);
   const iteration = useIterationLabel(projectId);
   const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
+  const { off } = useCapabilities();
 
   // Default to HYBRID (all tabs visible) until the project loads — read the
   // server-resolved preset (ADR-0107, rule 196), never the raw per-project override.
@@ -98,7 +101,16 @@ export function useGroupedProjectViews(projectId: string | null | undefined): Gr
   // their verb band; `unified` (default while `user` loads) is the identity → no flash.
   const groups = applyRoleContextLensOrder(
     groupedVisibleViewsForUser(methodology, hiddenViews)
-      .map((g) => ({ ...g, visibleViews: g.visibleViews.filter(roleAllows) }))
+      .map((g) => ({
+        ...g,
+        // A workspace-off area (ADR-1460) leaves the nav. Not part of `allows`: the
+        // server-resolved set reports it as `enforced`, and that row must survive
+        // to be listed under "Off in {workspace}".
+        visibleViews: g.visibleViews.filter((v) => {
+          const area = areaForProjectView(v);
+          return roleAllows(v) && !(area && off.has(area));
+        }),
+      }))
       .filter((g) => g.visibleViews.length > 0),
     user?.role_context ?? 'unified',
   );

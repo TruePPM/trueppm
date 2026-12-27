@@ -8,6 +8,7 @@ import { CreateMenu } from '@/features/shell/CreateMenu';
 import { SearchIcon } from '@/components/Icons';
 import { programPath, projectPath } from '@/lib/refPath';
 import { UserMenu } from '@/features/shell/UserMenu';
+import { DemoMarker } from '@/features/shell/DemoMarker';
 import { StatusSlot } from './StatusSlot';
 
 interface Crumb {
@@ -81,6 +82,7 @@ export function TopBar2() {
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-p1-hairline px-3 md:pl-5">
       <Breadcrumb />
       <span className="flex-1" />
+      <DemoMarker />
       <StatusSlot />
       <button
         type="button"

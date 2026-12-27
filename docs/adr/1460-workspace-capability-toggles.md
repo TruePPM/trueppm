@@ -22,8 +22,8 @@ Accepted (2026-12-03)
 > `GET /workspace/capabilities/`.
 > **Not built yet:** the server counts-timestamp echo on turning off an area with
 > data, notifying the sprint's POs and SMs, the `capabilities.changed` webhook and
-> WS event, the Agents refusal count and metric, and the web half (settings rows,
-> navigation, ⌘K, AreaOff, More › "Off in {workspace}").
+> WS event, the Agents refusal count and metric. The web half (settings rows, navigation,
+> ⌘K, notification rows, AreaOff, More › "Off in {workspace}") is built.
 
 ## Context
 

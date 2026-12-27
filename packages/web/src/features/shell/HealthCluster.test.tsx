@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter, renderWithProvidersAndRouter } from '@/test/utils';
 import { FIXTURE_SHELL_STATS } from '@/fixtures/shellStats';
 import type { ShellStats, ApiSprint, Methodology, AddedTimeFacts } from '@/types';
@@ -30,6 +30,11 @@ const projectLoaded = vi.hoisted<{ current: boolean }>(() => ({ current: true })
 // The HTTP status `GET /projects/{id}/` failed with, or `null` for a healthy read.
 // 404/403 is the "you cannot open this project" shape `useProjectUnavailable`
 // keys on (#3469); anything else must NOT suppress the cluster.
+const areas = vi.hoisted(() => ({ off: [] as string[] }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ off: new Set(areas.off) }),
+}));
+
 const projectErrorStatus = vi.hoisted<{ current: number | null }>(() => ({ current: null }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
@@ -1518,5 +1523,22 @@ describe('HealthCluster band announcer (#3525)', () => {
     stats.current = { ...FIXTURE_SHELL_STATS, healthBand: 'at_risk' };
     view.rerender(<HealthCluster onTaskNavigate={vi.fn()} />);
     expect(announcer()).toHaveTextContent('');
+  });
+});
+
+describe('HealthCluster with the Agile area off', () => {
+  afterEach(() => {
+    areas.off = [];
+  });
+
+  it('shows no sprint row or sprint jump', async () => {
+    areas.off = ['agile'];
+    methodology.current = 'HYBRID';
+    activeSprint.current = makeSprint({ state: 'ACTIVE' });
+    const user = userEvent.setup();
+    render();
+    const dialog = await openPopover(user);
+    expect(within(dialog).queryByRole('button', { name: /sprint/i })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/sprint/i)).not.toBeInTheDocument();
   });
 });

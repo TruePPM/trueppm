@@ -18,7 +18,7 @@ import { useDemoMode } from '@/hooks/useDemoMode';
  * Renders nothing unless the project belongs to a bundled sample program.
  *
  * **The whole strip is absent in the read-only interactive demo (#4050 A1).**
- * Everything it says is said by `DemoModeBar`: the mode, the sample-data
+ * Everything it says is said by the demo marker and the shell: the mode, the sample-data
  * provenance, the program name, and — as a switcher rather than a caption — the
  * project. It was one of five strips that between them left the landing Gantt a
  * third of the viewport, and the cheapest of the five to remove, because its
@@ -34,7 +34,7 @@ import { useDemoMode } from '@/hooks/useDemoMode';
  * takes the read-only `atlas-visitor` to the program overview only to meet
  * every teardown/reset control refused there too, and it reads as an admin
  * affordance on the very first screen. Hiding it is the same call
- * `DemoModeBar` makes for the whole indicator — nothing to explain because
+ * the demo marker and the shell makes for the whole indicator — nothing to explain because
  * there is nothing to click.
  */
 export function ProjectSampleIndicator({ projectId }: { projectId: string | null }) {

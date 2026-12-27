@@ -63,7 +63,7 @@ describe('ProjectSampleIndicator', () => {
 
   it('renders nothing at all in the read-only interactive demo (#4049, #4050 A1)', () => {
     // #4049 hid only the manage link here. #4050 removes the whole strip on that
-    // deployment: DemoModeBar now says the mode, the provenance and the program,
+    // deployment: the demo marker says the mode and the shell names the project,
     // and offers the project as a switcher — so this would be a second copy of
     // all four, in one of the five bands the issue exists to reclaim. A
     // self-hoster's own demo program still gets the strip (the cases below).

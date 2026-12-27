@@ -12295,6 +12295,10 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
     oldest_pending_request_at = serializers.SerializerMethodField()
     pending_slip_count = serializers.SerializerMethodField()
     wip_count = serializers.SerializerMethodField()
+    current_points = serializers.SerializerMethodField()
+    done_points = serializers.SerializerMethodField()
+    current_task_count = serializers.SerializerMethodField()
+    done_task_count = serializers.SerializerMethodField()
 
     def get_short_id_display(self, obj: Sprint) -> str:
         """Compact sprint reference — ``SP-3`` (#2671).
@@ -12403,6 +12407,42 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             is_deleted=False,
             status__in=(TaskStatus.IN_PROGRESS, TaskStatus.REVIEW),
         ).count()
+
+    def _scope_total(self, obj: Sprint, name: str) -> int:
+        """One live scope total, from the queryset annotation or one shared aggregate."""
+        annotated = getattr(obj, f"live_{name}", None)
+        if annotated is not None:
+            return int(annotated)
+        totals: dict[str, int] | None = getattr(obj, "_live_scope_totals", None)
+        if totals is None:
+            from trueppm_api.apps.projects.services import sprint_live_scope_totals
+
+            totals = sprint_live_scope_totals(obj.pk)
+            obj._live_scope_totals = totals  # type: ignore[attr-defined]
+        return totals[name]
+
+    def get_current_points(self, obj: Sprint) -> int:
+        """Story points in the sprint now, accepted work only (ADR-0102 §1).
+
+        Live, unlike ``committed_points`` (the activation snapshot): an accepted
+        addition counts, a pending one does not, and a removed task drops out.
+        """
+        return self._scope_total(obj, "current_points")
+
+    def get_done_points(self, obj: Sprint) -> int:
+        """Points of the ``current_points`` tasks that are complete, so never more than it.
+
+        Live, unlike ``completed_points``, which is written at close and is null before.
+        """
+        return self._scope_total(obj, "done_points")
+
+    def get_current_task_count(self, obj: Sprint) -> int:
+        """Tasks behind ``current_points``: the unit for a sprint nobody has estimated."""
+        return self._scope_total(obj, "current_task_count")
+
+    def get_done_task_count(self, obj: Sprint) -> int:
+        """Completed tasks among ``current_task_count``."""
+        return self._scope_total(obj, "done_task_count")
 
     def get_completion_ratio_points(self, obj: Sprint) -> float | None:
         committed = obj.committed_points or 0
@@ -12722,6 +12762,10 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "oldest_pending_request_at",
             "pending_slip_count",
             "wip_count",
+            "current_points",
+            "done_points",
+            "current_task_count",
+            "done_task_count",
             "activated_at",
             "closed_at",
             "created_by",
@@ -12753,6 +12797,10 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "oldest_pending_request_at",
             "pending_slip_count",
             "wip_count",
+            "current_points",
+            "done_points",
+            "current_task_count",
+            "done_task_count",
             "activated_at",
             "closed_at",
             "created_by",

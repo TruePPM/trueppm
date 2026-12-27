@@ -266,16 +266,35 @@ one described in the rest of this page.
 
 With the new shell on, the Board page is rebuilt so the work is on screen first:
 
-- **Six toolbar controls**: the **sprint** switcher, **Filter**,
-  **Lanes (Phase)**, **Backlog pane**, the **⋯** overflow, and **Add card**. Card fields, WIP limits and **Collapse Done**
-  live in the overflow, which is reachable by keyboard; its label lists what it holds.
+- **One toolbar row**: the **sprint line**, **Filter**, **Group**, **Density**, the **⋯**
+  menu, **Backlog** with its count, and **+** to add a card. The **⋯** menu will hold **Card
+  fields**, **WIP limits**, **Collapse Done**, **Collapse all phases**
+  (<kbd>Shift</kbd>+<kbd>[</kbd>), **Export PDF**, which produces the same PDF as the board
+  above from the lanes and filters you are looking at, and **Print board**, which sends that
+  PDF to your print dialog.
+- **The sprint line** will show the sprint, how much of it is done and how long is left, such
+  as "18 / 30 pts · 6 d left". The second number is the scope now, not the scope at the start.
+  A sprint nobody has estimated counts tasks instead. The arrow beside the name switches the
+  sprint. A sprint past its end date will read "◆ Ended Dec 5 · not closed" with a link to
+  close it. With no sprint running, the line will offer to plan one. Waterfall projects with
+  no sprints show nothing there.
+- **Mid-sprint changes are chips**: "+1 pending", "+2 added after start", "−1 removed". A
+  chip opens the sprint card on its list of changes. An Admin, the Scrum Master or the Product
+  Owner will be able to accept or reject a pending addition there. Removals are a record, with
+  nothing to decide.
+- **The sprint card** will show the goal, the committed and done work, the end date and the
+  scope changes, over the board rather than above it. It will open by itself once for each
+  person in each sprint, then only when you choose the sprint name. Escape closes it.
 - **Phases are lanes.** Each phase is a full-width group with its dates, its card
-  count and "▲ N critical". Collapsing a lane leaves one summary line.
-- **Overflow extras.** The **⋯** overflow also holds **Swimlane by person** (one lane
-  per first assignee, ordered by name, with unowned cards in an **Unassigned** lane;
-  **Lanes (Person)** then names the toolbar toggle), **Export PDF**, which produces
-  the same PDF as the board above from the lanes and filters you are looking at, and
-  **Print board** (from 0.5), which sends that same PDF to your print dialog.
+  count and "▲ N critical". Collapsing a lane leaves one summary line. **Group** will switch
+  the lanes to **Person** (one lane per first assignee, with unowned cards under
+  **Unassigned**) or **None**. Work outside every phase goes in a **No phase** lane, and a
+  project with no phases opens ungrouped.
+- **Density** will be **Comfortable** or **Compact**. A compact card is one line: title, ID and
+  avatar, with a glyph for critical and blocked.
+- **The board will remember how you left it.** Group, Density, collapsed lanes and whether the
+  backlog is open are saved for you in each project and follow you between browsers. Nobody
+  else sees them.
 - **Sprint scoping and WIP confirmation are the board above's.** The sprint
   switcher scopes the columns to one sprint (a shareable `?sprint=` link, and a
   closed sprint is read-only); a card pulled in under a planned or active sprint
@@ -291,12 +310,12 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   <kbd>/</kbd> opens. Active filters show as chips beside the button, with "9 of 41 cards"
   and **Clear all**, which can be undone for ten seconds. <kbd>F</kbd> hides or shows the
   chips and <kbd>M</kbd> toggles your own cards. Cards that don't match are hidden, in the
-  **Backlog pane** too.
+  backlog pane too.
 - **A filter this board can't apply stays visible.** With one sprint selected, a **Status:
   Backlog** filter shows as a dashed chip, "not in a sprint", and hides nothing.
 - **Priority**, **Due this week** and **Unassigned** are the board's own filters, listed under
   **This view only**. They are remembered per project in this browser and don't follow you to
-  the Grid. They don't narrow the Backlog pane.
+  the Grid. They don't narrow the backlog pane.
 - **Two pairs can't be combined.** Choosing people in **Owner** clears **Unassigned only**,
   and **Overdue** clears **Due this week**, and the other way round. The older board could
   show both of a pair together; this one can't.
@@ -304,9 +323,10 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   rewritten to the new names; anything in a link that can't be read is dropped with a notice.
   A link that combines a pair above keeps the owner or **Overdue** half and drops the other,
   with the same notice.
-- **Four equal columns** that fit at 1440 and 1024 pixels wide with no sideways
-  scroll. The column header stays in view and shows the name, the card count and
-  the WIP limit; hover or focus **WIP** for its definition. A column over its limit
+- **Equal columns** that fit at 1440, 1280 and 1024 pixels wide with no sideways
+  scroll. A column is never narrower than 152 pixels; on a board with seven or more, **Done**
+  folds to a narrow column that a click opens. The column header stays in view and shows a
+  glyph, the name, the card count and the WIP limit; hover or focus **WIP** for its definition. A column over its limit
   shows **▲** and the number, not only an amber color. **Done** shows two cards,
   then "N more done".
 - **Cards** mark a critical-path task with a red edge and a **▲ Critical** chip, a
@@ -314,17 +334,19 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   task with a **◆** chip that states its float. Assignees show a 22px avatar; an
   unassigned card shows a dashed one.
 - **Keyboard**: Tab to a card, use the arrow keys to move between cards, press
-  Space to pick one up, the left and right arrows to choose a column (the Backlog
-  pane counts as the first target when it is open), and Space again to drop it.
+  Space to pick one up, the left and right arrows to choose a column (the backlog
+  is the first target), and Space again to drop it.
   Escape cancels. Click a card, or press Enter on it, to open its task detail.
-- **Backlog pane**: open by default, with a quiet empty state offering **Add to
-  backlog** and, for Schedulers and above, **Import tasks**, which opens the
-  schedule's spreadsheet import. It is the drop target that unplans a card. The
-  toggle collapses it to give the columns another 248 pixels. (An earlier proposal
-  was to collapse it while empty; the design keeps it open so the drop target is
-  always there.)
-- **Phone**: Filter, a lane picker and four status pills as a tab list, one column
-  at a time, with that column's WIP and critical count.
+- **Backlog**: the toggle shows how many cards are waiting. The pane stays closed until you
+  open it, and opens again on your next visit if you left it open. An empty backlog has no
+  pane: the toggle says so and offers **Add to backlog** and, for Admins and above, **Import
+  tasks**, which opens the schedule's spreadsheet import. Drop a card on the toggle or the
+  open pane to unplan it.
+- **Phone**: the sprint line, Filter and a **⋯** button share one row, over a lane picker and
+  the status pills, one column at a time. The **⋯** sheet will hold Backlog, Group, Density,
+  Collapse Done, Card fields, Collapse all phases and Add card.
+- **An empty board keeps its columns** and offers **+ Add task**. A filter that matches nothing
+  will say so by name: "0 of 31 cards match Owner: Ana T. · Overdue", with a link that clears it.
 - **Offline or stale**: the board says "Board is showing your 09:12 copy" and queues
   moves, which sync when you reconnect. Moves keep the optimistic update and roll
   back on failure, exactly as above.
@@ -337,9 +359,8 @@ for them. Apart from the card popover, and person grouping as noted below, they
 have no replacement. The board above still has them.
 
 - **Saved views**.
-- **Epic grouping**. Grouping by person survives only as **Swimlane by person**
-  in the **⋯** overflow.
-- **Density**.
+- **Epic grouping**. **Group** offers phase, person or none.
+- **The At risk toggle** for cards linked to a risk.
 - The **standup** and **activity** panels.
 - The **card popover**. A card opens in the task drawer instead.
 

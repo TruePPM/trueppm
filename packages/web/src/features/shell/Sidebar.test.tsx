@@ -23,6 +23,18 @@ vi.mock('@/components/Toast', () => ({
 
 vi.mock('@/hooks/useProjects', () => ({ useProjects: vi.fn() }));
 vi.mock('@/hooks/usePrograms', () => ({ usePrograms: vi.fn() }));
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      capabilities: [],
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+      workspaceName: 'Northwind',
+    }),
+  };
+});
 vi.mock('@/hooks/useProgramSeedIo', () => ({ useLoadSampleProgram: vi.fn() }));
 vi.mock('@/hooks/useMyWork', () => ({ useMyWork: vi.fn() }));
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -485,6 +497,23 @@ describe('Sidebar rail — Tier 1 folds on an in-context route (#3473)', () => {
     expect(screen.queryByRole('button', { name: /personal destinations/ })).not.toBeInTheDocument();
     // ADR-0979 §2: the icon rail keeps its destination rows and their counts.
     expect(screen.getByRole('link', { name: 'My Work, 3 due today' })).toBeVisible();
+  });
+});
+
+describe('Sidebar rail — workspace area switches (ADR-1460)', () => {
+  afterEach(() => {
+    areas.off = new Set();
+  });
+
+  it('keeps the Timesheet link by default', () => {
+    renderRail();
+    expect(screen.getAllByRole('link', { name: 'Timesheet' }).length).toBeGreaterThan(0);
+  });
+
+  it('drops the Timesheet link while Time & cost is off', () => {
+    areas.off = new Set(['time_cost']);
+    renderRail();
+    expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 });
 

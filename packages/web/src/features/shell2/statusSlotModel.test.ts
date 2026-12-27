@@ -5,7 +5,6 @@ const base: StatusSlotInput = {
   online: true,
   sessionExpired: false,
   sessionReadOnly: false,
-  demoReadOnly: false,
   rateLimitDisabled: false,
   sync: { kind: 'synced', lastSyncAt: null },
 };
@@ -51,19 +50,14 @@ describe('resolveStatusSlot', () => {
       ...base,
       online: false,
       sessionExpired: true,
-      demoReadOnly: true,
       rateLimitDisabled: true,
       sync: { kind: 'offline', pending: 3, lastSyncAt: null },
     });
     expect(m.kind).toBe('offline');
     expect(m.label).toBe('Offline · 3 changes pending');
     expect(m.tone).toBe('warn');
-    expect(m.more).toBe(3);
-    expect(m.folded).toEqual([
-      'Session expired',
-      'Read-only demo · no live updates',
-      'Rate limiting off',
-    ]);
+    expect(m.more).toBe(2);
+    expect(m.folded).toEqual(['Session expired', 'Rate limiting off']);
   });
 
   it('singularises one pending change', () => {
@@ -77,12 +71,12 @@ describe('resolveStatusSlot', () => {
   });
 
   // #4296: a sibling tab's refresh holding the lock is named, quietly.
-  it('says "Signing in…" while waiting on a sibling tab, quietly, above demo', () => {
-    const m = resolveStatusSlot({ ...base, waitingOnSiblingTab: true, demoReadOnly: true });
+  it('says "Signing in…" while waiting on a sibling tab, quietly', () => {
+    const m = resolveStatusSlot({ ...base, waitingOnSiblingTab: true, rateLimitDisabled: true });
     expect(m.kind).toBe('signing-in');
     expect(m.label).toBe('Signing in…');
     expect(m.tone).toBe('quiet');
-    expect(m.folded).toEqual(['Read-only demo · no live updates']);
+    expect(m.folded).toEqual(['Rate limiting off']);
   });
 
   it('drops "Signing in…" once the session has expired, which is the fact to act on', () => {
@@ -91,33 +85,27 @@ describe('resolveStatusSlot', () => {
     expect(m.more).toBe(0);
   });
 
-  it('session outranks demo, and the read-only escape is named', () => {
+  it('session outranks rate-limit, and the read-only escape is named', () => {
     const m = resolveStatusSlot({
       ...base,
       sessionExpired: true,
       sessionReadOnly: true,
-      demoReadOnly: true,
+      rateLimitDisabled: true,
     });
     expect(m.kind).toBe('session');
     expect(m.label).toBe('Session expired · read-only');
     expect(m.more).toBe(1);
   });
 
-  it('demo outranks rate-limit', () => {
-    const m = resolveStatusSlot({ ...base, demoReadOnly: true, rateLimitDisabled: true });
-    expect(m.kind).toBe('demo');
-    expect(m.more).toBe(1);
-  });
-
-  it('a failed write surfaces when nothing above it is active, and folds under demo', () => {
+  it('a failed write surfaces when nothing above it is active, and folds under rate-limit', () => {
     const sync = { kind: 'error', errorCount: 2, lastError: 'boom', lastSyncAt: null } as const;
     expect(resolveStatusSlot({ ...base, sync })).toMatchObject({
       kind: 'sync-error',
       label: '2 writes failed',
       more: 0,
     });
-    expect(resolveStatusSlot({ ...base, demoReadOnly: true, sync })).toMatchObject({
-      kind: 'demo',
+    expect(resolveStatusSlot({ ...base, rateLimitDisabled: true, sync })).toMatchObject({
+      kind: 'rate-limit',
       more: 1,
     });
   });

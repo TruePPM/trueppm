@@ -3,8 +3,8 @@ import { expectNoA11yViolations, setupAuth, setupApiMocks, setupCatchAll } from 
 import { setupTaskStore, type TaskRow } from './fixtures/task-store';
 
 /**
- * Shell v2 Board page (#4797), behind `?ff=shell_v2`. Phase lanes, six toolbar
- * buttons, four equal columns above the fold. Card moves go through the same
+ * Shell v2 Board page, behind `?ff=shell_v2`. One toolbar row, phase lanes, equal
+ * columns above the fold. Card moves go through the same
  * PATCH the v1 board sends, so the write is asserted on the wire; the list mock
  * is `setupTaskStore` so the post-move DOM is the refetch's, not the optimistic patch's.
  */
@@ -64,7 +64,171 @@ const TASKS = [
   card(4, 'Kickoff', 'COMPLETE'),
 ];
 
-async function open(page: Page, tasks: TaskRow[] = TASKS, theme?: 'dark') {
+const SPRINT_ID = '55555555-5555-4555-8555-555555555501';
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+/** A running sprint, with the live totals the sprint line reads. */
+const SPRINT = {
+  id: SPRINT_ID,
+  server_version: 1,
+  short_id: '0000000E',
+  short_id_display: 'SP-14',
+  qualified_id: 'SP-14',
+  project: PID,
+  name: 'Sprint 14',
+  goal: 'Ship saved cards behind a flag.',
+  notes: '',
+  start_date: inDays(-8),
+  finish_date: inDays(6),
+  state: 'ACTIVE',
+  target_milestone: null,
+  target_milestone_detail: null,
+  milestone_bound_by: null,
+  milestone_bound_by_name: null,
+  milestone_bound_at: null,
+  binding_committed_snapshot: null,
+  capacity_points: null,
+  wip_limit: null,
+  goal_outcome: null,
+  exclude_from_velocity: false,
+  committed_points: 30,
+  committed_task_count: 4,
+  completed_points: null,
+  completed_task_count: null,
+  completion_ratio_points: null,
+  completion_ratio_tasks: null,
+  pending_count: 1,
+  oldest_pending_request_at: null,
+  pending_slip_count: 0,
+  wip_count: 2,
+  current_points: 30,
+  done_points: 18,
+  current_task_count: 4,
+  done_task_count: 1,
+  activated_at: null,
+  closed_at: null,
+  created_by: null,
+  created_at: '2026-04-01T09:00:00Z',
+  updated_at: '2026-04-01T09:00:00Z',
+};
+const scopeEvent = (id: string, extra: Record<string, unknown>) => ({
+  id,
+  task_id: '66666666-6666-4666-8666-666666666601',
+  task_qualified_id: 'POL-T-235',
+  item_name: 'Synthetic checks',
+  story_points: 1,
+  points: 1,
+  added_by_name: 'Jordan K.',
+  added_at: '2026-12-04T10:00:00Z',
+  goal_impact: false,
+  status: 'pending',
+  kind: 'injection',
+  proposed_start: null,
+  proposed_finish: null,
+  sprint_finish_date: null,
+  current_start: null,
+  current_finish: null,
+  batch_id: null,
+  reason: '',
+  decided_by_name: null,
+  decided_at: null,
+  decision_reason: '',
+  ...extra,
+});
+
+/** `GET/PATCH …/views/`, stateful so a reload shows what the PATCH saved. */
+async function mockViews(page: Page, seen: string[] = []) {
+  const state = { board_prefs: {} as Record<string, unknown>, sprint_cards_seen: [...seen] };
+  await page.route(`**/api/v1/projects/${PID}/views/`, (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON() as {
+        board_prefs?: Record<string, unknown>;
+        sprint_card_seen?: string;
+      };
+      Object.assign(state.board_prefs, body.board_prefs);
+      if (body.sprint_card_seen) state.sprint_cards_seen.push(body.sprint_card_seen);
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        views: [],
+        lens: 'unified',
+        seeded_lens: null,
+        seed_line: null,
+        lens_offer: null,
+        landing: null,
+        last_layouts: {},
+        ...state,
+      }),
+    });
+  });
+  return state;
+}
+
+/** The board scoped to a running sprint with one pending addition and one removal. */
+async function openSprint(page: Page, seen: string[] = []) {
+  const views = { state: null as Awaited<ReturnType<typeof mockViews>> | null };
+  await open(
+    page,
+    TASKS.map((t) => ({ ...t, sprint: SPRINT_ID })),
+    undefined,
+    async () => {
+      views.state = await mockViews(page, seen);
+      await page.route(`**/api/v1/projects/${PID}/sprints/`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ count: 1, next: null, previous: null, results: [SPRINT] }),
+        }),
+      );
+      await page.route(`**/api/v1/sprints/${SPRINT_ID}/scope-changes/`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            summary: {
+              points_added: 1,
+              points_removed: 3,
+              added_mid_sprint_count: 1,
+              pending_slip_count: 0,
+              total: 2,
+            },
+            events: [
+              scopeEvent('77777777-7777-4777-8777-777777777701', {}),
+              scopeEvent('77777777-7777-4777-8777-777777777702', {
+                kind: 'removal',
+                status: 'recorded',
+                item_name: 'Old report',
+                story_points: null,
+                points: 3,
+              }),
+            ],
+          }),
+        }),
+      );
+    },
+  );
+  return views.state!;
+}
+
+/** Whether anything holding the board can scroll sideways. */
+const scrollsSideways = (page: Page) =>
+  page.evaluate(() => {
+    let n: Element | null = document.querySelector('[data-testid="board2"]');
+    while (n) {
+      if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== 'visible')
+        return true;
+      n = n.parentElement;
+    }
+    return document.documentElement.scrollWidth > window.innerWidth;
+  });
+
+async function open(
+  page: Page,
+  tasks: TaskRow[] = TASKS,
+  theme?: 'dark',
+  extraRoutes?: () => Promise<void>,
+) {
   if (theme) await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
   await setupAuth(page);
   await setupCatchAll(page);
@@ -82,6 +246,7 @@ async function open(page: Page, tasks: TaskRow[] = TASKS, theme?: 'dark') {
     }),
   );
   const store = await setupTaskStore(page, { tasks });
+  await extraRoutes?.();
   await page.goto(`${BASE}/board?ff=shell_v2`);
   await expect(page.getByTestId('board2')).toBeVisible({ timeout: 15_000 });
   return store;
@@ -98,22 +263,9 @@ test.describe('shell v2 board', () => {
       for (const label of ['NOT_STARTED', 'IN_PROGRESS', 'REVIEW', 'COMPLETE']) {
         await expect(page.getByTestId('board2-colhead-' + label)).toBeVisible();
       }
-      const scrolls = await page.evaluate(() => {
-        const el = document.querySelector('[data-testid="board2"]')!;
-        let n: Element | null = el;
-        while (n) {
-          if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== 'visible')
-            return true;
-          n = n.parentElement;
-        }
-        return document.documentElement.scrollWidth > window.innerWidth;
-      });
-      expect(scrolls).toBe(false);
+      expect(await scrollsSideways(page)).toBe(false);
       const top = (await page.locator('[data-board2-card]').first().boundingBox())?.y ?? Infinity;
-      expect(top).toBeLessThanOrEqual(279);
-      const toolbar = page.getByRole('toolbar', { name: 'Board controls' });
-      // Five Pass 2 controls plus the sprint scope switcher restored from v1.
-      await expect(toolbar.getByRole('button')).toHaveCount(6);
+      expect(top).toBeLessThanOrEqual(315);
       await expect(
         page.getByTestId('board2-lane').getByRole('button', { name: /Discovery/ }),
       ).toContainText('▲ 1 critical');
@@ -139,9 +291,9 @@ test.describe('shell v2 board', () => {
 
       // No card is both Ana's and critical.
       await panel.getByRole('checkbox', { name: 'Critical only' }).check();
-      await expect(page.getByText('No cards match the filter.')).toBeVisible();
+      await expect(page.getByText(/0 of 2 cards match Owner: Ana Ruiz · Critical/)).toBeVisible();
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Clear filters' }).click();
+      await page.getByRole('button', { name: 'Clear 2 filters' }).click();
       await expect(page.getByText('Interview users')).toBeVisible();
       await expect(page).not.toHaveURL(/[?&]owner=/);
     });
@@ -221,18 +373,69 @@ test.describe('shell v2 board', () => {
       await expect(more).toBeFocused();
     });
 
-    test('swimlane by person regroups the lanes under each owner', async ({ page }) => {
-      await open(page, [
-        PHASE,
-        card(1, 'Write brief', 'NOT_STARTED', {
-          assignments: [{ resource_id: 'r1', resource_name: 'Ana Ruiz', units: '1.00' }],
-        }),
-        card(2, 'Interview users', 'IN_PROGRESS'),
-      ]);
-      await page.getByRole('button', { name: /More board options/ }).click();
-      await page.getByRole('menuitemcheckbox', { name: 'Swimlane by person' }).click();
-      await expect(page.getByRole('region', { name: 'Ana Ruiz lane' })).toBeVisible();
+    test('Group and a folded lane survive a reload', async ({ page }) => {
+      await open(
+        page,
+        [
+          PHASE,
+          card(1, 'Write brief', 'NOT_STARTED', {
+            assignments: [{ resource_id: 'r1', resource_name: 'Ana Ruiz', units: '1.00' }],
+          }),
+          card(2, 'Interview users', 'IN_PROGRESS'),
+        ],
+        undefined,
+        async () => void (await mockViews(page)),
+      );
+      await page.getByRole('button', { name: /^Group/ }).click();
+      await page.getByRole('menuitemradio', { name: 'Person' }).click();
       await expect(page.getByRole('region', { name: 'Unassigned lane' })).toBeVisible();
+      const lane = page.getByRole('region', { name: 'Ana Ruiz lane' }).getByRole('button').first();
+      await lane.focus();
+      const saved = page.waitForResponse(
+        (r) => r.url().endsWith('/views/') && r.request().method() === 'PATCH',
+      );
+      await page.keyboard.press('Enter');
+      await saved;
+      await expect(lane).toHaveAttribute('aria-expanded', 'false');
+      await page.reload();
+      await expect(lane).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByText('Write brief')).toHaveCount(0);
+      await lane.focus();
+      await page.keyboard.press('Space');
+      await expect(page.getByText('Write brief')).toBeVisible();
+    });
+
+    test('with a running sprint the toolbar is one row and the card overlays the board', async ({
+      page,
+    }) => {
+      const views = await openSprint(page);
+      const dialog = page.getByRole('dialog', { name: 'Sprint 14 details' });
+      await expect(dialog).toBeVisible();
+      await expect.poll(() => views.sprint_cards_seen).toEqual([SPRINT_ID]);
+      const first = page.locator('[data-board2-card]').first();
+      const top = (await first.boundingBox())!.y;
+      expect(top).toBeLessThanOrEqual(315);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Sprint 14', exact: true })).toBeFocused();
+      expect((await first.boundingBox())!.y).toBe(top);
+      expect((await page.getByRole('toolbar').boundingBox())!.height).toBeLessThanOrEqual(44);
+      await expect(page.getByText('18 / 30 pts · 6 d left')).toBeVisible();
+
+      await page.reload();
+      await expect(page.getByTestId('board2')).toBeVisible();
+      await expect(page.getByRole('button', { name: /pending/ })).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+    });
+
+    test('the scope chips open the card on its scope changes', async ({ page }, testInfo) => {
+      await openSprint(page, [SPRINT_ID]);
+      await expect(page.getByRole('button', { name: /removed/ })).toBeVisible();
+      await page.getByRole('button', { name: /pending/ }).click();
+      const dialog = page.getByRole('dialog', { name: 'Sprint 14 details' });
+      await expect(dialog.getByRole('heading', { name: 'Scope changes' })).toBeFocused();
+      await expect(dialog.getByText(/Removed · Old report · 3 pts · Jordan K\./)).toBeVisible();
+      await expectNoA11yViolations(page, testInfo);
     });
 
     test('Export PDF downloads a file', async ({ page }) => {
@@ -255,17 +458,25 @@ test.describe('shell v2 board', () => {
       await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 20_000 });
     });
 
-    test('the empty backlog pane is open, quiet, and names the actions that fill it', async ({
+    test('an empty backlog opens no pane; its toggle says so and names what fills it', async ({
       page,
     }) => {
       await open(page);
-      const pane = page.getByTestId('board2-backlog-empty');
-      await expect(pane.getByRole('button', { name: 'Add to backlog' })).toBeVisible();
+      await expect(page.getByTestId('board2-backlog')).toHaveCount(0);
+      const toggle = page.getByRole('button', { name: 'Backlog, 0 items' });
+      await expect(toggle).toContainText('0');
+      await toggle.click();
+      const notice = page.getByRole('dialog', { name: 'Backlog' });
+      await expect(notice.getByText('Backlog is empty')).toBeVisible();
+      await expect(notice.getByRole('button', { name: 'Add to backlog' })).toBeVisible();
       // The schedule's own CSV/Excel importer, not project settings.
-      await expect(pane.getByRole('link', { name: 'Import tasks' })).toHaveAttribute(
+      await expect(notice.getByRole('link', { name: 'Import tasks' })).toHaveAttribute(
         'href',
         `${BASE}/schedule?import=csv`,
       );
+      await page.keyboard.press('Escape');
+      await expect(notice).toHaveCount(0);
+      await expect(toggle).toBeFocused();
     });
 
     test('"/" opens the filter on its search box, and typing narrows the cards', async ({
@@ -295,6 +506,52 @@ test.describe('shell v2 board', () => {
         await expectNoA11yViolations(page, testInfo);
       });
     }
+  });
+
+  for (const width of [1440, 1280, 1024]) {
+    test(`the toolbar fits one row at ${width}, at rest and with filters on`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openSprint(page, [SPRINT_ID]);
+      const bar = page.getByRole('toolbar', { name: 'Board controls' });
+      const fits = async () => {
+        await expect(page.getByRole('button', { name: /removed/ })).toBeVisible();
+        const over = await bar.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(over).toBeLessThanOrEqual(0);
+        expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(44);
+        expect(await scrollsSideways(page)).toBe(false);
+      };
+      await fits();
+      await page.getByRole('button', { name: 'Filter', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Critical only' }).check();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Filter, 1 active' })).toBeVisible();
+      await expect(page.getByTestId('filter-result')).toBeVisible();
+      await fits();
+    });
+  }
+
+  test.describe('desktop 1280', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+    test('every status fits at 152px or more, with room for six and for a folded Done', async ({
+      page,
+    }) => {
+      await openSprint(page, [SPRINT_ID]);
+      const heads = page.locator('[data-testid^="board2-colhead-"]');
+      for (const h of await heads.all()) {
+        expect((await h.boundingBox())!.width).toBeGreaterThanOrEqual(152);
+      }
+      expect(await scrollsSideways(page)).toBe(false);
+      expect((await page.getByRole('toolbar').boundingBox())!.height).toBeLessThanOrEqual(44);
+      // The product has five board statuses today, so lay out more on the real grid.
+      const overflow = (template: string) =>
+        page.getByRole('group', { name: 'Columns' }).evaluate((el, t) => {
+          el.style.gridTemplateColumns = t;
+          return el.scrollWidth - el.clientWidth;
+        }, template);
+      const floor = (n: number) => Array(n).fill('minmax(152px, 1fr)').join(' ');
+      expect(await overflow(floor(6))).toBeLessThanOrEqual(0);
+      expect(await overflow(`${floor(6)} 60px`)).toBeLessThanOrEqual(0);
+    });
   });
 
   test.describe('desktop 1024', () => {
@@ -329,6 +586,40 @@ test.describe('shell v2 board', () => {
       await expect(page.getByText('Interview users')).toBeVisible();
       await expect(page.getByText('Write brief')).toHaveCount(0);
     });
+    test('the sprint, Filter and options share the first row; options hold the rest', async ({
+      page,
+    }, testInfo) => {
+      await openSprint(page, [SPRINT_ID]);
+      const y = async (name: string | RegExp) =>
+        (await page.getByRole('button', { name, exact: true }).boundingBox())!.y;
+      expect(await y('Filter')).toBe(await y('Sprint 14'));
+      expect(await y('Board options')).toBe(await y('Sprint 14'));
+      await page.getByRole('button', { name: 'Board options' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Board options' });
+      for (const b of await sheet.getByRole('button').all()) {
+        expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      await expect(sheet.getByRole('button', { name: 'Backlog · empty' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await expectNoA11yViolations(page, testInfo);
+      await sheet.getByRole('button', { name: 'Collapse all phases' }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(page.getByText('Write brief')).toHaveCount(0);
+      await page.getByRole('button', { name: /Discovery/ }).click();
+      await expect(page.getByText('Write brief')).toBeVisible();
+    });
+
+    test('the first view of a sprint opens its card as a sheet', async ({ page }) => {
+      await openSprint(page);
+      const sheet = page.getByRole('dialog', { name: 'Sprint 14 details' });
+      await expect(sheet).toBeVisible();
+      await sheet.getByRole('button', { name: 'Close Sprint 14 details' }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Sprint 14', exact: true })).toBeFocused();
+    });
+
     test('Move to… moves a card by touch and the write is the same PATCH', async ({ page }) => {
       const store = await open(page);
       const move = page.getByRole('button', { name: 'Move Write brief to…' });

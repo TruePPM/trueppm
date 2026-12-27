@@ -26,6 +26,7 @@ describe('buildWorkspaceNavGroups (#2013 — one source of truth, no drift)', ()
       'roles',
       'sso',
       'agents',
+      'areas',
       'methodology',
       'schedule',
       'calendar',

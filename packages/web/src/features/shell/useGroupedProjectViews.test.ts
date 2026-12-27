@@ -27,6 +27,19 @@ vi.mock('@/hooks/useIterationLabel', () => ({
   })),
 }));
 
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      capabilities: [],
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+      workspaceName: 'Northwind',
+    }),
+  };
+});
+
 import { useGroupedProjectViews } from './useGroupedProjectViews';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -167,6 +180,17 @@ describe('useGroupedProjectViews', () => {
     });
     const { result } = renderHook(() => useGroupedProjectViews('p1'));
     expect(allViews(result.current.groups)).toEqual(['overview', 'settings']);
+  });
+
+  it('drops a workspace-off area from the bands but not from allows (ADR-1460)', () => {
+    areas.off = new Set(['agile']);
+    const { result } = renderHook(() => useGroupedProjectViews('p1'));
+    expect(allViews(result.current.groups)).not.toEqual(expect.arrayContaining(['board']));
+    expect(allViews(result.current.groups)).not.toContain('sprints');
+    expect(allViews(result.current.groups)).toContain('schedule');
+    // The server reports these as `enforced`; `allows` must keep that row listable.
+    expect(result.current.allows('board')).toBe(true);
+    areas.off = new Set();
   });
 
   it('labels the Sprints view with the configured iteration plural', () => {

@@ -20,6 +20,9 @@ export const DEMO_READ_ONLY_CODE = 'demo_read_only';
 /** The global toast raised for any refused write with no anchored surface of its own. */
 export const DEMO_REFUSAL_TOAST = "Read-only demo — that change wasn't saved.";
 
+/** The refusal's one next step (#4502): a link to the installation guide. */
+export const DEMO_TRY_LABEL = 'Try it';
+
 /**
  * The board's own refusal sentence (ADR-1198, #3967), rendered in `BoardDropNotice`.
  *

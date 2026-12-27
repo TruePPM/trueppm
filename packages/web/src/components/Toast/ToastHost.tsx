@@ -117,6 +117,18 @@ function ToastPill({ toast }: { toast: ToastItem }) {
             <span className="sr-only">{`, repeated ${toast.count} times`}</span>
           </>
         ) : null}
+        {toast.link ? (
+          <a
+            href={toast.link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            // Inherits the pill's inverse text color; py/-my keep a 44px target.
+            className="-my-3 ml-2 inline-block rounded py-3 font-semibold underline underline-offset-2
+              hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+          >
+            {toast.link.label}
+          </a>
+        ) : null}
       </span>
       {toast.action ? (
         // Inline action (issue 1113 "Undo"). A real focusable button inside the live

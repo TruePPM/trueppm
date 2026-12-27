@@ -261,18 +261,14 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
-  test('the shell carries the persistent indicator', async ({ page }) => {
+  test('the shell carries the persistent marker', async ({ page }) => {
     await page.goto(BASE_URL);
-    const bar = page.getByRole('complementary', { name: 'Demo mode' });
-    await expect(bar).toBeVisible();
-    await expect(bar).toContainText('Read-only demo');
-    // Since #4050 A1 the consequence rides on the chip's Tooltip rather than a
-    // second line of chrome: the bar absorbed four other strips and is a fixed
-    // 44px, so the sentence is one hover or focus away instead of permanently
-    // occupying a band of the Gantt. It is NOT deleted, which is what this
-    // asserts — the demo still says what read-only means.
-    await bar.getByText('Read-only demo', { exact: true }).focus();
-    await expect(page.getByRole('tooltip')).toContainText(/nothing you change here is saved/i);
+    const marker = page.getByRole('button', { name: 'Read-only demo, about this demo' });
+    await expect(marker).toContainText('Read-only demo');
+    await marker.click();
+    await expect(page.getByRole('dialog')).toContainText(
+      'Changes are refused by the server, not just hidden.',
+    );
   });
 
   test('states the reset cadence when the server publishes a schedule (#4152)', async ({
@@ -287,8 +283,8 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
       demoResetSchedule: '0 8 * * *',
     });
     await page.goto(BASE_URL);
-    const bar = page.getByRole('complementary', { name: 'Demo mode' });
-    await expect(bar).toContainText('Sample data · resets daily at 08:00 UTC');
+    await page.getByRole('button', { name: 'Read-only demo, about this demo' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Sample data · resets daily at 08:00 UTC');
   });
 
   test('shows no connection fault — /ws/ is 404 by design (#4048)', async ({ page }) => {
@@ -297,9 +293,8 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
     await page.routeWebSocket('**/ws/**', (ws) => void ws.close({ code: 1006 }));
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
-    await expect(page.getByTestId('shell2-status-slot')).toContainText(
-      'Read-only demo · no live updates',
-    );
+    await expect(page.getByTestId('demo-marker')).toBeVisible();
+    await expect(page.getByTestId('shell2-status-slot')).toContainText('Synced');
     // Long enough for a retrying socket to have reached `stale`/`failed`.
     await page.waitForTimeout(2000);
     await expect(page.getByText(/Connection lost|Not live|Disconnected/)).toHaveCount(0);
@@ -339,6 +334,18 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
       'aria-label',
       /starts Apr 6/,
     );
+  });
+
+  test('the refusal toast carries a "Try it" link to the installation guide (#4502)', async ({
+    page,
+  }) => {
+    await refuseTaskWrites(page, DEMO_403);
+    await page.goto(BASE_URL);
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
+    await keyboardNudge(page);
+    await expect(
+      page.getByTestId('toast-pill').getByRole('link', { name: 'Try it' }),
+    ).toHaveAttribute('href', 'https://docs.trueppm.com/getting-started/installation/');
   });
 
   test('a second refusal replaces the pill rather than stacking a new one', async ({ page }) => {
@@ -390,14 +397,10 @@ test.describe('Read-only demo — the sample strip is absent entirely (#4049, #4
 
     await page.goto(`/projects/${SAMPLE_PROJECT_ID}/schedule`);
     // #4049 hid only the "Manage demo data" link here. #4050 A1 removes the
-    // whole strip on a demo deployment: it was one of five bands that left the
-    // landing Gantt a third of the viewport, and every word of it — the mode,
-    // the sample-data provenance, the program name, the project — is now in the
-    // one 44px demo bar, with the project as a switcher rather than a caption.
+    // whole strip on a demo deployment: the top-bar marker states the mode and
+    // the shell's own breadcrumb names the project (#4502).
     await expect(page.getByRole('note', { name: 'This is sample data' })).toHaveCount(0);
-    const bar = page.getByRole('complementary', { name: 'Demo mode' });
-    await expect(bar).toBeVisible();
-    await expect(page.getByTestId('demo-project-switcher')).toContainText('Sample Demo Project');
+    await expect(page.getByTestId('demo-marker')).toBeVisible();
     // …and still no route to the teardown page for a visitor who cannot use it.
     await expect(page.getByRole('link', { name: /manage demo data/i })).toHaveCount(0);
   });
@@ -538,7 +541,7 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await mock(page, true);
     await pinShellV1(page);
     await page.goto(BASE_URL);
-    await expect(page.getByRole('complementary', { name: 'Demo mode' })).toBeVisible();
+    await expect(page.getByTestId('demo-marker')).toBeVisible();
     await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 
@@ -574,4 +577,36 @@ test.describe('Read-only demo — opening a project (the visit ping)', () => {
     await page.waitForTimeout(500);
     await expect(page.getByTestId('toast-pill')).toHaveCount(0);
   });
+});
+
+test.describe('Read-only demo — marker in the v1 shell (#4502)', () => {
+  for (const width of [320, 390, 1280]) {
+    test(`v1 at ${width}px: marker is on screen and the header does not overflow`, async ({
+      page,
+    }) => {
+      await setupAuth(page);
+      await setupCatchAll(page);
+      await setupApiMocks(page, {
+        projects: FIXTURE_PROJECTS,
+        projectId: FIXTURE_PROJECT_ID,
+        tasks: FIXTURE_TASKS,
+        demoReadOnly: true,
+        demoLoginHint: DEMO_HINT,
+      });
+      await setupTaskStore(page, { tasks: FIXTURE_TASKS });
+      await pinShellV1(page);
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(BASE_URL);
+      const marker = page.getByTestId('demo-marker');
+      await expect(marker).toBeVisible();
+      const clipped = await page.locator('header', { has: marker }).evaluate((header) =>
+        [...header.querySelectorAll('a, button')]
+          .filter((el) => !el.closest('[data-testid="shell-status-cluster-wrap"]'))
+          .map((el) => ({ r: el.getBoundingClientRect(), name: el.getAttribute('aria-label') }))
+          .filter(({ r }) => r.width > 0 && (r.left < 0 || r.right > window.innerWidth + 0.5))
+          .map(({ r, name }) => `${name} ${Math.round(r.left)}-${Math.round(r.right)}`),
+      );
+      expect(clipped).toEqual([]);
+    });
+  }
 });

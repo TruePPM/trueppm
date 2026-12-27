@@ -148,8 +148,8 @@ describe('SETTINGS_DOCS resolution', () => {
     Object.entries(SETTINGS_DOCS[scope]).map(([id, slug]) => ({ scope, id, slug })),
   );
 
-  it('covers all 53 sections', () => {
-    expect(entries).toHaveLength(53);
+  it('covers all 54 sections', () => {
+    expect(entries).toHaveLength(54);
   });
 
   it.each(entries)('$scope/$id → $slug resolves to a real docs page', ({ slug }) => {

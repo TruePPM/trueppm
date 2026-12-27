@@ -83603,6 +83603,55 @@
                     "columns"
                 ]
             },
+            "BoardPrefs": {
+                "type": "object",
+                "description": "How the caller left the Board. Every key is optional; an absent one is the default.\n\n``group`` has no server default on purpose: the Board opens on ``phase`` when the\nproject has phases and on ``none`` otherwise, which a stored value would freeze.",
+                "properties": {
+                    "group": {
+                        "$ref": "#/components/schemas/GroupEnum"
+                    },
+                    "density": {
+                        "$ref": "#/components/schemas/DensityEnum"
+                    },
+                    "backlog_open": {
+                        "type": "boolean"
+                    },
+                    "collapsed_lanes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 64
+                        },
+                        "description": "Ids of the collapsed lanes. Replaces the stored list.",
+                        "maxItems": 200
+                    }
+                }
+            },
+            "BoardPrefsRequest": {
+                "type": "object",
+                "description": "How the caller left the Board. Every key is optional; an absent one is the default.\n\n``group`` has no server default on purpose: the Board opens on ``phase`` when the\nproject has phases and on ``none`` otherwise, which a stored value would freeze.",
+                "properties": {
+                    "group": {
+                        "$ref": "#/components/schemas/GroupEnum"
+                    },
+                    "density": {
+                        "$ref": "#/components/schemas/DensityEnum"
+                    },
+                    "backlog_open": {
+                        "type": "boolean"
+                    },
+                    "collapsed_lanes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                        },
+                        "description": "Ids of the collapsed lanes. Replaces the stored list.",
+                        "maxItems": 200
+                    }
+                }
+            },
             "BoardSavedView": {
                 "type": "object",
                 "description": "Read/write serializer for BoardSavedView.\n\nconfig is validated on write to enforce the known schema keys and value\nranges. Unknown keys are dropped silently to allow forward-compatible\nextensions without breaking older clients.\n\nOn read, config is run through the forward-migration registry\n(``schema_migrations.migrate_payload``, ADR-0086 / ADR-0204): a stale stored\npayload is upgraded to the current shape before any client sees it, and the\nresolved ``schema_version`` is returned alongside. New writes are stamped at\nthe current version explicitly by the view layer (mirroring how it also\nstamps ``server_version`` rather than trusting a model default — see\n``BoardSavedView``'s docstring for why the field default itself stays put),\nso the migration chain is a no-op for them and only rewrites genuinely\nolder rows.\n\ncreated_by is set automatically from request.user on create and is\nread-only thereafter.",
@@ -86287,6 +86336,15 @@
                 ],
                 "additionalProperties": false
             },
+            "DensityEnum": {
+                "enum": [
+                    "comfortable",
+                    "compact"
+                ],
+                "type": "string",
+                "description": "* `comfortable` - comfortable\n* `compact` - compact",
+                "x-trueppm-enum": "open"
+            },
             "DepTypeEnum": {
                 "enum": [
                     "FS",
@@ -88477,6 +88535,16 @@
                 ],
                 "type": "string",
                 "description": "* `role` - role\n* `none` - none",
+                "x-trueppm-enum": "open"
+            },
+            "GroupEnum": {
+                "enum": [
+                    "phase",
+                    "person",
+                    "none"
+                ],
+                "type": "string",
+                "description": "* `phase` - phase\n* `person` - person\n* `none` - none",
                 "x-trueppm-enum": "open"
             },
             "GroupMemberAddRequest": {
@@ -96515,6 +96583,19 @@
                             "minLength": 1,
                             "maxLength": 32
                         }
+                    },
+                    "board_prefs": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoardPrefsRequest"
+                            }
+                        ],
+                        "description": "Merged into the stored preferences key by key."
+                    },
+                    "sprint_card_seen": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Record that this sprint's card has opened itself once."
                     }
                 }
             },
@@ -108153,15 +108234,27 @@
                         "additionalProperties": {
                             "type": "string"
                         }
+                    },
+                    "board_prefs": {
+                        "$ref": "#/components/schemas/BoardPrefs"
+                    },
+                    "sprint_cards_seen": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Sprints whose card has already opened itself on the Board for the caller."
                     }
                 },
                 "required": [
+                    "board_prefs",
                     "landing",
                     "last_layouts",
                     "lens",
                     "lens_offer",
                     "seed_line",
                     "seeded_lens",
+                    "sprint_cards_seen",
                     "views"
                 ]
             },
@@ -114775,6 +114868,26 @@
                         "description": "Number of in-flight tasks in this sprint (#546).\n\nDrives the SprintPanel WIP chip \"WIP {wip_count}/{wip_limit}\".\n\"In flight\" is the IN_PROGRESS + REVIEW pair — the two columns that\ncarry per-column WIP limits by default — not BACKLOG/NOT_STARTED/COMPLETE.\nPrefers the ``wip_count`` annotation set on the list/detail queryset to\navoid an N+1; falls back to a single COUNT for the activate/close/cancel\nactions that build the instance outside that queryset.",
                         "readOnly": true
                     },
+                    "current_points": {
+                        "type": "integer",
+                        "description": "Story points in the sprint now, accepted work only (ADR-0102 §1).\n\nLive, unlike ``committed_points`` (the activation snapshot): an accepted\naddition counts, a pending one does not, and a removed task drops out.",
+                        "readOnly": true
+                    },
+                    "done_points": {
+                        "type": "integer",
+                        "description": "Points of the ``current_points`` tasks that are complete, so never more than it.\n\nLive, unlike ``completed_points``, which is written at close and is null before.",
+                        "readOnly": true
+                    },
+                    "current_task_count": {
+                        "type": "integer",
+                        "description": "Tasks behind ``current_points``: the unit for a sprint nobody has estimated.",
+                        "readOnly": true
+                    },
+                    "done_task_count": {
+                        "type": "integer",
+                        "description": "Completed tasks among ``current_task_count``.",
+                        "readOnly": true
+                    },
                     "activated_at": {
                         "type": "string",
                         "format": "date-time",
@@ -114815,6 +114928,10 @@
                     "completion_ratio_tasks",
                     "created_at",
                     "created_by",
+                    "current_points",
+                    "current_task_count",
+                    "done_points",
+                    "done_task_count",
                     "finish_date",
                     "id",
                     "milestone_bound_at",
@@ -115014,6 +115131,26 @@
                         "description": "Number of in-flight tasks in this sprint (#546).\n\nDrives the SprintPanel WIP chip \"WIP {wip_count}/{wip_limit}\".\n\"In flight\" is the IN_PROGRESS + REVIEW pair — the two columns that\ncarry per-column WIP limits by default — not BACKLOG/NOT_STARTED/COMPLETE.\nPrefers the ``wip_count`` annotation set on the list/detail queryset to\navoid an N+1; falls back to a single COUNT for the activate/close/cancel\nactions that build the instance outside that queryset.",
                         "readOnly": true
                     },
+                    "current_points": {
+                        "type": "integer",
+                        "description": "Story points in the sprint now, accepted work only (ADR-0102 §1).\n\nLive, unlike ``committed_points`` (the activation snapshot): an accepted\naddition counts, a pending one does not, and a removed task drops out.",
+                        "readOnly": true
+                    },
+                    "done_points": {
+                        "type": "integer",
+                        "description": "Points of the ``current_points`` tasks that are complete, so never more than it.\n\nLive, unlike ``completed_points``, which is written at close and is null before.",
+                        "readOnly": true
+                    },
+                    "current_task_count": {
+                        "type": "integer",
+                        "description": "Tasks behind ``current_points``: the unit for a sprint nobody has estimated.",
+                        "readOnly": true
+                    },
+                    "done_task_count": {
+                        "type": "integer",
+                        "description": "Completed tasks among ``current_task_count``.",
+                        "readOnly": true
+                    },
                     "activated_at": {
                         "type": "string",
                         "format": "date-time",
@@ -115063,6 +115200,10 @@
                     "completion_ratio_tasks",
                     "created_at",
                     "created_by",
+                    "current_points",
+                    "current_task_count",
+                    "done_points",
+                    "done_task_count",
                     "finish_date",
                     "id",
                     "milestone_bound_at",

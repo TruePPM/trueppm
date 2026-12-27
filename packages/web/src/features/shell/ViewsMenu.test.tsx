@@ -3,6 +3,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { ViewsMenu } from './ViewsMenu';
 
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      capabilities: [],
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+      workspaceName: 'Northwind',
+      isLoading: false,
+    }),
+  };
+});
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: vi.fn(() => 'proj-1') }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: vi.fn(() => ({ role: 200, isLoading: false })),
@@ -222,5 +235,20 @@ describe('ViewsMenu (ADR-0139)', () => {
 
       expect(mutate).toHaveBeenCalledWith(['grid', 'board'], expect.anything());
     });
+  });
+});
+
+describe('ViewsMenu with an area off (ADR-1460)', () => {
+  it('offers no toggle for an Agile view while Agile is off', () => {
+    areas.off = new Set();
+    const on = renderWithRouter(<ViewsMenu />, { initialEntries: ['/projects/proj-1/overview'] });
+    open();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Board/ })).toBeInTheDocument();
+    on.unmount();
+    areas.off = new Set(['agile']);
+    renderWithRouter(<ViewsMenu />, { initialEntries: ['/projects/proj-1/overview'] });
+    open();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Board/ })).not.toBeInTheDocument();
+    areas.off = new Set();
   });
 });

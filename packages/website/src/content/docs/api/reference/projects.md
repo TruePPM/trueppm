@@ -499,7 +499,9 @@ The `GET` and `PATCH` response:
   "seed_line": {"lens": "pm", "hidden_count": 3},
   "lens_offer": null,
   "landing": "overview",
-  "last_layouts": {"plan": "schedule"}
+  "last_layouts": {"plan": "schedule"},
+  "board_prefs": {"group": "person", "density": "compact"},
+  "sprint_cards_seen": []
 }
 ```
 
@@ -534,6 +536,11 @@ from **More** and by URL. Neither value is authorization; never read
 | `lens_offer_dismissed` | `pm` / `scrum_master` / `unified` | Dismiss the "Apply {lens} suggestions" offer for that lens |
 | `clear_seed` | boolean | **Show all**: drop this project's seed hides, keeping your own choices |
 | `last_layouts` | object | Remember the last layout per view, at most 8 entries |
+| `board_prefs` | object | How you left the Board, merged key by key: `group` (`phase` / `person` / `none`), `density` (`comfortable` / `compact`), `backlog_open` (boolean), `collapsed_lanes` (lane ids, at most 200; replaces the stored list) |
+| `sprint_card_seen` | UUID | Record that this sprint's card has opened itself once. It joins `sprint_cards_seen`, which keeps the newest 50 |
+
+`board_prefs` returns only what you have stored. An absent key means the Board's own
+default: phase lanes when the project has phases, comfortable cards, the backlog closed.
 
 `apply-seed/` takes `{"lens": "scrum_master", "dry_run": true}` (`pm`, `scrum_master` or `unified`). It and `reset/`
 return the diff the confirm dialog shows, and change only `seed` entries; your own
