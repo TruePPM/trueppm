@@ -1629,6 +1629,25 @@ describe('GanttEngineImpl — Space-to-arm pan (#491)', () => {
     expect(internals._ixCanvas.style.cursor).not.toBe('grab');
   });
 
+  it('leaves Space to the button of a dialog open over the hovered canvas (#5530)', () => {
+    const { engine } = setup();
+    engine.setTasks([makeTask('a', '2026-04-01', '2026-04-10')]);
+    const internals = internalsOf(engine);
+    internals._onPointerEnter();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.append(document.createElement('button'));
+    const preventDefault = vi.fn();
+    internals._onKeyDown({
+      code: 'Space',
+      key: ' ',
+      repeat: false,
+      target: dialog.firstElementChild,
+      preventDefault,
+    } as unknown as KeyboardEvent);
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
   it('ignores auto-repeat Space keydown', () => {
     const { engine } = setup();
     engine.setTasks([makeTask('a', '2026-04-01', '2026-04-10')]);

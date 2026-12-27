@@ -2310,25 +2310,6 @@ export function ScheduleView() {
   const dragPhase = useDragStore((s) => s.phase);
   const scheduleError = useScheduleStore((s) => s.scheduleError);
 
-  // An exact date saves through the same commit as Enter after a nudge, which also
-  // announces the outcome: the drag store alone writes nothing.
-  const { commitKeyboardReschedule } = scheduleCommit;
-  const handleDatePopoverConfirm = useCallback(
-    (newStart: string) => {
-      const taskId = datePopoverTask?.id;
-      setDatePopoverTask(null);
-      keyboardModeRef.current = false;
-      if (!navigator.onLine) {
-        useDragStore.getState().cancelDrag();
-        useScheduleStore.getState().setScheduleError("You're offline — change not saved.");
-        return;
-      }
-      useDragStore.getState().commitDrag(newStart);
-      if (taskId) commitKeyboardReschedule(taskId, newStart);
-    },
-    [datePopoverTask, commitKeyboardReschedule],
-  );
-
   const handleDatePopoverClose = useCallback(() => {
     setDatePopoverTask(null);
   }, []);
@@ -2612,7 +2593,7 @@ export function ScheduleView() {
   // Called here rather than earlier in the component because `authoringActive`
   // resolves from the role state above; the call is still unconditional and its
   // position is stable across renders, which is what the rules of hooks require.
-  useKeyboardReschedule({
+  const { commitReschedule } = useKeyboardReschedule({
     engine,
     tasks: allTasks,
     links: allLinks,
@@ -2630,6 +2611,23 @@ export function ScheduleView() {
     // confirmation gesture differs (Enter vs popover).
     onCommitReschedule: scheduleCommit.commitKeyboardReschedule,
   });
+
+  // An exact date saves through the same commit as Enter after a nudge, which previews
+  // the date first and announces the outcome: the drag store alone writes nothing.
+  const handleDatePopoverConfirm = useCallback(
+    (newStart: string) => {
+      const taskId = datePopoverTask?.id;
+      setDatePopoverTask(null);
+      keyboardModeRef.current = false;
+      if (!navigator.onLine) {
+        useDragStore.getState().cancelDrag();
+        useScheduleStore.getState().setScheduleError("You're offline — change not saved.");
+        return;
+      }
+      if (taskId) commitReschedule(taskId, newStart);
+    },
+    [datePopoverTask, commitReschedule],
+  );
 
   /**
    * The outline panel's real box on the active surface (#2960).

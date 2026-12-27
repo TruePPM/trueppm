@@ -145,4 +145,88 @@ test.describe('Keyboard reschedule commits over the wire (#3197)', () => {
     await expect(live).toHaveText(/This task cannot be moved\./);
     await expect(live).not.toHaveText(/Reschedule confirmed/);
   });
+
+  test.describe('an exact date typed with D (#5530)', () => {
+    const TYPED = '2026-04-08';
+
+    /** Nudge once, open the exact-date dialog over the nudge, and type a date. */
+    async function typeDate(page: import('@playwright/test').Page) {
+      await page.getByRole('option', { name: /Foundation/ }).focus();
+      await page.keyboard.press('r');
+      await expect(page.getByTestId('preview-overlay')).toBeVisible();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('d');
+      const dialog = page.getByRole('dialog', { name: /Reschedule: Foundation/ });
+      await dialog.getByLabel('Start date').fill(TYPED);
+      return dialog;
+    }
+
+    for (const key of ['Enter', 'Space']) {
+      test(`${key} on Confirm saves the typed date, not the nudge, and says it is held`, async ({
+        page,
+      }) => {
+        const store = await setupTaskStore(page, { tasks: FIXTURE_TASKS });
+        await open(page);
+        // Resting on the chart, where Space also arms the pan.
+        await page.mouse.move(900, 500);
+        const dialog = await typeDate(page);
+        await dialog.getByRole('button', { name: 'Confirm' }).focus();
+        // Neither arrow may reach the nudge behind the dialog.
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowLeft');
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press(key);
+        await expect(dialog).toBeHidden();
+
+        // The data date is long past April 8, so the schedule holds the task later.
+        await expect(page.locator('[aria-live="assertive"]')).toHaveText(
+          /Reschedule confirmed\. Saved: start no earlier than Apr 8\. The schedule places this task at /,
+        );
+        await expect(page.getByText('Saved: start no earlier than Apr 8.').first()).toBeVisible();
+        expect(store.patches).toHaveLength(1);
+        expect(store.patches[0]).toMatchObject({ planned_start: TYPED });
+      });
+
+      test(`${key} on Cancel saves nothing and returns to the nudge`, async ({ page }) => {
+        const store = await setupTaskStore(page, { tasks: FIXTURE_TASKS });
+        await open(page);
+        const dialog = await typeDate(page);
+        await dialog.getByRole('button', { name: 'Cancel' }).focus();
+        await page.keyboard.press(key);
+        await expect(dialog).toBeHidden();
+        await expect(page.getByText(/Enter confirm · Esc cancel/)).toBeVisible();
+        // The next save is the nudge, and it is the only one.
+        await page.keyboard.press('Enter');
+        await expect.poll(() => store.patches.length).toBe(1);
+        expect(store.patches[0]).toMatchObject({ planned_start: '2026-04-07' });
+      });
+    }
+
+    test('Escape closes the dialog and keeps the reschedule', async ({ page }) => {
+      const store = await setupTaskStore(page, { tasks: FIXTURE_TASKS });
+      await open(page);
+      const dialog = await typeDate(page);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText(/Enter confirm · Esc cancel/)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('[aria-live="assertive"]')).toHaveText('Reschedule cancelled.');
+      expect(store.patches).toHaveLength(0);
+    });
+  });
+
+  test('the arrow keys move between bars again after a reschedule is saved', async ({ page }) => {
+    const store = await setupTaskStore(page, { tasks: FIXTURE_TASKS });
+    await open(page);
+    await page.getByRole('option', { name: /Foundation/ }).focus();
+    await page.keyboard.press('r');
+    await expect(page.getByTestId('preview-overlay')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => store.patches.length).toBe(1);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: /Framing/ })).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeFocused();
+  });
 });

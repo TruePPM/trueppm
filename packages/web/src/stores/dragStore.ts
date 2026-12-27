@@ -106,6 +106,10 @@ export const useDragStore = create<DragState>((set) => ({
     set({
       phase: 'committing',
       confirmedStart: confirmedStart ?? null,
+      // The keys belong to the bars again from here. Nothing later resets this: the
+      // phase stays 'committing' until the next gesture starts.
+      isKeyboardMode: false,
+      keyboardDelta: 0,
       previewResults: [],
       worstMilestone: null,
       overflowCount: 0,

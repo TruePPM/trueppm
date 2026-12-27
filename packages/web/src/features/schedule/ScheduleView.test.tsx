@@ -379,12 +379,15 @@ const useKeyboardRescheduleMock =
   vi.fn<
     (options: { externalLinks?: TaskLink[]; onOpenDatePopover: (taskId: string) => void }) => void
   >();
+const commitRescheduleMock = vi.fn<(taskId: string, newStart: string) => void>();
 vi.mock('@/hooks/useDragCpm', () => ({
   useDragCpm: (options: { externalLinks?: TaskLink[] }) => useDragCpmMock(options),
 }));
 vi.mock('@/hooks/useKeyboardReschedule', () => ({
-  useKeyboardReschedule: (options: Parameters<typeof useKeyboardRescheduleMock>[0]) =>
-    useKeyboardRescheduleMock(options),
+  useKeyboardReschedule: (options: Parameters<typeof useKeyboardRescheduleMock>[0]) => {
+    useKeyboardRescheduleMock(options);
+    return { commitReschedule: commitRescheduleMock };
+  },
 }));
 vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useTaskMutations')>();
@@ -474,10 +477,9 @@ vi.mock('./useDependencyHover', () => ({
     successors: new Set<string>(),
   }),
 }));
-const commitKeyboardRescheduleMock = vi.fn<(taskId: string, newStart: string) => void>();
 vi.mock('./useScheduleCommit', () => ({
   useScheduleCommit: () => ({
-    commitKeyboardReschedule: commitKeyboardRescheduleMock,
+    commitKeyboardReschedule: vi.fn(),
     state: null,
     beforeStartPrompt: null,
     isPending: false,
@@ -3908,13 +3910,13 @@ describe('cross-project anchors in the drag preview', () => {
 });
 
 describe('exact date entry during a keyboard reschedule', () => {
-  it('saves the typed date through the keyboard commit', () => {
+  it('saves the typed date through the commit that previews it first', () => {
     renderSchedule();
     const target = mockTasks!.find((t) => !t.isSummary)!;
     act(() => useKeyboardRescheduleMock.mock.lastCall![0].onOpenDatePopover(target.id));
     expect(datePopoverMock.taskId).toBe(target.id);
     act(() => datePopoverMock.confirm!('2027-03-01'));
-    expect(commitKeyboardRescheduleMock).toHaveBeenCalledWith(target.id, '2027-03-01');
+    expect(commitRescheduleMock).toHaveBeenCalledExactlyOnceWith(target.id, '2027-03-01');
     expect(datePopoverMock.taskId).toBeNull();
   });
 });

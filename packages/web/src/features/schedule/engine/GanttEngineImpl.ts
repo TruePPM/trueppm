@@ -75,6 +75,7 @@ import type { BaselineDates, ChartRenderOptions, DependencyLayout } from './Gant
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import { CHART_HEADER_HEIGHT, subscribeCadenceRail } from '../scheduleConstants';
+import { isDialogKey } from '@/lib/dialogKeys';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -2382,6 +2383,8 @@ export class GanttEngineImpl implements GanttEngine {
     if (e.code !== 'Space' && e.key !== ' ') return;
     if (!this._canvasHovered) return;
     if (this._isEditableTarget(e.target)) return;
+    // A dialog can open over a canvas the pointer still rests on: Space presses its buttons.
+    if (isDialogKey(e)) return;
     if (e.repeat) return;
     // Suppress the page scroll Space would otherwise trigger while panning.
     e.preventDefault();

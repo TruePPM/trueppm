@@ -33,7 +33,7 @@ import {
   parseGuardrailBlockedError,
 } from './useTaskMutations';
 import type { Task } from '@/types';
-import { applyTaskDatesDelta } from '@/hooks/useScheduleTasks';
+import { applyTaskDatesDelta, applyTaskFloatDelta } from '@/hooks/useScheduleTasks';
 import { needsBaselineVarianceRefetch } from '@/lib/baselineFinishVariance';
 import { useSchedulerStore } from '@/stores/schedulerStore';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
@@ -199,12 +199,30 @@ describe('useRescheduleTask', () => {
       result.current.mutate(payload);
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
       qc.setQueryData<Task[]>(['tasks', 'proj1'], (old) =>
-        old?.map((t) => ({ ...t, start: '2026-01-05', earlyStart: '2026-01-05' })),
+        old?.map((t) => ({ ...t, start: '2026-01-08', finish: '2026-01-14' })),
       );
       await vi.advanceTimersByTimeAsync(4000);
       expect(
         spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]'),
       ).toHaveLength(0);
+    });
+
+    it.each([
+      ['a float-only delta', (t: Task) => applyTaskFloatDelta(t, ['t1', null, null, 3, 1])],
+      ["a teammate's rename", (t: Task) => ({ ...t, name: 'Renamed' })],
+    ])('still refetches when %s has replaced the optimistic row (#5530)', async (_n, replace) => {
+      useWsConnectionStore.getState().markLive();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], [{ ...baseTask, isComplete: true }]);
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
+      result.current.mutate(payload);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], (old) => old?.map(replace));
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(
+        spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]'),
+      ).toHaveLength(1);
     });
 
     it('refetches a write the server held, once the recalculation has finished (#5530)', async () => {

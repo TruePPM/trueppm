@@ -469,7 +469,21 @@ function captureDemoOverlay(err: unknown, taskId: string, dates: DemoOverlayEntr
   });
 }
 
-/** The cached row of one task, by reference: an event that touches it replaces the object. */
+/**
+ * Whether two copies of a row carry the same dates. Values, not object identity: a
+ * float-only delta or a teammate's edit of another field also replaces the row, and
+ * neither says where the server placed it.
+ */
+function sameDates(a: Task, b: Task): boolean {
+  return (
+    a.start === b.start &&
+    a.finish === b.finish &&
+    a.duration === b.duration &&
+    a.plannedStart === b.plannedStart
+  );
+}
+
+/** The cached row of one task. */
 function cachedTask(queryClient: QueryClient, projectId: string, taskId: string): Task | undefined {
   return queryClient.getQueryData<Task[]>(['tasks', projectId])?.find((t) => t.id === taskId);
 }
@@ -485,8 +499,8 @@ const MAX_RECALC_WAITS = 10;
  * success while the WebSocket is live: the CPM-computed dates for dependents arrive as
  * pushed events (or the 30 s fallback poll of `useScheduleTasks` when the socket is not
  * live). With the socket down that is a long window of stale dependent bars, so a
- * non-live socket schedules ONE delayed refetch (#2062). So does a live one when no
- * event has replaced the optimistic row by then: the server moved nothing (it holds the
+ * non-live socket schedules ONE delayed refetch (#2062). So does a live one when the row
+ * still carries the optimistic dates by then: the server moved nothing (it holds the
  * task where it is, or the work is done), so it pushed nothing to correct the row with.
  */
 export function useRescheduleTask() {
@@ -610,13 +624,15 @@ export function useRescheduleTask() {
       // feed here is safe (#1867).
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId, id] });
       // A write the server holds, or one on done work, moves nothing and pushes no event
-      // that would replace the optimistic row, so with the socket live the check is
-      // whether the row is still the one written here.
+      // that would correct the optimistic dates, so with the socket live the check is
+      // whether the row still carries the dates written here. Server dates that equal
+      // them cost one needless read, which is better than keeping a wrong date.
       const settle = (waits: number) => {
         setTimeout(() => {
           if (useWsConnectionStore.getState().state === 'live') {
             const row = cachedTask(queryClient, projectId, id);
-            if (row === undefined || row !== context?.optimisticRow) return;
+            const written = context?.optimisticRow;
+            if (!row || !written || !sameDates(row, written)) return;
             // Reading before the run lands would draw the pre-CPM dates.
             if (useSchedulerStore.getState().isRecalculating && waits < MAX_RECALC_WAITS) {
               settle(waits + 1);
