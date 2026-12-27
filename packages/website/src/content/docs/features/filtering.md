@@ -47,7 +47,7 @@ A reference matches whole, so `T-1` will not find `T-10`.
 - **Grid** and **Board** will hide the tasks that do not match.
 - **Schedule** will keep every row and dim the ones that do not match, because a hidden
   task still drives the dates of the others. See
-  [Filter the Schedule](/features/schedule/#filter-the-schedule).
+  [Filter the Schedule](/features/schedule/view/#filter-the-schedule).
 
 Some settings belong to one view and will stay there: **Milestones only** and **Only
 matching rows** on the Schedule, and the lanes, priority, due-this-week and unassigned

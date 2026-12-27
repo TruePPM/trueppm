@@ -450,6 +450,7 @@ export default defineConfig({
                   collapsed: true,
                   items: [
                     { slug: "features/schedule", label: "Overview" },
+                    { slug: "features/schedule/view" },
                     { slug: "features/schedule/dates" },
                     { slug: "features/schedule/editing" },
                     { slug: "features/schedule/sprint-windows" },
