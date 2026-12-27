@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { shareLinksKey } from '@/features/settings/hooks/useShareLinks';
 import { apiClient } from '@/api/client';
-import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
+import { invalidateCommitmentHealth, invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
   DurationChangePercentPolicy,
   EstimationMode,
@@ -116,6 +116,8 @@ export interface UpdateProjectPayload {
   code?: string;
   /** The finish the project is measured against (ADR-1464); null clears it. Admin+. */
   commitment_date?: string | null;
+  /** The reason behind a health report. Refused (400) while `health` is AUTO. */
+  health_report_note?: string;
   /** PM health override; AUTO defers to the engine's band. */
   health?: ProjectHealth;
   /** Workspace or private listing scope. */
@@ -252,8 +254,11 @@ export function useUpdateProject(projectId: string | null | undefined) {
       return res.data;
     },
     onSuccess: (_data, payload) => {
-      // The checklist's "Set a commitment" item reads this date.
-      if ('commitment_date' in payload) invalidateGettingStarted(queryClient);
+      // The checklist's "Set a commitment" item reads this date, or else the target
+      // date of the project's program.
+      if ('commitment_date' in payload || 'program' in payload) {
+        invalidateGettingStarted(queryClient);
+      }
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
         // Turning cost off removes it from links the Sharing section lists on the same page.
@@ -343,8 +348,9 @@ export interface CommitProjectResult {
  *
  * Invalidates `['project', id]` (the `lifecycle` flip, which hides the Commit
  * affordance), `['projects']` (drafts are excluded from aggregate lists, so the
- * project may now appear where it did not), and `['baselines', id]` (v1 is new and
- * active, so the baseline surfaces are stale).
+ * project may now appear where it did not), `['baselines', id]` (v1 is new and
+ * active, so the baseline surfaces are stale), and every reader of the commitment,
+ * which is now v1's finish.
  */
 export function useCommitProject(projectId: string | null | undefined) {
   const queryClient = useQueryClient();
@@ -358,6 +364,7 @@ export function useCommitProject(projectId: string | null | undefined) {
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
         void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
+        invalidateCommitmentHealth(queryClient, projectId);
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },

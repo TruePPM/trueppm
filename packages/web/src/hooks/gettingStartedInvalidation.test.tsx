@@ -1,8 +1,9 @@
 /**
  * The getting-started checklist stays mounted in the shell while an admin works, so
  * a mutation that changes one of its facts (a project, a task or dependency, an
- * invite or teammate) has to refetch it, or the item stays unticked until a window
- * refocus. Edits must not: the facts are existence checks and an edit cannot move one.
+ * invite or teammate, a commitment) has to refetch it, or the item stays unticked until
+ * a window refocus. Other edits must not: the facts are existence checks and an edit
+ * cannot move one.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -15,8 +16,10 @@ import { GETTING_STARTED_QUERY_KEY } from '@/lib/gettingStartedCache';
 // passes a bare object method around and trips @typescript-eslint/unbound-method.
 const { getMock } = vi.hoisted(() => ({ getMock: vi.fn() }));
 vi.mock('@/api/client', () => {
-  const ok = vi.fn().mockResolvedValue({ data: { id: 'x', applied: [], status: 'success' } });
-  getMock.mockResolvedValue({ data: { id: 'x', applied: [], status: 'success' } });
+  const ok = vi
+    .fn()
+    .mockResolvedValue({ data: { id: 'x', applied: [], status: 'success', is_active: true } });
+  getMock.mockResolvedValue({ data: { id: 'x', applied: [], status: 'success', results: [] } });
   return { apiClient: { get: getMock, post: ok, patch: ok, put: ok, delete: ok } };
 });
 
@@ -39,6 +42,15 @@ import {
 } from '@/features/settings/hooks/useWorkspaceGroupMutations';
 import { useBatchPull } from '@/features/programs/backlog/hooks/useBatchPull';
 import { usePullItem } from '@/features/programs/backlog/hooks/usePullItem';
+import { useActivateBaseline, useCreateBaseline, useDeleteBaseline } from '@/hooks/useBaselines';
+import { useBaselineDecision } from '@/hooks/useChangeset';
+import {
+  useAssignProjectToProgram,
+  useDeleteProgram,
+  useSplitProgram,
+  useUpdateProgram,
+} from '@/hooks/useProgramMutations';
+import { useShiftSampleDates } from '@/hooks/useProgramSeedIo';
 import { useProjectPhases } from '@/hooks/useProjectPhases';
 import { useResolvePendingDependency } from '@/hooks/useCrossProjectReview';
 import { useCsvImportStatus } from '@/hooks/useCsvImport';
@@ -70,6 +82,7 @@ import {
 import { useCreateProjectFromImport, useImportMsProject } from '@/hooks/useMsProjectImportExport';
 import {
   useArchiveProject,
+  useCommitProject,
   useCreateProject,
   useDeleteProject,
   useRestoreProject,
@@ -220,6 +233,61 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
   ],
 ];
 
+// Writes that can give a project a commitment, take it away or move it. The checklist
+// item, the shell badge and My Work's summary all read it, so all three must refetch.
+const commitment: typeof refetching = [
+  ['commit a plan', () => useCommitProject(P) as never, undefined],
+  ['capture and activate a first baseline', () => useCreateBaseline(P) as never, undefined],
+  ['activate a baseline', () => useActivateBaseline(P) as never, 'b1'],
+  ['delete a baseline', () => useDeleteBaseline(P) as never, 'b1'],
+  ['take a new baseline', () => useBaselineDecision(P) as never, { kind: 'taken' }],
+  ['set a commitment', () => useUpdateProject(P) as never, { commitment_date: '2026-06-12' }],
+  ['move a project from its settings', () => useUpdateProject(P) as never, { program: 'pg1' }],
+  [
+    'move a project between programs',
+    () => useAssignProjectToProgram() as never,
+    { projectId: P, programId: 'pg1' },
+  ],
+  [
+    'change a program target date',
+    () => useUpdateProgram() as never,
+    { programId: 'pg1', patch: { target_date: '2026-06-12' } },
+  ],
+  ['delete a program', () => useDeleteProgram() as never, 'pg1'],
+  ['split a program', () => useSplitProgram() as never, { programId: 'pg1', splits: [] }],
+  ['shift sample dates', () => useShiftSampleDates() as never, 'pg1'],
+];
+
+describe('commitment freshness', () => {
+  const invalidated = () =>
+    (spy.mock.calls as unknown[][]).map(
+      ([f]) => ((f as { queryKey?: unknown[] } | undefined)?.queryKey ?? [])[0],
+    );
+
+  it.each(commitment)('%s refetches every reader of it', async (_label, hook, vars) => {
+    const { result } = renderHook(() => hook(), { wrapper });
+    act(() => {
+      result.current.mutate(vars as never);
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidated()).toEqual(
+      expect.arrayContaining(['shellStats', 'projectsHealthSummary', ...GETTING_STARTED_QUERY_KEY]),
+    );
+  });
+
+  it('a comparison capture beside an active baseline moves nothing', async () => {
+    getMock.mockResolvedValueOnce({ data: { results: [{ id: 'b0', is_active: true }] } });
+    const { apiClient } = await import('@/api/client');
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: { id: 'b1', is_active: false } });
+    const { result } = renderHook(() => useCreateBaseline(P), { wrapper });
+    act(() => {
+      result.current.mutate();
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidated()).toEqual(['baselines']);
+  });
+});
+
 describe('getting-started checklist freshness', () => {
   it.each(refetching)('%s refetches the checklist facts', async (_label, hook, vars) => {
     const { result } = renderHook(() => hook(), { wrapper });
@@ -232,6 +300,11 @@ describe('getting-started checklist freshness', () => {
 
   const edits: [string, () => { mutate: (v: never) => void; isSuccess: boolean }, unknown][] = [
     ['rename or edit a project', () => useUpdateProject(P) as never, { name: 'B' }],
+    [
+      'rename or edit a program',
+      () => useUpdateProgram() as never,
+      { programId: 'pg1', patch: { name: 'B' } },
+    ],
     ['edit a dependency', () => useUpdateDependency(P) as never, { id: 'd1', lag: 2 }],
     [
       'toggle task complete',

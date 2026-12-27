@@ -173,8 +173,10 @@ comparison without a new simulation.
 
 From 0.5 a project Admin or Owner will set the project's own date with **Set
 commitment**, offered on the health badge when a project has no commitment and in the
-[getting started checklist](/features/getting-started-checklist/). It is the
-`commitment_date` field on the project. API tokens can't set it.
+[getting started checklist](/features/getting-started-checklist/). When that date is the one
+in use, the badge offers **Change commitment**, which also clears it. It is the
+`commitment_date` field on the project. API tokens can't set it, or
+[move the commitment any other way](/administration/rbac/#health-report-and-commitment-date).
 
 ## Project health
 
@@ -183,14 +185,17 @@ The health badge shows one of four readings. **On track**, **At risk** and
 the two is missing, and the badge says which.
 
 A project manager's own report takes precedence over the engine. The badge then shows
-both, "PM reports On track · engine says Critical", with the report's age. After 14 days
+both, "PM reports On track · engine says Critical", with the report's age and the project
+manager's note, if there is one. After 14 days
 it asks the project manager to confirm the report. My Work lists every report of yours
 that old and confirms them in one step.
 
 A program shows the worst health band among its projects, says how many projects it
 covers, and names the project that set it when you can open that project. Projects that
 are not computable are left out and counted. TruePPM doesn't combine health across
-programs.
+programs into a band or a workspace total. The
+[My projects](/features/my-work/#my-projects-health-shipped-in-04) strip on My Work does
+count bands, but only over the projects you are a member of.
 
 ## When a figure cannot be computed
 

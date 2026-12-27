@@ -78,10 +78,24 @@ minter leaves the token with no user to act as.
 From 0.5 two project facts take a **person** who is project **Admin** or **Owner**: the
 health report (with its note) and the project's commitment date. Scheduler, Member and
 Viewer are refused, and so is every API token whatever its owner's role, because the
-commitment is the date the health band is measured against. A refused token attempt is
-recorded in the agent actions log. A program import is held to the same rule: a token can't
-import a document that sets either one. Confirming reports in bulk applies the same rule to
-each project separately.
+commitment is the date the health band is measured against. Confirming reports in bulk
+applies the same rule to each project separately.
+
+The commitment can also come from the active baseline or the program's target date, so
+every other way to move it is closed to API tokens too. The roles below don't change:
+
+| Action | A person needs | API token |
+|---|---|---|
+| Commit a plan, activate a baseline, take or keep a baseline decision | Project Admin | Refused |
+| Delete the active baseline | Project Owner | Refused. Other baselines stay open to a token |
+| Set or change a program's target date | Program Admin | Refused. Other program fields stay open |
+| Move a project to another program, or out of one | Project Admin and Program Admin | Refused when it changes the commitment |
+| Delete, split or restore a program | Program Owner | Refused when the program's target date is a project's commitment |
+| Import a program document | Any signed-in user | Refused when it sets a health report, a commitment date or an active baseline |
+
+A project with its own commitment date or an active baseline doesn't read its program's
+target date, so a token can still move it between programs. Each refused attempt is
+recorded in the agent actions log.
 
 ### The one program fact a project role reaches
 

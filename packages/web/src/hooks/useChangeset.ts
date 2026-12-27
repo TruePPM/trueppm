@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
+import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
 
 /** One structural act, or batched group of acts, on a committed plan (ADR-1477). */
 export interface ApiChangesetEntry {
@@ -192,8 +193,7 @@ export function useBaselineDecision(projectId: string | null | undefined) {
       // A new active baseline changes what health is measured against, the tick writes the
       // project's own date, and a linked decision now names the baseline it led to.
       void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
-      void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
-      void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+      invalidateCommitmentHealth(queryClient, projectId);
       void queryClient.invalidateQueries({ queryKey: ['program-decisions'] });
     },
   });

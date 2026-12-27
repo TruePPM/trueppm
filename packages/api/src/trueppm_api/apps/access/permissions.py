@@ -2603,6 +2603,8 @@ class IsNotTokenForScopeDecision(IsNotTokenAuthenticated):
     """
 
     message = "Accepting or rejecting sprint scope changes requires a person, not an API token."
+    #: Read by the OpenAPI schema, so the documented 403 carries this class's reason.
+    refuses_as_identity = True
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         # layering-ok: token-refusal audit (ADR-1485 D10), same edge as the MCP mixin
@@ -2662,6 +2664,41 @@ class IsNotTokenForHealthReport(IsNotTokenForScopeDecision):
             if not isinstance(body, Mapping) or not self.human_only_fields.intersection(body):
                 return True
         return super().has_permission(request, view)
+
+
+class IsNotTokenForCommitment(IsNotTokenForHealthReport):
+    """Refuse ``ApiToken`` callers who move the date a project's health is measured against.
+
+    The commitment is read from three places (ADR-1464): the active baseline's finish,
+    then ``Project.commitment_date``, then ``Program.target_date``. Guarding only the
+    middle one left the other two open, and a token that moved a program's target date
+    turned a critical project green. So committing a plan, activating a baseline and
+    taking a baseline decision refuse a token whole, and a program create or update
+    refuses one whose body carries ``target_date``; every other program field stays open.
+
+    A write that moves the date only in some states (deleting the active baseline,
+    moving a project that is measured against its program's date) cannot be judged from
+    the route, so its handler calls :func:`refuse_token_commitment_move` instead.
+    """
+
+    message = (
+        "Moving the date a project's health is measured against (committing the plan, "
+        "changing its active baseline, or changing a program target date) requires a "
+        "person, not an API token."
+    )
+    human_only_fields = frozenset({"target_date"})
+
+
+def refuse_token_commitment_move(request: Request, view: APIView) -> None:
+    """Raise the :class:`IsNotTokenForCommitment` refusal if the caller is an API token.
+
+    For a handler that learns only from the row that its write moves a commitment. Skips
+    the class's body-field check, which reads the route's action and would let these
+    through. A person passes untouched.
+    """
+    guard = IsNotTokenForCommitment()
+    if not IsNotTokenForScopeDecision.has_permission(guard, request, view):
+        raise PermissionDenied(guard.message)
 
 
 def refuse_token_capability_change(request: Request, view: APIView) -> bool:

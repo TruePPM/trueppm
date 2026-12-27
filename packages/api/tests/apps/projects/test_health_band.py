@@ -17,7 +17,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.access.services import create_program
+from trueppm_api.apps.access.services import create_program, delete_program_cascade
 from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.health_band import compute_health_band, program_health_facts
@@ -345,7 +345,12 @@ def test_a_commitment_is_kept_in_project_history(pm: Any, calendar: Calendar) ->
     ],
 )
 @pytest.mark.parametrize(
-    "body", [{"commitment_date": "2026-06-12"}, {"health": "CRITICAL"}, {"health_report_note": "x"}]
+    "body",
+    [
+        {"commitment_date": "2026-06-12"},
+        {"health": "CRITICAL"},
+        {"health": "CRITICAL", "health_report_note": "x"},
+    ],
 )
 def test_only_admin_and_owner_set_a_commitment_or_a_report(
     calendar: Calendar, db: object, role: int, status: int, body: dict[str, str]
@@ -405,6 +410,210 @@ def test_a_token_cannot_import_what_it_may_not_write(field: dict[str, str]) -> N
     del seed["projects"][0][next(iter(field))]
     resp = _bearer(_token(owner)).post("/api/v1/programs/import/", seed, format="json")
     assert resp.status_code == 400
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"projects": [{"slug": "a", "name": "A", "baselines": [{"name": "B", "is_active": True}]}]},
+        {
+            "projects": [{"slug": "a", "name": "A"}],
+            "events": [{"action": "baseline.capture", "target": "project:a", "is_active": True}],
+        },
+    ],
+    ids=["declared", "replayed"],
+)
+def test_a_token_cannot_import_an_active_baseline(extra: dict[str, Any]) -> None:
+    owner = User.objects.create_user(username="hb-import-bl", password="pw")
+    seed = {"program": {"slug": "p"}, **extra}
+    client = _bearer(_token(owner))
+    assert client.post("/api/v1/programs/import/", seed, format="json").status_code == 403
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+    # An inactive one is only a comparison, so the same document reaches the validator.
+    for entry in extra.get("events", extra["projects"][0].get("baselines")):
+        entry["is_active"] = False
+    assert client.post("/api/v1/programs/import/", seed, format="json").status_code == 400
+
+
+# ── every other write that moves the commitment ─────────────────────────────
+
+
+LATER = "2027-01-29"
+
+
+def _commitment_setup(owner: Any) -> tuple[Program, Project]:
+    """A critical draft project measured against its program's target date."""
+    program = create_program(
+        name="Prog", description="", methodology=Methodology.HYBRID, created_by=owner
+    )
+    Program.objects.filter(pk=program.pk).update(target_date=COMMITMENT)
+    program.refresh_from_db()
+    project = _project(Calendar.objects.create(name="C"), "P", owner, program=program)
+    _forecast(project, 30)
+    return program, project
+
+
+def _commitment_call(call: str, program: Program, project: Project, owner: Any) -> tuple[Any, ...]:
+    """(method, url, body) of one write that moves ``project``'s commitment."""
+    prog_url, proj_url = f"/api/v1/programs/{program.pk}/", f"/api/v1/projects/{project.pk}/"
+    if call == "program date":
+        return "patch", prog_url, {"target_date": LATER}
+    if call == "program date cleared":
+        return "patch", prog_url, {"target_date": None}
+    if call == "program create":
+        return "post", "/api/v1/programs/", {"name": "New", "target_date": LATER}
+    if call == "program delete":
+        return "delete", prog_url, None
+    if call == "program split":
+        body = {"splits": [{"name": "Sub", "project_ids": [str(project.pk)]}]}
+        return "post", f"{prog_url}split/", body
+    if call == "program restore":
+        delete_program_cascade(program.pk, actor=owner)
+        return "post", f"{prog_url}restore/", None
+    if call == "program move":
+        other = create_program(
+            name="Later", description="", methodology=Methodology.HYBRID, created_by=owner
+        )
+        Program.objects.filter(pk=other.pk).update(target_date=LATER)
+        return "patch", proj_url, {"program": str(other.pk)}
+    if call == "leave program":
+        return "patch", proj_url, {"program": None}
+    if call == "commit":
+        return "post", f"{proj_url}commit/", None
+    if call == "baseline decision":
+        body = {"kind": "kept", "expected_open_count": 0}
+        return "post", f"{proj_url}baseline-decisions/", body
+    _baseline(project, COMMITMENT)
+    baseline = Baseline.objects.get(project=project)
+    if call == "baseline activate":
+        Baseline.objects.filter(pk=baseline.pk).update(is_active=False)
+        return "post", f"{proj_url}baselines/{baseline.pk}/activate/", None
+    assert call == "baseline delete"
+    return "delete", f"{proj_url}baselines/{baseline.pk}/", None
+
+
+COMMITMENT_CALLS = [
+    "program date",
+    "program date cleared",
+    "program create",
+    "program delete",
+    "program split",
+    "program restore",
+    "program move",
+    "leave program",
+    "commit",
+    "baseline decision",
+    "baseline activate",
+    "baseline delete",
+]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", COMMITMENT_CALLS)
+def test_a_token_cannot_move_the_commitment(call: str) -> None:
+    """The owner's token is refused with one audit row, and nothing it aimed at moved."""
+    owner = User.objects.create_user(username="hb-line", password="pw")
+    program, project = _commitment_setup(owner)
+    draft = Project.objects.filter(pk=project.pk)
+    draft.update(lifecycle="draft")
+    method, url, body = _commitment_call(call, program, project, owner)
+
+    def state() -> Any:
+        return (
+            list(Program.objects.order_by("pk").values("pk", "target_date", "is_deleted")),
+            list(draft.values("program_id", "commitment_date", "lifecycle")),
+            list(Baseline.objects.values("pk", "is_active", "is_deleted")),
+        )
+
+    before = state()
+    resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "requires a person" in str(resp.data)
+    assert state() == before
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", [c for c in COMMITMENT_CALLS if c != "baseline decision"])
+def test_a_person_can_still_move_the_commitment(call: str) -> None:
+    """The same calls signed in, so the refusals above are about the credential."""
+    owner = User.objects.create_user(username="hb-person", password="pw")
+    program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(lifecycle="draft")
+    method, url, body = _commitment_call(call, program, project, owner)
+    resp = getattr(_client(owner), method)(url, body, format="json")
+    assert resp.status_code in (200, 201, 204), resp.data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_detach_a_trashed_project_from_its_commitment() -> None:
+    """Trash the project, delete its program, restore it: the same move in three steps."""
+    owner = User.objects.create_user(username="hb-trash", password="pw")
+    program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    assert client.delete(f"/api/v1/projects/{project.pk}/").status_code == 204
+    assert client.delete(f"/api/v1/programs/{program.pk}/").status_code == 403
+    assert client.post(f"/api/v1/projects/{project.pk}/restore/").status_code == 200
+    project.refresh_from_db()
+    assert project.program_id == program.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", ["program delete", "program move", "leave program"])
+def test_a_token_may_move_a_project_that_has_its_own_commitment(call: str) -> None:
+    """The guard is about the date, not the program: nothing here moves what health reads."""
+    owner = User.objects.create_user(username="hb-own", password="pw")
+    program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+    method, url, body = _commitment_call(call, program, project, owner)
+    resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
+    assert resp.status_code in (200, 204), resp.data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_still_change_other_program_fields_and_comparison_baselines() -> None:
+    owner = User.objects.create_user(username="hb-other", password="pw")
+    program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    resp = client.patch(f"/api/v1/programs/{program.pk}/", {"description": "x"}, format="json")
+    assert resp.status_code == 200, resp.data
+    baselines = f"/api/v1/projects/{project.pk}/baselines/"
+    created = client.post(baselines, {"name": "Compare"}, format="json")
+    assert created.status_code == 201, created.data
+    assert created.data["is_active"] is False
+    assert client.delete(f"{baselines}{created.data['id']}/").status_code == 204
+
+
+# ── the report's note ───────────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("before", [Health.AUTO, Health.AT_RISK])
+def test_a_note_without_a_report_is_refused(calendar: Calendar, pm: Any, before: Health) -> None:
+    project = _project(calendar, "P", pm, health=before)
+    url = f"/api/v1/projects/{project.pk}/"
+    body = {"health_report_note": "why"} | ({"health": "AUTO"} if before != Health.AUTO else {})
+    resp = _client(pm).patch(url, body, format="json")
+    assert resp.status_code == 400
+    assert "health_report_note" in resp.data
+    project.refresh_from_db()
+    assert (project.health, project.health_report_note) == (before, "")
+    # A blank note clears nothing and asserts nothing, so a full-form save still works.
+    resp = _client(pm).patch(url, {"health": "AUTO", "health_report_note": ""}, format="json")
+    assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+def test_a_note_can_be_edited_on_a_standing_report(calendar: Calendar, pm: Any) -> None:
+    project = _project(calendar, "P", pm, health=Health.AT_RISK)
+    resp = _client(pm).patch(
+        f"/api/v1/projects/{project.pk}/", {"health_report_note": "Vendor slipped"}, format="json"
+    )
+    assert resp.status_code == 200, resp.data
+    assert _summary(pm, project).data["health_report_note"] == "Vendor slipped"
 
 
 @pytest.mark.django_db(transaction=True)

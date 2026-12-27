@@ -112,7 +112,7 @@ export function SetCommitmentDialog({
         }}
       >
         <h2 id={titleId} className="mb-2 text-sm font-semibold text-neutral-text-primary">
-          Set commitment
+          {current === null ? 'Set commitment' : 'Change commitment'}
         </h2>
         <p id={bodyId} className="mb-4 text-xs text-neutral-text-secondary">
           The finish date you&apos;ve promised. Project health compares the P80 forecast with it. An
@@ -129,7 +129,9 @@ export function SetCommitmentDialog({
           onChange={(e) => setValue(e.target.value)}
           className="mb-1 h-11 w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
         />
-        <p className="mb-4 text-xs text-neutral-text-secondary">Clear the date to remove it.</p>
+        <p className="mb-4 text-xs text-neutral-text-secondary">
+          {current === null ? 'You can change or remove it later.' : 'Clear the date to remove it.'}
+        </p>
         {error && (
           <p role="alert" className="mb-3 text-xs text-semantic-critical">
             {error}

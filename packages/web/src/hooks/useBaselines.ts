@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
 import type { PaginatedResponse } from '@/api/types';
+import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
 
 // ---------------------------------------------------------------------------
 // API shapes (matches BaselineSerializer / BaselineDetailSerializer)
@@ -148,10 +149,11 @@ export function useCreateBaseline(projectId: string | null | undefined) {
     onSuccess: (baseline) => {
       void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
       // An auto-activated first baseline becomes the overlay applied to tasks,
-      // so readiness/board cards must refresh. A non-activating capture (an
-      // additional baseline) leaves task readiness unchanged.
+      // so readiness/board cards must refresh, and its finish becomes the commitment.
+      // A non-activating capture (an additional baseline) leaves both unchanged.
       if (baseline.is_active) {
         void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+        invalidateCommitmentHealth(queryClient, projectId);
       }
     },
   });
@@ -184,6 +186,7 @@ export function useActivateBaseline(projectId: string | null | undefined) {
       void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
       // Active baseline changes which overlay is applied to tasks.
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      invalidateCommitmentHealth(queryClient, projectId);
     },
   });
 }
@@ -223,6 +226,8 @@ export function useDeleteBaseline(projectId: string | null | undefined) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      // Deleting a draft's active baseline takes its commitment away.
+      invalidateCommitmentHealth(queryClient, projectId);
     },
   });
 }

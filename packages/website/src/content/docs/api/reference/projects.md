@@ -146,6 +146,13 @@ from a signed-in session: any API token is refused with 403 and the attempt is r
 in the agent actions log. The server sets
 `health_reported_at` itself. Every change is kept in the project's history.
 
+`health_report_note` explains a report, so it needs one: a note sent while `health` is, or
+is becoming, `AUTO` is refused with 400. Setting `health` back to `AUTO` clears the note.
+
+A token is also refused with 403 on a `program` change that would change the project's
+commitment. See
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
+
 #### Confirm several reports at once
 
 `POST /api/v1/projects/reconfirm-health/` with `{"project_ids": ["…"]}` (1 to 200) says

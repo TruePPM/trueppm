@@ -57,7 +57,36 @@ describe('HealthEvidence', () => {
     expect(screen.getByTestId('health-evidence')).toHaveTextContent(
       /P80 Jun 15.*project commitment Jun 12.*: 3 days late/,
     );
+  });
+
+  it('offers to change the project commitment, to an Admin, and no other source', () => {
+    const { unmount } = show({});
+    fireEvent.click(screen.getByRole('button', { name: 'Change commitment' }));
+    expect(onSetCommitment).toHaveBeenCalledOnce();
+    unmount();
+
+    for (const commitment_source of ['baseline', 'program_target'] as const) {
+      const other = show({ derivation: { ...DERIVATION, commitment_source } });
+      expect(screen.queryByRole('button')).toBeNull();
+      other.unmount();
+    }
+
+    role.current = 200;
+    show({});
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('shows the note behind a report, and only behind a report', () => {
+    const note = { healthReportNote: 'Vendor slipped a week' };
+    const { unmount } = show({
+      ...note,
+      healthBandSource: 'reported',
+      healthReportedAt: daysAgo(1),
+    });
+    expect(screen.getByText('Note: Vendor slipped a week')).toBeInTheDocument();
+    unmount();
+    show(note);
+    expect(screen.queryByText(/Vendor slipped/)).toBeNull();
   });
 
   it('says why there is no band and offers the commitment to an Admin only', () => {
@@ -77,15 +106,26 @@ describe('HealthEvidence', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('does not offer a commitment when the forecast is what is missing', () => {
-    show({ healthBand: 'not_computable', engineBand: 'not_computable', healthReason: 'no_forecast' });
+  it('does not ask for a commitment when the forecast is what is missing', () => {
+    show({
+      healthBand: 'not_computable',
+      engineBand: 'not_computable',
+      healthReason: 'no_forecast',
+    });
     expect(screen.getByText('No forecast to measure yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set commitment' })).toBeNull();
+    // It has one already, and it stays editable without a forecast.
+    expect(screen.getByRole('button', { name: 'Change commitment' })).toBeInTheDocument();
   });
 
   it('puts the engine beside a report, with its age, and asks at 14 days', () => {
-    const report = { healthBand: 'on_track', engineBand: 'critical', healthBandSource: 'reported' } as const;
-    const { unmount } = show({ ...report, healthReportedAt: daysAgo(13) });
+    const report = {
+      healthBand: 'on_track',
+      engineBand: 'critical',
+      healthBandSource: 'reported',
+    } as const;
+    const byBaseline = { derivation: { ...DERIVATION, commitment_source: 'baseline' as const } };
+    const { unmount } = show({ ...report, ...byBaseline, healthReportedAt: daysAgo(13) });
     expect(screen.getByText('PM reports On track · engine says Critical')).toBeInTheDocument();
     expect(screen.getByText('Reported 13 days ago')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();

@@ -46,6 +46,9 @@ describe('SetCommitmentDialogHost', () => {
   it('clears an existing date with null, not an empty string', async () => {
     project.commitment_date = '2026-06-12';
     show('/projects/p1/overview?commitment=1');
+    expect(screen.getByRole('dialog', { name: 'Change commitment' })).toHaveTextContent(
+      'Clear the date to remove it.',
+    );
     fireEvent.change(screen.getByLabelText('Commitment date'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save commitment' }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ commitment_date: null }));

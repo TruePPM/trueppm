@@ -30809,9 +30809,6 @@
                 ],
                 "security": [
                     {
-                        "personalApiTokenAuth": []
-                    },
-                    {
                         "jwtAuth": []
                     },
                     {
@@ -30897,22 +30894,45 @@
                     "400": {
                         "$ref": "#/components/responses/IdempotencyKeyTooLong"
                     },
+                    "403": {
+                        "description": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token. The refusal envelope carries reason identity and constraint token_identity, and the attempt is recorded in the agent actions log. This status is also returned to a session caller who lacks the required role; that refusal carries detail alone, with no refusal envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "identity"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "token_identity"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/AuthRequiredError"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/PermissionDeniedError"
                                 }
                             }
                         }
@@ -40041,7 +40061,7 @@
                         "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "403": {
-                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "description": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token. The refusal envelope carries reason identity and constraint token_identity, and the attempt is recorded in the agent actions log. This status is also returned to a session caller who lacks the required role; that refusal carries detail alone, with no refusal envelope.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -40049,7 +40069,7 @@
                                     "properties": {
                                         "detail": {
                                             "type": "string",
-                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                            "example": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token."
                                         },
                                         "refusal": {
                                             "type": "object",
@@ -40060,11 +40080,11 @@
                                                 },
                                                 "reason": {
                                                     "type": "string",
-                                                    "example": "policy"
+                                                    "example": "identity"
                                                 },
                                                 "constraint": {
                                                     "type": "string",
-                                                    "example": "capability_scope"
+                                                    "example": "token_identity"
                                                 }
                                             }
                                         }
@@ -40178,7 +40198,7 @@
         "/api/v1/projects/{project_pk}/baselines/": {
             "get": {
                 "operationId": "v1_projects_baselines_list",
-                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
+                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER);\n                    the active baseline takes a person, not an API token",
                 "parameters": [
                     {
                         "name": "ordering",
@@ -40278,7 +40298,7 @@
             },
             "post": {
                 "operationId": "v1_projects_baselines_create",
-                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
+                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER);\n                    the active baseline takes a person, not an API token",
                 "parameters": [
                     {
                         "in": "path",
@@ -40433,7 +40453,7 @@
         "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/": {
             "post": {
                 "operationId": "v1_projects_baselines_activate_create",
-                "description": "Activate a specific baseline, deactivating all others for the project.\n\nPOST /api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/\n\nRequires Project Manager+ (IsProjectAdmin, role ≥ 3).\nReturns 200 with the updated baseline object.",
+                "description": "Activate a specific baseline, deactivating all others for the project.\n\nPOST /api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/\n\nRequires Project Manager+ (IsProjectAdmin, role ≥ 3) and a signed-in person: the\nactive baseline's finish is the date health is measured against (ADR-1464).\nReturns 200 with the updated baseline object.",
                 "summary": "Activate a baseline",
                 "parameters": [
                     {
@@ -40471,9 +40491,6 @@
                     "scheduling"
                 ],
                 "security": [
-                    {
-                        "personalApiTokenAuth": []
-                    },
                     {
                         "jwtAuth": []
                     },
@@ -40526,22 +40543,45 @@
                     "400": {
                         "$ref": "#/components/responses/IdempotencyKeyTooLong"
                     },
+                    "403": {
+                        "description": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token. The refusal envelope carries reason identity and constraint token_identity, and the attempt is recorded in the agent actions log. This status is also returned to a session caller who lacks the required role; that refusal carries detail alone, with no refusal envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "identity"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "token_identity"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/AuthRequiredError"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/PermissionDeniedError"
                                 }
                             }
                         }
@@ -40669,7 +40709,7 @@
         "/api/v1/projects/{project_pk}/baselines/{id}/": {
             "get": {
                 "operationId": "v1_projects_baselines_retrieve",
-                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
+                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER);\n                    the active baseline takes a person, not an API token",
                 "parameters": [
                     {
                         "in": "path",

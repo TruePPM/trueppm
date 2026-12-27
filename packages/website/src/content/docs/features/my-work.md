@@ -122,9 +122,12 @@ overseeing several projects can triage without opening each one.
 
 - The band tallies count **projects**, not tasks. A project's band comes from its own
   health: the manual status a PM has set on it if any, otherwise derived from its
-  open at-risk and critical task counts.
+  open at-risk and critical task counts. From 0.5 the derived band will compare the P80
+  forecast with the project's commitment, and a project with neither will count as
+  **not computable** (see [Project health](/features/metric-vocabulary/#project-health)).
 - The **needs-attention** chip is the worst project — highest band first, then the one
-  with the most critical (or at-risk) tasks — and links straight to its Overview.
+  with the most critical (or at-risk) tasks — and links straight to its Overview. From 0.5
+  a tie will go to the project whose P80 is furthest past its commitment.
 - When every one of your projects is on track, the strip simply reads **All on track**
   instead of pushing you toward a project that doesn't need you.
 

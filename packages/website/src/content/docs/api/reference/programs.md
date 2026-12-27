@@ -19,8 +19,8 @@ A program is a container for related projects (see [Programs](/features/programs
 | GET | `/api/v1/programs/` | List (scoped to your memberships) |
 | POST | `/api/v1/programs/` | Create (caller becomes Owner) |
 | GET | `/api/v1/programs/{id}/` | Retrieve |
-| PUT / PATCH | `/api/v1/programs/{id}/` | Update |
-| DELETE | `/api/v1/programs/{id}/` | Soft-delete |
+| PUT / PATCH | `/api/v1/programs/{id}/` | Update. From 0.5 `target_date` takes a signed-in session: a token that sends it gets a 403 |
+| DELETE | `/api/v1/programs/{id}/` | Soft-delete. From 0.5 a token gets a 403 on delete, split and restore when the program's target date is a [project's commitment](/administration/rbac/#health-report-and-commitment-date) |
 | GET | `/api/v1/programs/trash/` | List soft-deleted programs you were a member of. Every member sees the row; `can_restore` is true only for the Program Admin (Owner) |
 | POST | `/api/v1/programs/{id}/restore/` | Restore a soft-deleted program (Owner only). Re-attaches the projects it had when deleted, except any that were moved under another program in the meantime |
 | GET | `/api/v1/programs/{id}/projects/` | The program's project roster — an unpaginated array of **roster rows**, not full project objects (see below). Any program member, Viewer included. Optional `?search=` (project name or code) and `?ordering=name` / `-name`; default order is start date, then name |

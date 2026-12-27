@@ -11,7 +11,7 @@ Role floors, and why:
   neither exit is easier to reach than the other and re-baselining sits with the
   role that could commit the plan in the first place. The decision write is also
   **human-session only**: re-baselining is a governance act, and a token caller is
-  refused and audited by ``IsNotTokenAuthenticated``.
+  refused and audited by ``IsNotTokenForCommitment``.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.models import ProgramMembership
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
+    IsNotTokenForCommitment,
     IsProjectAdmin,
     IsProjectMember,
     IsProjectNotArchived,
@@ -440,12 +441,16 @@ class BaselineDecisionView(IdempotencyMixin, APIView):
 
     #: Read by the schema generator so token auth is not advertised for the POST.
     token_refused_methods = frozenset({"POST"})
+    token_refusal_guard = IsNotTokenForCommitment
 
     def get_permissions(self) -> list[Any]:
         if self.request.method not in self.token_refused_methods:
             return [IsAuthenticated(), IsProjectMember()]
         return [
             IsAuthenticated(),
+            # The first marks the refusal for the audit row; the second states that no
+            # token reaches this method at all.
+            IsNotTokenForCommitment(),
             IsNotTokenAuthenticated(),
             IsProjectAdmin(),
             IsProjectNotArchived(),

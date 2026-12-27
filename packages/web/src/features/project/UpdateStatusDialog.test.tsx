@@ -70,6 +70,51 @@ describe('UpdateStatusDialog', () => {
     expect(save).toBeEnabled();
   });
 
+  it('sends a note with a new report, trimmed', async () => {
+    mockedPatch.mockResolvedValue({ data: {} });
+    renderDialog({ currentHealth: 'AUTO' });
+    // Auto has no report, so there is nothing to explain yet.
+    expect(screen.queryByLabelText(/^Note/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'At risk' }));
+    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: ' Vendor slipped ' } });
+    fireEvent.click(screen.getByRole('button', { name: /save status/i }));
+    await waitFor(() =>
+      expect(mockedPatch).toHaveBeenCalledWith('/projects/proj-1/', {
+        health: 'AT_RISK',
+        health_report_note: 'Vendor slipped',
+      }),
+    );
+  });
+
+  it('edits or clears the note alone, without re-filing the report', async () => {
+    mockedPatch.mockResolvedValue({ data: {} });
+    renderDialog({ currentHealth: 'AT_RISK', currentNote: 'Old reason' });
+    const save = screen.getByRole('button', { name: /save status/i });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(mockedPatch).toHaveBeenCalledWith('/projects/proj-1/', { health_report_note: '' }),
+    );
+  });
+
+  it('withdrawing a report sends no note', async () => {
+    mockedPatch.mockResolvedValue({ data: {} });
+    renderDialog({ currentHealth: 'AT_RISK', currentNote: 'Old reason' });
+    fireEvent.click(screen.getByRole('button', { name: 'Auto' }));
+    expect(screen.queryByLabelText(/^Note/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /save status/i }));
+    await waitFor(() =>
+      expect(mockedPatch).toHaveBeenCalledWith('/projects/proj-1/', { health: 'AUTO' }),
+    );
+  });
+
+  it('shows the note read-only below Admin', () => {
+    renderDialog({ currentHealth: 'AT_RISK', currentNote: 'Old reason', canEdit: false });
+    expect(screen.getByText('Note: Old reason')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('golden path — PATCHes the chosen health and closes on success', async () => {
     mockedPatch.mockResolvedValue({ data: { id: 'proj-1', health: 'CRITICAL' } });
     const { onClose } = renderDialog({ currentHealth: 'AUTO' });

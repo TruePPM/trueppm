@@ -45,6 +45,7 @@ from rest_framework.throttling import UserRateThrottle
 from trueppm_api.apps.access.models import ProgramMembership, Role
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
+    IsNotTokenForCommitment,
     IsNotTokenForHealthReport,
     IsProgramAdmin,
     IsProgramMember,
@@ -56,6 +57,7 @@ from trueppm_api.apps.access.permissions import (
     McpProgramExportConsent,
     McpReadableViewMixin,
     McpScope,
+    refuse_token_commitment_move,
     workspace_visibility_eligible,
 )
 from trueppm_api.apps.access.services import (
@@ -89,6 +91,7 @@ from trueppm_api.apps.projects.methodology_provenance import (
     object_provenance,
 )
 from trueppm_api.apps.projects.models import (
+    ApiToken,
     Baseline,
     Dependency,
     ExportJobStatus,
@@ -340,14 +343,26 @@ _SEED_CONTROL_FIELDS = frozenset({"replace", "expected_program_id"})
 def _seed_sets_human_only_fields(payload: Any) -> bool:
     """Whether a seed document files a health report or a commitment for any project.
 
+    An active baseline is a commitment too, whether a project declares it or a
+    ``baseline.capture`` event replays it: its finish is the first date health is
+    measured against (ADR-1464).
+
     Runs before validation, so it reads the untrusted document defensively and answers
     False for a shape the validator is about to reject.
     """
-    projects = payload.get("projects") if isinstance(payload, dict) else None
+
+    def entries(holder: Any, key: str) -> list[dict[str, Any]]:
+        found = holder.get(key) if isinstance(holder, dict) else None
+        return [e for e in found if isinstance(e, dict)] if isinstance(found, list) else []
+
     return any(
-        isinstance(p, dict)
-        and (p.get("commitment_date") is not None or p.get("health", "AUTO") != "AUTO")
-        for p in (projects if isinstance(projects, list) else [])
+        p.get("commitment_date") is not None
+        or p.get("health", "AUTO") != "AUTO"
+        or any(b.get("is_active") for b in entries(p, "baselines"))
+        for p in entries(payload, "projects")
+    ) or any(
+        e.get("action") == "baseline.capture" and e.get("is_active")
+        for e in entries(payload, "events")
     )
 
 
@@ -1041,7 +1056,11 @@ class ProgramViewSet(
         # action-specific RBAC list so a mcp:read token is confined to safe
         # methods on every action (no write-branch leak); human auth passes both.
         refused: list[BasePermission] = (
-            [IsNotTokenAuthenticated()] if self.action in self.token_refused_actions else []
+            [IsNotTokenAuthenticated()]
+            if self.action in self.token_refused_actions
+            else [IsNotTokenForCommitment()]
+            if self.action in ("create", "update", "partial_update")
+            else []
         )
         rbac = (
             self._trash_permissions()
@@ -2748,10 +2767,32 @@ class ProgramViewSet(
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    def _refuse_token_moving_program_commitments(
+        self, program: Program, projects: QuerySet[Project]
+    ) -> None:
+        """Refuse a token when attaching or detaching ``projects`` moves a commitment.
+
+        Deleting, splitting or restoring a program changes which program a project
+        belongs to. Where the program has a target date and the project is measured
+        against it, that moves the project's commitment without editing any date
+        (ADR-1464). Without a target date nothing moves and a token may go ahead.
+        """
+        from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
+
+        if (
+            isinstance(self.request.auth, ApiToken)
+            and program.target_date is not None
+            and projects_measured_against_program_date(projects)
+        ):
+            refuse_token_commitment_move(self.request, self)
+
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         instance = self.get_object()
+        self._refuse_token_moving_program_commitments(
+            instance, Project.objects.filter(program=instance)
+        )
         program_id = str(instance.pk)
         try:
             delete_program_cascade(instance.pk, actor=request.user)
@@ -2885,6 +2926,10 @@ class ProgramViewSet(
 
         program = get_object_or_404(self._trashed_queryset(), pk=pk)
         self.check_object_permissions(request, program)
+        self._refuse_token_moving_program_commitments(
+            program,
+            Project.objects.filter(pk__in=program.detached_project_ids or [], program__isnull=True),
+        )
         with transaction.atomic():
             try:
                 reattached = restore_program(program, actor=request.user)
@@ -3161,6 +3206,9 @@ class ProgramViewSet(
 
         # Owner-only object check (also confirms the program exists).
         program = self.get_object()
+        self._refuse_token_moving_program_commitments(
+            program, Project.objects.filter(program=program)
+        )
 
         # Guard the top-level body shape first: a non-object JSON body (string/
         # scalar) has no ``.get``, so an unguarded access raises AttributeError →

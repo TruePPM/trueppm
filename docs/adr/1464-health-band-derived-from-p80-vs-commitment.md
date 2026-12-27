@@ -7,7 +7,24 @@ Accepted (2026-12-27)
 > **Implementation status (2026-12-27):** implemented for 0.5 (#3901). Two readings of this
 > ADR to know: the program band ships as `health_band` beside `program_health`, which stays
 > the ADR-0088 schedule rollup; and the Work list shows project badges only so far, because
-> no endpoint serves many programs' bands in one read.
+> no endpoint serves many programs' bands in one read. Program badges on the Work list are
+> deferred to #5583.
+>
+> **Rulings (2026-12-27, maintainer):**
+> - **The commitment order in Decision 1 stands.** The active baseline comes first, so taking
+>   a new baseline moves health even when the commitment tick is off.
+> - **The per-band counts on My Work's "My projects" strip stay.** They cover only the
+>   reader's own projects, so they are a personal view and not the workspace total that
+>   Decision 5 leaves to Enterprise. The Work list still shows no counts.
+> - **A token may not move the line health is measured against, by any route.** The guard on
+>   `Project.commitment_date` was not enough, because sources 1 and 3 were still writable.
+>   Committing a plan, activating a baseline, deleting the active one, writing a program's
+>   `target_date`, and importing an active baseline all take a person. So does moving a
+>   project between programs, or deleting, splitting or restoring a program, when a
+>   project's commitment is that program's date. A refused attempt is a `refused`
+>   `AgentAction`. Left open on purpose, because the date does not move: capturing a
+>   comparison baseline, loading a bundled sample, and shifting a sample's dates (the plan
+>   and its commitment move together).
 >
 > **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from

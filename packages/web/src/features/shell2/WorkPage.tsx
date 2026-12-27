@@ -55,7 +55,9 @@ function WorkPageBody() {
   const itemRefs = useRef(new Map<string, HTMLAnchorElement>());
   const { rows, loading, failed, refetch, isEmpty } = useWorkModel(q);
   // Each project's OWN band, side by side (ADR-1464 §5). Never count or combine them
-  // here: health across programs is an Enterprise read.
+  // here: this list is the whole workspace, and a health total over it is an Enterprise
+  // read. My Work's "My projects" strip does count, because it covers only the reader's
+  // own projects.
   const { data: health } = useProjectsHealthSummary();
   const bandByKey = new Map((health ?? []).map((h) => [`project:${h.id}`, h.healthBand]));
   const searching = q.trim() !== '';

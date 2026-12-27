@@ -384,6 +384,23 @@ def basis_headers(basis: str) -> dict[str, str]:
     }
 
 
+def projects_measured_against_program_date(projects: Iterable[Project]) -> list[Project]:
+    """The projects whose commitment falls through to their program's target date.
+
+    True of a project with no active dated baseline and no stated commitment of its own,
+    whether or not a program date currently exists: moving such a project between
+    programs, or deleting, splitting or restoring its program, moves its commitment as
+    surely as editing the date does. A trashed project counts: detaching it from its
+    program while it is in Trash and restoring it afterwards would move its commitment
+    in three steps instead of one.
+    """
+    from trueppm_api.apps.projects.metric_provenance import active_baseline_commitments
+
+    unstated = [p for p in projects if p.commitment_date is None]
+    baselined = active_baseline_commitments([p.pk for p in unstated]) if unstated else {}
+    return [p for p in unstated if str(p.pk) not in baselined]
+
+
 def health_report_changes(
     instance: Project | None, attrs: dict[str, Any], *, now: datetime.datetime
 ) -> dict[str, Any]:
@@ -393,10 +410,19 @@ def health_report_changes(
     when a report is filed or changed and never accepted from a client. Returning to
     AUTO withdraws the report, which takes its age and its note with it: a note left
     behind would explain a judgment nobody is making any more.
+
+    Raises:
+        ValidationError: a note was sent for a project whose health stays or becomes
+            AUTO. Storing it would leave a reason with no report to explain, and
+            dropping it silently would tell the client it was saved.
     """
+    before = instance.health if instance is not None else Health.AUTO.value
+    if attrs.get("health_report_note") and attrs.get("health", before) == Health.AUTO.value:
+        raise ValidationError(
+            {"health_report_note": ["Report a health value to add a note. Auto has no report."]}
+        )
     if "health" not in attrs:
         return {}
-    before = instance.health if instance is not None else Health.AUTO.value
     after = attrs["health"]
     if after == before:
         return {}

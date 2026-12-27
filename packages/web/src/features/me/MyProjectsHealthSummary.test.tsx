@@ -25,7 +25,9 @@ function renderCard() {
   );
 }
 
-function row(over: Partial<ProjectHealthRow> & Pick<ProjectHealthRow, 'id' | 'name' | 'healthBand'>): ProjectHealthRow {
+function row(
+  over: Partial<ProjectHealthRow> & Pick<ProjectHealthRow, 'id' | 'name' | 'healthBand'>,
+): ProjectHealthRow {
   // `healthBandSource` defaults to 'derived' — the common path, and the one where
   // the counts really do explain the band. A 'reported' default would make every
   // case below take the provenance branch (#3525).
@@ -57,7 +59,14 @@ describe('MyProjectsHealthSummary', () => {
 
   it('shows band tallies (project counts) and drills to the worst project', () => {
     state.value.data = [
-      row({ id: 'p1', name: 'Apollo', healthBand: 'critical', criticalCount: 3, atRiskCount: 1, ...late(9) }),
+      row({
+        id: 'p1',
+        name: 'Apollo',
+        healthBand: 'critical',
+        criticalCount: 3,
+        atRiskCount: 1,
+        ...late(9),
+      }),
       row({ id: 'p2', name: 'Gemini', healthBand: 'at_risk', atRiskCount: 2 }),
       row({ id: 'p3', name: 'Mercury', healthBand: 'on_track' }),
       row({ id: 'p4', name: 'Vostok', healthBand: 'on_track' }),
@@ -80,6 +89,26 @@ describe('MyProjectsHealthSummary', () => {
     ];
     renderCard();
     expect(screen.getByText('P80 is 1 day late')).toBeInTheDocument();
+  });
+
+  it('breaks a tie on the delta it prints, not on task counts', () => {
+    state.value.data = [
+      row({ id: 'p1', name: 'Busy', healthBand: 'critical', criticalCount: 40, ...late(6) }),
+      row({ id: 'p2', name: 'Latest', healthBand: 'critical', criticalCount: 1, ...late(30) }),
+      row({ id: 'p3', name: 'Quiet', healthBand: 'on_track', ...late(-2) }),
+    ];
+    renderCard();
+    expect(screen.getByRole('link', { name: /Latest/ })).toHaveTextContent('P80 is 30 days late');
+    expect(screen.queryByRole('link', { name: /Busy/ })).not.toBeInTheDocument();
+  });
+
+  it('breaks an equal delta by name, as the program badge does', () => {
+    state.value.data = [
+      row({ id: 'p1', name: 'Zeta', healthBand: 'at_risk', atRiskCount: 9, ...late(3) }),
+      row({ id: 'p2', name: 'Alpha', healthBand: 'at_risk', ...late(3) }),
+    ];
+    renderCard();
+    expect(screen.getByRole('link', { name: /Alpha/ })).toBeInTheDocument();
   });
 
   it('shows a calm "All on track" instead of a chip when nothing needs attention', () => {

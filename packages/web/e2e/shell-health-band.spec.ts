@@ -389,10 +389,120 @@ test.describe('Health popover explains its own header (#3525)', () => {
     await expect(dialog.getByLabel('Commitment date')).toHaveValue('2026-06-12');
     await dialog.getByRole('button', { name: 'Save commitment' }).click();
     await expect(dialog).toHaveCount(0);
-    expect(saved).toEqual([
-      { commitment_date: '2026-06-12' },
-      { commitment_date: '2026-06-12' },
-    ]);
+    expect(saved).toEqual([{ commitment_date: '2026-06-12' }, { commitment_date: '2026-06-12' }]);
     await expect(page).not.toHaveURL(/commitment=/);
+  });
+
+  test('a commitment already set can be changed and cleared from the badge', async ({ page }) => {
+    await setup(page, {
+      health: 'AUTO',
+      statusSummary: {
+        task_count: 6,
+        health_band: 'at_risk',
+        health_band_source: 'derived',
+        band_basis: 'p80_vs_commitment',
+        engine_band: 'at_risk',
+        health_reason: null,
+        health_reported_at: null,
+        health_report_note: '',
+        at_risk_count: 0,
+        critical_count: 0,
+        derivation: {
+          basis: 'p80_vs_commitment',
+          p80: '2026-06-15',
+          commitment_date: '2026-06-12',
+          commitment_source: 'project_target',
+          delta: 3,
+          mc_run_id: null,
+          as_of: null,
+        },
+      },
+    });
+    const saved: unknown[] = [];
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, async (route) => {
+      const method = route.request().method();
+      if (method === 'PATCH') {
+        saved.push(route.request().postDataJSON());
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      }
+      if (method !== 'GET') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: PROJECT_ID,
+          name: 'Health Band Project',
+          description: '',
+          start_date: '2026-01-01',
+          commitment_date: '2026-06-12',
+          health: 'AUTO',
+          methodology: 'WATERFALL',
+        }),
+      });
+    });
+
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
+    await shellChip(page).click();
+    const popover = page.getByRole('dialog', { name: 'Project health' });
+    await popover.getByRole('button', { name: 'Change commitment' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Change commitment' });
+    await expect(dialog.getByLabel('Commitment date')).toHaveValue('2026-06-12');
+    await dialog.getByLabel('Commitment date').fill('');
+    await dialog.getByRole('button', { name: 'Save commitment' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(saved).toEqual([{ commitment_date: null }]);
+  });
+
+  test('a report takes a note, and the badge shows the one on file', async ({ page }) => {
+    await setup(page, {
+      health: 'CRITICAL',
+      statusSummary: {
+        task_count: 6,
+        health_band: 'critical',
+        health_band_source: 'reported',
+        band_basis: 'p80_vs_commitment',
+        engine_band: 'on_track',
+        health_reason: null,
+        health_reported_at: new Date().toISOString(),
+        health_report_note: 'Vendor slipped',
+        at_risk_count: 0,
+        critical_count: 0,
+      },
+    });
+    const saved: unknown[] = [];
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      saved.push(route.request().postDataJSON());
+      if (saved.length === 1) {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ health_report_note: ['Too long.'] }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
+    await shellChip(page).click();
+    const popover = page.getByRole('dialog', { name: 'Project health' });
+    await expect(popover.getByText('Note: Vendor slipped')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Update Status' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Update project status' });
+    await dialog.getByRole('button', { name: 'At risk' }).click();
+    await dialog.getByLabel(/^Note/).fill('Recovery plan agreed');
+    await dialog.getByRole('button', { name: 'Save status' }).click();
+    // A refused save says why and keeps the text.
+    await expect(dialog.getByRole('alert')).toHaveText('Too long.');
+    await expect(dialog.getByLabel(/^Note/)).toHaveValue('Recovery plan agreed');
+    await dialog.getByRole('button', { name: 'Save status' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(saved[1]).toEqual({
+      health: 'AT_RISK',
+      health_report_note: 'Recovery plan agreed',
+    });
   });
 });

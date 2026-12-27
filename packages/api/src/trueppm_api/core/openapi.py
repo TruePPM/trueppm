@@ -857,6 +857,42 @@ _TOKEN_REFUSED_RESPONSE = {
     },
 }
 
+
+def _human_only_refused_response(message: str) -> dict[str, Any]:
+    """The 403 of a decision only a person may take, in the guard's own words.
+
+    The refusal is about the credential, so it is marked ``identity`` rather than the
+    ``policy`` mark :data:`_TOKEN_REFUSED_RESPONSE` documents, and that sentence about
+    managing credentials would misdiagnose it.
+    """
+    return {
+        "description": (
+            f"{message} The refusal envelope carries reason identity and constraint "
+            "token_identity, and the attempt is recorded in the agent actions log. This "
+            "status is also returned to a session caller who lacks the required role; that "
+            "refusal carries detail alone, with no refusal envelope."
+        ),
+        "content": {
+            _JSON_MEDIA_TYPE: {
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "detail": {"type": "string", "example": message},
+                        "refusal": {
+                            "type": "object",
+                            "properties": {
+                                "verdict": {"type": "string", "example": "refused"},
+                                "reason": {"type": "string", "example": "identity"},
+                                "constraint": {"type": "string", "example": "token_identity"},
+                            },
+                        },
+                    },
+                }
+            }
+        },
+    }
+
+
 #: Component name for the recursive validation-error value (#3324).
 VALIDATION_ERROR_DETAIL = "ValidationErrorDetail"
 _VALIDATION_ERROR_DETAIL_REF = {"$ref": f"#/components/schemas/{VALIDATION_ERROR_DETAIL}"}
@@ -1666,6 +1702,22 @@ class TruePPMAutoSchema(AutoSchema):
         action = getattr(self.view, "action", None)
         return action is not None and action in getattr(self.view, "full_token_refused_actions", ())
 
+    def _token_refused_response(self) -> dict[str, Any]:
+        """The token refusal this operation documents: its human-only guard's, if it has one.
+
+        A view that adds the guard in ``get_permissions()`` names it in
+        ``token_refusal_guard``, for the reason :meth:`_token_callers_refused` gives.
+        Recognized by the guard's ``refuses_as_identity`` mark, so this module does not
+        import the class.
+        """
+        for cls in [
+            getattr(self.view, "token_refusal_guard", None),
+            *(getattr(self.view, "permission_classes", None) or []),
+        ]:
+            if getattr(cls, "refuses_as_identity", False):
+                return _human_only_refused_response(str(getattr(cls, "message", "")))
+        return dict(_TOKEN_REFUSED_RESPONSE)
+
     def _token_callers_refused(self) -> bool:
         """Whether this view refuses every API token outright (``IsNotTokenAuthenticated``).
 
@@ -1764,7 +1816,7 @@ class TruePPMAutoSchema(AutoSchema):
             # see, and one injection point cannot drift from the permission class the
             # way fifteen hand-written `@extend_schema` blocks would (#2878).
             responses = operation.setdefault("responses", {})
-            responses.setdefault("403", dict(_TOKEN_REFUSED_RESPONSE))
+            responses.setdefault("403", self._token_refused_response())
         self._declare_auth_outcomes(operation, method)
         return operation
 

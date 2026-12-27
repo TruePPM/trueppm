@@ -15,7 +15,8 @@ import { commitmentDeltaText } from '@/features/project/HealthEvidence';
  * Answers "which of my projects is on fire?" at a glance: three band tallies
  * (how many of the user's projects sit in each band) plus a drill-to-worst chip
  * that deep-links to the single worst project's overview. Scoped to the user's own
- * projects (adoption lens) — it is NOT a portfolio dashboard, and it reuses the
+ * projects (adoption lens), so its counts are personal, not a workspace total (ADR-1464,
+ * ruling of 2026-12-27) — it is NOT a portfolio dashboard, and it reuses the
  * existing semantic health tokens rather than inventing any.
  *
  * Visibility: renders only when the user has ≥2 projects. A summary of one project
@@ -49,20 +50,20 @@ const BAND_LABEL: Record<HealthBand, string> = {
 /** Rank order for the tally row and the "worst project" pick — worst leads. */
 const TALLY_ORDER: HealthBand[] = ['critical', 'at_risk', 'on_track', 'not_computable'];
 
+/**
+ * The project the strip links to: worst band, then the largest served P80 delta, then
+ * name. The same order the server uses to name a program's driver project, and the
+ * delta is the figure the line below prints, so the row chosen is the one the line
+ * argues for. Task counts explain neither (rule 403).
+ */
 function pickWorst(rows: ProjectHealthRow[]): ProjectHealthRow | null {
-  let worst: ProjectHealthRow | null = null;
-  for (const row of rows) {
-    if (
-      worst === null ||
-      BAND_ORDINAL[row.healthBand] > BAND_ORDINAL[worst.healthBand] ||
-      (BAND_ORDINAL[row.healthBand] === BAND_ORDINAL[worst.healthBand] &&
-        (row.criticalCount > worst.criticalCount ||
-          (row.criticalCount === worst.criticalCount && row.atRiskCount > worst.atRiskCount)))
-    ) {
-      worst = row;
-    }
-  }
-  return worst;
+  const [worst] = [...rows].sort(
+    (a, b) =>
+      BAND_ORDINAL[b.healthBand] - BAND_ORDINAL[a.healthBand] ||
+      (b.derivation?.delta ?? 0) - (a.derivation?.delta ?? 0) ||
+      a.name.localeCompare(b.name),
+  );
+  return worst ?? null;
 }
 
 /**

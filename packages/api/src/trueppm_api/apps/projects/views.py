@@ -71,6 +71,7 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
     CommitmentSlipAuditMixin,
     IsNotTokenAuthenticated,
+    IsNotTokenForCommitment,
     IsNotTokenForHealthReport,
     IsNotTokenForScopeDecision,
     IsProgramAdmin,
@@ -97,6 +98,7 @@ from trueppm_api.apps.access.permissions import (
     assert_project_not_archived,
     can_user_edit_task,
     can_user_undo_batch_operation,
+    refuse_token_commitment_move,
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.access.services import (
@@ -2489,6 +2491,29 @@ class ProjectViewSet(
         payload = {"id": project_id, "name": project.name, "start_date": str(project.start_date)}
         transaction.on_commit(lambda: _dispatch_webhooks(project_id, "project.created", payload))
 
+    def _refuse_token_program_move(self, serializer: BaseSerializer[Project]) -> None:
+        """Refuse a token whose program change would move this project's commitment.
+
+        A project with no baseline and no date of its own is measured against its
+        program's target date, so handing it to a program with a later date (or none)
+        moves that line without touching the date (ADR-1464). Any other program move
+        stays open to a token.
+        """
+        from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
+
+        project = serializer.instance
+        if (
+            project is None
+            or not isinstance(self.request.auth, ApiToken)
+            or "program" not in serializer.validated_data
+        ):
+            return
+        target = serializer.validated_data["program"]
+        before = project.program.target_date if project.program is not None else None
+        after = target.target_date if target is not None else None
+        if before != after and projects_measured_against_program_date([project]):
+            refuse_token_commitment_move(self.request, self)
+
     def perform_update(self, serializer: BaseSerializer[Project]) -> None:
         from trueppm_api.apps.projects.config_notice import (
             capture_project_surface,
@@ -2554,6 +2579,8 @@ class ProjectViewSet(
             if serializer.instance
             else None
         )
+
+        self._refuse_token_program_move(serializer)
 
         instance = serializer.save()
         project_id = str(instance.pk)
@@ -10576,7 +10603,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
       list / retrieve — any project member (Viewer+)
       create          — Project Manager+ (IsProjectAdmin, role ≥ 3)
       partial_update  — Project Manager+ (same gate as create); ``name`` only
-      destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)
+      destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER);
+                        the active baseline takes a person, not an API token
     """
 
     # ADR-0678 (#1812): nested at projects/<project_pk>/, so PATH: an opted-out
@@ -10747,6 +10775,10 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         every baseline of a draft, stay deletable.
         """
         instance = self.get_object()
+        if instance.is_active:
+            # A draft's active baseline is its commitment, so deleting it moves the
+            # date health is measured against (ADR-1464).
+            refuse_token_commitment_move(request, self)
         if instance.is_active and instance.project.lifecycle == ProjectLifecycle.ACTIVE:
             return Response(
                 {
@@ -10777,11 +10809,21 @@ class BaselineActivateView(IdempotencyMixin, APIView):
 
     POST /api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/
 
-    Requires Project Manager+ (IsProjectAdmin, role ≥ 3).
+    Requires Project Manager+ (IsProjectAdmin, role ≥ 3) and a signed-in person: the
+    active baseline's finish is the date health is measured against (ADR-1464).
     Returns 200 with the updated baseline object.
     """
 
-    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
+    permission_classes = [
+        IsAuthenticated,
+        # The first marks the refusal for the audit row; the second states that no token
+        # reaches this route at all, which the first alone does not (it reads the body
+        # on a program write).
+        IsNotTokenForCommitment,
+        IsNotTokenAuthenticated,
+        IsProjectAdmin,
+        IsProjectNotArchived,
+    ]
 
     @extend_schema(
         summary="Activate a baseline",
@@ -16343,16 +16385,14 @@ def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[flo
 class ProjectCommitView(IdempotencyMixin, APIView):
     """POST /projects/{pk}/commit/ — draft → active with baseline v1.
 
-    **No agent can reach this today, and the precondition for that changing is
-    written here rather than discovered later (#3129).** MCP tokens are confined
-    to safe methods, so a mutation is unreachable by one, and the agent-action
-    hash chain is written from ``McpReadableViewMixin.finalize_response`` — a
-    *read*-path hook this view does not and should not inherit. If a write-MCP
-    surface is ever opened (#505 / #604), routing it at this endpoint without
-    first giving it an ``allowed``/``refused`` audit entry would make the single
-    most consequential mutation in the project lifecycle the one un-audited agent
-    write: it is one-way (``commit_project()`` refuses an already-active project),
-    and it decides the anchor every later variance number is subtracted from.
+    **No API token of any scope can commit a plan (ADR-1464).** It is one-way
+    (``commit_project()`` refuses an already-active project), and it captures the
+    baseline whose finish health and every later variance number are measured
+    against, so it takes a person. ``IsNotTokenForCommitment`` queues the
+    ``refused`` agent-action row itself: that hash chain is otherwise written from
+    ``McpReadableViewMixin.finalize_response``, a *read*-path hook this view does
+    not and should not inherit. A write-MCP surface (#505 / #604) must not lift the
+    guard without giving the call an ``allowed`` audit entry too.
     """
 
     #: This view must NOT declare `project_url_kwarg` (#3129): resolving the project at
@@ -16398,7 +16438,16 @@ class ProjectCommitView(IdempotencyMixin, APIView):
     # so the endpoint that just turned out to have the wrong floor is the last one
     # that should be sitting outside it. There is no branching here to justify an
     # override.
-    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
+    permission_classes = [
+        IsAuthenticated,
+        # The first marks the refusal for the audit row; the second states that no token
+        # reaches this route at all, which the first alone does not (it reads the body
+        # on a program write).
+        IsNotTokenForCommitment,
+        IsNotTokenAuthenticated,
+        IsProjectAdmin,
+        IsProjectNotArchived,
+    ]
 
     def post(self, request: Request, pk: str) -> Response:
         from trueppm_api.apps.projects.commit_moment import (

@@ -468,6 +468,7 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
         <UpdateStatusDialog
           projectId={projectId}
           currentHealth={reportedHealth}
+          currentNote={project?.health_report_note ?? ''}
           canEdit={canEditHealth}
           onClose={() => setStatusDialogOpen(false)}
         />

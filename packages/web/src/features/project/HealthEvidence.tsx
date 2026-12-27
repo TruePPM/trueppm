@@ -45,7 +45,7 @@ export function HealthEvidence({
   stats: ShellStats;
   onSetCommitment: () => void;
 }) {
-  const { engineBand, healthReason, derivation, healthReportedAt } = stats;
+  const { engineBand, healthReason, derivation, healthReportedAt, healthReportNote } = stats;
   if (stats.bandBasis === undefined || engineBand === undefined) return null;
   const reported = stats.healthBandSource === 'reported';
 
@@ -59,6 +59,9 @@ export function HealthEvidence({
           PM reports {HEALTH_BAND_LABEL[stats.healthBand]} · engine says{' '}
           {HEALTH_BAND_LABEL[engineBand]}
         </p>
+      )}
+      {reported && healthReportNote && (
+        <p className="whitespace-pre-line break-words">Note: {healthReportNote}</p>
       )}
       {healthReason ? (
         <p>{HEALTH_REASON_TEXT[healthReason]}</p>
@@ -74,8 +77,14 @@ export function HealthEvidence({
           </p>
         )
       )}
-      {healthReason === 'no_commitment' && (
-        <SetCommitmentAction projectId={projectId} onSetCommitment={onSetCommitment} />
+      {(healthReason === 'no_commitment' || derivation?.commitment_source === 'project_target') && (
+        <SetCommitmentAction
+          projectId={projectId}
+          onSetCommitment={onSetCommitment}
+          // Only the project's own date is edited here: a baseline or a program target
+          // is changed where it lives.
+          label={healthReason === 'no_commitment' ? 'Set commitment' : 'Change commitment'}
+        />
       )}
       {reported && healthReportedAt !== undefined && (
         <>
@@ -93,15 +102,17 @@ export function HealthEvidence({
 function SetCommitmentAction({
   projectId,
   onSetCommitment,
+  label,
 }: {
   projectId: string;
   onSetCommitment: () => void;
+  label: string;
 }) {
   const { role } = useCurrentUserRole(projectId);
   if (role === null || role < ROLE_ADMIN) return null;
   return (
     <button type="button" onClick={onSetCommitment} className={`${ACTION} -mx-2 self-start`}>
-      Set commitment
+      {label}
     </button>
   );
 }

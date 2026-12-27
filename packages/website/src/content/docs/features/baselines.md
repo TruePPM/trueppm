@@ -100,7 +100,7 @@ the amendment path described above.
 
 | Method & path | Purpose | Permission |
 |---|---|---|
-| `POST /api/v1/projects/{id}/commit/` | Commit the plan; capture `Baseline v1` | Project Manager (`ADMIN`) |
+| `POST /api/v1/projects/{id}/commit/` | Commit the plan; capture `Baseline v1` | Project Manager (`ADMIN`), signed-in session only |
 
 Structured rebaseline reasons and a post-commit changeset view also ship in 0.5.
 
@@ -308,14 +308,14 @@ curl -X DELETE -H "Authorization: Bearer $JWT" \
 | `GET /api/v1/projects/{id}/baselines/` | List baselines | Project member |
 | `POST /api/v1/projects/{id}/baselines/` | Capture a baseline (auto-named if blank) | Project Manager (`ADMIN`) |
 | `GET /api/v1/projects/{id}/baselines/{baselineId}/` | Retrieve (with task count) | Project member |
-| `POST /api/v1/projects/{id}/baselines/{baselineId}/activate/` | Make active, deactivate others. On a committed project, refused with `409 use_baseline_decision` | Project Manager (`ADMIN`) |
+| `POST /api/v1/projects/{id}/baselines/{baselineId}/activate/` | Make active, deactivate others. On a committed project, refused with `409 use_baseline_decision` | Project Manager (`ADMIN`); signed-in session only from 0.5 |
 | `GET /api/v1/projects/{id}/changeset/` | Open changes since the active baseline, unanswered first, with counts, the finish against the baseline and `_provenance` | Any project member |
 | `PATCH /api/v1/projects/{id}/changeset/entries/{entryId}/` | Answer an entry's reason once (`{"reason": "..."}`). A second answer is `409 reason_already_set` | Scheduler (`SCHEDULER`) |
 | `GET /api/v1/projects/{id}/baseline-decisions/` | The decision trail, newest first | Any project member |
 | `GET /api/v1/projects/{id}/baseline-decisions/preview/` | What taking a new baseline would do: finish before and after, milestones that move, tasks with new dates, the commitment date and what health is measured against. Add `?commitment_moved=true` to preview the tick | Project Manager (`ADMIN`) |
 | `POST /api/v1/projects/{id}/baseline-decisions/` | Take a new baseline (`kind: "taken"`) or keep this one (`kind: "kept"`). Send `expected_open_count`; a stale count is `409 changeset_changed`, and an unanswered change blocks `taken` with `409 changeset_unreasoned` naming the entries. With `taken`, `commitment_moved: true` also moves the project's commitment date to the new finish, and `decision` links a program decision | Project Manager (`ADMIN`), signed-in session only |
 | `PATCH /api/v1/projects/{id}/baselines/{baselineId}/` | Rename a baseline (`{"name": "..."}`, required, trimmed, at most 255 characters, unique per project; other fields in the body are ignored). `PUT` is not supported. Ships in 0.5 | Project Manager (`ADMIN`) |
-| `DELETE /api/v1/projects/{id}/baselines/{baselineId}/` | Delete a baseline | Project Admin (`OWNER`) |
+| `DELETE /api/v1/projects/{id}/baselines/{baselineId}/` | Delete a baseline | Project Admin (`OWNER`); from 0.5 the active baseline takes a signed-in session |
 
 ## Baseline bars on the Gantt
 

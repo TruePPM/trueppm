@@ -18,6 +18,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
 from trueppm_api.apps.projects import amend, baselines
 from trueppm_api.apps.projects.commit_moment import commit_project
 from trueppm_api.apps.projects.models import (
@@ -418,7 +419,11 @@ class TestTheTwoExits:
 
     def test_a_token_caller_is_refused(self, committed: Project, owner: object) -> None:
         c = APIClient()
-        c.force_authenticate(user=owner, token=ApiToken(name="t"))
+        # Saved, because the refusal writes an agent-action row that points at it.
+        token = ApiToken.objects.create(
+            owner=owner, created_by=owner, name="t", token_prefix="cs-tok", token_hash="f" * 64
+        )
+        c.force_authenticate(user=owner, token=token)
         r = c.post(
             f"{API}/projects/{committed.pk}/baseline-decisions/",
             {"kind": "kept", "expected_open_count": 0},
@@ -426,6 +431,7 @@ class TestTheTwoExits:
         )
         assert r.status_code == 403
         assert not BaselineDecision.objects.filter(project=committed).exists()
+        assert AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED).actor_token == token
 
     def test_draft_has_no_decision(self, client: APIClient, owner: object) -> None:
         p = Project.objects.create(
