@@ -296,6 +296,23 @@ export default [
   },
   js.configs.recommended,
   {
+    // Complexity ratchet (#1307), the web half of the ruff C901 ceiling. Each
+    // number is today's worst offender, not a target: a function may not get
+    // worse than the worst one already here. When that function is refactored,
+    // lower the number to the next worst. Never raise one to make a change pass.
+    // Worst offenders: complexity 102 (features/schedule/ScheduleView.tsx),
+    // max-depth 5 (features/schedule/buildMode/teachingSurfaces.test.ts),
+    // max-params 9 (hooks/useGanttEngine.ts).
+    // Cognitive complexity is not linted: that needs eslint-plugin-sonarjs, and
+    // the nightly SonarCloud scan reports it (S3776) without gating it.
+    files: ['src/**/*.{ts,tsx}', 'e2e/**/*.{ts,tsx}', 'playwright*.config.ts'],
+    rules: {
+      complexity: ['error', 102],
+      'max-depth': ['error', 5],
+      'max-params': ['error', 9],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tsParser,
