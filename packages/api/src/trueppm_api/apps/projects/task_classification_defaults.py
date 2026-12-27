@@ -18,9 +18,7 @@ classes) is untouched. ``HYBRID`` keeps today's literal default (``flow`` /
 ``waterfall``) since it is the preset that already mixes both models.
 
 Clients read the result as ``Project.default_delivery_mode`` and
-``Project.default_governance_class``. ``packages/web/src/lib/taskClassificationDefaults.ts``
-still holds a copy for the moment before the project payload has arrived; change the
-two together.
+``Project.default_governance_class``, so no client copies this rule.
 """
 
 from __future__ import annotations

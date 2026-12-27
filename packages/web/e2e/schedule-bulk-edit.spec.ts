@@ -214,10 +214,10 @@ test.describe('Bulk-edit sheet — ⌘⇧K over a multi-row selection (#2756)', 
     await page.getByTestId('bulk-edit-done').click();
     await expect(page.getByTestId('bulk-edit-sheet')).toHaveCount(0);
 
-    // The outcome, not the request: all three rows read SCRUM after the refetch.
+    // The outcome, not the request: all three rows read Scrum after the refetch.
     for (const name of ['Survey the site', 'Pour foundations', 'Frame the walls']) {
       const outlineRow = page.getByRole('row').filter({ hasText: name });
-      await expect(outlineRow.getByTestId('mode-chip')).toHaveText('SCRUM');
+      await expect(outlineRow.getByTestId('mode-chip')).toHaveText('◷ Scrum');
     }
   });
 

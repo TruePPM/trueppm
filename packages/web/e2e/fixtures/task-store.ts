@@ -1,4 +1,11 @@
 import type { Page, Route } from '@playwright/test';
+import {
+  TASK_CLASSIFICATION_PATH,
+  classificationAnswer,
+  classifyRow,
+  expandSubtree,
+  type ClassificationRequest,
+} from './classification';
 import { taskMatchBody } from './task-match';
 
 /**
@@ -87,92 +94,12 @@ function wbsOf(row: TaskRow): string {
 /** `/api/v1/tasks/<id>/` and nothing deeper — a nested path is not this store's. */
 const DETAIL_PATH = /\/api\/v1\/tasks\/([^/]+)\/$/;
 
-/**
- * The classification cascade's PATCH body, as the popover sends it.
- *
- * A `type` and not an `interface` on purpose: only a type alias gets an implicit
- * index signature, which is what lets the parsed body go straight into the
- * `Record<string, unknown>[]` the handle exposes as `classifications`.
- */
-type ClassificationRequest = {
-  subtree?: string;
-  cascade?: boolean;
-  governance_class?: string | null;
-  delivery_mode?: string | null;
-  preserve_governance_overrides?: boolean;
-  skip_milestones?: boolean;
-};
-
-/** What one row's classification pass wrote — the caller sums these into its report. */
-interface ClassifyOutcome {
-  /** Axes the milestone gate held back; a non-empty list puts the row in `skipped`. */
-  withheld: string[];
-  govApplied: number;
-  govKept: number;
-  deliveryApplied: number;
-}
-
-/**
- * The ids a cascade covers: `rootId` plus every descendant of it within `rows`.
- *
- * Repeats to depth because a child can appear before its parent in the array, so a
- * single pass would miss a grandchild whose parent is only added later in that pass.
- * Passing an empty `rows` yields the seed alone, which is the non-cascading request.
- */
-function expandSubtree(rows: TaskRow[], rootId: string | undefined): Set<string> {
-  const ids = new Set<string>(rootId ? [rootId] : []);
-  for (let pass = 0; pass < rows.length; pass++) {
-    for (const row of rows) {
-      const parent = row.parent_id as string | null | undefined;
-      if (parent && ids.has(parent)) ids.add(row.id as string);
-    }
-  }
-  return ids;
-}
-
 /** Write-only task request keys: the server accepts them and never serializes them back. */
 const WRITE_ONLY_KEYS = new Set(['surface', 'amend_group', 'owners', 'parent', 'slip_reason']);
 
 /** Drop write-only keys before a request body is merged into a row the GETs serve. */
 export function readFields(body: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(body).filter(([key]) => !WRITE_ONLY_KEYS.has(key)));
-}
-
-/**
- * One row's half of the classification cascade — the mirror of the server's
- * `task_classification._classify_row`. Mutates `row` in place the way the endpoint
- * does and reports what it wrote, so the caller can sum the counters for its report.
- */
-function classifyRow(row: TaskRow, body: ClassificationRequest, isRoot: boolean): ClassifyOutcome {
-  const isMilestone = Boolean(row.is_milestone);
-  const withheld: string[] = [];
-  let govApplied = 0;
-  let govKept = 0;
-  let deliveryApplied = 0;
-
-  if (body.governance_class != null) {
-    const inherited = (row.parent_governance_inherited as boolean | undefined) ?? true;
-    if (isMilestone && body.skip_milestones !== false) {
-      withheld.push('governance_class');
-    } else if (!isRoot && body.preserve_governance_overrides !== false && !inherited) {
-      govKept += 1;
-    } else {
-      row.governance_class = body.governance_class;
-      row.parent_governance_inherited = !isRoot;
-      govApplied += 1;
-    }
-  }
-
-  if (body.delivery_mode != null) {
-    if (isMilestone) {
-      withheld.push('delivery_mode');
-    } else {
-      row.delivery_mode = body.delivery_mode;
-      deliveryApplied += 1;
-    }
-  }
-
-  return { withheld, govApplied, govKept, deliveryApplied };
 }
 
 export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promise<TaskStoreHandle> {
@@ -402,6 +329,12 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     }
     lastPasteManyUndo = null;
     return route.fulfill(json({ undo: { deleted: ids.length, kept: 0 } }));
+  });
+
+  await page.route(TASK_CLASSIFICATION_PATH, (route) => {
+    const url = new URL(route.request().url());
+    const id = TASK_CLASSIFICATION_PATH.exec(url.href)?.[1] ?? '';
+    return route.fulfill(json(classificationAnswer(rows, id, url.searchParams)));
   });
 
   // `projects/{pk}/tasks/classification/` (#2735/#2736) — the two-axis subtree

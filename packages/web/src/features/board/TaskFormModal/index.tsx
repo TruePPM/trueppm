@@ -63,8 +63,6 @@ import { classifyPertTriple, parsePertInput, type PertTripleState } from '@/lib/
 import { StoryPointField } from '@/features/backlog/StoryPointField';
 import { formatStoryPoints } from '@/lib/storyPoints';
 import {
-  defaultDeliveryModeFor,
-  defaultGovernanceClassFor,
   deliveryModeGroups,
   governanceClassGroups,
   type TaxonomyGroups,
@@ -620,10 +618,9 @@ export function TaskFormModal({
   const governanceOptionGroups = governanceClassGroups(effectiveMethodology);
   const deliveryOptionGroups = deliveryModeGroups(effectiveMethodology);
 
-  // Seed governanceClass/deliveryMode from the project's effective_methodology
-  // the moment it resolves (#2667) — mirrors the default the task-create
-  // serializer applies server-side when the field is omitted, so the dialog
-  // opens on the value the server would pick. Create mode only: an edit-mode
+  // Seed governanceClass/deliveryMode with the server's own defaults for this project
+  // the moment they arrive (#2667, #3300), so the dialog opens on the value the server
+  // would pick. Create mode only: an edit-mode
   // task's stored classification must never be coerced by what the project
   // resolves to today (a project can switch methodology after the task was
   // created). Fires once — a user who has already opened the picker owns the
@@ -632,13 +629,11 @@ export function TaskFormModal({
   // an untouched dialog dirty (see `isDirty` below).
   const appliedMethodologyDefaults = useRef(false);
   useEffect(() => {
-    if (mode !== 'create' || !projectDetail || appliedMethodologyDefaults.current) return;
+    const governanceClass = projectDetail?.default_governance_class;
+    const deliveryMode = projectDetail?.default_delivery_mode;
+    if (mode !== 'create' || appliedMethodologyDefaults.current) return;
+    if (!governanceClass || !deliveryMode) return;
     appliedMethodologyDefaults.current = true;
-    const governanceClass = defaultGovernanceClassFor(projectDetail.effective_methodology);
-    const deliveryMode = defaultDeliveryModeFor(
-      projectDetail.effective_methodology,
-      projectDetail.board_cadence,
-    );
     setForm((f) => ({ ...f, governanceClass, deliveryMode }));
     setPristine((f) => ({ ...f, governanceClass, deliveryMode }));
   }, [mode, projectDetail]);

@@ -15,6 +15,7 @@ import { canEditTask, canCreateLabel } from '@/lib/roles';
 import type { TaskStatus } from '@/types';
 import { StatusPill, isStatusComputed } from '@/features/grid/ui';
 import { ResourceAssignmentSection } from '../ResourceAssignmentSection';
+import { ClassificationFields } from './ClassificationFields';
 import { LabelAssignControl } from './LabelAssignControl';
 import { isPhaseTask } from '@/lib/isPhaseTask';
 import { BacklogDemoteConfirmDialog } from '../BacklogDemoteConfirmDialog';
@@ -381,6 +382,13 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
           canCreate={canCreateLabel(userRole)}
         />
       </div>
+
+      <ClassificationFields
+        task={task}
+        projectId={projectId}
+        userRole={userRole}
+        canEdit={editable}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 ---
 title: Task classification
+documentedFor: "0.5"
 description: Set a task's type, governance class, and delivery mode — what each field means, which of them the product reads today, and how the defaults follow your project's methodology.
 ---
 
@@ -18,6 +19,33 @@ The task create/edit dialog has a **Classification** group with three selects �
 Since **0.4**, each of the three fields also carries an info (ⓘ) button next to its label. Clicking it opens a short popover that lists *every* option for that field with its one-line meaning — so you can compare all the choices before you pick, rather than selecting each in turn to read its description — plus a **Learn more** link back to the relevant section of this page. The inline description of the current selection stays put; the popover is additive.
 
 The controls are read-only for Viewers and non-owning Members; the server remains the authority on who may write each field.
+
+### In the task drawer and on the task page
+
+:::note[Ships in 0.5]
+The two fields in the drawer, and everything on this page about the outline's **Mode**
+column, the **Now** block and the server preview, arrive in **0.5**. Until then the
+create/edit dialog above is the only place to read or change them.
+:::
+
+The drawer's **Details** tab and the task page will show both fields for every task,
+including one that is still on the project's default. On a phone they are the same fields.
+
+- **Delivery mode** will save as soon as you pick a value. It reads *project default* when
+  the value equals the mode new tasks in this project start in. That is a comparison, not a
+  flag: TruePPM does not record whether someone chose the value or it was filled in.
+- **Rolls up as** will say how the percent complete is worked out: *Percent complete you
+  enter*, *Burndown of points*, *Done ÷ total items*, or *Zero-duration gate*. A phase takes
+  this from the tasks inside it, lists them by mode, and reads *A mix, each task by its own
+  mode* when they differ. Its own delivery mode decides nothing
+  about its percent.
+- **Governance** is a separate field and a label. It doesn't block anything.
+
+Under each field a line will say who last changed it and when, with a link to the task's
+history. A field nobody has changed since the task was created has no such line.
+
+Project Schedulers and above will edit the fields there. Viewers and Members will find them
+in a collapsed **Planning details** group, as plain text.
 
 ## Type — what kind of work this is
 
@@ -90,22 +118,31 @@ different places:
   affordance on the card itself. A project created with an agile methodology opens on the
   backlog, so a compliance subtree can be declared without going to the Schedule first.
 
-The popover has three rows:
+In 0.5 the popover will open with a **Now** block: the row's own delivery mode and
+governance, then its tasks counted by mode, with milestones left out of the count.
+
+Below it are three choices:
 
 - **Preset** — *Gated*, *Scrum*, or *Flow*. Each writes **both** fields, which covers the
   common case in one click.
-- **Governed by** — the `governance_class` values above.
-- **Progress from** — the `delivery_mode` values above.
+- **Governance** — the `governance_class` values above.
+- **Delivery mode** — the `delivery_mode` values above.
+
+Each value will say how many tasks it changes, and **Apply** will stay off until something
+would change.
 
 The two axis rows stay visible under the presets, so a blended team can say
 *flow + kanban* without being routed through Scrum vocabulary. Either axis can be left
-on **No change** — the cascade writes only what you name.
+on **Keep each task's current mode** (or class) — the cascade writes only what you name.
 
 ### The footer says what will happen before it happens
 
 Before you apply anything, the popover's footer states the outcome: how many tasks
 change, how many milestones are left alone, and how many explicit governance overrides
-are preserved. Three of those numbers are worth understanding:
+are preserved. In 0.5 it will also say how the branch would roll up and how many more or
+fewer tasks the forecast would sample from team velocity. The server works all of this out
+with the same rule **Apply** uses, and writes nothing. Three of the numbers are worth
+understanding:
 
 - **Milestones are never re-typed.** `is_milestone`, `delivery_mode = milestone`, and
   `duration = 0` are three encodings of one fact. Cascading an agile delivery mode across
@@ -115,8 +152,7 @@ are preserved. Three of those numbers are worth understanding:
   many were kept. Clear **Keep explicit governance overrides** to cascade over them.
 - **"Overrides kept" is a governance-only number.** TruePPM only tracks whether a task
   inherited its **governance class** or was set explicitly; it doesn't track that for
-  **delivery mode**, so there's no override count for delivery mode. The popover says
-  that plainly rather than showing a zero that would read as "there were none".
+  **delivery mode**, so there's no override count for delivery mode.
 
 After the cascade lands, a receipt names what the **server** actually wrote — not what the
 preview predicted — including any rows it skipped.
@@ -201,25 +237,33 @@ a PO can apply a cascade they cannot themselves reverse.
 ## Seeing the split without auditing it
 
 A declared split is only useful if you can see it. On the Schedule outline, a task whose
-delivery mode is not the waterfall baseline carries two marks:
+delivery mode is not the project's default carries two marks:
 
 - a **3px gutter** at the left edge of the row, and
-- a **mode chip** beside the task name — `SCRUM`, `KANBAN`, or `MIXED`.
+- a **mode chip** with a symbol and a word: ▬ Waterfall, ◷ Scrum, ⇶ Kanban, ◐ Mixed,
+  ◆ Milestone.
+
+In 0.5 the chip will have its own **Mode** column, which you can hide from the column list.
 
 A summary row reads from its **descendants**, not from its own stored field, so a phase
-whose branches disagree reads `MIXED` and gets a gutter split between the modes actually
+whose branches disagree reads **Mixed** and gets a gutter split between the modes actually
 present. Milestones inside it do not count toward the mix — otherwise nearly every phase
 in every plan would read mixed.
 
-Waterfall draws neither mark. That is the same convention the Gantt already uses: the
-baseline is silent, so what stands out is the work that departs from it, and a fully gated
-plan stays visually calm. On the timeline, the same tasks carry a colored bar gutter and a
-fill texture (diagonal hatching for scrum, dots for kanban), with a legend entry naming
-each. Color is never the only signal — the chip states the mode in text, and the textures
-survive a monochrome print.
+**A blank Mode cell means the project's default mode.** In a Waterfall or Hybrid project
+that is Waterfall; in an Agile project it is Scrum, or Kanban on a continuous-flow board.
+Marking every row would say nothing, so what stands out is the work that departs from the
+default. From 0.5 the outline will say what a blank means on a line at its foot, the legend
+will list it with the other modes in the plan, and the row you select will name its mode even
+when it is the default. A mode this version does not know reads **? Unknown**, with the raw
+value in its tooltip.
+
+On the timeline, Scrum and Kanban tasks carry a colored bar gutter and a fill texture
+(diagonal hatching for Scrum, dots for Kanban) in every project. Color is never the only
+signal: the chip states the mode in words, and the textures survive a monochrome print.
 
 The outline and the timeline read the **same** rolled-up value, so they cannot disagree
-about a row. A phase that reads `MIXED` on the outline carries a **split gutter** on its
+about a row. A phase that reads **Mixed** on the outline carries a **split gutter** on its
 bar: one band per mode actually present, separated by a visible gap. The gap is what does
 the work — under a forced-colors theme every delivery hue collapses to a single system
 color, so bands that merely differed in color would read as one band, while bands you can
@@ -229,8 +273,7 @@ mode, so overlaying two of them would produce a fourth pattern that means neithe
 Screen-reader users get the same fact in words. The timeline's bars live on a canvas, so
 each one is described by an accessible overlay — and that description names the rolled-up
 mode, including the modes a mixed phase is composed of ("…, Mixed delivery — this branch
-contains gated and scrum work"). A baseline row says nothing, matching the chip that draws
-nothing.
+contains waterfall and scrum work"). In 0.5 a row in the default mode will name its mode too.
 
 **Nothing forks.** Dependencies cross the boundary freely: a gated 4.1 still drives a
 sprint 4.2, on one plan and one timeline.
@@ -244,6 +287,18 @@ the cadence puts it, both on the timeline that already carries the gated critica
 ## Why this matters
 
 The three fields are the seam that lets one task hierarchy serve Waterfall, Agile, and Hybrid teams at once without translation. A program manager can mark a compliance subtree `gated` / `waterfall` while the team next to it runs `flow` / `kanban`, and both roll up into the same program view. Before the editor, that taxonomy could only be set through the seed data or the API; 0.3 puts it in front of the user.
+
+## From the API
+
+In 0.5 `GET /api/v1/projects/{id}/tasks/{task_id}/classification/` will return a task's two
+values, the project's defaults, `rolls_up_as`, `mode_counts` for the tasks inside a phase, and
+who last changed each value. Add `delivery_mode` or `governance_class` to the query for a
+`preview` of the cascade that writes nothing. Any project member can read it.
+
+`rolls_up_as` is `entered_percent`, `burndown`, `throughput`, `gate`, or, for a phase whose
+tasks differ, `mixed`. `governance_class` is advisory: nothing enforces it. The project
+payload will carry `default_delivery_mode` and `default_governance_class`. The MCP server's
+`get_task_classification` tool will read the same endpoint.
 
 ## Related
 

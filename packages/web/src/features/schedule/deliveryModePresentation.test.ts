@@ -2,10 +2,13 @@ import { describe, it, expect } from 'vitest';
 import type { DeliveryMode, Task } from '@/types';
 import type { RowMode } from './deliveryModePresentation';
 import {
+  blankModeSentence,
   computeRowModes,
+  deliveryModeLabel,
   gutterBackground,
   isModeVisible,
   modePresentation,
+  modesPresent,
   rowModeSpeech,
 } from './deliveryModePresentation';
 
@@ -42,9 +45,9 @@ describe('delivery-axis vocabulary (never a governance word)', () => {
     expect(mode).toEqual({ kind: 'waterfall', parts: ['waterfall'] });
 
     const { label, description } = modePresentation(mode!);
-    expect(label).toBe('WATERFALL');
+    expect(label).toBe('Waterfall');
     expect(description).toMatch(/^Waterfall — /);
-    for (const token of [label, description, rowModeSpeech(mode!) ?? '']) {
+    for (const token of [label, description, rowModeSpeech(mode!)]) {
       expect(token.toLowerCase()).not.toContain('gated');
     }
   });
@@ -52,7 +55,7 @@ describe('delivery-axis vocabulary (never a governance word)', () => {
   it('never emits "gated" from a MIXED subtree that contains a waterfall branch', () => {
     const mixed: RowMode = { kind: 'mixed', parts: ['waterfall', 'scrum'] };
     const { label, description } = modePresentation(mixed);
-    for (const token of [label, description, rowModeSpeech(mixed) ?? '']) {
+    for (const token of [label, description, rowModeSpeech(mixed)]) {
       expect(token.toLowerCase()).not.toContain('gated');
     }
     expect(description).toContain('waterfall and scrum');
@@ -147,12 +150,22 @@ describe('computeRowModes', () => {
 });
 
 describe('isModeVisible', () => {
-  it('draws nothing for the waterfall baseline, matching the canvas convention', () => {
-    expect(isModeVisible({ kind: 'waterfall', parts: ['waterfall'] })).toBe(false);
+  it("draws nothing for the project's default mode, whichever mode that is", () => {
+    const rows = [task('w', null, 'waterfall'), task('s', null, 'scrum')];
+    const hybrid = computeRowModes(rows, 'waterfall');
+    expect(isModeVisible(hybrid.get('w'))).toBe(false);
+    expect(isModeVisible(hybrid.get('s'))).toBe(true);
+    const agile = computeRowModes(rows, 'scrum');
+    expect(isModeVisible(agile.get('w'))).toBe(true);
+    expect(isModeVisible(agile.get('s'))).toBe(false);
     expect(isModeVisible(undefined)).toBe(false);
   });
 
-  it('draws for every non-baseline mode', () => {
+  it('names every mode while the default is not known yet, rather than guess at a blank', () => {
+    expect(isModeVisible(computeRowModes([task('w', null, 'waterfall')]).get('w'))).toBe(true);
+  });
+
+  it('draws for every other mode', () => {
     expect(isModeVisible({ kind: 'scrum', parts: ['scrum'] })).toBe(true);
     expect(isModeVisible({ kind: 'kanban', parts: ['kanban'] })).toBe(true);
     expect(isModeVisible({ kind: 'mixed', parts: ['waterfall', 'scrum'] })).toBe(true);
@@ -161,12 +174,12 @@ describe('isModeVisible', () => {
 
 describe('modePresentation', () => {
   it('labels a single mode with its own token', () => {
-    expect(modePresentation({ kind: 'scrum', parts: ['scrum'] }).label).toBe('SCRUM');
+    expect(modePresentation({ kind: 'scrum', parts: ['scrum'] }).label).toBe('Scrum');
   });
 
   it('names both halves of a mixed subtree in the description', () => {
     const p = modePresentation({ kind: 'mixed', parts: ['waterfall', 'scrum'] });
-    expect(p.label).toBe('MIXED');
+    expect(p.label).toBe('Mixed');
     expect(p.description).toContain('waterfall');
     expect(p.description).toContain('scrum');
     expect(p.colors).toHaveLength(2);
@@ -194,8 +207,10 @@ describe('gutterBackground', () => {
 // #3040: the canvas is aria-hidden, so this phrase is the ONLY channel by which
 // a bar's mode reaches a screen reader.
 describe('rowModeSpeech', () => {
-  it('says nothing for the baseline, matching the chip that draws nothing', () => {
-    expect(rowModeSpeech({ kind: 'waterfall', parts: ['waterfall'] })).toBeNull();
+  it('names the default mode too, since speech has no blank to explain', () => {
+    expect(rowModeSpeech({ kind: 'waterfall', parts: ['waterfall'], isDefault: true })).toBe(
+      'Waterfall delivery',
+    );
   });
 
   it('names a single mode', () => {
@@ -209,6 +224,49 @@ describe('rowModeSpeech', () => {
     );
     expect(rowModeSpeech({ kind: 'mixed', parts: ['waterfall', 'scrum', 'kanban'] })).toBe(
       'Mixed delivery — this branch contains waterfall and scrum and kanban work',
+    );
+  });
+});
+
+describe('values that are not a mode of work', () => {
+  it('shows an unknown value as Unknown with the raw value, never blank', () => {
+    const mode = computeRowModes([task('a', null, 'swarm' as DeliveryMode)], 'waterfall').get('a')!;
+    expect(isModeVisible(mode)).toBe(true);
+    const { glyph, label, description } = modePresentation(mode);
+    expect(`${glyph} ${label}`).toBe('? Unknown');
+    expect(description).toContain('swarm');
+    expect(rowModeSpeech(mode)).toBe('Unknown delivery mode swarm');
+    expect(deliveryModeLabel('swarm')).toBe('Unknown');
+  });
+
+  it('chips a milestone without letting it become a mode its phase rolls up', () => {
+    const modes = computeRowModes(
+      [task('p', null, 'waterfall'), task('g', 'p', 'milestone', true)],
+      'waterfall',
+    );
+    expect(modePresentation(modes.get('g')!).label).toBe('Milestone');
+    expect(isModeVisible(modes.get('p'))).toBe(false);
+  });
+});
+
+describe('the key to a blank', () => {
+  it('lists each non-default mode once, in a fixed order', () => {
+    const modes = computeRowModes(
+      [
+        task('g', null, 'milestone', true),
+        task('k', null, 'kanban'),
+        task('s1', null, 'scrum'),
+        task('s2', null, 'scrum'),
+        task('w', null, 'waterfall'),
+      ],
+      'scrum',
+    );
+    expect(modesPresent(modes).map((m) => m.kind)).toEqual(['waterfall', 'kanban', 'milestone']);
+  });
+
+  it('names the default mode', () => {
+    expect(blankModeSentence('scrum')).toBe(
+      "A blank Mode cell means Scrum, this project's default.",
     );
   });
 });

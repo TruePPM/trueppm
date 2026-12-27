@@ -2,12 +2,13 @@ import type { Task } from '@/types';
 import { isMissingCommittedStart } from '../missingCommittedStart';
 
 /**
- * The grid's fixed opening width in shell v2: ID, task, owner, finish, float. At 448
- * a level-3 row with a chip and two assignees left ~86px for the name (#5368).
+ * The grid's fixed opening width in shell v2: ID, task, mode, owner, finish, float. At
+ * 448 a level-3 row with a chip and two assignees left ~86px for the name (#5368). The
+ * chip now has its own 96px column, of which the name gives up 24px: it no longer shares its cell with the chip.
  */
-export const V2_GRID_WIDTH = 560;
-/** Sum of the non-task columns of the v2 default set (wbs 48 + owner 72 + finish 74 + float 56). */
-export const V2_FIXED_COLUMNS_WIDTH = 250;
+export const V2_GRID_WIDTH = 632;
+/** Sum of the non-task columns of the v2 default set (wbs 48 + mode 96 + owner 72 + finish 74 + float 56). */
+export const V2_FIXED_COLUMNS_WIDTH = 346;
 /** The opening window: 12 weeks, starting 16 days before today (#5106). */
 export const V2_WINDOW_DAYS = 84;
 /**

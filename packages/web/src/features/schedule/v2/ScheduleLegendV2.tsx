@@ -1,4 +1,7 @@
 import type { CSSProperties } from 'react';
+import { Tooltip } from '@/components/Tooltip';
+import type { DeliveryMode } from '@/types';
+import { deliveryModeLabel, modePresentation, type RowMode } from '../deliveryModePresentation';
 import { COLOR, COLOR_DARK } from '../engine/GanttRenderer';
 
 /**
@@ -81,12 +84,51 @@ export interface ScheduleLegendV2Props {
   baselineShown: boolean;
   /** A summary row or milestone is drawing a slip mark (#5065). */
   baselineSlipShown?: boolean;
+  /** What a blank Mode cell stands for, and the other modes this plan contains. */
+  modes?: { defaultMode: DeliveryMode; present: RowMode[] };
+}
+
+const MODE_ENTRY_CLASS =
+  'min-h-6 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
+
+/**
+ * The mode entries: what a blank cell means, then only the modes on screen. Buttons, so
+ * the toolbar's arrow keys reach each definition without adding a second tab stop.
+ */
+function ModeEntries({ defaultMode, present }: NonNullable<ScheduleLegendV2Props['modes']>) {
+  const word = deliveryModeLabel(defaultMode);
+  return (
+    <>
+      <li data-legend="mode-default" className="flex shrink-0 items-center">
+        <Tooltip
+          content={`A row with no mode is ${word}, the mode new tasks in this project start in.`}
+        >
+          <button type="button" className={MODE_ENTRY_CLASS}>
+            Blank = {word}
+          </button>
+        </Tooltip>
+      </li>
+      {present.map((mode) => {
+        const { glyph, label, description } = modePresentation(mode);
+        return (
+          <li key={mode.kind} data-legend={`mode-${mode.kind}`} className="flex shrink-0">
+            <Tooltip content={description}>
+              <button type="button" className={MODE_ENTRY_CLASS}>
+                <span aria-hidden="true">{glyph}</span> {label}
+              </button>
+            </Tooltip>
+          </li>
+        );
+      })}
+    </>
+  );
 }
 
 export function ScheduleLegendV2({
   placement,
   baselineShown,
   baselineSlipShown = false,
+  modes,
 }: ScheduleLegendV2Props) {
   const entries = LEGEND_ENTRIES.filter(
     (e) =>
@@ -101,7 +143,7 @@ export function ScheduleLegendV2({
       className={
         placement === 'bar'
           ? 'flex shrink-0 items-center gap-3 text-xs text-neutral-text-secondary'
-          : 'flex items-center gap-3 rounded-control border border-neutral-border bg-neutral-surface/90 px-2 py-0.5 text-xs text-neutral-text-secondary'
+          : 'pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-neutral-border bg-neutral-surface/90 px-2 py-0.5 text-xs text-neutral-text-secondary'
       }
     >
       {entries.map((e) => (
@@ -115,6 +157,7 @@ export function ScheduleLegendV2({
           <span>{e.label}</span>
         </li>
       ))}
+      {modes && <ModeEntries {...modes} />}
     </ul>
   );
 }

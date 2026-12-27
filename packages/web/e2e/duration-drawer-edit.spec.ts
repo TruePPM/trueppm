@@ -800,10 +800,13 @@ async function assertFloatCellFits(page: Page) {
   const overlaps = await floatCell.evaluate((cell) => {
     const grid = cell.parentElement?.parentElement;
     if (!grid) return ['no grid'];
-    const boxes = Array.from(grid.children).map((el) => {
-      const r = el.getBoundingClientRect();
-      return { r, label: el.textContent?.slice(0, 16) ?? '' };
-    });
+    const boxes = Array.from(grid.children)
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { r, label: el.textContent?.slice(0, 16) ?? '' };
+      })
+      // An empty save-status line has no height, so it covers nothing.
+      .filter(({ r }) => r.height > 0);
     const bad: string[] = [];
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {

@@ -111,13 +111,8 @@ const DELIVERY_MODE_LABEL: Record<DeliveryMode, string> = {
 export function buildTaskAriaLabel(task: Task, band?: SprintBand, rowMode?: RowMode): string {
   const cp = task.isCritical ? ', on the critical path' : '';
   let mode = task.deliveryMode ? `, ${DELIVERY_MODE_LABEL[task.deliveryMode]} delivery` : '';
-  if (rowMode) {
-    const speech = rowModeSpeech(rowMode);
-    // `null` means the baseline, which draws no gutter and no chip — so it says
-    // nothing here either, rather than reading "Waterfall delivery" on all 400
-    // rows of a gated plan with nothing on screen to match it.
-    mode = speech ? `, ${speech}` : '';
-  }
+  // A milestone already says so in `kind` below.
+  if (rowMode) mode = rowMode.kind === 'milestone' ? '' : `, ${rowModeSpeech(rowMode)}`;
   let sprint = '';
   if (band) {
     sprint = `, in ${band.name} (${formatAriaDate(band.startDate)} – ${formatAriaDate(band.finishDate)})`;

@@ -6,7 +6,7 @@ import {
 import { ROW_VOCABULARY, countRows, outlineWidthValueText } from './rowVocabulary';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { ScheduleToolbarV2, type V2ActionItem, type V2ActionSection } from './v2/ScheduleToolbarV2';
-import { ScheduleLegendV2 } from './v2/ScheduleLegendV2';
+import { ScheduleLegendV2, type ScheduleLegendV2Props } from './v2/ScheduleLegendV2';
 import { ScheduleFeasibilityBanner } from './v2/ScheduleFeasibilityBanner';
 import { useCapExemptIds } from './v2/useCapExemptIds';
 import { isMissingCommittedStart } from './missingCommittedStart';
@@ -161,7 +161,7 @@ import { MobileSchedule } from './mobile/MobileSchedule';
 import { ScheduleSearchButton } from './ScheduleSearchButton';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
 import { computePlannedByPhase, type PhasePlannedBadge } from './plannedByPhase';
-import { computeRowModes, type RowMode } from './deliveryModePresentation';
+import { computeRowModes, modesPresent, type RowMode } from './deliveryModePresentation';
 import { ClassificationPopover } from './classification/ClassificationPopover';
 import { BulkEditSheet } from './buildMode/bulkEdit/BulkEditSheet';
 import { PlaceByDependenciesSection } from './buildMode/bulkEdit/PlaceByDependenciesSection';
@@ -202,7 +202,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { GanttIcon, FilePdfIcon } from '@/components/Icons';
 import { useExportMsProject } from '@/hooks/useMsProjectImportExport';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
-import type { Methodology, Task } from '@/types';
+import type { DeliveryMode, Methodology, Task } from '@/types';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useDependencyHover } from './useDependencyHover';
 import { useTapPin } from './useTapPin';
@@ -224,7 +224,7 @@ import { NextStrip } from './NextStrip';
 import { ScheduleCommitPopover } from './ScheduleCommitPopover';
 import { BeforeProjectStartDialog } from './BeforeProjectStartDialog';
 import { useScheduleCommit } from './useScheduleCommit';
-import { useProject } from '@/hooks/useProject';
+import { useProject, type ApiProjectDetail } from '@/hooks/useProject';
 import { useLiveSprints, useSprints } from '@/hooks/useSprints';
 import { computeCadenceSegments, computeSprintBands, emptySprintWindows } from './sprintBands';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -704,6 +704,7 @@ function PanelSplitter({ currentTaskWidth, setWidth, maxTaskWidth }: PanelSplitt
 // label, which is an `undefined` menu row rather than a compile error (#3344).
 const COLUMN_MENU_LABELS: Record<Exclude<ColumnKey, 'task'>, string> = {
   wbs: 'WBS',
+  mode: 'Mode',
   links: 'Links',
   dur: 'Duration',
   start: 'Start',
@@ -719,6 +720,17 @@ const COLUMN_MENU_LABELS: Record<Exclude<ColumnKey, 'task'>, string> = {
 // effect/handler logic to module scope keeps ScheduleView's own cognitive
 // complexity in budget; behavior is verbatim.
 // ---------------------------------------------------------------------------
+
+/** Each row's delivery mode, the mode a blank stands for, and the legend's key to both. */
+function useScheduleModes(tasks: Task[], project: ApiProjectDetail | undefined) {
+  const defaultMode = project?.default_delivery_mode;
+  const rowModes = useMemo(() => computeRowModes(tasks, defaultMode), [tasks, defaultMode]);
+  const legendModes = useMemo(
+    () => defaultMode && { defaultMode, present: modesPresent(rowModes) },
+    [defaultMode, rowModes],
+  );
+  return { defaultMode, rowModes, legendModes };
+}
 
 type DomRef = { current: HTMLDivElement | null };
 type AddDependencyMutation = ReturnType<typeof useAddDependency>;
@@ -1774,11 +1786,6 @@ export function ScheduleView() {
     return out;
   }, [unscheduledTasks, allTasks, sprints, sprintsById]);
 
-  // Delivery-mode gutters and chips (#2737). Computed over `allTasks`, not the
-  // visible slice: a phase's mode is the union of its descendants' modes, so a
-  // collapsed subtree still has to be walked or the parent would read as the
-  // mode of whatever happens to be expanded.
-  const rowModes = useMemo(() => computeRowModes(allTasks), [allTasks]);
 
   const zoomLevel = useScheduleStore((s) => s.zoomLevel);
   const selectedTaskId = useScheduleStore((s) => s.selectedTaskId);
@@ -1898,6 +1905,13 @@ export function ScheduleView() {
   // longer draws a name column of its own (#2960) — the outline renders on both
   // surfaces, so the name is always two cells to the left of the track.
   const { data: projectDetail } = useProject(projectIdUndef);
+
+  // Delivery-mode gutters and chips (#2737). Computed over `allTasks`, not the
+  // visible slice: a phase's mode is the union of its descendants' modes, so a
+  // collapsed subtree still has to be walked or the parent would read as the
+  // mode of whatever happens to be expanded.
+  const { defaultMode, rowModes, legendModes } = useScheduleModes(allTasks, projectDetail);
+
   // Shell v2 Schedule (#4796): a different toolbar, a persistent legend and no
   // docked forecast strip. Off, v1's Schedule is untouched.
   const [legendV2Placement, setLegendV2Placement] = useState<'bar' | 'timeline-header'>('bar');
@@ -5392,6 +5406,7 @@ export function ScheduleView() {
               placement={placement}
               baselineShown={chartOptions.showBaselineBars === true}
               baselineSlipShown={baselineSlipShown}
+              modes={legendModes}
             />
           )}
           onLegendPlacementChange={setLegendV2Placement}
@@ -5608,6 +5623,7 @@ export function ScheduleView() {
                     placement="timeline-header"
                     baselineShown={false}
                     baselineSlipShown={false}
+                    modes={legendModes}
                   />
                 ),
               }
@@ -5677,6 +5693,8 @@ export function ScheduleView() {
         sprints={sprints}
         effectiveMethodology={effectiveMethodology}
         rowModes={rowModes}
+        defaultMode={defaultMode}
+        legendModes={legendModes}
         onClassifyRequest={readOnly ? undefined : handleClassifyRequest}
         onMoveRow={readOnly ? undefined : moveRow}
         onMoveToRequest={readOnly ? undefined : setMoveToTaskId}
@@ -6225,6 +6243,7 @@ function ScheduleOverlayLayer({
           exactly what the cascade will and will not touch. */}
       {classifyState && classifyTarget && (
         <ClassificationPopover
+          projectId={projectId ?? ''}
           anchor={classifyState.anchor}
           target={classifyTarget}
           tasks={allTasks}
@@ -7716,6 +7735,8 @@ interface ScheduleMainAreaProps {
   effectiveMethodology: Methodology;
   /** Resolved delivery mode per task id (#2737). */
   rowModes: Map<string, RowMode>;
+  defaultMode: DeliveryMode | undefined;
+  legendModes: ScheduleLegendV2Props['modes'];
   /** Opens the classification popover on a row (#2736); omitted when read-only. */
   onClassifyRequest?: (taskId: string) => void;
   /** Commit a pointer-drag rearrangement of the outline (#2954). */
@@ -8014,6 +8035,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     sprints,
     effectiveMethodology,
     rowModes,
+    defaultMode,
     onClassifyRequest,
     onMoveRow,
     onMoveToRequest,
@@ -8081,6 +8103,8 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         effectiveMethodology={effectiveMethodology}
         seeding={scheduleSeeding}
         v2={props.mobileV2 ?? undefined}
+        rowModes={rowModes}
+        defaultMode={defaultMode}
       />
     );
   }
@@ -8168,6 +8192,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               onCommitDraftRow={readOnly ? undefined : handleCommitDraftRow}
               seeding={scheduleSeeding}
               rowModes={rowModes}
+              defaultMode={defaultMode}
               onClassifyRequest={onClassifyRequest}
               onMoveRow={onMoveRow}
               onMoveToRequest={onMoveToRequest}
@@ -8342,6 +8367,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                   placement="timeline-header"
                   baselineShown={props.chartOptions?.showBaselineBars === true}
                   baselineSlipShown={props.baselineSlipShown}
+                  modes={props.legendModes}
                 />
               </div>
             </div>

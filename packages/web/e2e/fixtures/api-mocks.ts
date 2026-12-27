@@ -1,4 +1,5 @@
 import { taskMatchBody } from './task-match';
+import { TASK_CLASSIFICATION_PATH, classificationAnswer } from './classification';
 import type { Page } from '@playwright/test';
 
 import { installSchemaGuard } from './schema-guard';
@@ -333,6 +334,11 @@ export async function setupCatchAll(page: Page): Promise<void> {
   await page.route('**/api/v1/programs/*/split-drafts/', (route) =>
     route.fulfill(jsonResponse({ projects: [], hidden_count: 0 }, 200)),
   );
+  // Every open task drawer and task page reads this (#3300). `setupTaskStore` answers it
+  // from the store's own rows.
+  await page.route(TASK_CLASSIFICATION_PATH, (route) =>
+    route.fulfill(jsonResponse(classificationAnswer([], '', new URLSearchParams()), 200)),
+  );
   await setupIdentityResolver(page);
 }
 
@@ -460,6 +466,8 @@ export async function setupApiMocks(page: Page, opts: ApiMockOptions = {}): Prom
     can_author: true,
     can_undo_batch_operations: true,
     can_subscribe_live: true,
+    default_delivery_mode: 'waterfall',
+    default_governance_class: 'flow',
     ...p,
   }));
   const projectId = opts.projectId ?? projects[0].id;

@@ -2,7 +2,10 @@ import { rowFilterDescription, type ScheduleFilterClassification } from './sched
 import type { DependencyDirection } from './deps/linkTypes';
 import { useCallback, useRef, useState, useEffect, useMemo, type RefObject } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { ProjectResource, Task } from '@/types';
+import type { DeliveryMode, ProjectResource, Task } from '@/types';
+import { useFeatureFlag } from '@/lib/featureFlags';
+import { ModeFootLine } from './RowModeIndicators';
+import { SCHEDULE_SHELL_V2_FLAG } from './v2/scheduleV2Columns';
 import { useRowMetrics } from '@/hooks/useRowHeight';
 import {
   resolveOutlineGripReserve,
@@ -270,6 +273,8 @@ interface Props {
    * cannot answer the question from its own fields.
    */
   rowModes?: Map<string, RowMode>;
+  /** The mode a blank Mode cell stands for: `Project.default_delivery_mode`. */
+  defaultMode?: DeliveryMode;
   /**
    * Open the classification popover on a row (#2736). Omitted outside Author
    * mode / for read-only roles, which removes the row-menu entry entirely.
@@ -366,6 +371,7 @@ export function TaskListPanel({
   onCommitDraftRow,
   seeding = false,
   rowModes,
+  defaultMode,
   onClassifyRequest,
   onMoveRow,
   onMoveToRequest,
@@ -562,6 +568,10 @@ export function TaskListPanel({
 
   const items = virtualizer.getVirtualItems();
 
+  // Shell v1 has no Mode column to hide: its chips sit beside the name.
+  const shellV2 = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
+  const modeColumnHidden = shellV2 && !visible.mode;
+
   // The append-at-the-end footer (#2957) is a real treegrid row, so it counts
   // toward `aria-rowcount`. Suppressed on a blank project: `BlankOutlineDraftRow`
   // already holds the caret there (#2733), and a second "add something" control
@@ -739,6 +749,14 @@ export function TaskListPanel({
             readOnly={appendAtEndReadOnly}
             ariaRowIndex={tasks.length + 2}
           />
+        )}
+
+        {/* Sticky inside the scroller, so it is always on screen and still leaves the
+            last row clear of it at the end of the plan. */}
+        {tasks.length > 0 && (
+          <div className="sticky bottom-0 z-10">
+            <ModeFootLine defaultMode={defaultMode} columnHidden={modeColumnHidden} />
+          </div>
         )}
       </div>
     </div>

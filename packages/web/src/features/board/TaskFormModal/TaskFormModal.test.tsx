@@ -69,6 +69,13 @@ vi.mock('@/hooks/useProject', () => ({
     data: {
       agile_features: mockProjectAgile,
       effective_methodology: mockEffectiveMethodology,
+      default_governance_class: mockEffectiveMethodology === 'WATERFALL' ? 'gated' : 'flow',
+      default_delivery_mode:
+        mockEffectiveMethodology !== 'AGILE'
+          ? 'waterfall'
+          : mockBoardCadence === 'continuous'
+            ? 'kanban'
+            : 'scrum',
       board_cadence: mockBoardCadence,
     },
     isLoading: false,

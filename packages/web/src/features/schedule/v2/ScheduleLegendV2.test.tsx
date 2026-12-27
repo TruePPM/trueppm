@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { LEGEND_ENTRIES, ScheduleLegendV2 } from './ScheduleLegendV2';
 import { COLOR, COLOR_DARK } from '../engine/GanttRenderer';
 
@@ -67,5 +68,28 @@ describe('ScheduleLegendV2 baseline slip (#5065)', () => {
     expect(screen.getByText('Baseline slip')).toBeInTheDocument();
     rerender(<ScheduleLegendV2 placement="bar" baselineShown={false} baselineSlipShown />);
     expect(screen.queryByText('Baseline slip')).not.toBeInTheDocument();
+  });
+
+  it('explains a blank Mode cell, then names only the other modes in the plan', async () => {
+    render(
+      <ScheduleLegendV2
+        placement="bar"
+        baselineShown={false}
+        modes={{
+          defaultMode: 'scrum',
+          present: [
+            { kind: 'waterfall', parts: ['waterfall'] },
+            { kind: 'milestone', parts: [] },
+          ],
+        }}
+      />,
+    );
+    const words = within(screen.getByRole('list', { name: 'Schedule legend' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(words.slice(3)).toEqual(['Blank = Scrum', '▬ Waterfall', '◆ Milestone']);
+
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('the mode new tasks in this project');
   });
 });

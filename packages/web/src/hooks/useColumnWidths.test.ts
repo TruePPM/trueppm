@@ -18,6 +18,7 @@ const VISIBILITY_KEY = 'trueppm.schedule.columnVisibility.v1';
 const DEFAULT_WIDTHS: Record<ColumnKey, number> = {
   wbs: 48,
   task: 220,
+  mode: 96,
   links: 104,
   dur: 52,
   start: 74,
@@ -27,7 +28,9 @@ const DEFAULT_WIDTHS: Record<ColumnKey, number> = {
   totalFloat: 56,
   freeFloat: 56,
 };
-const DEFAULT_TOTAL = Object.values(DEFAULT_WIDTHS).reduce((a, b) => a + b, 0);
+// Shell v1 opens without the Mode column: its chip sits beside the task name.
+const DEFAULT_TOTAL =
+  Object.values(DEFAULT_WIDTHS).reduce((a, b) => a + b, 0) - DEFAULT_WIDTHS.mode;
 
 beforeEach(() => {
   localStorage.clear();
@@ -43,8 +46,9 @@ describe('useColumnWidths — initial load', () => {
     const { result } = renderHook(() => useColumnWidths());
     expect(result.current.widths).toEqual(DEFAULT_WIDTHS);
     expect(result.current.totalWidth).toBe(DEFAULT_TOTAL);
-    // All columns visible by default.
-    expect(Object.values(result.current.visible).every(Boolean)).toBe(true);
+    const { mode, ...others } = result.current.visible;
+    expect(mode).toBe(false);
+    expect(Object.values(others).every(Boolean)).toBe(true);
   });
 
   it('hydrates persisted widths, clamping any value below its minimum', () => {
@@ -105,7 +109,9 @@ describe('useColumnWidths — initial load', () => {
   it('falls back to default visibility when the visibility JSON is corrupt', () => {
     localStorage.setItem(VISIBILITY_KEY, 'nope');
     const { result } = renderHook(() => useColumnWidths());
-    expect(Object.values(result.current.visible).every(Boolean)).toBe(true);
+    const { mode, ...others } = result.current.visible;
+    expect(mode).toBe(false);
+    expect(Object.values(others).every(Boolean)).toBe(true);
   });
 });
 
@@ -178,7 +184,7 @@ describe('useColumnWidths — toggleColumn & totalWidth', () => {
     localStorage.setItem(VISIBILITY_KEY, JSON.stringify({ owner: false, wbs: false }));
     const { result } = renderHook(() => useColumnWidths());
     const expected = (Object.keys(DEFAULT_WIDTHS) as ColumnKey[])
-      .filter((k) => k !== 'owner' && k !== 'wbs')
+      .filter((k) => k !== 'owner' && k !== 'wbs' && k !== 'mode')
       .reduce((sum, k) => sum + DEFAULT_WIDTHS[k], 0);
     expect(result.current.totalWidth).toBe(expected);
   });
@@ -253,6 +259,7 @@ describe('useColumnWidths — methodology-dependent float defaults (#3344)', () 
       JSON.stringify({
         wbs: false,
         task: true,
+        mode: false,
         links: true,
         dur: true,
         start: true,
@@ -282,12 +289,12 @@ describe('useColumnWidths — methodology-dependent float defaults (#3344)', () 
 });
 
 describe('useColumnWidths — shell v2 opening profile (#5106)', () => {
-  it('defaults to ID, Task, Owner, Finish and Total float only', () => {
+  it('defaults to ID, Task, Mode, Owner, Finish and Total float only', () => {
     const { result } = renderHook(() => useColumnWidths('WATERFALL', { shellV2: true }));
     const on = (Object.keys(result.current.visible) as ColumnKey[]).filter(
       (k) => result.current.visible[k],
     );
-    expect(on.sort()).toEqual(['finish', 'owner', 'task', 'totalFloat', 'wbs']);
+    expect(on.sort()).toEqual(['finish', 'mode', 'owner', 'task', 'totalFloat', 'wbs']);
   });
 
   it('an explicit toggle still wins over the v2 default', () => {

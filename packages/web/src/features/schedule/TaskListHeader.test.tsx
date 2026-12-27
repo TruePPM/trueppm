@@ -13,6 +13,7 @@ import { expectNoAxeViolations, treegridHost } from '@/test/a11y';
 const WIDTHS: ColumnWidths['widths'] = {
   wbs: 48,
   task: 220,
+  mode: 96,
   links: 76,
   dur: 52,
   start: 74,
@@ -26,6 +27,7 @@ const WIDTHS: ColumnWidths['widths'] = {
 const VISIBLE: ColumnWidths['visible'] = {
   wbs: true,
   task: true,
+  mode: false,
   links: true,
   dur: true,
   start: true,

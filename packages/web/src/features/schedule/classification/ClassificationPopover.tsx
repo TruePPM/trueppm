@@ -14,11 +14,25 @@ import type { DeliveryMode, GovernanceClass, Task } from '@/types';
 import { shouldDiscloseUndoFloor } from '@/lib/roles';
 import type { ClassificationError } from './useClassificationPopover';
 import {
-  CLASSIFICATION_PRESETS,
-  matchingPreset,
-  previewClassification,
-  resolveSubtree,
-} from './classificationPreview';
+  useTaskClassificationState,
+  type ClassificationDryRun,
+  type TaskClassificationState,
+} from '@/hooks/useTaskClassification';
+import { getActiveDateFormat } from '@/lib/formatUtcDate';
+import {
+  formatInstantTime,
+  getActiveTimeZone,
+  resolveUserDatePrefs,
+} from '@/lib/formatUserDateTime';
+import {
+  GOVERNANCE_CLASSES,
+  WORK_MODES,
+  governanceLabel,
+  modeCountsText,
+  rollupLabel,
+} from '@/lib/taskClassification';
+import { deliveryModeLabel } from '../deliveryModePresentation';
+import { CLASSIFICATION_PRESETS, matchingPreset, resolveSubtree } from './classificationPreview';
 
 /**
  * The classification popover — `⌘⇧M` on a row (#2736, ADR-0801).
@@ -28,11 +42,9 @@ import {
  * purpose: a preset covers the 90% case, and a blended team that wants
  * `flow + kanban` must not have to learn Scrum vocabulary to say so.
  *
- * **The preview is the feature.** The footer names what will happen before it
- * happens, and it is computed by `previewClassification`, which mirrors the
- * server's own per-row logic. Its two non-obvious claims — that milestones are
- * left alone, and that "overrides kept" is a governance-only number — are the
- * two things a planner would otherwise have to take on faith.
+ * It opens on what is true now, then says what each choice would change, then what
+ * applying it would do. All three are server facts (#3300): the dry run is computed by
+ * the cascade's own per-row rule, so the preview cannot promise what Apply does not do.
  */
 
 const POPOVER_WIDTH = 400;
@@ -42,32 +54,53 @@ const VIEWPORT_PAD = 8;
 type GovernanceChoice = GovernanceClass | null;
 type DeliveryChoice = DeliveryMode | null;
 
-const GOVERNANCE_OPTIONS: Array<{ value: GovernanceChoice; label: string }> = [
-  { value: null, label: 'No change' },
-  { value: 'gated', label: 'gated' },
-  { value: 'flow', label: 'flow' },
-  { value: 'hybrid', label: 'hybrid' },
-];
+interface AxisOption<V> {
+  value: V;
+  label: string;
+  /** Rows the choice would change. Undefined until the server has said. */
+  changes?: number;
+  disabled?: boolean;
+}
 
-const DELIVERY_OPTIONS: Array<{ value: DeliveryChoice; label: string; disabled?: boolean }> = [
-  { value: null, label: 'No change' },
-  { value: 'waterfall', label: 'waterfall' },
-  { value: 'scrum', label: 'scrum' },
-  { value: 'kanban', label: 'kanban' },
-  // A cascade cannot convert tasks into gates: `is_milestone`, `duration = 0`
-  // and this value are one coupled fact, and the serializer rejects it outright
-  // (`TaskClassificationSerializer.validate_delivery_mode`). Shown rather than
-  // hidden so the taxonomy stays legible — a value you can see is disabled is
-  // less confusing than a value that silently does not exist here.
-  { value: 'milestone', label: 'milestone', disabled: true },
-];
+function governanceOptions(
+  cascade: boolean,
+  counts: TaskClassificationState['options']['governance_class'] | undefined,
+): AxisOption<GovernanceChoice>[] {
+  return [
+    { value: null, label: cascade ? "Keep each task's current class" : 'Keep the current class' },
+    ...GOVERNANCE_CLASSES.map((g) => ({
+      value: g,
+      label: `Set ${cascade ? 'all ' : ''}to ${governanceLabel(g)}`,
+      changes: counts?.[g],
+    })),
+  ];
+}
+
+function deliveryOptions(
+  cascade: boolean,
+  counts: TaskClassificationState['options']['delivery_mode'] | undefined,
+): AxisOption<DeliveryChoice>[] {
+  return [
+    { value: null, label: cascade ? "Keep each task's current mode" : 'Keep the current mode' },
+    ...WORK_MODES.map((m) => ({
+      value: m,
+      label: `Set ${cascade ? 'all ' : ''}to ${deliveryModeLabel(m)}`,
+      changes: counts?.[m],
+    })),
+    // A cascade cannot convert tasks into gates: `is_milestone`, `duration = 0` and this
+    // value are one coupled fact, and the serializer rejects it. Shown rather than hidden
+    // so the taxonomy stays legible.
+    { value: 'milestone', label: 'Milestone', disabled: true },
+  ];
+}
 
 export interface ClassificationPopoverProps {
   /** Viewport-coordinate anchor — usually the focused row's left edge / top. */
   anchor: { x: number; y: number };
+  projectId: string;
   /** The subtree root. */
   target: Task;
-  /** Every task in the project — the preview resolves descendants from this. */
+  /** Every task in the project, for the number of descendants in the scope sentence. */
   tasks: Task[];
   isPending: boolean;
   /**
@@ -129,6 +162,7 @@ function clampToViewport(
 
 export function ClassificationPopover({
   anchor,
+  projectId,
   target,
   tasks,
   isPending,
@@ -171,25 +205,27 @@ export function ClassificationPopover({
     [tasks, target.id],
   );
 
-  const preview = useMemo(
-    () =>
-      previewClassification(tasks, {
-        subtreeId: target.id,
-        cascade,
-        governanceClass,
-        deliveryMode,
-        preserveGovernanceOverrides: preserveOverrides,
-        // The cascade never rewrites a milestone's governance from this surface.
-        // The flag exists in the API for callers that genuinely mean to, and
-        // exposing it here would offer a planner a switch whose only effect is
-        // to make gates behave less predictably.
-        skipMilestones: true,
-      }),
-    [tasks, target.id, cascade, governanceClass, deliveryMode, preserveOverrides],
-  );
+  const {
+    data: state,
+    isPlaceholderData,
+    isError,
+    refetch,
+  } = useTaskClassificationState(projectId, target.id, {
+    query: {
+      cascade,
+      preserve_governance_overrides: preserveOverrides,
+      ...(governanceClass && { governance_class: governanceClass }),
+      ...(deliveryMode && { delivery_mode: deliveryMode }),
+    },
+  });
+  // The previous answer stays on screen while the next one loads, but it answers another
+  // question, so nothing may be applied on the strength of it.
+  const preview = isPlaceholderData ? null : (state?.preview ?? null);
 
   const activePreset = matchingPreset(governanceClass, deliveryMode);
-  const canApply = governanceClass !== null || deliveryMode !== null;
+  const axisNamed = governanceClass !== null || deliveryMode !== null;
+  // A failed dry run does not block Apply: the server still decides, and says why.
+  const canApply = axisNamed && (isError || (preview !== null && preview.rows_changed > 0));
   // Web rule 373(d): the undo floor (Admin+) sits above the apply floor, so a caller
   // can commit a cascade nobody but a Project Manager can replay. #3304 stopped
   // OFFERING them the Undo; this says so before they act, on the standing surface
@@ -220,13 +256,14 @@ export function ClassificationPopover({
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    setPosition(clampToViewport(anchor.x, anchor.y, rect, vw, vh));
+    const next = clampToViewport(anchor.x, anchor.y, rect, vw, vh);
+    setPosition((prev) => (prev.top === next.top && prev.left === next.left ? prev : next));
     // `discloseUndoFloor` and `visibleError` are dependencies because the clamp pins
     // `top` to `vh - pad - height` from ONE measurement, and this is `position: fixed`
     // — there is no page scroll to recover content pushed below the viewport floor.
-    // Both of these insert lines into the footer after mount, and they stack for
-    // exactly one reader: the below-Admin caller who gets the note AND then a refusal.
-  }, [anchor.x, anchor.y, containerRef, discloseUndoFloor, visibleError]);
+    // `state` is one because the Now block and the preview arrive after mount. All of
+    // them insert lines, and they stack.
+  }, [anchor.x, anchor.y, containerRef, discloseUndoFloor, visibleError, state]);
 
   // Click-outside closes. mousedown (not click) so we fire before an inner
   // control's click handler can run against a popover that is about to unmount.
@@ -297,20 +334,21 @@ export function ClassificationPopover({
       data-testid="classification-popover"
       tabIndex={-1}
       style={{ top: position.top, left: position.left, width: POPOVER_WIDTH }}
-      className="fixed z-50 rounded-card border border-neutral-border bg-neutral-surface
-                 shadow-pop text-xs text-neutral-text-primary"
+      className="fixed z-50 max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-card
+                 border border-neutral-border bg-neutral-surface shadow-pop text-xs text-neutral-text-primary"
     >
       <div className="px-4 pt-3 pb-2 border-b border-neutral-border">
         <h2 className="text-sm font-semibold">Classification</h2>
         <p className="mt-1 text-neutral-text-secondary leading-snug">
           Applies to <span className="font-medium text-neutral-text-primary">{target.name}</span>
-          {scopeSuffix(cascade, descendantCount)} Two fields, because the model has two — collapsing
-          them mis-tags every Kanban team.
+          {scopeSuffix(cascade, descendantCount)}
         </p>
       </div>
 
+      <NowBlock target={target} state={state} isError={isError} onRetry={() => void refetch()} />
+
       <div className="px-4 py-3 space-y-3">
-        <AxisRow label="Preset" note="writes both fields">
+        <AxisRow label="Preset" note="sets both">
           {CLASSIFICATION_PRESETS.map((preset) => (
             <ChipButton
               key={preset.key}
@@ -325,28 +363,20 @@ export function ClassificationPopover({
 
         <AxisRadioRow
           name="governance_class"
-          label="Governed by"
-          note="GovernanceClass"
-          options={GOVERNANCE_OPTIONS}
+          label="Governance"
+          options={governanceOptions(cascade, state?.options.governance_class)}
           value={governanceClass}
           onChange={chooseGovernance}
         />
 
         <AxisRadioRow
           name="delivery_mode"
-          label="Progress from"
-          note="DeliveryMode"
-          options={DELIVERY_OPTIONS}
+          label="Delivery mode"
+          options={deliveryOptions(cascade, state?.options.delivery_mode)}
           value={deliveryMode}
           onChange={chooseDelivery}
           disabledTitle="A cascade cannot convert tasks into milestones — set is_milestone on the task itself."
         />
-
-        <p className="text-neutral-text-secondary leading-snug">
-          Scrum rolls up from point burndown and feeds the velocity distribution in Monte Carlo.
-          Kanban rolls up from item throughput. Blended teams pick per subtree — that is the common
-          case, not the edge case.
-        </p>
 
         <div className="flex flex-col gap-1.5 pt-1 border-t border-neutral-border">
           <label className="flex items-center gap-2">
@@ -385,7 +415,7 @@ export function ClassificationPopover({
         </div>
       </div>
 
-      <div className="px-4 py-3 border-t border-neutral-border">
+      <div className="sticky bottom-0 border-t border-neutral-border bg-neutral-surface px-4 py-3">
         {/* Rule 373(d): the reversal floor, disclosed BEFORE the act — not appended
             to the receipt afterwards (rule 356: a notice about a missing notice is
             noise, and an 8s `aria-live` region cannot carry a second clause).
@@ -427,9 +457,7 @@ export function ClassificationPopover({
         {/* A sibling of the preview, not a child of it: `role="status"` carries an
             implicit `aria-atomic="true"`, so an error appended inside it makes AT
             re-read the whole preview before the refusal — and nesting `role="alert"`
-            inside `role="status"` risks a double announcement instead. Full width so
-            a two-line refusal is not squeezed into the ~174px column beside the
-            buttons. Same anatomy as `ScheduleCommitPopover` (#3302). */}
+            inside `role="status"` risks a double announcement instead. Same anatomy as `ScheduleCommitPopover` (#3302). */}
         {visibleError && (
           <div
             role="alert"
@@ -440,41 +468,29 @@ export function ClassificationPopover({
             {visibleError.detail && <div className="mt-1">{visibleError.detail}</div>}
           </div>
         )}
-        <div className="flex items-start gap-3">
+        <div className="flex flex-col gap-2">
           <div
             role="status"
             aria-live="polite"
-            className="flex-1 leading-snug text-neutral-text-secondary"
+            className="leading-snug text-neutral-text-secondary"
             data-testid="classification-preview"
           >
-            {canApply ? (
-              <>
-                <div className="text-neutral-text-primary font-medium">
-                  {preview.tasksChanged} task{pluralSuffix(preview.tasksChanged)} change
-                </div>
-                {preview.milestonesSkipped > 0 && (
-                  <div>
-                    <span className="text-neutral-text-primary font-medium">
-                      {preview.milestonesSkipped} milestone
-                      {pluralSuffix(preview.milestonesSkipped)} unchanged
-                    </span>{' '}
-                    — a gate is not a delivery mode
-                  </div>
-                )}
-                {preview.governance && (
-                  <div>{preview.governance.overridesKept} governance overrides kept</div>
-                )}
-                {preview.deliveryMode && (
-                  <div>
-                    <code>delivery_mode</code> has no inherit bit
-                  </div>
-                )}
-              </>
-            ) : (
+            {!axisNamed ? (
               <span>Choose a preset, or a value on either axis.</span>
+            ) : preview ? (
+              <IfApplied
+                name={target.name}
+                preview={preview}
+                deliveryMode={deliveryMode}
+                governanceClass={governanceClass}
+              />
+            ) : isError ? (
+              <span>Couldn&rsquo;t preview this change. You can still apply it.</span>
+            ) : (
+              <span>Working out what this would change…</span>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}>
               Cancel
             </Button>
@@ -499,27 +515,142 @@ export function ClassificationPopover({
   );
 }
 
+/** What the row and its tasks are set to before anything is chosen. */
+function NowBlock({
+  target,
+  state,
+  isError,
+  onRetry,
+}: {
+  target: Task;
+  state: TaskClassificationState | undefined;
+  isError: boolean;
+  onRetry: () => void;
+}) {
+  // The row's own values are on screen at once; the server's replace them when they land.
+  const mode: string | undefined = state?.delivery_mode ?? target.deliveryMode;
+  const governance: string | undefined = state?.governance_class ?? target.governanceClass;
+  const total = state ? WORK_MODES.reduce((n, m) => n + state.mode_counts[m], 0) : 0;
+  const gates = state?.milestones_not_counted ?? 0;
+  return (
+    <div
+      className="border-b border-neutral-border bg-neutral-surface-raised px-4 py-2 leading-snug"
+      data-testid="classification-now"
+    >
+      <h3 className="font-semibold text-neutral-text-secondary">Now</h3>
+      <p>
+        This row:{' '}
+        <span className="font-medium" title={mode}>
+          {mode ? deliveryModeLabel(mode) : 'Loading…'}
+        </span>{' '}
+        · Governance:{' '}
+        <span className="font-medium" title={governance}>
+          {governance ? governanceLabel(governance) : 'Loading…'}
+        </span>
+      </p>
+      {state && total + gates > 0 && (
+        <p>
+          Its {total} task{pluralSuffix(total)}
+          {total > 0 ? `: ${modeCountsText(state.mode_counts)}` : ''}
+          {gates > 0 && ` (${gates} milestone${pluralSuffix(gates)} not counted)`}
+        </p>
+      )}
+      {state ? (
+        <p className="text-neutral-text-secondary">
+          From the server · as of{' '}
+          {formatInstantTime(
+            state._provenance.computed_at,
+            resolveUserDatePrefs(getActiveTimeZone(), getActiveDateFormat()),
+          )}
+        </p>
+      ) : isError ? (
+        <p className="text-neutral-text-secondary">
+          Couldn&rsquo;t load the counts.{' '}
+          <button
+            type="button"
+            onClick={onRetry}
+            className="rounded-chip underline focus-visible:outline-none focus-visible:ring-2
+                       focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+          >
+            Try again
+          </button>
+        </p>
+      ) : (
+        <p className="text-neutral-text-secondary">Counting its tasks…</p>
+      )}
+    </div>
+  );
+}
+
+/** The dry run in words. Only effects the server computed: no claim about any view. */
+function IfApplied({
+  name,
+  preview,
+  deliveryMode,
+  governanceClass,
+}: {
+  name: string;
+  preview: ClassificationDryRun;
+  deliveryMode: DeliveryChoice;
+  governanceClass: GovernanceChoice;
+}) {
+  const { before, after } = preview.rolls_up_as;
+  const sampled = preview.velocity_sampled_tasks.after - preview.velocity_sampled_tasks.before;
+  const n = Math.abs(sampled);
+  return (
+    <>
+      <div className="font-medium text-neutral-text-primary">
+        If applied: {preview.rows_changed} task{pluralSuffix(preview.rows_changed)} change
+        {preview.rows_changed === 1 ? 's' : ''}
+      </div>
+      {preview.milestones_skipped > 0 && (
+        <div>
+          {preview.milestones_skipped} milestone{pluralSuffix(preview.milestones_skipped)} unchanged
+          — a gate is not a delivery mode
+        </div>
+      )}
+      {governanceClass && (
+        <div>
+          {preview.overrides_kept} governance override{pluralSuffix(preview.overrides_kept)} kept
+        </div>
+      )}
+      {deliveryMode ? (
+        <>
+          <div>
+            {before === after
+              ? `${name} still rolls up as: ${rollupLabel(after)}.`
+              : `${name} would roll up as: ${rollupLabel(after)}. It now rolls up as: ${rollupLabel(before)}.`}
+          </div>
+          <div>
+            {n === 0
+              ? 'The forecast samples the same tasks from team velocity.'
+              : `The forecast would sample ${n} ${sampled > 0 ? 'more' : 'fewer'} task${pluralSuffix(n)} from team velocity.`}
+          </div>
+        </>
+      ) : (
+        <div>Governance is a label, so progress and the forecast stay the same.</div>
+      )}
+    </>
+  );
+}
+
 function AxisRow({ label, note, children }: { label: string; note: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
       <span className="w-24 shrink-0 text-neutral-text-secondary">{label}</span>
       {children}
-      <span className="ml-auto font-mono text-neutral-text-secondary">{note}</span>
+      <span className="ml-auto text-neutral-text-secondary">{note}</span>
     </div>
   );
 }
 
 /**
- * One axis as a native radio group.
- *
- * Native `<input type="radio">` rather than `role="radio"` buttons: arrow-key
- * traversal, group semantics and the "one of these is selected" announcement
- * all come from the platform, and a chip is only a visual treatment of a radio.
+ * One axis as a native radio group: arrow keys, group semantics and the "one of these is
+ * selected" announcement all come from the platform.
  */
 function AxisRadioRow<V extends string | null>({
   name,
   label,
-  note,
   options,
   value,
   onChange,
@@ -527,46 +658,40 @@ function AxisRadioRow<V extends string | null>({
 }: {
   name: string;
   label: string;
-  note: string;
-  options: Array<{ value: V; label: string; disabled?: boolean }>;
+  options: Array<AxisOption<V>>;
   value: V;
   onChange: (v: V) => void;
   disabledTitle?: string;
 }) {
   return (
-    <fieldset className="flex items-center gap-2 flex-wrap border-0 p-0 m-0">
-      <legend className="sr-only">{label}</legend>
-      <span aria-hidden="true" className="w-24 shrink-0 text-neutral-text-secondary">
-        {label}
-      </span>
-      {options.map((opt) => {
-        const checked = opt.value === value;
-        return (
-          <label
-            key={opt.label}
-            title={opt.disabled ? disabledTitle : undefined}
-            className={[
-              'inline-flex items-center rounded-chip border px-2 py-0.5 cursor-pointer',
-              'focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-primary focus-within:ring-offset-1',
-              opt.disabled ? 'opacity-50 cursor-not-allowed' : '',
-              checked
-                ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-medium'
-                : 'border-neutral-border text-neutral-text-secondary',
-            ].join(' ')}
-          >
-            <input
-              type="radio"
-              className="sr-only"
-              name={name}
-              checked={checked}
-              disabled={opt.disabled}
-              onChange={() => onChange(opt.value)}
-            />
-            {opt.label}
-          </label>
-        );
-      })}
-      <span className="ml-auto font-mono text-neutral-text-secondary">{note}</span>
+    <fieldset className="m-0 border-0 p-0">
+      <legend className="mb-1 font-semibold text-neutral-text-secondary">{label}</legend>
+      {options.map((opt) => (
+        <label
+          key={opt.label}
+          title={opt.disabled ? disabledTitle : undefined}
+          className={[
+            'flex min-h-11 items-center gap-2 rounded-chip px-1 md:min-h-6',
+            opt.disabled ? 'cursor-not-allowed text-neutral-text-disabled' : 'cursor-pointer',
+          ].join(' ')}
+        >
+          <input
+            type="radio"
+            className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2
+                       focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            name={name}
+            checked={opt.value === value}
+            disabled={opt.disabled}
+            onChange={() => onChange(opt.value)}
+          />
+          <span className={opt.value === value ? 'font-medium' : ''}>{opt.label}</span>
+          {opt.changes !== undefined && (
+            <span className="ml-auto text-neutral-text-secondary">
+              changes <span className="tppm-mono">{opt.changes}</span>
+            </span>
+          )}
+        </label>
+      ))}
     </fieldset>
   );
 }

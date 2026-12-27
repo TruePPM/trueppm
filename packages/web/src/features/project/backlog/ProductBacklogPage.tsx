@@ -1656,6 +1656,7 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
           popover waits rather than opening onto a preview it cannot yet compute. */}
       {classify.state && classify.target && (
         <ClassificationPopover
+          projectId={projectId ?? ''}
           anchor={classify.state.anchor}
           target={classify.target}
           tasks={classifyTasks}

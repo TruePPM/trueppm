@@ -15,11 +15,11 @@ import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 180, links: 76, dur: 52, start: 74, finish: 74,
+  wbs: 48, task: 180, mode: 96, links: 76, dur: 52, start: 74, finish: 74,
   progress: 52, owner: 72, totalFloat: 64, freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, links: true, dur: true, start: true, finish: true,
+  wbs: true, task: true, mode: false, links: true, dur: true, start: true, finish: true,
   progress: true, owner: true, totalFloat: true, freeFloat: true,
 };
 

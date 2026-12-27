@@ -35,7 +35,7 @@ import { formatContainmentCount } from './containmentCount';
 import { useRowMetrics } from '@/hooks/useRowHeight';
 import { Tooltip } from '@/components/Tooltip';
 import type { RowMode } from './deliveryModePresentation';
-import { ModeChip, ModeGutter } from './RowModeIndicators';
+import { ModeCell, ModeChip, ModeGutter } from './RowModeIndicators';
 import { ScopeChangedChip } from '@/features/sprints/ScopeChangedChip';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
@@ -93,7 +93,7 @@ import {
   PHASE_BAND_NAME_CLASS,
   PHASE_BAND_ROW_CLASS,
 } from './RowContainmentChrome';
-import { isModeVisible } from './deliveryModePresentation';
+import { isModeVisible, rowModeSpeech } from './deliveryModePresentation';
 import { MissingCommittedStartChip } from './MissingCommittedStartChip';
 import { isMissingCommittedStart } from './missingCommittedStart';
 import { LINK_STATUS_TEXT_CLASS } from '@/lib/linkStatus';
@@ -3208,6 +3208,7 @@ function TaskListRowInner({
           isSummaryStyle={isSummaryStyle}
           taskNameWidth={taskNameWidth}
           rowMode={rowMode}
+          modeColumnShown={visible.mode}
           plannedBadge={plannedBadge}
           requestRevealGutterSprint={requestRevealGutterSprint}
           itl={itl}
@@ -3235,6 +3236,14 @@ function TaskListRowInner({
           setSelectedTaskId={setSelectedTaskId}
         />
       </div>
+
+      {!isEditing && visible.mode && (
+        <ModeCell
+          mode={rowMode}
+          selected={buildMode ? isBuildSelected : isSelected}
+          widthPx={widths.mode}
+        />
+      )}
 
       <TaskDataCells
         childCount={childCount}
@@ -3500,6 +3509,7 @@ interface TaskNameContentProps {
   isSummaryStyle: string;
   taskNameWidth: number;
   rowMode: Props['rowMode'];
+  modeColumnShown: boolean;
   plannedBadge: Props['plannedBadge'];
   requestRevealGutterSprint: (sprintId: string | null) => void;
   itl: IterationLabel;
@@ -4052,6 +4062,18 @@ function TaskNameRowControls(props: TaskNameContentProps) {
 }
 
 /**
+ * Whether the name cell draws the mode chip. The Mode column has it where that column is
+ * on, and shell v2 respects a reader who turned the column off. A gate's diamond already
+ * marks it here.
+ */
+function useNameCellMode({ rowMode, modeColumnShown }: TaskNameContentProps): boolean {
+  const shellV2Row = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
+  return (
+    !modeColumnShown && !shellV2Row && isModeVisible(rowMode) && rowMode.kind !== 'milestone'
+  );
+}
+
+/**
  * The yielding badges of the name cell: delivery mode and external links.
  * Split from TaskNameContent (#2245).
  */
@@ -4062,7 +4084,7 @@ function TaskNameBadges(props: TaskNameContentProps) {
       {/* Delivery-mode chip (#2737) — first badge, because it classifies the
           row while the badges after it describe its state. Passive text; the
           gutter carries the same fact non-textually. */}
-      <ModeChip mode={rowMode} />
+      {useNameCellMode(props) && <ModeChip mode={rowMode} />}
       <ExternalLinkChip task={task} />
     </>
   );
@@ -4208,7 +4230,9 @@ function OpenTaskButton({ task }: { task: Task }) {
  * within budget; every branch's markup and behavior is verbatim.
  */
 function TaskNameContent(props: TaskNameContentProps) {
-  const { buildMode, editingColumnName, isEditing, taskNameWidth } = props;
+  const { buildMode, editingColumnName, isEditing, taskNameWidth, rowMode, modeColumnShown } =
+    props;
+  const chipInName = useNameCellMode(props);
   if (buildMode && editingColumnName) return <TaskNameBuildEditCell {...props} />;
   if (isEditing) return <TaskNameEditInput {...props} />;
   // A pending "Recalc %?" prompt needs most of a default-width cell, so the
@@ -4222,6 +4246,9 @@ function TaskNameContent(props: TaskNameContentProps) {
       style={{ width: taskNameWidth }}
     >
       <TaskNameLabel {...props} />
+      {!modeColumnShown && !chipInName && rowMode && (
+        <span className="sr-only">{rowModeSpeech(rowMode)}</span>
+      )}
       {!prompting && (
         <>
           {/* Everything that describes the row yields to its name (#5355): this group
@@ -4231,7 +4258,7 @@ function TaskNameContent(props: TaskNameContentProps) {
             className="flex min-w-0 shrink-[999] items-center gap-1 overflow-x-clip empty:hidden"
             // A mode chip never clips to nothing: its initial stays beside the gutter
             // color, which must not be the only visible cue (WCAG 1.4.1).
-            style={isModeVisible(props.rowMode) ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
+            style={chipInName ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
             data-testid="row-badges"
           >
             {props.filterHint && (

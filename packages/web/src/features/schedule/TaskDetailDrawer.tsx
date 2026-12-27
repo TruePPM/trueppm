@@ -52,6 +52,7 @@ import { HeaderEstimateChip } from './HeaderEstimateChip';
 import { CollapsibleSection } from './sections/CollapsibleSection';
 import { SectionErrorBoundary } from './sections/SectionErrorBoundary';
 import { rowKindLabel, rowKindNoun } from './rowKindNoun';
+import { OpenHistoryProvider } from './sections/ClassificationFields';
 import { TaskScheduleStrip } from './TaskScheduleStrip';
 import { TaskSummaryStrip } from './TaskSummaryStrip';
 import { DrawerRecentActivity } from './DrawerRecentActivity';
@@ -1224,6 +1225,14 @@ function DrawerContent({
             const overview = sectionsByTab.details.find((s) => s.id === 'overview');
             const OverviewComp = overview?.component;
             const rest = sectionsByTab.details.filter((s) => s.id !== 'overview');
+            // Switch to the Activity tab AND open the merged feed (#2448). Every section
+            // on that tab starts collapsed (ADR-0050), so switching alone landed the
+            // user on closed headers. DrawerRecentActivity already read the history for
+            // its digest, so the feed mounts against a warm cache.
+            const viewActivity = () => {
+              openSection('activity', true);
+              onTabChange('activity');
+            };
             const isRevealed = (id: string) => revealed[revealKey(task.id, id)] === true;
             const isCollapsedEmpty = (s: DrawerSectionRegistration) =>
               sectionPopulated[s.id] === false && !isRevealed(s.id);
@@ -1261,29 +1270,20 @@ function DrawerContent({
                   <DrawerRecentActivity
                     projectId={projectId}
                     taskId={task.id}
-                    // Switch to the Activity tab AND open the merged feed (#2448).
-                    // The button promises "view all activity", but every section on
-                    // that tab starts collapsed (ADR-0050), so it used to land the
-                    // user on four closed headers — and since the feed is now titled
-                    // "All events", not one of them even echoes the word the button
-                    // used. Opening it costs no extra request: DrawerRecentActivity
-                    // already read `useTaskHistory` for its 3-row digest, so the
-                    // section mounts against a warm cache.
-                    onViewActivity={() => {
-                      openSection('activity', true);
-                      onTabChange('activity');
-                    }}
+                    onViewActivity={viewActivity}
                   />
                   <TaskSummaryStrip task={task} />
                   <TaskScheduleStrip task={task} projectId={projectId} canEdit={canEdit} />
                   {OverviewComp && (
                     <SectionErrorBoundary sectionTitle="Overview">
-                      <OverviewComp
-                        taskId={task.id}
-                        projectId={projectId}
-                        userRole={userRole}
-                        canEdit={canEdit}
-                      />
+                      <OpenHistoryProvider value={viewActivity}>
+                        <OverviewComp
+                          taskId={task.id}
+                          projectId={projectId}
+                          userRole={userRole}
+                          canEdit={canEdit}
+                        />
+                      </OpenHistoryProvider>
                     </SectionErrorBoundary>
                   )}
                   <TaskDescriptionField

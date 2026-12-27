@@ -1,7 +1,9 @@
 import { ROW_VOCABULARY } from '../rowVocabulary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Task, TaskStatus } from '@/types';
+import type { DeliveryMode, Task, TaskStatus } from '@/types';
+import { rowModeSpeech, type RowMode } from '../deliveryModePresentation';
+import { ModeChip, ModeFootLine } from '../RowModeIndicators';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
 import { useToggleComplete } from '@/hooks/useTaskMutations';
@@ -82,6 +84,9 @@ export interface MobileScheduleProps {
    * drawn above the list. The toolbar carries Add task, so the header's own
    * "+ Task" steps aside.
    */
+  /** Each row's delivery mode, rolled up, and the mode a row without a chip is in. */
+  rowModes?: ReadonlyMap<string, RowMode>;
+  defaultMode?: DeliveryMode;
   v2?: {
     milestonesOnly: boolean;
     /** Hide what the filter does not match instead of dimming it. */
@@ -114,6 +119,8 @@ export function MobileSchedule({
   effectiveMethodology,
   seeding = false,
   v2,
+  rowModes,
+  defaultMode,
 }: MobileScheduleProps) {
   const queryClient = useQueryClient();
   const setSelectedTaskId = useScheduleStore((s) => s.setSelectedTaskId);
@@ -267,6 +274,7 @@ export function MobileSchedule({
           <MobileScheduleRow
             key={task.id}
             task={task}
+            mode={rowModes?.get(task.id)}
             window={window}
             onOpen={() => setSelectedTaskId(task.id)}
             onComplete={() => handleComplete(task)}
@@ -275,6 +283,9 @@ export function MobileSchedule({
             filterNote={rowFilter && rowFilterDescription(rowFilter, task.id)}
           />
         ))}
+        <li aria-hidden="true" className="sticky bottom-0">
+          <ModeFootLine defaultMode={defaultMode} />
+        </li>
       </ul>
     );
   }
@@ -322,6 +333,7 @@ export function MobileSchedule({
 
 interface RowProps {
   task: Task;
+  mode: RowMode | undefined;
   window: ScheduleWindow;
   onOpen: () => void;
   onComplete: () => void;
@@ -473,6 +485,7 @@ function MiniTimelineTrack({
 
 function MobileScheduleRow({
   task,
+  mode,
   window,
   onOpen,
   onComplete,
@@ -504,6 +517,7 @@ function MobileScheduleRow({
         : STATUS_LABEL[task.status];
   const ariaLabel =
     `${task.name}, ${statusText}, ${datesText}` +
+    (mode ? `, ${rowModeSpeech(mode)}` : '') +
     (task.isCritical ? ', on the critical path' : '') +
     (task.isBlocked ? ', blocked' : '');
 
@@ -595,6 +609,7 @@ function MobileScheduleRow({
               {Math.round(task.progress)}%
             </span>
           )}
+          <ModeChip mode={mode} />
         </div>
       </div>
     </li>
