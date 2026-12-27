@@ -14,6 +14,7 @@ import { WorkspaceEmailPage } from './WorkspaceEmailPage';
 import { WorkspaceSsoPage } from './WorkspaceSsoPage';
 import { WorkspaceAttachmentsPage } from './WorkspaceAttachmentsPage';
 import { WorkspaceAgentsPage } from './WorkspaceAgentsPage';
+import { WorkspaceAreasPage } from './WorkspaceAreasPage';
 import { WorkspaceDangerPage } from './WorkspaceDangerPage';
 import { ObservabilitySection } from './WorkspaceObservabilityPage';
 import { WorkspaceFeedbackPage } from './WorkspaceFeedbackPage';
@@ -88,6 +89,9 @@ export function WorkspaceSettingsPage() {
       </SettingsSection>
       <SettingsSection id="agents">
         <WorkspaceAgentsPage />
+      </SettingsSection>
+      <SettingsSection id="areas">
+        <WorkspaceAreasPage />
       </SettingsSection>
       <SettingsSection id="methodology">
         <WorkspaceMethodologyPage />
