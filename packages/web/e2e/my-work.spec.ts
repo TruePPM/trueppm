@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * E2E coverage for the My Work contributor surface (ADR-0065 Gap 2, issue #499).
@@ -998,4 +999,91 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
     // Per-source freshness line.
     await expect(assigned.getByText(/synced/)).toBeVisible();
   });
+});
+
+test.describe('My Work header chips fit a phone (#5572)', () => {
+  // All four header items at once: project filter (two projects), blocked chip,
+  // logged time and today's date.
+  async function setupPopulatedHeader(page: Page) {
+    await setupCatchAll(page);
+    await setupWithTasks(page);
+    await page.route('**/api/v1/me/work/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [
+            TASK,
+            {
+              ...TASK,
+              id: 'task-mywork-second',
+              short_id: 'OPS-02b',
+              name: 'Rotate the signing keys',
+              project_id: 'e2e-mywork-second-project',
+              project_name: 'Platform Operations and Reliability',
+              is_blocked: true,
+              blocked_reason: 'Waiting on the vendor',
+              blocker_type: 'dependency',
+              blocked_age_seconds: 7200,
+            },
+          ],
+          next: null,
+          previous: null,
+          active_sprints: [ACTIVE_SPRINT],
+          due_today_count: 1,
+        }),
+      }),
+    );
+    await page.route('**/api/v1/me/time-entries/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [],
+          totals: { today_minutes: 135, week_minutes: 1245, by_cell: {}, by_day: {} },
+          submission: { week_start: '2026-05-25', submitted: false, submitted_at: null },
+        }),
+      }),
+    );
+  }
+
+  for (const shell of ['v1', 'v2'] as const) {
+    for (const width of [320, 390, 600]) {
+      test(`shell ${shell} at ${width}px: nothing is clipped`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await setupPopulatedHeader(page);
+        if (shell === 'v1') await pinShellV1(page);
+        else {
+          await page.addInitScript(() => {
+            localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
+          });
+        }
+        await page.goto('/me/work');
+        await expect(page.getByTestId('shell2')).toHaveCount(shell === 'v2' ? 1 : 0);
+
+        const chips = [
+          page.getByRole('combobox', { name: 'Filter by project' }),
+          page.getByRole('button', { name: /Filter to 1 blocked task/ }),
+          page.getByRole('img', { name: /logged today/ }),
+          page.getByRole('img', { name: /^Today is/ }),
+        ];
+        for (const chip of chips) {
+          await expect(chip).toBeVisible();
+          await expect
+            .poll(async () => {
+              const box = await chip.boundingBox();
+              return box !== null && box.x >= 0 && box.x + box.width <= width;
+            })
+            .toBe(true);
+        }
+        const overflow = await chips[3].evaluate((el) => {
+          const main = el.closest('main')!;
+          return main.scrollWidth - main.clientWidth;
+        });
+        expect(overflow).toBeLessThanOrEqual(0);
+        // The filter keeps its 44px tap height on a phone.
+        expect((await chips[0].boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      });
+    }
+  }
 });
