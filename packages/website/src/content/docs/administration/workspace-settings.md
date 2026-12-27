@@ -343,7 +343,16 @@ Project- and program-scoped API tokens are org assets rather than personal
 credentials. They are neither revoked nor rejected, and keep authenticating even
 when the member who minted them is deactivated — a token's authority comes from
 its own project or program scope, not from that person's account, so off-boarding
-one person never breaks a team's CI integration. A program-scoped token's reach
+one person never breaks a team's CI integration.
+
+:::note[Ships in 0.5]
+From 0.5 there will be an exception. A project or program token with the
+[`api:read`](/api/reference/authentication/#read-only-project-and-program-tokens-apiread)
+or `webhooks:manage` scope acts as the person who minted it. It will stop working when
+that account is deactivated or deleted.
+:::
+
+A program-scoped token's reach
 over a specific project is bounded by its minter's project membership, as
 described in [Upgrading](/getting-started/upgrade/#program-exports-and-program-and-project-webhooks-honor-project-membership):
 its two write endpoints (task-sync and acceptance-results) accept writes only

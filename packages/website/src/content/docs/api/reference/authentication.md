@@ -227,7 +227,7 @@ The token will authenticate on these routes only (`apiReadTokenAuth` in the sche
 | `projects/{id}/milestones/` | Milestones |
 | `projects/{id}/forecast-snapshots/` | Saved forecast snapshots |
 | `projects/{id}/monte-carlo/history/` | Past Monte Carlo runs |
-| `projects/{id}/export/msproject.xml` | The schedule as MS Project XML |
+| `projects/{id}/export/msproject.xml` | The full schedule, with every task, its notes and resource assignments, as MS Project XML |
 | `programs/{id}/label-catalog/` | Labels used in the program |
 | `programs/{id}/label-tasks/` | Tasks that carry a program label |
 
@@ -240,8 +240,8 @@ never reads more than they can. It will answer:
 
 | Status | When |
 |---|---|
-| `401` | Another project or program, any other route, a revoked or expired token, or a minter whose account is disabled or deleted |
-| `403` | A write on one of the routes above, or a minter who is no longer a member of the project |
+| `401` | Another project or program, any other route, a revoked or expired token, a minter whose account is disabled or deleted, or (program token) a minter who is no longer a member of the program |
+| `403` | A write on one of the routes above, or a minter who is not a member of the project being read |
 | `429` | More requests than the per-token limit, which is the same as for `mcp:read` |
 
 An `api:read` token will not work with an MCP client. Use a personal `mcp:read` token there.

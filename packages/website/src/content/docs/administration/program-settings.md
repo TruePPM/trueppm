@@ -369,7 +369,8 @@ and the [MCP server](/administration/mcp-server/).
 :::note[Ships in 0.5]
 When you create an API token here, you will choose what it is for. **Full access** lets a CI
 job or another tool push tasks in. **Read-only** lets a dashboard or report read the program's label data and its projects'
-burn, flow, milestone and forecast data, and refuses every change. A read-only token needs an
+burn, flow, milestone and forecast data, and the full schedule, including task notes, as MS
+Project XML. It refuses every change. A read-only token needs an
 expiration date within a year, and stops working when the person who created it is removed or
 disabled. See
 [Read-only tokens](/api/reference/authentication/#read-only-project-and-program-tokens-apiread).

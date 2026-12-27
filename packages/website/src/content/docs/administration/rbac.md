@@ -63,7 +63,9 @@ still a member, and requires Member or above:
   same as the program-scoped case above.
 - A minter *removed* from the project while still Member or above keeps a working token.
   [Project- and program-scoped tokens are org assets](/administration/workspace-settings/#off-boarding-also-revokes-long-lived-credentials)
-  that deliberately survive their minter's off-boarding.
+  that deliberately survive their minter's off-boarding. From 0.5, `api:read` and
+  `webhooks:manage` tokens will be the exception: they will act as their minter and will
+  not survive it.
 - A minter demoted below Member and *then* removed stays refused, including a minter
   who removes themselves. Leaving the project does not undo a demotion.
 

@@ -391,7 +391,7 @@ function TokenScopePicker({
     {
       scope: 'api:read',
       label: 'Read-only (reports and dashboards)',
-      help: `Reads burn, flow, milestone and forecast data for ${target}. It can't make any changes.`,
+      help: `Reads burn, flow, milestone and forecast data for ${target}, and the full schedule, including task notes, as MS Project XML. It can't make any changes.`,
     },
   ];
   return (

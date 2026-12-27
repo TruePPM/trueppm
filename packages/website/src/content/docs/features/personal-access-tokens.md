@@ -193,6 +193,11 @@ This does **not** touch project or program API tokens — those are shared team
 assets minted by a project or program admin, not personal credentials, so a
 password change never breaks a team's CI integration.
 
+:::note[Ships in 0.5]
+A password reset will not end a read-only `api:read` project or program token either.
+If the account that minted one may be compromised, revoke the token where it was minted.
+:::
+
 ## Off-boarding revokes every PAT
 
 When a workspace Admin **deactivates** a member or **removes** them from the
@@ -209,6 +214,12 @@ new ones.
 
 As with a password change, project and program API tokens are left alone — they
 are shared team assets, and they keep working through an off-boarding.
+
+:::note[Ships in 0.5]
+From 0.5 there will be an exception. A project or program token with the `api:read` or
+`webhooks:manage` scope acts as the person who minted it. It will stop working when that
+account is deactivated or deleted.
+:::
 
 ## A token cannot manage tokens
 

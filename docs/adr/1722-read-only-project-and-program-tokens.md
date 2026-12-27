@@ -40,8 +40,10 @@ Add the scope `api:read`, mintable on a project or program token only.
    program. ADR-1536 does not reach member projects; a read tier that could not would be
    of little use on a program, whose reports are per project.
 3. **The minter's authority, evaluated live.** The view's own role check then runs against
-   the minter. A minter who is removed is refused (403), and one who is disabled or deleted
-   ends the token (401). It does not get the organization-asset carve-out of #4334.
+   the minter. A minter who is not a member of the project being read is refused (403). A
+   program token's minter who leaves the program ends the token (401, the binding in point
+   2), and so does a disabled or deleted minter. It does not get the organization-asset
+   carve-out of #4334.
 4. **GET and HEAD only.** A write on the token's own opted-in route is a 403 with the
    `capability_scope` refusal envelope, as it is for `mcp:read`. Everywhere else a write is
    the generic 401 `token_identity`. A POST used as a read (what-if, previews), the
@@ -83,8 +85,8 @@ them. A view that does not use a token authenticator at all cannot admit the tok
 - **The team's agent-read opt-out (ADR-0678) does not stop this token.** That setting
   governs MCP clients, and this credential cannot reach MCP. A project Admin can revoke a
   project token, but a program token is revoked from the program.
-- A minter's password reset does not revoke the token, as with bound `webhooks:manage`;
-  #5285 covers both.
+- A minter's password reset does not revoke the token, as with bound `webhooks:manage`.
+  #5285 tracks the `webhooks:manage` case, and a comment there widens it to `api:read`.
 - The token is absent from the Agents page: `AgentControlGuard` does not bind it, so a
   Pause would do nothing. Revocation is the stop lever.
 

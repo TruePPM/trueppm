@@ -176,6 +176,11 @@ describe('ApiTokensManager', () => {
     expect(within(dialog).getByRole('radio', { name: /Full access/i })).toBeChecked();
     expect(within(dialog).queryByLabelText(/Expiration/i)).not.toBeInTheDocument();
 
+    // The export is part of the disclosure: the choice says so before minting.
+    expect(
+      within(dialog).getByText(/full schedule, including task notes, as MS Project XML/),
+    ).toBeInTheDocument();
+
     fireEvent.click(within(dialog).getByRole('radio', { name: /Read-only/i }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
     expect(within(dialog).getByRole('alert')).toHaveTextContent(/must expire/i);

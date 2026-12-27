@@ -381,6 +381,9 @@ test.describe('Project Integrations — CRUD UI', () => {
     await page.getByRole('button', { name: 'Create token' }).click();
     const dialog = page.getByRole('dialog', { name: 'Create API token' });
     await dialog.getByPlaceholder('e.g. Jira Production').fill('Status dashboard');
+    await expect(
+      page.getByText(/full schedule, including task notes, as MS Project XML/),
+    ).toBeVisible();
     await dialog.getByRole('radio', { name: /Read-only/ }).check();
     const submit = dialog.getByRole('button', { name: 'Create token' });
 
