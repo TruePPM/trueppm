@@ -156,14 +156,20 @@ interface CommitVars {
   sprintId: string;
   sessionId: string;
   points: number;
+  /** Optional note on why the team agreed; omitted from the request when blank. */
+  rationale?: string;
 }
 
 /** POST /api/v1/poker/{sessionId}/commit/ — write the agreed Task.story_points (facilitator). */
 export function useCommitPoker() {
   const qc = useQueryClient();
   return useMutation<PokerSession, Error, CommitVars>({
-    mutationFn: async ({ sessionId, points }) => {
-      const res = await apiClient.post<PokerSession>(`/poker/${sessionId}/commit/`, { points });
+    mutationFn: async ({ sessionId, points, rationale }) => {
+      const note = rationale?.trim();
+      const res = await apiClient.post<PokerSession>(`/poker/${sessionId}/commit/`, {
+        points,
+        ...(note ? { rationale: note } : {}),
+      });
       return res.data;
     },
     onSuccess: (_d, { sprintId }) => {

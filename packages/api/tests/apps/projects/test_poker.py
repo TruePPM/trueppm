@@ -33,6 +33,7 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
 )
+from trueppm_api.apps.projects.poker_services import previous_rounds
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 from trueppm_api.apps.workspace.models import Workspace
 
@@ -717,3 +718,91 @@ class TestBroadcast:
         assert event_type == "poker_session_updated"
         assert set(payload.keys()) == {"id", "task_id", "state"}
         assert "value" not in payload and "votes" not in payload
+
+
+@pytest.mark.django_db
+class TestCommitRationale:
+    """The committed number can carry why the team chose it (#3307)."""
+
+    def _round(self, client: APIClient, sprint: Sprint, task: Task) -> str:
+        r = client.post(
+            f"/api/v1/sprints/{sprint.pk}/poker/", {"task": str(task.pk)}, format="json"
+        )
+        assert r.status_code == 200, r.data
+        return str(r.data["id"])
+
+    def _commit(self, client: APIClient, round_id: str, body: dict[str, object]) -> object:
+        return client.post(f"/api/v1/poker/{round_id}/commit/", body, format="json")
+
+    def test_rationale_is_stored_returned_and_shown_on_the_next_round(
+        self, setup_team: Team, admin: object, viewer: object, sprint: Sprint, task: Task
+    ) -> None:
+        client = _c(admin)
+        first = self._round(client, sprint, task)
+        client.post(
+            f"/api/v1/poker/{first}/vote/", {"value": 8, "comment": "private"}, format="json"
+        )
+        r = self._commit(client, first, {"points": 8, "rationale": "  auth is new  "})
+        assert r.status_code == 200, r.data
+        assert r.data["rationale"] == "auth is new"
+        assert r.data["previous_round"] is None
+        assert PokerSession.objects.get(pk=first).rationale == "auth is new"
+
+        second = self._round(client, sprint, task)
+        live = _c(viewer).get(f"/api/v1/sprints/{sprint.pk}/poker/").data
+        (row,) = live
+        assert row["id"] == second
+        assert row["rationale"] == ""
+        assert row["previous_round"]["committed_points"] == 8
+        assert row["previous_round"]["rationale"] == "auth is new"
+        assert row["previous_round"]["committed_at"]
+        # Vote comments stay inside their own round.
+        assert "private" not in str(row)
+
+    def test_the_latest_commit_wins_and_cancelled_rounds_are_skipped(
+        self, setup_team: Team, admin: object, sprint: Sprint, task: Task
+    ) -> None:
+        client = _c(admin)
+        self._commit(client, self._round(client, sprint, task), {"points": 3, "rationale": "old"})
+        self._commit(client, self._round(client, sprint, task), {"points": 5, "rationale": "new"})
+        cancelled = self._round(client, sprint, task)
+        client.post(f"/api/v1/poker/{cancelled}/cancel/")
+        r = client.post(
+            f"/api/v1/sprints/{sprint.pk}/poker/", {"task": str(task.pk)}, format="json"
+        )
+        assert r.data["previous_round"]["rationale"] == "new"
+
+    def test_rationale_is_optional_and_never_filled_from_vote_comments(
+        self, setup_team: Team, admin: object, sprint: Sprint, task: Task
+    ) -> None:
+        client = _c(admin)
+        round_id = self._round(client, sprint, task)
+        client.post(
+            f"/api/v1/poker/{round_id}/vote/", {"value": 5, "comment": "mine"}, format="json"
+        )
+        r = self._commit(client, round_id, {"points": 5})
+        assert r.status_code == 200, r.data
+        assert r.data["rationale"] == ""
+
+    @pytest.mark.parametrize("bad", ["x" * 1001, {"a": 1}, ["a"], None])
+    def test_bad_rationale_is_refused_and_nothing_is_committed(
+        self, setup_team: Team, admin: object, sprint: Sprint, task: Task, bad: object
+    ) -> None:
+        client = _c(admin)
+        round_id = self._round(client, sprint, task)
+        r = self._commit(client, round_id, {"points": 5, "rationale": bad})
+        assert r.status_code == 400, r.data
+        task.refresh_from_db()
+        assert task.story_points is None
+
+    def test_history_does_not_follow_a_task_into_another_project(
+        self, setup_team: Team, admin: object, sprint: Sprint, task: Task, calendar: Calendar
+    ) -> None:
+        client = _c(admin)
+        self._commit(client, self._round(client, sprint, task), {"points": 3, "rationale": "old"})
+        other = Project.objects.create(name="B", start_date=date(2026, 1, 1), calendar=calendar)
+        session = PokerSession.objects.get()
+        assert previous_rounds([], other.pk) == {}
+        probe = PokerSession(task=task, sprint=session.sprint)
+        assert previous_rounds([probe], session.sprint.project_id)
+        assert previous_rounds([probe], other.pk) == {}

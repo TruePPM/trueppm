@@ -69,7 +69,14 @@ function json(body: unknown, status = 200) {
   return { status, contentType: 'application/json', body: JSON.stringify(body) };
 }
 
-async function setup(page: Page) {
+async function setup(
+  page: Page,
+  previousRound: {
+    committed_points: number;
+    rationale: string;
+    committed_at: string;
+  } | null = null,
+) {
   // Register the 404 catch-all FIRST so more-specific routes below win (Playwright
   // matches last-registered). Without it, the many endpoints the SprintsView shell
   // reads but this spec does not mock (monte-carlo, notifications, workspace,
@@ -184,6 +191,12 @@ async function setup(page: Page) {
     task: { id: 'task-login', name: 'Login redesign' },
     state: 'open' as string,
     committed_points: null as number | null,
+    rationale: '',
+    previous_round: null as {
+      committed_points: number;
+      rationale: string;
+      committed_at: string;
+    } | null,
     started_by: null,
     started_at: '2026-04-05T00:00:00Z',
     my_vote: null as { value: number | null; comment: string } | null,
@@ -196,6 +209,7 @@ async function setup(page: Page) {
     }[],
   };
   let live = true; // a round is in progress from the start
+  session.previous_round = previousRound;
 
   await page.route(`**/api/v1/sprints/sp-planned/poker/`, (r) => {
     if (r.request().method() === 'POST') {
@@ -222,6 +236,8 @@ async function setup(page: Page) {
     return r.fulfill(json(session));
   });
   await page.route(`**/api/v1/poker/ps1/commit/`, (r) => {
+    const body = (r.request().postDataJSON() ?? {}) as { rationale?: string };
+    session.rationale = body.rationale ?? '';
     session.state = 'committed';
     session.committed_points = 8;
     live = false; // round closes → card returns to idle
@@ -254,10 +270,31 @@ test.describe('Estimation poker — golden path', () => {
 
     // Revealed — votes shown, commit the consensus (8).
     await expect(card.getByText('Revealed:')).toBeVisible();
+    await card.getByRole('textbox', { name: /Why this estimate/ }).fill('New auth provider');
+    const committed = page.waitForRequest('**/api/v1/poker/ps1/commit/');
     await card.getByRole('button', { name: /Commit · 8 points/ }).click();
+    expect((await committed).postDataJSON()).toEqual({
+      points: 8,
+      rationale: 'New auth provider',
+    });
 
     // Round closed → the voting surface is gone.
     await expect(card.getByText('Sizing:')).toHaveCount(0);
+  });
+
+  test('a re-estimated item offers the previous rationale', async ({ page }) => {
+    await setup(page, {
+      committed_points: 5,
+      rationale: 'Vendor API was still unknown',
+      committed_at: '2026-03-01T00:00:00Z',
+    });
+    await page.goto(BASE_URL);
+    const card = page.getByRole('region', { name: 'Estimation poker' });
+    const why = card.getByText(/Vendor API was still unknown/);
+    await expect(card.getByText('Sizing:')).toBeVisible({ timeout: 10_000 });
+    await expect(why).toBeHidden();
+    await card.getByText('Why the last estimate').click();
+    await expect(why).toBeVisible();
   });
 
   test('the card row is a keyboard-navigable radiogroup', async ({ page }) => {

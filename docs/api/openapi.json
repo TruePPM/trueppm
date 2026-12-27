@@ -84534,6 +84534,12 @@
                 "properties": {
                     "points": {
                         "$ref": "#/components/schemas/PointsEnum"
+                    },
+                    "rationale": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional note on why the team agreed on this value.",
+                        "maxLength": 1000
                     }
                 },
                 "required": [
@@ -97534,6 +97540,26 @@
                     "value"
                 ]
             },
+            "PokerPreviousRound": {
+                "type": "object",
+                "properties": {
+                    "committed_points": {
+                        "type": "integer"
+                    },
+                    "rationale": {
+                        "type": "string"
+                    },
+                    "committed_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "committed_at",
+                    "committed_points",
+                    "rationale"
+                ]
+            },
             "PokerSession": {
                 "type": "object",
                 "description": "Privacy-filtered poker round (ADR-0179 §2).\n\nAlways returns the round's identity, the caller's own vote (``my_vote`` — survives a\nrefresh), and a ``vote_count``. The per-member ``votes`` list is returned ONLY once the\nround is revealed/committed; while ``open`` it is empty so no participant can read\nanother's value pre-reveal.",
@@ -97557,6 +97583,20 @@
                     "committed_points": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "rationale": {
+                        "type": "string",
+                        "description": "Why the round committed this value. Empty until committed, or if none given."
+                    },
+                    "previous_round": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PokerPreviousRound"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The task's latest earlier committed round in this project, or null."
                     },
                     "started_by": {
                         "allOf": [
@@ -97602,6 +97642,8 @@
                     "id",
                     "my_vote",
                     "participant_count",
+                    "previous_round",
+                    "rationale",
                     "started_at",
                     "started_by",
                     "state",

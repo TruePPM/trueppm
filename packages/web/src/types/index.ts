@@ -1586,11 +1586,21 @@ export type PokerSessionState = 'open' | 'revealed' | 'committed' | 'cancelled';
  * `votes` is empty and only `vote_count` + `my_vote` are exposed; on reveal `votes` lists
  * every member's value.
  */
+/** The task's latest earlier committed round (issue 3307). */
+export interface PokerPreviousRound {
+  committed_points: number;
+  rationale: string;
+  committed_at: string;
+}
+
 export interface PokerSession {
   id: string;
   task: { id: string; name: string };
   state: PokerSessionState;
   committed_points: number | null;
+  /** Why the round committed that value; empty until committed, or if none given. */
+  rationale: string;
+  previous_round: PokerPreviousRound | null;
   started_by: CollabUserMini | null;
   started_at: string;
   /** The caller's own vote — present so a page refresh restores the selected card. */

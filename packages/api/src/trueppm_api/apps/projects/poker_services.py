@@ -126,13 +126,15 @@ def reopen(*, session_id: Any) -> PokerSession:
         return session
 
 
-def commit_points(*, session_id: Any, points: int) -> PokerSession:
+def commit_points(*, session_id: Any, points: int, rationale: str = "") -> PokerSession:
     """Commit the agreed value: {OPEN, REVEALED} -> COMMITTED; write ``Task.story_points``.
 
     Writing ``story_points`` triggers no CPM reschedule (it is an agile-only field).
 
     ``points`` must be on the project's scale, or be a value voted in this round: if the
     scale changed after the votes were cast, the team's agreed number must still commit.
+    ``rationale`` is the facilitator's optional note, stored on this round.
+
     The voted-value exception needs a *revealed* round — before reveal, accepting or
     refusing it would tell the facilitator whether someone cast that hidden card.
     """
@@ -150,8 +152,9 @@ def commit_points(*, session_id: Any, points: int) -> PokerSession:
         task.save(update_fields=["story_points"])
         session.state = PokerSessionState.COMMITTED
         session.committed_points = points
+        session.rationale = rationale
         session.closed_at = timezone.now()
-        session.save(update_fields=["state", "committed_points", "closed_at"])
+        session.save(update_fields=["state", "committed_points", "rationale", "closed_at"])
         return session
 
 
@@ -174,3 +177,24 @@ def live_sessions_for_sprint(sprint_id: Any) -> list[PokerSession]:
         .select_related("task", "started_by")
         .prefetch_related("votes__voter")
     )
+
+
+def previous_rounds(sessions: list[PokerSession], project_id: Any) -> dict[Any, PokerSession]:
+    """The latest *earlier* committed round of each session's task, in one query.
+
+    Scoped to the project, so a task's history never follows it into a project whose
+    members could not read the original round.
+    """
+    if not sessions:
+        return {}
+    rows = (
+        PokerSession.objects.filter(
+            task_id__in=[s.task_id for s in sessions],
+            sprint__project_id=project_id,
+            state=PokerSessionState.COMMITTED,
+        )
+        .exclude(pk__in=[s.pk for s in sessions])
+        .order_by("task_id", "-closed_at")
+        .distinct("task_id")
+    )
+    return {row.task_id: row for row in rows}

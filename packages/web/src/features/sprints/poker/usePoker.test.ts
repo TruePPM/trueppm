@@ -48,6 +48,8 @@ function makeSession(overrides: Partial<PokerSession> = {}): PokerSession {
     task: { id: 't1', name: 'Story' },
     state: 'open',
     committed_points: null,
+    rationale: '',
+    previous_round: null,
     started_by: null,
     started_at: '2026-06-25T00:00:00Z',
     my_vote: null,
@@ -283,6 +285,22 @@ describe('useCommitPoker', () => {
     expect(postMock).toHaveBeenCalledWith('/poker/s1/commit/', { points: 5 });
   });
 
+  it('sends a trimmed rationale, and leaves a blank one out', async () => {
+    const qc = makeQC();
+    const { result } = renderHook(() => useCommitPoker(), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ sprintId: 'sp1', sessionId: 's1', points: 5, rationale: ' new auth ' });
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
+    result.current.mutate({ sprintId: 'sp1', sessionId: 's1', points: 5, rationale: '   ' });
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
+
+    expect(postMock.mock.calls[0]).toEqual([
+      '/poker/s1/commit/',
+      { points: 5, rationale: 'new auth' },
+    ]);
+    expect(postMock.mock.calls[1]).toEqual(['/poker/s1/commit/', { points: 5 }]);
+  });
+
   it('invalidates BOTH the poker round and the sprint backlog on success', async () => {
     const qc = makeQC();
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
@@ -371,20 +389,19 @@ describe('silent-write feedback (#2150)', () => {
     ['cancel', useCancelPoker, "Couldn't cancel the round — try again."],
   ];
 
-  it.each(actionCases)('use%sPoker toasts the action-specific message on failure', async (
-    _action,
-    hook,
-    message,
-  ) => {
-    postMock.mockRejectedValueOnce(new Error('boom'));
-    const qc = makeQC();
-    const { result } = renderHook(() => hook(), { wrapper: makeWrapper(qc) });
+  it.each(actionCases)(
+    'use%sPoker toasts the action-specific message on failure',
+    async (_action, hook, message) => {
+      postMock.mockRejectedValueOnce(new Error('boom'));
+      const qc = makeQC();
+      const { result } = renderHook(() => hook(), { wrapper: makeWrapper(qc) });
 
-    result.current.mutate({ sprintId: 'sp1', sessionId: 's1' });
+      result.current.mutate({ sprintId: 'sp1', sessionId: 's1' });
 
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(toastErrorMock).toHaveBeenCalledWith(message);
-  });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(toastErrorMock).toHaveBeenCalledWith(message);
+    },
+  );
 
   it('useCommitPoker toasts when committing the estimate fails', async () => {
     postMock.mockRejectedValueOnce(new Error('boom'));
