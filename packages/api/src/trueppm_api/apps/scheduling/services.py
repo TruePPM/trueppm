@@ -729,8 +729,9 @@ def record_monte_carlo_run(
     here behind IsAuthenticated) is normalized to ``None``.
 
     ``distribution`` is the size-bounded ``{histogram_buckets, confidence_curve,
-    sensitivity}`` payload (#1231) persisted so the histogram survives cache expiry;
-    ``None`` (legacy / no distribution) renders the empty-state prose on read.
+    sensitivity, targets, targets_truncated}`` payload (#1231) persisted so the
+    histogram survives cache expiry; ``None`` (legacy / no distribution) renders
+    the empty-state prose on read.
 
     ``diagnostic`` is the :func:`forecast_diagnostic` payload (#1340) telling a later
     reader *why* the run is flat. It is what keeps a structural zero (no estimates

@@ -809,7 +809,7 @@ def format_qualified_task_ref(task: Any) -> str:
     )
 
 
-def qualified_task_refs(project: Any, task_ids: Any) -> dict[str, str]:
+def qualified_task_refs(project: Any, task_ids: Any, *, live_only: bool = False) -> dict[str, str]:
     """``{task_id: qualified reference}`` for ids of ``project``'s tasks, in one query.
 
     For engine payloads, which name tasks by id alone. An id that is not a task of
@@ -817,6 +817,9 @@ def qualified_task_refs(project: Any, task_ids: Any) -> dict[str, str]:
     UUID at all is dropped before the query: a persisted forecast distribution is
     free-form JSON, and ``pk__in`` on a UUID column raises ``ValidationError`` (a 400
     on the Monte Carlo ``latest`` read) rather than matching nothing.
+
+    ``live_only`` also leaves out soft-deleted tasks, for a payload that must not
+    serve anything about one.
     """
     valid_ids = []
     for task_id in task_ids:
@@ -824,7 +827,10 @@ def qualified_task_refs(project: Any, task_ids: Any) -> dict[str, str]:
             valid_ids.append(uuid.UUID(str(task_id)))
         except ValueError:
             continue
-    rows = Task.objects.filter(project=project, pk__in=valid_ids).values_list("pk", "short_id")
+    tasks = Task.objects.filter(project=project, pk__in=valid_ids)
+    if live_only:
+        tasks = tasks.filter(is_deleted=False)
+    rows = tasks.values_list("pk", "short_id")
     return {
         str(pk): format_qualified_ref(project.code, format_short_id_display(short_id, "T"))
         for pk, short_id in rows
@@ -10891,8 +10897,8 @@ class ForecastCalibrationRecord(models.Model):
     deterministic_finish = models.DateField(null=True, blank=True)
     deterministic_finish_at_day_start = models.BooleanField(null=True, blank=True)
     # Probabilistic finish percentiles. Project scope: copied from the latest
-    # MonteCarloRun (null when Monte Carlo never ran). Task scope: null until the
-    # API requests per-task targets from the engine (#4135).
+    # MonteCarloRun (null when Monte Carlo never ran). Task scope: null. A run
+    # carries milestone percentiles (#4135), but the capture does not copy them.
     p50 = models.DateField(null=True, blank=True)
     p80 = models.DateField(null=True, blank=True)
     p95 = models.DateField(null=True, blank=True)

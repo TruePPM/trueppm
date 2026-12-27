@@ -56,8 +56,9 @@ call. A capture is therefore taken once per baseline, on every path.
   plan moved after the run, and an analysis can drop that distribution. Equal
   finishes do not prove the run is current, because a change can leave the
   finish where it was.
-- Task scope: the percentiles stay null until #4135 lands. The columns already
-  exist, so filling them changes no schema.
+- Task scope: the percentiles stay null. A run reports milestone percentiles
+  (#4135, #5143), but the capture does not copy them. The columns already exist,
+  so filling them changes no schema.
 - Writing a capture is best-effort. It runs in a savepoint, and a failure is
   logged and never raised, because instrumentation must not be able to block a
   baseline.
@@ -205,6 +206,6 @@ opt-in setting itself is in the API, as API-first requires.
   backfilled, because past distributions were never kept.
 - The acceptance item "one month of TruePPM's own data captured" is operational
   and cannot be met by the MR that ships this. It stays open on #4747.
-- Task-scope percentiles stay null until #4135. Until then, the project scope
-  is the only grain where calibration can be measured.
+- Task-scope percentiles stay null until the capture copies them. Until then, the
+  project scope is the only grain where calibration can be measured.
 - OSS. A single project's own forecast record is not cross-program governance.

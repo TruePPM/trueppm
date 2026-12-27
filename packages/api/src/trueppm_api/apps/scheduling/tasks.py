@@ -551,6 +551,7 @@ def execute_monte_carlo_task_run(
     from trueppm_api.apps.scheduling.views import (
         MC_TASK_NAME,
         _qualified_drivers,
+        _qualified_targets,
         mc_worker_authorization,
         simulate_and_record_monte_carlo,
     )
@@ -605,12 +606,11 @@ def execute_monte_carlo_task_run(
                 # A run that did not become the shared latest forecast (caller below
                 # Scheduler, or fewer runs than MC_LATEST_MIN_RUNS) has no other
                 # place to be read from, so the caller's own result rides the run.
+                run_project = Project.objects.only("id", "code").get(pk=project_id)
                 summary["result"] = {
                     **result,
-                    "sensitivity": _qualified_drivers(
-                        Project.objects.only("id", "code").get(pk=project_id),
-                        result.get("sensitivity"),
-                    ),
+                    "sensitivity": _qualified_drivers(run_project, result.get("sensitivity")),
+                    "targets": _qualified_targets(run_project, result.get("targets", [])),
                 }
             tracker.set_result(summary)
     except TaskRunRefused:

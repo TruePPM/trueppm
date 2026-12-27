@@ -32621,7 +32621,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Set to 'distribution' to include each run's persisted distribution ({histogram_buckets, confidence_curve, sensitivity}) payload (#1231). Omitted by default to keep the list lightweight; distribution is null unless included or for legacy runs with no stored distribution."
+                        "description": "Set to 'distribution' to include each run's persisted distribution ({histogram_buckets, confidence_curve, sensitivity, targets, targets_truncated}) payload (#1231, #4135). Omitted by default to keep the list lightweight; distribution is null unless included or for legacy runs with no stored distribution."
                     }
                 ],
                 "tags": [
@@ -32746,7 +32746,7 @@
                                 }
                             }
                         },
-                        "description": "The most recent Monte Carlo result for the project. Keys: p50/p80/p95 (ISO-8601 finish dates), p50/p80/p95_at_day_start and cpm_finish, cpm_finish_at_day_start (which edge of its shown day each finish is; null on a run persisted before #4204), delta_vs_cpm ({p50, p80, p95} calendar-day deltas vs the CPM finish, measured in working time), runs (n_simulations), confidence_curve, histogram_buckets, sensitivity, last_run_at, status_date (the data date this run was computed against — project.status_date or today when unset, ADR-0132/#2638; null for runs persisted before #2638), from_history (true when served from a persisted run after the 24h cache TTL expired), and the risk_premium_* family (ADR-0698): risk_premium_state (not_run|unmeasurable|stale|zero|premium|negative — the discriminant every client renders from, never null), risk_premium_days, risk_premium_ratio, risk_premium_band (always null until #2299), risk_premium_as_of, risk_premium_reason, risk_premium_cpm_finish, risk_premium_p80. The premium is derived on every response and is never stored in the cache entry. Legacy runs with no stored distribution return empty confidence_curve/histogram_buckets/sensitivity arrays. Plus the forecast-staleness family (#3140): forecast_staleness (current|project_changed|aged|unknown|engine_superseded — never null; only `current` means the forecast still describes the plan, and a client keeps the recompute action reachable on the others; `engine_superseded` (#5064) means the run was computed before a forecast correctness fix and is decided before the plan terms — a run recorded before #5064 carries no engine epoch and is never classified this way), plan_version (the project's sync version this run was computed against — unlike the risk_premium family this one IS carried on the cache entry and the persisted row, because it is a run-time observation that cannot be re-derived later; null for runs recorded before #3140, which classify as `unknown`, never `current`), and plan_version_current (that version as of this response). `project_changed` is deliberately not named `plan_changed`: the underlying counter advances on ANY write in the project, so a description or label edit raises it without moving a date. It is a sound trigger for offering a recompute and NOT evidence that a schedule value changed — do not narrate it as one."
+                        "description": "The most recent Monte Carlo result for the project. Keys: p50/p80/p95 (ISO-8601 finish dates), p50/p80/p95_at_day_start and cpm_finish, cpm_finish_at_day_start (which edge of its shown day each finish is; null on a run persisted before #4204), delta_vs_cpm ({p50, p80, p95} calendar-day deltas vs the CPM finish, measured in working time), runs (n_simulations), confidence_curve, histogram_buckets, sensitivity, targets (per-milestone P50/P80/P95, #4135) and targets_truncated (both absent on a run recorded before them), last_run_at, status_date (the data date this run was computed against — project.status_date or today when unset, ADR-0132/#2638; null for runs persisted before #2638), from_history (true when served from a persisted run after the 24h cache TTL expired), and the risk_premium_* family (ADR-0698): risk_premium_state (not_run|unmeasurable|stale|zero|premium|negative — the discriminant every client renders from, never null), risk_premium_days, risk_premium_ratio, risk_premium_band (always null until #2299), risk_premium_as_of, risk_premium_reason, risk_premium_cpm_finish, risk_premium_p80. The premium is derived on every response and is never stored in the cache entry. Legacy runs with no stored distribution return empty confidence_curve/histogram_buckets/sensitivity arrays. Plus the forecast-staleness family (#3140): forecast_staleness (current|project_changed|aged|unknown|engine_superseded — never null; only `current` means the forecast still describes the plan, and a client keeps the recompute action reachable on the others; `engine_superseded` (#5064) means the run was computed before a forecast correctness fix and is decided before the plan terms — a run recorded before #5064 carries no engine epoch and is never classified this way), plan_version (the project's sync version this run was computed against — unlike the risk_premium family this one IS carried on the cache entry and the persisted row, because it is a run-time observation that cannot be re-derived later; null for runs recorded before #3140, which classify as `unknown`, never `current`), and plan_version_current (that version as of this response). `project_changed` is deliberately not named `plan_changed`: the underlying counter advances on ANY write in the project, so a description or label edit raises it without moving a date. It is a sound trigger for offering a recompute and NOT evidence that a schedule value changed — do not narrate it as one."
                     },
                     "404": {
                         "content": {
@@ -92498,7 +92498,7 @@
             },
             "MonteCarloDistributionFields": {
                 "type": "object",
-                "description": "The ``{histogram_buckets, confidence_curve, sensitivity}`` shape (#1231).\n\nMixed into :class:`MonteCarloForecastSerializer` as flat top-level fields\n(the live-run and ``latest`` payloads), and used standalone — nested under\na ``distribution`` key — by :meth:`MonteCarloRunSerializer.get_distribution`\nfor the history endpoint's opt-in ``?include=distribution``. One field\ndefinition, two positions on the wire.",
+                "description": "The histogram, curve, sensitivity and per-milestone shape (#1231, #4135).\n\nMixed into :class:`MonteCarloForecastSerializer` as flat top-level fields\n(the live-run and ``latest`` payloads), and used standalone — nested under\na ``distribution`` key — by :meth:`MonteCarloRunSerializer.get_distribution`\nfor the history endpoint's opt-in ``?include=distribution``. One field\ndefinition, two positions on the wire.",
                 "properties": {
                     "histogram_buckets": {
                         "type": "array",
@@ -92517,6 +92517,17 @@
                         "items": {
                             "$ref": "#/components/schemas/MonteCarloSensitivity"
                         }
+                    },
+                    "targets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MonteCarloTarget"
+                        },
+                        "description": "Per-milestone P50/P80/P95, for up to 50 committed milestones in WBS order. A milestone deleted since the run is left out. Absent on a run recorded before it shipped."
+                    },
+                    "targets_truncated": {
+                        "type": "boolean",
+                        "description": "True when the project had more committed milestones than `targets` can hold, so the list is not all of them. Absent when `targets` is."
                     }
                 },
                 "required": [
@@ -92593,6 +92604,17 @@
                         "items": {
                             "$ref": "#/components/schemas/MonteCarloSensitivity"
                         }
+                    },
+                    "targets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MonteCarloTarget"
+                        },
+                        "description": "Per-milestone P50/P80/P95, for up to 50 committed milestones in WBS order. A milestone deleted since the run is left out. Absent on a run recorded before it shipped."
+                    },
+                    "targets_truncated": {
+                        "type": "boolean",
+                        "description": "True when the project had more committed milestones than `targets` can hold, so the list is not all of them. Absent when `targets` is."
                     },
                     "project_id": {
                         "type": "string"
@@ -93098,6 +93120,50 @@
                         "description": "Number of simulations. Omitted: the largest count this project's size admits. An explicit value is honored exactly or refused with a 4xx cap error."
                     }
                 }
+            },
+            "MonteCarloTarget": {
+                "type": "object",
+                "description": "One milestone's own completion percentiles (#4135).\n\nRead from the same simulated runs as the project percentiles, so at every level\na milestone is never later than the project. Each ``*_at_day_start`` flag says\nwhich edge of its shown day the percentile is, as for the project finish.",
+                "properties": {
+                    "task_id": {
+                        "type": "string"
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
+                    "p50": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "p95": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "p50_at_day_start": {
+                        "type": "boolean"
+                    },
+                    "p80_at_day_start": {
+                        "type": "boolean"
+                    },
+                    "p95_at_day_start": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "p50",
+                    "p50_at_day_start",
+                    "p80",
+                    "p80_at_day_start",
+                    "p95",
+                    "p95_at_day_start",
+                    "qualified_id",
+                    "task_id"
+                ]
             },
             "MonteCarloWhatIfApplied": {
                 "type": "object",
