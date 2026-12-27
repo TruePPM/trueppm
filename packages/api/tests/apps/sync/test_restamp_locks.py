@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from typing import Any
 from unittest.mock import patch
@@ -338,7 +339,8 @@ def deferred_stamp(project: Project) -> Iterator[tuple[Sprint, Callable[[], None
     from trueppm_api.apps.sync import sequence
 
     sprint = _sprint(project)
-    yield sprint, sequence._Restamp(Sprint, None, {str(sprint.pk)}, {str(sprint.pk)})
+    pks = {str(sprint.pk)}
+    yield sprint, sequence._Restamp(Sprint, None, pks, pks, sequence._RestampBudget())
 
 
 def _deadlock() -> OperationalError:
@@ -421,7 +423,7 @@ def test_the_deferred_stamp_gives_up_on_a_lock_timeout_without_retrying(
     assert locked.wait(_TIMEOUT)
     try:
         with (
-            patch.object(sequence, "_DEFERRED_RESTAMP_LOCK_TIMEOUT_MS", 200),
+            patch.object(sequence, "_DEFERRED_RESTAMP_BUDGET_MS", 200),
             CaptureQueriesContext(connection) as ctx,
         ):
             run()
@@ -448,8 +450,150 @@ def test_a_failed_deferred_stamp_logs_a_capped_id_list(caplog: pytest.LogCapture
 
     pks = {f"pk-{n:04d}" for n in range(500)}
     with patch.object(sequence, "bound_transaction_waits", side_effect=RuntimeError("boom")):
-        sequence._Restamp(Sprint, None, pks, pks)()
+        sequence._Restamp(Sprint, None, pks, pks, sequence._RestampBudget())()
     message = caplog.records[-1].getMessage()
     assert "500 Sprint rows" in message
     assert "pk-0019" in message
     assert "pk-0020" not in message
+
+
+# --- One wait budget for the whole transaction --------------------------------------------
+
+
+@contextmanager
+def _held(*rows: Any) -> Iterator[None]:
+    """Another connection keeps every row locked for the length of the block."""
+    locked, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with transaction.atomic():
+            for row in rows:
+                type(row).objects.select_for_update().get(pk=row.pk)
+            locked.set()
+            release.wait(_TIMEOUT)
+
+    holder = _Thread(hold)
+    holder.start()
+    assert locked.wait(_TIMEOUT)
+    try:
+        yield
+    finally:
+        release.set()
+        holder.join(_TIMEOUT)
+
+
+def _restamps() -> list[Any]:
+    from trueppm_api.apps.sync import sequence
+
+    return [func for _, func, *_ in connection.run_on_commit if isinstance(func, sequence._Restamp)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_deferred_stamps_of_one_transaction_share_one_wait(
+    project: Project, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A bulk write restamps once per task; N held rows must not cost N full waits."""
+    from trueppm_api.apps.sync import sequence
+
+    held: list[Any] = [_task(project, str(n)) for n in range(1, 6)]
+    held.append(_sprint(project))
+    free = _task(project, "9")
+    before = _seq(free)
+
+    with patch.object(sequence, "_DEFERRED_RESTAMP_BUDGET_MS", 500), _held(*held):
+        with transaction.atomic():
+            for row in held:
+                # A savepoint per row, as each row of a bulk request runs in its own.
+                with transaction.atomic():
+                    restamp_for_sync_delta(type(row), [row.pk])
+            # A row that was held when the call ran and is free when its turn comes.
+            pks = {str(free.pk)}
+            budget = _restamps()[0].budget
+            transaction.on_commit(sequence._Restamp(Task, None, pks, pks, budget))
+            assert len(_restamps()) == len(held) + 1
+            committing = time.monotonic()
+        waited = time.monotonic() - committing
+
+    # Six full waits would take three seconds.
+    assert 0.4 < waited < 1.5
+    failures = [r.getMessage() for r in caplog.records if "deferred sync restamp" in r.message]
+    assert len(failures) == len(held)
+    for row in held:
+        assert any(str(row.pk) in message for message in failures)
+    # A spent budget costs the held rows only.
+    assert _seq(free) > before
+
+
+@pytest.mark.django_db(transaction=True)
+def test_each_wait_and_retry_gets_only_what_the_earlier_ones_left(
+    deferred_stamp: tuple[Sprint, Callable[[], None]],
+) -> None:
+    """``lock_timeout`` starts again for every lock, so it is lowered before each wait."""
+    from trueppm_api.apps.sync import sequence
+
+    _sprint_row, run = deferred_stamp
+    bounds: list[dict[str, int]] = []
+    real = sequence.bound_transaction_waits
+
+    def record(**kwargs: int) -> None:
+        bounds.append(kwargs)
+        real(**kwargs)
+        time.sleep(0.15)
+
+    with (
+        patch.object(sequence, "_DEFERRED_RESTAMP_BUDGET_MS", 250),
+        patch.object(sequence, "bound_transaction_waits", record),
+        patch.object(sequence, "stamp_rows_with_sync_seq", side_effect=[_deadlock(), None]),
+    ):
+        run()
+
+    locks = [b["lock_ms"] for b in bounds]
+    assert locks[0] > 200
+    assert 1 < locks[1] <= 100
+    assert locks[2:] == [1, 1]
+    assert all(b["statement_ms"] == b["lock_ms"] + 1_000 for b in bounds)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_rolled_back_savepoint_leaves_no_id_and_no_budget_behind(project: Project) -> None:
+    undone, kept, other = (_task(project, str(n)) for n in range(1, 4))
+    sprint = _sprint(project)
+    rows = (undone, kept, other, sprint)
+    before = {row.pk: _seq(row) for row in rows}
+
+    class Refused(Exception):
+        pass
+
+    with transaction.atomic(), _held(*rows):
+        with pytest.raises(Refused), transaction.atomic():
+            restamp_for_sync_delta(Task, [undone.pk])
+            gone = _restamps()[0].budget
+            raise Refused
+        assert _restamps() == []
+        restamp_for_sync_delta(Task, [kept.pk])
+        with pytest.raises(Refused), transaction.atomic():
+            restamp_for_sync_delta(Task, [undone.pk])
+            raise Refused
+        restamp_for_sync_delta(Task, [other.pk])
+        restamp_for_sync_delta(Sprint, [sprint.pk])
+        survivors = _restamps()
+        assert [r.deferred for r in survivors] == [
+            {str(kept.pk)},
+            {str(other.pk)},
+            {str(sprint.pk)},
+        ]
+        assert len({id(r.budget) for r in survivors}) == 1
+        assert survivors[0].budget is not gone
+        # Every row is free again when the callbacks run; only the survivors are stamped.
+    assert [row for row in rows if _seq(row) > before[row.pk]] == [kept, other, sprint]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_next_transaction_on_the_connection_gets_a_fresh_budget(project: Project) -> None:
+    sprint = _sprint(project)
+    budgets = []
+    for _ in range(2):
+        with transaction.atomic():
+            restamp_for_sync_delta(Sprint, [sprint.pk])
+            budgets.append(_restamps()[0].budget)
+    assert budgets[0] is not budgets[1]

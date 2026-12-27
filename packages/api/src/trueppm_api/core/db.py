@@ -60,12 +60,21 @@ def bound_transaction_waits(*, lock_ms: int, statement_ms: int) -> None:
     rows can wait many times over; ``statement_timeout`` bounds the total. Both are
     transaction-local (the ``SET LOCAL`` form that accepts bind parameters), so neither
     reaches the next user of a persistent or pooled connection. Call inside ``atomic()``.
+
+    It only ever tightens. An operator may have set a stricter limit on the database or
+    the role, and that one stays; ``0`` is PostgreSQL's "no limit", not a strict one.
     """
+    if lock_ms < 1 or statement_ms < 1:
+        raise ValueError("a timeout of 0 would switch the limit off")
     with connection.cursor() as cursor:
+        # pg_settings gives both values as plain milliseconds. SHOW would give "5s".
         cursor.execute(
-            "SELECT set_config('lock_timeout', %s, true), "
-            "set_config('statement_timeout', %s, true)",
-            [f"{lock_ms}ms", f"{statement_ms}ms"],
+            "SELECT set_config("
+            "s.name, LEAST(NULLIF(s.setting::bigint, 0), cap.ms)::text, true) "
+            "FROM pg_settings s JOIN (VALUES "
+            "('lock_timeout', %s::bigint), ('statement_timeout', %s::bigint)"
+            ") AS cap (name, ms) ON cap.name = s.name",
+            [lock_ms, statement_ms],
         )
 
 
