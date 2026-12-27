@@ -46,7 +46,8 @@ export function TaskViewLinks({ task, projectId }: { task: Task; projectId: stri
     event.preventDefault();
     // Navigate a task later: the guard first closes the drawer, which makes the view it
     // leaves rewrite `?task=` for the route it is on at that moment. Pushed in the same
-    // tick, that rewrite lands on the destination and drops its `#task-` hash.
+    // tick, that rewrite lands on the destination and drops its `#task-` hash. Writes later
+    // than this, while the next view loads, are stopped by `usePageSearchParams`.
     requestLeave(() => void setTimeout(() => void navigate(to), 0));
   };
 

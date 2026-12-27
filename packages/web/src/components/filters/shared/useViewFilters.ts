@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { toast } from '@/components/Toast/toast';
 import { useLabels } from '@/hooks/useLabels';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
@@ -124,7 +125,7 @@ export function useViewFilters({
   rows,
   drawn = rows,
 }: UseViewFiltersOptions): ViewFilters {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const parsed = useMemo(() => parseSharedFilters(searchParams), [searchParams]);

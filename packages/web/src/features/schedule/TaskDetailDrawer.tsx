@@ -16,7 +16,8 @@ import {
   type DrawerSectionRegistration,
   type DrawerSectionTab,
 } from '@/lib/widget-registry';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
 import { WhyCriticalSection } from './whyCritical/WhyCriticalSection';
 import { WhyCriticalBadge } from './whyCritical/WhyCriticalBadge';
@@ -273,7 +274,7 @@ export function TaskDetailDrawer({
   const isMobile = useBreakpoint() === 'sm';
   // Why critical (#4892): `?drawerSection=why-critical` sits beside the host's
   // `?task=` param, written with replace so it adds no history entry.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const drawerSectionParamOn = searchParams.get(DRAWER_SECTION_PARAM) === WHY_CRITICAL_SECTION;
   // The task the param applies to: the first task the drawer shows while it is
   // present. A task link (onOpenTask) moving to another task must not carry the

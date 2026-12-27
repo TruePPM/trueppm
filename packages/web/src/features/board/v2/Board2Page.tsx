@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { PageFrame } from '@/components/page2/PageFrame';
@@ -221,7 +222,7 @@ export function Board2Page() {
   const online = useOnlineStatus();
   const { formatInstantTime } = useUserDateFormat();
   const isDesktop = useMinWidth(768);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const local = useBoardLocalFilters(projectIdOrNull, searchParams, setSearchParams);
   const { matches: matchesLocal } = local;
   // Sprint scope is the v1 hook: `?sprint=`, the smart default and the closed-sprint write

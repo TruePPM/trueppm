@@ -56,7 +56,8 @@ import {
   type ReactNode,
 } from 'react';
 import { setChangesetSurface } from '@/lib/changesetHints';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectCustomFields, type ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import { useUrlSelectedId } from '@/hooks/useUrlSelectedId';
@@ -1776,7 +1777,7 @@ export function BoardView() {
   const { widths: columnWidths, setWidth: setColumnWidth } = useBoardColumnWidths();
   const { heights: phaseHeights, setHeight: setPhaseHeight } = useBoardPhaseHeights();
 
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   // Must stay above the sprint scope: both seed the URL on mount, functional
   // `setSearchParams` calls do not queue, so the last writer wins. `?sprint=` has to be
   // last; the facets still apply from state.

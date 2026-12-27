@@ -35,7 +35,8 @@ import {
   type PointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
+import { useLocation } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { formatChord } from '@/lib/platform';
 import { useProjectId } from '@/hooks/useProjectId';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -1264,7 +1265,7 @@ export function ScheduleView() {
   // "send the stakeholder the critical-path-only view" was impossible as a link.
   // The display filters are mirrored into shareable query params; `?task=` (the
   // open drawer, issue #2031) round-trips through the same params object below.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
 
   // Focus mode and CP-only filter (issue #131) — seeded from / mirrored to URL.
   // These two, and Critical path below, are shell v1 controls. Shell v2 has no switch for

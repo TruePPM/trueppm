@@ -6,7 +6,7 @@ import {
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@/components/Icons';
 import type { ReactNode, RefObject } from 'react';
-import { useSearchParams } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useProjectId } from '@/hooks/useProjectId';
 import { canAuthorPlan } from '@/lib/roles';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -215,7 +215,7 @@ export function GridView() {
 
   // The shared filter lives in the URL under the same keys as on the Board and Schedule;
   // `?task=` (the open drawer, #2031) and the flat-mode sort ride the same params object.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const view = useViewFilters({
     projectId,
     capability: GRID_FILTERS,
