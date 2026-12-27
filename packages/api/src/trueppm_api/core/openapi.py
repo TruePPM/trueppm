@@ -878,6 +878,16 @@ def _human_only_refused_response(message: str) -> dict[str, Any]:
                     "type": "object",
                     "properties": {
                         "detail": {"type": "string", "example": message},
+                        # A role refusal on the same route may add these, as
+                        # PermissionDeniedError declares everywhere else.
+                        "code": {
+                            "type": "string",
+                            "description": "Stable refusal code, when present.",
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "Refusal reason, when present.",
+                        },
                         "refusal": {
                             "type": "object",
                             "properties": {

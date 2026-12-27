@@ -30905,6 +30905,14 @@
                                             "type": "string",
                                             "example": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token."
                                         },
+                                        "code": {
+                                            "type": "string",
+                                            "description": "Stable refusal code, when present."
+                                        },
+                                        "reason": {
+                                            "type": "string",
+                                            "description": "Refusal reason, when present."
+                                        },
                                         "refusal": {
                                             "type": "object",
                                             "properties": {
@@ -40071,6 +40079,14 @@
                                             "type": "string",
                                             "example": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token."
                                         },
+                                        "code": {
+                                            "type": "string",
+                                            "description": "Stable refusal code, when present."
+                                        },
+                                        "reason": {
+                                            "type": "string",
+                                            "description": "Refusal reason, when present."
+                                        },
                                         "refusal": {
                                             "type": "object",
                                             "properties": {
@@ -40553,6 +40569,14 @@
                                         "detail": {
                                             "type": "string",
                                             "example": "Moving the date a project's health is measured against (committing the plan, changing its active baseline, or changing a program target date) requires a person, not an API token."
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "description": "Stable refusal code, when present."
+                                        },
+                                        "reason": {
+                                            "type": "string",
+                                            "description": "Refusal reason, when present."
                                         },
                                         "refusal": {
                                             "type": "object",

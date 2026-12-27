@@ -327,7 +327,7 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
   that changes a project's commitment. Make these changes from a signed-in session. See
   [Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
 
-The migration (`projects.0215`) adds three columns to the project table and its history
+The migration (`projects.0218`) adds three columns to the project table and its history
 table, and changes no existing rows.
 
 ### Successors of weekend actuals move on recalculation
