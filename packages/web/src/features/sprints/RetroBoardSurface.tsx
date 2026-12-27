@@ -326,7 +326,7 @@ export function RetroBoardSurface({
             type="button"
             onClick={handleUndoReconcile}
             className="font-medium text-brand-primary hover:text-brand-primary-dark underline whitespace-nowrap
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
           >
             Undo
           </button>
@@ -618,10 +618,11 @@ function SingleAuthorSections({
           type="button"
           onClick={handleSave}
           disabled={save.isPending || readOnly}
+          // not a placeholder (rule 122 scope): disabled while the request is pending or without permission
           className="ml-auto h-8 px-3 rounded text-xs font-medium bg-brand-primary text-neutral-text-inverse
             disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white
-            focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary"
+            focus:outline-none focus:ring-2 focus:ring-white
+            focus:ring-offset-2 focus:ring-offset-brand-primary"
         >
           {save.isPending ? 'Saving…' : 'Save notes & actions'}
         </button>

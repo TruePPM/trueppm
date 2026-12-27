@@ -193,7 +193,7 @@ export function SprintFilterPopover({ open, anchorRef, value, onChange, tasks, o
                   aria-pressed={active}
                   className={[
                     'border rounded px-2 py-0.5 text-xs',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+                    'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
                     active
                       ? 'bg-brand-primary/10 border-brand-primary/40 text-brand-primary'
                       : 'border-neutral-border text-neutral-text-secondary hover:bg-neutral-surface-raised',
@@ -211,7 +211,7 @@ export function SprintFilterPopover({ open, anchorRef, value, onChange, tasks, o
             type="button"
             onClick={reset}
             className="text-xs underline text-neutral-text-secondary hover:text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
           >
             Reset
           </button>
@@ -221,7 +221,7 @@ export function SprintFilterPopover({ open, anchorRef, value, onChange, tasks, o
             aria-label="Close filter popover"
             className="h-7 px-3 rounded text-xs font-medium border border-brand-primary/40
               text-brand-primary hover:bg-brand-primary/10
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             Apply
           </button>

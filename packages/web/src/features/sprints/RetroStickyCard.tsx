@@ -129,9 +129,10 @@ export function RetroStickyCard({
                   : `Convert card "${truncate(item.text)}" to an action item`
               }
               title={converted ? 'Already converted' : 'Convert to action item'}
+              // not a placeholder (rule 122 scope): disabled once converted (boundary) or while converting (pending)
               className="inline-flex h-11 w-11 items-center justify-center rounded text-neutral-text-secondary
                 hover:text-brand-primary disabled:opacity-40 disabled:cursor-not-allowed
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               <span aria-hidden="true">⤴</span>
             </button>
@@ -142,7 +143,7 @@ export function RetroStickyCard({
               title="Edit"
               className="inline-flex h-11 w-11 items-center justify-center rounded text-neutral-text-secondary
                 hover:text-brand-primary
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               <PencilIcon className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -153,7 +154,7 @@ export function RetroStickyCard({
               title="Delete"
               className="inline-flex h-11 w-11 items-center justify-center rounded text-neutral-text-secondary
                 hover:text-semantic-critical
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               <span aria-hidden="true">×</span>
             </button>
@@ -169,7 +170,7 @@ export function RetroStickyCard({
               type="button"
               onClick={onRetry}
               className="inline-flex min-h-[44px] items-center px-2 font-medium underline
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
             >
               Retry
             </button>
@@ -177,7 +178,7 @@ export function RetroStickyCard({
               type="button"
               onClick={onDiscard}
               className="inline-flex min-h-[44px] items-center px-2 text-neutral-text-secondary underline
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
             >
               Discard
             </button>

@@ -161,8 +161,9 @@ function IdleBody({
           type="button"
           onClick={() => onStart(nextCandidate.id)}
           disabled={starting}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="self-start rounded-full bg-brand-primary text-neutral-text-inverse px-4 h-8 text-sm font-medium
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
             disabled:opacity-50"
         >
           Start poker · {nextCandidate.name}
@@ -212,8 +213,9 @@ function OpenVotingBody({
             type="button"
             onClick={onReveal}
             disabled={revealDisabled}
+            // not a placeholder (rule 122 scope): disabled while a reveal is not yet possible (boundary)
             className="rounded border border-brand-primary/40 text-brand-primary bg-brand-primary/10 px-3 h-7 text-xs font-medium
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
               disabled:opacity-50"
           >
             Reveal
@@ -224,7 +226,7 @@ function OpenVotingBody({
             disabled={cancelDisabled}
             className="rounded border border-neutral-border text-neutral-text-secondary px-3 h-7 text-xs font-medium
               hover:bg-neutral-surface
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             Cancel
           </button>
@@ -306,8 +308,9 @@ function RevealBody({
               type="button"
               disabled={committing || commitChoice == null}
               onClick={() => commitChoice != null && onCommit(commitChoice)}
+              // not a placeholder (rule 122 scope): disabled with no estimate chosen or while the request is pending
               className="rounded-full bg-brand-primary text-neutral-text-inverse px-4 h-8 text-sm font-medium
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
                 disabled:opacity-50"
             >
               {committing ? 'Committing…' : `Commit · ${commitLabel(commitChoice, scale)}`}
@@ -317,7 +320,7 @@ function RevealBody({
               onClick={onReopen}
               className="rounded border border-neutral-border text-neutral-text-secondary px-3 h-8 text-sm font-medium
                 hover:bg-neutral-surface
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               Re-vote
             </button>

@@ -139,7 +139,7 @@ export function ScopeChangeDrawer({ sprintId, projectId, onClose }: Props) {
             onClick={onClose}
             aria-label="Close scope changes"
             className="shrink-0 rounded p-1 text-neutral-text-secondary hover:text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             <span aria-hidden="true" className="text-lg leading-none">
               ×
@@ -239,11 +239,12 @@ function SlipRow({ event, decision }: { event: ScopeChangeEvent; decision?: Slip
   );
 }
 
+// not a placeholder (rule 122 scope): disabled while offline or while the request is pending
 const DECIDE_BTN =
   'h-8 px-3 rounded text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1';
-const ACCEPT_BTN = `${DECIDE_BTN} bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary-dark focus-visible:ring-brand-primary`;
-const REJECT_BTN = `${DECIDE_BTN} border border-semantic-critical/40 text-semantic-critical hover:bg-semantic-critical-bg focus-visible:ring-semantic-critical`;
+  'focus:outline-none focus:ring-2 focus:ring-offset-1';
+const ACCEPT_BTN = `${DECIDE_BTN} bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary-dark focus:ring-brand-primary`;
+const REJECT_BTN = `${DECIDE_BTN} border border-semantic-critical/40 text-semantic-critical hover:bg-semantic-critical-bg focus:ring-semantic-critical`;
 
 /**
  * Accept / Reject for one PENDING slip, and for its whole batch when this row

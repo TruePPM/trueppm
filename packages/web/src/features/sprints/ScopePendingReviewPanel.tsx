@@ -79,7 +79,7 @@ function bulkConfirmCopy(decision: BulkDecision, count: number, iterationLower: 
       body: `They join the ${iterationLower} commitment and start counting toward burndown.`,
       buttonLabel: 'Accept all',
       buttonClass:
-        'bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary-dark focus-visible:ring-brand-primary',
+        'bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary-dark focus:ring-brand-primary',
     };
   }
   return {
@@ -87,7 +87,7 @@ function bulkConfirmCopy(decision: BulkDecision, count: number, iterationLower: 
     body: `They are removed from the ${iterationLower}. You can re-add any of them afterward.`,
     buttonLabel: 'Reject all',
     buttonClass:
-      'border border-semantic-critical/40 text-semantic-critical hover:bg-semantic-critical-bg focus-visible:ring-semantic-critical',
+      'border border-semantic-critical/40 text-semantic-critical hover:bg-semantic-critical-bg focus:ring-semantic-critical',
   };
 }
 
@@ -187,7 +187,7 @@ export function ScopePendingReviewPanel({
             aria-label="Close scope review"
             className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded
               text-neutral-text-secondary hover:bg-neutral-surface-raised
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             ×
           </button>
@@ -237,10 +237,11 @@ export function ScopePendingReviewPanel({
                     disabled={controlsDisabled}
                     title={offlineTitle}
                     aria-label={`Accept ${item.taskName} into the ${itl.lower}`}
+                    // not a placeholder (rule 122 scope): disabled while offline or while the request is pending
                     className="shrink-0 h-7 px-2 rounded text-xs font-medium
                       border border-brand-primary/40 text-brand-primary hover:bg-brand-primary/10
                       disabled:opacity-50 disabled:cursor-not-allowed
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                      focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                   >
                     Accept
                   </button>
@@ -254,10 +255,11 @@ export function ScopePendingReviewPanel({
                     disabled={controlsDisabled}
                     title={offlineTitle}
                     aria-label={`Reject ${item.taskName} and remove it from the ${itl.lower}`}
+                    // not a placeholder (rule 122 scope): disabled while offline or while the request is pending
                     className="shrink-0 h-7 px-2 rounded text-xs font-medium
                       text-semantic-critical hover:bg-semantic-critical-bg
                       disabled:opacity-50 disabled:cursor-not-allowed
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1"
+                      focus:outline-none focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1"
                   >
                     Reject
                   </button>
@@ -274,10 +276,11 @@ export function ScopePendingReviewPanel({
               onClick={() => setConfirm('reject-all')}
               disabled={controlsDisabled}
               title={offlineTitle}
+              // not a placeholder (rule 122 scope): disabled while offline or while the request is pending
               className="h-8 px-3 rounded text-xs font-medium border border-semantic-critical/40
                 text-semantic-critical hover:bg-semantic-critical-bg
                 disabled:opacity-50 disabled:cursor-not-allowed
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1"
             >
               Reject all
             </button>
@@ -286,10 +289,11 @@ export function ScopePendingReviewPanel({
               onClick={() => setConfirm('accept-all')}
               disabled={controlsDisabled}
               title={offlineTitle}
+              // not a placeholder (rule 122 scope): disabled while offline or while the request is pending
               className="h-8 px-3 rounded text-xs font-medium
                 bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary-dark
                 disabled:opacity-50 disabled:cursor-not-allowed
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               Accept all
             </button>
@@ -320,7 +324,7 @@ export function ScopePendingReviewPanel({
                 onClick={() => setConfirm(null)}
                 className="h-8 px-3 rounded text-xs font-medium border border-neutral-border
                   text-neutral-text-primary hover:bg-neutral-surface-raised
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
               >
                 Cancel
               </button>
@@ -328,7 +332,7 @@ export function ScopePendingReviewPanel({
                 type="button"
                 onClick={handleConfirmBulk}
                 className={[
-                  'h-8 px-3 rounded text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
+                  'h-8 px-3 rounded text-xs font-medium focus:outline-none focus:ring-2 focus:ring-offset-1',
                   confirmCopy.buttonClass,
                 ].join(' ')}
               >
