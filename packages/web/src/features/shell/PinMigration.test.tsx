@@ -2,11 +2,11 @@ import { render } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PinMigration } from './PinMigration';
 
-const ctx = vi.hoisted(() => ({ demo: false, loading: false, migrate: vi.fn() }));
+const ctx = vi.hoisted(() => ({ demo: false, loading: false, error: false, migrate: vi.fn() }));
 
 vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: { id: 1 } }) }));
 vi.mock('@/hooks/useDemoMode', () => ({
-  useDemoMode: () => ({ isDemoReadOnly: ctx.demo, isLoading: ctx.loading }),
+  useDemoMode: () => ({ isDemoReadOnly: ctx.demo, isLoading: ctx.loading, isError: ctx.error }),
 }));
 vi.mock('@/hooks/usePinMigration', () => ({ usePinMigration: ctx.migrate }));
 
@@ -14,6 +14,7 @@ describe('PinMigration', () => {
   beforeEach(() => {
     ctx.demo = false;
     ctx.loading = false;
+    ctx.error = false;
     ctx.migrate.mockReset();
   });
 
@@ -26,5 +27,11 @@ describe('PinMigration', () => {
     ctx.loading = loading;
     render(<PinMigration />);
     expect(ctx.migrate).toHaveBeenCalledWith(enabled);
+  });
+
+  it('skips the upload when the edition read failed, since a demo cannot be ruled out', () => {
+    ctx.error = true;
+    render(<PinMigration />);
+    expect(ctx.migrate).toHaveBeenCalledWith(false);
   });
 });

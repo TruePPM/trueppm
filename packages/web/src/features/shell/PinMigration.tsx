@@ -18,7 +18,10 @@ export function PinMigration() {
   // session is known would spend the one-shot migration on a burst of 401s and
   // then stamp the sentinel as if it had succeeded.
   // The read-only demo refuses every pin POST, and the visitor asked for none.
-  const { isDemoReadOnly, isLoading: demoLoading } = useDemoMode();
-  usePinMigration(!!user && !demoLoading && !isDemoReadOnly);
+  // If the edition read failed we cannot tell a demo from a normal install, and a
+  // refused upload would still stamp the one-shot sentinel, so skip this session;
+  // nothing is stamped and the next load tries again.
+  const { isDemoReadOnly, isLoading: demoLoading, isError: demoError } = useDemoMode();
+  usePinMigration(!!user && !demoLoading && !demoError && !isDemoReadOnly);
   return null;
 }

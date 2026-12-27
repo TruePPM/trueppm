@@ -18,6 +18,7 @@ from trueppm_api.apps.notifications.models import (
     NotificationEventType,
     NotificationPreference,
 )
+from trueppm_api.apps.projects.commitment_risk import notify_scope_change_decided
 from trueppm_api.apps.projects.models import (
     Calendar,
     Project,
@@ -122,6 +123,15 @@ def test_revoked_requester_is_told_nothing(sprint: Sprint, admin: Any, member: A
     row = _inject(sprint, member)
     ProjectMembership.objects.filter(user=member).update(is_deleted=True)
     reject_scope_change(row, admin, reason="gone")
+    assert _notices(member) == []
+
+
+def test_trashed_project_requester_is_told_nothing(sprint: Sprint, admin: Any, member: Any) -> None:
+    row = _inject(sprint, member)
+    Project.objects.filter(pk=sprint.project_id).update(is_deleted=True)
+    # The decision services refuse a trashed project, so drive the notice directly:
+    # its membership read must not name a requester whose project is gone.
+    notify_scope_change_decided([row], accepted=False, decider=admin, reason="gone")
     assert _notices(member) == []
 
 

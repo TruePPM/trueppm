@@ -14,7 +14,10 @@ export function useVisibleProjectViews(projectId: string | undefined) {
   // Only shell v2 shows the server-resolved set (ADR-1478), and reading it seeds it.
   const viewSet = useProjectViews(shellV2 ? projectId : undefined);
   const { groups, allows } = useGroupedProjectViews(projectId);
-  const { isLoading: roleLoading } = useCurrentUserRole(projectId);
+  const { isLoading, isError: roleError } = useCurrentUserRole(projectId);
+  // A failed membership read is terminal (no retry), so waiting on it would hold the
+  // landing blank forever: treat it as settled and let the default views decide.
+  const roleLoading = isLoading && !roleError;
 
   const resolved = shellV2 ? viewSet.data?.views : undefined;
   const visibleViews = new Set(
@@ -22,7 +25,7 @@ export function useVisibleProjectViews(projectId: string | undefined) {
       ? resolved.filter((v) => v.visible && allows(v.key)).map((v) => v.key)
       : groups.flatMap((g) => g.visibleViews),
   );
-  // Shell v2 offers Schedule whatever the methodology says (ADR-1298).
+  // Shell v2 offers Schedule whatever the methodology says, so a project with no resolved set yet keeps it.
   if (shellV2 && !resolved && !user?.hidden_views?.includes('schedule'))
     visibleViews.add('schedule');
 

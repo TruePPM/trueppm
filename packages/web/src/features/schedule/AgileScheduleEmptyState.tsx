@@ -12,7 +12,7 @@ export interface AgileScheduleEmptyStateProps {
 
 /**
  * Empty Schedule on an Agile project. Shell v2's Plan tab offers Schedule on every
- * project (ADR-1298), so this must not say the view is outside the workflow: it says
+ * project, so this must not say the view is outside the workflow: it says
  * there is nothing to draw yet and points at where agile work is planned.
  */
 export function AgileScheduleEmptyState({
