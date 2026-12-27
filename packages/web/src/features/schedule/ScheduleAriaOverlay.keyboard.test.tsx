@@ -92,11 +92,7 @@ function makeTask(id: string, name: string, overrides: Partial<Task> = {}): Task
   } as unknown as Task;
 }
 
-const TASKS: Task[] = [
-  makeTask('t1', 'Design'),
-  makeTask('t2', 'Build'),
-  makeTask('t3', 'Test'),
-];
+const TASKS: Task[] = [makeTask('t1', 'Design'), makeTask('t2', 'Build'), makeTask('t3', 'Test')];
 const LINKS: TaskLink[] = [];
 
 /**
@@ -119,11 +115,13 @@ function Harness({
   tasks,
   authoring = null,
   canEditRow,
+  readOnly,
 }: {
   engine: GanttEngine;
   tasks: Task[];
   authoring?: ReturnType<typeof makeAuthoring> | null;
   canEditRow?: (task: Task) => boolean;
+  readOnly?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const ariaLiveRef = useRef<HTMLDivElement>(null);
@@ -151,6 +149,7 @@ function Harness({
         links={LINKS}
         authoring={authoring as unknown as BuildModeApi | null}
         canEditRow={canEditRow}
+        readOnly={readOnly}
         containerRef={containerRef}
       />
     </div>
@@ -278,6 +277,53 @@ describe('ScheduleAriaOverlay keyboard contract (#1776)', () => {
     expect(help?.textContent).toMatch(/Shift\+Enter or R to reschedule/i);
     expect(help?.textContent).toMatch(/left and right arrow keys nudge/i);
     expect(help?.textContent).toMatch(/Escape cancels/);
+  });
+});
+
+describe('a surface with nothing to reschedule (#5529)', () => {
+  it.each([{}, { shiftKey: true }, { altKey: true }])('Enter %o opens the bar', (modifiers) => {
+    const engine = makeEngine();
+    const onOpen = vi.fn();
+    engine.on('task-open', onOpen);
+    render(<Harness engine={engine} tasks={TASKS} readOnly />);
+    fireEvent.keyDown(cellFor('Build'), { key: 'Enter', ...modifiers });
+    expect(onOpen).toHaveBeenCalledWith({ id: 't2' });
+  });
+
+  it('offers no reschedule: not in the help, the announcement or the R key', () => {
+    const engine = makeEngine();
+    render(<Harness engine={engine} tasks={TASKS} readOnly />);
+    const help = document.getElementById('schedule-grid-help');
+    expect(help?.textContent).toMatch(/Enter to open the focused task's details/i);
+    expect(help?.textContent).not.toMatch(/reschedul/i);
+    fireEvent.keyDown(cellFor('Design'), { key: 'ArrowDown' });
+    expect(cellFor('Build')).toHaveFocus();
+    expect(screen.queryByText(/reschedule via keyboard/i)).toBeNull();
+    fireEvent.keyDown(cellFor('Build'), { key: 'r' });
+    expect(engine.selectedTaskIds.size).toBe(0);
+  });
+
+  it('names a redacted task as one that cannot be opened', () => {
+    render(
+      <Harness
+        engine={makeEngine()}
+        tasks={[{ ...TASKS[0], isExternal: true }, TASKS[1]]}
+        readOnly
+      />,
+    );
+    expect(cellFor('Design')).toHaveAccessibleName(/, in a project you cannot open$/);
+    expect(cellFor('Build')).not.toHaveAccessibleName(/cannot open/);
+  });
+
+  it('keeps focus on the bar when a refetch replaces the rows', () => {
+    const engine = makeEngine();
+    const { rerender } = render(<Harness engine={engine} tasks={TASKS} readOnly />);
+    act(() => cellFor('Build').focus());
+    rerender(<Harness engine={engine} tasks={[makeTask('t0', 'Kickoff'), ...TASKS]} readOnly />);
+    expect(cellFor('Build')).toHaveFocus();
+    act(() => cellFor('Build').blur());
+    rerender(<Harness engine={engine} tasks={[...TASKS]} readOnly />);
+    expect(document.body).toHaveFocus();
   });
 });
 

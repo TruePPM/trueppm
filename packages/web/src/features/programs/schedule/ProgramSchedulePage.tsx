@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { flushSync } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router';
 import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/Button';
 import { GanttIcon, WarningIcon } from '@/components/Icons';
@@ -25,6 +26,11 @@ import {
   projectIdFromLaneId,
   transformProgramSchedule,
 } from './transformProgramSchedule';
+import {
+  rememberProgramScheduleView,
+  takeProgramScheduleView,
+  type ProgramScheduleView,
+} from './drillDownReturn';
 import { ProgramScheduleLegend } from './ProgramScheduleLegend';
 import { ExternalTaskHoverCard } from './ExternalTaskHoverCard';
 import { ProgramScheduleMobileList } from './ProgramScheduleMobileList';
@@ -52,6 +58,7 @@ export function ProgramSchedulePage() {
   const rowHeight = useRowHeight();
   const programId = useProgramId();
   const navigate = useNavigate();
+  const { key: locationKey } = useLocation();
   const breakpoint = useBreakpoint();
   const { data: program } = useProgram(programId);
   const { data, isLoading, error, refetch, isRefetching } = useProgramSchedule(programId);
@@ -141,24 +148,68 @@ export function ProgramSchedulePage() {
     });
   }, [engine, externalById]);
 
-  // Open a bar (double-click — the engine's `task-open`) on its own
+  // Open a bar (double-click, or Enter on its option: the engine's `task-open`) on its own
   // project's schedule, with the task drawer open via the `?task=` deep link
-  // (#3896). Browser Back returns here: the program route is URL-addressable.
+  // (#3896). Browser Back returns here, to the view remembered below.
   // A redacted external task is skipped (the viewer cannot open that project);
   // a synthetic lane row opens its project's schedule.
   const taskById = useMemo(() => new Map((data?.tasks ?? []).map((t) => [t.id, t])), [data]);
   useEffect(() => {
     if (!engine) return;
+    const rememberView = (id: string) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const active = document.activeElement;
+      const fromKeyboard = active instanceof HTMLElement && active.dataset.taskId === id;
+      const [selectedTaskId = null] = engine.selectedTaskIds;
+      rememberProgramScheduleView(locationKey, {
+        scrollLeft: container.scrollLeft,
+        scrollTop: container.scrollTop,
+        pxPerDay: engine.pxPerDay,
+        selectedTaskId,
+        focusedTaskId: fromKeyboard ? id : null,
+      });
+    };
     return engine.on('task-open', ({ id }) => {
       if (isLaneId(id)) {
+        rememberView(id);
         void navigate(`/projects/${projectIdFromLaneId(id)}/schedule`);
         return;
       }
       const task = taskById.get(id);
       if (!task || task.is_external) return;
+      rememberView(id);
       void navigate(`/projects/${task.project_id}/schedule?task=${task.id}`);
     });
-  }, [engine, taskById, navigate]);
+  }, [engine, taskById, navigate, locationKey]);
+
+  /** Put the chart back the way it was when the reader opened a task from it. */
+  const restoreView = useCallback((target: GanttEngine, view: ProgramScheduleView) => {
+    const container = containerRef.current;
+    if (!container) return;
+    // The scroll spacer takes its width from the scale through React state, and a
+    // container cannot scroll past a spacer that has not grown yet.
+    flushSync(() => {
+      if (view.pxPerDay !== null) target.setPxPerDay(view.pxPerDay);
+    });
+    container.scrollLeft = view.scrollLeft;
+    container.scrollTop = view.scrollTop;
+    if (view.selectedTaskId) target.selectTask(view.selectedTaskId);
+    if (!view.focusedTaskId) return;
+    // The bar's row mounts once the overlay has seen the scroll above.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        // Not if the reader has already moved on to a control of their own. The shell
+        // may have parked focus on an ancestor (the main region) on navigation.
+        if (!document.activeElement?.contains(container)) return;
+        container
+          .querySelector<HTMLElement>(
+            `[role="option"][data-task-id="${CSS.escape(view.focusedTaskId ?? '')}"]`,
+          )
+          ?.focus({ preventScroll: true });
+      });
+    });
+  }, []);
 
   // Frame the whole program once after the tasks first render — the program may
   // start far from "today", so the default viewport would show empty space.
@@ -168,7 +219,9 @@ export function ProgramSchedulePage() {
   useEffect(() => {
     if (!engine || tasks.length === 0 || didFitRef.current) return;
     const raf = requestAnimationFrame(() => {
-      engine.fitToProject();
+      const remembered = takeProgramScheduleView(locationKey);
+      if (remembered) restoreView(engine, remembered);
+      else engine.fitToProject();
       didFitRef.current = true;
     });
     return () => cancelAnimationFrame(raf);
@@ -176,7 +229,7 @@ export function ProgramSchedulePage() {
     // program with the same task count must still re-fit (didFitRef was reset on
     // the programId change). A live refetch of the SAME program also changes
     // `tasks` identity, but didFitRef is still set, so it won't re-fit (no jump).
-  }, [engine, tasks]);
+  }, [engine, tasks, locationKey, restoreView]);
 
   const programName = program?.name ?? 'Program';
 
@@ -327,6 +380,7 @@ export function ProgramSchedulePage() {
               links={links}
               zoomLevel={zoomLevel}
               containerRef={containerRef}
+              readOnly
               onEngineReady={handleEngineReady}
             />
           </div>

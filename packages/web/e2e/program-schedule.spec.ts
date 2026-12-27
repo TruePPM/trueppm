@@ -389,3 +389,143 @@ test.describe('Program schedule bars are read-only (#5496)', () => {
     }).toPass({ timeout: 15_000 });
   });
 });
+
+/**
+ * The same drill-down from the keyboard, in a plan too tall and too wide for the
+ * viewport, so landing on the task and coming back to the same place both show.
+ */
+const LONG_COUNT = 60;
+const LONG_TARGET = 45;
+const longIso = (day: number) =>
+  new Date(Date.UTC(2026, 2, 2) + day * 86_400_000).toISOString().slice(0, 10);
+const LONG_TASKS = Array.from({ length: LONG_COUNT }, (_, i) => ({
+  id: `long-${i}`,
+  name: `Work item ${i}`,
+  start: longIso(i * 7),
+  finish: longIso(i * 7 + 4),
+}));
+const LONG_SCHEDULE = {
+  ...FIXTURE_SCHEDULE,
+  projects: [{ id: 'proj-a', name: 'Helios Platform', accessible: true, duration: 300 }],
+  tasks: LONG_TASKS.map((t, i) => ({
+    ...FIXTURE_SCHEDULE.tasks[0],
+    id: t.id,
+    name: t.name,
+    hex_id: `A-${i}`,
+    wbs_path: `1.${i + 1}`,
+    early_start: t.start,
+    early_finish: t.finish,
+    late_start: t.start,
+    late_finish: t.finish,
+    duration: 5,
+  })),
+  links: [],
+  critical_path: [],
+  cross_project_edge_count: 0,
+};
+
+async function setupLongProgram(page: Page) {
+  await setup(page, { status: 200, body: LONG_SCHEDULE });
+  await setupApiMocks(page, {
+    projectId: 'proj-a',
+    projects: [
+      {
+        id: 'proj-a',
+        name: 'Helios Platform',
+        description: '',
+        start_date: '2026-03-02',
+        calendar: 'default',
+      },
+    ],
+    tasks: LONG_TASKS.map((t, i) => ({
+      id: t.id,
+      wbs_path: String(i + 1),
+      name: t.name,
+      early_start: t.start,
+      early_finish: t.finish,
+      duration: 5,
+      percent_complete: 0,
+      status: 'NOT_STARTED',
+      is_critical: false,
+      is_milestone: false,
+      is_summary: false,
+      parent_id: null,
+    })),
+  });
+  await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+  await expect(page.getByText(/Cross-project critical path/)).toBeVisible();
+}
+
+test.describe('Program schedule from the keyboard (#5529)', () => {
+  test('Tab reaches the bars, arrows move, Enter opens, Back returns to the bar', async ({
+    page,
+  }) => {
+    await setupLongProgram(page);
+    const bar = (name: RegExp) => page.getByRole('option', { name });
+
+    await page.getByRole('button', { name: /fit/i }).focus();
+    await page.keyboard.press('Tab');
+    await expect(bar(/^Helios Platform, /)).toBeFocused();
+    for (let i = 0; i <= LONG_TARGET; i += 1) await page.keyboard.press('ArrowDown');
+    const target = bar(new RegExp(`^Work item ${LONG_TARGET}, `));
+    await expect(target).toBeFocused();
+    const chart = page.getByTestId('program-schedule-canvas-scroll');
+    const before = await chart.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+    expect(before[1]).toBeGreaterThan(0);
+
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(
+      new RegExp(`/projects/proj-a/schedule\\?task=long-${LONG_TARGET}$`),
+    );
+
+    // In context: the task's drawer is open and its row is scrolled on screen.
+    await expect(
+      page.getByRole('dialog').getByText(`Work item ${LONG_TARGET}`).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) }).first(),
+    ).toBeInViewport();
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Program Schedule' })).toBeVisible();
+    await expect(target).toBeFocused();
+    await expect.poll(() => chart.evaluate((el) => [el.scrollLeft, el.scrollTop])).toEqual(before);
+  });
+
+  test('Back after a double-click restores the zoom, the scroll and the selection', async ({
+    page,
+  }) => {
+    await setupLongProgram(page);
+    const chart = page.getByTestId('program-schedule-canvas-scroll');
+    const view = () => chart.evaluate((el) => [el.scrollWidth, el.scrollLeft, el.scrollTop]);
+    const selected = page.locator('[role="option"][aria-selected="true"]');
+    await page.getByRole('button', { name: /zoom in/i }).click();
+    await chart.evaluate((el) => el.scrollTo(200, 300));
+    const target = page.getByRole('option', { name: /^Work item 14, / });
+    let before: number[] = [];
+    await expect(async () => {
+      const box = (await target.boundingBox())!;
+      before = await view();
+      await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page).toHaveURL(/\?task=long-14$/, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Program Schedule' })).toBeVisible();
+    await expect.poll(view).toEqual(before);
+    await expect(selected).toHaveAccessibleName(/^Work item 14, /);
+    await expect(target).not.toBeFocused();
+  });
+
+  test('does not advertise rescheduling, which this read-only view has none of', async ({
+    page,
+  }) => {
+    await setupLongProgram(page);
+    await expect(page.locator('#schedule-grid-help')).not.toContainText(/reschedul/i);
+    await page.getByRole('button', { name: /fit/i }).focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: /^Work item 0, / })).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: /reschedul/i })).toHaveCount(0);
+  });
+});
