@@ -149,6 +149,9 @@ test.describe('Schedule bar drag below lg (#5496)', () => {
       '[role="listbox"][aria-label="Schedule chart"] [role="option"][aria-label^="Foundation,"]',
     );
     await expect(cell).toBeVisible();
+    // The opening scroll moves the canvas a moment before this overlay follows it, and
+    // until then the cell is off screen at its unscrolled position.
+    await expect(cell).toBeInViewport({ ratio: 1 });
     const box = await cell.boundingBox();
     if (!box) throw new Error('no bounding box for the Foundation bar');
     return box;
