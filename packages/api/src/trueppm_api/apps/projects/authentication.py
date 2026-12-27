@@ -133,8 +133,8 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
 
         # Expiry filter (ADR-0214): a Personal Access Token past its ``expires_at``
         # is treated as if it did not exist — no row, generic 401, no enumeration
-        # signal. Applies uniformly: project/program tokens leave ``expires_at``
-        # null and match the ``isnull`` branch, so they are unaffected. Folding
+        # signal. Applies uniformly: a token with a null ``expires_at`` (such as a
+        # legacy:full sync token) matches the ``isnull`` branch. Folding
         # expiry into the same indexed hash lookup keeps the hot path a single
         # query and preserves the timing-safe "no match → no row" property (no
         # Python-side string compare on secrets is introduced).

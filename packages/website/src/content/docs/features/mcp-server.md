@@ -69,7 +69,9 @@ It authenticates with a **personal access token** (`tppm_<64-hex>`) carrying the
 **`mcp:read` scope**. The read surface accepts only owner-scoped (personal)
 tokens — so the credential reads only what your role permits and nothing beyond
 it. The project and program Integrations pages mint inbound-sync tokens and do
-not offer this scope.
+not offer this scope. From 0.5 those pages will also offer **"Read-only (reports
+and dashboards)"** (`api:read`), for one project or program. MCP refuses it too.
+See [Read-only tokens](/api/reference/authentication/#read-only-project-and-program-tokens-apiread).
 
 The fastest way to connect: **Personal Settings → API tokens → Create token**,
 then choose the **"Read-only for AI assistants"** scope (`mcp:read`) and **set an

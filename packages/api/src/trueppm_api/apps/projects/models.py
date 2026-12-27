@@ -9332,8 +9332,8 @@ class ApiToken(VersionedModel):
         null=True,
         blank=True,
         help_text="Optional expiry (ADR-0214). Null = non-expiring. The "
-        "authenticator rejects a token whose expiry is in the past; project/program "
-        "tokens leave this null and are unaffected.",
+        "authenticator rejects a token whose expiry is in the past. 'mcp:read' and "
+        "'api:read' tokens require one.",
     )
     revoked_at = models.DateTimeField(
         null=True,

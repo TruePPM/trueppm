@@ -32,4 +32,13 @@ class Migration(migrations.Migration):
                 size=None,
             ),
         ),
+        migrations.AlterField(
+            model_name="apitoken",
+            name="expires_at",
+            field=models.DateTimeField(
+                blank=True,
+                help_text="Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one.",
+                null=True,
+            ),
+        ),
     ]

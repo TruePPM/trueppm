@@ -219,6 +219,10 @@ are shared team assets, and they keep working through an off-boarding.
 From 0.5 there will be an exception. A project or program token with the `api:read` or
 `webhooks:manage` scope acts as the person who minted it. It will stop working when that
 account is deactivated or deleted.
+
+Deactivating the minter will suspend an `api:read` token (`401`), not revoke it:
+reactivating the account will restore it. To end it for good, revoke it where it was
+minted.
 :::
 
 ## A token cannot manage tokens

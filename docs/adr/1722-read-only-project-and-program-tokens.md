@@ -43,7 +43,9 @@ Add the scope `api:read`, mintable on a project or program token only.
    the minter. A minter who is not a member of the project being read is refused (403). A
    program token's minter who leaves the program ends the token (401, the binding in point
    2), and so does a disabled or deleted minter. It does not get the organization-asset
-   carve-out of #4334.
+   carve-out of #4334. Deactivation suspends the token (401) and does not set `revoked_at`,
+   so reactivating the minter restores it. To end it for good, revoke it where it was
+   minted.
 4. **GET and HEAD only.** A write on the token's own opted-in route is a 403 with the
    `capability_scope` refusal envelope, as it is for `mcp:read`. Everywhere else a write is
    the generic 401 `token_identity`. A POST used as a read (what-if, previews), the
