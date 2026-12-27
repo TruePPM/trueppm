@@ -178,6 +178,9 @@ the three `*_at_day_start` flags, read the same way as the project's.
   the run history. The stored result of a background run that did not become the
   latest forecast is not filtered again.
 - A run recorded before this shipped will carry neither field.
+- A milestone with a sprint bound to it also has a [forecast from recent sprint
+  results](/api/reference/scheduling/#the-milestone-forecast-shape). The two are
+  worked out differently, so their P50 and P80 can differ.
 
 Asking for milestone dates does not change the project P50/P80/P95.
 
