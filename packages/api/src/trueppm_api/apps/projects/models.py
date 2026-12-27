@@ -10898,7 +10898,7 @@ class ForecastCalibrationRecord(models.Model):
     deterministic_finish_at_day_start = models.BooleanField(null=True, blank=True)
     # Probabilistic finish percentiles. Project scope: copied from the latest
     # MonteCarloRun (null when Monte Carlo never ran). Task scope: null. A run
-    # carries milestone percentiles (#4135), but the capture does not copy them.
+    # carries milestone percentiles (#4135), but the capture does not copy them (#5582).
     p50 = models.DateField(null=True, blank=True)
     p80 = models.DateField(null=True, blank=True)
     p95 = models.DateField(null=True, blank=True)

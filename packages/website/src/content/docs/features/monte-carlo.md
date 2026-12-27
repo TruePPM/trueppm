@@ -174,7 +174,9 @@ the three `*_at_day_start` flags, read the same way as the project's.
 - A phase marked as a milestone is not listed, because a phase is not simulated.
 - `targets_truncated` will be `true` when the project has more than 50 committed
   milestones. The list then holds only the first 50.
-- A milestone deleted after the run will be left out.
+- A milestone deleted after the run will be left out of the latest forecast and
+  the run history. The stored result of a background run that did not become the
+  latest forecast is not filtered again.
 - A run recorded before this shipped will carry neither field.
 
 Asking for milestone dates does not change the project P50/P80/P95.
