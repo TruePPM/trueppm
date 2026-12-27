@@ -88,11 +88,8 @@ it('accepts checked dates from the full-screen list, then closes it when it empt
   mount();
   await userEvent.click(await screen.findByRole('button', { name: 'Can be placed, 1 task' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('FS after 1 Vendor install');
-  expect(screen.getByRole('button', { name: 'Accept 0 engine dates' })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Commissioning' }));
+  // Every placeable row arrives chosen.
+  expect(screen.getByRole('checkbox', { name: 'Select Commissioning' })).toBeChecked();
   post.mockImplementationOnce(() => {
     answer = split(0, 1);
     return Promise.resolve({

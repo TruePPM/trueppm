@@ -1,14 +1,18 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
+  type MutableRefObject,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/Button';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import type { ApiSprint, Task } from '@/types';
@@ -53,6 +57,46 @@ export function RowCheckbox({ task, selection }: { task: Task; selection: TraySe
   );
 }
 
+/** Where focus goes once an act takes its rows out of the tray. */
+interface Return {
+  /** Position of the first row acted on. */
+  index: number;
+  /** Rows in the tray when the act began. */
+  total: number;
+}
+
+/**
+ * An act removes the rows, and with them the control that had focus. Focus then goes to
+ * the checkbox of the row now in that place, or to the tray heading.
+ */
+function useReturnFocus(total: number, pending: MutableRefObject<Return | null>) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Every render, not only when the count moves: the popover can close after the rows go.
+  useEffect(() => {
+    const at = pending.current;
+    if (!at || total >= at.total) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    pending.current = null;
+    const boxes = sectionRef.current?.querySelectorAll<HTMLElement>(
+      '[role="list"] input[type="checkbox"]',
+    );
+    (boxes?.[Math.min(at.index, boxes.length - 1)] ?? headingRef.current)?.focus();
+  });
+  // The last row takes the tray with it, so what is left of the strip takes focus.
+  useEffect(
+    () => () => {
+      if (!pending.current) return;
+      pending.current = null;
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>('[aria-label="Unscheduled tasks"] button')?.focus();
+    },
+    [pending],
+  );
+  return { sectionRef, headingRef };
+}
+
 function Tray({
   id,
   label,
@@ -64,6 +108,7 @@ function Tray({
   total,
   footer,
   children,
+  returnTo,
 }: {
   id: string;
   label: string;
@@ -75,16 +120,26 @@ function Tray({
   total: number;
   footer: ReactNode;
   children: ReactNode;
+  returnTo: MutableRefObject<Return | null>;
 }) {
+  const { sectionRef, headingRef } = useReturnFocus(total, returnTo);
   return (
     <section
+      ref={sectionRef}
       id={id}
       aria-label={label}
       // 330px, giving height back to the plan in a short window (rule 354).
       className="flex h-[330px] min-h-[108px] shrink flex-col border-t border-neutral-border bg-neutral-surface-sunken"
     >
       <div className="flex shrink-0 items-baseline gap-3 px-4 py-2">
-        <h3 className="shrink-0 text-sm font-semibold text-neutral-text-primary">{heading}</h3>
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className="shrink-0 rounded-control text-sm font-semibold text-neutral-text-primary
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+        >
+          {heading}
+        </h3>
         <div className="min-w-0 flex-1 text-sm text-neutral-text-secondary">{intro}</div>
         {aside}
       </div>
@@ -139,8 +194,19 @@ export function PlaceableTray({ id, data, byId, actions, canEdit, onDragStart }:
   const blocked = notComputable(data, byId);
   const ready = !stale && blocked === null;
   const run = engineRunLabel(data._provenance.computed_at, formatInstant);
+  const returnTo = useRef<Return | null>(null);
   const accept = (ids: string[]) => {
-    if (ready && ids.length > 0) void actions.acceptDates(ids, data._provenance);
+    if (!ready || ids.length === 0) return;
+    returnTo.current = {
+      index: Math.max(
+        0,
+        rows.findIndex((r) => ids.includes(r.row.id)),
+      ),
+      total: rows.length,
+    };
+    void actions.acceptDates(ids, data._provenance).then((ok) => {
+      if (!ok) returnTo.current = null;
+    });
   };
   const why = stale ? 'recomputing…' : (blocked ?? undefined);
   const n = selection.checked.length;
@@ -163,6 +229,7 @@ export function PlaceableTray({ id, data, byId, actions, canEdit, onDragStart }:
       }
       selection={canEdit ? selection : null}
       total={rows.length}
+      returnTo={returnTo}
       footer={
         canEdit && (
           <div className={FOOTER}>
@@ -253,14 +320,29 @@ export function UnlinkedTray({
   const selection = useTraySelection(useMemo(() => rows.map((t) => t.id), [rows]));
   const itl = useIterationLabel();
   const successorOnly = useMemo(() => new Set(data.successor_only_ids), [data.successor_only_ids]);
-  const [form, setForm] = useState<{ kind: BulkFormKind; ids: string[]; from: HTMLElement } | null>(
-    null,
+  const [form, setForm] = useState<{
+    kind: BulkFormKind;
+    ids: string[];
+    from: HTMLElement;
+    total: number;
+    index: number;
+  } | null>(null);
+  const returnTo = useRef<Return | null>(null);
+  const close = useCallback(
+    (written: boolean = false) => {
+      if (written && form) {
+        returnTo.current = {
+          // The rows may already be gone by now, so both are as they were on opening.
+          index: form.index,
+          total: form.total,
+        };
+      }
+      // The opener can be gone: its row leaves the tray when the act lands.
+      if (form?.from.isConnected) form.from.focus();
+      setForm(null);
+    },
+    [form],
   );
-  const close = useCallback(() => {
-    // The opener can be gone: its row leaves the tray when the act lands.
-    if (form?.from.isConnected) form.from.focus();
-    setForm(null);
-  }, [form]);
   const popover = useAnchoredPopover<HTMLElement, HTMLDivElement>({
     open: form !== null,
     width: 420,
@@ -268,6 +350,7 @@ export function UnlinkedTray({
     onDismiss: () => setForm(null),
   });
   const { triggerRef, popoverRef, reposition } = popover;
+  const trapRef = useFocusTrap<HTMLDivElement>(form !== null && popover.popoverStyle !== null);
   useLayoutEffect(() => {
     triggerRef.current = form?.from ?? null;
     if (!form) return;
@@ -276,7 +359,16 @@ export function UnlinkedTray({
   }, [form, triggerRef, popoverRef, reposition]);
 
   const open = (kind: BulkFormKind, ids: string[]) => (e: MouseEvent<HTMLElement>) =>
-    setForm({ kind, ids, from: e.currentTarget });
+    setForm({
+      kind,
+      ids,
+      from: e.currentTarget,
+      total: rows.length,
+      index: Math.max(
+        0,
+        rows.findIndex((t) => ids.includes(t.id)),
+      ),
+    });
   const titles: Record<BulkFormKind, string> = {
     link: 'Link after a task',
     start: 'Set a start date',
@@ -289,6 +381,7 @@ export function UnlinkedTray({
   return (
     <>
       <Tray
+        returnTo={returnTo}
         id={id}
         label={`${UNLINKED.word}, unscheduled tasks`}
         heading={`${UNLINKED.word} · ${total}`}
@@ -385,8 +478,12 @@ export function UnlinkedTray({
           // Escape is a panel-level key; every control inside is a real one.
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <div
-            ref={popoverRef}
+            ref={(el) => {
+              popoverRef.current = el;
+              trapRef.current = el;
+            }}
             role="dialog"
+            aria-modal="true"
             aria-label={titles[form.kind]}
             style={popover.popoverStyle}
             className="z-50 overflow-y-auto rounded-card border border-neutral-border bg-neutral-surface p-4 shadow-pop"

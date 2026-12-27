@@ -17,7 +17,7 @@ import {
   getActiveTimeZone,
   resolveUserDatePrefs,
 } from '@/lib/formatUserDateTime';
-import { ROLE_SCHEDULER } from '@/lib/roles';
+import { ROLE_ADMIN } from '@/lib/roles';
 import {
   DELIVERY_MODE_DOC,
   GOVERNANCE_CLASSES,
@@ -73,7 +73,7 @@ export interface ClassificationFieldsProps {
  * away and as plain text, so a team member never meets this vocabulary first.
  */
 export function ClassificationFields(props: ClassificationFieldsProps) {
-  const planner = props.canEdit && (props.userRole ?? 0) >= ROLE_SCHEDULER;
+  const planner = props.canEdit && (props.userRole ?? 0) >= ROLE_ADMIN;
   // Keyed by task: a disclosure opened on one task does not carry to the next.
   return planner ? (
     <EditableFields {...props} />
@@ -374,6 +374,11 @@ function PlanningDetails({ task, projectId }: ClassificationFieldsProps) {
           ▶
         </span>
         Planning details
+        {!open && deliveryMode && governanceClass && (
+          <span className="truncate font-normal normal-case tracking-normal">
+            · {deliveryModeLabel(deliveryMode)} · {governanceLabel(governanceClass)}
+          </span>
+        )}
       </button>
       <div id={bodyId} hidden={!open} className="pb-2">
         {open && (

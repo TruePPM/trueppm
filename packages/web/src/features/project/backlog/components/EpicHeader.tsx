@@ -54,6 +54,10 @@ export function EpicHeader({
       icon: <TrashIcon className="h-4 w-4" aria-hidden="true" />,
       destructive: true,
       onSelect: () => {
+        // The header goes at once, so focus moves to a neighbor before it does (rule 368).
+        const headers = [...document.querySelectorAll<HTMLElement>('[data-epic-header]')];
+        const i = headers.findIndex((h) => h.dataset['epicHeader'] === epic.id);
+        (headers[i + 1] ?? headers[i - 1])?.querySelector<HTMLElement>('button')?.focus();
         deleteTasks([epic]);
       },
     });
@@ -61,6 +65,7 @@ export function EpicHeader({
 
   return (
     <div
+      data-epic-header={epic.id}
       className={`flex items-center gap-2.5 rounded-card bg-neutral-surface-sunken px-2 py-2 ${
         selected ? 'ring-2 ring-inset ring-navy-700 dark:ring-reversed' : ''
       }`}

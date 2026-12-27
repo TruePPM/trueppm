@@ -98,21 +98,29 @@ export function ModeCell({
     >
       {isModeVisible(mode) ? (
         <ModeChip mode={mode} />
+      ) : mode === undefined ? (
+        // Blank means the project default, so a mode not yet known must not be blank.
+        <>
+          <span className="sr-only">Loading delivery mode</span>
+          <span
+            aria-hidden="true"
+            data-testid="mode-loading"
+            className="h-3 w-10 rounded-control bg-neutral-border/50 motion-safe:animate-pulse"
+          />
+        </>
       ) : (
-        mode && (
-          <>
-            <span className="sr-only">{rowModeSpeech(mode)}</span>
-            <span
-              aria-hidden="true"
-              data-testid="mode-default-word"
-              className={`truncate text-text-3 ${
-                selected ? '' : 'invisible group-focus-within:visible group-focus:visible'
-              }`}
-            >
-              {modePresentation(mode).label}
-            </span>
-          </>
-        )
+        <>
+          <span className="sr-only">{rowModeSpeech(mode)}</span>
+          <span
+            aria-hidden="true"
+            data-testid="mode-default-word"
+            className={`truncate text-text-3 ${
+              selected ? '' : 'invisible group-focus-within:visible group-focus:visible'
+            }`}
+          >
+            {modePresentation(mode).label}
+          </span>
+        </>
       )}
     </span>
   );

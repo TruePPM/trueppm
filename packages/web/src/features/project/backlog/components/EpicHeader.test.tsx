@@ -203,4 +203,21 @@ describe('EpicHeader delete', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(deleteTasks).toHaveBeenCalledWith([group.epic]);
   });
+
+  it('moves focus to the next epic before this one is deleted (rule 368)', async () => {
+    const next = makeGroup();
+    render(
+      <>
+        <EpicHeader group={makeGroup()} projectId="p1" onOpen={vi.fn()} />
+        <EpicHeader
+          group={{ ...next, epic: { ...next.epic, id: 'e-next', name: 'Next' } }}
+          projectId="p1"
+          onOpen={vi.fn()}
+        />
+      </>,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: /^Epic actions/ })[0]);
+    await userEvent.click(screen.getByRole('menuitem', { name: /delete epic/i }));
+    expect(screen.getByRole('button', { name: 'Edit epic Next' })).toHaveFocus();
+  });
 });

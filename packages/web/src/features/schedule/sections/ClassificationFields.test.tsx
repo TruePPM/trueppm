@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
 import { axiosRefusal } from '@/test/axiosError';
 import { refuseFieldWrite } from '@/test/fieldWrites';
 import { classificationState } from '@/test/taskClassificationState';
@@ -28,7 +28,7 @@ const TASK = {
   parentGovernanceInherited: false,
 } as unknown as Task;
 
-function setup(task: Partial<Task> = {}, userRole = ROLE_SCHEDULER, canEdit = true) {
+function setup(task: Partial<Task> = {}, userRole = ROLE_ADMIN, canEdit = true) {
   const openHistory = vi.fn();
   renderWithProviders(
     <OpenHistoryProvider value={openHistory}>
@@ -146,12 +146,15 @@ describe('for the person who plans the work', () => {
 describe('for everyone else', () => {
   it.each([
     ['Viewer', ROLE_VIEWER, false],
+    // The server refuses a Scheduler's change to either field.
+    ['Scheduler', ROLE_SCHEDULER, true],
     ['Member who may edit this task', ROLE_MEMBER, true],
   ])('folds it away as plain text for a %s', async (_name, role, canEdit) => {
     setup({}, role, canEdit);
-    const toggle = screen.getByRole('button', { name: 'Planning details' });
+    const toggle = screen.getByRole('button', { name: /^Planning details/ });
+    expect(toggle).toHaveTextContent('Planning details· Waterfall · Gated');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('Waterfall', { exact: false })).toBeNull();
+    expect(screen.queryByRole('term')).toBeNull();
     // Nothing is fetched for a group nobody opened.
     expect(useState_).toHaveBeenLastCalledWith(
       'p',

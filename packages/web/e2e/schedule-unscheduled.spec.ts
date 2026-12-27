@@ -239,7 +239,9 @@ test('on a phone, a card opens the list and accepts from it (5C)', async ({ page
   const sent = await open(page, FULL);
   await page.getByRole('button', { name: 'Can be placed, 2 tasks' }).click();
   const sheet = page.getByRole('dialog', { name: /Can be placed/ });
-  await sheet.getByRole('checkbox', { name: 'Select Commissioning' }).check();
+  // Both rows arrive chosen.
+  await expect(sheet.getByRole('button', { name: 'Accept 2 engine dates' })).toBeVisible();
+  await sheet.getByRole('checkbox', { name: 'Select Alarm tie-in' }).uncheck();
   await expectNoA11yViolations(page, testInfo);
   await sheet.getByRole('button', { name: 'Accept 1 engine date' }).click();
   await expect(sheet).toHaveCount(0);

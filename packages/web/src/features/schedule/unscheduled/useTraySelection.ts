@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 
 /** Which rows of one tray are checked. Rows that leave the tray leave the selection. */
-export function useTraySelection(ids: string[]) {
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+export function useTraySelection(ids: string[], preselect = false) {
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(preselect ? ids : []));
   const checked = useMemo(() => ids.filter((id) => picked.has(id)), [ids, picked]);
   const toggle = useCallback(
     (id: string) =>

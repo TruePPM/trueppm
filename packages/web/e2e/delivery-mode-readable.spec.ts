@@ -39,7 +39,7 @@ const TASKS = [
   row('b2', '1.2', 'Elevator install', 'waterfall', { parent_id: 'b' }),
 ];
 
-async function open(page: Page, { defaultMode = 'waterfall', role = 200 } = {}) {
+async function open(page: Page, { defaultMode = 'waterfall', role = 300, canEdit = true } = {}) {
   await page.addInitScript(() =>
     localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true })),
   );
@@ -67,7 +67,7 @@ async function open(page: Page, { defaultMode = 'waterfall', role = 200 } = {}) 
     }),
   );
   const store = await setupTaskStore(page, {
-    tasks: TASKS.map((t) => ({ ...t, server_version: 1 })),
+    tasks: TASKS.map((t) => ({ ...t, server_version: 1, can_edit: canEdit })),
     // The version is what tells the drawer to read the explanation again.
     applyPatch: (body, current) => ({
       ...current,
@@ -105,7 +105,7 @@ async function openTask(page: Page, name: string) {
   await row.getByRole('button', { name: /properties/i }).click();
 }
 
-test('a Scheduler reads and changes the mode in the drawer', async ({ page }) => {
+test('a Project Manager reads and changes the mode in the drawer', async ({ page }) => {
   const store = await open(page);
   await openTask(page, 'Elevator install');
   const drawer = page.getByRole('dialog', { name: /Elevator install/ });
@@ -138,13 +138,24 @@ test('the classify popover opens on what is true now, then previews a choice', a
 });
 
 test('a Member finds the mode in a collapsed group, as text', async ({ page }) => {
-  await open(page, { role: 100 });
+  await open(page, { role: 100, canEdit: false });
   await openTask(page, 'Elevator install');
   const drawer = page.getByRole('dialog', { name: /Elevator install/ });
-  const group = drawer.getByRole('button', { name: 'Planning details' });
+  const group = drawer.getByRole('button', { name: /^Planning details/ });
+  await expect(group).toHaveText(/Planning details· Waterfall · Gated/);
   await expect(group).toHaveAttribute('aria-expanded', 'false');
   await group.click();
   await expect(drawer.getByTestId('planning-details')).toContainText('Waterfall · project default');
   await expect(drawer.getByTestId('planning-details')).toContainText('Gated');
   await expect(drawer.getByRole('combobox', { name: 'Delivery mode' })).toHaveCount(0);
+});
+
+test('a Scheduler is offered no mode or governance field to change', async ({ page }) => {
+  // The server answers a Scheduler with can_edit false and refuses the write.
+  await open(page, { role: 200, canEdit: false });
+  await openTask(page, 'Elevator install');
+  const drawer = page.getByRole('dialog', { name: /Elevator install/ });
+  await expect(drawer.getByRole('button', { name: /^Planning details/ })).toBeVisible();
+  await expect(drawer.getByRole('combobox', { name: 'Delivery mode' })).toHaveCount(0);
+  await expect(drawer.getByRole('combobox', { name: 'Governance' })).toHaveCount(0);
 });

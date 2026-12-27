@@ -183,7 +183,11 @@ function UnscheduledSheet({
     });
   }, [data, placeable, byId]);
   const successorOnly = useMemo(() => new Set(data.successor_only_ids), [data.successor_only_ids]);
-  const selection = useTraySelection(useMemo(() => rows.map((r) => r.task.id), [rows]));
+  // "Can be placed" opens with every row chosen: accepting them all is the job (S5-Phone 5C-2).
+  const selection = useTraySelection(
+    useMemo(() => rows.map((r) => r.task.id), [rows]),
+    placeable && canEdit,
+  );
   const n = selection.checked.length;
   const closeForm = useCallback(() => setForm(null), []);
   const pick = (kind: BulkFormKind) => {

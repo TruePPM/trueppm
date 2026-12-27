@@ -269,6 +269,22 @@ describe('Can be placed', () => {
     await waitFor(() => expect(useTrailStore.getState().entries[0].undone).toBe(true));
   });
 
+  it('moves focus to the next row once the accepted one has left', async () => {
+    post.mockImplementationOnce(() => {
+      answer = split({ placeable: [placeable[1]] });
+      return Promise.resolve({
+        data: { accepted: [{ id: 'p1', planned_start: '2027-04-28' }], rejected: [] },
+      });
+    });
+    mount();
+    await openPlaceable();
+    const [first] = screen.getAllByRole('button', { name: /^Accept / });
+    await userEvent.click(first);
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Select Fire alarm tie-in' })).toHaveFocus(),
+    );
+  });
+
   it('accepts one row from the row', async () => {
     post.mockResolvedValueOnce({ data: { accepted: [], rejected: [] } });
     mount();
@@ -437,6 +453,18 @@ describe('Not linked', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set start' }));
     expect(await screen.findByText(/You may not date this task/)).toBeVisible();
     expect(screen.getByLabelText('Start 1 task on')).toHaveValue('2027-02-01');
+  });
+
+  it('keeps Tab inside the bulk act popover', async () => {
+    mount();
+    await openUnlinked();
+    await userEvent.click(screen.getByRole('button', { name: 'Set date Signage order' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set a start date' });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+    for (let i = 0; i < 5; i += 1) {
+      await userEvent.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
   });
 
   it('says that a running sprint has to accept the work', async () => {

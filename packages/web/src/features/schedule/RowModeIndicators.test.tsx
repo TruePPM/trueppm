@@ -75,6 +75,11 @@ describe('ModeCell', () => {
     expect(screen.getByText('Scrum delivery')).toHaveClass('sr-only');
   });
 
+  it('is a skeleton, not blank, while the mode is unknown', () => {
+    render(<ModeCell mode={undefined} selected={false} widthPx={96} />);
+    expect(screen.getByTestId('mode-loading')).toBeInTheDocument();
+  });
+
   it('names the default mode on the selected row', () => {
     render(<ModeCell mode={{ ...inDefault, parts: ['scrum'] }} selected widthPx={96} />);
     const word = screen.getByTestId('mode-default-word');
