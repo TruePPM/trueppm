@@ -29,8 +29,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from celery.exceptions import SoftTimeLimitExceeded
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from trueppm_api.core.idempotent import idempotent_task
@@ -63,6 +62,13 @@ from .models import (
     ExternalSyncRequestStatus,
     ExternalWorkItem,
     IntegrationCredential,
+)
+from .services import (
+    dispatch_external_sync,
+    dispatch_on_commit,
+    enqueue_external_sync,
+    ready_to_run,
+    violates,
 )
 
 logger = logging.getLogger(__name__)
@@ -197,7 +203,11 @@ def _do_sync(request_id: str) -> None:
     the connection before the items too, so it either runs first (and step 3 finds no
     connection) or waits and then deletes what step 3 wrote.
 
-    Terminal rows (already ``DONE``/``DEAD``) are a no-op so a re-dispatch is safe.
+    Rate limiting also locks the connection's waiting outbox row, last. Nothing that holds
+    a waiting row asks for another lock, so that cannot deadlock.
+
+    Only a ``DISPATCHED`` row runs. A finished one is a no-op so a re-dispatch is safe, and
+    a ``PENDING`` one may be sitting out a rate limit when a duplicate message arrives.
     """
     now = timezone.now()
     with transaction.atomic():
@@ -234,9 +244,7 @@ def _do_sync(request_id: str) -> None:
                 last_sync=_successful_outcome(outcome, stored, now),
                 extra_save_fields=["last_used_at"],
             )
-            req.status = ExternalSyncRequestStatus.DONE
-            req.last_error = ""
-            req.save(update_fields=["status", "last_error"])
+            _retire(req, ExternalSyncRequestStatus.DONE)
 
 
 def _lock_live_pull(
@@ -251,8 +259,9 @@ def _lock_live_pull(
     if req is None:
         # Purged between dispatch and execution — nothing to do.
         return None
-    if req.status in (ExternalSyncRequestStatus.DONE, ExternalSyncRequestStatus.DEAD):
-        # Already processed by the winning dispatch — idempotent skip.
+    if req.status != ExternalSyncRequestStatus.DISPATCHED:
+        # Already processed by the winning dispatch, or back in the queue: whoever claims
+        # it there sends its own message.
         return None
 
     cred = (
@@ -314,8 +323,6 @@ def _supersede(req: ExternalSyncRequest, cred: IntegrationCredential) -> None:
 
     A poll whose owner has since turned the automatic check off is not replaced.
     """
-    from .services import enqueue_external_sync
-
     _mark_dead(req, "superseded: the connection changed during the pull")
     logger.info(
         "external_sync: connection changed during the pull for user=%s source=%s — dropped",
@@ -587,7 +594,7 @@ def _requeue_rate_limited(
     retry_after: float | None,
     now: datetime,
     *,
-    cred: IntegrationCredential | None = None,
+    cred: IntegrationCredential,
 ) -> None:
     """Put a rate-limited pull back in the PENDING pool behind a retry clock.
 
@@ -596,24 +603,31 @@ def _requeue_rate_limited(
     :data:`_RATE_LIMIT_MAX_BACKOFF` so a hostile or clock-skewed header cannot park
     the pull indefinitely.
 
-    The row goes back to PENDING rather than staying DISPATCHED because PENDING is
-    what the drain re-dispatches. That is safe against the partial-unique
-    ``one pending per (user, source)`` constraint: this row *is* that connection's
-    live pull — anything else that wanted one adopted it while it was in flight.
+    Another pull may have been queued while this one ran (opening My Work does that). A
+    connection keeps one waiting row, so that one inherits the wait and the attempt count,
+    and this one retires. Without the count, opening My Work during each pull would reset
+    the budget every time.
 
     Once the attempt budget is spent the row retires DEAD, so a source that 429s
     forever cannot cycle forever. That is not a permanent give-up: the owner's next
-    manual refresh writes a fresh row.
+    manual refresh writes a fresh row. A pull already waiting keeps its own budget but
+    still sits out the wait.
 
     Only that terminal give-up is recorded as a failed outcome on the connection
     (#2925). A re-queue is not an outcome — the pull is still in flight, and
     writing "last pull: rate limited" for a request that succeeds forty seconds
     later would show the owner a failure that did not happen.
     """
+    backoff = _RATE_LIMIT_DEFAULT_BACKOFF
+    if retry_after is not None:
+        backoff = timedelta(seconds=retry_after)
+    backoff = min(backoff, _RATE_LIMIT_MAX_BACKOFF)
+    req.next_attempt_at = now + backoff
     req.attempt_count += 1
+
     if req.attempt_count >= _MAX_RATE_LIMIT_ATTEMPTS:
-        if cred is not None:
-            _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
+        _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
+        _hold_waiting_pull(req, attempt_count=0)
         _mark_dead(req, f"rate_limited: retry budget spent after {req.attempt_count} attempt(s)")
         logger.info(
             "external_sync: rate-limit budget spent for user=%s source=%s",
@@ -622,26 +636,10 @@ def _requeue_rate_limited(
         )
         return
 
-    backoff = _RATE_LIMIT_DEFAULT_BACKOFF
-    if retry_after is not None:
-        backoff = timedelta(seconds=retry_after)
-    backoff = min(backoff, _RATE_LIMIT_MAX_BACKOFF)
-
-    req.status = ExternalSyncRequestStatus.PENDING
-    req.next_attempt_at = now + backoff
-    req.celery_task_id = ""
-    req.dispatched_at = None
     req.last_error = f"rate_limited: retrying in {int(backoff.total_seconds())}s"[:512]
-    req.save(
-        update_fields=[
-            "status",
-            "next_attempt_at",
-            "attempt_count",
-            "celery_task_id",
-            "dispatched_at",
-            "last_error",
-        ]
-    )
+    if not _return_to_queue(req):
+        _hold_waiting_pull(req, attempt_count=req.attempt_count)
+        _mark_dead(req, "rate_limited: the pull already queued takes over the wait")
     logger.info(
         "external_sync: rate limited for user=%s source=%s — re-queued in %ss (attempt %d)",
         req.user_id,
@@ -651,11 +649,73 @@ def _requeue_rate_limited(
     )
 
 
-def _mark_dead(req: ExternalSyncRequest, error: str) -> None:
-    """Retire an outbox row as ``DEAD`` with a scrubbed error note."""
-    req.status = ExternalSyncRequestStatus.DEAD
+def _waiting_pull(req: ExternalSyncRequest) -> models.QuerySet[ExternalSyncRequest]:
+    """The PENDING row of the same connection, if there is one."""
+    return ExternalSyncRequest.objects.filter(
+        user_id=req.user_id, source=req.source, status=ExternalSyncRequestStatus.PENDING
+    )
+
+
+def _hold_waiting_pull(req: ExternalSyncRequest, *, attempt_count: int) -> None:
+    """Make the connection's waiting pull, if any, sit out the wait ``req`` was given.
+
+    Never shortens a wait or lowers a count the waiting row already has.
+    """
+    waiting = _waiting_pull(req).select_for_update().first()
+    if waiting is None or req.next_attempt_at is None:
+        return
+    waiting.next_attempt_at = max(
+        waiting.next_attempt_at or req.next_attempt_at, req.next_attempt_at
+    )
+    waiting.attempt_count = max(waiting.attempt_count, attempt_count)
+    waiting.save(update_fields=["next_attempt_at", "attempt_count"])
+
+
+def _return_to_queue(req: ExternalSyncRequest) -> bool:
+    """Move a locked DISPATCHED row back to PENDING, unless the connection has a waiting one.
+
+    A row being inserted by a request that has not committed yet is invisible to the check,
+    so the constraint decides that case.
+
+    Returns:
+        ``False`` if another row is waiting. ``req`` is then still DISPATCHED in the
+        database and the caller must retire it.
+    """
+    if _waiting_pull(req).exists():
+        return False
+    req.status = ExternalSyncRequestStatus.PENDING
+    req.celery_task_id = ""
+    req.dispatched_at = None
+    try:
+        with transaction.atomic():
+            req.save(
+                update_fields=[
+                    "status",
+                    "next_attempt_at",
+                    "attempt_count",
+                    "celery_task_id",
+                    "dispatched_at",
+                    "last_error",
+                ]
+            )
+    except IntegrityError as exc:
+        if not violates(exc, "external_sync_one_pending_per_user_source"):
+            raise
+        return False
+    return True
+
+
+def _retire(req: ExternalSyncRequest, status: ExternalSyncRequestStatus, error: str = "") -> None:
+    """End a running pull, and start the one that waited for it once that is committed."""
+    req.status = status
     req.last_error = error[:512]
     req.save(update_fields=["status", "last_error"])
+    dispatch_on_commit(req.user_id, req.source)
+
+
+def _mark_dead(req: ExternalSyncRequest, error: str) -> None:
+    """Retire an outbox row as ``DEAD`` with a scrubbed error note."""
+    _retire(req, ExternalSyncRequestStatus.DEAD, error)
 
 
 # ---------------------------------------------------------------------------
@@ -686,51 +746,47 @@ def _do_drain() -> None:
     """Business logic for ``drain_external_sync`` — extracted for testability."""
     now = timezone.now()
 
-    recovered = ExternalSyncRequest.objects.filter(
+    lost = ExternalSyncRequest.objects.filter(
         status=ExternalSyncRequestStatus.DISPATCHED,
         dispatched_at__lt=now - _DRAIN_ORPHAN_CUTOFF,
-    ).update(status=ExternalSyncRequestStatus.PENDING, celery_task_id="")
+    )
+    recovered = sum(_recover_lost_pull(lost, pk) for pk in lost.values_list("pk", flat=True))
     if recovered:
         logger.warning("drain_external_sync: recovered %d orphaned dispatched row(s)", recovered)
 
     # Only dispatch PENDING rows past the floor — younger ones were just handed to
-    # on_commit dispatch and would double-fire (the per-request lock would drop
-    # the loser, but skipping avoids the churn).
-    pending = list(
-        ExternalSyncRequest.objects.filter(
-            status=ExternalSyncRequestStatus.PENDING,
-            requested_at__lt=now - _DRAIN_PENDING_FLOOR,
-        ).filter(
-            # A rate-limited row carries the clock the source itself gave us;
-            # re-dispatching before it would just earn another 429 (#2924). Null
-            # is the ordinary case and means "eligible now", so this narrows
-            # nothing for any row that was never rate-limited.
-            models.Q(next_attempt_at__isnull=True) | models.Q(next_attempt_at__lte=now)
-        )
+    # on_commit dispatch, which holds their lock while it sends.
+    running = ExternalSyncRequest.objects.filter(
+        user_id=models.OuterRef("user_id"),
+        source=models.OuterRef("source"),
+        status=ExternalSyncRequestStatus.DISPATCHED,
     )
-    dispatched = 0
-    for req in pending:
-        try:
-            result = external_sync.delay(str(req.id))
-        except SoftTimeLimitExceeded:
-            raise
-        except Exception:
-            logger.warning(
-                "drain_external_sync: broker unavailable — request %s stays pending",
-                req.id,
-            )
-            continue
+    stranded = list(
         ExternalSyncRequest.objects.filter(
-            id=req.id, status=ExternalSyncRequestStatus.PENDING
-        ).update(
-            status=ExternalSyncRequestStatus.DISPATCHED,
-            celery_task_id=result.id,
-            dispatched_at=now,
+            ready_to_run(now), requested_at__lt=now - _DRAIN_PENDING_FLOOR
         )
-        dispatched += 1
+        .exclude(models.Exists(running))
+        .values_list("user_id", "source")
+    )
+    dispatched = sum(dispatch_external_sync(user_id, source) for user_id, source in stranded)
 
     if dispatched or recovered:
         logger.info("drain_external_sync: dispatched=%d recovered=%d", dispatched, recovered)
+
+
+def _recover_lost_pull(lost: models.QuerySet[ExternalSyncRequest], pk: UUID) -> bool:
+    """Queue a pull whose worker died again, or retire it if another one is waiting.
+
+    One transaction per row, so one connection cannot hold up the recovery of the others.
+    A row that is locked, or no longer matches ``lost``, is being handled by its worker.
+    """
+    with transaction.atomic():
+        req = lost.select_for_update(skip_locked=True).filter(pk=pk).first()
+        if req is None:
+            return False
+        if not _return_to_queue(req):
+            _mark_dead(req, "worker lost: the pull already queued replaces it")
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -765,8 +821,6 @@ def poll_external_sources(self: object) -> None:
 
 def _do_poll() -> None:
     """Business logic for ``poll_external_sources`` — extracted for testability."""
-    from .services import enqueue_external_sync
-
     source_keys = set(EXTERNAL_TASK_SOURCES.keys())
     if not source_keys:
         return

@@ -37,6 +37,7 @@ from trueppm_api.apps.integrations.models import (
     ExternalWorkItem,
     IntegrationCredential,
 )
+from trueppm_api.apps.integrations.services import dispatch_external_sync
 
 User = get_user_model()
 
@@ -205,6 +206,7 @@ def test_a_token_rotated_during_the_fetch_is_not_judged_by_the_old_one(
     # The replacement is ready to run and uses the new token.
     assert replacement.status == ExternalSyncRequestStatus.PENDING
     assert replacement.next_attempt_at is None
+    assert dispatch_external_sync(user.pk, "jira") is True
     used = _pull(monkeypatch, replacement, _OUTCOMES["success"])
     assert used["secret"] == "new-token"
     assert replacement.status == ExternalSyncRequestStatus.DONE

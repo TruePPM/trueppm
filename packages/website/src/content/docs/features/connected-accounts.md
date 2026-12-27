@@ -9,8 +9,8 @@ The `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS_INTEGRATIONS` setting for a self-hosted
 instance on a private network ships in 0.5. In 0.4 that host goes in
 `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. **Check for new items automatically** will be on for
 a newly connected source from 0.5; in 0.4 it starts off. **Changes while a sync is
-running** also describes 0.5. Everything else on this page is
-in 0.4.
+running** and **When a pull is already running** also describe 0.5. Everything else on
+this page is in 0.4.
 :::
 
 TruePPM lets each contributor connect their **own** Git host credentials and
@@ -249,6 +249,9 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   shortly after. The connection stays **Active** and your existing items stay in
   My Work throughout — a rate limit is the source asking for a moment, not a
   broken connection, and it is deliberately not reported as one.
+- **When a pull is already running** — from 0.5, a second one, for example from opening
+  My Work, will wait and start when the first ends. If Jira rate-limited the first, the
+  second will wait as long as Jira asked for.
 - Enterprise sources appear here automatically when the Enterprise edition is
   installed — the OSS build shows only OSS sources.
 
