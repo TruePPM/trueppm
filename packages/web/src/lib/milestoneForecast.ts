@@ -28,7 +28,7 @@ function notComputedReason(reason: string | null, iteration: string): string {
     case 'no_computed_finish':
       return 'it had no computed finish date';
     case 'no_range':
-      return 'too little history, or no points left, to give a range';
+      return 'too little history, no points left, or sprint results that vary too much to give a range';
     default:
       return 'no reason given';
   }

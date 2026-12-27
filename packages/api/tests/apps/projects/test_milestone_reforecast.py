@@ -20,6 +20,7 @@ from rest_framework.test import APIClient
 
 from tests.on_commit import capture_on_commit_callbacks
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.milestone_confidence import milestone_confidence
 from trueppm_api.apps.projects.models import (
     Calendar,
     Dependency,
@@ -184,6 +185,44 @@ def test_reforecast_no_velocity_history_collapses_range() -> None:
     assert snapshot.velocity_low is None
     assert snapshot.velocity_high is None
     assert snapshot.confidence == "low"
+
+
+@pytest.mark.django_db
+def test_reforecast_grades_a_perfectly_steady_team_high() -> None:
+    project = Project.objects.create(
+        name="P", start_date=date(2026, 4, 1), calendar=Calendar.objects.create(name="C")
+    )
+    _closed_sprint(project, name="Past A", completed_points=25, days_ago=30)
+    _closed_sprint(project, name="Past B", completed_points=25, days_ago=15)
+    milestone = _milestone(project, early_finish=date(2026, 5, 1))
+    _bound_sprint_with_work(project, milestone, remaining=40)
+
+    snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    # A standard deviation of 0 is the steadiest possible history, not a missing one.
+    assert snapshot.velocity_low == snapshot.velocity_high == 25
+    assert snapshot.confidence == "high"
+
+
+@pytest.mark.django_db
+def test_reforecast_gives_no_range_when_results_vary_too_much() -> None:
+    project = Project.objects.create(
+        name="P", start_date=date(2026, 4, 1), calendar=Calendar.objects.create(name="C")
+    )
+    _closed_sprint(project, name="Past A", completed_points=0, days_ago=30)
+    _closed_sprint(project, name="Past B", completed_points=20, days_ago=15)
+    milestone = _milestone(project, early_finish=date(2026, 5, 1))
+    _bound_sprint_with_work(project, milestone, remaining=30)
+
+    snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    # Two closed sprints and points left, but the low end of the range is 0.
+    assert snapshot.velocity_low is None
+    forecast = milestone_confidence([milestone])[milestone.pk]
+    assert forecast["status"] == "not_computed"
+    assert forecast["reason"] == "no_range"
 
 
 @pytest.mark.django_db

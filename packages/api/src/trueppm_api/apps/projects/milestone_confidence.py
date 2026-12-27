@@ -33,7 +33,10 @@ class MilestoneForecastReason(TextChoices):
     NO_SPRINT_BOUND = "no_sprint_bound", "No open or completed sprint is bound to the milestone"
     NO_FORECAST_YET = "no_forecast_yet", "No forecast has been made since a sprint was bound"
     NO_COMPUTED_FINISH = "no_computed_finish", "The milestone had no computed finish date"
-    NO_RANGE = "no_range", "Too little history, or no points left, to give a range"
+    NO_RANGE = (
+        "no_range",
+        "Too little history, no points left, or sprint results that vary too much to give a range",
+    )
 
 
 class MilestoneForecastStaleReason(TextChoices):
@@ -47,10 +50,11 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
     A constant number of queries whatever the page size, plus one calendar batch only
     when some milestone's finish differs from the one it was forecast on.
 
-    A band is served only when it is one. With fewer than two closed sprints, or no
-    points left, the reforecast collapses P50 and P80 onto the computed finish; showing
-    that as two equal percentiles would claim certainty nobody computed, so it is
-    ``not_computed`` with the reason ``no_range``.
+    A band is served only when it is one. With fewer than two closed sprints, no points
+    left, or sprint results that vary too much to give a range (the low end reaches 0),
+    the reforecast collapses P50 and P80 onto the computed finish; showing that as two
+    equal percentiles would claim certainty nobody computed, so it is ``not_computed``
+    with the reason ``no_range``.
     """
     from trueppm_api.apps.projects.models import ForecastSnapshot
     from trueppm_api.apps.scheduling.services import project_zones
