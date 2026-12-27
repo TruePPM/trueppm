@@ -304,6 +304,17 @@ function ComposerProbe() {
   );
 }
 
+/**
+ * Wait out the drawer's 50ms move-to-Close before typing. jsdom applies no CSS, so
+ * the hidden mobile sheet's Close takes focus and blurs a field being typed in; a
+ * slow runner reaches that timer mid-word, and a blur is a save (#3261).
+ */
+async function openFocusSettled() {
+  await waitFor(() =>
+    expect(document.activeElement).toHaveAttribute('aria-label', 'Close task detail'),
+  );
+}
+
 describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', () => {
   const tasks = () => {
     const a = makeTask({ notes: 'Old notes' });
@@ -315,6 +326,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
   it('renders no Save, Cancel or unsaved marker while a field is being edited', async () => {
     const user = userEvent.setup({ delay: null });
     renderDrawer(tasks().a);
+    await openFocusSettled();
     await user.type(desktop().getByLabelText('Task name'), ' edit');
     expect(screen.queryByRole('button', { name: /^(Save|Cancel|Discard)/ })).toBeNull();
     expect(screen.queryByText(/unsaved/i)).toBeNull();
@@ -324,6 +336,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
   it('sends exactly one PATCH, carrying only that field and the version it was read at', async () => {
     const user = userEvent.setup({ delay: null });
     renderDrawer(tasks().a);
+    await openFocusSettled();
     const name = desktop().getByLabelText('Task name');
     await user.clear(name);
     await user.type(name, 'Foundation reworked');
@@ -342,6 +355,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
   it('sends the name and the description as two writes', async () => {
     const user = userEvent.setup({ delay: null });
     renderDrawer(tasks().a);
+    await openFocusSettled();
     await user.type(desktop().getByLabelText('Task name'), '!');
     await user.type(desktop().getByLabelText('Description'), '!');
     await user.tab();
@@ -354,6 +368,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
   it('writes nothing when a field is entered and left untouched, or left blank', async () => {
     const user = userEvent.setup({ delay: null });
     renderDrawer(tasks().a);
+    await openFocusSettled();
     const name = desktop().getByLabelText('Task name');
     await user.click(name);
     await user.tab();
@@ -371,6 +386,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
         <TaskDetailDrawer task={tasks().a} projectId="p1" onClose={onClose} />
       </MemoryRouter>,
     );
+    await openFocusSettled();
     const name = desktop().getByLabelText('Task name');
     await user.type(name, ' edit');
     await user.keyboard('{Escape}');
@@ -390,6 +406,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
       </MemoryRouter>
     );
     const { rerender } = render(view(a));
+    await openFocusSettled();
     await user.type(desktop().getByLabelText('Task name'), ' v2');
     rerender(view(b));
     expect(mutate).toHaveBeenCalledTimes(1);
@@ -407,6 +424,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
       </MemoryRouter>
     );
     const { rerender } = render(view(a));
+    await openFocusSettled();
     await user.type(desktop().getByLabelText('Task name'), ' v2');
     await user.tab();
     const token = mutate.mock.calls[0][0].fieldWrite?.token ?? -1;
@@ -443,6 +461,7 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
     const user = userEvent.setup({ delay: null });
     const onReadOnlyRefusal = vi.fn();
     renderDrawer(tasks().a, { readOnly: true, onReadOnlyRefusal });
+    await openFocusSettled();
     await user.type(desktop().getByLabelText('Task name'), ' edit');
     await user.tab();
     expect(onReadOnlyRefusal).toHaveBeenCalledTimes(1);
@@ -481,6 +500,7 @@ describe('TaskDetailDrawer changed-elsewhere signal across all staged fields (#2
     const first = makeTask({ notes: '' });
     TASKS = [first];
     const { rerender } = renderDrawer(first);
+    await openFocusSettled();
     const dialog = within(screen.getAllByRole('dialog')[0]);
     expect(dialog.getByLabelText('Description')).toHaveValue('');
 
@@ -515,6 +535,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     const dialog = within(screen.getAllByRole('dialog')[0]);
     await user.type(dialog.getByLabelText('Task name'), ' reworked'); // draft is now dirty
@@ -561,6 +582,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const task = makeTask({ id: 't1', name: 'Foundation' });
     TASKS = [task];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     await user.type(within(screen.getAllByRole('dialog')[0]).getByLabelText('Task name'), ' x');
 
@@ -584,6 +606,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     await user.clear(within(screen.getAllByRole('dialog')[0]).getByLabelText('Task name'));
     await user.type(
@@ -622,6 +645,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     // Dirty the draft (name) so the delete path arms the rescue banner.
     await user.type(within(screen.getAllByRole('dialog')[0]).getByLabelText('Task name'), '!');
@@ -755,6 +779,7 @@ describe('TaskDetailDrawer read mode (#3812, ADR-0776 §5, web rule 302)', () =>
     const task = makeTask({ canEdit: true });
     TASKS = [task];
     renderDrawer(task, { readOnly: true });
+    await openFocusSettled();
 
     const name = desktop().getByLabelText('Task name');
     expect(name).not.toHaveAttribute('readonly');
@@ -1379,6 +1404,7 @@ describe('TaskDetailDrawer open / cache edges', () => {
     const task = makeTask({ id: 't1' });
     TASKS = [task];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     await user.type(desktop().getByLabelText('Task name'), ' x');
     await waitFor(() => expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation x'));
