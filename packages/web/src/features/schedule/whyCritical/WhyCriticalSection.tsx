@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/Button';
 import { isThrottledResponse } from '@/features/programs/hooks/useProgramSchedule';
+import { useAfterRecalculation } from '@/hooks/useAfterRecalculation';
 import { useDrivingChain } from '@/hooks/useDrivingChain';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { useSchedulerStore } from '@/stores/schedulerStore';
 import {
   BAND_TEXT,
   bandWord,
@@ -22,8 +22,6 @@ import { WhyCriticalNetworkDialog } from './WhyCriticalNetworkDialog';
 const DETAIL_OPEN_KEY = 'tppm:whyCritical:detailOpen';
 /** Default wait when a 429 or busy 503 carries no usable `Retry-After`. */
 const DEFAULT_RETRY_AFTER_S = 30;
-/** Debounce between a schedule recompute and the refetch it triggers. */
-const RECOMPUTE_DEBOUNCE_MS = 3000;
 
 function readDetailOpen(): boolean {
   try {
@@ -157,26 +155,14 @@ export function WhyCriticalSection({
     return () => window.clearInterval(t);
   }, [throttleSeconds, error]);
 
-  // A schedule recompute marks the payload stale and refetches after a debounce.
-  // TanStack dedupes concurrent fetches on one key, so at most one is in flight.
-  // Staleness keys on the scheduler store's `recalculatedAt` because the payload
-  // carries no `schedule_version` to compare against. During a 429 countdown the
-  // auto refetch is skipped: the user's Try again fetches the latest schedule.
-  const recalculatedAt = useSchedulerStore((s) => s.recalculatedAt);
-  const lastRecalc = useRef(recalculatedAt);
-  useEffect(() => {
-    if (lastRecalc.current === recalculatedAt) return;
-    lastRecalc.current = recalculatedAt;
-    if (!data) return;
-    const t = window.setTimeout(() => {
-      if (countdown > 0) return;
-      setRefreshKind('auto');
-      void refetch();
-    }, RECOMPUTE_DEBOUNCE_MS);
-    return () => window.clearTimeout(t);
-    // `countdown` is read at fire time, not a trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recalculatedAt]);
+  // A schedule recompute refetches after a debounce. TanStack dedupes concurrent
+  // fetches on one key, so at most one is in flight. During a 429 countdown the auto
+  // refetch is skipped: the user's Try again fetches the latest schedule.
+  useAfterRecalculation(() => {
+    if (!data || countdown > 0) return;
+    setRefreshKind('auto');
+    void refetch();
+  });
 
   const manualRefresh = () => {
     setRefreshKind('manual');

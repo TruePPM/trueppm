@@ -214,7 +214,7 @@ describe('WhyCriticalSection states (#4892)', () => {
           release = r;
         }),
     );
-    act(() => useSchedulerStore.getState().setCpmComplete('2027-03-02T15:00:00Z'));
+    act(() => useSchedulerStore.getState().setCpmComplete());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3100);
     });
@@ -234,7 +234,7 @@ describe('WhyCriticalSection states (#4892)', () => {
     renderSection();
     expect(await screen.findByText(/Can't start until/)).toBeInTheDocument();
     getMock.mockImplementationOnce(() => ok(chain('ample')));
-    act(() => useSchedulerStore.getState().setCpmComplete('2027-03-02T16:00:00Z'));
+    act(() => useSchedulerStore.getState().setCpmComplete());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3100);
     });

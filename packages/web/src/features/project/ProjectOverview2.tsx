@@ -21,6 +21,7 @@ import {
 } from '@/features/schedule/whyCritical/whyCriticalModel';
 import type { SnapshotRow } from '@/components/page2/SnapshotPanel';
 import { StatusUpdatesSection } from '@/features/project/statusUpdates/StatusUpdatesSection';
+import { useAfterRecalculation } from '@/hooks/useAfterRecalculation';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { CostGapLine, leadCostGap, type CostGapReason } from '@/features/project/cost/CostGapLine';
 import { CostLead } from '@/features/project/cost/CostLead';
@@ -180,7 +181,7 @@ export function leadSpokenLabel(p80Long: string, asOf: string | null, caveats: s
  * call is a full CPM pass on the server.
  */
 export function useDriverChain(projectId: string, taskId: string | undefined, open: boolean) {
-  return useQuery<ScheduleDrivingChain>({
+  const query = useQuery<ScheduleDrivingChain>({
     queryKey: ['driving-chain', projectId, taskId],
     enabled: open && !!taskId,
     queryFn: async () => {
@@ -193,6 +194,11 @@ export function useDriverChain(projectId: string, taskId: string | undefined, op
       return data;
     },
   });
+  // `refetch` ignores `enabled`, so the gate is repeated here.
+  useAfterRecalculation(() => {
+    if (open && taskId) void query.refetch();
+  });
+  return query;
 }
 
 /** Reading order for the chain: furthest upstream first, the driver, then down to the finish. */

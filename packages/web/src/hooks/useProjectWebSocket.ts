@@ -461,19 +461,14 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     if (completedName === undefined || completedName.startsWith('import.')) {
       invalidateGettingStarted(queryClient);
     }
-    // task_run_completed from the scheduler carries result_summary with project_finish.
     // cpm_complete is still also broadcast for compatibility; this handles the task_run path.
     if (wasScheduling) {
-      if (resultSummary && typeof resultSummary.project_finish === 'string') {
-        setCpmComplete(resultSummary.project_finish);
-      } else {
-        // A recalc can complete successfully without producing a finish date —
-        // e.g. a project with no schedulable tasks, or a run that escalates to
-        // the program. Those paths never emit the compat cpm_complete event, so
-        // clear the spinner here regardless, or the "Recalculating…" badge
-        // spins forever (#1976).
-        setRecalculating(false);
-      }
+      // With or without a finish date in the summary. A recalc can complete without
+      // one (a project with no schedulable tasks, or a run that escalates to the
+      // program) and then no compat cpm_complete follows, so skipping it here left
+      // the "Recalculating…" badge spinning forever (#1976).
+      setCpmComplete();
+      staleDrivingChains(queryClient, projectIdRef.current);
       // Task-date freshness is owned by the task_dates_updated delta event
       // (ADR-0091) — we no longer invalidate the tasks query here. We still
       // refresh the project-finish pill and the shell health stats.
@@ -546,14 +541,10 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
 
   // --- Legacy CPM compat broadcast ---
   on('cpm_complete', (payload) => {
-    // cpm_complete is still emitted by the scheduler for any client that hasn't
-    // migrated to task_run_completed. Handle it here so nothing breaks during
-    // the transition period.
-    const projectFinish =
-      typeof payload.project_finish === 'string'
-        ? payload.project_finish
-        : new Date().toISOString();
-    setCpmComplete(projectFinish);
+    // Not redundant with task_run_completed: a program pass sends every member
+    // project this event, and a client that connected mid-run knows no run name.
+    setCpmComplete();
+    staleDrivingChains(queryClient, projectIdRef.current);
     refreshScheduleFailedMarker('succeeded');
     // The tasks cache is maintained by task_dates_updated (ADR-0091); the
     // coarse compat event no longer invalidates it. Pill + stats only.
@@ -1551,6 +1542,26 @@ function registerEventHandlers(on: OnFn, deps: WsHandlerDeps): void {
 interface InvalidateTimerRefs {
   pending: MutableRefObject<Set<InvalidateKey>>;
   timer: MutableRefObject<ReturnType<typeof setTimeout> | null>;
+}
+
+/**
+ * Mark every cached driving chain of the project out of date, without fetching.
+ *
+ * The read is a full CPM pass on the server and is throttled, so an open panel
+ * refetches once per burst through `useAfterRecalculation`. This covers the chains no
+ * panel is showing: `useDrivingChain` never goes stale on its own, so reopening a task
+ * would otherwise show the chain from before the recalculation.
+ */
+function staleDrivingChains(
+  queryClient: QueryClient,
+  projectId: string | null | undefined,
+): void {
+  for (const queryKey of [
+    ['schedule', 'driving-chain', projectId],
+    ['driving-chain', projectId],
+  ]) {
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+  }
 }
 
 /**

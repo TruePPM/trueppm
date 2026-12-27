@@ -15,7 +15,8 @@ export function drivingChainKey(projectId: string, taskId: string) {
  * The read is compute-heavy and throttled, so it never refetches on its own:
  * `staleTime: Infinity`, no interval, no window-focus refetch and no automatic
  * retry (a 429 shows a countdown and waits for the user). Only a schedule
- * recompute (the caller's job) or an explicit Refresh fetches again. Opening
+ * recompute (the caller runs `useAfterRecalculation`; the socket marks unshown
+ * chains stale) or an explicit Refresh fetches again. Opening
  * another task changes the key, and TanStack aborts the previous request
  * through `signal`.
  *
