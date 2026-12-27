@@ -499,7 +499,12 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
     await page.getByRole('button', { name: /fit/i }).focus();
     await page.keyboard.press('Tab');
     await expect(bar(/^Helios Platform, /)).toBeFocused();
-    for (let i = 0; i <= LONG_TARGET; i += 1) await page.keyboard.press('ArrowDown');
+    // Wait for each step: presses sent faster than a frame outrun the row window, which
+    // follows the chart's scroll event, and the ones sent before the row mounts are lost.
+    for (let i = 0; i <= LONG_TARGET; i += 1) {
+      await page.keyboard.press('ArrowDown');
+      await expect(bar(new RegExp(`^Work item ${i}, `))).toBeFocused();
+    }
     const target = bar(new RegExp(`^Work item ${LONG_TARGET}, `));
     await expect(target).toBeFocused();
     const chart = page.getByTestId('program-schedule-canvas-scroll');
