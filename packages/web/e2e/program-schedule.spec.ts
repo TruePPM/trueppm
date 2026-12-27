@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupCatchAll } from './fixtures/api-mocks';
-import { delayRoute } from './fixtures/cold-load';
+import { holdRoute } from './fixtures/cold-load';
 
 /**
  * Program schedule view E2E (#1118, ADR-0120 §D6 / ADR-0182).
@@ -562,9 +562,12 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
     await page.clock.setFixedTime(new Date('2029-01-10T12:00:00Z'));
     await setupLongProgram(page);
     // Past the skeleton: the list and the chart mount after the page's first effects.
-    await delayRoute(page, '**/api/v1/tasks/**', 400);
+    // Held, not delayed: the skeleton is a passing state, and a fixed delay can run out
+    // before the assertion looks for it when the runner is slow.
+    const releaseTasks = await holdRoute(page, '**/api/v1/tasks/**');
     await page.goto(`/projects/proj-a/schedule?task=long-${LONG_TARGET}`);
     await expect(page.getByRole('status', { name: 'Loading Schedule' })).toBeVisible();
+    releaseTasks();
     await expectLandedOnTarget(page);
 
     // The reader's own scroll of the list moves the chart too.
