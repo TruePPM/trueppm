@@ -37,6 +37,7 @@ drawn — bracketing the duration and, deliberately, sitting below it.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import signal
@@ -64,6 +65,7 @@ from trueppm_scheduler import (
     Project,
     Quantity,
     SchedulerError,
+    ScheduleResult,
     Task,
     derive_value,
     expand_summary_dependencies,
@@ -71,6 +73,7 @@ from trueppm_scheduler import (
     monte_carlo,
     schedule,
 )
+from trueppm_scheduler.derive import _ROW_INPUTS
 
 pytestmark = pytest.mark.fuzz
 
@@ -1513,6 +1516,22 @@ def _malformed_derive_project(kind: str) -> Project:
     return project
 
 
+def _relabeled_baseline(project: Project) -> ScheduleResult:
+    """``_BASELINE_RESULT`` carrying ``project``'s id and task inputs, dates unchanged.
+
+    derive_value refuses a result whose id or task inputs differ (#5025), so only this
+    form still reaches the derivation with dates that are not the project's.
+    """
+    drawn = {t.id: t for t in project.tasks if isinstance(t, Task)}
+    rows = [
+        dataclasses.replace(row, **{n: getattr(drawn[row.id], n) for n in _ROW_INPUTS})
+        if row.id in drawn
+        else row
+        for row in _BASELINE_RESULT.tasks
+    ]
+    return dataclasses.replace(_BASELINE_RESULT, project_id=project.id, tasks=rows)
+
+
 _DERIVE_ARGS: dict[str, Any] = {
     "project": _projects() | st.deferred(lambda: _plausible_projects()),
     "task_id": st.sampled_from(_BASELINE_IDS) | _ids,
@@ -1590,6 +1609,11 @@ def test_derive_value_with_result_conforms(
     unknown task, a new cycle) used to leak a bare KeyError or sort error."""
     _assert_conforms(
         "derive_value(result=...)",
+        lambda: derive_value(project, task_id, quantity, result=_relabeled_baseline(project)),
+    )
+    # The same result as it is: refused as another project's (#5025).
+    _assert_conforms(
+        "derive_value(foreign result)",
         lambda: derive_value(project, task_id, quantity, result=_BASELINE_RESULT),
     )
 

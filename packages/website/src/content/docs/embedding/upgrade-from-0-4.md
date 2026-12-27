@@ -47,6 +47,10 @@ If your documents carry keys of your own, such as a comment or the name of a hol
 
 The text of the parse errors also changes: it names the field, and the task or the link it is on. If your code matches the message, match the exception type instead.
 
+### `derive_value()` refuses a `result` from another project
+
+`derive_value(project, ..., result=result)` raises `InvalidScheduleInput` when `result` has another `project_id` or was computed from other task inputs. 0.4 returned the dates in `result`. Pass the result of `schedule(project)` for the same project.
+
 ## 2. Numbers that change without an error
 
 ### `monte_carlo()` runs 10,000 times by default
