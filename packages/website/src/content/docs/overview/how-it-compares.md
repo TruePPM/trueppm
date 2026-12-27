@@ -98,7 +98,7 @@ checked LibrePlan's.
 Taiga are agile-only; LibrePlan, ProjectLibre and GanttProject are schedule-only. OpenProject
 carries both, but as adjacent views over related records rather than one coupled
 model. In TruePPM the board card and the Gantt bar are the *same row* — close a
-sprint and measured velocity reforecasts the CPM finish.
+sprint and measured velocity recalculates the CPM finish.
 
 **Leantime deserves credit on SSO.** It is the one open-core tool in this field that
 does not charge for OIDC login. Only SAML is a paid add-on. [^lean] The

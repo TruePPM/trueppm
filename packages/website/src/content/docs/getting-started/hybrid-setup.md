@@ -49,7 +49,7 @@ Close it from the **Sprints** view. Closing records velocity and updates the for
 It does not move your plan by itself. From the fourth completed sprint, a
 **Velocity reforecast available** card can offer new duration estimates; a Project
 Manager or Owner chooses **Accept** or **Dismiss**. Accepting updates that task and
-reforecasts the schedule, which is when CPM dates can move.
+recalculates the schedule, which is when CPM dates can move.
 
 ## 7. Read the program schedule
 

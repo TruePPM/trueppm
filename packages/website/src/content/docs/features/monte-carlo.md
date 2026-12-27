@@ -524,7 +524,7 @@ keeps the **newest 100 runs per project** (`MC_HISTORY_CAP`) by default; a night
 trims older runs. A workspace, program, or project can raise or lower its own
 limit (**Run history limit**) or turn history off (**Keep Monte Carlo run history**);
 a raised limit is clamped to a hard ceiling of 500 runs. 100 runs
-is ample to read multi-month drift on an actively re-forecast project.
+is ample to read multi-month drift on an actively re-planned project.
 
 ## What-if analysis
 

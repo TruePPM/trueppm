@@ -120,5 +120,5 @@ The terminology is **forecast range**, not "velocity confidence band" — confid
 ## If you are…
 
 - **Janet** — when the team's signal audience includes your tier, read the forecast range chip; otherwise velocity stays team-private (ADR-0104) and you work from the aggregate milestone-health signals. The footer ADR link explains why the range is defensible.
-- **Sarah** — the rolling avg drives the work package re-forecast on the Schedule view at Step 6.
+- **Sarah** — the rolling avg drives the work package recalculation on the Schedule view at Step 6.
 - **Alex** — own the trajectory. If the bar color is shifting amber over multiple sprints, the team is signaling something.

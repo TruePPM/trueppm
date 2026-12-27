@@ -8,7 +8,7 @@ This is for the team and Scrum Master tracking what's in the current sprint. It'
 
 ## Where this lives in the story
 
-Step 6 ([Execute](/the-story/#6-execute--daily-cadence-two-worlds-in-sync)) of the [hybrid PM flow](/the-story/) — the table Priya and Alex scan during standup; the table Sarah never opens but whose contents drive her Gantt re-forecast.
+Step 6 ([Execute](/the-story/#6-execute--daily-cadence-two-worlds-in-sync)) of the [hybrid PM flow](/the-story/) — the table Priya and Alex scan during standup; the table Sarah never opens but whose contents drive her Gantt recalculation.
 
 ## What you see
 
