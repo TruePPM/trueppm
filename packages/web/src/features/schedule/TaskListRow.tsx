@@ -2026,6 +2026,7 @@ function RowStructureNudges({
             title={`Outdent (${formatChord('alt+ArrowLeft')})`}
             data-glyph="⇤"
             style={{ width: size, height: size }}
+            // not a placeholder (rule 122 scope): disabled at the top level (boundary)
             className={`${buttonClass} disabled:opacity-40 disabled:cursor-not-allowed`}
           >
             ⇤

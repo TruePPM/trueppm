@@ -214,6 +214,7 @@ export function CardPopoverLogTime({
         <button
           type="submit"
           disabled={!canSubmit}
+          // not a placeholder (rule 122 scope): disabled until the required input is provided
           className="h-8 min-h-11 md:min-h-0 px-3.5 rounded-control bg-brand-primary text-neutral-text-inverse text-[13px] font-medium hover:bg-brand-primary-dark focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-brand-primary focus-visible:outline-none disabled:opacity-40"
         >
           {create.isPending ? 'Logging…' : 'Log time'}

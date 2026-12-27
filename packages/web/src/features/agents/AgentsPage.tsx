@@ -28,6 +28,7 @@ import {
 
 const FOCUS =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2';
+// not a placeholder (rule 122 scope): disabled while the request is pending or an edit is open
 const BTN = `inline-flex min-h-11 items-center justify-center rounded-control border border-neutral-border px-3 text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:opacity-50 ${FOCUS}`;
 
 type Area = { key: string; label: string; covers?: string };

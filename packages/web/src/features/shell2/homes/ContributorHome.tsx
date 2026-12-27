@@ -165,6 +165,7 @@ export function ContributorHome() {
                 type="button"
                 onClick={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
+                // not a placeholder (rule 122 scope): disabled while the request is pending
                 className="min-h-[44px] rounded-control border border-neutral-border bg-neutral-surface px-4 text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 disabled:cursor-progress disabled:opacity-60"
               >
                 {isFetchingNextPage ? 'Loading…' : 'Load more'}

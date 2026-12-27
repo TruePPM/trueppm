@@ -53,6 +53,7 @@ export function DemoLoginHint({ hint, onExplore, disabled, isSigningIn }: Props)
         // — one primary button per screen. Rule 4's `focus:` ring, not
         // `focus-visible:`: Firefox and desktop Safari do not match `:focus-visible` on
         // a pointer-initiated button focus.
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="
           h-11 w-full rounded bg-brand-primary text-neutral-text-inverse
           text-sm font-semibold

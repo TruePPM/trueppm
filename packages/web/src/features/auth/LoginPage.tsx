@@ -382,6 +382,7 @@ export function LoginPage() {
               aria-invalid={error !== null && errorSource === 'credentials'}
               aria-describedby={error !== null ? errorId : undefined}
               placeholder="anna.khoury@example.com"
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="
                 h-10 px-3 rounded border border-neutral-border
                 bg-neutral-surface text-neutral-text-primary text-sm
@@ -410,6 +411,7 @@ export function LoginPage() {
               disabled={isSubmitting}
               aria-invalid={error !== null && errorSource === 'credentials'}
               aria-describedby={error !== null ? errorId : undefined}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="
                 h-10 px-3 rounded border border-neutral-border
                 bg-neutral-surface text-neutral-text-primary text-sm font-mono
@@ -478,6 +480,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={!canSubmit}
+            // not a placeholder (rule 122 scope): disabled until the required input is provided
             className={
               demoHint
                 ? `h-11 w-full rounded border border-neutral-border
@@ -523,6 +526,7 @@ export function LoginPage() {
                     type="button"
                     onClick={() => startSso(p.slug)}
                     disabled={redirectingSlug !== null}
+                    // not a placeholder (rule 122 scope): disabled while the request is pending
                     className="
                       h-11 w-full rounded border border-neutral-border
                       bg-neutral-surface-raised text-neutral-text-primary

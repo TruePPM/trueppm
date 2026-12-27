@@ -395,6 +395,7 @@ export function ScheduleCommitPopover({
             type="button"
             onClick={onCancel}
             disabled={isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="border border-neutral-border text-neutral-text-primary px-3 h-8 rounded-control text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
             Cancel

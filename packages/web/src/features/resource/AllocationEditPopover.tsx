@@ -218,6 +218,7 @@ export function AllocationEditPopover({
           type="button"
           onClick={handleSave}
           disabled={!isValid || !cleared || mutation.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="text-xs px-3 py-1 rounded bg-brand-primary text-neutral-text-inverse font-medium disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-brand-primary focus-visible:ring-offset-1"
         >
           {mutation.isPending ? 'Saving…' : 'Save changes'}

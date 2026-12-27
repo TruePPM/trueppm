@@ -146,6 +146,7 @@ export function BookingEditor({
             check runs, and a disabled button cannot hold it. */}
         <Button
           ref={saveRef}
+          // not a placeholder (rule 122 scope): disabled until the required input is provided
           className={`${PAGE_BUTTON} aria-disabled:cursor-default aria-disabled:opacity-50`}
           aria-disabled={!canSave || undefined}
           onClick={() => canSave && onSave()}

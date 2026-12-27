@@ -51,6 +51,7 @@ function DepRow({ edge, task, isBlocking, onJumpTo }: DepRowProps) {
       type="button"
       onClick={() => task && onJumpTo?.(task.id)}
       disabled={!task}
+      // not a placeholder (rule 122 scope): disabled until the required input is provided
       className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs
         hover:bg-neutral-surface-raised
         focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-inset

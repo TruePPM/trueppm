@@ -1166,6 +1166,7 @@ export function TaskFormModal({
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder={isMilestoneCreate ? 'e.g. Phase 1 sign-off' : 'What needs doing?'}
+            // not a placeholder (rule 122 scope): disabled without permission to edit
             className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none placeholder:text-neutral-text-secondary disabled:opacity-60"
           />
         </div>
@@ -1186,6 +1187,7 @@ export function TaskFormModal({
                 disabled={isReadOnly}
                 value={form.progress}
                 onChange={(e) => setForm({ ...form, progress: Number(e.target.value) })}
+                // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="flex-1 accent-brand-primary disabled:opacity-60"
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -1208,6 +1210,7 @@ export function TaskFormModal({
             disabled={isReadOnly}
             value={form.status}
             onChange={(e) => setForm({ ...form, status: e.target.value as TaskStatus })}
+            // not a placeholder (rule 122 scope): disabled without permission to edit
             className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
           >
             {STATUS_OPTIONS.map((opt) => (
@@ -1257,6 +1260,7 @@ export function TaskFormModal({
                 value={form.type}
                 onChange={(e) => setForm({ ...form, type: e.target.value as TaskType })}
                 aria-describedby="task-type-hint"
+                // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               >
                 {TYPE_OPTIONS.map((o) => (
@@ -1290,6 +1294,7 @@ export function TaskFormModal({
                 value={form.governanceClass}
                 onChange={(e) => setForm({ ...form, governanceClass: e.target.value as GovernanceClass })}
                 aria-describedby="task-governance-hint"
+                // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               >
                 {renderTaxonomyOptions(GOVERNANCE_OPTIONS, governanceOptionGroups, 'Other governance classes')}
@@ -1321,6 +1326,7 @@ export function TaskFormModal({
                 value={form.deliveryMode}
                 onChange={(e) => setForm({ ...form, deliveryMode: e.target.value as DeliveryMode })}
                 aria-describedby="task-delivery-hint"
+                // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               >
                 {renderTaxonomyOptions(DELIVERY_OPTIONS, deliveryOptionGroups, 'Other delivery modes')}
@@ -1348,6 +1354,7 @@ export function TaskFormModal({
               value={selectedParentId ?? ''}
               onChange={(e) => setSelectedParentId(e.target.value || null)}
               aria-describedby="task-parent-hint"
+              // not a placeholder (rule 122 scope): disabled without permission to edit
               className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
             >
               <option value="">— No parent (root)</option>
@@ -1403,6 +1410,7 @@ export function TaskFormModal({
                     disabled={isReadOnly}
                     value={form.sprintId ?? ''}
                     onChange={(e) => setForm({ ...form, sprintId: e.target.value || null })}
+                    // not a placeholder (rule 122 scope): disabled without permission to edit
                     className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
                   >
                     <option value="">No {itl.lower}</option>
@@ -1470,6 +1478,7 @@ export function TaskFormModal({
                   aria-describedby={datesLockedBySprint ? 'task-start-sprint-lock' : undefined}
                   value={form.plannedStart}
                   onChange={(e) => setForm({ ...form, plannedStart: e.target.value })}
+                  // not a placeholder (rule 122 scope): disabled without permission or when a sprint locks dates
                   className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
                 />
                 {datesLockedBySprint && (
@@ -1519,6 +1528,7 @@ export function TaskFormModal({
                       if (next !== form.duration) commitDuration(next);
                       setDurationText(String(next));
                     }}
+                    // not a placeholder (rule 122 scope): disabled without permission to edit
                     className="w-full h-9 px-3 text-sm text-neutral-text-primary tppm-mono bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
                   />
                 </div>
@@ -1647,6 +1657,7 @@ export function TaskFormModal({
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             placeholder="Notes, acceptance criteria, links…"
+            // not a placeholder (rule 122 scope): disabled without permission to edit
             className="w-full px-3 py-2 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control resize-vertical focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none placeholder:text-neutral-text-secondary disabled:opacity-60"
           />
         </div>
@@ -1724,6 +1735,7 @@ export function TaskFormModal({
               type="button"
               onClick={() => setShowDeleteConfirm(true)}
               disabled={isPending || deleteTask.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-[13px] text-semantic-critical hover:bg-semantic-critical/5 px-2 py-1 rounded-control focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1 focus:outline-none disabled:opacity-50"
               aria-haspopup="dialog"
             >
@@ -1749,6 +1761,7 @@ export function TaskFormModal({
               }
             }}
             disabled={isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 md:h-8 min-h-11 md:min-h-0 px-3 rounded-control border border-neutral-border bg-transparent text-[13px] text-neutral-text-primary hover:bg-neutral-surface-sunken focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-50"
           >
             Cancel
@@ -1885,6 +1898,7 @@ function OverageAccepted({
   );
 }
 
+// not a placeholder (rule 122 scope): disabled without permission to edit
 const PERT_INPUT_CLASS =
   'w-full h-9 px-3 text-sm text-neutral-text-primary tppm-mono bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60';
 

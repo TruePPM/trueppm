@@ -106,6 +106,7 @@ export function AssigneesEditor({
                   if (Number.isFinite(pct)) onUpdateUnits(index, pct / 100);
                 }}
                 aria-label={`Allocation percent for ${row.resourceName}`}
+                // not a placeholder (rule 122 scope): disabled without permission to edit
                 className="w-16 h-7 pl-2 pr-5 text-[13px] tppm-mono text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
               />
               <span
@@ -120,6 +121,7 @@ export function AssigneesEditor({
               onClick={() => onRemove(index)}
               disabled={disabled}
               aria-label={`Remove ${row.resourceName}`}
+              // not a placeholder (rule 122 scope): disabled without permission to edit
               className="w-6 h-6 inline-flex items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-40 shrink-0"
             >
               <span aria-hidden="true">×</span>
@@ -138,6 +140,7 @@ export function AssigneesEditor({
           onChange={(e) => setSearch(e.target.value)}
           placeholder={rows.length === 0 ? 'Search people…' : 'Add another…'}
           aria-label="Search people to assign"
+          // not a placeholder (rule 122 scope): disabled without permission to edit
           className="w-full h-7 px-2 text-[13px] text-neutral-text-primary bg-transparent border-none focus-visible:outline-none placeholder:text-neutral-text-secondary disabled:opacity-60"
         />
         {filteredPool.length > 0 && !disabled && (

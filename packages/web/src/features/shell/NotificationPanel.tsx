@@ -115,6 +115,7 @@ export function NotificationPanel({ onClose }: Props) {
               })
             }
             disabled={markAllRead.isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-xs text-neutral-text-secondary hover:text-neutral-text-primary
               rounded-control px-2 h-7
               focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none
@@ -274,6 +275,7 @@ export function NotificationPanel({ onClose }: Props) {
                 type="button"
                 onClick={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
+                // not a placeholder (rule 122 scope): disabled while the request is pending
                 className="self-center mt-1 rounded-control border border-neutral-border px-3 h-8 text-xs font-medium
                   text-neutral-text-secondary hover:bg-neutral-surface-raised
                   focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none

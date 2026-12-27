@@ -46,6 +46,7 @@ export function ExportMenu({
     <div className="relative group" ref={exportMenuRef}>
       <button
         type="button"
+        // not a placeholder (rule 122 scope): disabled when this chart option has no data (boundary)
         className="h-9 px-3 rounded-control border border-neutral-border bg-neutral-surface text-xs font-medium text-neutral-text-primary flex items-center gap-1.5 hover:bg-neutral-surface-raised focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-50"
         disabled={disabled}
         aria-haspopup="menu"
