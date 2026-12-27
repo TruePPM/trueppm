@@ -18,7 +18,7 @@ from unittest import mock
 import pytest
 from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -294,6 +294,27 @@ def test_board_prefs_merge_by_key_and_are_the_callers_own(cal: Calendar) -> None
     assert c.get(_url(p)).json()["board_prefs"] == data["board_prefs"]
     other = _client(_member(p, name="b"))
     assert other.get(_url(p)).json()["board_prefs"] == {}
+
+
+def test_a_row_written_without_the_board_columns_gets_their_defaults(cal: Calendar) -> None:
+    """The previous release's INSERT omits both, and it still runs during a rollout."""
+    p = _project(cal)
+    c = _client(_member(p))
+    c.get(_url(p))
+    columns = "id, user_id, project_id, seeded_lens, lens_offer_dismissed_for, last_layouts, hides"
+    with connection.cursor() as cur:
+        cur.execute(
+            f"WITH old AS (DELETE FROM profiles_projectviewstate RETURNING {columns}, updated_at) "
+            f"SELECT {columns}, updated_at FROM old"
+        )
+        row = cur.fetchone()
+        cur.execute(
+            f"INSERT INTO profiles_projectviewstate ({columns}, updated_at) "
+            f"VALUES ({', '.join(['%s'] * 8)})",
+            row,
+        )
+    data = c.get(_url(p)).json()
+    assert data["board_prefs"] == {} and data["sprint_cards_seen"] == []
 
 
 def test_sprint_card_seen_is_recorded_once_and_stays_bounded(cal: Calendar) -> None:

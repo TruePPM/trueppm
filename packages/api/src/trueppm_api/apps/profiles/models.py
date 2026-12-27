@@ -392,13 +392,17 @@ class ProjectViewState(models.Model):
     hides = models.JSONField(
         default=list, blank=True, help_text="Source-tagged view entries (ADR-1478 §1)."
     )
+    # ``db_default`` as well as ``default`` (migration rule 8): a previous-image pod omits
+    # both columns when it creates the row on somebody's first read of a project.
     board_prefs = models.JSONField(
         default=dict,
+        db_default={},
         blank=True,
         help_text="How this person left the Board: group, density, backlog_open, collapsed_lanes.",
     )
     sprint_cards_seen = models.JSONField(
         default=list,
+        db_default=[],
         blank=True,
         help_text="Sprint ids whose card already opened itself once for this person.",
     )

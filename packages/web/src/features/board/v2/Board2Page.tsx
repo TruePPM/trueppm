@@ -766,7 +766,9 @@ export function Board2Page() {
           title="Add card"
           onClick={() => setAdding('NOT_STARTED')}
         >
-          <span aria-hidden="true">+</span>
+          <span aria-hidden="true" className="text-lg leading-none">
+            +
+          </span>
         </Button>
       )}
       {!isDesktop && (
@@ -1021,7 +1023,9 @@ export function Board2Page() {
                     <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
                     <span className="truncate">{lane.name}</span>
                     {span && <span className="font-normal text-p1-text-2">{span}</span>}
-                    <span className="font-normal text-p1-text-2">{s.count} cards</span>
+                    <span className="font-normal text-p1-text-2">
+                      {s.count} {s.count === 1 ? 'card' : 'cards'}
+                    </span>
                     {s.critical > 0 && (
                       <span className="font-medium text-p1-critical">▲ {s.critical} critical</span>
                     )}
@@ -1151,7 +1155,7 @@ export function Board2Page() {
         )}
         {phoneHead && (
           <p className="m-0 text-xs text-p1-text-2">
-            {phoneHead.count} cards
+            {phoneHead.count} {phoneHead.count === 1 ? 'card' : 'cards'}
             {phoneHead.wipLimit != null && ` · WIP ${phoneHead.count}/${phoneHead.wipLimit}`}
             {` · ▲ ${phoneCards.filter((t) => t.isCritical).length} critical`}
           </p>
