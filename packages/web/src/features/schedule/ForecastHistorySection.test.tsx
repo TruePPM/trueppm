@@ -159,5 +159,9 @@ describe('ForecastHistorySection', () => {
         screen.getByRole('img', { name: /Monte Carlo distribution\. P50/i }),
       ).toBeInTheDocument(),
     );
+    // Without the parameter the server leaves the distribution out of every run.
+    expect(mockGet).toHaveBeenLastCalledWith('/projects/p1/monte-carlo/history/', {
+      params: { include: 'distribution' },
+    });
   });
 });
