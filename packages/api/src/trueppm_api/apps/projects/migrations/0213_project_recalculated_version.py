@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0211_apitoken_api_read_scope"),
+        ("projects", "0212_template_retired_at_excluded_phases"),
     ]
 
     operations = [
