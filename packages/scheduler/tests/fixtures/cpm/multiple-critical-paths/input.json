@@ -1,0 +1,81 @@
+{
+  "id": "multiple-critical-paths",
+  "name": "Two critical paths and one slack path",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "S",
+      "name": "S",
+      "duration": 86400
+    },
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 345600
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 172800
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 172800
+    },
+    {
+      "id": "D",
+      "name": "D",
+      "duration": 86400
+    },
+    {
+      "id": "E",
+      "name": "E",
+      "duration": 86400
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "S",
+      "successor_id": "A",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "S",
+      "successor_id": "B",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "B",
+      "successor_id": "C",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "S",
+      "successor_id": "D",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "E",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "C",
+      "successor_id": "E",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "D",
+      "successor_id": "E",
+      "dep_type": "FS",
+      "lag": 0
+    }
+  ]
+}
