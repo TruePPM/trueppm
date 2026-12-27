@@ -4,6 +4,7 @@ import { renderWithRouter } from '@/test/utils';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { TaskMatch } from '@/components/filters/shared/useTaskMatch';
 import type { Task } from '@/types';
+import { useDeleteSession } from '@/features/taskDelete/deleteSession';
 import { Board2Page } from './Board2Page';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
@@ -959,6 +960,25 @@ describe('Board2Page', () => {
       expect(note?.textContent).toBe('Nothing in the backlog');
       fireEvent.click(rows[0]);
       expect(screen.getByRole('dialog', { name: 'Board options' })).toBeTruthy();
+    });
+
+    it('Recently deleted closes the sheet and opens the project’s deleted tasks', () => {
+      useDeleteSession.setState({ trashProjectId: null });
+      const sheet = openSheet();
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Recently deleted…' }));
+      expect(screen.queryByRole('dialog', { name: 'Board options' })).toBeNull();
+      expect(useDeleteSession.getState().trashProjectId).toBe('p1');
+      useDeleteSession.setState({ trashProjectId: null });
+    });
+
+    it('a compact card offers Delete only when the task can be deleted', () => {
+      h.views = { views: [], board_prefs: { density: 'compact' } };
+      seed([t({ id: 'A', canDelete: true }), t({ id: 'B', canDelete: false })]);
+      h.desktop = false;
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Actions for A' }));
+      expect(screen.getByRole('menuitem', { name: /Delete/ })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Actions for B' })).toBeNull();
     });
 
     it('Backlog shows the backlog cards, each with "Move to…"', () => {

@@ -270,8 +270,8 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   menu, **Backlog** with its count, and **+** to add a card. The **⋯** menu will hold **Card
   fields**, **WIP limits**, **Collapse Done**, **Collapse all phases**
   (<kbd>Shift</kbd>+<kbd>[</kbd>), **Export PDF**, which produces the same PDF as the board
-  above from the lanes and filters you are looking at, and **Print board**, which sends that
-  PDF to your print dialog.
+  above from the lanes and filters you are looking at, **Print board**, which sends that
+  PDF to your print dialog, and **Recently deleted…**, which opens the project's deleted tasks.
 - **The sprint line** will show the sprint, how much of it is done and how long is left, such
   as "18 / 30 pts · 6 d left". The second number is the scope now, not the scope at the start.
   A sprint nobody has estimated counts tasks instead. The arrow beside the name switches the
@@ -337,6 +337,9 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   Space to pick one up, the left and right arrows to choose a column (the backlog
   is the first target), and Space again to drop it.
   Escape cancels. Click a card, or press Enter on it, to open its task detail.
+- **Delete a card**: a card's own **⋯** menu will offer **Delete**, and <kbd>Delete</kbd> or
+  <kbd>Backspace</kbd> on a focused card will do the same. Both appear only on cards you may
+  delete, and the message that follows will offer **Undo**.
 - **Backlog**: the toggle shows how many cards are waiting. The pane stays closed until you
   open it, and opens again on your next visit if you left it open. An empty backlog has no
   pane: the toggle says so and offers **Add to backlog** and, for Admins and above, **Import
@@ -344,7 +347,7 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   open pane to unplan it.
 - **Phone**: the sprint line, Filter and a **⋯** button share one row, over a lane picker and
   the status pills, one column at a time. The **⋯** sheet will hold Backlog, Group, Density,
-  Collapse Done, Card fields, Collapse all phases and Add card.
+  Collapse Done, Card fields, Collapse all phases, Add card and Recently deleted.
 - **An empty board keeps its columns** and offers **+ Add task**. A filter that matches nothing
   will say so by name: "0 of 31 cards match Owner: Ana T. · Overdue", with a link that clears it.
 - **Offline or stale**: the board says "Board is showing your 09:12 copy" and queues
