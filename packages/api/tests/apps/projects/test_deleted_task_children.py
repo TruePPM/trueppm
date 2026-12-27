@@ -26,7 +26,7 @@ from trueppm_api.apps.projects.models import (
     TaskComment,
     TaskNote,
 )
-from trueppm_api.apps.resources.models import Skill, TaskSkillRequirement
+from trueppm_api.apps.resources.models import Resource, Skill, TaskSkillRequirement
 
 User = get_user_model()
 
@@ -135,3 +135,22 @@ def test_mention_of_a_comment_on_a_deleted_task_drops_its_body(
 
     assert snippet() == "secret plan"
     assert "secret plan" in email_body()
+
+
+def test_resource_list_is_not_annotated_from_a_deleted_task(client: APIClient, task: Task) -> None:
+    Resource.objects.create(name="Kim")
+    TaskSkillRequirement.objects.create(task=task, skill=Skill.objects.create(name="Welding"))
+    url = f"/api/v1/resources/?task={task.pk}"
+
+    def annotated() -> bool:
+        resp = client.get(url)
+        assert resp.status_code == 200, resp.content
+        rows = resp.data["results"] if isinstance(resp.data, dict) else resp.data
+        assert rows, "fixture premise: the catalog lists the resource"
+        return "missing_skills" in rows[0]
+
+    assert annotated()
+    task.soft_delete()
+    assert not annotated()
+    assert client.post(f"/api/v1/tasks/{task.pk}/restore/").status_code == 200
+    assert annotated()
