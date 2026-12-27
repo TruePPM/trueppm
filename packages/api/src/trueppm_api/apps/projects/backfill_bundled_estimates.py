@@ -1,7 +1,7 @@
-"""FROZEN three-point estimates that migration 0213 adds to the starter templates (#4816).
+"""FROZEN three-point estimates that migration 0216 adds to the starter templates (#4816).
 
 The starters ``projects.0145`` seeded carry single durations, so their preview had a
-planned finish and no P80. This module is migration 0213's private copy of the change,
+planned finish and no P80. This module is migration 0216's private copy of the change,
 for the reason ``backfill_bundled_templates`` is 0145's: a later edit to the live
 ``bundled_templates.py`` must not change what an applied migration writes.
 

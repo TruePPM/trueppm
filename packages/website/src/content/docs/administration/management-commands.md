@@ -5,7 +5,7 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-The `reencrypt_integration_secrets` command and the starter refresh in migration `projects.0213` ship
+The `reencrypt_integration_secrets` command and the starter refresh in migration `projects.0216` ship
 in 0.5. Every other command on this page is in 0.4.
 :::
 
@@ -426,10 +426,10 @@ That has four consequences:
 
 There is no command that re-seeds the bundled rows.
 
-### The 0.5 refresh (`projects.0213`)
+### The 0.5 refresh (`projects.0216`)
 
 :::note[Ships in 0.5]
-Migration `projects.0213_bundled_template_estimates` will add three-point estimates to the
+Migration `projects.0216_bundled_template_estimates` will add three-point estimates to the
 starters, so their preview shows a P80. No planned date changes. Unlike `0145`, it will
 update existing rows, on fresh installs and upgrades alike.
 

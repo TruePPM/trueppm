@@ -40,7 +40,7 @@ def test_frozen_bundled_templates_match_live_today() -> None:
     assert backfill_bundled_templates.BUNDLED_TEMPLATE_NAMES == (
         bundled_templates.BUNDLED_TEMPLATE_NAMES
     )
-    # What a fresh install ends with: 0145's snapshot, then 0213's estimates.
+    # What a fresh install ends with: 0145's snapshot, then 0216's estimates.
     frozen = [
         (n, d, backfill_bundled_estimates.with_estimates(n, b()))
         for n, d, b in backfill_bundled_templates.BUNDLED_TEMPLATES

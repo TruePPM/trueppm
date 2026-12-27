@@ -464,7 +464,7 @@ Checked against the code on acceptance.
 - **Starter estimates (#4816).** The note above that the shipped starters carry single
   durations no longer holds. Their leaf tasks carry three-point ranges, with most likely
   equal to the planned duration, so the preview returns a P50 and P80 and the CPM dates do
-  not change. Migration `projects.0213` refreshes existing installs: an unapplied starter
+  not change. Migration `projects.0216` refreshes existing installs: an unapplied starter
   is rewritten in place, an applied one gets version 2, and a retired, unpublished,
   replaced or edited one is left alone.
 
