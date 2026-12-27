@@ -118,6 +118,14 @@ Backlog items, uncommitted tasks, summary tasks and tasks without dependency lin
 
 The section appears only in the Schedule view. It does not appear in My Tasks or the board drawer. The near-critical threshold is set under **Settings → General** at workspace, program and project scope (1 to 260 working days). A program or project inherits the level above until you choose **Override**. Workspace admins set the workspace default; anyone who can edit a program's or project's General settings sets that scope. The section always prints the threshold the server used for that computation, so a settings change shows up after the next schedule recompute.
 
+## What a longer or shorter task would do
+
+:::note[Ships in 0.5]
+The **Downstream** section ships in 0.5. The current release answers this question only through the API and the MCP `whatif` tool.
+:::
+
+Below **Why critical**, or first in the **Details** tab when the task is not critical, the **Downstream** section will answer the opposite question: if this task ran longer or shorter, what would happen to the project finish? It will show the forecast dates now and with the change, and say whether the critical path changes. Nothing is saved. See [Ask from the Schedule](/features/monte-carlo/#ask-from-the-schedule) for the steps and the limits.
+
 ## When dates change
 
 A teammate's edit recalculates the schedule and the bars move for everyone, with no

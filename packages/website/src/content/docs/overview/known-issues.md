@@ -62,7 +62,8 @@ Through 0.4 every Monte Carlo simulation executes inline in the HTTP request cyc
 gated only by a per-user rate-limit scope. On a large project at a high run count this
 occupies a web worker for the duration of the simulation. Once 0.5 ships, only the what-if
 (`GET /projects/{id}/monte-carlo/whatif/`, two simulations per call) will still run
-this way.
+this way. The Schedule's task drawer will ask it too from 0.5, only when you press the button
+and within the same rate limit.
 
 - **Impact:** a slow simulation can crowd out other requests on a small deployment.
 - **Workaround:** lower the run count; the P50 and P80 dates settle well before the

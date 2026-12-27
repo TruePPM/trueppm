@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import axios from 'axios';
 import { Button } from '@/components/Button';
-import { isThrottledResponse } from '@/features/programs/hooks/useProgramSchedule';
 import { useAfterRecalculation } from '@/hooks/useAfterRecalculation';
 import { useDrivingChain } from '@/hooks/useDrivingChain';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useRetryCountdown } from '@/hooks/useRetryCountdown';
 import {
   BAND_TEXT,
   bandWord,
@@ -20,8 +19,6 @@ import { WhyCriticalNetworkDialog } from './WhyCriticalNetworkDialog';
 
 /** Global (not per-task) disclosure preference — a per-viewer convenience only. */
 const DETAIL_OPEN_KEY = 'tppm:whyCritical:detailOpen';
-/** Default wait when a 429 or busy 503 carries no usable `Retry-After`. */
-const DEFAULT_RETRY_AFTER_S = 30;
 
 function readDetailOpen(): boolean {
   try {
@@ -37,14 +34,6 @@ function writeDetailOpen(open: boolean): void {
   } catch {
     // Storage blocked (private window, previews): the default stays collapsed.
   }
-}
-
-function retryAfterSeconds(error: unknown): number | null {
-  if (!axios.isAxiosError(error) || !error.response) return null;
-  if (!isThrottledResponse(error.response.status, error.response.data)) return null;
-  const raw: unknown = (error.response.headers as Record<string, unknown>)['retry-after'];
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : DEFAULT_RETRY_AFTER_S;
 }
 
 const CONNECTOR: Record<BandKind, string> = {
@@ -95,8 +84,6 @@ export function WhyCriticalSection({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [detailOpen, setDetailOpen] = useState(readDetailOpen);
   const [refreshKind, setRefreshKind] = useState<'auto' | 'manual'>('manual');
-  const [countdown, setCountdown] = useState(0);
-  const [readyAnnounced, setReadyAnnounced] = useState(false);
   const [showSlowText, setShowSlowText] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [networkOpen, setNetworkOpen] = useState(false);
@@ -137,23 +124,7 @@ export function WhyCriticalSection({
   }, [data, error]);
 
   // 429 or busy 503: count down from Retry-After; never retry automatically.
-  const throttleSeconds = retryAfterSeconds(error);
-  useEffect(() => {
-    if (throttleSeconds === null) return;
-    setCountdown(throttleSeconds);
-    setReadyAnnounced(false);
-    const t = window.setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          window.clearInterval(t);
-          setReadyAnnounced(true);
-          return 0;
-        }
-        return c - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, [throttleSeconds, error]);
+  const { throttled, countdown, ready: readyAnnounced } = useRetryCountdown(error);
 
   // A schedule recompute refetches after a debounce. TanStack dedupes concurrent
   // fetches on one key, so at most one is in flight. During a 429 countdown the auto
@@ -197,7 +168,6 @@ export function WhyCriticalSection({
     </h3>
   );
 
-  const throttled = throttleSeconds !== null;
   const retryButton = (
     <Button
       variant="secondary"

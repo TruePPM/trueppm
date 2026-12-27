@@ -536,6 +536,40 @@ applies the change](/api/reference/scheduling/#how-a-what-if-applies-the-change)
 What-if analysis is **Community (OSS)** edition and single-project scope.
 Cross-program what-if belongs to the Enterprise edition.
 
+### Ask from the Schedule
+
+:::note[Ships in 0.5]
+The **Downstream** section of the task drawer ships in 0.5. In the current release a
+what-if can be asked only through the API or the MCP `whatif` tool.
+:::
+
+Open a task from the Schedule. In the drawer's **Details** tab, the **Downstream** section
+will let you ask what a different duration for that one task would do to the project finish:
+
+1. Select **What if the duration changes?**
+2. Choose **longer by**, **shorter by** or **exactly**, and enter a number of working days.
+3. Select **See the effect**.
+
+The answer will lead with a sentence: how far the P80 finish moves, and whether the critical
+path changes. A table below it will show the P50, P80 and P95 dates and the calculated (CPM)
+finish, now and with the change, with the difference in calendar days. **What drives the P80
+date?** will list the tasks that move the finish most in the last *saved* forecast; a what-if
+never changes that forecast.
+
+- **Nothing is saved.** The plan, the saved forecast and its history will stay as they were.
+  To make the change real, edit the task's duration.
+- **It covers one task's duration and nothing else.** It does not model moving people, time
+  off, added staff or a different calendar.
+- **Who can ask.** Any member of the project, Viewers included, and in Read mode too. The
+  answer holds only forecast dates, which every member can already read. It carries no
+  velocity figure, and unlike running a forecast it never replaces the shared one.
+- **Which tasks.** The section will not appear on phases, milestones, completed tasks or
+  backlog items.
+- **It runs when you ask.** Each answer costs two simulations, so the server allows six a
+  minute per person. Past that, or when the server is busy, the section will show a countdown
+  and wait for you. If the plan is recalculated while an answer is on screen, the section
+  will say so and leave the rerun to you.
+
 ## Known constraints
 
 ### Work that waits on another project

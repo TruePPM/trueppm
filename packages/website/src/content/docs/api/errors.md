@@ -232,7 +232,7 @@ each API process bounds how many it computes at once.
 
 ### Monte Carlo refusals
 
-`POST /api/v1/projects/{id}/monte-carlo/` and `POST .../monte-carlo/whatif/` refuse
+`POST /api/v1/projects/{id}/monte-carlo/` and `GET .../monte-carlo/whatif/` refuse
 with the structured envelope below. These bodies predate the `code`/`detail`
 envelope and still carry the older `error`/`message` keys with identical values;
 branch on `code`. `error` and `message` are retained for 0.x clients and are
