@@ -1641,6 +1641,14 @@ export interface ResolvedView {
 }
 
 /** `GET /projects/{id}/views/` — the caller's own resolved view set (ADR-1478 §5). */
+/** How the caller left the Board; an absent key means the Board's own default. */
+export interface BoardPrefs {
+  group?: 'phase' | 'person' | 'none';
+  density?: 'comfortable' | 'compact';
+  backlog_open?: boolean;
+  collapsed_lanes?: string[];
+}
+
 export interface ProjectViewSet {
   views: ResolvedView[];
   lens: string;
@@ -1649,6 +1657,9 @@ export interface ProjectViewSet {
   lens_offer: string | null;
   landing: string | null;
   last_layouts: Record<string, string>;
+  /** Optional only so older fixtures need not set them; the API always sends both. */
+  board_prefs?: BoardPrefs;
+  sprint_cards_seen?: string[];
 }
 
 /** `POST /projects/{id}/views/apply-seed/` and `…/reset/` — the lens-change diff (frame 1C). */

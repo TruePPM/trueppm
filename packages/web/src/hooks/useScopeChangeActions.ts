@@ -77,6 +77,7 @@ export function useScopeChangeActions(
     // burndown series, and the contributor me/work chip all derive from these.
     void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
     void queryClient.invalidateQueries({ queryKey: ['sprint', sprintId, 'burndown'] });
+    void queryClient.invalidateQueries({ queryKey: ['sprint', sprintId, 'scope-changes'] });
     void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     invalidateMyWork(queryClient);
   }

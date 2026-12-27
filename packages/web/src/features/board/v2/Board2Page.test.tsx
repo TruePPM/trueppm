@@ -34,6 +34,8 @@ const h = vi.hoisted(() => ({
   realScope: false,
   setSprint: vi.fn(),
   match: null as unknown,
+  views: undefined as unknown,
+  patchViews: vi.fn(),
 }));
 
 vi.mock('@/hooks/useScheduleTasks', () => ({
@@ -43,6 +45,10 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     isLoading: h.isLoading,
     error: h.error,
   }),
+}));
+vi.mock('@/hooks/useProjectViews', () => ({
+  useProjectViews: () => ({ data: h.views }),
+  useUpdateProjectViews: () => ({ mutate: h.patchViews }),
 }));
 vi.mock('@/hooks/useBoardConfig', () => ({
   useBoardConfig: () => ({
@@ -127,6 +133,7 @@ vi.mock('@/hooks/useSprints', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@/hooks/useSprints')>()),
     useSprints: () => ({ sprints, isLoading: false, error: null }),
+    useSprintScopeChanges: () => ({ data: undefined }),
   };
 });
 vi.mock('../boardView/useBoardSprintScope', async (importOriginal) => {
@@ -194,6 +201,8 @@ describe('Board2Page', () => {
     h.sprintClosed = false;
     h.realScope = false;
     h.match = null;
+    h.views = { views: [], board_prefs: {}, sprint_cards_seen: ['s1'] };
+    h.patchViews.mockClear();
     h.setSprint.mockClear();
     h.move.mockClear();
     h.create.mockClear();
@@ -212,10 +221,154 @@ describe('Board2Page', () => {
     ]);
   });
 
-  it('has the five Pass 2 controls plus the sprint scope switcher', () => {
+  const toolbarNames = () =>
+    within(screen.getByRole('toolbar', { name: 'Board controls' }))
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label') ?? b.textContent);
+
+  it('has one toolbar row, in order: sprint line, Filter, Group, Density, more, Backlog, Add', () => {
+    h.sprintId = 's1';
     renderWithRouter(<Board2Page />);
-    const bar = screen.getByRole('toolbar', { name: 'Board controls' });
-    expect(within(bar).getAllByRole('button')).toHaveLength(6);
+    expect(toolbarNames()).toEqual([
+      'Sprint 1',
+      'Sprint view: Sprint 1',
+      'Filter',
+      'Group · Phase',
+      'Density',
+      'More board options: card fields, WIP limits, collapse, export',
+      'Backlog, 0 items',
+      'Add card',
+    ]);
+  });
+
+  it('offers no separate search, lanes toggle or person swimlane control', () => {
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Lanes/ })).toBeNull();
+    expect(screen.queryByText(/Swimlane/)).toBeNull();
+  });
+
+  it('gives every column header a glyph beside its word', () => {
+    renderWithRouter(<Board2Page />);
+    const text = ['NOT_STARTED', 'IN_PROGRESS', 'REVIEW', 'COMPLETE'].map(
+      (c) => screen.getByTestId(`board2-colhead-${c}`).textContent,
+    );
+    expect(text.map((x) => x?.slice(0, 3))).toEqual(['○To', '◐In', '◑Re', '✓Do']);
+  });
+
+  it('sets a floor under every column', () => {
+    renderWithRouter(<Board2Page />);
+    const grid = screen.getByRole('group', { name: 'Columns' });
+    expect(grid.style.gridTemplateColumns.match(/minmax\(152px, 1fr\)/g)).toHaveLength(4);
+  });
+
+  describe('remembered layout', () => {
+    const lanes = () =>
+      screen.queryAllByTestId('board2-lane').map((l) => l.getAttribute('aria-label'));
+    const pick = (menu: RegExp, item: string) => {
+      fireEvent.click(screen.getByRole('button', { name: menu }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: item }));
+    };
+
+    it('groups by person, saves it, and returns focus to the menu button', () => {
+      renderWithRouter(<Board2Page />);
+      expect(lanes()).toEqual(['Discovery lane']);
+      pick(/^Group/, 'Person');
+      expect(lanes()).toEqual(['Ana Ruiz lane', 'Unassigned lane']);
+      expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { group: 'person' } });
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Group · Person' }));
+    });
+
+    it('Tab closes the menu and carries on from its button', () => {
+      renderWithRouter(<Board2Page />);
+      const button = screen.getByRole('button', { name: /^Group/ });
+      fireEvent.click(button);
+      fireEvent.keyDown(button, { key: 'ArrowDown' });
+      const first = screen.getByRole('menuitemradio', { name: 'Phase' });
+      expect(document.activeElement).toBe(first);
+      fireEvent.keyDown(first, { key: 'Tab' });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('None draws the cards with no lane header', () => {
+      renderWithRouter(<Board2Page />);
+      pick(/^Group/, 'None');
+      expect(screen.queryByRole('button', { name: /Discovery/ })).toBeNull();
+      expect(screen.getByText('Write brief')).toBeTruthy();
+    });
+
+    it('opens ungrouped when the project has no phases, and never invents a "No phase" lane', () => {
+      h.tasks = [t({ id: 'Loose', parentId: null })];
+      renderWithRouter(<Board2Page />);
+      expect(screen.getByRole('button', { name: 'Group · None' })).toBeTruthy();
+      expect(screen.queryByText('No phase')).toBeNull();
+    });
+
+    it('puts work outside every phase in a "No phase" lane', () => {
+      seed([t({ id: 'In phase' }), t({ id: 'Loose', parentId: null })]);
+      renderWithRouter(<Board2Page />);
+      expect(lanes()).toEqual(['Discovery lane', 'No phase lane']);
+    });
+
+    it('Compact is one line with the id, and keeps each status as a word', () => {
+      seed([t({ id: 'Late', isCritical: true, qualifiedId: 'PLAT-T-7' })]);
+      renderWithRouter(<Board2Page />);
+      pick(/^Density/, 'Compact');
+      expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { density: 'compact' } });
+      const card = document.querySelector('[data-board2-card="Late"]')!;
+      expect(card.className).toContain('items-center');
+      expect(card.textContent).toContain('PLAT-T-7');
+      expect(card.textContent).toContain('Critical');
+    });
+
+    it('restores what was saved: grouping, density, folded lanes, open backlog', () => {
+      seed([t({ id: 'A' }), t({ id: 'Idea', status: 'BACKLOG' })]);
+      h.views = {
+        views: [],
+        board_prefs: { density: 'compact', collapsed_lanes: ['ph'], backlog_open: true },
+      };
+      renderWithRouter(<Board2Page />);
+      expect(screen.getByRole('button', { name: /Discovery/ }).getAttribute('aria-expanded')).toBe(
+        'false',
+      );
+      expect(screen.queryByText('A')).toBeNull();
+      expect(within(screen.getByTestId('board2-backlog')).getByText('Idea')).toBeTruthy();
+    });
+
+    it('folds one lane, then all of them from the menu and with Shift+[', () => {
+      seed([
+        t({ id: 'A' }),
+        t({ id: 'ph2', name: 'Build', parentId: null, isSummary: true, isPhase: true }),
+        t({ id: 'B', parentId: 'ph2' }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      const expanded = () =>
+        ['Discovery', 'Build'].map((n) =>
+          screen.getByRole('button', { name: new RegExp(n) }).getAttribute('aria-expanded'),
+        );
+      fireEvent.click(screen.getByRole('button', { name: /Discovery/ }));
+      expect(expanded()).toEqual(['false', 'true']);
+      expect(h.patchViews).toHaveBeenLastCalledWith({ board_prefs: { collapsed_lanes: ['ph'] } });
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Collapse all phases' }));
+      expect(expanded()).toEqual(['false', 'false']);
+      expect(screen.getByRole('menuitem', { name: 'Expand all phases' })).toBeTruthy();
+      fireEvent.keyDown(document.body, { code: 'BracketLeft', key: '{', shiftKey: true });
+      expect(expanded()).toEqual(['true', 'true']);
+    });
+
+    it('Collapse Done folds the column to a button that opens it again', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Collapse Done' }));
+      expect(screen.queryByText('Done 1')).toBeNull();
+      const grid = screen.getByRole('group', { name: 'Columns' });
+      expect(grid.style.gridTemplateColumns).toMatch(/60px$/);
+      fireEvent.click(screen.getByRole('button', { name: '3 done (collapsed)' }));
+      expect(screen.getByText('Done 1')).toBeTruthy();
+    });
   });
 
   it('renders a phase lane header with count and critical count', () => {
@@ -312,6 +465,7 @@ describe('Board2Page', () => {
       t({ id: 'In sprint', sprintId: 's1', status: 'REVIEW' }),
       t({ id: 'Idea', status: 'BACKLOG' }),
     ]);
+    h.views = { views: [], board_prefs: { backlog_open: true } };
     renderWithRouter(<Board2Page />);
     fireEvent.dragStart(screen.getByText('Idea').closest('button')!);
     fireEvent.drop(screen.getAllByTestId('board2-cell-NOT_STARTED')[0]);
@@ -349,28 +503,62 @@ describe('Board2Page', () => {
     (role) => {
       h.role = role;
       renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Backlog, 0 items' }));
+      expect(screen.getByText('Backlog is empty')).toBeTruthy();
       expect(screen.queryByRole('link', { name: 'Import tasks' })).toBeNull();
     },
   );
 
-  it('opens the backlog pane with a quiet empty state and the actions that fill it', () => {
+  it('with an empty backlog the toggle says 0, opens no pane, and offers what fills it', () => {
     h.role = 300;
+    h.views = { views: [], board_prefs: { backlog_open: true } };
     renderWithRouter(<Board2Page />);
-    const pane = screen.getByTestId('board2-backlog-empty');
-    expect(within(pane).getByRole('button', { name: 'Add to backlog' })).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'Backlog, 0 items' });
+    expect(toggle.textContent).toBe('Backlog0');
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('board2-backlog')).toBeNull();
+    const notice = screen.getByRole('dialog', { name: 'Backlog' });
+    expect(within(notice).getByText('Backlog is empty')).toBeTruthy();
     // The real importer: the schedule's CSV/Excel wizard, not project settings.
-    expect(within(pane).getByRole('link', { name: 'Import tasks' }).getAttribute('href')).toBe(
+    expect(within(notice).getByRole('link', { name: 'Import tasks' }).getAttribute('href')).toBe(
       '/projects/p1/schedule?import=csv',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Backlog pane' }));
-    expect(screen.queryByTestId('board2-backlog')).toBeNull();
+    fireEvent.keyDown(notice, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Backlog' })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to backlog' }));
+    expect(screen.getByLabelText('New backlog card name')).toBeTruthy();
   });
 
-  it('unplans a card by dropping it on the backlog pane', () => {
+  it('a backlog with cards stays closed until the person opens it, and saves that', () => {
+    seed([t({ id: 'A' }), t({ id: 'Idea', status: 'BACKLOG' })]);
     renderWithRouter(<Board2Page />);
-    const card = screen.getByText('Write brief').closest('button')!;
-    fireEvent.dragStart(card);
-    fireEvent.drop(screen.getByTestId('board2-backlog'));
+    const toggle = screen.getByRole('button', { name: 'Backlog, 1 item' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByTestId('board2-backlog')).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('board2-backlog')).toBeTruthy();
+    expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { backlog_open: true } });
+  });
+
+  it.each([
+    [
+      'the toggle, when there is no pane',
+      [],
+      () => screen.getByRole('button', { name: /^Backlog/ }),
+    ],
+    [
+      'the open pane',
+      [t({ id: 'Idea', status: 'BACKLOG' })],
+      () => screen.getByTestId('board2-backlog'),
+    ],
+  ])('unplans a card by dropping it on %s', (_, extra, target) => {
+    seed([t({ id: 'Write brief' }), ...extra]);
+    h.views = { views: [], board_prefs: { backlog_open: true } };
+    renderWithRouter(<Board2Page />);
+    fireEvent.dragStart(screen.getByText('Write brief').closest('button')!);
+    fireEvent.drop(target());
     expect(h.move).toHaveBeenCalledWith({
       projectId: 'p1',
       taskId: 'Write brief',
@@ -469,6 +657,7 @@ describe('Board2Page', () => {
         }),
         t({ id: 'Nobody', status: 'BACKLOG' }),
       ]);
+      h.views = { views: [], board_prefs: { backlog_open: true } };
       renderWithRouter(<Board2Page />, { initialEntries: ['/?owner=me'] });
       expect(shown()).toEqual(['Mine']);
     });
@@ -590,7 +779,7 @@ describe('Board2Page', () => {
         JSON.stringify({ assignees: [], priority: ['medium'], due: [], labels: [] }),
       );
       renderWithRouter(<Board2Page />, { initialEntries: [entry] });
-      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Clear \d filters?$/ }));
       expect(shown()).toEqual(['Mine', 'Anas', 'Nobody']);
       expect(h.toastAction.mock.calls[0]?.[0]).toBe(message);
       const undo = h.toastAction.mock.calls[0]?.[1] as { onClick: () => void };
@@ -601,8 +790,10 @@ describe('Board2Page', () => {
 
     it('says nothing matches, and Clear filters drops shared and Board-only filters', () => {
       renderWithRouter(<Board2Page />, { initialEntries: [`/?owner=${ANA}&fp=high`] });
-      expect(screen.getByText(/No cards match the filter/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(screen.getByText(/0 of 3 cards match/).textContent).toBe(
+        '0 of 3 cards match Owner: Ana Ruiz · Priority: High · Clear 2 filters',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Clear 2 filters' }));
       expect(shown()).toEqual(['Mine', 'Anas', 'Nobody']);
     });
   });
@@ -640,10 +831,32 @@ describe('Board2Page', () => {
     expect(screen.getByText('In Progress')).toBeTruthy();
   });
 
-  it('shows the empty state when there are no cards', () => {
+  it('an empty board keeps its columns and offers Add task', () => {
     h.tasks = [];
     renderWithRouter(<Board2Page />);
-    expect(screen.getByText('No cards on this board yet')).toBeTruthy();
+    expect(screen.getByTestId('board2-colhead-COMPLETE')).toBeTruthy();
+    expect(screen.getByText(/No tasks yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add task' }));
+    expect(screen.getByLabelText('New card name')).toBeTruthy();
+  });
+
+  it('an empty sprint is named as the cause, not a filter', () => {
+    h.sprintId = 's1';
+    seed([t({ id: 'Other sprint', sprintId: 's2' })]);
+    renderWithRouter(<Board2Page />);
+    expect(screen.getByText(/No cards in Sprint 1 yet/)).toBeTruthy();
+  });
+
+  it.each([
+    ['offline', () => (h.online = false), /Board is showing your .* copy/],
+    ['closed sprint', () => (h.sprintClosed = true), null],
+  ])('%s: the notice sits under the column headers, not above them', (_, set, text) => {
+    set();
+    renderWithRouter(<Board2Page />);
+    const notice = text ? screen.getByText(text) : screen.getByTestId('closed-banner');
+    const headers = screen.getByRole('group', { name: 'Columns' });
+    expect(headers.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole('toolbar')).toHaveLength(1);
   });
 
   it('shows the neutral error state when nothing was ever loaded', () => {
@@ -720,13 +933,60 @@ describe('Board2Page', () => {
     expect(screen.queryByRole('button', { name: /^Move .* to…$/ })).toBeNull();
   });
 
-  it('swimlane by person: one lane per owner, unowned cards last', () => {
-    renderWithRouter(<Board2Page />);
-    fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Swimlane by person/ }));
-    const lanes = screen.getAllByTestId('board2-lane').map((l) => l.getAttribute('aria-label'));
-    expect(lanes).toEqual(['Ana Ruiz lane', 'Unassigned lane']);
-    expect(screen.getByRole('button', { name: 'Lanes (Person)' })).toBeTruthy();
+  describe('phone options sheet', () => {
+    const openSheet = () => {
+      h.desktop = false;
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Board options' }));
+      return screen.getByRole('dialog', { name: 'Board options' });
+    };
+
+    it('lists its rows in order, and an empty backlog row explains itself', () => {
+      const sheet = openSheet();
+      const rows = within(sheet).getAllByRole('button');
+      expect(rows.map((b) => b.textContent)).toEqual([
+        'Backlog · empty',
+        'GroupPhase ›',
+        'DensityComfortable ›',
+        'Collapse Done',
+        'Card fields✓',
+        'Collapse all phases',
+        'Add card',
+      ]);
+      expect(rows[0].getAttribute('aria-disabled')).toBe('true');
+      const note = document.getElementById(rows[0].getAttribute('aria-describedby')!);
+      expect(note?.textContent).toBe('Nothing in the backlog');
+      fireEvent.click(rows[0]);
+      expect(screen.getByRole('dialog', { name: 'Board options' })).toBeTruthy();
+    });
+
+    it('Backlog shows the backlog cards, each with "Move to…"', () => {
+      seed([t({ id: 'A' }), t({ id: 'Idea', status: 'BACKLOG' })]);
+      const sheet = openSheet();
+      fireEvent.click(within(sheet).getByRole('button', { name: /^Backlog/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(
+        within(screen.getByRole('tabpanel', { name: 'Backlog' })).getByText('Idea'),
+      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Move Idea to…' })).toBeTruthy();
+      expect(screen.queryByText('A')).toBeNull();
+    });
+
+    it('Group and Density open to choices and save', () => {
+      const sheet = openSheet();
+      fireEvent.click(within(sheet).getByRole('button', { name: /^Group/ }));
+      fireEvent.click(within(sheet).getByRole('button', { name: 'None' }));
+      expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { group: 'none' } });
+      expect(screen.queryByRole('combobox', { name: 'Lane' })).toBeNull();
+    });
+
+    it('Collapse all phases folds the phone lanes', () => {
+      const sheet = openSheet();
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Collapse all phases' }));
+      expect(screen.queryByText('Write brief')).toBeNull();
+      const lane = screen.getByRole('button', { name: /Discovery/ });
+      expect(lane.getAttribute('aria-expanded')).toBe('false');
+    });
   });
 
   it('Export PDF rasterizes the print surface once and then unmounts it', async () => {

@@ -21,6 +21,8 @@ interface BoardSprintSwitcherProps {
   sprints: ApiSprint[];
   selectedSprintId: string | null;
   onSelectSprint: (id: string | null) => void;
+  /** `caret`: the arrow alone, for a line that already shows the sprint's name beside it. */
+  variant?: 'toolbar' | 'caret';
 }
 
 const STATE_CHIP: Partial<Record<SprintState, { label: string; cls: string }>> = {
@@ -45,6 +47,7 @@ export function BoardSprintSwitcher({
   sprints,
   selectedSprintId,
   onSelectSprint,
+  variant = 'toolbar',
 }: BoardSprintSwitcherProps) {
   const itl = useIterationLabel();
   const [open, setOpen] = useState(false);
@@ -109,14 +112,17 @@ export function BoardSprintSwitcher({
         aria-expanded={open}
         aria-label={selected ? `${itl.singular} view: ${selected.name}` : 'Board scope: Project'}
         className={[
-          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium',
+          'inline-flex items-center gap-1 rounded-control border px-2 text-xs font-medium',
+          variant === 'caret'
+            ? 'h-9 justify-center max-md:h-11 max-md:min-w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11'
+            : 'h-7',
           'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
           selected
             ? 'border-brand-primary/40 bg-brand-primary/5 text-brand-primary'
             : 'border-neutral-border bg-neutral-surface text-neutral-text-primary hover:bg-neutral-surface-raised',
         ].join(' ')}
       >
-        <span className="max-w-[10rem] truncate">{buttonLabel}</span>
+        {variant === 'toolbar' && <span className="max-w-[10rem] truncate">{buttonLabel}</span>}
         <span aria-hidden="true" className="text-neutral-text-secondary">
           ▾
         </span>

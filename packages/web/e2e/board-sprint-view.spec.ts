@@ -412,7 +412,7 @@ test.describe('Board sprint strip', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setup(page);
     await page.goto(`${BASE_URL}/board?ff=shell_v2`);
-    await expect(page.getByText(/^To Do/).first()).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('tab', { name: /^To Do/ })).toBeInViewport({ ratio: 1 });
   });
 
   for (const [width, height, target] of [

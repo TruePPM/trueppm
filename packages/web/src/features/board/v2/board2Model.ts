@@ -16,6 +16,50 @@ export const NEAR_CRITICAL_FLOAT_DAYS = 5;
 /** Cards a Done cell shows before collapsing the rest behind "N more done". */
 export const DONE_VISIBLE = 2;
 
+/** The glyph beside each status word in a column header or pill, so none rides on color. */
+export const STATUS_COLUMN_GLYPH: Record<TaskStatus, string> = {
+  BACKLOG: '◌',
+  NOT_STARTED: '○',
+  IN_PROGRESS: '◐',
+  REVIEW: '◑',
+  ON_HOLD: '‖',
+  COMPLETE: '✓',
+};
+
+/** A column never gets narrower than this: a card title still reads in two lines. */
+export const COLUMN_FLOOR_PX = 152;
+/** Width of a folded Done column: its word and a count, and it lets six open columns fit at 1280. */
+export const DONE_FOLDED_PX = 60;
+/** From this many status columns, Done folds on its own rather than the board scrolling sideways. */
+export const DONE_AUTO_COLLAPSE_AT = 7;
+
+/** Whether Done is folded: the person's own choice, else the automatic rule. */
+export function isDoneCollapsed(choice: boolean | null, columnCount: number): boolean {
+  return choice ?? columnCount >= DONE_AUTO_COLLAPSE_AT;
+}
+
+/** Equal columns with a floor; a folded Done gives its width back to the others. */
+export function columnTemplate(statuses: readonly TaskStatus[], doneCollapsed: boolean): string {
+  const open = `minmax(${COLUMN_FLOOR_PX}px, 1fr)`;
+  if (statuses.length === 0) return open;
+  return statuses
+    .map((s) => (s === 'COMPLETE' && doneCollapsed ? `${DONE_FOLDED_PX}px` : open))
+    .join(' ');
+}
+
+export type BoardGroup = 'phase' | 'person' | 'none';
+
+export const GROUP_LABEL: Record<BoardGroup, string> = {
+  phase: 'Phase',
+  person: 'Person',
+  none: 'None',
+};
+
+/** The stored grouping, else Phase when the project has phases and no lanes when it has none. */
+export function boardGroup(stored: BoardGroup | undefined, tasks: readonly Task[]): BoardGroup {
+  return stored ?? (collectLaneHeads(tasks).length > 0 ? 'phase' : 'none');
+}
+
 /**
  * Group the committed cards into phase lanes. Reuses the shipped lane rule
  * (`laneAssignment`): a container is never a card, root-level work lands in a lane

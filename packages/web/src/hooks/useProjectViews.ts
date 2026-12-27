@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { ProjectViewSet, SeedDiff } from '@/api/types';
+import type { BoardPrefs, ProjectViewSet, SeedDiff } from '@/api/types';
 
 /** Cache key for one project's resolved view set (per user, so per session). */
 export const projectViewsKey = (projectId: string | undefined) => ['project-views', projectId];
@@ -42,6 +42,8 @@ export interface ProjectViewsPatch {
   lens_offer_dismissed?: string;
   clear_seed?: boolean;
   last_layouts?: Record<string, string>;
+  board_prefs?: BoardPrefs;
+  sprint_card_seen?: string;
 }
 
 /**
@@ -53,8 +55,16 @@ export interface ProjectViewsPatch {
 export function useUpdateProjectViews(projectId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
+    // One at a time, in order: two quick changes must not land on the server reversed.
+    scope: { id: `project-views-${projectId}` },
     mutationFn: async (body: ProjectViewsPatch) => {
-      const res = await apiClient.patch<ProjectViewSet>(`/projects/${projectId}/views/`, body);
+      const url = `/projects/${projectId}/views/`;
+      // The Board saves these in the background and works without them, so the read-only
+      // demo's refusal must not raise a notice for a control that visibly did its job.
+      const quiet = body.board_prefs !== undefined || body.sprint_card_seen !== undefined;
+      const res = quiet
+        ? await apiClient.patch<ProjectViewSet>(url, body, { demoRefusalHandled: true })
+        : await apiClient.patch<ProjectViewSet>(url, body);
       return res.data;
     },
     onSuccess: (data, body) => {

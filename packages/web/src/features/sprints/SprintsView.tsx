@@ -721,6 +721,26 @@ export function SprintsView() {
     setPlanOpen(true);
   }
 
+  // The Board's sprint line links here to plan or close (`?plan=1`, `?close=1`). Each opens
+  // the same dialog its button does, for the same roles, and leaves the URL once used.
+  const [linkParams, setLinkParams] = usePageSearchParams();
+  const wants = linkParams.get('plan') ? 'plan' : linkParams.get('close') ? 'close' : null;
+  useEffect(() => {
+    if (!wants || !canManageLifecycle) return;
+    if (wants === 'close' && !activeSprint) return;
+    if (wants === 'plan') setPlanOpen(true);
+    else setCloseDialogOpen(true);
+    setLinkParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('plan');
+        next.delete('close');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [wants, canManageLifecycle, activeSprint, setCloseDialogOpen, setLinkParams]);
+
   function handleEditPlanned(sprintId: string) {
     setEditSprintId(sprintId);
   }

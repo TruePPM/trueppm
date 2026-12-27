@@ -8,14 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle } from '@/components/page2/PageTitle';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
-import { EmptyState } from '@/components/EmptyState';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { Button } from '@/components/Button';
 import { useBoardConfig } from '@/hooks/useBoardConfig';
@@ -25,13 +23,12 @@ import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { boardFilters } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
-import { BoardSprintSwitcher } from '../BoardSprintSwitcher';
 import { ClosedSprintBanner } from '../ClosedSprintBanner';
 import { WipLimitConfirmDialog } from '../WipLimitConfirmDialog';
 import { wipBreachInfo, type WipBreach } from '../wipBreach';
 import { sprintAssignTarget } from '../sprintAssign';
 import { useBoardSprintScope } from '../boardView/useBoardSprintScope';
-import { ROLE_ADMIN } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
 import { useBoardOffline } from '../offline/useBoardOffline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { BoardLocalFilterRows, dropLocalKeys, useBoardLocalFilters } from './boardLocalFilters';
@@ -57,10 +54,18 @@ import { useMinWidth } from '@/features/shell2/useMinWidth';
 import type { Task, TaskStatus } from '@/types';
 import { boardReadOnly, useBoardIdentity } from '../boardView/useBoardIdentity';
 import { Board2Card } from './Board2Card';
+import { BacklogToggle, BoardPhoneSheet, DensityItems, GroupItems } from './BoardControls';
+import { BoardSprintLine } from './BoardSprintLine';
+import { useBoardPrefs } from './useBoardPrefs';
 import {
+  GROUP_LABEL,
+  STATUS_COLUMN_GLYPH,
+  boardGroup,
   columnHeads,
+  columnTemplate,
   groupIntoLanes,
   groupIntoPersonLanes,
+  isDoneCollapsed,
   splitDone,
   summarizeLane,
   type ColumnHead,
@@ -73,7 +78,7 @@ const WIP_DEFINITION =
 
 const fmtDay = (iso: string | null) => (iso ? fmtUtcShort(iso) : null);
 
-const TOOL = `inline-flex h-9 items-center gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 aria-pressed:bg-p1-brand-tint max-md:h-11 [@media(pointer:coarse)]:h-11 ${FOCUS_RING}`;
+const TOOL = `inline-flex h-9 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 aria-pressed:bg-p1-brand-tint max-md:h-11 [@media(pointer:coarse)]:h-11 ${FOCUS_RING}`;
 
 /** A toolbar popover: closes on Escape (focus returns to the trigger) and on an outside press. */
 function Popover({
@@ -84,7 +89,8 @@ function Popover({
 }: {
   label: ReactNode;
   ariaLabel: string;
-  children: ReactNode;
+  /** A function gets `close`, for an item that is a choice and should dismiss the menu. */
+  children: ReactNode | ((close: () => void) => ReactNode);
   align?: 'left' | 'right';
 }) {
   const [open, setOpen] = useState(false);
@@ -103,6 +109,12 @@ function Popover({
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
           e.stopPropagation();
+          e.preventDefault();
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
+        if (e.key === 'Tab' && open) {
+          // Tab leaves the menu; it carries on from the button, not from the page's end.
           setOpen(false);
           triggerRef.current?.focus();
         }
@@ -136,9 +148,14 @@ function Popover({
             role="menu"
             aria-label={ariaLabel}
             style={popoverStyle}
-            className="z-30 overflow-y-auto rounded-md border border-p1-hairline bg-p1-surface-1 p-1 shadow-pop"
+            className="z-30 overflow-y-auto rounded-md border font-display border-p1-hairline bg-p1-surface-1 p-1 shadow-pop"
           >
-            {children}
+            {typeof children === 'function'
+              ? children(() => {
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                })
+              : children}
           </div>,
           document.body,
         )}
@@ -171,16 +188,26 @@ function MenuCheck({
   );
 }
 
-function ColumnHeader({ head, showWip }: { head: ColumnHead; showWip: boolean }) {
+function ColumnHeader({
+  head,
+  showWip,
+  folded = false,
+}: {
+  head: ColumnHead;
+  showWip: boolean;
+  /** A folded Done has room for its word only; its cells carry the counts. */
+  folded?: boolean;
+}) {
   const over = head.wip === 'over';
   return (
     <div
       data-testid={`board2-colhead-${head.status}`}
       data-wip={head.wip}
-      className="flex min-w-0 items-center gap-2 px-1 text-xs font-medium text-p1-text-2"
+      className="flex h-[22px] min-w-0 items-center gap-1.5 px-1 text-xs font-medium text-p1-text-2"
     >
+      <span aria-hidden="true">{STATUS_COLUMN_GLYPH[head.status]}</span>
       <span className="truncate text-p1-text-1">{head.label}</span>
-      <span role="img" aria-label={`${head.count} cards`}>
+      <span role="img" aria-label={`${head.count} cards`} className={folded ? 'sr-only' : ''}>
         {head.count}
       </span>
       {showWip && head.wipLimit != null && (
@@ -200,8 +227,8 @@ function ColumnHeader({ head, showWip }: { head: ColumnHead; showWip: boolean })
 }
 
 /**
- * The shell v2 Board page (#4797, behind `shell_v2`): phase lanes, six toolbar
- * buttons plus a search box, four equal columns above the fold. It reads and writes through the SAME
+ * The shell v2 Board page (behind `shell_v2`): one toolbar row, phase lanes and equal
+ * status columns above the fold. It reads and writes through the SAME
  * hooks as the v1 board (`useScheduleTasks`, `useUpdateTaskStatus`), so a card move
  * keeps the optimistic update, the rollback, the offline outbox and the server's
  * `broadcast_board_event` fan-out. Nothing about the server changed.
@@ -230,6 +257,7 @@ export function Board2Page() {
   // the URL, because `sprint` in the URL is carried to the Grid and Schedule as a filter.
   const {
     sprints,
+    sprintsAsOf,
     selectedSprintId,
     selectedSprint,
     setSelectedSprintId,
@@ -246,16 +274,16 @@ export function Board2Page() {
     perform: () => void;
   } | null>(null);
 
-  const [lanesOn, setLanesOn] = useState(true);
-  const [lanesByPerson, setLanesByPerson] = useState(false);
+  const { prefs, setPrefs } = useBoardPrefs(projectIdOrNull ?? undefined);
+  const density = prefs.density ?? 'comfortable';
   const [exportRequested, setExportRequested] = useState(false);
   const [exportDestination, setExportDestination] = useState<BoardExportDestination>('download');
   const printRef = useRef<HTMLDivElement>(null);
-  const [backlogOpen, setBacklogOpen] = useState(true);
   const [showWip, setShowWip] = useState(true);
   const [showFields, setShowFields] = useState(true);
-  const [doneCollapsed, setDoneCollapsed] = useState(false);
-  const [collapsedLanes, setCollapsedLanes] = useState<ReadonlySet<string>>(new Set());
+  const [doneChoice, setDoneChoice] = useState<boolean | null>(null);
+  const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
+  const collapsedLanes: ReadonlySet<string> = new Set(prefs.collapsed_lanes);
   const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set());
   const [phoneStatus, setPhoneStatus] = useState<TaskStatus | null>(null);
   const [phoneLane, setPhoneLane] = useState('all');
@@ -281,6 +309,8 @@ export function Board2Page() {
     () => rawColumns.filter((c) => c.visible && c.status !== 'BACKLOG'),
     [rawColumns],
   );
+  const doneCollapsed = isDoneCollapsed(doneChoice, columns.length);
+  const toggleDone = () => setDoneChoice(!doneCollapsed);
   // Sprint view (#429): a committed card outside the selected sprint is hidden; backlog
   // cards and summary tasks stay so the lanes and the backlog pane still render.
   const all = useMemo(
@@ -306,6 +336,10 @@ export function Board2Page() {
     () => all.filter((t) => isCard(t) && t.status !== 'BACKLOG'),
     [all, isCard],
   );
+  const group = boardGroup(prefs.group, all);
+  const lanesOn = group !== 'none';
+  // Closed until the person opens it, and never drawn empty: it is opened by a choice.
+  const backlogOpen = prefs.backlog_open === true && backlog.length > 0;
   // The shared filter. The server names the matching ids; counts are over the cards this
   // board has on screen, so the backlog pane counts only while it is open.
   const backlogShown = backlogOpen && isDesktop;
@@ -353,21 +387,23 @@ export function Board2Page() {
         .filter((t) => (matchIds === null || matchIds.has(t.id)) && matchesLocal(t, now))
         .map((t) => t.id),
     );
-    if (lanesOn && lanesByPerson) {
+    if (group === 'person') {
       return groupIntoPersonLanes(
         all.filter((t) => t.status !== 'BACKLOG'),
         (t) => shown.has(t.id),
       );
     }
-    return groupIntoLanes(all, undefined, lanesOn, (t) => shown.has(t.id));
-  }, [all, committed, matchIds, matchesLocal, lanesOn, lanesByPerson]);
+    const loose = group === 'phase' ? 'No phase' : undefined;
+    return groupIntoLanes(all, loose, group === 'phase', (t) => shown.has(t.id));
+  }, [all, committed, matchIds, matchesLocal, group]);
 
   const targets: TaskStatus[] = useMemo(
     () => [
-      ...(backlogOpen && isDesktop ? (['BACKLOG'] as TaskStatus[]) : []),
+      // Always a target, pane open or not: its toggle stays on screen and shows the count.
+      ...(isDesktop ? (['BACKLOG'] as TaskStatus[]) : []),
       ...columns.map((c) => c.status),
     ],
-    [backlogOpen, isDesktop, columns],
+    [isDesktop, columns],
   );
 
   // Export PDF reuses the v1 print surface (ADR-0159): it mounts off-screen only while
@@ -539,17 +575,58 @@ export function Board2Page() {
   };
 
   const canCompose = !readOnly;
+  const setGroup = (g: typeof group) => setPrefs({ group: g });
+  const toggleLane = (id: string) =>
+    setPrefs({ collapsed_lanes: [...toggleSet(collapsedLanes, id)].slice(-200) });
+  // Folds or unfolds the lanes on screen; the other grouping's lanes keep their state.
+  const allCollapsed = lanes.length > 0 && lanes.every((l) => collapsedLanes.has(l.id));
+  const toggleAllLanes = () => {
+    const ids = new Set(lanes.map((l) => l.id));
+    const others = [...collapsedLanes].filter((id) => !ids.has(id));
+    setPrefs({ collapsed_lanes: (allCollapsed ? others : [...others, ...ids]).slice(-200) });
+  };
+  const collapseLabel = lanesOn
+    ? `${allCollapsed ? 'Expand' : 'Collapse'} all ${group === 'phase' ? 'phases' : 'lanes'}`
+    : undefined;
+  const collapseKey = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    collapseKey.current = lanesOn && lanes.length > 0 ? toggleAllLanes : null;
+  });
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      // By position: Shift changes the character, and keyboards disagree on which.
+      if (e.code !== 'BracketLeft' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTypingInInput(e.target) || !collapseKey.current) return;
+      e.preventDefault();
+      collapseKey.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const importTo = canImport ? `/projects/${projectId}/schedule?import=csv` : undefined;
 
   const toolbar = (
     <div
-      className="flex w-full flex-wrap items-center gap-2"
+      // One row on a desktop. On a phone the filter shares it until it has chips to show.
+      className={`flex w-full flex-wrap items-center gap-2 md:flex-nowrap ${
+        activeFilters === 0
+          ? '[&>[data-testid=filter-bar]]:min-w-0 max-md:[&>[data-testid=filter-bar]]:basis-auto'
+          : ''
+      }`}
       role="toolbar"
       aria-label="Board controls"
     >
-      <BoardSprintSwitcher
+      <BoardSprintLine
+        projectId={projectId}
         sprints={sprints}
         selectedSprintId={selectedSprintId}
+        selectedSprint={selectedSprint}
         onSelectSprint={setSelectedSprintId}
+        asOf={sprintsAsOf}
+        waterfall={projectDetail?.effective_methodology === 'WATERFALL'}
+        canManage={currentRole !== null && currentRole >= ROLE_SCHEDULER}
+        phone={!isDesktop}
+        tight={activeFilters > 0}
       />
       <FilterBar
         view={view}
@@ -557,73 +634,160 @@ export function Board2Page() {
         viewOnlyCount={local.count}
       />
       {isDesktop && (
+        <Popover
+          ariaLabel={`Group · ${GROUP_LABEL[group]}`}
+          label={
+            <>
+              Group<span className="hidden 2xl:inline"> · {GROUP_LABEL[group]}</span>
+              <span aria-hidden="true">▾</span>
+            </>
+          }
+        >
+          {(close) => (
+            <GroupItems
+              value={group}
+              onPick={(g) => {
+                setGroup(g);
+                close();
+              }}
+            />
+          )}
+        </Popover>
+      )}
+      {isDesktop && (
+        <Popover
+          ariaLabel="Density"
+          label={
+            <>
+              Density <span aria-hidden="true">▾</span>
+            </>
+          }
+        >
+          {(close) => (
+            <DensityItems
+              value={density}
+              onPick={(d) => {
+                setPrefs({ density: d });
+                close();
+              }}
+            />
+          )}
+        </Popover>
+      )}
+      {!isDesktop && (
         <button
           type="button"
           className={TOOL}
-          aria-pressed={lanesOn}
-          onClick={() => setLanesOn((v) => !v)}
+          aria-haspopup="dialog"
+          aria-expanded={phoneMenuOpen}
+          aria-label="Board options"
+          onClick={() => setPhoneMenuOpen(true)}
         >
-          {lanesByPerson ? 'Lanes (Person)' : 'Lanes (Phase)'}
+          <span aria-hidden="true">⋯</span>
         </button>
       )}
       {isDesktop && (
-        <button
-          type="button"
-          className={TOOL}
-          aria-pressed={backlogOpen}
-          onClick={() => setBacklogOpen((v) => !v)}
+        <Popover
+          align="right"
+          ariaLabel="More board options: card fields, WIP limits, collapse, export"
+          label={<span aria-hidden="true">⋯</span>}
         >
-          {copy.paneToggle}
-        </button>
+          <MenuCheck checked={showFields} onChange={() => setShowFields((v) => !v)}>
+            Card fields
+          </MenuCheck>
+          <MenuCheck checked={showWip} onChange={() => setShowWip((v) => !v)}>
+            WIP limits
+          </MenuCheck>
+          <MenuCheck checked={doneCollapsed} onChange={toggleDone}>
+            Collapse Done
+          </MenuCheck>
+          {collapseLabel && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-keyshortcuts="Shift+["
+              onClick={toggleAllLanes}
+              className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 md:h-9 ${FOCUS_RING}`}
+            >
+              <span aria-hidden="true" className="w-4" />
+              {collapseLabel}
+              <kbd aria-hidden="true" className="ml-auto text-xs text-p1-text-2">
+                ⇧[
+              </kbd>
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={exportRequested}
+            onClick={() => {
+              setExportDestination('download');
+              setExportRequested(true);
+            }}
+            className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
+          >
+            <span aria-hidden="true" className="w-4" />
+            {exportRequested ? 'Generating PDF…' : 'Export PDF'}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={exportRequested}
+            onClick={() => {
+              setExportDestination('print');
+              setExportRequested(true);
+            }}
+            className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
+          >
+            <span aria-hidden="true" className="w-4" />
+            Print board
+          </button>
+        </Popover>
       )}
-      <Popover
-        align="right"
-        ariaLabel="More board options: card fields, WIP limits, collapse Done"
-        label={<span aria-hidden="true">⋯</span>}
-      >
-        <MenuCheck checked={showFields} onChange={() => setShowFields((v) => !v)}>
-          Card fields
-        </MenuCheck>
-        <MenuCheck checked={showWip} onChange={() => setShowWip((v) => !v)}>
-          WIP limits
-        </MenuCheck>
-        <MenuCheck checked={doneCollapsed} onChange={() => setDoneCollapsed((v) => !v)}>
-          Collapse Done
-        </MenuCheck>
-        <MenuCheck checked={lanesByPerson} onChange={() => setLanesByPerson((v) => !v)}>
-          Swimlane by person
-        </MenuCheck>
-        <button
-          type="button"
-          role="menuitem"
-          disabled={exportRequested}
-          onClick={() => {
-            setExportDestination('download');
-            setExportRequested(true);
-          }}
-          className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
+      {isDesktop && (
+        <BacklogToggle
+          copy={copy}
+          className={TOOL}
+          count={backlog.length}
+          open={backlogOpen}
+          onToggle={() => setPrefs({ backlog_open: !backlogOpen })}
+          onDropCard={
+            canCompose ? () => dragged.current && move(dragged.current, 'BACKLOG') : undefined
+          }
+          onAdd={canCompose ? () => setAdding('BACKLOG') : undefined}
+          importTo={importTo}
+        />
+      )}
+      {isDesktop && canCompose && (
+        <Button
+          size="sm"
+          className={`${PAGE_BUTTON} shrink-0`}
+          aria-label="Add card"
+          title="Add card"
+          onClick={() => setAdding('NOT_STARTED')}
         >
-          <span aria-hidden="true" className="w-4" />
-          {exportRequested ? 'Generating PDF…' : 'Export PDF'}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          disabled={exportRequested}
-          onClick={() => {
-            setExportDestination('print');
-            setExportRequested(true);
-          }}
-          className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
-        >
-          <span aria-hidden="true" className="w-4" />
-          Print board
-        </button>
-      </Popover>
-      {canCompose && (
-        <Button size="sm" className={PAGE_BUTTON} onClick={() => setAdding('NOT_STARTED')}>
-          Add card
+          <span aria-hidden="true">+</span>
         </Button>
+      )}
+      {!isDesktop && (
+        <BoardPhoneSheet
+          copy={copy}
+          open={phoneMenuOpen}
+          onClose={() => setPhoneMenuOpen(false)}
+          backlogCount={backlog.length}
+          onBacklog={() => setPhoneStatus('BACKLOG')}
+          group={group}
+          onGroup={setGroup}
+          density={density}
+          onDensity={(d) => setPrefs({ density: d })}
+          doneCollapsed={doneCollapsed}
+          onDoneCollapsed={toggleDone}
+          showFields={showFields}
+          onShowFields={() => setShowFields((v) => !v)}
+          collapseLabel={collapseLabel}
+          onCollapseAll={toggleAllLanes}
+          onAdd={canCompose ? () => setAdding('NOT_STARTED') : undefined}
+        />
       )}
     </div>
   );
@@ -640,6 +804,8 @@ export function Board2Page() {
   );
 
   const header = <PageTitle visuallyHidden>Board</PageTitle>;
+  const statuses = columns.map((c) => c.status);
+  const gridStyle = { gridTemplateColumns: columnTemplate(statuses, doneCollapsed) };
 
   // A filter that arrived with the page has no answer yet; cards drawn now would be a guess.
   if ((isLoading && !tasks) || (tasks && !error && view.status === 'first-load')) {
@@ -648,8 +814,8 @@ export function Board2Page() {
         <div
           data-testid="board2-skeleton"
           aria-busy="true"
-          className="grid gap-3"
-          style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}
+          className="grid gap-2 py-1.5"
+          style={gridStyle}
         >
           {heads.map((h) => (
             <div key={h.status} className="flex flex-col gap-2">
@@ -678,22 +844,6 @@ export function Board2Page() {
     );
   }
 
-  if (all.length === 0) {
-    return (
-      <PageFrame width="bleed" header={header} titleHidden>
-        <EmptyState
-          variant="page"
-          title="No cards on this board yet"
-          description="Add a task and it appears here in its phase."
-        />
-      </PageFrame>
-    );
-  }
-
-  const gridStyle = {
-    gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))`,
-  };
-
   const renderCell = (
     lane: { id: string; name: string; tasks: Task[] },
     status: TaskStatus,
@@ -716,7 +866,17 @@ export function Board2Page() {
       >
         {hideAll
           ? cards.length > 0 && (
-              <li className="px-1 text-xs text-p1-text-2">{cards.length} done (collapsed)</li>
+              <li className="list-none">
+                <button
+                  type="button"
+                  aria-expanded={false}
+                  aria-label={`${cards.length} done (collapsed)`}
+                  onClick={() => setDoneChoice(false)}
+                  className={`min-h-9 w-full rounded-md text-xs text-p1-text-2 underline hover:text-p1-text-1 [@media(pointer:coarse)]:min-h-11 ${FOCUS_RING}`}
+                >
+                  {cards.length} done
+                </button>
+              </li>
             )
           : shown.map((t) => (
               <Board2Card
@@ -727,6 +887,7 @@ export function Board2Page() {
                 held={held?.id === t.id}
                 draggable={!readOnly}
                 showFields={showFields}
+                compact={density === 'compact'}
                 onKeyDown={onCardKey}
                 onDragStart={(task) => (dragged.current = task)}
                 onOpen={(task) => setSelectedTaskId(task.id)}
@@ -747,14 +908,75 @@ export function Board2Page() {
     );
   };
 
+  // Under the column headers, never above them: chrome over the board is three rows at
+  // most, and these are states of the cards below rather than controls.
+  const notices = (
+    <>
+      {staleBanner}
+      {sprintClosed && projectIdOrNull && <ClosedSprintBanner projectId={projectIdOrNull} />}
+      {adding && (
+        <form
+          aria-label="Add card"
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitNew();
+          }}
+        >
+          <input
+            ref={newInput}
+            aria-label={adding === 'BACKLOG' ? copy.newCardLabel : 'New card name'}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              setAdding(null);
+            }}
+            className={`h-9 min-w-0 flex-1 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 max-md:h-11 ${FOCUS_RING}`}
+          />
+          <Button size="sm" type="submit" className={PAGE_BUTTON}>
+            {adding === 'BACKLOG' ? copy.addTo : 'Add'}
+          </Button>
+        </form>
+      )}
+    </>
+  );
+
   const clearFiltersLink = (
     <button
       type="button"
       onClick={clearFilters}
       className={`h-9 rounded-md text-p1-text-1 underline max-md:h-11 ${FOCUS_RING}`}
     >
-      Clear filters
+      Clear {activeFilters} {activeFilters === 1 ? 'filter' : 'filters'}
     </button>
+  );
+  // Blames the filter only when there are cards it is hiding (rule 495).
+  const nothingShown = lanes.length === 0 && (
+    <p className="m-0 py-6 text-sm text-p1-text-2">
+      {committed.length > 0 ? (
+        <>
+          0 of {committed.length} cards match {facetSummary.join(' · ')} · {clearFiltersLink}
+        </>
+      ) : (
+        <>
+          {selectedSprint ? `No cards in ${selectedSprint.name} yet` : 'No tasks yet'}
+          {canCompose && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                onClick={() => setAdding('NOT_STARTED')}
+                className={`h-9 rounded-md text-p1-text-1 underline max-md:h-11 ${FOCUS_RING}`}
+              >
+                + Add task
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </p>
   );
 
   const desktopBoard = (
@@ -763,18 +985,20 @@ export function Board2Page() {
         <div
           role="group"
           aria-label="Columns"
-          className="sticky top-0 z-10 grid gap-3 bg-p1-surface-1 py-1.5"
+          className="sticky top-0 z-10 grid gap-2 bg-p1-surface-1 py-1.5"
           style={gridStyle}
         >
           {heads.map((h) => (
-            <ColumnHeader key={h.status} head={h} showWip={showWip} />
+            <ColumnHeader
+              key={h.status}
+              head={h}
+              folded={h.status === 'COMPLETE' && doneCollapsed}
+              showWip={showWip}
+            />
           ))}
         </div>
-        {lanes.length === 0 && (
-          <p className="py-6 text-sm text-p1-text-2">
-            No cards match the filter. {activeFilters > 0 && clearFiltersLink}
-          </p>
-        )}
+        <div className="flex flex-col gap-2 pb-1.5 empty:hidden">{notices}</div>
+        {nothingShown}
         {lanes.map((lane) => {
           const s = summarizeLane(lane.tasks);
           const collapsed = collapsedLanes.has(lane.id);
@@ -791,8 +1015,8 @@ export function Board2Page() {
                   <button
                     type="button"
                     aria-expanded={!collapsed}
-                    onClick={() => setCollapsedLanes((c) => toggleSet(c, lane.id))}
-                    className={`flex h-9 w-full items-center gap-3 rounded-md bg-p1-surface-2 px-3 text-left text-sm font-semibold text-p1-text-1 ${FOCUS_RING}`}
+                    onClick={() => toggleLane(lane.id)}
+                    className={`flex h-11 w-full items-center gap-3 rounded-md bg-p1-surface-2 px-3 text-left text-sm font-semibold text-p1-text-1 ${FOCUS_RING}`}
                   >
                     <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
                     <span className="truncate">{lane.name}</span>
@@ -805,7 +1029,7 @@ export function Board2Page() {
                 </h2>
               )}
               {!collapsed && (
-                <div className="mt-1 grid gap-3" style={gridStyle}>
+                <div className="mt-1.5 grid gap-2" style={gridStyle}>
                   {columns.map((c, ci) => renderCell(lane, c.status, ci))}
                 </div>
               )}
@@ -827,35 +1051,8 @@ export function Board2Page() {
               <span>{copy.countSentence(shownBacklog.length)}</span>
             </Tooltip>
           </p>
-          {backlog.length > 0 && shownBacklog.length === 0 ? (
+          {shownBacklog.length === 0 ? (
             <p className="m-0 text-sm text-p1-text-2">{copy.paneNoMatch}</p>
-          ) : backlog.length === 0 ? (
-            <div
-              data-testid="board2-backlog-empty"
-              className="flex flex-col items-start gap-2 text-sm text-p1-text-2"
-            >
-              <p className="m-0">Nothing waiting. Drop a card here to unplan it.</p>
-              {canCompose && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className={PAGE_BUTTON}
-                  onClick={() => setAdding('BACKLOG')}
-                >
-                  {copy.addTo}
-                </Button>
-              )}
-              {canImport && (
-                <Link
-                  // The schedule's own CSV/Excel import wizard, opened by its `?import=csv`
-                  // deep link (gated there on Admin+, which `canImport` mirrors).
-                  to={`/projects/${projectId}/schedule?import=csv`}
-                  className={`text-p1-text-1 underline ${FOCUS_RING}`}
-                >
-                  Import tasks
-                </Link>
-              )}
-            </div>
           ) : (
             <ul className="m-0 flex flex-col gap-2 p-0">
               {shownBacklog.map((t) => (
@@ -867,6 +1064,7 @@ export function Board2Page() {
                   held={held?.id === t.id}
                   draggable={!readOnly}
                   showFields={showFields}
+                  compact={density === 'compact'}
                   onKeyDown={onCardKey}
                   onDragStart={(task) => (dragged.current = task)}
                   onOpen={(task) => setSelectedTaskId(task.id)}
@@ -884,23 +1082,52 @@ export function Board2Page() {
   // A filter can remove the picked lane; fall back to all rather than show a blank board.
   const shownLane = lanes.some((l) => l.id === phoneLane) ? phoneLane : 'all';
   const phoneLanes = lanes.filter((l) => shownLane === 'all' || l.id === shownLane);
-  const phoneCards = phoneLanes.flatMap((l) => l.tasks.filter((t) => t.status === phoneActive));
+  const onBacklog = phoneActive === 'BACKLOG';
+  const phoneCards = onBacklog
+    ? shownBacklog
+    : phoneLanes.flatMap((l) => l.tasks.filter((t) => t.status === phoneActive));
+  const phoneCard = (t: Task) => (
+    <Board2Card
+      key={t.id}
+      task={t}
+      col={columns.findIndex((c) => c.status === phoneActive)}
+      laneId="phone"
+      held={held?.id === t.id}
+      draggable={false}
+      showFields={showFields}
+      compact={density === 'compact'}
+      onKeyDown={onCardKey}
+      onDragStart={() => undefined}
+      onOpen={(task) => setSelectedTaskId(task.id)}
+      moveTargets={
+        readOnly ? undefined : columns.map((c) => ({ status: c.status, label: c.label }))
+      }
+      onMoveTo={readOnly ? undefined : move}
+    />
+  );
   const phoneBoard = (
     <div className="flex flex-col gap-2">
-      <select
-        aria-label="Lane"
-        value={shownLane}
-        onChange={(e) => setPhoneLane(e.target.value)}
-        className={`h-11 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 ${FOCUS_RING}`}
+      {lanesOn && (
+        <select
+          aria-label="Lane"
+          value={shownLane}
+          onChange={(e) => setPhoneLane(e.target.value)}
+          className={`h-11 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 ${FOCUS_RING}`}
+        >
+          <option value="all">All lanes</option>
+          {lanes.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <div
+        role="tablist"
+        aria-label="Status"
+        className="grid gap-1"
+        style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}
       >
-        <option value="all">All lanes</option>
-        {lanes.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
-      </select>
-      <div role="tablist" aria-label="Status" className="grid gap-1" style={gridStyle}>
         {heads.map((h) => (
           <button
             key={h.status}
@@ -910,11 +1137,18 @@ export function Board2Page() {
             onClick={() => setPhoneStatus(h.status)}
             className={`h-11 min-w-0 truncate rounded-full border border-p1-hairline px-2 text-xs text-p1-text-1 aria-selected:bg-p1-brand-tint ${FOCUS_RING}`}
           >
+            <span aria-hidden="true">{STATUS_COLUMN_GLYPH[h.status]} </span>
             {h.label} {h.count}
           </button>
         ))}
       </div>
-      <div role="tabpanel" aria-label={phoneHead?.label} className="flex flex-col gap-2">
+      {notices}
+      <div role="tabpanel" aria-label={labelOf(phoneActive)} className="flex flex-col gap-2">
+        {onBacklog && (
+          <p className="m-0 text-xs text-p1-text-2">
+            {STATUS_COLUMN_GLYPH.BACKLOG} {copy.listName} · {shownBacklog.length}
+          </p>
+        )}
         {phoneHead && (
           <p className="m-0 text-xs text-p1-text-2">
             {phoneHead.count} cards
@@ -922,68 +1156,53 @@ export function Board2Page() {
             {` · ▲ ${phoneCards.filter((t) => t.isCritical).length} critical`}
           </p>
         )}
-        {lanes.length === 0 && activeFilters > 0 && (
-          <p className="m-0 py-4 text-sm text-p1-text-2">
-            No cards match the filter. {clearFiltersLink}
-          </p>
+        {!onBacklog && nothingShown}
+        {onBacklog || !lanesOn ? (
+          <ul className="m-0 flex flex-col gap-2 p-0">
+            {phoneActive === 'COMPLETE' && doneCollapsed ? null : phoneCards.map(phoneCard)}
+          </ul>
+        ) : (
+          phoneLanes.map((lane) => {
+            const cards = lane.tasks.filter((t) => t.status === phoneActive);
+            if (cards.length === 0) return null;
+            const collapsed = collapsedLanes.has(lane.id);
+            return (
+              <section key={lane.id} aria-label={`${lane.name} lane`}>
+                <h2 className="m-0">
+                  <button
+                    type="button"
+                    aria-expanded={!collapsed}
+                    onClick={() => toggleLane(lane.id)}
+                    className={`flex h-11 w-full items-center gap-3 rounded-md bg-p1-surface-2 px-3 text-left text-sm font-semibold text-p1-text-1 ${FOCUS_RING}`}
+                  >
+                    <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+                    <span className="truncate">{lane.name}</span>
+                    <span className="font-normal text-p1-text-2">{cards.length}</span>
+                  </button>
+                </h2>
+                {!collapsed && !(phoneActive === 'COMPLETE' && doneCollapsed) && (
+                  <ul className="m-0 mt-2 flex flex-col gap-2 p-0">{cards.map(phoneCard)}</ul>
+                )}
+              </section>
+            );
+          })
         )}
-        <ul className="m-0 flex flex-col gap-2 p-0">
-          {phoneCards.map((t) => (
-            <Board2Card
-              key={t.id}
-              task={t}
-              col={columns.findIndex((c) => c.status === phoneActive)}
-              laneId="phone"
-              held={held?.id === t.id}
-              draggable={false}
-              showFields={showFields}
-              onKeyDown={onCardKey}
-              onDragStart={() => undefined}
-              onOpen={(task) => setSelectedTaskId(task.id)}
-              moveTargets={
-                readOnly ? undefined : columns.map((c) => ({ status: c.status, label: c.label }))
-              }
-              onMoveTo={readOnly ? undefined : move}
-            />
-          ))}
-        </ul>
+        {phoneActive === 'COMPLETE' && doneCollapsed && phoneCards.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDoneChoice(false)}
+            className={`h-11 w-full rounded-md text-xs text-p1-text-2 underline ${FOCUS_RING}`}
+          >
+            {phoneCards.length} done (collapsed)
+          </button>
+        )}
       </div>
     </div>
   );
 
   return (
-    <PageFrame
-      width="bleed"
-      header={header}
-      toolbar={toolbar}
-      toolbarOverride={staleBanner || undefined}
-      titleHidden
-    >
+    <PageFrame width="bleed" header={header} toolbar={toolbar} titleHidden>
       <div ref={board} data-testid="board2">
-        {stale && tasks && <div className="mb-2">{toolbar}</div>}
-        {adding && (
-          <form
-            aria-label="Add card"
-            className="mb-2 flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitNew();
-            }}
-          >
-            <input
-              ref={newInput}
-              aria-label={adding === 'BACKLOG' ? copy.newCardLabel : 'New card name'}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setAdding(null)}
-              className={`h-9 min-w-0 flex-1 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 max-md:h-11 ${FOCUS_RING}`}
-            />
-            <Button size="sm" type="submit" className={PAGE_BUTTON}>
-              {adding === 'BACKLOG' ? copy.addTo : 'Add'}
-            </Button>
-          </form>
-        )}
-        {sprintClosed && projectIdOrNull && <ClosedSprintBanner projectId={projectIdOrNull} />}
         {isDesktop ? desktopBoard : phoneBoard}
         <div role="status" aria-live="polite" className="sr-only">
           {announce}

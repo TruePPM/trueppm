@@ -40,6 +40,8 @@ export interface UseSprintsResult {
    * thread it; the production hook always provides it.
    */
   refetch?: () => void;
+  /** When the list was last read, epoch ms: the "as of" beside its live totals. */
+  dataUpdatedAt?: number;
 }
 
 /** Stale window for the sprint list and burndown reads; mirrors `useBurnChart`. */
@@ -75,6 +77,7 @@ export function useSprints(projectId: string | null | undefined): UseSprintsResu
     totalCount: query.data?.count ?? 0,
     isLoading: query.isLoading,
     error: query.error,
+    dataUpdatedAt: query.dataUpdatedAt,
     refetch: () => void query.refetch(),
   };
 }
@@ -785,6 +788,8 @@ export interface ScopeChangeEvent {
   batch_id?: string | null;
   decision_reason?: string;
   task_id?: string;
+  /** The task's citable reference (`PLAT-T-10`); null with no task. */
+  task_qualified_id?: string | null;
   /** Slips only: the sprint end date, and the task's start / finish as they are now. */
   sprint_finish_date?: string | null;
   current_start?: string | null;
