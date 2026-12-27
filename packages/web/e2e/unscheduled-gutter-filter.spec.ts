@@ -352,7 +352,8 @@ test.describe('No-committed-start chip (#317)', () => {
     await expect(row).toBeVisible();
     await expect(row.getByTestId('missing-dates-chip')).toHaveCount(0);
 
-    await row.getByRole('button', { name: 'Open Finished Without Commit' }).click();
+    // The row's menu button: it sits over the open button when the name is long.
+    await row.getByRole('button', { name: 'Open properties for Finished Without Commit' }).click();
     const drawer = page.getByRole('dialog').filter({ hasText: 'Finished Without Commit' });
     await expect(drawer.getByRole('group', { name: 'Schedule', exact: true })).toBeVisible();
     await expect(drawer.getByText('No committed start')).toHaveCount(0);
