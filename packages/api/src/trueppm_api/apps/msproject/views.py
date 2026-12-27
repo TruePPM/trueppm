@@ -35,6 +35,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.msproject.serializers import ImportProvenancePageSerializer
+from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
 
 logger = logging.getLogger(__name__)
 
@@ -499,11 +500,13 @@ class ImportRequestProvenanceListView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
 
-class MsProjectExportView(APIView):
+class MsProjectExportView(ApiReadTokenMixin, APIView):
     """Export project schedule as MS Project XML.
 
     Requires project Member role (viewer or above).
     """
+
+    api_read_kwarg = "project_pk"  # ADR-1722
 
     # IsProjectMember gates membership declaratively; the in-body
     # _check_project_member below stays as defense-in-depth.

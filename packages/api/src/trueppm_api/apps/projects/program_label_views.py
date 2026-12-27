@@ -32,6 +32,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from trueppm_api.apps.access.permissions import IsProgramMember
+from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
 from trueppm_api.apps.projects.models import Label, Program, Project, Task
 from trueppm_api.apps.projects.program_label_services import (
     program_label_catalog,
@@ -132,8 +133,14 @@ def _single_object(serializer: serializers.Serializer[Any]) -> serializers.Seria
     return serializer
 
 
-class ProgramLabelTaskViewSet(mixins.ListModelMixin, viewsets.GenericViewSet[Task]):
+class ProgramLabelTaskViewSet(
+    ApiReadTokenMixin, mixins.ListModelMixin, viewsets.GenericViewSet[Task]
+):
     """Tasks across a program's projects carrying a given label name."""
+
+    api_read_kwarg = "program_pk"  # ADR-1722
+    api_read_kind = "program"
+    api_read_actions = frozenset({"list"})
 
     serializer_class = ProgramLabelTaskSerializer
     # No filter backends. The project settings enable `OrderingFilter` globally,
@@ -217,12 +224,15 @@ class ProgramLabelCatalogSerializer(serializers.Serializer[Any]):
     )
 
 
-class ProgramLabelCatalogView(APIView):
+class ProgramLabelCatalogView(ApiReadTokenMixin, APIView):
     """Distinct label names across a program, with the number of projects using each.
 
     Backs the view's filter control. The count is of *projects*, not tasks — see
     ADR-0638 Decision 5 for why a task count is the wrong read to put behind a picker.
     """
+
+    api_read_kwarg = "program_pk"  # ADR-1722
+    api_read_kind = "program"
 
     permission_classes = [IsAuthenticated, IsProgramMember]
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
@@ -14,6 +14,7 @@ from django.utils import timezone
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework import exceptions
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
+from rest_framework.permissions import SAFE_METHODS
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -60,6 +61,13 @@ def _is_webhooks_manage_only(scopes: list[str] | None) -> bool:
 API_TOKEN_REQUEST_MARKER = "trueppm_api_token_request"
 
 
+def _is_api_read(scopes: list[str] | None) -> bool:
+    """Whether a token carries ``api:read`` without the full scope (ADR-1722)."""
+    from trueppm_api.apps.projects.models import SCOPE_API_READ, has_full_scope
+
+    return SCOPE_API_READ in (scopes or ()) and not has_full_scope(scopes)
+
+
 class ProjectApiTokenAuthentication(BaseAuthentication):
     """Authenticate a request via ``Authorization: Bearer tppm_<64-hex>``.
 
@@ -79,6 +87,10 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
     # ``keys/``): a ``webhooks:manage`` token must answer 401 everywhere but the
     # webhook viewsets without every such surface having to remember it.
     admits_webhooks_manage = False
+    # Only ``ApiReadTokenAuthentication`` flips this, for the same reason (ADR-1722):
+    # a view that did not opt in must refuse an ``api:read`` token without knowing
+    # the scope exists.
+    admits_api_read = False
     # Set per instance by a surface that reads as the token's resolved user (``resolve/``,
     # ``keys/``, #5308): there a project/program token is refused when its minter is
     # disabled, unlike the task-sync paths that keep the org-asset rule below.
@@ -125,8 +137,8 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
 
         # Expiry filter (ADR-0214): a Personal Access Token past its ``expires_at``
         # is treated as if it did not exist — no row, generic 401, no enumeration
-        # signal. Applies uniformly: project/program tokens leave ``expires_at``
-        # null and match the ``isnull`` branch, so they are unaffected. Folding
+        # signal. Applies uniformly: a token with a null ``expires_at`` (such as a
+        # legacy:full sync token) matches the ``isnull`` branch. Folding
         # expiry into the same indexed hash lookup keeps the hot path a single
         # query and preserves the timing-safe "no match → no row" property (no
         # Python-side string compare on secrets is introduced).
@@ -221,13 +233,16 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
         # role, so a disabled minter refuses it exactly as a personal token's disabled
         # owner does, and so does a deleted one (``created_by`` SET_NULL leaves no
         # human to act as). ``api:full`` task-sync project/program tokens keep the
-        # org-asset rule above unchanged.
-        webhooks_bound = not token.is_personal and _is_webhooks_manage_only(token.scopes)
+        # org-asset rule above unchanged. An ``api:read`` token follows the same rule
+        # for the same reason: it reads as its minter (ADR-1722).
+        minter_bound = not token.is_personal and (
+            _is_webhooks_manage_only(token.scopes) or _is_api_read(token.scopes)
+        )
         if (
-            (token.is_personal or webhooks_bound or self.requires_active_user)
+            (token.is_personal or minter_bound or self.requires_active_user)
             and resolved is not None
             and not resolved.is_active
-        ) or (webhooks_bound and resolved is None):
+        ) or (minter_bound and resolved is None):
             # Same refusal path as a dead token: identical generic 401, same audit
             # bounding, so a caller cannot distinguish "owner disabled" from "revoked"
             # from "never existed" — anti-enumeration is unchanged.
@@ -235,7 +250,9 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
             self._mark_identity_refusal(request)
             raise exceptions.AuthenticationFailed(_INVALID_TOKEN_DETAIL)
 
-        if not self.admits_webhooks_manage and _is_webhooks_manage_only(token.scopes):
+        if (not self.admits_webhooks_manage and _is_webhooks_manage_only(token.scopes)) or (
+            not self.admits_api_read and _is_api_read(token.scopes)
+        ):
             # Marked, not audited: a live token on the wrong surface (see
             # OwnerScopedApiTokenAuthentication.authenticate). Placed before the
             # ``last_used_at`` stamp for the same reason as the refusal above.
@@ -365,6 +382,12 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
             summary = (
                 "Rejected a webhooks:manage API token whose minting account is disabled or deleted"
             )
+        elif (
+            dead.owner is None
+            and _is_api_read(dead.scopes)
+            and (dead.created_by is None or not dead.created_by.is_active)
+        ):
+            summary = "Rejected an api:read API token whose minting account is disabled or deleted"
         elif (
             self.requires_active_user
             and dead.revoked_at is None
@@ -549,14 +572,115 @@ class WebhookManageApiTokenAuthentication(OwnerScopedApiTokenAuthentication):
         return result
 
 
+class ApiReadTokenAuthentication(OwnerScopedApiTokenAuthentication):
+    """Owner-scoped authentication that also admits a bound ``api:read`` token (ADR-1722).
+
+    Wired only by :class:`~trueppm_api.apps.projects.api_read.ApiReadTokenMixin`. For
+    every other token it behaves exactly like its parent, so opting a view in changes
+    nothing for the credentials that already reach it.
+
+    An ``api:read`` token resolves ``request.user`` to its *minter*, so without a
+    binding it would read everything the minter can (#1712). It authenticates only when
+    the URL names the token's own project or program, or a project that is in the
+    token's program while the minter still holds a live membership of that program. The
+    view's own membership check then runs against the minter's live role, so the token
+    never reads more than the minter could.
+
+    The wrong project, a route that is not an admitted read, or a trashed project or
+    program is the same generic 401 as any other failure. A write on the token's own
+    project is a 403 that names the capability, as it is for ``mcp:read``: the caller
+    already holds the token, and "read-only token, write request" is the mistake to
+    make diagnosable.
+    """
+
+    admits_api_read = True
+
+    def __init__(
+        self,
+        *,
+        bound_project_pk: object = None,
+        bound_program_pk: object = None,
+        read_admitted: bool = False,
+    ) -> None:
+        super().__init__()
+        self.bound_project_pk = bound_project_pk
+        self.bound_program_pk = bound_program_pk
+        self.read_admitted = read_admitted
+
+    def _bound_route_matches(self, token: ProjectApiToken) -> bool:
+        """Whether the URL names something inside this token's project or program."""
+        from trueppm_api.apps.access.models import ProgramMembership
+        from trueppm_api.apps.projects.models import Project
+
+        if token.project is not None:
+            return not token.project.is_deleted and _same_uuid(
+                self.bound_project_pk, token.project.pk
+            )
+        if token.program_id is None or token.created_by_id is None:
+            return False
+        if self.bound_program_pk is not None:
+            if not _same_uuid(self.bound_program_pk, token.program_id):
+                return False
+        else:
+            project_pk = _parse_uuid(self.bound_project_pk)
+            if (
+                project_pk is None
+                or not Project.objects.filter(
+                    pk=project_pk, program_id=token.program_id, is_deleted=False
+                ).exists()
+            ):
+                return False
+        # Live, not historical: leaving the program ends the token's reach into its
+        # projects even where the minter is still a member of one of them (#4584).
+        return (
+            ProgramMembership.live()
+            .filter(
+                program_id=token.program_id,
+                program__is_deleted=False,
+                user_id=token.created_by_id,
+            )
+            .exists()
+        )
+
+    def authenticate(self, request: Request) -> tuple[object, ProjectApiToken] | None:
+        # The base, not the parent: the parent refuses every non-personal token.
+        result = ProjectApiTokenAuthentication.authenticate(self, request)
+        if result is None:
+            return None
+        _, token = result
+        if not _is_api_read(token.scopes):
+            if token.is_personal and self._scope_accepted(token):
+                return result
+        elif not token.is_personal and self._bound_route_matches(token):
+            if self.read_admitted:
+                return result
+            if request.method not in SAFE_METHODS:
+                self._refuse_write(request)
+        self._mark_identity_refusal(request)
+        raise exceptions.AuthenticationFailed(_INVALID_TOKEN_DETAIL)
+
+    def _refuse_write(self, request: Request) -> NoReturn:
+        """Refuse an unsafe method with the ``capability_scope`` envelope."""
+        from trueppm_api.apps.access.permissions import _mark_policy_refusal
+
+        # ``RefusalConstraint.CAPABILITY_SCOPE``, spelled out: the core may not import agents.
+        _mark_policy_refusal(request, "capability_scope")
+        raise exceptions.PermissionDenied
+
+
+def _parse_uuid(raw: object) -> uuid.UUID | None:
+    """``raw`` as a UUID, or None when it is missing or malformed."""
+    if raw is None:
+        return None
+    try:
+        return uuid.UUID(str(raw))
+    except ValueError:
+        return None
+
+
 def _same_uuid(raw: object, expected: uuid.UUID) -> bool:
     """Whether a URL kwarg parses as a UUID equal to ``expected``; malformed is False."""
-    if raw is None:
-        return False
-    try:
-        return uuid.UUID(str(raw)) == expected
-    except ValueError:
-        return False
+    return _parse_uuid(raw) == expected
 
 
 # drf-spectacular's OpenApiAuthenticationExtension registers subclasses via an
@@ -589,9 +713,11 @@ class ProjectApiTokenScheme(OpenApiAuthenticationExtension):  # type: ignore[no-
                 "a program. A token also carries scopes: `api:full` (the unrestricted "
                 "superset and the default; `legacy:full` is the same scope under its "
                 "original name and is still accepted), `mcp:read` (the read-only MCP surface — "
-                "owner-scoped tokens only) or `webhooks:manage` (the outbound-webhook "
-                "routes only; see `webhooksManageTokenAuth`). MCP-token access can be "
-                "disabled instance-wide by the operator (TRUEPPM_MCP_ENABLED)."
+                "owner-scoped tokens only), `webhooks:manage` (the outbound-webhook "
+                "routes only; see `webhooksManageTokenAuth`) or `api:read` (read-only, "
+                "project- and program-scoped tokens only; see `apiReadTokenAuth`). "
+                "MCP-token access can be disabled instance-wide by the operator "
+                "(TRUEPPM_MCP_ENABLED)."
             ),
         }
 
@@ -623,6 +749,29 @@ class OwnerScopedApiTokenScheme(OpenApiAuthenticationExtension):  # type: ignore
                 "accepted here (see `projectApiTokenAuth` for their narrow inbound-sync "
                 "surface); an owner-scoped `mcp:read`-only token is also rejected here "
                 "and stays confined to the read-only MCP surface."
+            ),
+        }
+
+
+class ApiReadTokenScheme(OpenApiAuthenticationExtension):  # type: ignore[no-untyped-call]
+    """drf-spectacular security scheme for the ``api:read`` token (ADR-1722)."""
+
+    target_class = "trueppm_api.apps.projects.authentication.ApiReadTokenAuthentication"
+    name = "apiReadTokenAuth"
+
+    def get_security_definition(self, auto_schema: Any) -> dict[str, Any]:
+        return {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "tppm_<64-hex>",
+            "description": (
+                "Project- or program-scoped API token carrying the `api:read` scope. "
+                "Send as `Authorization: Bearer tppm_<64-hex>`. Reads only the "
+                "operations that list this scheme, and only for the project or program "
+                "it was minted on; a program token also reads the projects in its "
+                "program that its creator is a member of. It acts as the person who "
+                "minted it, under that person's current role. Any other project, "
+                "program or route is a 401, and a write is refused."
             ),
         }
 

@@ -77,12 +77,14 @@ from trueppm_api.apps.projects.models import (
     _VALID_EVM_MODES,
     _VALID_PRIORITY_BANDS,
     _VALID_SORT_KEYS,
+    API_READ_TOKEN_MAX_EXPIRY_DAYS,
     API_TOKEN_SCOPES,
     CPM_OUTPUT_HELP,
     MCP_READ_TOKEN_MAX_EXPIRY_DAYS,
     PROJECT_CUSTOM_FIELD_MAX,
     RESERVED_SCRUM_CEREMONY_NAMES,
     SCOPE_API_FULL,
+    SCOPE_API_READ,
     SCOPE_LEGACY_FULL,
     SCOPE_MCP_READ,
     SCOPE_WEBHOOKS_MANAGE,
@@ -15286,6 +15288,15 @@ def _normalize_token_scopes(value: list[str]) -> list[str]:
     deduped: dict[str, None] = {}
     for scope in value:
         deduped.setdefault(scope, None)
+    if SCOPE_API_READ in deduped and len(deduped) > 1:
+        # Checked first so every pair that names api:read gets this message. A row
+        # mixing it with the full scope would resolve to full authority, which is the
+        # opposite of what asking for a read-only token means (ADR-1722).
+        raise serializers.ValidationError(
+            f"{SCOPE_API_READ!r} cannot be combined with any other scope. It is a "
+            "read-only credential for one project or program. Mint a separate token "
+            "for anything else."
+        )
     if has_full_scope(deduped) and SCOPE_MCP_READ in deduped:
         raise serializers.ValidationError(
             f"{SCOPE_API_FULL!r} (or {SCOPE_LEGACY_FULL!r}) and {SCOPE_MCP_READ!r} "
@@ -15307,8 +15318,8 @@ def _normalize_token_scopes(value: list[str]) -> list[str]:
     return list(deduped)
 
 
-def _validate_mcp_read_expiry(scopes: list[str], expires_at: Any) -> None:
-    """Enforce the mcp:read blast-radius bound (#1713, #2764).
+def _validate_read_token_expiry(scopes: list[str], expires_at: Any) -> None:
+    """Enforce the read-scope blast-radius bound (#1713, #2764, ADR-1722).
 
     Shared by ``ProjectApiTokenCreateSerializer`` and
     ``MyApiTokenCreateSerializer``: any token carrying the ``mcp:read`` scope
@@ -15317,23 +15328,22 @@ def _validate_mcp_read_expiry(scopes: list[str], expires_at: Any) -> None:
     caller could mint an effectively non-expiring token (e.g.
     ``expires_at=9999-01-01``) and defeat the "leaked read credential is
     self-limiting" intent the null check exists for. ``legacy:full`` tokens
-    are unaffected by either check.
+    are unaffected by either check. ``api:read`` follows the same rule.
     """
-    if SCOPE_MCP_READ not in scopes:
+    if SCOPE_MCP_READ in scopes:
+        scope, max_days = SCOPE_MCP_READ, MCP_READ_TOKEN_MAX_EXPIRY_DAYS
+    elif SCOPE_API_READ in scopes:
+        scope, max_days = SCOPE_API_READ, API_READ_TOKEN_MAX_EXPIRY_DAYS
+    else:
         return
     if expires_at is None:
         raise serializers.ValidationError(
-            {"expires_at": "expires_at is required for an mcp:read token."}
+            {"expires_at": f"expires_at is required for an {scope} token."}
         )
-    max_expires_at = timezone.now() + timedelta(days=MCP_READ_TOKEN_MAX_EXPIRY_DAYS)
+    max_expires_at = timezone.now() + timedelta(days=max_days)
     if expires_at > max_expires_at:
         raise serializers.ValidationError(
-            {
-                "expires_at": (
-                    f"expires_at must be within {MCP_READ_TOKEN_MAX_EXPIRY_DAYS} "
-                    "days for an mcp:read token."
-                )
-            }
+            {"expires_at": f"expires_at must be within {max_days} days for an {scope} token."}
         )
 
 
@@ -15384,15 +15394,17 @@ class ProjectApiTokenCreateSerializer(
         "to mint a token that manages this project's (or program's) outbound "
         "webhooks only — create, read, update, delete, test ping and replay, "
         "never the delivery log — under your own live role; it cannot be "
-        "combined with another scope.",
+        "combined with another scope. Send ['api:read'] to mint a read-only "
+        "token for this project or program; it requires a non-null expires_at "
+        "and cannot be combined with another scope.",
     )
     expires_at = serializers.DateTimeField(
         required=False,
         allow_null=True,
         help_text="Optional expiry. Required (non-null, in the future, and no "
         f"more than {MCP_READ_TOKEN_MAX_EXPIRY_DAYS} days out) for any token "
-        "carrying the 'mcp:read' scope so a leaked read token cannot live "
-        "forever; optional for legacy:full sync tokens (backward-compatible).",
+        "carrying the 'api:read' scope so a leaked read token cannot live "
+        "forever; optional for every other scope.",
     )
 
     class Meta:
@@ -15437,7 +15449,7 @@ class ProjectApiTokenCreateSerializer(
                     )
                 }
             )
-        _validate_mcp_read_expiry(scopes, attrs.get("expires_at"))
+        _validate_read_token_expiry(scopes, attrs.get("expires_at"))
         return attrs
 
     def validate_status_map(self, value: dict[str, str]) -> dict[str, str]:
@@ -15544,7 +15556,19 @@ class MyApiTokenCreateSerializer(
         # self-limiting. Legacy:full PATs keep the optional-expiry behavior
         # (backward-safe).
         scopes = attrs.get("scopes") or [SCOPE_API_FULL]
-        _validate_mcp_read_expiry(scopes, attrs.get("expires_at"))
+        # api:read is bound to one project or program, and a personal token is bound to
+        # neither, so it would authenticate nowhere (ADR-1722). Say so at mint time.
+        if SCOPE_API_READ in scopes:
+            raise serializers.ValidationError(
+                {
+                    "scopes": (
+                        "'api:read' is not available on a personal token. Mint it on the "
+                        "project or program it should read, from that project's or "
+                        "program's Settings -> Integrations."
+                    )
+                }
+            )
+        _validate_read_token_expiry(scopes, attrs.get("expires_at"))
         return attrs
 
 

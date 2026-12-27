@@ -151,7 +151,7 @@ throttles apply:
 
 | Variable | Default | Buckets by | Applies to |
 |----------|---------|------------|------------|
-| `TRUEPPM_THROTTLE_MCP_READ_RATE` | `120/min` | API token | Every MCP-readable endpoint |
+| `TRUEPPM_THROTTLE_MCP_READ_RATE` | `120/min` | API token | Every MCP-readable endpoint. From 0.5, also every read by an `api:read` project or program token |
 | `TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE` | `12/min` | API token | The compute-heavy reads only |
 
 The **compute-heavy** reads — the Monte Carlo what-if, the schedule what-if

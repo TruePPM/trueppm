@@ -22440,6 +22440,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -22529,6 +22532,9 @@
                     "programs"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -29236,6 +29242,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -30240,6 +30249,9 @@
                     "sprints"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -31678,6 +31690,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -31878,6 +31893,9 @@
                     "projects"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -32139,6 +32157,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -32397,6 +32418,9 @@
                     "scheduling"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -41952,6 +41976,9 @@
                     "import-export"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -92133,7 +92160,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_at": {
                         "type": "string",
@@ -92152,7 +92179,7 @@
                         "format": "date-time",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one."
                     },
                     "revoked_at": {
                         "type": "string",
@@ -92197,7 +92224,7 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true,
-                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one."
                     },
                     "scopes": {
                         "type": "array",
@@ -92236,7 +92263,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_at": {
                         "type": "string",
@@ -92255,7 +92282,7 @@
                         "format": "date-time",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one."
                     },
                     "revoked_at": {
                         "type": "string",
@@ -101883,7 +101910,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_by": {
                         "type": "integer",
@@ -101947,13 +101974,13 @@
                         "items": {
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
-                        "description": "Capabilities to grant. Defaults to ['api:full'] (full access). 'mcp:read' is NOT available here — the MCP read surface accepts only owner-scoped (personal) tokens, so mint one from POST /api/v1/me/api-tokens/ instead. Send ['webhooks:manage'] to mint a token that manages this project's (or program's) outbound webhooks only — create, read, update, delete, test ping and replay, never the delivery log — under your own live role; it cannot be combined with another scope."
+                        "description": "Capabilities to grant. Defaults to ['api:full'] (full access). 'mcp:read' is NOT available here — the MCP read surface accepts only owner-scoped (personal) tokens, so mint one from POST /api/v1/me/api-tokens/ instead. Send ['webhooks:manage'] to mint a token that manages this project's (or program's) outbound webhooks only — create, read, update, delete, test ping and replay, never the delivery log — under your own live role; it cannot be combined with another scope. Send ['api:read'] to mint a read-only token for this project or program; it requires a non-null expires_at and cannot be combined with another scope."
                     },
                     "expires_at": {
                         "type": "string",
                         "format": "date-time",
                         "nullable": true,
-                        "description": "Optional expiry. Required (non-null, in the future, and no more than 365 days out) for any token carrying the 'mcp:read' scope so a leaked read token cannot live forever; optional for legacy:full sync tokens (backward-compatible)."
+                        "description": "Optional expiry. Required (non-null, in the future, and no more than 365 days out) for any token carrying the 'api:read' scope so a leaked read token cannot live forever; optional for every other scope."
                     }
                 },
                 "required": [
@@ -102003,7 +102030,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_by": {
                         "type": "integer",
@@ -111577,10 +111604,11 @@
                     "api:full",
                     "legacy:full",
                     "mcp:read",
-                    "webhooks:manage"
+                    "webhooks:manage",
+                    "api:read"
                 ],
                 "type": "string",
-                "description": "* `api:full` - api:full\n* `legacy:full` - legacy:full\n* `mcp:read` - mcp:read\n* `webhooks:manage` - webhooks:manage",
+                "description": "* `api:full` - api:full\n* `legacy:full` - legacy:full\n* `mcp:read` - mcp:read\n* `webhooks:manage` - webhooks:manage\n* `api:read` - api:read",
                 "x-trueppm-enum": "open"
             },
             "SecurityEnum": {
@@ -128492,6 +128520,12 @@
             }
         },
         "securitySchemes": {
+            "apiReadTokenAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "tppm_<64-hex>",
+                "description": "Project- or program-scoped API token carrying the `api:read` scope. Send as `Authorization: Bearer tppm_<64-hex>`. Reads only the operations that list this scheme, and only for the project or program it was minted on; a program token also reads the projects in its program that its creator is a member of. It acts as the person who minted it, under that person's current role. Any other project, program or route is a 401, and a write is refused."
+            },
             "cookieAuth": {
                 "type": "apiKey",
                 "in": "cookie",
@@ -128512,7 +128546,7 @@
                 "type": "http",
                 "scheme": "bearer",
                 "bearerFormat": "tppm_<64-hex>",
-                "description": "TruePPM API token. Send as `Authorization: Bearer tppm_<64-hex>`. Three token types share this scheme: personal (owner-scoped) tokens minted in personal settings; project-scoped tokens (ADR-0068) bound to a single project's task-sync surface; and program-scoped tokens bound to a program. A token also carries scopes: `api:full` (the unrestricted superset and the default; `legacy:full` is the same scope under its original name and is still accepted), `mcp:read` (the read-only MCP surface — owner-scoped tokens only) or `webhooks:manage` (the outbound-webhook routes only; see `webhooksManageTokenAuth`). MCP-token access can be disabled instance-wide by the operator (TRUEPPM_MCP_ENABLED)."
+                "description": "TruePPM API token. Send as `Authorization: Bearer tppm_<64-hex>`. Three token types share this scheme: personal (owner-scoped) tokens minted in personal settings; project-scoped tokens (ADR-0068) bound to a single project's task-sync surface; and program-scoped tokens bound to a program. A token also carries scopes: `api:full` (the unrestricted superset and the default; `legacy:full` is the same scope under its original name and is still accepted), `mcp:read` (the read-only MCP surface — owner-scoped tokens only), `webhooks:manage` (the outbound-webhook routes only; see `webhooksManageTokenAuth`) or `api:read` (read-only, project- and program-scoped tokens only; see `apiReadTokenAuth`). MCP-token access can be disabled instance-wide by the operator (TRUEPPM_MCP_ENABLED)."
             },
             "webhooksManageTokenAuth": {
                 "type": "http",

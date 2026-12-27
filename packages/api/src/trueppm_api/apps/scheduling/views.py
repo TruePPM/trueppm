@@ -54,6 +54,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.agent_scope import agent_lacks_read, apply_agent_strips
+from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
 from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
 from trueppm_api.apps.projects.metric_provenance import (
     forecast_commitment_facts,
@@ -2268,7 +2269,7 @@ def _mc_attribution_visible(request: Request, project: Project, pk: str) -> bool
         ),
     },
 )
-class MonteCarloHistoryView(APIView):
+class MonteCarloHistoryView(ApiReadTokenMixin, APIView):
     """Project Monte Carlo run history — forecast drift over time (ADR-0175, #961).
 
     Returns persisted runs newest-first, capped at ``settings.MC_HISTORY_CAP``,
@@ -2280,6 +2281,8 @@ class MonteCarloHistoryView(APIView):
 
     Permission: Member (any role ≥ Viewer), consistent with the forecast read.
     """
+
+    api_read_kwarg = "pk"  # ADR-1722
 
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
     # this the project-scoped classes below resolve nothing and `has_permission`
@@ -2372,7 +2375,7 @@ class MonteCarloHistoryView(APIView):
     ],
     responses={200: ProjectForecastSnapshotSerializer(many=True)},
 )
-class ForecastSnapshotListView(ListAPIView[ProjectForecastSnapshot]):
+class ForecastSnapshotListView(ApiReadTokenMixin, ListAPIView[ProjectForecastSnapshot]):
     """Project-grain forecast snapshot history (ADR-0154, #388).
 
     Returns the project's forecast snapshots newest-first (paginated), the
@@ -2385,6 +2388,8 @@ class ForecastSnapshotListView(ListAPIView[ProjectForecastSnapshot]):
     Permission: Member (any role ≥ Viewer), the project-read gate — consistent
     with the Monte Carlo history read.
     """
+
+    api_read_kwarg = "pk"  # ADR-1722
 
     serializer_class = ProjectForecastSnapshotSerializer
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
