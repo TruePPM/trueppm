@@ -507,6 +507,59 @@ test.describe('Project methodology', () => {
     ).toBeVisible();
   });
 
+  // #3297 — the lock changes the value in force, not the project's own record. The line
+  // stays, reports the stored value, and is announced with the locked control.
+  test('who set the methodology stays readable under a workspace lock', async ({ page }) => {
+    await baseSetup(page);
+    await projectRoutes(page, { ws: { methodology_override_policy: 'inherit' } });
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+      r.fulfill(json(projectDetail({ methodology: 'AGILE', effective_methodology: 'WATERFALL' }))),
+    );
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/methodology-provenance/`, (r) =>
+      r.fulfill(
+        json({
+          created_at: '2026-01-14T12:00:00Z',
+          set_at: '2026-08-12T12:00:00Z',
+          set_by: 'K. Hair',
+        }),
+      ),
+    );
+
+    await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
+
+    const locked = page.getByLabel(
+      'Methodology: Waterfall, locked by workspace policy. View only.',
+    );
+    await expect(locked).toBeVisible();
+    await expect(locked).toHaveAccessibleDescription(/^Set to Agile by K\. Hair on .*2026$/);
+    await expect(page.getByText(/^Set to Agile by K\. Hair on/)).toBeVisible();
+  });
+
+  test('a failed read of who set it keeps the value and recovers on Retry', async ({ page }) => {
+    await baseSetup(page);
+    await projectRoutes(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) => r.fulfill(json(projectDetail())));
+    let healed = false;
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/methodology-provenance/`, (r) =>
+      healed
+        ? r.fulfill(json({ created_at: '2026-01-14T12:00:00Z', set_at: null }))
+        : r.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: pj({ detail: 'boom' }),
+          }),
+    );
+
+    await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
+
+    await expect(page.getByText('Agile. Who set it could not be loaded.')).toBeVisible();
+    healed = true;
+    await page.getByRole('button', { name: 'Retry loading who set the methodology' }).click();
+    await expect(
+      page.getByText(/^Agile — never configured since this project was created on .*2026$/),
+    ).toBeVisible();
+  });
+
   // #3298 — same defect one scope down. Scoped to the block rather than the
   // section: Methodology shares "How this team works" with Workflow and
   // Guardrails, which read the same project GET and surface their own Retry.

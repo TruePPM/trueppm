@@ -16333,6 +16333,90 @@
                 }
             }
         },
+        "/api/v1/programs/{id}/methodology-provenance/": {
+            "get": {
+                "operationId": "v1_programs_methodology_provenance_retrieve",
+                "description": "The last change to this program's own methodology (ADR-1721, #3297).\n\nURL: ``GET /api/v1/programs/{pk}/methodology-provenance/``\n\nAny program member may read when. ``set_by`` is ``null`` below program Admin, the\nrole that may write the field, and for every API token.",
+                "summary": "Get who last changed this program's methodology, and when",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this program.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "programs"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MethodologyProvenance"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/programs/{id}/pin/": {
             "post": {
                 "operationId": "v1_programs_pin_create",
@@ -31818,6 +31902,90 @@
                     },
                     "503": {
                         "description": "A subservice failed; body includes a `failed` key naming the section."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{id}/methodology-provenance/": {
+            "get": {
+                "operationId": "v1_projects_methodology_provenance_retrieve",
+                "description": "The last change to this project's own methodology (ADR-1721, #3297).\n\nAny project member may read when. ``set_by`` is ``null`` below Scheduler, the role\nthat may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.",
+                "summary": "Get who last changed this project's methodology, and when",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this project.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MethodologyProvenance"
+                                }
+                            }
+                        },
+                        "description": ""
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -78736,6 +78904,78 @@
                 }
             }
         },
+        "/api/v1/workspace/methodology-provenance/": {
+            "get": {
+                "operationId": "v1_workspace_methodology_provenance_retrieve",
+                "description": "GET /api/v1/workspace/methodology-provenance/ — last change to the default (ADR-1721).\n\nAny active member may read when. ``set_by`` is ``null`` unless the caller is a workspace\nAdmin signed in as a person, the same rule as ``changed_by`` on an area switch.",
+                "summary": "Get who last changed the workspace default methodology, and when",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MethodologyProvenance"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/workspace/onboarding/": {
             "get": {
                 "operationId": "v1_workspace_onboarding_retrieve",
@@ -90349,6 +90589,28 @@
                 "type": "string",
                 "description": "* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid",
                 "x-trueppm-enum": "open"
+            },
+            "MethodologyProvenance": {
+                "type": "object",
+                "description": "The last change to one object's methodology. See the module docstring.\n\nDeclares the response shape only. Do not render a payload through it: DRF turns a\nmissing ``allow_null`` key into ``null``, which would send \"never\" for \"unknown\".",
+                "properties": {
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the project or program was created. Absent for the workspace, and for a project older than the record of it."
+                    },
+                    "set_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the methodology was last changed. `null` means never, since creation. Absent means the server does not know; do not read that as never."
+                    },
+                    "set_by": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who made that change, as named at the time. `null` when the caller may not change the methodology here, when the caller is an API token, or when no person made the change (an import or a system write). Absent with `set_at`."
+                    }
+                }
             },
             "MetricEnum": {
                 "enum": [

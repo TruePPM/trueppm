@@ -1,0 +1,401 @@
+"""Who last changed a methodology, and when, at all three scopes (ADR-1721, #3297)."""
+
+from __future__ import annotations
+
+import secrets
+from datetime import date, timedelta
+from typing import Any
+
+import pytest
+from django.apps import apps as live_apps
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.backfill import backfill_methodology_stamps
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Calendar,
+    Program,
+    Project,
+)
+from trueppm_api.apps.workspace.models import (
+    AuditEvent,
+    AuditEventType,
+    Workspace,
+    WorkspaceMembership,
+    WorkspaceRole,
+)
+
+User = get_user_model()
+
+pytestmark = pytest.mark.django_db
+
+WORKSPACE = "/api/v1/workspace/"
+WORKSPACE_URL = f"{WORKSPACE}methodology-provenance/"
+
+
+def _client(user: Any) -> APIClient:
+    c = APIClient()
+    c.force_authenticate(user=user)
+    return c
+
+
+def _agent(user: Any) -> APIClient:
+    """A client holding a real ``mcp:read`` token, so the token guards run too."""
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=user,
+        name="agent",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=user,
+        scopes=[SCOPE_MCP_READ],
+    )
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return c
+
+
+def _user(username: str, **names: str) -> Any:
+    return User.objects.create_user(
+        username=username, password="pw", email=f"{username}@secret.example.com", **names
+    )
+
+
+@pytest.fixture
+def owner() -> Any:
+    return _user("kh", first_name="K.", last_name="Hair")
+
+
+@pytest.fixture
+def program(owner: Any) -> Program:
+    p = Program.objects.create(name="Apollo", created_by=owner)
+    ProgramMembership.objects.create(program=p, user=owner, role=Role.OWNER)
+    return p
+
+
+@pytest.fixture
+def project(owner: Any) -> Project:
+    p = Project.objects.create(
+        name="Lander", start_date=date(2026, 4, 1), calendar=Calendar.objects.create(name="Std")
+    )
+    ProjectMembership.objects.create(project=p, user=owner, role=Role.OWNER)
+    return p
+
+
+def _url(obj: Program | Project) -> str:
+    kind = "programs" if isinstance(obj, Program) else "projects"
+    return f"/api/v1/{kind}/{obj.pk}/methodology-provenance/"
+
+
+def _flip(obj: Program | Project, user: Any, value: str = "WATERFALL") -> None:
+    kind = "programs" if isinstance(obj, Program) else "projects"
+    resp = _client(user).patch(f"/api/v1/{kind}/{obj.pk}/", {"methodology": value}, format="json")
+    assert resp.status_code == 200, resp.content
+
+
+def _join(obj: Program | Project, role: int) -> Any:
+    user = _user(f"role-{role}")
+    if isinstance(obj, Program):
+        ProgramMembership.objects.create(program=obj, user=user, role=role)
+    else:
+        ProjectMembership.objects.create(project=obj, user=user, role=role)
+    return user
+
+
+@pytest.fixture(params=["program", "project"])
+def obj(request: pytest.FixtureRequest) -> Any:
+    return request.getfixturevalue(request.param)
+
+
+# --- the five states ---------------------------------------------------------
+
+
+def test_a_change_names_the_person_and_the_time(obj: Any, owner: Any) -> None:
+    before = timezone.now()
+    _flip(obj, owner)
+    data = _client(owner).get(_url(obj)).json()
+    assert data["set_by"] == "K. Hair"
+    obj.refresh_from_db()
+    assert before <= obj.methodology_set_at <= timezone.now()
+    assert data["set_at"] is not None
+
+
+def test_never_changed_is_null_whatever_the_value(owner: Any, project: Project) -> None:
+    """Created as Waterfall is still "never changed": the value proves nothing."""
+    made = Project.objects.create(
+        name="W", start_date=date(2026, 4, 1), calendar=project.calendar, methodology="WATERFALL"
+    )
+    ProjectMembership.objects.create(project=made, user=owner, role=Role.OWNER)
+    data = _client(owner).get(_url(made)).json()
+    assert "set_at" in data
+    assert data["set_at"] is None
+    assert data["set_by"] is None
+    assert data["created_at"]
+
+
+def test_the_name_outlives_the_account(obj: Any, owner: Any) -> None:
+    author = _join(obj, Role.ADMIN)
+    _flip(obj, author)
+    author.delete()
+    assert _client(owner).get(_url(obj)).json()["set_by"] == f"role-{Role.ADMIN}"
+
+
+def test_a_system_write_is_stamped_without_a_name(obj: Any, owner: Any) -> None:
+    """No request, so no person: a worker's import must not borrow anybody's name."""
+    obj.methodology = "AGILE"
+    obj.save(update_fields=["methodology"])
+    data = _client(owner).get(_url(obj)).json()
+    assert data["set_at"] is not None
+    assert data["set_by"] is None
+
+
+def test_unknown_leaves_the_key_out(obj: Any, owner: Any) -> None:
+    type(obj).objects.filter(pk=obj.pk).update(methodology_origin_unknown=True)
+    data = _client(owner).get(_url(obj)).json()
+    assert set(data) == {"created_at"}
+    # The next change settles it.
+    _flip(obj, owner)
+    assert _client(owner).get(_url(obj)).json()["set_by"] == "K. Hair"
+
+
+# --- what counts as a change -------------------------------------------------
+
+
+def test_only_a_move_stamps(obj: Any, owner: Any) -> None:
+    obj.name = "Renamed"
+    obj.save()
+    obj.save(update_fields=["methodology"])
+    _flip(obj, owner, "HYBRID")
+    obj.refresh_from_db()
+    assert obj.methodology_set_at is None
+
+
+def test_the_bulk_matrix_stamps(owner: Any, program: Program, project: Project) -> None:
+    Project.objects.filter(pk=project.pk).update(program=program)
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/bulk-project-fields/",
+        {"ids": [str(project.pk)], "fields": {"methodology": "AGILE"}},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert _client(owner).get(_url(project)).json()["set_by"] == "K. Hair"
+
+
+def test_the_stamp_survives_the_history_purge(owner: Any, project: Project, settings: Any) -> None:
+    """Why history is not the source: the purge takes the change with it (ADR-1721)."""
+    from trueppm_api.apps.history.tasks import _do_history_purge
+
+    _flip(project, owner)
+    long_ago = timezone.now() - timedelta(days=200)
+    Project.history.filter(id=project.pk).update(history_date=long_ago)
+    _do_history_purge()
+    assert not Project.history.filter(id=project.pk).exists()
+    assert _client(owner).get(_url(project)).json()["set_by"] == "K. Hair"
+
+
+def test_the_stamp_is_not_a_change_of_its_own(owner: Any, obj: Any) -> None:
+    _flip(obj, owner)
+    names = {f.name for f in type(obj).history.model._meta.fields}
+    assert not {n for n in names if n.startswith("methodology_")}
+
+
+# --- who may read what -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("role", "on_project", "on_program"),
+    [
+        (Role.VIEWER, False, False),
+        (Role.MEMBER, False, False),
+        (Role.SCHEDULER, True, False),
+        (Role.ADMIN, True, True),
+        (Role.OWNER, True, True),
+    ],
+)
+def test_the_name_goes_only_to_who_may_write_the_field(
+    obj: Any, owner: Any, role: int, on_project: bool, on_program: bool
+) -> None:
+    _flip(obj, owner)
+    reader = _join(obj, role)
+    resp = _client(reader).get(_url(obj))
+    assert resp.status_code == 200
+    visible = on_program if isinstance(obj, Program) else on_project
+    assert resp.json()["set_by"] == ("K. Hair" if visible else None)
+    assert resp.json()["set_at"] is not None
+
+    # The floor is the write gate itself, not a copy of it that can drift.
+    kind = "programs" if isinstance(obj, Program) else "projects"
+    wrote = _client(reader).patch(
+        f"/api/v1/{kind}/{obj.pk}/", {"methodology": "AGILE"}, format="json"
+    )
+    assert (wrote.status_code == 200) is visible
+
+
+def test_a_non_member_reads_nothing(obj: Any, owner: Any) -> None:
+    _flip(obj, owner)
+    assert _client(_user("stranger")).get(_url(obj)).status_code in (403, 404)
+
+
+def test_an_api_token_never_gets_the_name(obj: Any, owner: Any) -> None:
+    _flip(obj, owner)
+    c = _agent(owner)
+    data = c.get(_url(obj)).json()
+    assert data["set_at"] is not None
+    assert data["set_by"] is None
+
+
+def test_the_email_is_never_the_name(obj: Any, owner: Any) -> None:
+    """A reader of this line cannot necessarily read the address."""
+    _flip(obj, _join(obj, Role.ADMIN))
+    assert "@" not in _client(owner).get(_url(obj)).json()["set_by"]
+
+
+def test_the_name_stays_when_the_control_cannot_be_used(
+    owner: Any, program: Program, project: Project
+) -> None:
+    _flip(program, owner)
+    _flip(project, owner)
+    Program.objects.filter(pk=program.pk).update(is_closed=True)
+    Project.objects.filter(pk=project.pk).update(is_archived=True)
+    ws = Workspace.load()
+    ws.methodology_override_policy = "inherit"
+    ws.save()
+    for locked in (program, project):
+        assert _client(owner).get(_url(locked)).json()["set_by"] == "K. Hair"
+
+
+def test_the_read_is_bounded(obj: Any, owner: Any, django_assert_max_num_queries: Any) -> None:
+    _flip(obj, owner)
+    client = _client(owner)
+    for i in range(20):
+        obj.name = f"n{i}"
+        obj.save(update_fields=["name"])
+    with django_assert_max_num_queries(8):
+        client.get(_url(obj))
+
+
+# --- workspace ---------------------------------------------------------------
+
+
+@pytest.fixture
+def admin() -> Any:
+    user = _user("wsadmin", first_name="Wes", last_name="Admin")
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=user, role=WorkspaceRole.ADMIN
+    )
+    return user
+
+
+def test_workspace_names_the_methodology_change_not_the_last_save(admin: Any) -> None:
+    c = _client(admin)
+    assert c.get(WORKSPACE_URL).json() == {"set_at": None, "set_by": None}
+
+    # The page sends all three fields when only the scale moved.
+    page = {"methodology": "HYBRID", "methodology_override_policy": "suggest"}
+    c.patch(WORKSPACE, {**page, "estimation_scale": "hours"}, format="json")
+    assert c.get(WORKSPACE_URL).json() == {"set_at": None, "set_by": None}
+
+    c.patch(WORKSPACE, {**page, "methodology": "AGILE"}, format="json")
+    changed = c.get(WORKSPACE_URL).json()
+    assert changed["set_by"] == "Wes Admin"
+    c.patch(WORKSPACE, {"methodology": "AGILE", "estimation_scale": "tshirt"}, format="json")
+    assert c.get(WORKSPACE_URL).json() == changed
+
+
+def test_a_row_from_before_the_fix_supports_no_claim(admin: Any) -> None:
+    """It says a page holding the field was saved: not who changed it, and not "never"."""
+    AuditEvent.objects.create(
+        event_type=AuditEventType.SETTINGS_CHANGED,
+        actor=admin,
+        actor_label="Wes Admin",
+        metadata={"fields": ["estimation_scale", "methodology"]},
+    )
+    c = _client(admin)
+    assert c.get(WORKSPACE_URL).json() == {}
+    c.patch(WORKSPACE, {"methodology": "WATERFALL"}, format="json")
+    assert c.get(WORKSPACE_URL).json()["set_by"] == "Wes Admin"
+
+
+def test_workspace_name_is_for_admins_signed_in_as_a_person(admin: Any) -> None:
+    _client(admin).patch(WORKSPACE, {"methodology": "AGILE"}, format="json")
+    member = _user("plain")
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=member, role=WorkspaceRole.MEMBER
+    )
+    seen = _client(member).get(WORKSPACE_URL).json()
+    assert seen["set_at"] is not None
+    assert seen["set_by"] is None
+
+    c = _agent(admin)
+    assert c.get(WORKSPACE_URL).json()["set_by"] is None
+
+
+# --- backfill ----------------------------------------------------------------
+
+
+def _reset(obj: Any) -> None:
+    type(obj).objects.filter(pk=obj.pk).update(
+        methodology_set_at=None, methodology_set_by_label="", methodology_origin_unknown=False
+    )
+
+
+def _backfilled(obj: Any) -> Any:
+    _reset(obj)
+    backfill_methodology_stamps(live_apps, None)
+    obj.refresh_from_db()
+    return obj
+
+
+def test_backfill_finds_the_newest_change(obj: Any, owner: Any) -> None:
+    _flip(obj, owner, "AGILE")
+    _flip(obj, _join(obj, Role.ADMIN), "WATERFALL")
+    obj.refresh_from_db()
+    obj.name = "Later edit"
+    obj.save()
+    flip = type(obj).history.filter(id=obj.pk, methodology="WATERFALL").earliest()
+    _backfilled(obj)
+    assert obj.methodology_set_at == flip.history_date
+    assert obj.methodology_set_by_label == f"role-{Role.ADMIN}"
+    assert obj.methodology_origin_unknown is False
+
+
+def test_backfill_leaves_a_whole_unchanged_history_as_never(obj: Any) -> None:
+    obj.name = "Renamed"
+    obj.save()
+    _backfilled(obj)
+    assert obj.methodology_set_at is None
+    assert obj.methodology_origin_unknown is False
+
+
+def test_backfill_claims_nothing_from_a_purged_history(obj: Any) -> None:
+    obj.name = "Renamed"
+    obj.save()
+    type(obj).history.filter(id=obj.pk, history_type="+").delete()
+    assert _backfilled(obj).methodology_origin_unknown is True
+    type(obj).history.filter(id=obj.pk).delete()
+    assert _backfilled(obj).methodology_origin_unknown is True
+
+
+def test_backfill_dates_a_project_only_from_its_creation_row(project: Project) -> None:
+    created = Project.history.get(id=project.pk, history_type="+").history_date
+    Project.objects.filter(pk=project.pk).update(created_at=None)
+    assert _backfilled(project).created_at == created
+
+    Project.objects.filter(pk=project.pk).update(created_at=None)
+    Project.history.filter(id=project.pk).delete()
+    assert _backfilled(project).created_at is None
+
+
+def test_an_unknown_creation_date_is_left_out(owner: Any, project: Project) -> None:
+    Project.objects.filter(pk=project.pk).update(created_at=None)
+    assert _client(owner).get(_url(project)).json() == {"set_at": None, "set_by": None}
+
+
+def test_backfill_does_not_trust_a_value_history_never_saw(obj: Any) -> None:
+    type(obj).objects.filter(pk=obj.pk).update(methodology="AGILE")
+    assert _backfilled(obj).methodology_origin_unknown is True

@@ -32,6 +32,7 @@ A program is a container for related projects (see [Programs](/features/programs
 | POST | `/api/v1/programs/import/validate/` | **Dry run** — validate a JSON seed document and return every diagnostic, **persisting nothing**. Same request shapes and permissions as `import/`. An invalid document is `200 {"valid": false, "errors": [...]}`, not a `400`: the request succeeded, the document is what failed. Also echoes the schema version, program slug/name, project/task/resource counts the file claims, and a `replaces` object naming the program this import would replace (`null` when the slug is free), so you can confirm you grabbed the right file — and see what it would cost — before running the destructive import |
 | GET | `/api/v1/programs/{id}/export/` | Download the program as a canonical JSON seed file (`Content-Disposition: attachment`) — Program Admin+, **signed-in session only** (an API token of any kind gets `403` from 0.5) |
 | POST | `/api/v1/programs/{id}/export/` | Start an asynchronous program bundle export — Program Admin+, **signed-in session only** (an API token of any kind gets `403` from 0.5); poll `.../export/jobs/{job_id}/` and fetch `.../export/jobs/{job_id}/download/` (same rule, and the job list route `.../export/jobs/`). The project equivalents are under `/api/v1/projects/{id}/export/`. See [Data export](/administration/data-export/#export-a-program-bundle-async) |
+| GET | `/api/v1/programs/{id}/methodology-provenance/` | When the saved methodology last changed, and who changed it: `{created_at, set_at, set_by}`. Any program member, and MCP (`mcp:read`) tokens. `set_at` is `null` when it never changed and missing when the server does not know. `set_by` is a name for a signed-in Program Manager+, and `null` for everyone else and for every API token. Ships in 0.5 |
 | GET | `/api/v1/programs/{id}/rollup/` | The program's rolled-up health and enabled KPIs, computed on read over the program's own projects (any program member; see [below](#the-program-rollup)) |
 | GET | `/api/v1/programs/{id}/rollup-config/` | Read the program rollup KPIs config (enabled KPIs + aggregation policy) |
 | PATCH | `/api/v1/programs/{id}/rollup-config/` | Update the program rollup KPIs config (Program Manager+) |
@@ -41,7 +42,7 @@ A program is a container for related projects (see [Programs](/features/programs
 | POST | `/api/v1/programs/{id}/bulk-project-fields/` | Bulk-set inherited settings (methodology, iteration label) across this program's projects; body `{"ids": [...], "fields": {...}}` (Program Manager+) |
 | GET | `/api/v1/programs/{id}/resource-contention/` | Within-program resource contention across member projects (Resource Manager+; optional `?start=` / `?end=` window, repeatable `?resource=` / `?status=`) |
 | GET | `/api/v1/programs/{id}/schedule/` | Program-true cross-project critical path — merges every member project's tasks and every accepted cross-project dependency into one CPM run, computed on read. Tasks in projects you cannot read are redacted to a minimal card (title + forecast dates only); links are flagged cross-project (any program member) |
-| POST | `/api/v1/programs/{id}/split/` | Split a program into sub-programs — **planned, not yet implemented** (returns `501`) |
+| POST | `/api/v1/programs/{id}/split/` | Split a program into sub-programs and close the original (Program Owner only). Body: `{"splits": [{"name": str, "project_ids": [uuid]}, ...]}`. `409` when the split would separate the two ends of a cross-project dependency |
 
 Both write endpoints carry a `6/min` per-account scoped limit (see
 [Rate limiting](/api/reference/#rate-limiting) below).
@@ -300,11 +301,10 @@ toward as an in-progress task's `percent_complete` rises (ADR-0752). `early_star
 is still returned for tasks CPM has not populated `scheduled_start` on yet, in
 which case the client falls back to it.
 
-Program `split` is a **planned** endpoint that validates the request payload and
-the caller's Program Admin role, then returns `501 Not Implemented` with a `detail`
-message and a `tracking_issue` number. The request contract it accepts is
-`{"splits": [{"name": str, "project_ids": [uuid]}, ...]}`; the working
-implementation is not yet available.
+Program `split` is one transaction. Each entry in `splits` becomes a new program owned by
+the caller, with the original's methodology, and its projects move under it. Projects that
+no entry names stay on the original program, which is closed. A closed program cannot be
+split.
 
 ## Program membership sync
 

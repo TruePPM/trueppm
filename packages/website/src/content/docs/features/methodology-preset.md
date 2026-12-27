@@ -137,6 +137,32 @@ message says so ("All 12 projects in this program already run as Waterfall") rat
 than showing nothing, because silence there is the state that reads as a successful
 cascade.
 
+:::note[Ships in 0.5]
+[Who set it, and when](#who-set-it-and-when) is not in the 0.4 release. In 0.4 the
+settings pages show the value only.
+:::
+
+### Who set it, and when
+
+From 0.5, one line under the methodology control on the project, program and workspace
+settings pages will say who set the value and on what date, for example "Set to
+**Waterfall** by K. Hair on 12 Aug 2026". If the value has not changed since the project,
+program or workspace was created, the line will say that instead.
+
+- The line will report the saved value of that project or program. Under a workspace
+  **Inherit** lock this can differ from the value in force. It is the value that applies
+  again if the lock is lifted.
+- The name will be shown to people who can change the setting: project Schedulers and
+  above, Program Managers and above, and workspace Admins. Everyone else with access to
+  the page will see the date only. API tokens will never receive the name.
+- The name will stay after the account is deleted.
+- If TruePPM does not know when the value was set, there will be no line. This can happen
+  for a project whose change records were already removed by the
+  [retention schedule](/administration/retention/) before the upgrade, and for a workspace
+  default that was last saved before the upgrade.
+- Changing the methodology on several projects from the Projects matrix will count as a
+  change on each project whose value moved.
+
 The **effective** methodology is resolved on the server, so every client reads the
 same value. The view-tab matrix above is driven by the *effective*
 methodology, so a workspace-level lock immediately reshapes which tabs appear across every
@@ -177,6 +203,13 @@ To build a hybrid project from nothing, follow [Hybrid setup](/getting-started/h
 | `PATCH` | `/api/v1/projects/{id}/` | Accepts `methodology` (`WATERFALL` \| `AGILE` \| `HYBRID`) and `iteration_label` (free text, ≤32 chars, or `null` to inherit; Project Manager+ only). A `methodology` PATCH is refused (`403`) when the workspace override policy locks it |
 | `PATCH` | `/api/v1/programs/{id}/` | Accepts `methodology` (`WATERFALL` \| `AGILE` \| `HYBRID`) and `iteration_label` (override or `null` to inherit the workspace default; Program Manager+ only). A `methodology` PATCH is refused (`403`) when the workspace override policy locks it |
 | `PATCH` | `/api/v1/workspace/` | Accepts `iteration_label` (the workspace default) and `iteration_label_override_policy` (`inherit` \| `suggest` \| `enforce`; `enforce` is Enterprise). Also accepts `methodology` (the workspace default: `WATERFALL` \| `AGILE` \| `HYBRID`) and `methodology_override_policy` (`suggest` \| `inherit` \| `enforce`; `enforce` is Enterprise; Admin only) |
+
+From 0.5, `GET /api/v1/projects/{id}/methodology-provenance/`,
+`GET /api/v1/programs/{id}/methodology-provenance/` and
+`GET /api/v1/workspace/methodology-provenance/` will return `created_at`, `set_at` and
+`set_by`. `set_at` will be `null` when the value never changed, and missing when the server
+does not know. `set_by` will be `null` for a reader who may not see the name and for a
+change that no person made.
 
 ## Related ADRs
 

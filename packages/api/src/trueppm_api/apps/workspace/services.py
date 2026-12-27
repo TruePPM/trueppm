@@ -191,6 +191,37 @@ def record_audit_event(
     return event
 
 
+#: ``metadata["fields_basis"]`` on a ``SETTINGS_CHANGED`` row whose ``fields`` lists what
+#: changed. A row without it lists what the client sent and proves no change (#3297).
+FIELDS_BASIS_CHANGED = "changed"
+
+
+def workspace_methodology_provenance(*, show_actor: bool) -> dict[str, Any]:
+    """Last change to the workspace default methodology, for the provenance line (ADR-1721).
+
+    ``set_at`` is left out when the newest row naming the field predates ``fields_basis``:
+    that row says only that a page holding the field was saved, so neither a name nor
+    "never" can be claimed from it. There is no ``created_at``, which the workspace does
+    not record.
+    """
+    row = (
+        AuditEvent.objects.filter(
+            event_type=AuditEventType.SETTINGS_CHANGED,
+            metadata__fields__contains=["methodology"],
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if row is None:
+        return {"set_at": None, "set_by": None}
+    if row.metadata.get("fields_basis") != FIELDS_BASIS_CHANGED:
+        return {}
+    return {
+        "set_at": row.created_at,
+        "set_by": (row.actor_label or None) if show_actor else None,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Lifecycle: transfer ownership / export / delete (ADR-0174, #641)
 # ---------------------------------------------------------------------------

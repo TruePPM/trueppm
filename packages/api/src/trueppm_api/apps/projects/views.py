@@ -126,6 +126,11 @@ from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTEN
 from trueppm_api.apps.projects.commitment_status_serializers import (
     SprintCommitmentStatusSerializer,
 )
+from trueppm_api.apps.projects.methodology_provenance import (
+    MethodologyProvenanceSerializer,
+    may_see_methodology_actor,
+    object_provenance,
+)
 from trueppm_api.apps.projects.metric_provenance import (
     BURN_COMBINED_DEFINED,
     BURN_DEFINED,
@@ -2114,7 +2119,9 @@ class ProjectViewSet(
         # what was reported about a project does not stop being the team's to read once
         # the project is closed. Named here rather than left to the default clause so
         # narrowing it is a deliberate edit to a line that says why.
-        if self.action in ("visit", "template_divergence"):
+        # `methodology_provenance` (#3297) is the same shape: when a setting last changed is
+        # still a fair question about an archived project. Its body withholds the name.
+        if self.action in ("visit", "template_divergence", "methodology_provenance"):
             return [IsAuthenticated(), IsProjectMember()]
         # Decisions list (ADR-0167, #748): any project member reaches the endpoint; the
         # finer team-vs-oversight read gate is enforced in the action body via
@@ -5166,6 +5173,26 @@ class ProjectViewSet(
             )
 
         return Response(sections, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary="Get who last changed this project's methodology, and when",
+        responses={200: MethodologyProvenanceSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="methodology-provenance")
+    def methodology_provenance(self, request: Request, pk: str | None = None) -> Response:
+        """The last change to this project's own methodology (ADR-1721, #3297).
+
+        Any project member may read when. ``set_by`` is ``null`` below Scheduler, the role
+        that may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.
+        """
+        from trueppm_api.apps.access.permissions import effective_project_role
+
+        project = self.get_object()
+        self.check_object_permissions(request, project)
+        show_actor = may_see_methodology_actor(
+            request, role=effective_project_role(request, project.pk), floor=Role.SCHEDULER
+        )
+        return Response(object_provenance(project, show_actor=show_actor))
 
     @extend_schema(
         summary="Get this project's template-divergence digest",

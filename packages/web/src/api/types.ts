@@ -231,6 +231,19 @@ export interface OmniSearchResult {
 export type ProgramMethodology = 'WATERFALL' | 'AGILE' | 'HYBRID';
 
 /**
+ * `GET /{projects|programs}/{id}/methodology-provenance/` and
+ * `GET /workspace/methodology-provenance/` (ADR-1721).
+ *
+ * `set_at: null` means the methodology was never changed. A missing `set_at` means the
+ * server does not know, which is not the same thing.
+ */
+export interface MethodologyProvenanceResponse {
+  created_at?: string;
+  set_at?: string | null;
+  set_by?: string | null;
+}
+
+/**
  * Workspace policy for how the default methodology cascades to programs/projects
  * (ADR-0107, issue 955). Because methodology is NOT-NULL on every scope (no null
  * "inherit" sentinel), inheritance is policy-driven: `inherit` locks the per-scope
