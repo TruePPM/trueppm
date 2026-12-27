@@ -438,3 +438,103 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
     await expect(page.getByTestId('next-strip')).toBeHidden();
   });
 });
+
+// #3423. A project whose apply was refused or undone used to have no way back to the
+// gallery: both existing entry points only seed a project they have just created.
+test.describe('applying a template to an existing empty project', () => {
+  const TEMPLATE_ROW = {
+    id: 'tpl-1',
+    name: 'Delivery skeleton',
+    description: 'Phases and gates',
+    source_kind: 'workspace',
+    provenance: 'Workspace',
+    carries: ['structure', 'dependencies'],
+    methodology: 'WATERFALL',
+    task_count: 3,
+    version: 1,
+    program: null,
+    published_at: '2026-08-01T00:00:00Z',
+  };
+  const BLANK_URL = `/projects/${PROJECT_ID}/schedule`;
+
+  async function mockGallery(page: Page, rows: unknown[]) {
+    await page.route(/\/api\/v1\/project-templates\/(\?.*)?$/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: rows.length, next: null, previous: null, results: rows }),
+      }),
+    );
+  }
+
+  test('the blank canvas opens the gallery and hands the apply to the seeding state', async ({
+    page,
+  }) => {
+    await setup(page, { applicationStatus: 'pending', tasks: [] });
+    await mockGallery(page, [TEMPLATE_ROW]);
+    await page.route('**/api/v1/project-templates/tpl-1/apply/', (route) =>
+      route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ queued: true, application: APPLICATION_ID }),
+      }),
+    );
+    await page.goto(BLANK_URL);
+
+    const ways = page.getByLabel('Ways to fill this project');
+    await ways.getByRole('button', { name: 'Apply a template' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Apply a template' });
+    await sheet.getByRole('radio', { name: /Delivery skeleton/ }).click();
+    const applyRequest = page.waitForRequest(
+      (req) => req.url().includes('/project-templates/tpl-1/apply/') && req.method() === 'POST',
+    );
+    await sheet.getByRole('button', { name: 'Apply template' }).click();
+    expect((await applyRequest).postDataJSON()).toEqual({ project: PROJECT_ID });
+
+    await expect(page.getByTestId('schedule-seeding-state')).toBeVisible();
+    await expect(sheet).toBeHidden();
+  });
+
+  test('a retired template is refused inside the sheet, and the canvas is untouched', async ({
+    page,
+  }) => {
+    await setup(page, { tasks: [] });
+    await mockGallery(page, [TEMPLATE_ROW]);
+    await page.route('**/api/v1/project-templates/tpl-1/apply/', (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'template_retired',
+          detail: '"Delivery skeleton" has been retired and can no longer be applied.',
+        }),
+      }),
+    );
+    await page.goto(BLANK_URL);
+    await page
+      .getByLabel('Ways to fill this project')
+      .getByRole('button', { name: 'Apply a template' })
+      .click();
+    const sheet = page.getByRole('dialog', { name: 'Apply a template' });
+    await sheet.getByRole('radio', { name: /Delivery skeleton/ }).click();
+    await sheet.getByRole('button', { name: 'Apply template' }).click();
+    await expect(sheet.getByRole('alert')).toContainText('has been retired');
+    await sheet.getByRole('button', { name: 'Cancel' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('textbox', { name: 'First item name' })).toBeVisible();
+  });
+
+  test('an empty gallery says so without naming a Blank card', async ({ page }) => {
+    await setup(page, { tasks: [] });
+    await mockGallery(page, []);
+    await page.goto(BLANK_URL);
+    await page
+      .getByLabel('Ways to fill this project')
+      .getByRole('button', { name: 'Apply a template' })
+      .click();
+    const sheet = page.getByRole('dialog', { name: 'Apply a template' });
+    await expect(sheet.getByText('No templates yet')).toBeVisible();
+    await expect(sheet.getByText('are ready to use now')).toBeHidden();
+    await expect(sheet.getByRole('button', { name: 'Apply template' })).toBeDisabled();
+  });
+});

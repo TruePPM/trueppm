@@ -57,6 +57,19 @@ describe('TemplateGallery (#2728, superseding #2729)', () => {
     expect(screen.getByText('Yours')).toBeInTheDocument();
   });
 
+  it('names no Blank or Import card when the host is an existing project (#3423)', () => {
+    const { unmount } = renderWithProviders(
+      <TemplateGallery selectedId={null} onSelect={vi.fn()} host="project" />,
+    );
+    expect(screen.getByText('No templates yet')).toBeInTheDocument();
+    expect(screen.queryByText('Blank')).toBeNull();
+    unmount();
+    mockQuery.isError = true;
+    renderWithProviders(<TemplateGallery selectedId={null} onSelect={vi.fn()} host="project" />);
+    expect(screen.getByRole('status')).toHaveTextContent(/fill the project another way/i);
+    expect(screen.queryByText('Blank')).toBeNull();
+  });
+
   it('states what a template carries and what it never carries', () => {
     mockQuery.data = [makeTemplate()];
     renderWithProviders(<TemplateGallery selectedId={null} onSelect={vi.fn()} />);

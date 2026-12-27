@@ -46,6 +46,15 @@ describe('BlankProjectCanvas (#2733)', () => {
     expect(onImport).toHaveBeenCalledOnce();
   });
 
+  it('offers "Apply a template" only when the host wires it (#3423)', async () => {
+    const onApplyTemplate = vi.fn();
+    const { rerender } = render(<BlankProjectCanvas facts={FACTS} onImportFile={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Apply a template' })).toBeNull();
+    rerender(<BlankProjectCanvas facts={FACTS} onApplyTemplate={onApplyTemplate} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply a template' }));
+    expect(onApplyTemplate).toHaveBeenCalledOnce();
+  });
+
   it('hides the fill section entirely for a read-only role', () => {
     // Every fill option writes, so offering them disabled would be a row of dead
     // affordances rather than an invitation.

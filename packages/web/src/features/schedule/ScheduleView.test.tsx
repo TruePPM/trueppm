@@ -77,6 +77,7 @@ let mockSurfaces = { monte_carlo: true, baselines: true };
 // #3312: the seeding state reads the polled template application. `result_summary`
 // is required even while pending — `SeedBanner` dereferences it unguarded once the
 // status reaches `success`, and crashes the whole render without it.
+let mockArchived = false;
 let mockApplicationStatus: string | undefined = 'success';
 vi.mock('@/hooks/useProjectTemplates', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -321,6 +322,7 @@ vi.mock('@/hooks/useProject', () => ({
       // ScheduleView test with `classifyCanUndo={undefined}`, which is exactly the
       // value that makes the disclosure absent and every absence assertion vacuous.
       can_undo_batch_operations: true,
+      is_archived: mockArchived,
     },
     isLoading: false,
   }),
@@ -943,6 +945,7 @@ beforeEach(() => {
   mockRole = ROLE_MEMBER;
   mockCanAuthorOverride = undefined;
   mockRoleError = false;
+  mockArchived = false;
   mockSurfaces = { monte_carlo: true, baselines: true };
   mockApplicationStatus = 'success';
   mockBreakpoint = 'lg';
@@ -3032,6 +3035,45 @@ describe('ScheduleView — build mode (default on desktop, #2682)', () => {
       expect.objectContaining({ name: 'Pour foundations', duration: 1, parent_id: null }),
       expect.objectContaining({ onError: expect.any(Function) as unknown }),
     );
+  });
+});
+
+describe('ScheduleView — apply a template from the blank canvas (#3423)', () => {
+  const offer = () => screen.queryByRole('button', { name: 'Apply a template' });
+
+  it('offers it to a Project Manager on an empty project, and opens the gallery', async () => {
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = ROLE_ADMIN;
+    renderSchedule();
+    await userEvent.click(offer()!);
+    expect(screen.getByRole('dialog', { name: 'Apply a template' })).toBeInTheDocument();
+  });
+
+  it('withholds it from a role the server would refuse', () => {
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = ROLE_MEMBER;
+    renderSchedule();
+    expect(
+      screen.getByRole('complementary', { name: /ways to fill this project/i }),
+    ).toBeInTheDocument();
+    expect(offer()).toBeNull();
+  });
+
+  it('withholds it on an archived project', () => {
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = ROLE_ADMIN;
+    mockArchived = true;
+    renderSchedule();
+    expect(offer()).toBeNull();
+  });
+
+  it('is not offered once the project has rows', () => {
+    mockRole = ROLE_ADMIN;
+    renderSchedule();
+    expect(offer()).toBeNull();
   });
 });
 

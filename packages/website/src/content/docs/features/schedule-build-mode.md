@@ -102,6 +102,8 @@ A project with no tasks opens as a working surface, not an empty card:
 - **A quiet side panel** offers the other ways to fill it — import a file, and the
   project's own stated facts (starts, calendar, default mode, views) so the ruler
   beside it is legible.
+  In 0.5 the panel will also offer **Apply a template** to Project Managers and above:
+  see [Apply a template to an empty project](/features/project-templates/#apply-a-template-to-an-empty-project).
 
 ### Rows without dates are legal
 

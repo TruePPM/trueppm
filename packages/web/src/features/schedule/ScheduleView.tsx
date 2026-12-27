@@ -212,6 +212,7 @@ import { SprintBlastChip } from './SprintBlastChip';
 import { ScheduleDependencyPicker } from './ScheduleDependencyPicker';
 import type { DependencyDirection } from './deps/linkTypes';
 import { PendingCrossProjectReview } from './PendingCrossProjectReview';
+import { BlankProjectStart } from './BlankProjectStart';
 import { SeedBanner } from './SeedBanner';
 import { SeedFailureBanner } from './SeedFailureBanner';
 import { ScheduleStaleBanner } from './ScheduleStaleBanner';
@@ -236,7 +237,6 @@ import {
   BuildModeProvider,
   BuildModeHintStrip,
   BuildModeCheatsheet,
-  BlankProjectCanvas,
   hasUnresolvedOwnerToken,
   findRowByPredicate,
   usePasteMany,
@@ -832,6 +832,37 @@ function resolveEffectiveViewMode(
   viewMode: 'grid' | 'timeline',
 ): 'grid' | 'timeline' {
   return isMobile ? 'timeline' : viewMode;
+}
+
+/**
+ * What the blank canvas needs to offer "Apply a template" (#3423), or `undefined` for a
+ * reader `POST /project-templates/{id}/apply/` would refuse: below Admin, or archived.
+ *
+ * `taskCount` is every row, not the visible ones: a filter that hides them all also draws
+ * the blank canvas, and a template is not offered to that project (ADR-1720).
+ */
+function resolveTemplateApply(
+  project: ReturnType<typeof useProject>['data'],
+  {
+    currentRole,
+    taskCount,
+    isDemoReadOnly,
+    onApplied,
+  }: {
+    currentRole: number | null;
+    taskCount: number;
+    isDemoReadOnly: boolean;
+    onApplied: (applicationId: string) => void;
+  },
+): ComponentProps<typeof BlankProjectStart>['templateApply'] {
+  if (!project || project.is_archived || taskCount > 0 || isDemoReadOnly) return undefined;
+  if (currentRole === null || currentRole < ROLE_ADMIN) return undefined;
+  return {
+    projectId: project.id,
+    projectName: project.name,
+    programId: project.program ?? null,
+    onApplied,
+  };
 }
 
 /** Project start + effective scheduling floor for the before-start prompt (#868/#884). */
@@ -2818,6 +2849,7 @@ export function ScheduleView() {
     void seedQueryClient.invalidateQueries({ queryKey: ['dependencies', projectId] });
   }, [seedApplication?.status, projectId, seedQueryClient]);
 
+  // Also the landing for a template applied from the blank canvas (#3423).
   // A retry from `SeedFailureBanner` (#3348) mints a NEW application, so both of the
   // one-shot latches above have to be released with it. `seedTerminalHandledRef` is
   // a ref that has already fired for the failed apply, so without the reset the
@@ -2825,12 +2857,19 @@ export function ScheduleView() {
   // is sticky state whose effect only restarts a timer, so past 60s the retry would
   // never show the seeding skeleton at all. Both are invisible when wrong — the
   // retry appears to work and then quietly lands on an empty canvas.
-  const handleSeedRetried = useCallback((nextApplicationId: string) => {
+  const handleSeedStarted = useCallback((nextApplicationId: string) => {
     seedTerminalHandledRef.current = false;
     setSeedingTimedOut(false);
     setSeedFailureDismissed(false);
     setSeedApplicationId(nextApplicationId);
   }, []);
+
+  const templateApply = resolveTemplateApply(projectDetail, {
+    currentRole,
+    taskCount: allTasks.length,
+    isDemoReadOnly,
+    onApplied: handleSeedStarted,
+  });
 
   const scheduleSeeding = resolveScheduleSeeding({
     applicationId: seedApplicationId,
@@ -5453,7 +5492,7 @@ export function ScheduleView() {
           projectId={projectId}
           applicationId={seedApplicationId}
           currentRole={currentRole}
-          onRetried={handleSeedRetried}
+          onRetried={handleSeedStarted}
           onDismiss={() => setSeedFailureDismissed(true)}
         />
       )}
@@ -5587,6 +5626,7 @@ export function ScheduleView() {
         handleImportFile={() => setCsvImportOpen(true)}
         handleAddPhase={shellV2 ? handleAddPhase : undefined}
         blankProjectFacts={blankProjectFacts}
+        templateApply={templateApply}
         canvasScrollRef={canvasScrollRef}
         handleCanvasScroll={handleCanvasScroll}
         links={links}
@@ -7624,7 +7664,9 @@ interface ScheduleMainAreaProps {
   handleImportFile: () => void;
   /** Shell v2 only (#5106): "Add phase" on the blank canvas. Absent on v1. */
   handleAddPhase?: () => void;
-  blankProjectFacts: ComponentProps<typeof BlankProjectCanvas>['facts'];
+  blankProjectFacts: ComponentProps<typeof BlankProjectStart>['facts'];
+  /** Applying a template to this empty project (#3423). Absent without the role. */
+  templateApply?: ComponentProps<typeof BlankProjectStart>['templateApply'];
   canvasScrollRef: RefObject<HTMLDivElement | null>;
   handleCanvasScroll: () => void;
   links: ComponentProps<typeof CanvasScheduleTimeline>['links'];
@@ -7753,6 +7795,7 @@ function ScheduleMainAreaEmptyState({
   scheduleSeeding,
   buildModeActive,
   blankProjectFacts,
+  templateApply,
   readOnly,
   handleImportFile,
   handleAddPhase,
@@ -7764,6 +7807,7 @@ function ScheduleMainAreaEmptyState({
   | 'scheduleSeeding'
   | 'buildModeActive'
   | 'blankProjectFacts'
+  | 'templateApply'
   | 'readOnly'
   | 'handleImportFile'
   | 'handleAddPhase'
@@ -7793,8 +7837,9 @@ function ScheduleMainAreaEmptyState({
     // surface, and the fill options sit quietly at the edge so they do not
     // compete with the live row already holding the caret in the outline.
     return (
-      <BlankProjectCanvas
+      <BlankProjectStart
         facts={blankProjectFacts}
+        templateApply={readOnly ? undefined : templateApply}
         onImportFile={readOnly ? undefined : handleImportFile}
         onAddPhase={readOnly ? undefined : handleAddPhase}
       />
@@ -8125,6 +8170,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
             scheduleSeeding={scheduleSeeding}
             buildModeActive={buildModeActive}
             blankProjectFacts={blankProjectFacts}
+            templateApply={props.templateApply}
             readOnly={readOnly}
             handleImportFile={handleImportFile}
             handleAddPhase={props.handleAddPhase}

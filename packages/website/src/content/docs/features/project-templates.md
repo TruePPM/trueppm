@@ -170,12 +170,31 @@ You have three ways forward:
   right there under the banner with the first row waiting for you. Nothing was
   written, so this project is no different from any other new one.
 - **Start again from a different template** by creating a new project from the
-  gallery. Applying a *different* template to a project that already exists is not
-  something you can do yet.
+  gallery. From 0.5 you will also be able to choose another template for this same
+  project: see [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
 
 Dismiss the banner with **×** once you have decided. It appears on phones too,
 above the "No items yet" card on the Schedule and the empty-backlog card on the
 Product Backlog.
+
+### Apply a template to an empty project
+
+:::note[Ships in 0.5]
+This entry point is not in the current release.
+:::
+
+A project that has no rows yet will not need the new project sheet to use a template.
+The blank Schedule's **Ways to fill this project** panel will offer **Apply a
+template**. It will open the same gallery, scoped to the project's program, and the
+rows will arrive the same way, with the same banner and the same undo.
+
+- You will need the **Project Manager** role or above on the project. An archived
+  project will not offer it.
+- It will be there after an apply that failed, and after an apply that you undid, as
+  long as the undo left no rows behind.
+- A project that already has rows will not offer it. A template writes a whole plan's
+  shape. Added to a plan that is under way, it would put a second set of phases under
+  the first.
 
 ### The Next strip
 

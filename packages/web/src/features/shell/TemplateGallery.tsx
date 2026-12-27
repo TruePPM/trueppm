@@ -55,6 +55,12 @@ export interface TemplateGalleryProps {
    * which is why it read as a dead end — it named a screen that did not exist.
    */
   publishFrom?: { id: string; name: string } | null;
+  /**
+   * Which surface hosts the gallery. The fallback copy names the ways out that
+   * surface has: the Start sheet's Blank and Import cards, or the blank canvas's own
+   * fill options, where naming a "Blank" card would point at nothing.
+   */
+  host?: 'start-sheet' | 'project';
 }
 
 /**
@@ -74,6 +80,7 @@ export function TemplateGallery({
   selectedId,
   onSelect,
   publishFrom = null,
+  host = 'start-sheet',
 }: TemplateGalleryProps) {
   const { data: templates, isLoading, isError } = useProjectTemplates(programId);
   const { user } = useCurrentUser();
@@ -150,8 +157,17 @@ export function TemplateGallery({
       <div className="flex flex-col gap-2">
         {heading}
         <p role="status" className="text-xs text-neutral-text-secondary">
-          Couldn&rsquo;t load templates. <strong>Blank</strong> and <strong>Import</strong> still
-          work — this is a template-list problem, not a project-creation problem.
+          {host === 'project' ? (
+            <>
+              Couldn&rsquo;t load templates. Close this to fill the project another way, or open it
+              again to retry.
+            </>
+          ) : (
+            <>
+              Couldn&rsquo;t load templates. <strong>Blank</strong> and <strong>Import</strong>{' '}
+              still work — this is a template-list problem, not a project-creation problem.
+            </>
+          )}
         </p>
       </div>
     );
@@ -188,9 +204,11 @@ export function TemplateGallery({
               <strong>Settings → Templates</strong>, by anyone with Project Manager role on it.
             </p>
           )}
-          <p className="mt-3 text-xs text-neutral-text-secondary">
-            <strong>Blank</strong> and <strong>Import</strong> are ready to use now.
-          </p>
+          {host === 'start-sheet' && (
+            <p className="mt-3 text-xs text-neutral-text-secondary">
+              <strong>Blank</strong> and <strong>Import</strong> are ready to use now.
+            </p>
+          )}
         </div>
       </div>
     );
