@@ -11268,6 +11268,11 @@ class TemplateApplication(models.Model):
     # rather than an FK table: it must survive the tasks being hard-deleted by the
     # tombstone reap, and it is only ever read whole.
     created_task_ids = ArrayField(models.UUIDField(), default=list, blank=True)
+    # The top-level rows the adopter left out, as ``[{"wbs_path", "name"}]`` in WBS order
+    # (ADR-1720). Written with the row rather than passed to the job, so a re-dispatch by
+    # the drain makes the same choice. The name is kept so the record still reads once
+    # the template is gone.
+    excluded_phases = models.JSONField(default=list, blank=True)
     result_summary = models.JSONField(default=dict, blank=True)
     error_detail = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

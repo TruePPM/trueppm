@@ -260,6 +260,7 @@ from trueppm_api.apps.projects.serializers import (
     CycleDetectedError,
     DecisionNoteSerializer,
     DependencySerializer,
+    ExcludedPhaseSerializer,
     ExportStartSerializer,
     FlowMetricsSerializer,
     ForecastSnapshotSerializer,
@@ -1227,6 +1228,10 @@ class TemplateDivergenceSerializer(serializers.Serializer[Any]):
     template_available = serializers.BooleanField()
     applied_at = serializers.DateTimeField(allow_null=True)
     applied_by_name = serializers.CharField(allow_blank=True)
+    excluded_phases = ExcludedPhaseSerializer(
+        many=True,
+        help_text="Top-level rows left out when the template was applied. Never in the counts.",
+    )
     seeded_row_count = serializers.IntegerField()
     unchanged = serializers.IntegerField()
     adapted = serializers.IntegerField()

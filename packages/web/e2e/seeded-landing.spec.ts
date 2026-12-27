@@ -110,6 +110,7 @@ const APPLICATION_SUCCESS = {
   template_version: 1,
   project: PROJECT_ID,
   status: 'success',
+  excluded_phases: [],
   result_summary: { tasks_created: 3, milestones_created: 1, dependencies_created: 0 },
   error_detail: '',
   created_at: '2026-08-05T00:00:00Z',

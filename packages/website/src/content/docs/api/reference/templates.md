@@ -26,7 +26,7 @@ program's templates plus the workspace-wide ones, and `?source_project=` keeps t
 templates published from one project. A malformed id in either is a `400`. Neither can
 surface a program-scoped template from a program you are not a member of.
 
-The detail read adds `outline`, a list of `{name, kind, depth}` in WBS order, where
+The detail read adds `outline`, a list of `{name, kind, depth, wbs_path}` in WBS order, where
 `kind` is `phase`, `gate`, `milestone` or `task` and `depth` is 0 for a top-level
 row. It is read off the same frozen document `apply` writes from. The list endpoint
 leaves it out, so the gallery stays small however large its templates are, and
@@ -75,6 +75,29 @@ requires `project`:
 // POST /api/v1/project-templates/{id}/apply/
 {"project": "<uuid>"}            // required — the project to seed
 ```
+
+:::note[Ships in 0.5]
+`apply` will also take an optional `exclude_phases`: a list of the `wbs_path` of each
+top-level row to leave out, as the template's `outline` reports it.
+
+```json
+{"project": "<uuid>", "exclude_phases": ["2", "5"]}
+```
+
+Those rows, everything under them and every link touching them will not be written. Links
+will not be bridged across the gap. The remaining rows keep the paths the template gave
+them. Leave the field out, or send `[]`, to apply the whole template.
+
+- An unknown path, a nested path, a value that is not a list of strings, or a list that
+  leaves nothing to write will be a **`400`** on `exclude_phases`. Nothing is queued.
+- The application will report `excluded_phases`, a list of `{wbs_path, name}`. When it is
+  not empty, `result_summary` will also carry `tasks_excluded` and `dependencies_excluded`.
+- A second `apply` of the same template while the first is still running returns the first
+  application, but only when both leave out the same rows. Otherwise it will be a **`409`**
+  with `code: apply_in_progress`.
+- [Template divergence](/features/project-templates/#template-divergence) will return the
+  same `excluded_phases`. They are never part of `removed`.
+:::
 
 `name` and `description` are **truncated**, not rejected, when they exceed their
 limits. `new_version` is read permissively: `true`, `"true"` and `"1"` all enable

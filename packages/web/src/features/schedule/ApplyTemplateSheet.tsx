@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { DialogFooter } from '@/components/dialog/DialogFooter';
 import { TemplateGallery } from '@/features/shell/TemplateGallery';
+import { TemplatePhasePicker } from '@/features/shell/TemplatePhasePicker';
+import { useExcludedPhases } from '@/features/shell/useExcludedPhases';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useApplyTemplate, type ProjectTemplate } from '@/hooks/useProjectTemplates';
 import { describeWriteRefusal } from '@/lib/writeRefusal';
@@ -37,6 +39,7 @@ export function ApplyTemplateSheet({
   onClose,
 }: ApplyTemplateSheetProps) {
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
+  const [excluded, setExcluded] = useExcludedPhases(template?.id ?? null);
   const applyMutation = useApplyTemplate();
   const queryClient = useQueryClient();
   const dialogRef = useFocusTrap<HTMLDivElement>(true, onClose);
@@ -54,7 +57,7 @@ export function ApplyTemplateSheet({
   function apply() {
     if (!template || applyMutation.isPending) return;
     applyMutation.mutate(
-      { templateId: template.id, projectId },
+      { templateId: template.id, projectId, excludePhases: excluded },
       {
         onSuccess: (data) => onApplied(data.application),
         onError: (error) => {
@@ -104,6 +107,17 @@ export function ApplyTemplateSheet({
             onSelect={choose}
             host="project"
           />
+          {template && (
+            <div className="mt-3">
+              <TemplatePhasePicker
+                key={template.id}
+                templateId={template.id}
+                templateName={template.name}
+                excluded={excluded}
+                onChange={setExcluded}
+              />
+            </div>
+          )}
         </div>
         <DialogFooter
           onSave={apply}

@@ -6,6 +6,8 @@ import { useProjects } from '@/hooks/useProjects';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { toast } from '@/components/Toast';
 import { TemplateGallery } from './TemplateGallery';
+import { TemplatePhasePicker } from './TemplatePhasePicker';
+import { useExcludedPhases } from './useExcludedPhases';
 import { StartWayCards } from './StartWayCards';
 import { StartCalendarPicker } from './StartCalendarPicker';
 import { useInheritedCalendar } from './useInheritedCalendar';
@@ -243,6 +245,7 @@ export function NewProjectModal({
   // user switches to another way and back, so flipping through the ways to compare
   // them doesn't lose a deliberate pick.
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
+  const [excludedPhases, setExcludedPhases] = useExcludedPhases(template?.id ?? null);
   // Explicit working-calendar override; null = follow the inherited default shown
   // by the picker (nothing sent on create — the server resolves it the same way).
   const [calendarOverride, setCalendarOverride] = useState<string | null>(null);
@@ -539,7 +542,7 @@ export function NewProjectModal({
             // seeded landing (#2731, ADR-0799 §1) has something to poll the
             // moment it mounts, rather than a landing that races its own banner.
             applyTemplate.mutate(
-              { templateId: template.id, projectId: data.id },
+              { templateId: template.id, projectId: data.id, excludePhases: excludedPhases },
               {
                 onSuccess: (applyData) => {
                   onCreated(data.id, {
@@ -650,17 +653,28 @@ export function NewProjectModal({
                     the dialog while Blank/Import's shorter copy sits inside it). */}
                 <div className="min-h-[9rem]">
                   {way === 'template' ? (
-                    <TemplateGallery
-                      programId={selectedProgramId}
-                      selectedId={template?.id ?? null}
-                      onSelect={setTemplate}
-                      // Gives the never-published empty state a route to name
-                      // instead of prose (#2909). Any project the reader can see
-                      // will do: the Settings page states the Project-Manager
-                      // gate itself, so a Member who follows the link is told the
-                      // rule rather than shown a control that cannot be pressed.
-                      publishFrom={publishFrom}
-                    />
+                    <div className="flex flex-col gap-3">
+                      <TemplateGallery
+                        programId={selectedProgramId}
+                        selectedId={template?.id ?? null}
+                        onSelect={setTemplate}
+                        // Gives the never-published empty state a route to name
+                        // instead of prose (#2909). Any project the reader can see
+                        // will do: the Settings page states the Project-Manager
+                        // gate itself, so a Member who follows the link is told the
+                        // rule rather than shown a control that cannot be pressed.
+                        publishFrom={publishFrom}
+                      />
+                      {template && (
+                        <TemplatePhasePicker
+                          key={template.id}
+                          templateId={template.id}
+                          templateName={template.name}
+                          excluded={excludedPhases}
+                          onChange={setExcludedPhases}
+                        />
+                      )}
+                    </div>
                   ) : (
                     <div className="flex flex-col gap-1 rounded-card border border-neutral-border p-3">
                       <span className="text-sm font-medium text-neutral-text-primary">

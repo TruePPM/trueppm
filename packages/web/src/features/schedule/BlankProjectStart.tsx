@@ -2,8 +2,10 @@ import { useState, type ComponentProps } from 'react';
 import { BlankProjectCanvas } from './buildMode';
 import { ApplyTemplateSheet, type ApplyTemplateSheetProps } from './ApplyTemplateSheet';
 
-export interface BlankProjectStartProps
-  extends Omit<ComponentProps<typeof BlankProjectCanvas>, 'onApplyTemplate'> {
+export interface BlankProjectStartProps extends Omit<
+  ComponentProps<typeof BlankProjectCanvas>,
+  'onApplyTemplate'
+> {
   /** What the sheet needs. Absent for a reader the server would refuse. */
   templateApply?: Omit<ApplyTemplateSheetProps, 'onClose'>;
 }

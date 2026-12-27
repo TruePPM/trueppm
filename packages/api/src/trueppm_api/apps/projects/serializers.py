@@ -17342,3 +17342,10 @@ class TaskScheduleBootstrapSerializer(serializers.Serializer[Any]):
     next = serializers.CharField(allow_null=True)
     previous = serializers.CharField(allow_null=True)
     results = TaskScheduleRowSerializer(many=True)
+
+
+class ExcludedPhaseSerializer(serializers.Serializer[Any]):
+    """One top-level template row the adopter chose not to write (ADR-1720)."""
+
+    wbs_path = serializers.CharField(help_text="The row's position in the template.")
+    name = serializers.CharField(allow_blank=True)

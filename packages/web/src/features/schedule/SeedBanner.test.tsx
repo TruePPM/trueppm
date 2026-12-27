@@ -66,6 +66,33 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
     toastMock.error.mockClear();
   });
 
+  it('names the phases left out and the links that went with them (#3087)', async () => {
+    getMock.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes('/template-applications/')
+          ? {
+              ...application,
+              excluded_phases: [{ wbs_path: '2', name: 'Plan' }],
+              result_summary: { ...application.result_summary, dependencies_excluded: 2 },
+            }
+          : project,
+      }),
+    );
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[]}
+        currentRole={ROLE_MEMBER}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    expect(await screen.findByTestId('seed-banner-left-out')).toHaveTextContent(
+      'Left out: Plan. 2 links went with it, so check what the remaining phases wait on.',
+    );
+  });
+
   it('renders the template name and the rows/milestones/dependencies/calendar counts', async () => {
     mockGets();
     render(

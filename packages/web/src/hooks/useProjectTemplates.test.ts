@@ -50,6 +50,7 @@ function application(status: TemplateApplication['status']): TemplateApplication
     status,
     is_undoable: status === 'success',
     undo_blocked_reason: status === 'success' ? '' : 'not_completed',
+    excluded_phases: [],
     result_summary: {},
     error_detail: '',
     created_at: '2026-04-01T00:00:00Z',

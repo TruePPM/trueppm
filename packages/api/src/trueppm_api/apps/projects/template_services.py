@@ -10,7 +10,7 @@ prevent.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.db import transaction
 from django.utils import timezone
@@ -58,6 +58,33 @@ def refuse_retired_template(template: ProjectTemplate) -> None:
         raise TemplateRetired(template.name)
 
 
+#: ``code`` on the ``409`` when an apply of this template with a different choice of
+#: phases is still being written.
+APPLY_IN_PROGRESS_CODE = "apply_in_progress"
+
+
+class ApplyInProgress(APIException):
+    """This template is already being applied here with other phases left out.
+
+    Adopting that application would hand the caller a plan holding phases they asked to
+    leave out, and queueing a second one would seed the phases both share twice.
+    """
+
+    status_code = 409
+    default_code = APPLY_IN_PROGRESS_CODE
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            detail={
+                "code": APPLY_IN_PROGRESS_CODE,
+                "detail": (
+                    f"“{name}” is already being applied to this project with a different "
+                    "choice of phases. Wait for it to finish, then undo it or apply again."
+                ),
+            }
+        )
+
+
 def template_versions(template: ProjectTemplate) -> list[ProjectTemplate]:
     """Every version in ``template``'s supersede chain, newest first, itself included.
 
@@ -71,7 +98,7 @@ def template_versions(template: ProjectTemplate) -> list[ProjectTemplate]:
     rows = {
         row.pk: row
         for row in ProjectTemplate.objects.filter(
-            name=template.name, program_id=template.program_id, is_published=True
+            name=template.name, program_id=cast("Any", template.program_id), is_published=True
         ).defer("structure")
     }
     chain = {template.pk}
@@ -140,6 +167,7 @@ def enqueue_template_apply(
     project: Project,
     *,
     applied_by: Any = None,
+    excluded_phases: list[dict[str, str]] | None = None,
 ) -> TemplateApplication:
     """Record the adoption and queue the seeding job.
 
@@ -162,6 +190,10 @@ def enqueue_template_apply(
     queues, and so does re-applying a template whose earlier application has
     finished. The template row is locked first so two concurrent requests serialize
     here and the second one sees the first one's row instead of racing past it.
+
+    ``excluded_phases`` is the output of ``resolve_excluded_phases``, never raw input.
+    A live application is adopted only when it leaves out the same rows; otherwise this
+    raises :class:`ApplyInProgress`.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
     from trueppm_api.apps.projects.models import (
@@ -196,7 +228,10 @@ def enqueue_template_apply(
         .order_by("-created_at")
         .first()
     )
+    excluded = excluded_phases or []
     if live is not None:
+        if live.excluded_phases != excluded:
+            raise ApplyInProgress(template.name)
         return live
 
     application = TemplateApplication.objects.create(
@@ -205,6 +240,7 @@ def enqueue_template_apply(
         template_version=template.version,
         project=project,
         applied_by=applied_by,
+        excluded_phases=excluded,
     )
 
     def _dispatch() -> None:

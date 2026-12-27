@@ -27254,7 +27254,7 @@
                         "description": "Two causes, and a client must tell them apart: the caller is below Project Manager (Admin) on the project, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
                     },
                     "409": {
-                        "description": "The template is retired: ``code: template_retired``. Nothing was queued. Pick a template the gallery still lists."
+                        "description": "Nothing was queued. ``template_retired``: the template is retired, so pick one the gallery still lists. ``apply_in_progress``: this template is still being applied to the project with a different ``exclude_phases``, so wait for that one."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -86522,6 +86522,23 @@
                 "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed",
                 "x-trueppm-enum": "open"
             },
+            "ExcludedPhase": {
+                "type": "object",
+                "description": "One top-level template row the adopter chose not to write (ADR-1720).",
+                "properties": {
+                    "wbs_path": {
+                        "type": "string",
+                        "description": "The row's position in the template."
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "wbs_path"
+                ]
+            },
             "ExecutorKindEnum": {
                 "enum": [
                     "human",
@@ -106255,6 +106272,14 @@
                         "type": "string",
                         "format": "uuid",
                         "description": "Project to seed from this template. Required."
+                    },
+                    "exclude_phases": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "`wbs_path` of each top-level row to leave out, as the template's `outline` reports it. The row, everything under it and every link touching it are not written. Omit it, or send an empty list, to apply the whole template."
                     }
                 },
                 "required": [
@@ -106488,12 +106513,17 @@
                         "type": "integer",
                         "minimum": 0,
                         "description": "WBS depth, 0 for a top-level row."
+                    },
+                    "wbs_path": {
+                        "type": "string",
+                        "description": "Position in the template. What `exclude_phases` takes for a top-level row."
                     }
                 },
                 "required": [
                     "depth",
                     "kind",
-                    "name"
+                    "name",
+                    "wbs_path"
                 ]
             },
             "ProjectTemplateOutlineItemKindEnum": {
@@ -124091,6 +124121,14 @@
                             }
                         ]
                     },
+                    "excluded_phases": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExcludedPhase"
+                        },
+                        "readOnly": true,
+                        "description": "Top-level rows left out of this apply."
+                    },
                     "result_summary": {
                         "readOnly": true
                     },
@@ -124121,6 +124159,7 @@
                     "completed_at",
                     "created_at",
                     "error_detail",
+                    "excluded_phases",
                     "id",
                     "is_undoable",
                     "project",
@@ -124203,6 +124242,14 @@
                             }
                         ]
                     },
+                    "excluded_phases": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExcludedPhase"
+                        },
+                        "readOnly": true,
+                        "description": "Top-level rows left out of this apply."
+                    },
                     "result_summary": {
                         "readOnly": true
                     },
@@ -124255,6 +124302,7 @@
                     "completed_at",
                     "created_at",
                     "error_detail",
+                    "excluded_phases",
                     "id",
                     "is_undoable",
                     "project",
@@ -124322,6 +124370,13 @@
                     "applied_by_name": {
                         "type": "string"
                     },
+                    "excluded_phases": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExcludedPhase"
+                        },
+                        "description": "Top-level rows left out when the template was applied. Never in the counts."
+                    },
                     "seeded_row_count": {
                         "type": "integer"
                     },
@@ -124346,6 +124401,7 @@
                     "application_count",
                     "applied_at",
                     "applied_by_name",
+                    "excluded_phases",
                     "project",
                     "removed",
                     "seeded_row_count",

@@ -19,6 +19,7 @@ const DIGEST: TemplateDivergence = {
   template_available: true,
   applied_at: '2026-08-12T09:00:00Z',
   applied_by_name: 'Kelly',
+  excluded_phases: [],
   seeded_row_count: 42,
   unchanged: 30,
   adapted: 8,

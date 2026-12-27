@@ -103,6 +103,28 @@ describe('ApplyTemplateSheet (#3423)', () => {
     expect(applyButton()).toBeEnabled();
   });
 
+  it('sends the phases left out (#3087)', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.click(await screen.findByRole('radio', { name: /house shape/i }));
+    get.mockResolvedValue({
+      data: {
+        outline: [
+          { name: 'Plan', kind: 'phase', depth: 0, wbs_path: '1' },
+          { name: 'Scope', kind: 'task', depth: 1, wbs_path: '1.1' },
+          { name: 'Close', kind: 'phase', depth: 0, wbs_path: '2' },
+        ],
+      },
+    });
+    await user.click(screen.getByRole('button', { name: /leave phases out/i }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Close' }));
+    await user.click(applyButton());
+    expect(post).toHaveBeenCalledWith('/project-templates/t1/apply/', {
+      project: 'p1',
+      exclude_phases: ['2'],
+    });
+  });
+
   it('closes on Escape without applying', async () => {
     const user = userEvent.setup();
     const { onClose } = renderSheet();

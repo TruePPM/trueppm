@@ -67,14 +67,18 @@ from trueppm_api.apps.projects.project_templates import (
     OUTLINE_KIND_MILESTONE,
     OUTLINE_KIND_PHASE,
     OUTLINE_KIND_TASK,
+    PhaseExclusionError,
     TemplateStructureError,
     extract_structure,
     outline_structure,
+    resolve_excluded_phases,
     summarize_structure,
     validate_structure,
 )
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
+from trueppm_api.apps.projects.serializers import ExcludedPhaseSerializer
 from trueppm_api.apps.projects.template_services import (
+    APPLY_IN_PROGRESS_CODE,
     TEMPLATE_RETIRED_CODE,
     enqueue_template_apply,
     refuse_retired_template,
@@ -298,8 +302,29 @@ _ApplyRequestSerializer = inline_serializer(
     name="ProjectTemplateApply",
     fields={
         "project": serializers.UUIDField(help_text="Project to seed from this template. Required."),
+        "exclude_phases": serializers.ListField(
+            child=serializers.CharField(),
+            required=False,
+            help_text=(
+                "`wbs_path` of each top-level row to leave out, as the template's `outline` "
+                "reports it. The row, everything under it and every link touching it are not "
+                "written. Omit it, or send an empty list, to apply the whole template."
+            ),
+        ),
     },
 )
+
+
+def _exclude_phases_input(body: Any) -> list[str]:
+    """``exclude_phases`` from an apply body, or a ``400`` naming the field.
+
+    Checked by type rather than coerced: a bare string is iterable, so ``"12"`` would
+    otherwise be read as the two rows ``1`` and ``2``.
+    """
+    value = body.get("exclude_phases", [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValidationError({"exclude_phases": "Must be a list of WBS paths."})
+    return value
 
 
 def _uuid_query_param(request: Request | None, name: str) -> uuid.UUID | None:
@@ -322,12 +347,11 @@ def _uuid_query_param(request: Request | None, name: str) -> uuid.UUID | None:
 def current_versions(qs: QuerySet[ProjectTemplate]) -> QuerySet[ProjectTemplate]:
     """Narrow ``qs`` to what the gallery offers: the newest version of each live chain.
 
-    Drops retired rows and rows a later version replaced. Reads the ``has_successor``
-    annotation, so ``qs`` must carry :func:`_has_successor`. One hop is enough:
+    Drops retired rows and rows a later version replaced. One hop is enough:
     :func:`retire_template` stamps every earlier version too, so a retired successor
     never has a live predecessor to bring back.
     """
-    return qs.filter(retired_at__isnull=True, has_successor=False)
+    return qs.filter(~_has_successor(), retired_at__isnull=True)
 
 
 def _has_successor() -> Exists:
@@ -538,7 +562,7 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
         if (obj.published_by_id or obj.owner_id) == user.pk:
             return True
         if "_is_workspace_admin" not in self.context:
-            self.context["_is_workspace_admin"] = is_workspace_admin(user)
+            cast("dict[str, Any]", self.context)["_is_workspace_admin"] = is_workspace_admin(user)
         return bool(self.context["_is_workspace_admin"])
 
     def get_task_count(self, obj: ProjectTemplate) -> int:
@@ -635,6 +659,10 @@ _OUTLINE_ITEMS = inline_serializer(
         "depth": serializers.IntegerField(
             help_text="WBS depth, 0 for a top-level row.", min_value=0
         ),
+        "wbs_path": serializers.CharField(
+            allow_blank=True,
+            help_text="Position in the template. What `exclude_phases` takes for a top-level row.",
+        ),
     },
 )
 
@@ -706,6 +734,10 @@ class TemplateApplicationSerializer(
 ):
     """The adoption record — also what the Start sheet polls while seeding runs."""
 
+    excluded_phases = ExcludedPhaseSerializer(
+        many=True, read_only=True, help_text="Top-level rows left out of this apply."
+    )
+
     class Meta:
         model = TemplateApplication
         fields = [  # noqa: RUF012
@@ -718,6 +750,7 @@ class TemplateApplicationSerializer(
             "status",
             "is_undoable",
             "undo_blocked_reason",
+            "excluded_phases",
             "result_summary",
             "error_detail",
             "created_at",
@@ -1220,8 +1253,10 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             403: OpenApiResponse(description=_ARCHIVED_403),
             409: OpenApiResponse(
                 description=(
-                    f"The template is retired: ``code: {TEMPLATE_RETIRED_CODE}``. Nothing "
-                    "was queued. Pick a template the gallery still lists."
+                    f"Nothing was queued. ``{TEMPLATE_RETIRED_CODE}``: the template is "
+                    "retired, so pick one the gallery still lists. "
+                    f"``{APPLY_IN_PROGRESS_CODE}``: this template is still being applied to "
+                    "the project with a different ``exclude_phases``, so wait for that one."
                 )
             ),
         },
@@ -1243,7 +1278,8 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         commits, and it is what the Start sheet polls.
         """
         template = self.get_object()
-        project_id = object_body(request).get("project")
+        body = object_body(request)
+        project_id = body.get("project")
         if not project_id:
             raise ValidationError({"project": "This field is required."})
         try:
@@ -1279,9 +1315,16 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             validate_structure(template.structure)
         except TemplateStructureError as exc:
             raise ValidationError({"template": str(exc)}) from exc
+        try:
+            excluded = resolve_excluded_phases(template.structure, _exclude_phases_input(body))
+        except PhaseExclusionError as exc:
+            raise ValidationError({"exclude_phases": str(exc)}) from exc
 
         application = enqueue_template_apply(
-            template, project, applied_by=cast("Any", request.user)
+            template,
+            project,
+            applied_by=cast("Any", request.user),
+            excluded_phases=excluded,
         )
         return Response(
             {"queued": True, "application": str(application.id)},

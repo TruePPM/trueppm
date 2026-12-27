@@ -122,6 +122,19 @@ describe('SeedFailureBanner (#3348)', () => {
     expect(screen.queryByTestId('seed-failure-banner-live')).not.toBeInTheDocument();
   });
 
+  it('retries with the phases that were left out the first time (#3087)', async () => {
+    mockApplication({ excluded_phases: [{ wbs_path: '2', name: 'Plan' }] });
+    postMock.mockResolvedValue({ data: { queued: true, application: 'app-2' } });
+    renderBanner();
+    fireEvent.click(await screen.findByTestId('seed-failure-banner-retry'));
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/project-templates/tmpl-1/apply/', {
+        project: 'proj-1',
+        exclude_phases: ['2'],
+      }),
+    );
+  });
+
   it('puts the recovery control before the dismiss in the DOM', async () => {
     // A first tab stop that destroys the surface's payload is the wrong first tab
     // stop — this banner is the only reader of `error_detail` anywhere in the web.

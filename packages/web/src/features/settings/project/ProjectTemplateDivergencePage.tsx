@@ -82,6 +82,15 @@ function Adopted({ digest }: { digest: TemplateDivergence }) {
           </p>
         )}
 
+        {(digest.excluded_phases ?? []).length > 0 && (
+          // Stated apart from the counts: these rows were never written, so they are not
+          // something this team removed.
+          <p className="mt-1 text-sm text-neutral-text-secondary">
+            Left out when it was applied: {digest.excluded_phases.map((p) => p.name).join(', ')}.
+            Not counted below.
+          </p>
+        )}
+
         <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-4">
           <Stat
             value={digest.unchanged}

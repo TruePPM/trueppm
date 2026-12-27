@@ -89,6 +89,14 @@ export interface TemplateOutlineItem {
   kind: 'phase' | 'gate' | 'milestone' | 'task';
   /** WBS depth, 0 for a top-level row. */
   depth: number;
+  /** Position in the template; for a top-level row, what `exclude_phases` takes. */
+  wbs_path: string;
+}
+
+/** One top-level row left out of an apply. */
+export interface ExcludedPhase {
+  wbs_path: string;
+  name: string;
 }
 
 /** `GET /project-templates/{id}/` — the gallery row plus its outline. */
@@ -127,6 +135,8 @@ export interface TemplateApplication {
   /** May THIS caller undo it now (#4294)? `true` exactly when `undo_blocked_reason` is `''`. */
   is_undoable: boolean;
   undo_blocked_reason: '' | 'already_undone' | 'not_completed' | 'project_archived' | 'forbidden';
+  /** Top-level rows the adopter left out (#3087). Empty for a whole-template apply. */
+  excluded_phases: ExcludedPhase[];
   /**
    * `tasks_created`/`milestones_created`/`dependencies_created` are read off what
    * `materialize_structure` already built in memory at apply time (ADR-0799 §2) —
@@ -138,6 +148,9 @@ export interface TemplateApplication {
     tasks_created?: number;
     milestones_created?: number;
     dependencies_created?: number;
+    /** Only when phases were left out: rows and links that were not written with them. */
+    tasks_excluded?: number;
+    dependencies_excluded?: number;
     undo?: { deleted: number; kept: number };
     /** Edges or rows the apply skipped (e.g. a Start-to-Start link out of a summary). */
     warnings?: string[];
@@ -242,10 +255,18 @@ export function useTemplatePreview(
  */
 export function useApplyTemplate() {
   return useMutation({
-    mutationFn: async (vars: { templateId: string; projectId: string }) => {
+    mutationFn: async (vars: {
+      templateId: string;
+      projectId: string;
+      /** `wbs_path` of each top-level row to leave out (#3087). */
+      excludePhases?: readonly string[];
+    }) => {
       const res = await apiClient.post<{ queued: boolean; application: string }>(
         `/project-templates/${vars.templateId}/apply/`,
-        { project: vars.projectId },
+        {
+          project: vars.projectId,
+          ...(vars.excludePhases?.length ? { exclude_phases: vars.excludePhases } : {}),
+        },
       );
       return res.data;
     },
@@ -421,6 +442,8 @@ export interface TemplateDivergence {
   applied_at: string | null;
   /** '' once the adopter's account is deleted — never a fabricated placeholder. */
   applied_by_name: string;
+  /** Left out when the template was applied (#3087). Never part of the counts below. */
+  excluded_phases: ExcludedPhase[];
   seeded_row_count: number;
   /** Seeded, still here, nobody has touched it. */
   unchanged: number;

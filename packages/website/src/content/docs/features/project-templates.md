@@ -102,6 +102,28 @@ needs only authentication — for a workspace-wide template. A template publishe
 from inside a program is offered only to that program's members; everyone else's
 gallery simply omits it.
 
+### Leave phases out
+
+:::note[Ships in 0.5]
+This choice is not in the current release.
+:::
+
+A template often fits except for one phase. From 0.5 you will be able to leave whole phases
+out before you apply it. Choose the template, open **Leave phases out**, and clear the
+phases you do not want. Both the new project sheet and the blank Schedule will offer it.
+
+- A phase you leave out will not be written, and neither will anything under it.
+- Every link to a row in that phase will be left out too. TruePPM will not draw a new link
+  across the gap. A phase that waited on the missing one will start free, and the banner
+  will say how many links went.
+- At least one top-level row has to stay.
+- [Template divergence](#template-divergence) will name what you left out. It will not count
+  it as **Removed**.
+- Undo will work as it does for a whole template, and **Try again** after a failed apply
+  will make the same choice.
+
+You will choose whole phases only. To trim inside a phase, apply it and edit the rows.
+
 ## Landing on a seeded schedule
 
 For a waterfall or hybrid template, applying it lands you straight on the
