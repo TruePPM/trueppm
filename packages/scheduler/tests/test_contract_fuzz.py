@@ -1480,8 +1480,8 @@ _BASELINE_RESULT = schedule(_BASELINE)
 def _foreign_milestone_project(successor_id: str) -> Project:
     """``_BASELINE`` plus a milestone whose successor ``_BASELINE_RESULT`` has no row for.
 
-    The successor is not a dependency of the queried ``t0``, so only the milestone
-    replay reads it (#5518).
+    The successor is not a dependency of the queried ``t0``: the milestone replay used to
+    leak its id (#5518), and now the id comparison refuses the result first (#5025).
     """
     return Project(
         id="p",
@@ -1517,17 +1517,21 @@ def _malformed_derive_project(kind: str) -> Project:
 
 
 def _relabeled_baseline(project: Project) -> ScheduleResult:
-    """``_BASELINE_RESULT`` carrying ``project``'s id and task inputs, dates unchanged.
+    """``_BASELINE_RESULT``'s dates under ``project``'s id, task ids and task inputs.
 
-    derive_value refuses a result whose id or task inputs differ (#5025), so only this
-    form still reaches the derivation with dates that are not the project's.
+    derive_value refuses a result whose id, task ids or task inputs differ (#5025), so
+    only this form still reaches the derivation with dates that are not the project's.
     """
-    drawn = {t.id: t for t in project.tasks if isinstance(t, Task)}
+    dated = {row.id: row for row in _BASELINE_RESULT.tasks}
+    spare = _BASELINE_RESULT.tasks[-1]
     rows = [
-        dataclasses.replace(row, **{n: getattr(drawn[row.id], n) for n in _ROW_INPUTS})
-        if row.id in drawn
-        else row
-        for row in _BASELINE_RESULT.tasks
+        dataclasses.replace(
+            dated.get(t.id, spare) if isinstance(t.id, str) else spare,
+            id=t.id,
+            **{n: getattr(t, n) for n in _ROW_INPUTS},
+        )
+        for t in project.tasks
+        if isinstance(t, Task)
     ]
     return dataclasses.replace(_BASELINE_RESULT, project_id=project.id, tasks=rows)
 

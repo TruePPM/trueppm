@@ -266,11 +266,14 @@ after any change to the project: a result explains the project it was computed f
 
 From 0.5, `derive_value()` will compare a `result` that `schedule()` did not return for
 that very project object (one read back from a pickle, or made from another project) with
-the project first. It will raise `InvalidScheduleInput` when the `project_id` differs or
+the project first. It will raise `UnknownTaskError` when the two do not hold the same task
+ids: a task that is linked to nothing still moves the project finish, and with it every
+late date and float. It will raise `InvalidScheduleInput` when the `project_id` differs or
 when a task's duration, progress, recorded dates, `planned_start` or calendar id differs.
-Two kinds of change are **not** detected, and give a stale value with no error: a project
-edited in place after `schedule()`, and a changed link, calendar, `start_date` or
-`status_date`, which a result keeps no copy of.
+Two kinds of change are **not** detected, and give a stale value with no error: any edit
+made in place to the project after `schedule()` returned that result, and a changed link,
+calendar (`calendar` or an entry of `calendars`), `start_date` or `status_date`, which a
+result keeps no copy of.
 
 This is what lets a UI (or an AI agent) answer "why is this task starting on the
 17th?" with the actual dependency instead of a guess — the value returned is
@@ -812,7 +815,7 @@ each is individually catchable:
 | `SimulationCapExceeded` | A Monte Carlo size cap: `runs` over `max_runs`; more tasks than `max_tasks`; `return_samples=True` over 50,000,000 `runs x tasks` cells; a `runs x tasks` product over the hard ceiling on sampled durations; a velocity team capacity running past the representable date range; the working-day indices over `max_index_cells`; and, as the subclass `SimulationTimeExceeded`, a passed `deadline`. |
 | `SimulationTimeExceeded` | From 0.5: `monte_carlo(deadline=…)` passed its `time.monotonic()` deadline before the run finished. A subclass of `SimulationCapExceeded`, so a handler for the size caps catches it too. The deadline is checked at phase boundaries: sampling, each calendar's working-day index, each new lag-delta array, each forward-pass chunk, the distribution build, the sensitivity tornado, each target result and the cost result. A run can therefore overshoot it by up to one of those phases. |
 | `InvalidScheduleInput` | The input is structurally valid but out of range, or the wrong type (see below), including `monte_carlo`'s own `sensitivity_cap`, `max_runs`, `max_tasks`, `max_lag_delta_cells` and (from 0.5) `max_index_cells`. From 0.5, messages that echo a value will cap it at 200 characters and escape control characters, and a message that lists ids names at most ten and then a count; no input, however large or deeply nested, makes a message raise instead. |
-| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project. From 0.5, it is also raised when (with a supplied `result`) the derivation has to read a task the `result` has no row for: a dependency of that task or, for a project with a zero-duration task or an open task with no remaining work, a successor of a milestone elsewhere in the project. A `result` that belongs to another project, or to other task inputs, is an `InvalidScheduleInput` instead (see [Explaining a result](#explaining-a-result)). |
+| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project. From 0.5, it is also raised when a supplied `result` and the project do not hold the same task ids; the message names the ids that differ. When the project gained tasks in place after `schedule()` returned that `result`, the ids are not compared, and it is raised only if the derivation has to read a task the `result` has no row for. A `result` with another `project_id`, or computed from other task inputs, is an `InvalidScheduleInput` instead (see [Explaining a result](#explaining-a-result)). |
 
 **What this guarantee actually covers.** `Project.from_dict()` / `Project.from_json()`
 — the untrusted-input path — type-check and coerce every field, so a malformed

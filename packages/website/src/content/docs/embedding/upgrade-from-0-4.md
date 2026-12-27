@@ -49,7 +49,7 @@ The text of the parse errors also changes: it names the field, and the task or t
 
 ### `derive_value()` refuses a `result` from another project
 
-`derive_value(project, ..., result=result)` raises `InvalidScheduleInput` when `result` has another `project_id` or was computed from other task inputs. 0.4 returned the dates in `result`. Pass the result of `schedule(project)` for the same project.
+`derive_value(project, ..., result=result)` raises `InvalidScheduleInput` when `result` has another `project_id` or was computed from other task inputs, and `UnknownTaskError` when it does not hold the same task ids as `project`. 0.4 returned the dates in `result`. A changed link, calendar, `start_date` or `status_date`, and a project edited in place, are not detected. Pass the result of `schedule(project)` for the same project.
 
 ## 2. Numbers that change without an error
 

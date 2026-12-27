@@ -26,7 +26,8 @@ change between releases. Pin an exact version (e.g.
   own extra keys (a comment, a holiday name) before you load a document. Everything
   `to_dict()` writes still loads.
 - **Breaking: `derive_value(result=...)` refuses a result from another project**, or one
-  computed from other task inputs, with `InvalidScheduleInput`
+  computed from other task inputs, with `InvalidScheduleInput`, and one that does not hold
+  the same task ids with `UnknownTaskError`
   ([#5025](https://gitlab.com/trueppm/trueppm/-/issues/5025)). It used to
   return that result's dates explained by this project's links. A changed link, calendar,
   `start_date` or `status_date`, and a project edited in place after `schedule()`, are

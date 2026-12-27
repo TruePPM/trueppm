@@ -91,6 +91,7 @@ from trueppm_scheduler.models import (
     DependencyType,
     Project,
     Task,
+    _short_list,
     _short_repr,
 )
 
@@ -1811,11 +1812,11 @@ def _check_result_matches(project: Project, result: ScheduleResult) -> None:
     """Refuse a result made for another project or from other task inputs (#5025).
 
     Such a result used to answer with its own dates and ``project``'s links, so the
-    binding constraint could explain a value ``project`` does not have. A task the
-    result has no row for is not a mismatch here: a derivation reads few rows, and one
-    that needs a missing row refuses it by name. The result keeps no copy of the
-    links, the calendars, ``start_date`` or ``status_date``, so a change to one of
-    those cannot be seen.
+    binding constraint could explain a value ``project`` does not have. The task ids
+    must be the same both ways: a task that is linked to nothing still moves
+    ``project_finish``, and with it every late date and float. The result keeps no copy
+    of the links, the calendars, ``start_date`` or ``status_date``, so a change to one
+    of those cannot be seen.
     """
     if result.project_id != project.id:
         raise InvalidScheduleInput(
@@ -1823,9 +1824,21 @@ def _check_result_matches(project: Project, result: ScheduleResult) -> None:
             f"not {_short_repr(project.id)}."
         )
     rows = {row.id: row for row in result.tasks}
+    project_ids = {task.id for task in project.tasks}
+    if rows.keys() != project_ids:
+        parts = []
+        if missing := [task.id for task in project.tasks if task.id not in rows]:
+            parts.append("in project but not result: " + _short_list(missing))
+        if extra := [row_id for row_id in rows if row_id not in project_ids]:
+            parts.append("in result but not project: " + _short_list(extra))
+        raise UnknownTaskError(
+            "The supplied result does not match the project: task ids differ ("
+            + "; ".join(parts)
+            + "). Re-run schedule()."
+        )
     for task in project.tasks:
-        row = rows.get(task.id)
-        if row is None or _row_inputs(row) == _row_inputs(task):
+        row = rows[task.id]
+        if _row_inputs(row) == _row_inputs(task):
             continue
         name = next(n for n in _ROW_INPUTS if getattr(row, n) != getattr(task, n))
         raise InvalidScheduleInput(
@@ -1881,8 +1894,9 @@ def derive_value(
             unchanged since that call: a ``project`` mutated in place after
             scheduling yields stale derived values, with no error. A result from
             anywhere else (unpickled, or made from another object) is compared with
-            ``project`` first and refused when its ``project_id`` or a task's inputs
-            differ. It keeps no copy of the links, the calendars, ``start_date`` or
+            ``project`` first and refused when its ``project_id``, its set of task
+            ids or a task's inputs differ. It keeps no copy of the links, the
+            calendars (``calendar`` and ``calendars``), ``start_date`` or
             ``status_date``, so a change to one of those is not detected and also
             yields stale values.
 
@@ -1891,10 +1905,12 @@ def derive_value(
         contribution, and which pass set the value.
 
     Raises:
-        UnknownTaskError: If ``task_id`` names no task in the project, or the
-            derivation has to read a task that ``result`` has no row for: a
-            dependency of ``task_id`` or, when a milestone replay runs, a successor
-            of a milestone anywhere in ``project``.
+        UnknownTaskError: If ``task_id`` names no task in the project, or ``result``
+            and ``project`` do not hold the same task ids (the message names the
+            ids that differ). When ``project`` gained tasks in place after
+            :func:`schedule` returned ``result`` for it, the ids are not compared,
+            and this is raised only if the derivation has to read a task that
+            ``result`` has no row for.
         CyclicDependencyError: If ``result`` was supplied and the derivation reaches
             the milestone replay (the project has a zero-duration task) over a
             ``project`` that has gained a dependency cycle since ``result`` was

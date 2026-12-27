@@ -194,10 +194,11 @@ def _require_rows(g: _DiGraph, rows: dict[str, Task], instants: dict[str, _Insta
     """Refuse a supplied result that lacks what :func:`_milestone_free_instants` reads.
 
     The graph and instants come from ``project`` but the rows from the caller's
-    ``result``, which may be another project's or an older one. Mirrors that
-    function's reads exactly, so a foreign result that does hold them is still
-    accepted: the successors of each start-of-day milestone, the milestone's own
-    row for a live successor, and a live work successor's early dates.
+    ``result``. ``derive_value`` compares the two sets of task ids, except for a
+    project edited in place after :func:`schedule` returned that result, so a row can
+    be missing here. Mirrors that function's reads exactly: the successors of each
+    start-of-day milestone, the milestone's own row for a live successor, and a live
+    work successor's early dates.
     """
     for node_id, (_, start_display) in instants.items():
         if not start_display:

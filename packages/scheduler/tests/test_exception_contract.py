@@ -294,12 +294,16 @@ def test_derive_value_unhashable_or_non_string_task_id(task_id: Any) -> None:
 
 
 def test_derive_value_dangling_dependency_in_prebuilt_result() -> None:
-    """#2182: a dependency naming a task absent from ``result`` is UnknownTaskError."""
+    """#2182: a link to a task added in place, absent from ``result``, is UnknownTaskError."""
     p = _base_project()
     res = schedule(p)
-    stale = dataclasses.replace(res, tasks=[t for t in res.tasks if t.id != "A"])
-    with pytest.raises(UnknownTaskError, match="A"):
-        derive_value(p, "B", Quantity.EARLY_START, result=stale)
+    p.tasks.append(Task(id="C", name="C", duration=timedelta(days=1)))
+    p.dependencies.append(Dependency(predecessor_id="C", successor_id="B"))
+    with pytest.raises(UnknownTaskError) as exc:
+        derive_value(p, "B", Quantity.EARLY_START, result=res)
+    assert str(exc.value) == (
+        "Dependency of task 'B' references task 'C', which is not in the supplied result."
+    )
 
 
 def _milestone_chain_project() -> Project:
@@ -313,24 +317,48 @@ def _milestone_chain_project() -> Project:
     return base
 
 
-@pytest.mark.parametrize("missing", ["join", "m"])
-def test_derive_value_milestone_replay_row_missing_from_result(missing: str) -> None:
+def _scheduled_before(project: Project, *added: str) -> Any:
+    """``schedule()``'s own result for ``project``, which then gained ``added`` in place.
+
+    derive_value compares the task ids of any other result (#5025), so this is the
+    only way left for a row the replay reads to be missing.
+    """
+    tasks, links = project.tasks, project.dependencies
+    project.tasks = [t for t in tasks if t.id not in added]
+    project.dependencies = [
+        d for d in links if d.predecessor_id not in added and d.successor_id not in added
+    ]
+    res = schedule(project)
+    project.tasks, project.dependencies = tasks, links
+    return res
+
+
+@pytest.mark.parametrize(
+    ("added", "message"),
+    [
+        (
+            ("m", "join"),
+            "Dependency of task 'm' references task 'join', which is not in the supplied result.",
+        ),
+        (("m",), "Task 'm' is not in the supplied result."),
+    ],
+)
+def test_derive_value_milestone_replay_row_missing_from_result(
+    added: tuple[str, ...], message: str
+) -> None:
     """#5518: the replay reads rows far from the queried task; a missing one is named."""
     p = _milestone_chain_project()
-    res = schedule(p)
-    stale = dataclasses.replace(res, tasks=[t for t in res.tasks if t.id != missing])
-    with pytest.raises(UnknownTaskError, match=f"'{missing}'.*not in the supplied result"):
-        derive_value(p, "A", "early_start", result=stale)
+    with pytest.raises(UnknownTaskError) as exc:
+        derive_value(p, "A", "early_start", result=_scheduled_before(p, *added))
+    assert str(exc.value) == message
 
 
-def test_derive_value_accepts_a_result_holding_every_row_read() -> None:
-    """Rows the replay never reads may be absent from a supplied result."""
+def test_derive_value_after_an_in_place_edit_needs_only_the_rows_it_reads() -> None:
+    """An unlinked milestone added in place is never read, so its row may be absent."""
     p = _milestone_chain_project()
-    res = schedule(p)
-    other = _milestone_chain_project()
-    other.dependencies = [Dependency(predecessor_id="m", successor_id="join")]
-    partial = dataclasses.replace(res, tasks=[t for t in res.tasks if t.id != "B"])
-    assert derive_value(other, "A", "early_start", result=partial).value == "2026-01-01"
+    p.dependencies = [d for d in p.dependencies if d.predecessor_id != "m"]
+    res = _scheduled_before(p, "m")
+    assert derive_value(p, "A", "early_start", result=res).value == "2026-01-01"
 
 
 def _unscheduled(project: Project, task_id: str) -> Any:
