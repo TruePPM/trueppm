@@ -22,7 +22,10 @@ from pathlib import Path
 from typing import Any
 
 PKG = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(PKG / "src"), str(PKG)]
+# Run as a script, nothing is installed: read the engine and the tests from the tree.
+# Imported (by its test), the session's own engine is measured and sys.path is left alone.
+if __name__ == "__main__":
+    sys.path[:0] = [str(PKG / "src"), str(PKG)]
 
 from tests import test_result_stability as stability  # noqa: E402
 
