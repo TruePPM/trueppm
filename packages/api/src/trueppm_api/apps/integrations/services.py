@@ -54,6 +54,7 @@ def enqueue_external_sync(
     source: str,
     *,
     reason: ExternalSyncRequestReason = ExternalSyncRequestReason.MANUAL,
+    ignore_cooldown: bool = False,
 ) -> ExternalSyncRequest | None:
     """Queue a read-only pull of one external-source connection (outbox + dispatch).
 
@@ -65,6 +66,9 @@ def enqueue_external_sync(
         user_id: Owner of the connection (rows are strictly per-user).
         source: An ``EXTERNAL_TASK_SOURCES`` key (e.g. ``"jira"``).
         reason: Why the pull was queued — forensics only.
+        ignore_cooldown: Skip the manual cooldown. For the worker, which replaces a
+            pull it had to drop because the owner changed the connection under it;
+            the cooldown would count from the dropped pull.
 
     Returns:
         The queued (or adopted) ``ExternalSyncRequest``, or ``None`` if a race
@@ -84,7 +88,7 @@ def enqueue_external_sync(
     # recent request's ``requested_at`` regardless of its terminal state, so a
     # completed pull still blocks an immediate re-trigger. Poll / on-open reasons
     # skip this — they are already spaced by their Beat cadence.
-    if reason == ExternalSyncRequestReason.MANUAL:
+    if reason == ExternalSyncRequestReason.MANUAL and not ignore_cooldown:
         last = (
             ExternalSyncRequest.objects.filter(user_id=user_id, source=source)
             .order_by("-requested_at")

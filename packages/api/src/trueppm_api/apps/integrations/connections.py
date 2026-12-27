@@ -39,6 +39,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
+from django.db import transaction
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_serializer
 from rest_framework import generics, pagination, serializers, status
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -527,10 +528,13 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
             config__has_keys=["jql", "account_email"],
         ).delete()
 
-    def _row(self, request: Request, source: str) -> IntegrationCredential | None:
-        return IntegrationCredential.objects.filter(
+    def _row(
+        self, request: Request, source: str, *, lock: bool = False
+    ) -> IntegrationCredential | None:
+        rows = IntegrationCredential.objects.filter(
             user=self._user(request), kind=CredentialKind.EXTERNAL_SOURCE, provider=source
-        ).first()
+        )
+        return (rows.select_for_update() if lock else rows).first()
 
     @extend_schema(responses={200: ExternalConnectionSummarySerializer})
     def get(self, request: Request, source: str) -> Response:
@@ -603,27 +607,15 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         # ``last_sync``: the outcome described a pull made with the *previous*
         # token and filter, and carrying it onto a connection whose filter just
         # changed would report a truncation (or a count) that no longer applies.
-        existing = self._row(request, source)
-        # ``poll_enabled`` is the one key a rebuild must *not* drop. The rest of
-        # ``config`` describes the credential and its filter, both of which this
-        # payload replaces; the poll setting is an independent standing preference
-        # the owner set elsewhere (the Connected Accounts toggle → PATCH below).
-        # Rotating a token would otherwise silently stop a connection polling,
-        # with nothing in the UI to say it had happened.
         #
         # A new connection polls (#2707): it exists only because its owner has just
-        # connected it, and that is the opt-in. An existing row that never stored the
-        # key predates that default and stays off, because its owner was told it was.
-        if existing is None:
-            current_poll = True
-        else:
-            current_poll = (existing.config or {}).get("poll_enabled") is True
+        # connected it, and that is the opt-in. For an existing one, see below.
         config: dict[str, Any] = {
             "deployment": data.get("deployment", DEPLOYMENT_CLOUD),
             "account_email": data.get("account_email", ""),
             "jql": data.get("jql", ""),
             "project_keys": data.get("project_keys", []),
-            "poll_enabled": bool(data.get("poll_enabled", current_poll)),
+            "poll_enabled": bool(data.get("poll_enabled", True)),
             "status": STATUS_CONNECTED,
         }
 
@@ -644,16 +636,34 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         # task-link rows and validates against TASK_LINK_PROVIDERS); external
         # sources are their own kind, keyed by EXTERNAL_TASK_SOURCES.
         self._purge_stray_rows(request, source)
-        row, _ = IntegrationCredential.objects.update_or_create(
-            user=self._user(request),
-            kind=CredentialKind.EXTERNAL_SOURCE,
-            provider=source,
-            defaults={
-                "secret_ciphertext": encrypt_secret(secret),
-                "base_url": base_url,
-                "config": config,
-            },
-        )
+        values = {
+            "secret_ciphertext": encrypt_secret(secret),
+            "base_url": base_url,
+            "config": config,
+        }
+        with transaction.atomic():
+            # Locked and read only now: the verify call above can take seconds, and the
+            # owner may have disconnected or used the poll switch meanwhile.
+            row, created = IntegrationCredential.objects.select_for_update().get_or_create(
+                user=self._user(request),
+                kind=CredentialKind.EXTERNAL_SOURCE,
+                provider=source,
+                defaults=values,
+            )
+            if not created:
+                # ``poll_enabled`` is the one key a rebuild must *not* drop. The rest of
+                # ``config`` describes the credential and its filter, both of which this
+                # payload replaces; the poll setting is an independent standing
+                # preference the owner set elsewhere (the Connected Accounts toggle →
+                # PATCH below). Rotating a token would otherwise silently change it,
+                # with nothing in the UI to say it had happened. A row that never stored
+                # the key predates the #2707 default and stays off, because its owner
+                # was told it was.
+                if "poll_enabled" not in data:
+                    config["poll_enabled"] = (row.config or {}).get("poll_enabled") is True
+                for name, value in values.items():
+                    setattr(row, name, value)
+                row.save(update_fields=[*values, "updated_at"])
         payload = _summary(getattr(source_cls, "label", source), row)
         return Response(
             ExternalConnectionSummarySerializer(payload).data, status=status.HTTP_200_OK
@@ -713,18 +723,21 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
             )
         serializer = ExternalConnectionPollSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        row = self._row(request, source)
-        if row is None:
-            return Response(
-                {"detail": f"No {source} connection to configure — connect it first."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        config = dict(row.config or {})
-        config["poll_enabled"] = bool(serializer.validated_data["poll_enabled"])
-        row.config = config
-        # ``updated_at`` is ``auto_now``; naming it keeps the stamp truthful, which
-        # an ``update_fields`` list omitting it would silently skip.
-        row.save(update_fields=["config", "updated_at"])
+        with transaction.atomic():
+            # Locked because the save rewrites the whole ``config`` column: from an
+            # unlocked copy it would revert a filter or a sync outcome saved since.
+            row = self._row(request, source, lock=True)
+            if row is None:
+                return Response(
+                    {"detail": f"No {source} connection to configure — connect it first."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            config = dict(row.config or {})
+            config["poll_enabled"] = bool(serializer.validated_data["poll_enabled"])
+            row.config = config
+            # ``updated_at`` is ``auto_now``; naming it keeps the stamp truthful, which
+            # an ``update_fields`` list omitting it would silently skip.
+            row.save(update_fields=["config", "updated_at"])
         payload = _summary(getattr(source_cls, "label", source), row)
         return Response(ExternalConnectionSummarySerializer(payload).data)
 

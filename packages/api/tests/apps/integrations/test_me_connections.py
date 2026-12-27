@@ -13,10 +13,13 @@ Covers the connection-management contract:
 from __future__ import annotations
 
 import urllib.parse
+from collections.abc import Callable
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.integrations import http
@@ -480,6 +483,78 @@ def test_reconnect_can_still_turn_polling_off_explicitly(
 
     assert body["poll_enabled"] is False
     assert _poll_flag(user) is False
+
+
+def _during_verify(monkeypatch: pytest.MonkeyPatch, action: Callable[[], object]) -> None:
+    """Run ``action`` while the connect request waits for the source to verify."""
+
+    def verify(*a: object, **k: object) -> http.EgressResponse:
+        action()
+        return http.EgressResponse(200, b'{"displayName": "P"}', {})
+
+    monkeypatch.setattr(http, "get", verify)
+
+
+@pytest.mark.parametrize(
+    ("switched_to", "sent", "stored"),
+    [(False, {}, False), (True, {}, True), (False, {"poll_enabled": True}, True)],
+    ids=["off", "on", "an-explicit-value-still-wins"],
+)
+def test_a_switch_used_during_a_reconnect_is_kept(
+    client: APIClient,
+    user: AbstractBaseUser,
+    monkeypatch: pytest.MonkeyPatch,
+    switched_to: bool,
+    sent: dict[str, object],
+    stored: bool,
+) -> None:
+    """Verifying the token takes a network call, and the switch works meanwhile."""
+    url = "/api/v1/me/connections/jira/"
+    client.put(url, _connect_body(poll_enabled=not switched_to), format="json")
+
+    def switch() -> None:
+        patched = client.patch(url, {"poll_enabled": switched_to}, format="json")
+        assert patched.json()["poll_enabled"] is switched_to
+
+    _during_verify(monkeypatch, switch)
+    response = client.put(url, _connect_body(secret="rotated", **sent), format="json")
+
+    assert response.status_code == 200
+    assert response.json()["poll_enabled"] is stored
+    assert _poll_flag(user) is stored
+    row = IntegrationCredential.objects.get(user=user, provider="jira")
+    assert decrypt_secret(row.secret_ciphertext) == "rotated"
+
+
+def test_a_disconnect_during_a_reconnect_makes_it_a_new_connection(
+    client: APIClient, user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old row's setting went with it, so the connect default applies."""
+    url = "/api/v1/me/connections/jira/"
+    client.put(url, _connect_body(poll_enabled=False), format="json")
+
+    _during_verify(monkeypatch, lambda: client.delete(url))
+    response = client.put(url, _connect_body(secret="rotated"), format="json")
+
+    assert response.status_code == 200
+    assert _poll_flag(user) is True
+
+
+def test_the_poll_switch_reads_the_row_it_rewrites_under_a_lock(
+    client: APIClient, user: AbstractBaseUser
+) -> None:
+    """PATCH saves all of ``config``; an unlocked copy could restore an old filter."""
+    url = "/api/v1/me/connections/jira/"
+    client.put(url, _connect_body(), format="json")
+    with CaptureQueriesContext(connection) as ctx:
+        assert client.patch(url, {"poll_enabled": False}, format="json").status_code == 200
+    reads = [
+        q["sql"]
+        for q in ctx
+        if q["sql"].startswith("SELECT") and 'FROM "integrations_integrationcredential"' in q["sql"]
+    ]
+    assert len(reads) == 1
+    assert reads[0].endswith("FOR UPDATE")
 
 
 def test_patch_round_trips_the_opt_in_without_the_secret(

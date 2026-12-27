@@ -373,30 +373,24 @@ def test_a_formatted_reason_never_leaves_the_read_boundary() -> None:
     assert projected["reason"] == ""
 
 
-def test_a_concurrent_filter_edit_survives_the_workers_write(
+def test_a_concurrent_owner_edit_survives_the_workers_write(
     user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The worker merges its own keys; it must not rewrite the owner's.
 
-    ``config`` is one JSON column shared between the connect wizard and this
+    ``config`` is one JSON column shared between the owner's settings and this
     worker, and a whole-column save from the snapshot loaded before the fetch
-    reverts anything the owner changed mid-pull. That is not cosmetic:
-    ``project_keys`` is ANDed into the JQL (#2888) so reverting it *widens* the
-    next pull past what the owner selected.
+    reverts anything the owner changed mid-pull. An edit to a setting the fetch
+    used drops the pull instead (``test_external_sync_connection_change.py``).
     """
-    _connect(user, project_keys=["OLD"])
+    cred = _connect(user, poll_enabled=True)
     req = _pending_request(user)
 
     def _fetch_then_owner_edits(*a: Any, **k: Any) -> http.EgressResponse:
-        # Stand in for the owner saving a narrower filter while the pull is in
-        # flight — a direct UPDATE, exactly as the PUT handler would leave it.
+        # Stand in for the owner using the poll switch while the pull is in
+        # flight — a direct UPDATE, exactly as the PATCH handler would leave it.
         IntegrationCredential.objects.filter(user=user, provider="jira").update(
-            config={
-                "account_email": "priya@acme.io",
-                "jql": "",
-                "status": "connected",
-                "project_keys": ["NARROW"],
-            }
+            config={**cred.config, "poll_enabled": False}
         )
         return http.EgressResponse(200, json.dumps({"issues": [], "total": 0}).encode(), {})
 
@@ -404,7 +398,7 @@ def test_a_concurrent_filter_edit_survives_the_workers_write(
     tasks._do_sync(str(req.id))
 
     cfg = IntegrationCredential.objects.get(user=user, provider="jira").config
-    assert cfg["project_keys"] == ["NARROW"]
+    assert cfg["poll_enabled"] is False
     # …and the worker's own keys still landed.
     assert cfg["last_sync"]["ok"] is True
     assert cfg["status"] == "connected"
