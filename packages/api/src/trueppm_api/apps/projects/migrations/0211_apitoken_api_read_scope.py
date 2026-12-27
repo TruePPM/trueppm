@@ -8,7 +8,7 @@ import trueppm_api.apps.projects.models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0204_task_milestone_link_at_day_end"),
+        ("projects", "0210_pokersession_rationale"),
     ]
 
     operations = [
