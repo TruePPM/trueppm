@@ -120,12 +120,31 @@ async function listRoutes(
   );
 }
 
+/**
+ * Open the page and wait for both integration lists to be answered.
+ *
+ * The first assertion after a bare `goto` has to cover the app boot and the whole
+ * consolidated settings page inside the 5 s expect window. On a loaded runner
+ * (the MR soak job: 8 workers on 4 cores) that is not enough, and the test fails
+ * with "element(s) not found" on a page that has not rendered yet. The list
+ * responses are the signal that the Integrations section has mounted.
+ */
+async function openIntegrations(page: Page) {
+  const lists = ['webhooks', 'api-tokens'].map((kind) =>
+    page.waitForResponse(
+      (r) => r.url().endsWith(`/projects/${PROJECT_ID}/${kind}/`) && r.request().method() === 'GET',
+    ),
+  );
+  await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+  await Promise.all(lists);
+}
+
 test.describe('Project Integrations — CRUD UI', () => {
   test('renders both managers with their lists', async ({ page }) => {
     await commonRoutes(page, [FIXTURE_PROJECT]);
     await listRoutes(page, { webhooks: [WEBHOOK], tokens: [TOKEN] });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
 
     // exact: the shell's sr-only page <h1> reads "Project settings: Integrations
     // Test Project" (#2204), which substring-matches a bare "Integrations".
@@ -146,7 +165,7 @@ test.describe('Project Integrations — CRUD UI', () => {
     await commonRoutes(page, [FIXTURE_PROJECT]);
     await listRoutes(page, { webhooks: [], tokens: [] });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'New webhook' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'New webhook' });
@@ -176,7 +195,7 @@ test.describe('Project Integrations — CRUD UI', () => {
       r.fulfill({ status: 200, contentType: 'application/json', body: pj(WIDE) }),
     );
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'Edit' }).first().click();
 
     const dialog = page.getByRole('dialog', { name: 'Edit webhook' });
@@ -211,7 +230,7 @@ test.describe('Project Integrations — CRUD UI', () => {
       await r.fulfill({ status: 200, contentType: 'application/json', body: page1([]) });
     });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'New webhook' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'New webhook' });
@@ -249,7 +268,7 @@ test.describe('Project Integrations — CRUD UI', () => {
       });
     });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'New webhook' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'New webhook' });
@@ -262,8 +281,7 @@ test.describe('Project Integrations — CRUD UI', () => {
     await dialog.getByText('task.assigned', { exact: true }).click(); // subscribe to ≥1 event
 
     const postReq = page.waitForRequest(
-      (req) =>
-        req.url().includes(`/projects/${PROJECT_ID}/webhooks/`) && req.method() === 'POST',
+      (req) => req.url().includes(`/projects/${PROJECT_ID}/webhooks/`) && req.method() === 'POST',
     );
     await dialog.getByRole('button', { name: 'Create webhook' }).click();
     await postReq;
@@ -273,9 +291,7 @@ test.describe('Project Integrations — CRUD UI', () => {
     await expect(section.getByText('https://example.com/hooks/ci')).toBeVisible();
   });
 
-  test('deletes a webhook — confirm dispatches DELETE and the row disappears', async ({
-    page,
-  }) => {
+  test('deletes a webhook — confirm dispatches DELETE and the row disappears', async ({ page }) => {
     await commonRoutes(page, [FIXTURE_PROJECT]);
     await listRoutes(page, { webhooks: [], tokens: [] });
 
@@ -295,7 +311,7 @@ test.describe('Project Integrations — CRUD UI', () => {
       return r.fulfill({ status: 200, contentType: 'application/json', body: pj(WEBHOOK) });
     });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     const section = page.locator('[data-settings-section="integrations"]');
     const row = section.getByRole('listitem').filter({ hasText: WEBHOOK.url });
     await expect(row).toBeVisible();
@@ -323,21 +339,18 @@ test.describe('Project Integrations — CRUD UI', () => {
   test('reveals a new API token exactly once', async ({ page }) => {
     await commonRoutes(page, [FIXTURE_PROJECT]);
     await listRoutes(page, { webhooks: [], tokens: [] });
-    await page.route(
-      `**/api/v1/projects/${PROJECT_ID}/api-tokens/`,
-      (r) => {
-        if (r.request().method() === 'POST') {
-          return r.fulfill({
-            status: 201,
-            contentType: 'application/json',
-            body: pj({ ...TOKEN, id: 'tok-new', token: 'tppm_THE_RAW_SECRET_VALUE' }),
-          });
-        }
-        return r.fulfill({ status: 200, contentType: 'application/json', body: page1([]) });
-      },
-    );
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/api-tokens/`, (r) => {
+      if (r.request().method() === 'POST') {
+        return r.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: pj({ ...TOKEN, id: 'tok-new', token: 'tppm_THE_RAW_SECRET_VALUE' }),
+        });
+      }
+      return r.fulfill({ status: 200, contentType: 'application/json', body: page1([]) });
+    });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'Create token' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Create API token' });
@@ -377,7 +390,7 @@ test.describe('Project Integrations — CRUD UI', () => {
           });
     });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'Create token' }).click();
     const dialog = page.getByRole('dialog', { name: 'Create API token' });
     await dialog.getByPlaceholder('e.g. Jira Production').fill('Status dashboard');
@@ -416,13 +429,13 @@ test.describe('Project Integrations — CRUD UI', () => {
     await commonRoutes(page, [FIXTURE_PROJECT]);
     await listRoutes(page, { webhooks: [], tokens: [] });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
     await page.getByRole('button', { name: 'Create token' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Create API token' });
-    await expect(
-      dialog.getByRole('radio', { name: /Read-only for AI assistants/i }),
-    ).toHaveCount(0);
+    await expect(dialog.getByRole('radio', { name: /Read-only for AI assistants/i })).toHaveCount(
+      0,
+    );
     await expect(dialog.getByLabel('claude_desktop_config.json snippet')).toHaveCount(0);
 
     // The signpost: this is the page a user looks on for "connect an AI assistant".
@@ -436,7 +449,7 @@ test.describe('Project Integrations — CRUD UI', () => {
     await commonRoutes(page, [FIXTURE_PROJECT]);
     await listRoutes(page, { webhooks: [], tokens: [] });
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
 
     await expect(page.getByText(/No webhooks yet/i)).toBeVisible();
     await expect(page.getByText(/No tokens yet/i)).toBeVisible();
@@ -451,7 +464,7 @@ test.describe('Project Integrations — CRUD UI', () => {
       r.fulfill({ status: 200, contentType: 'application/json', body: page1([]) }),
     );
 
-    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await openIntegrations(page);
 
     // Scope to the Integrations section: the consolidated page (ADR-0146) mounts
     // every section, and sibling sections backed only by the catch-all mock
@@ -480,8 +493,6 @@ test.describe('Workspace integrations redirect shim', () => {
     await expect(
       picker.getByRole('link', { name: 'Integrations Test Project', exact: true }),
     ).toBeVisible();
-    await expect(
-      picker.getByRole('link', { name: 'Second Project', exact: true }),
-    ).toBeVisible();
+    await expect(picker.getByRole('link', { name: 'Second Project', exact: true })).toBeVisible();
   });
 });
