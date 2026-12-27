@@ -46337,6 +46337,99 @@
                 }
             }
         },
+        "/api/v1/projects/{project_pk}/notes/search/": {
+            "get": {
+                "operationId": "v1_projects_notes_search_list",
+                "description": "``GET /api/v1/projects/{project_pk}/notes/search/?q=``.",
+                "summary": "Search the task notes of a project",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Search term in web search syntax (quoted phrase, `or`, `-word`). Also matched as one string against author names. Cut to 200 characters. An empty term returns no results."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedNoteSearchResultList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Authentication required."
+                    },
+                    "403": {
+                        "description": "Not a member of this project."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{project_pk}/phases/": {
             "get": {
                 "operationId": "v1_projects_phases_list",
@@ -91949,6 +92042,119 @@
                     "minutes"
                 ]
             },
+            "NoteSearchAncestor": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "NoteSearchHighlight": {
+                "type": "object",
+                "properties": {
+                    "start": {
+                        "type": "integer"
+                    },
+                    "end": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "end",
+                    "start"
+                ]
+            },
+            "NoteSearchResult": {
+                "type": "object",
+                "description": "One matching note. ``excerpt`` is plain text and must be rendered as text.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "excerpt": {
+                        "type": "string",
+                        "description": "Plain text around the match. Not HTML."
+                    },
+                    "highlights": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchHighlight"
+                        },
+                        "description": "Matched ranges in `excerpt`, as Unicode code point offsets (end exclusive)."
+                    },
+                    "author": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "pinned": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "boolean"
+                    },
+                    "task": {
+                        "$ref": "#/components/schemas/NoteSearchTask"
+                    }
+                },
+                "required": [
+                    "author",
+                    "created_at",
+                    "decision",
+                    "edited_at",
+                    "excerpt",
+                    "highlights",
+                    "id",
+                    "pinned",
+                    "task"
+                ]
+            },
+            "NoteSearchTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ancestors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchAncestor"
+                        },
+                        "description": "Parent tasks, outermost first."
+                    }
+                },
+                "required": [
+                    "ancestors",
+                    "id",
+                    "name"
+                ]
+            },
             "Notification": {
                 "type": "object",
                 "description": "Per-recipient inbox row.\n\nWrites are limited to is_read / is_archived (PATCH-only on the viewset).\nAll other fields are read-only.",
@@ -92961,6 +93167,37 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/MyApiToken"
+                        }
+                    }
+                }
+            },
+            "PaginatedNoteSearchResultList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchResult"
                         }
                     }
                 }

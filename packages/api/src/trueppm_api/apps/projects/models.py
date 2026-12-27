@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, router, transaction
@@ -10010,6 +10011,13 @@ class TaskComment(models.Model):
         self.save(update_fields=["is_deleted", "deleted_at", "deleted_by"])
 
 
+# Text search configuration for note search (#751). ``english`` so "blocker" finds
+# "blockers"; ``simple`` does no stemming. The index and the query must use the same
+# expression, or PostgreSQL silently stops using the index.
+TASK_NOTE_SEARCH_CONFIG = "english"
+TASK_NOTE_SEARCH_VECTOR = SearchVector("body", config=TASK_NOTE_SEARCH_CONFIG)
+
+
 class TaskNote(models.Model):
     """Per-author, append-with-edit-window note on a task (ADR-0143, #740).
 
@@ -10063,6 +10071,7 @@ class TaskNote(models.Model):
             models.Index(
                 fields=["task", "is_deleted", "-created_at"], name="ix_tasknote_task_recent"
             ),
+            GinIndex(TASK_NOTE_SEARCH_VECTOR, name="ix_tasknote_body_fts"),
         ]
 
     def __str__(self) -> str:

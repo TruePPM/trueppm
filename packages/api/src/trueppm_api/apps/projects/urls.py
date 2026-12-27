@@ -39,6 +39,7 @@ from trueppm_api.apps.projects.decisions_views import ProjectDecisionsPolicyView
 from trueppm_api.apps.projects.expense_views import ExpenseViewSet
 from trueppm_api.apps.projects.key_views import KeySuggestionView, ResolveView
 from trueppm_api.apps.projects.my_commitment_requests_views import MyCommitmentRequestsView
+from trueppm_api.apps.projects.note_search_views import ProjectNoteSearchView
 from trueppm_api.apps.projects.people_load_views import MePeopleLoadView
 from trueppm_api.apps.projects.poker_views import (
     PokerCancelView,
@@ -1074,6 +1075,12 @@ urlpatterns = [
         "projects/<project_pk>/tasks/<task_pk>/comments/<comment_pk>/reactions/<pk>/",
         CommentReactionViewSet.as_view({"delete": "destroy"}),
         name="project-task-comment-reactions-detail",
+    ),
+    # Project-wide full-text search over task notes (#751)
+    path(
+        "projects/<project_pk>/notes/search/",
+        ProjectNoteSearchView.as_view(),
+        name="project-note-search",
     ),
     # Task notes — per-author why/decision log (ADR-0143, #740)
     path(
