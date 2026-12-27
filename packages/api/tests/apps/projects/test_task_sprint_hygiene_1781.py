@@ -386,7 +386,7 @@ def test_restoring_an_epic_into_active_sprint_skips_the_accept_gate(
     story = Task.objects.create(
         project=project, name="Story", wbs_path="1.1", sprint=sprint, story_points=3
     )
-    created = record_scope_injections_for_restore(epic, owner)
+    created = record_scope_injections_for_restore([epic], owner)
     # The story (the control) re-enters through the gate; the epic does not.
     assert [row.task_id for row in created] == [story.pk]
     epic.refresh_from_db()

@@ -23,8 +23,9 @@ is reopened, was guessed from a 15-second clock.
    all its delete rows. Clients show it and do not add to it. `forecast_change` is null because the
    engine runs after the commit.
 3. **The undo token is signed, not stored.** It names the restore roots with their
-   `deleted_version`, the sprint scope rows and the user, and expires after 60 seconds. There is no
-   table to purge. It grants nothing: each restore runs the permission check the delete ran.
+   `deleted_version`, every other row and link the delete took, the sprint scope rows and the
+   user, and expires after 60 seconds. An Undo restores exactly those: a child or a link deleted
+   earlier stays in Trash. There is no table to purge. It grants nothing: each restore runs the permission check the delete ran.
 4. **A valid token means Undo.** The recorded `REMOVAL` is reverted. No token, an expired one, or
    one from an earlier delete of the same task means a restore from Trash, which goes through the
    sprint gate as an addition. This replaces the 15-second clock.
@@ -40,7 +41,7 @@ is reopened, was guessed from a 15-second clock.
 ## Consequences
 
 - Clients that required a `204` must accept a `200`. Those that check only for success are unaffected.
-- A token for 500 tasks is about 20 KB, which a request body carries without trouble.
+- A token for 500 tasks is about 20 KB, and it grows with the subtree and the links, which a request body carries without trouble.
 - A cascaded row is counted on its root's `task.deleted` and gets no event of its own.
 - A row restored with its parent gets no history record of its own, as before (ADR-0494).
 

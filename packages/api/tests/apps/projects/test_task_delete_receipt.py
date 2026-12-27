@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.integrations.models import TaskLink
 from trueppm_api.apps.projects import task_delete
 from trueppm_api.apps.projects.models import (
     Calendar,
@@ -25,7 +26,9 @@ from trueppm_api.apps.projects.models import (
     Task,
     TaskType,
 )
+from trueppm_api.apps.projects.services import record_scope_injections_for_restore
 from trueppm_api.apps.projects.task_delete import UNDO_WINDOW, UndoToken
+from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 from trueppm_api.apps.webhooks.models import Webhook
 
 User = get_user_model()
@@ -129,13 +132,71 @@ def test_receipt_describes_the_subtree_the_links_and_the_actor(
     assert 50 < remaining <= UNDO_WINDOW.total_seconds()
 
 
-def test_receipt_leaves_out_what_was_deleted_earlier(owner: Any, project: Project) -> None:
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+def test_receipt_leaves_out_what_was_deleted_earlier(
+    owner: Any, project: Project, sprint: Sprint, batch: bool
+) -> None:
     t = _tree(project)
+    Task.objects.filter(pk=t["frame"].pk).update(sprint=sprint, story_points=3)
+    kept_link = TaskLink.objects.create(
+        task=t["roof"], url="https://example.com/kept", provider="generic"
+    )
+    gone_link = TaskLink.objects.create(
+        task=t["roof"], url="https://example.com/gone", provider="generic"
+    )
+    gone_link.soft_delete()
     client = _client(owner)
+    earlier_edge = Dependency.objects.create(
+        predecessor=t["build"], successor=t["move"], dep_type="FS"
+    )
+    assert client.delete(f"/api/v1/dependencies/{earlier_edge.pk}/").status_code == 204
     assert client.delete(f"/api/v1/tasks/{t['frame'].pk}/").status_code == 200
     body = client.delete(f"/api/v1/tasks/{t['build'].pk}/").json()
     assert [d["name"] for d in body["deleted"]] == ["Build", "Roof"]
     assert len(body["links_removed"]) == 1
+
+    # The undo gives back those two rows and that one link. What was deleted earlier
+    # stays in Trash, and the sprint keeps the removal it recorded then.
+    if batch:
+        undone = _undo(client, body["undo_token"])
+    else:
+        undone = client.post(
+            f"/api/v1/tasks/{t['build'].pk}/restore/",
+            {"undo_token": body["undo_token"]},
+            format="json",
+        )
+    assert undone.status_code == 200, undone.content
+    assert _live(t["build"], t["roof"], t["frame"]) == [True, True, False]
+    live = Dependency.objects.filter(is_deleted=False)
+    assert [str(link.pk) for link in live] == [body["links_removed"][0]["id"]]
+    kept_link.refresh_from_db()
+    gone_link.refresh_from_db()
+    assert (kept_link.is_deleted, gone_link.is_deleted) == (False, True)
+    (change,) = SprintScopeChange.objects.all()
+    assert (change.kind, change.status) == (ScopeChangeKind.REMOVAL, ScopeChangeStatus.RECORDED)
+    assert Task.objects.get(pk=t["frame"].pk).sprint_pending is False
+
+
+def test_a_restore_from_trash_still_brings_the_whole_subtree(owner: Any, project: Project) -> None:
+    t = _tree(project)
+    client = _client(owner)
+    assert client.delete(f"/api/v1/tasks/{t['frame'].pk}/").status_code == 200
+    assert client.delete(f"/api/v1/tasks/{t['build'].pk}/").status_code == 200
+    assert client.post(f"/api/v1/tasks/{t['build'].pk}/restore/").status_code == 200
+    assert _live(t["build"], t["roof"], t["frame"]) == [True, True, True]
+
+
+def test_undo_leaves_a_row_that_was_restored_and_deleted_again(
+    owner: Any, project: Project
+) -> None:
+    """A second delete of a child belongs to that delete's own token."""
+    t = _tree(project)
+    client = _client(owner)
+    token = client.delete(f"/api/v1/tasks/{t['build'].pk}/").json()["undo_token"]
+    assert client.post(f"/api/v1/tasks/{t['frame'].pk}/restore/").status_code == 200
+    assert client.delete(f"/api/v1/tasks/{t['frame'].pk}/").status_code == 200
+    assert _undo(client, token).status_code == 200
+    assert _live(t["build"], t["roof"], t["frame"]) == [True, True, False]
 
 
 def test_receipt_names_the_sprint_and_its_points(
@@ -168,7 +229,8 @@ def test_receipt_cost_does_not_grow_with_the_batch(
         Task.objects.create(project=project, name=f"T{i}", duration=1, wbs_path=str(i + 1))
         for i in range(30)
     ]
-    with django_assert_max_num_queries(2):
+    # Subtrees, links, and one read per kind of synced child.
+    with django_assert_max_num_queries(6):
         snap = task_delete.snapshot_before_delete(project.pk, rows)
     Task.objects.filter(pk__in=[r.pk for r in rows]).update(is_deleted=True, deleted_version=2)
     with django_assert_max_num_queries(3):
@@ -271,6 +333,73 @@ def test_bulk_delete_is_one_receipt_and_one_undo(
     (change,) = SprintScopeChange.objects.all()
     assert change.status == ScopeChangeStatus.REVERTED
     assert Task.objects.get(pk=t["move"].pk).sprint_pending is False
+
+
+def test_restoring_one_task_of_a_batch_leaves_the_others_out_of_the_sprint(
+    owner: Any, project: Project, sprint: Sprint
+) -> None:
+    one, two = (
+        Task.objects.create(
+            project=project, name=name, sprint=sprint, story_points=3, wbs_path=path
+        )
+        for name, path in (("One", "1"), ("Two", "2"))
+    )
+    client = _client(owner)
+    token = _bulk_delete(client, project, one, two).json()["delete_receipt"]["undo_token"]
+
+    def statuses() -> dict[str, list[tuple[str, str]]]:
+        rows = SprintScopeChange.objects.order_by("task__name").values_list(
+            "task__name", "kind", "status"
+        )
+        return {n: [(str(k), str(s)) for name, k, s in rows if name == n] for n in ("One", "Two")}
+
+    removal = str(ScopeChangeKind.REMOVAL.value)
+    recorded, reverted = (
+        str(ScopeChangeStatus.RECORDED.value),
+        str(ScopeChangeStatus.REVERTED.value),
+    )
+    first = client.post(f"/api/v1/tasks/{one.pk}/restore/", {"undo_token": token}, format="json")
+    assert first.status_code == 200, first.content
+    assert statuses() == {"One": [(removal, reverted)], "Two": [(removal, recorded)]}
+
+    # The same token still undoes the second one while it lasts.
+    second = client.post(f"/api/v1/tasks/{two.pk}/restore/", {"undo_token": token}, format="json")
+    assert second.status_code == 200, second.content
+    assert statuses() == {"One": [(removal, reverted)], "Two": [(removal, reverted)]}
+    assert not Task.objects.filter(pk__in=[one.pk, two.pk], sprint_pending=True).exists()
+
+
+def test_batch_restore_scope_gate_reads_do_not_grow_with_the_batch(
+    owner: Any, project: Project, django_assert_num_queries: Any
+) -> None:
+    rows = [
+        Task.objects.create(project=project, name=f"T{i}", duration=1, wbs_path=str(i + 1))
+        for i in range(20)
+    ]
+    with django_assert_num_queries(1):
+        assert record_scope_injections_for_restore(rows, owner) == []
+
+
+def test_product_owner_facet_does_not_restore_a_batch(
+    owner: Any, member: Any, project: Project
+) -> None:
+    """The facet edits a story but does not delete one, so it does not undelete one either.
+
+    The token is the PO's own, from a delete made while they were still an Admin.
+    """
+    story = Task.objects.create(
+        project=project, name="Story", type=TaskType.STORY, wbs_path="1", duration=1
+    )
+    ProjectMembership.objects.filter(user=member).update(role=Role.ADMIN)
+    token = _client(member).delete(f"/api/v1/tasks/{story.pk}/").json()["undo_token"]
+    ProjectMembership.objects.filter(user=member).update(role=Role.MEMBER)
+    team = Team.objects.create(project=project, name="Team", short_id="T01", is_default=True)
+    TeamMembership.objects.create(
+        team=team, user=member, role=TeamRole.MEMBER, is_product_owner=True
+    )
+    resp = _undo(_client(member), token)
+    assert resp.status_code == 403, resp.content
+    assert _live(story) == [False]
 
 
 def test_bulk_delete_of_a_child_and_its_parent_undoes_whole(owner: Any, project: Project) -> None:
@@ -396,6 +525,8 @@ def test_an_empty_trash_still_states_the_retention_period(
 def test_token_round_trips() -> None:
     now = timezone.now()
     user = User(pk=3)
-    token = UndoToken("p", "3", [("a", 4)], ["s"], now + UNDO_WINDOW)
+    token = UndoToken(
+        "p", "3", [("a", 4)], ["s"], now + UNDO_WINDOW, [("b", 2)], [("l", 1)], {"m.M": ["k"]}
+    )
     loaded = UndoToken.loads(token.dumps(), user=user)
-    assert loaded.roots == [("a", 4)] and not loaded.expired
+    assert loaded == token and not loaded.expired

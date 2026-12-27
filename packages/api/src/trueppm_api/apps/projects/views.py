@@ -9141,7 +9141,7 @@ class TaskViewSet(
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         project_id = str(tasks[0].project_id)
-        is_undo = token is not None and token.undoes(tasks)
+        undo = token if token is not None and token.undoes(tasks) else None
         payloads = [
             {
                 "id": str(t.pk),
@@ -9150,7 +9150,7 @@ class TaskViewSet(
                 # Says the task existed before, so a consumer that dropped it on
                 # task.deleted does not count it as new work.
                 "restored_from": {
-                    "via": "undo" if is_undo else "trash",
+                    "via": "undo" if undo is not None else "trash",
                     "deleted_at": t.deleted_at.isoformat() if t.deleted_at else None,
                 },
             }
@@ -9166,6 +9166,9 @@ class TaskViewSet(
                 # and links are too broad to state up front; compare the recalculation
                 # graph after the restore against this snapshot instead.
                 recalc_before = capture_recalc_state(project_id)
+                # An Undo brings back what its delete took and nothing else; the Trash
+                # keeps no such record, so a restore from there takes the whole subtree.
+                taken = undo.rows() if undo is not None else None
                 for task in tasks:
                     # ADR-0370 (#4830): the parent may have lost its last child when this
                     # row was deleted and gained an SS/SF link since. Restoring the row
@@ -9174,7 +9177,7 @@ class TaskViewSet(
                     if block is not None:
                         raise GroupingRejected(block.code, block.detail, extra=block.body())
                     task.restore()
-                    cascade_task_children_restore(task)
+                    cascade_task_children_restore(task, only=taken)
                 # ADR-1477 §3: undoing a delete retracts the `delete` it recorded,
                 # and only that: an earlier `add` of this task still stands.
                 amend.retract(tasks[0].project_id, [t.pk for t in tasks], kind="delete")
@@ -9190,19 +9193,23 @@ class TaskViewSet(
                 if recalc_block is not None:
                     raise GroupingRejected(recalc_block.code, recalc_block.detail)
                 undone: set[Any] = set()
-                if is_undo and token is not None and token.scope_change_ids:
-                    undone = set(
-                        SprintScopeChange.objects.filter(pk__in=token.scope_change_ids).values_list(
-                            "task_id", flat=True
-                        )
+                if undo is not None and taken is not None and undo.scope_change_ids:
+                    # A batch's token can restore one of its roots, so only the changes of
+                    # the tasks that came back just now are reversed: the others are
+                    # still in Trash, and still out of the sprint.
+                    reversed_changes = list(
+                        SprintScopeChange.objects.filter(
+                            pk__in=undo.scope_change_ids,
+                            task__in=task_subtrees(tasks).filter(
+                                pk__in=taken.task_ids, is_deleted=False
+                            ),
+                        ).values_list("pk", "task_id")
                     )
-                    undo_sprint_scope_removals(token.scope_change_ids)
+                    undone = {task_id for _, task_id in reversed_changes}
+                    undo_sprint_scope_removals([pk for pk, _ in reversed_changes])
                 # #5282: back into an ACTIVE sprint is an addition, gated like any
                 # other injection. Last in the block, after every refusal above.
-                for restored in tasks:
-                    record_scope_injections_for_restore(
-                        restored, request.user, undone_task_ids=undone
-                    )
+                record_scope_injections_for_restore(tasks, request.user, undone_task_ids=undone)
                 cross_edges = cross_project_edge_rows(tasks=task_subtrees(tasks))
         except GroupingRejected as rejected:
             # Raised inside the atomic block, so the restore is already rolled back.

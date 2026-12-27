@@ -21,9 +21,11 @@ from django.db.models import Q
 from django.utils import timezone
 
 from trueppm_api.apps.projects.models import (
+    DeletedRows,
     Dependency,
     Task,
     TaskType,
+    live_task_synced_children,
     task_subtrees,
 )
 
@@ -62,6 +64,12 @@ class UndoToken:
     roots: list[tuple[str, int]]
     scope_change_ids: list[str]
     expires_at: datetime.datetime
+    #: Every other row the delete took, with the same version rule as ``roots``. The
+    #: Trash cannot tell these from what was deleted earlier under the same root.
+    cascaded: list[tuple[str, int]] = dataclasses.field(default_factory=list)
+    links: list[tuple[str, int]] = dataclasses.field(default_factory=list)
+    #: Links, relations, recurrence rules and suggested assignees, by model label.
+    synced_children: dict[str, list[str]] = dataclasses.field(default_factory=dict)
 
     @property
     def expired(self) -> bool:
@@ -74,6 +82,9 @@ class UndoToken:
                 "u": self.user_id,
                 "r": self.roots,
                 "s": self.scope_change_ids,
+                "c": self.cascaded,
+                "l": self.links,
+                "k": self.synced_children,
                 "x": self.expires_at.timestamp(),
             },
             salt=_TOKEN_SALT,
@@ -93,6 +104,9 @@ class UndoToken:
             user_id=data["u"],
             roots=[(pk, version) for pk, version in data["r"]],
             scope_change_ids=data["s"],
+            cascaded=[(pk, version) for pk, version in data["c"]],
+            links=[(pk, version) for pk, version in data["l"]],
+            synced_children=data["k"],
             expires_at=datetime.datetime.fromtimestamp(data["x"], tz=datetime.UTC),
         )
         if token.user_id != str(user.pk):
@@ -104,6 +118,27 @@ class UndoToken:
         versions = dict(self.roots)
         return not self.expired and all(versions.get(str(t.pk)) == t.deleted_version for t in tasks)
 
+    def rows(self) -> DeletedRows:
+        """What this delete took and is still in Trash because of it.
+
+        A row restored since, and one restored and deleted again, is left out.
+        """
+
+        def still(model: Any, taken: list[tuple[str, int]]) -> frozenset[str]:
+            versions = dict(taken)
+            found = model.objects.filter(pk__in=list(versions), is_deleted=True)
+            return frozenset(
+                str(pk)
+                for pk, version in found.values_list("pk", "deleted_version")
+                if versions[str(pk)] == (version or 0)
+            )
+
+        return DeletedRows(
+            task_ids=still(Task, [*self.roots, *self.cascaded]),
+            link_ids=still(Dependency, self.links),
+            synced_children=self.synced_children,
+        )
+
 
 @dataclasses.dataclass(frozen=True)
 class DeleteSnapshot:
@@ -112,12 +147,13 @@ class DeleteSnapshot:
     project_id: str
     task_ids: list[Any]
     links: list[dict[str, Any]]
+    synced_children: dict[str, list[str]]
 
 
 def snapshot_before_delete(project_id: Any, tasks: list[Task]) -> DeleteSnapshot | None:
-    """Read what deleting ``tasks`` would take: their subtrees and every live link.
+    """Read what deleting ``tasks`` would take: their subtrees and all that hangs off them.
 
-    Two queries whatever the size of the batch. Call before the first delete: the
+    A fixed number of queries whatever the size of the batch. Call before the first delete: the
     cascade leaves no marker that separates its rows from ones deleted earlier.
     """
     if not tasks:
@@ -136,7 +172,12 @@ def snapshot_before_delete(project_id: Any, tasks: list[Task]) -> DeleteSnapshot
         .order_by("pk")
         .values_list("pk", "predecessor_id", "successor_id", "dep_type")
     ]
-    return DeleteSnapshot(project_id=str(project_id), task_ids=ids, links=links)
+    return DeleteSnapshot(
+        project_id=str(project_id),
+        task_ids=ids,
+        links=links,
+        synced_children=live_task_synced_children(ids),
+    )
 
 
 def build_receipt(
@@ -188,13 +229,13 @@ def build_receipt(
     )
     gone_links = (
         {
-            str(pk)
-            for pk in Dependency.objects.filter(
+            str(pk): version or 0
+            for pk, version in Dependency.objects.filter(
                 pk__in=[link["id"] for link in snapshot.links], is_deleted=True
-            ).values_list("pk", flat=True)
+            ).values_list("pk", "deleted_version")
         }
         if snapshot.links
-        else set()
+        else {}
     )
     expires_at = timezone.now() + UNDO_WINDOW
     token = UndoToken(
@@ -203,6 +244,14 @@ def build_receipt(
         roots=[(str(r.pk), r.deleted_version or 0) for r in roots],
         scope_change_ids=[entry["scope_change_id"] for entry in sprint_impact],
         expires_at=expires_at,
+        cascaded=[
+            (str(r.pk), r.deleted_version or 0)
+            for r, entry in zip(rows, deleted, strict=True)
+            if entry["cascaded"]
+        ],
+        links=list(gone_links.items()),
+        # A refused row's children are still live, and a restore only touches tombstones.
+        synced_children=snapshot.synced_children,
     )
     return {
         "deleted": deleted,

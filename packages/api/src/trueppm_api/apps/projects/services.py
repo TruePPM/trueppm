@@ -4132,29 +4132,24 @@ def revert_recorded_removals_for_restore(tasks: Any) -> set[Any]:
 
 
 def record_scope_injections_for_restore(
-    task: Any, by: Any, *, undone_task_ids: Any = frozenset()
+    tasks: Any, by: Any, *, undone_task_ids: Any = frozenset()
 ) -> list[Any]:
     """Gate a Trash restore back into an ACTIVE sprint like any other addition (#5282).
 
-    Call after the task and its subtree are restored, inside the restore's
-    transaction. ``undone_task_ids`` names the tasks whose removal the delete's Undo
-    has just reverted: they never left the commitment, so they are not additions.
+    Call once after all of ``tasks`` (one project) and their subtrees are restored,
+    inside the restore's transaction. ``undone_task_ids`` names the tasks whose removal
+    the delete's Undo has just reverted: they never left the commitment, so they are
+    not additions.
     Every other restored non-subtask task whose sprint is ACTIVE gets a new PENDING
     ``INJECTION`` through :func:`record_sprint_scope_change`, which also sets
     ``sprint_pending`` and notifies the accept authority; its earlier REMOVAL stays,
     since a restore from Trash is a later re-add.
     """
-    from django.db.models import Q
+    from trueppm_api.apps.projects.models import SprintState, TaskType, task_subtrees
 
-    from trueppm_api.apps.projects.models import SprintState, Task, TaskType
-
-    match = Q(pk=task.pk)
-    if task.wbs_path:
-        match |= Q(wbs_path__descendant=str(task.wbs_path))
     restored = list(
-        Task.objects.filter(match)
+        task_subtrees(tasks)
         .filter(
-            project_id=task.project_id,
             is_deleted=False,
             is_subtask=False,
             sprint__state=SprintState.ACTIVE,

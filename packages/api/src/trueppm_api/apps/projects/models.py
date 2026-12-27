@@ -6,6 +6,7 @@ import copy
 import re
 import uuid
 from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import time, timedelta
 from typing import Any, ClassVar, TypeGuard, TypeVar, cast
 
@@ -2542,7 +2543,11 @@ def cascade_task_synced_children_soft_delete(
 
 
 def cascade_task_synced_children_restore(
-    task_ids: Any, project_id: uuid.UUID | str, *, seq: int | None = None
+    task_ids: Any,
+    project_id: uuid.UUID | str,
+    *,
+    seq: int | None = None,
+    only: dict[str, list[str]] | None = None,
 ) -> None:
     """Un-tombstone the synced children of now-live ``task_ids`` — inverse of the above.
 
@@ -2551,10 +2556,14 @@ def cascade_task_synced_children_restore(
     earlier", so an earlier individually-deleted child may return with its parent.
     A ``TaskRelation`` returns only when BOTH endpoints are live, and the live
     ``(source, target, relation_type)`` unique constraint is respected. ``task_ids`` and
-    ``seq`` behave as in :func:`cascade_task_synced_children_soft_delete`.
+    ``seq`` behave as in :func:`cascade_task_synced_children_soft_delete`. ``only``
+    (ids keyed as :func:`live_task_synced_children` returns them) drops the tradeoff:
+    nothing outside it comes back.
     """
     for model, fields, has_deleted_at in _task_synced_children():
         qs = model.objects.filter(_task_child_filter(fields, task_ids), is_deleted=True)
+        if only is not None:
+            qs = qs.filter(pk__in=only.get(model._meta.label, []))
         if model is TaskRelation:
             live_duplicate = TaskRelation.objects.filter(
                 is_deleted=False,
@@ -3134,7 +3143,17 @@ def cross_project_edge_rows(
     ]
 
 
-def cascade_task_children_restore(task: Task) -> None:
+@dataclass(frozen=True)
+class DeletedRows:
+    """Exactly what one delete tombstoned, for a restore that must bring back no more."""
+
+    task_ids: frozenset[str]
+    link_ids: frozenset[str]
+    #: Keyed ``"<app_label>.<Model>"``, as :func:`live_task_synced_children` returns it.
+    synced_children: dict[str, list[str]]
+
+
+def cascade_task_children_restore(task: Task, *, only: DeletedRows | None = None) -> None:
     """Restore a task's tombstoned subtree and dependency edges — inverse of
     :meth:`Task.soft_delete`'s cascade (#2078).
 
@@ -3165,14 +3184,17 @@ def cascade_task_children_restore(task: Task) -> None:
     earlier, then its parent deleted". Restoring the parent may resurrect that earlier-
     deleted subtask — the same bounded, accepted tradeoff ("half-restore is worse than
     none"), with a narrower blast radius (one task's wbs subtree, not a project).
+
+    ``only`` removes that tradeoff for a caller that recorded what the delete took (the
+    delete receipt's ``undo_token``, ADR-1719): no row, link or synced child outside it
+    comes back, so what was deleted earlier stays in Trash.
     """
     # Bulk .update() bypasses save(), so the restored subtree needs an explicit
     # cursor or it stays below every client checkpoint and never syncs (ADR-0686).
     seq = _allocate_cascade_seq(task.project_id)
 
     if task.wbs_path:
-        _repath_occupied_descendants(task, seq)
-        Task.objects.filter(
+        descendants = Task.objects.filter(
             # `wbs_path` is project-scoped and every project numbers from "1", so the
             # prefix alone is not a subtree — it matches the same-shaped path in EVERY
             # other project (#3010). Without this the restore un-deleted other projects'
@@ -3181,7 +3203,11 @@ def cascade_task_children_restore(task: Task) -> None:
             project_id=task.project_id,
             is_deleted=True,
             wbs_path__descendant=str(task.wbs_path),
-        ).update(
+        )
+        if only is not None:
+            descendants = descendants.filter(pk__in=only.task_ids)
+        _repath_occupied_descendants(descendants, seq)
+        descendants.update(
             is_deleted=False,
             server_version=F("server_version") + 1,
             sync_seq=seq,
@@ -3197,14 +3223,14 @@ def cascade_task_children_restore(task: Task) -> None:
         Q(pk=task.pk) | Q(wbs_path__descendant=str(task.wbs_path)),
         project_id=task.project_id,
     )
-    revive_dependency_tombstones(
-        Dependency.objects.filter(
-            Q(predecessor__in=subtree) | Q(successor__in=subtree),
-            predecessor__is_deleted=False,
-            successor__is_deleted=False,
-        ),
-        seq,
+    links = Dependency.objects.filter(
+        Q(predecessor__in=subtree) | Q(successor__in=subtree),
+        predecessor__is_deleted=False,
+        successor__is_deleted=False,
     )
+    if only is not None:
+        links = links.filter(pk__in=only.link_ids)
+    revive_dependency_tombstones(links, seq)
     # ADR-0370 (#4830): a revived SS/SF link whose predecessor became a summary while
     # this subtree sat in the trash would fail every recalculation. Retire it again.
     from trueppm_api.apps.projects.summary_link_guard import retire_revived_summary_start_links
@@ -3213,12 +3239,17 @@ def cascade_task_children_restore(task: Task) -> None:
 
     # Synced children of the restored rows (#4948), after the tasks are live so a
     # relation's endpoint check sees them.
+    revived = subtree.filter(is_deleted=False)
+    if only is not None:
+        revived = revived.filter(pk__in=only.task_ids)
     cascade_task_synced_children_restore(
-        list(subtree.filter(is_deleted=False).values_list("pk", flat=True)), task.project_id
+        list(revived.values_list("pk", flat=True)),
+        task.project_id,
+        only=None if only is None else only.synced_children,
     )
 
 
-def _repath_occupied_descendants(task: Task, seq: int) -> None:
+def _repath_occupied_descendants(descendants: QuerySet[Task], seq: int) -> None:
     """Move any descendant whose path was taken while the subtree was tombstoned (#3071).
 
     The cascade below un-deletes the subtree with one bulk ``.update()``, which cannot
@@ -3239,27 +3270,21 @@ def _repath_occupied_descendants(task: Task, seq: int) -> None:
     re-pathed row is written by a plain ``.update()`` that is itself collision-free —
     ``next_free_wbs_path`` reads live *and* tombstoned labels, so two conflicted
     siblings cannot be handed the same replacement.
+
+    ``descendants`` is the tombstoned rows the caller is about to un-delete, one project's.
     """
-    occupied = (
-        Task.objects.filter(
-            project_id=task.project_id,
-            is_deleted=True,
-            wbs_path__descendant=str(task.wbs_path),
-        )
-        .filter(
-            Exists(
-                Task.objects.filter(
-                    project_id=task.project_id,
-                    wbs_path=OuterRef("wbs_path"),
-                    is_deleted=False,
-                )
+    occupied = descendants.filter(
+        Exists(
+            Task.objects.filter(
+                project_id=OuterRef("project_id"),
+                wbs_path=OuterRef("wbs_path"),
+                is_deleted=False,
             )
         )
-        .order_by("wbs_path")
-    )
+    ).order_by("wbs_path")
     for row in occupied:
         Task.objects.filter(pk=row.pk).update(
-            wbs_path=next_free_wbs_path(task.project_id, row.wbs_path),
+            wbs_path=next_free_wbs_path(row.project_id, row.wbs_path),
             server_version=F("server_version") + 1,
             sync_seq=seq,
         )
