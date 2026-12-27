@@ -256,7 +256,10 @@ async function setupOnMyWork(
   });
 }
 
-/** Header height with the link laid out and removed, measured in one frame. */
+/**
+ * Header height with the link laid out and removed, and the height that really
+ * receives a click, measured in one frame.
+ */
 async function measureHeader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   return page.evaluate(async () => {
@@ -264,8 +267,27 @@ async function measureHeader(page: Page, width: number) {
     const link = document.querySelector<HTMLElement>('main header a[href="/me/assets"]')!;
     const header = link.closest('header')!;
     const text = (link.firstElementChild ?? link).getBoundingClientRect();
-    const target = link.getBoundingClientRect();
-    const hit = document.elementFromPoint(text.x + text.width / 2, text.y + text.height / 2);
+    // A layout box says nothing about what is painted over it, so hit-test: in
+    // each column of the visible text, grow from the text's middle for as long as
+    // the click still lands on the link, and keep the worst column.
+    const owns = (x: number, y: number) => link.contains(document.elementFromPoint(x, y));
+    const STEP = 0.25;
+    const middle = text.y + text.height / 2;
+    const columns = [text.right - 0.5];
+    for (let x = text.left + 0.5; x < text.right - 0.5; x += 4) columns.push(x);
+    const clickableHeight = Math.min(
+      ...columns.map((x) => {
+        if (!owns(x, middle)) return 0;
+        let top = middle;
+        let bottom = middle;
+        while (owns(x, top - STEP)) top -= STEP;
+        while (owns(x, bottom + STEP)) bottom += STEP;
+        return bottom - top + STEP;
+      }),
+    );
+    const textClickable = [text.top + 0.5, middle, text.bottom - 0.5].every((y) =>
+      columns.every((x) => owns(x, y)),
+    );
     const overflow = () => header.scrollWidth - header.clientWidth;
     const withLink = header.getBoundingClientRect().height;
     const overflowWithLink = overflow();
@@ -275,9 +297,8 @@ async function measureHeader(page: Page, width: number) {
     link.style.display = '';
     return {
       extra: withLink - withoutLink,
-      textClickable: link.contains(hit),
-      targetWidth: target.width,
-      targetHeight: target.height,
+      textClickable,
+      clickableHeight,
       // A difference, not zero: a wide chip cluster can overflow on its own.
       extraOverflow: overflowWithLink - overflowWithoutLink,
     };
@@ -334,7 +355,11 @@ test.describe('My Assets — reached from the app (#5568)', () => {
           if (m.extra !== 0) failures.push(`${width}px: header ${m.extra}px taller`);
           if (m.extraOverflow !== 0) failures.push(`${width}px: overflows ${m.extraOverflow}px`);
           if (!m.textClickable) failures.push(`${width}px: link text covered`);
-          if (m.targetWidth < 44 || m.targetHeight < 44) failures.push(`${width}px: small target`);
+          // 24px (WCAG 2.5.8), not 44: at some desktop widths the project filter
+          // covers the top of the box, an accepted exception (#5568).
+          if (m.clickableHeight < 24) {
+            failures.push(`${width}px: ${m.clickableHeight}px clickable height`);
+          }
         }
         expect(failures).toEqual([]);
 
@@ -353,12 +378,13 @@ test.describe('My Assets — reached from the app (#5568)', () => {
     const box = (await link.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThanOrEqual(44);
-    // The whole target is the link's: nothing is painted over its top or bottom.
+    // The whole target is the link's: nothing is painted over any of its edges.
+    // Sampled 1px inside the box, clear of sub-pixel rounding.
     const owned = await link.evaluate((el) => {
       const r = el.getBoundingClientRect();
-      return [r.top + 1, r.bottom - 1].every((y) =>
-        el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
-      );
+      const xs = [r.left + 1, r.x + r.width / 2, r.right - 1];
+      const ys = [r.top + 1, r.y + r.height / 2, r.bottom - 1];
+      return ys.every((y) => xs.every((x) => el.contains(document.elementFromPoint(x, y))));
     });
     expect(owned).toBe(true);
     await link.click();

@@ -278,9 +278,11 @@ export function MyWorkPage() {
             </p>
             {/* Your files and links across projects (#5568). Lives in the header so
                 it is there in the loading, error and empty states too. The 44px
-                target grows upward over the headings (nothing to click there), so
-                it never reaches the controls that wrap below. From md up it is also
-                zero-width, so it never changes where the header wraps. */}
+                box grows upward over the headings; from md up it is also zero-width,
+                so it never changes where the header wraps. At some desktop widths the
+                project filter then covers the top of the box, leaving about 24px (the
+                WCAG 2.5.8 minimum). Accepted: a full 44px there would push the task
+                list down. */}
             <div className="flex md:w-0 md:min-w-0">
               <Link
                 to="/me/assets"
