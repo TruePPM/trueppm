@@ -7,6 +7,7 @@ import logging
 import pytest
 from pytest_django.fixtures import SettingsWrapper
 
+from trueppm_api.apps.projects import bundled_templates
 from trueppm_api.apps.projects.backfill_bundled_templates import (
     BLOCKED_STARTER_SUFFIX,
     STAGE_GATE,
@@ -38,7 +39,10 @@ def test_blocked_starter_is_added_once_and_logged(caplog: pytest.LogCaptureFixtu
     assert _names() == [STAGE_GATE, SUFFIXED]
     added = ProjectTemplate.objects.get(name=SUFFIXED)
     assert (added.source_kind, added.program, added.owner) == ("community", None, None)
-    assert added.structure["tasks"]
+    fresh = {n: b for n, _, b in bundled_templates.BUNDLED_TEMPLATES}[STAGE_GATE]()
+    assert added.structure == fresh
+    assert added.carries == fresh["carries"]
+    assert "three_point_estimates" in added.carries
     own.refresh_from_db()
     assert (own.source_kind, own.structure) == ("workspace", {})
     assert caplog.text.count("never seeded") == 1

@@ -271,9 +271,13 @@ def seed_blocked_bundled_templates(template_model: Any) -> None:
 
     Called by migration ``projects.0217``. 0145 matched on name alone, so a template
     of the workspace's own with a starter's name stopped that starter being written.
+    Runs after 0216, so it writes each starter with its estimates.
     That leaves one signature: the name is held, and no bundled row has it. A starter
     that was retired or revised still has its bundled row and is left alone.
     """
+    # Local import: that module imports this one.
+    from trueppm_api.apps.projects.backfill_bundled_estimates import with_estimates
+
     if not settings.TRUEPPM_SEED_BUNDLED_TEMPLATES:
         return
     for name, description, build in BUNDLED_TEMPLATES:
@@ -281,7 +285,9 @@ def seed_blocked_bundled_templates(template_model: Any) -> None:
         if not holders.exists() or holders.filter(source_kind="community").exists():
             continue
         new_name = name + BLOCKED_STARTER_SUFFIX
-        structure = build()
+        # 0216 refreshes starters by exact name and has already run, so the estimates
+        # go in here: this row ends up as a fresh install's does.
+        structure = with_estimates(name, build())
         row, created = template_model.objects.get_or_create(
             name=new_name,
             defaults={
