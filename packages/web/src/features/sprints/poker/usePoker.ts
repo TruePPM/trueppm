@@ -60,7 +60,8 @@ export function useOpenPoker() {
       });
       return res.data;
     },
-    onSuccess: (_d, { sprintId }) => {
+    // Also after a failure: the usual refusal is that a round is already live.
+    onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
     },
     // Opening a round is a facilitator write with no optimistic UI, so a failure
@@ -137,7 +138,9 @@ function useSessionAction(action: 'reveal' | 'reopen' | 'cancel') {
       const res = await apiClient.post<PokerSession>(`/poker/${sessionId}/${action}/`);
       return res.data;
     },
-    onSuccess: (_d, { sprintId }) => {
+    // Also after a failure: a refused action usually means the round is gone or has
+    // moved on (its task was deleted, someone else revealed it), so show its real state.
+    onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
     },
     // Facilitator lifecycle writes have no optimistic UI, so a failure is
@@ -172,8 +175,10 @@ export function useCommitPoker() {
       });
       return res.data;
     },
-    onSuccess: (_d, { sprintId }) => {
+    onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
+    },
+    onSuccess: () => {
       // The committed story_points lands on the task → refresh the planning backlog.
       void qc.invalidateQueries({ queryKey: ['sprint-backlog'] });
     },

@@ -214,6 +214,38 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['sprint-backlog', 'proj-1'] });
   });
 
+  // The server hides a round while its task is deleted (#751), and a delete or restore
+  // sends no poker event of its own.
+  it.each(['task_deleted', 'task_restored', 'tasks_bulk_mutated', 'tasks_restructured'])(
+    'refreshes the poker card once for a burst of %s',
+    (eventType) => {
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchEvent(eventType);
+      dispatchEvent(eventType);
+      flushDebounce();
+
+      for (const queryKey of [['poker'], ['sprint-backlog', 'proj-1']]) {
+        const calls = invalidateSpy.mock.calls.filter(
+          ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(queryKey),
+        );
+        expect(calls, String(queryKey)).toHaveLength(1);
+      }
+    },
+  );
+
+  it.each(['task_created', 'tasks_reordered'])('leaves the poker card alone on %s', (eventType) => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchEvent(eventType);
+    flushDebounce();
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['poker'] });
+  });
+
   it('invalidates dependencies and tasks on dependency_updated', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
@@ -2541,6 +2573,15 @@ describe('useProjectWebSocket — event replay sequence handling (ADR-0236, #321
       .filter((p): p is (q: { queryKey: unknown[] }) => boolean => typeof p === 'function');
     expect(preds.some((p) => p({ queryKey: ['sprint', 'sp-1', 'burndown'] }))).toBe(true);
     expect(preds.some((p) => p({ queryKey: ['sprint', 'sp-1', 'retro'] }))).toBe(false);
+  });
+
+  it('resync_required also refreshes poker rounds, whose key carries no project id', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+
+    dispatch({ event_type: 'resync_required', payload: { latest_seq: 42 }, seq: null });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['poker'] });
   });
 
   it('after resync, the next reconnect requests since=latest_seq from the frame', () => {

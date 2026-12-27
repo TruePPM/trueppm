@@ -355,6 +355,31 @@ describe('a card refused as off the scale', () => {
   });
 });
 
+describe('a refused facilitator write refetches the rounds', () => {
+  // The round on screen may be gone: its task was deleted, or someone else acted first.
+  const cases: Array<[string, () => { mutate: (vars: never) => void; isError: boolean }, object]> =
+    [
+      ['open', useOpenPoker, { taskId: 't9' }],
+      ['reveal', useRevealPoker, { sessionId: 's1' }],
+      ['reopen', useReopenPoker, { sessionId: 's1' }],
+      ['cancel', useCancelPoker, { sessionId: 's1' }],
+      ['commit', useCommitPoker, { sessionId: 's1', points: 5 }],
+    ];
+
+  it.each(cases)('%s', async (_name, hook, vars) => {
+    postMock.mockRejectedValueOnce(new Error('gone'));
+    const qc = makeQC();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => hook(), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ sprintId: 'sp1', ...vars } as never);
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: pokerKey('sp1') });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['sprint-backlog'] });
+  });
+});
+
 describe('silent-write feedback (#2150)', () => {
   it('useOpenPoker toasts when opening a round fails', async () => {
     postMock.mockRejectedValueOnce(new Error('boom'));
