@@ -989,6 +989,20 @@ function runTaskHashDeepLink(ctx: {
 }
 
 /**
+ * True once the task rows exist to draw: not the loading skeleton, and not the first
+ * filtered load. Lives outside `ScheduleView` so its `||` chain does not count
+ * against that function's complexity ceiling.
+ */
+function areRowsReady(isLoading: boolean, rawTasks: unknown, filterStatus: string): boolean {
+  return !(isLoading || !rawTasks || filterStatus === 'first-load');
+}
+
+/** The task list is on screen only with rows, no load error, and an outline to hold it. */
+function isTaskListMounted(rowsReady: boolean, error: unknown, outlineRendered: boolean): boolean {
+  return rowsReady && !error && outlineRendered;
+}
+
+/**
  * `?task=<id>` deep-link → open-drawer consume (issues #2031, #2232). Opens +
  * scrolls to a task the live param names when it isn't already the selection,
  * latching on `lastConsumedTaskParamRef` so a just-closed drawer never reopens.
@@ -1415,7 +1429,7 @@ export function ScheduleView() {
   const reviewTaskIds = useMemo(() => reviewableTaskIds(reconcileEntries), [reconcileEntries]);
 
   /** False while the loading skeleton stands in for the task list and the chart. */
-  const rowsReady = !(isLoading || !rawTasks || filter.status === 'first-load');
+  const rowsReady = areRowsReady(isLoading, rawTasks, filter.status);
 
   // Build tree and compute visible tasks for collapse/expand
   const { visibleTasks, summaryIds, childCountById, hiddenByCap } = useMemo(() => {
@@ -2661,7 +2675,7 @@ export function ScheduleView() {
   );
 
   // Wire task list → canvas vertical scroll sync (rule 10: no row height)
-  const taskListMounted = rowsReady && !error && outlineRendered;
+  const taskListMounted = isTaskListMounted(rowsReady, error, outlineRendered);
   useEffect(() => {
     const taskList = taskListScrollRef.current;
     if (!taskList) return;
