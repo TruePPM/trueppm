@@ -1,7 +1,7 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { createRef, type MutableRefObject, type RefObject } from 'react';
-import { useKeyboardReschedule } from './useKeyboardReschedule';
+import { PREVIEW_REPLY_WAIT_MS, useKeyboardReschedule } from './useKeyboardReschedule';
 import { useDragStore } from '@/stores/dragStore';
 import { GanttEngineStub } from '@/features/schedule/engine';
 import type { GanttEngineEventMap, GanttScaleData } from '@/features/schedule/engine';
@@ -110,6 +110,7 @@ const INITIAL_STORE = {
   previewResults: [],
   worstMilestone: null,
   overflowCount: 0,
+  cascade: null,
   isKeyboardMode: false,
   keyboardDelta: 0,
   confirmedStart: null,
@@ -166,6 +167,28 @@ function renderReschedule(engine: ControllableEngine | null, opts: RenderOpts = 
     onOpenDatePopover,
     onCommitReschedule,
   };
+}
+
+/** The worker's answer to the last request: `start` is where the task is placed. */
+function replyToLast(start: string) {
+  const { seq, draggedTaskId, newStartIso } = workerMock.postMessage.mock.lastCall![0] as {
+    seq: number;
+    draggedTaskId: string;
+    newStartIso: string;
+  };
+  act(() =>
+    workerMock.simulateResult({
+      type: 'RESULT',
+      seq,
+      draggedTaskId,
+      results: [],
+      worstMilestone: null,
+      overflowCount: 0,
+      movedCount: 0,
+      draggedStart: start,
+      forStartIso: newStartIso,
+    }),
+  );
 }
 
 function press(key: string, init: KeyboardEventInit = {}) {
@@ -260,6 +283,28 @@ describe('useKeyboardReschedule', () => {
         });
       });
       expect(useDragStore.getState().previewResults).toHaveLength(0);
+    });
+
+    it('keeps where the preview held the nudge, for the commit to draw (#5530)', () => {
+      renderReschedule(new ControllableEngine());
+      act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 0,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          movedCount: 0,
+          draggedStart: '2025-01-06',
+          forStartIso: '2025-01-03',
+        });
+      });
+      expect(useDragStore.getState().cascade).toMatchObject({
+        taskId: 't1',
+        draggedStart: '2025-01-06',
+        draggedStartFor: '2025-01-03',
+      });
     });
 
     it('ignores a non-RESULT message', () => {
@@ -696,6 +741,7 @@ describe('useKeyboardReschedule', () => {
       const refs = renderReschedule(engine);
       enterMode(engine);
       press('ArrowRight'); // delta 1 → 2025-01-07
+      replyToLast('2025-01-07');
       press('Enter');
       expect(refs.keyboardModeRef.current).toBe(false);
       expect(useDragStore.getState().phase).toBe('committing');
@@ -791,6 +837,137 @@ describe('useKeyboardReschedule', () => {
       expect(refs.keyboardModeRef.current).toBe(false);
       expect(useDragStore.getState().phase).toBe('idle');
       input.remove();
+    });
+  });
+
+  describe('saving waits for the preview of the date being saved (#5530)', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const cascade = () => useDragStore.getState().cascade;
+
+    it('previews a typed date before saving it', () => {
+      const { result, onCommitReschedule } = renderReschedule(new ControllableEngine());
+      act(() => result.current.commitReschedule('t1', '2025-02-03'));
+      expect(workerMock.postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ draggedTaskId: 't1', newStartIso: '2025-02-03' }),
+      );
+      expect(onCommitReschedule).not.toHaveBeenCalled();
+      replyToLast('2025-02-10');
+      expect(onCommitReschedule).toHaveBeenCalledExactlyOnceWith('t1', '2025-02-03');
+      expect(cascade()).toMatchObject({
+        draggedStart: '2025-02-10',
+        draggedStartFor: '2025-02-03',
+      });
+      act(() => void vi.advanceTimersByTime(PREVIEW_REPLY_WAIT_MS * 2));
+      expect(onCommitReschedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits on Enter when the last nudge has not been answered', () => {
+      const engine = new ControllableEngine();
+      const { onCommitReschedule } = renderReschedule(engine);
+      act(() => engine.emit('selection-change', { taskIds: ['t1'] }));
+      press('r');
+      press('ArrowRight');
+      press('Enter');
+      expect(onCommitReschedule).not.toHaveBeenCalled();
+      replyToLast('2025-01-20');
+      expect(onCommitReschedule).toHaveBeenCalledExactlyOnceWith('t1', '2025-01-07');
+      expect(cascade()?.draggedStart).toBe('2025-01-20');
+    });
+
+    it('saves anyway when no reply comes, and when the view closes first', () => {
+      const { result, onCommitReschedule, unmount } = renderReschedule(new ControllableEngine());
+      act(() => result.current.commitReschedule('t1', '2025-02-03'));
+      act(() => void vi.advanceTimersByTime(PREVIEW_REPLY_WAIT_MS));
+      expect(onCommitReschedule).toHaveBeenCalledExactlyOnceWith('t1', '2025-02-03');
+      act(() => result.current.commitReschedule('t1', '2025-02-04'));
+      unmount();
+      expect(onCommitReschedule).toHaveBeenLastCalledWith('t1', '2025-02-04');
+      expect(onCommitReschedule).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('keys that belong to a dialog', () => {
+    let dialog: HTMLDivElement;
+    let button: HTMLButtonElement;
+    beforeEach(() => {
+      dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      button = document.createElement('button');
+      dialog.append(button);
+      document.body.append(dialog);
+    });
+    afterEach(() => dialog.remove());
+
+    /** Returns whether the browser would still act on the key. */
+    const pressOn = (target: HTMLElement, key: string) => {
+      let allowed = true;
+      act(() => {
+        allowed = target.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        );
+      });
+      return allowed;
+    };
+    const nudged = () => {
+      const engine = new ControllableEngine();
+      const refs = renderReschedule(engine);
+      act(() => engine.emit('selection-change', { taskIds: ['t1'] }));
+      press('r');
+      press('ArrowRight');
+      return refs;
+    };
+
+    it.each(['Enter', ' ', 'ArrowRight', 'ArrowLeft', 'd', 'Escape'])(
+      'leaves %j alone while a modal dialog is open, wherever focus is',
+      (key) => {
+        const refs = nudged();
+        dialog.setAttribute('aria-modal', 'true');
+        for (const target of [button, document.body]) expect(pressOn(target, key)).toBe(true);
+        expect(refs.onCommitReschedule).not.toHaveBeenCalled();
+        expect(refs.onOpenDatePopover).not.toHaveBeenCalled();
+        expect(refs.keyboardModeRef.current).toBe(true);
+        expect(useDragStore.getState().keyboardDelta).toBe(1);
+      },
+    );
+
+    it('is not blocked by a closed modal panel that stays mounted', () => {
+      const refs = nudged();
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('aria-hidden', 'true');
+      pressOn(document.body, 'ArrowRight');
+      expect(useDragStore.getState().keyboardDelta).toBe(2);
+      expect(refs.keyboardModeRef.current).toBe(true);
+    });
+
+    it('leaves alone the Escape that has just closed a modal dialog', () => {
+      const refs = nudged();
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.addEventListener('keydown', () => dialog.remove());
+      document.body.append(dialog);
+      const outer = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+      act(() => void button.dispatchEvent(outer));
+      expect(dialog.isConnected).toBe(false);
+      expect(refs.keyboardModeRef.current).toBe(true);
+    });
+
+    it('leaves the keys of an open menu alone', () => {
+      dialog.setAttribute('role', 'menu');
+      const refs = nudged();
+      expect(pressOn(button, 'Enter')).toBe(true);
+      expect(pressOn(button, 'ArrowRight')).toBe(true);
+      expect(useDragStore.getState().keyboardDelta).toBe(1);
+      expect(refs.onCommitReschedule).not.toHaveBeenCalled();
+    });
+
+    it('leaves Enter on a button of the open task drawer alone, but still cancels on Escape', () => {
+      dialog.setAttribute('aria-modal', 'false');
+      const refs = nudged();
+      expect(pressOn(button, 'Enter')).toBe(true);
+      expect(refs.onCommitReschedule).not.toHaveBeenCalled();
+      pressOn(button, 'Escape');
+      expect(refs.keyboardModeRef.current).toBe(false);
     });
   });
 });

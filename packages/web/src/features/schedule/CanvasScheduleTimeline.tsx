@@ -78,6 +78,8 @@ interface CanvasScheduleTimelineProps {
    */
   authoring?: BuildModeApi | null;
   canEditRow?: (task: Task) => boolean;
+  /** Nothing here can be rescheduled, so the keyboard help must not offer it. */
+  readOnly?: boolean;
   zoomLevel: ZoomLevel;
   /** Chart menu toggles — on-bar name placement + progress-pill visibility (#2097).
    *  Defaults to everything-visible for hosts without a Display menu (e.g. the
@@ -116,6 +118,7 @@ export function CanvasScheduleTimeline({
   rowFilter,
   authoring = null,
   canEditRow,
+  readOnly = false,
   zoomLevel,
   chartOptions = DEFAULT_CHART_OPTIONS,
   containerRef,
@@ -277,6 +280,7 @@ export function CanvasScheduleTimeline({
         rowFilter={rowFilter}
         authoring={authoring}
         canEditRow={canEditRow}
+        readOnly={readOnly}
         containerRef={containerRef}
       />
       {/* Layer 4: drag/keyboard-reschedule preview bars (pointer-events: none).

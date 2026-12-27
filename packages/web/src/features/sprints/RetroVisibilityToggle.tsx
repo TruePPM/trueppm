@@ -35,8 +35,9 @@ export function RetroVisibilityToggle({ value, disabled, onChange }: Props) {
             aria-checked={active}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className={`inline-flex min-h-[44px] items-center px-3 rounded text-xs font-medium whitespace-nowrap
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
               ${
                 active
                   ? 'bg-brand-primary text-neutral-text-inverse'

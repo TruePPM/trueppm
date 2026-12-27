@@ -499,6 +499,7 @@ export function RiskForm({ projectId, risk, onSuccess, onCancel }: RiskFormProps
           type="button"
           onClick={onCancel}
           disabled={isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-10 px-4 rounded-control text-sm font-medium text-neutral-text-secondary
             border border-neutral-border
             hover:text-neutral-text-primary
@@ -510,6 +511,7 @@ export function RiskForm({ projectId, risk, onSuccess, onCancel }: RiskFormProps
         <button
           type="submit"
           disabled={isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-10 px-4 rounded-control text-sm font-medium text-neutral-text-inverse
             bg-brand-primary border border-brand-primary-dark
             hover:bg-brand-primary-dark

@@ -138,7 +138,7 @@ export function SprintOverflowMenu({ sprint, projectId, canEdit }: Props) {
                 }
               }}
               className="flex min-h-[44px] cursor-pointer flex-col gap-0.5 px-3 py-2 hover:bg-neutral-surface-sunken
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary"
+                focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary"
             >
               <span aria-hidden="true" className="flex items-center gap-2 text-sm font-medium text-neutral-text-primary">
                 <span

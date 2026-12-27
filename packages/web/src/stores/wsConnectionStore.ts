@@ -25,7 +25,8 @@ import { create } from 'zustand';
  *                    caller's role live updates (close code 4003, or the project's
  *                    `can_subscribe_live` is false, so no socket was opened). The
  *                    hooks that poll through `fallbackPollInterval` (the task list
- *                    and the Monte Carlo forecast) refresh from REST on
+ *                    and the Monte Carlo forecast) or `refusedPollInterval` (an open
+ *                    driving chain) refresh from REST on
  *                    {@link REFUSED_POLL_INTERVAL_MS}; other surfaces refresh only
  *                    when re-fetched (#4375). Distinct from `stale` on purpose: `stale` says edits
  *                    are not reaching the server, which is untrue here.
@@ -72,6 +73,16 @@ export function fallbackPollInterval(state: WsConnectionState): number | false {
   if (state === 'live') return LIVE_POLL_INTERVAL_MS;
   if (state === 'refused') return REFUSED_POLL_INTERVAL_MS;
   return FALLBACK_POLL_INTERVAL_MS;
+}
+
+/**
+ * The `refetchInterval` for a read too costly to poll while events can arrive (the
+ * driving chain is a full CPM pass). It polls only for a caller the socket refuses,
+ * who is never told of a recalculation. A dropped socket needs no poll: the events it
+ * missed are replayed on reconnect, or the project's queries are refetched.
+ */
+export function refusedPollInterval(state: WsConnectionState): number | false {
+  return state === 'refused' ? REFUSED_POLL_INTERVAL_MS : false;
 }
 
 /**

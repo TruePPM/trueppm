@@ -238,6 +238,7 @@ export function ScheduleTaskDialog({
             onClick={handleSchedule}
             disabled={scheduleDisabled}
             title={offline ? "You're offline — change not saved." : undefined}
+            // not a placeholder (rule 122 scope): disabled with no date, offline, or while the request is pending
             className="rounded-control h-8 px-4 text-xs font-medium bg-brand-primary text-neutral-text-inverse
               disabled:opacity-40 disabled:cursor-not-allowed
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"

@@ -204,6 +204,7 @@ export function DecisionsPanel({ projectId }: { projectId: string }) {
               title={disabled ? noSprintReason : undefined}
               onClick={() => setScope(opt.key)}
               tabIndex={i === focusIdx ? 0 : -1}
+              // not a placeholder (rule 122 scope): disabled with no active sprint (boundary)
               className={`rounded px-3 h-7 text-xs font-medium
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
                 disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -240,6 +241,7 @@ export function DecisionsPanel({ projectId }: { projectId: string }) {
               type="button"
               onClick={() => void fetchNextPage()}
               disabled={isFetchingNextPage}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="self-start rounded border border-neutral-border px-3 h-8 text-sm font-medium
                 text-neutral-text-secondary hover:bg-neutral-surface
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1

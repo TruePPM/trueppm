@@ -150,9 +150,37 @@ function productBacklogBody(stories: ReturnType<typeof apiStory>[]) {
   };
 }
 
+/** The sprint's target milestone, waiting on Ready story A and one task outside the picker. */
+function milestoneDetail(computed: boolean) {
+  return {
+    id: 'ms-beta',
+    name: 'Beta launch',
+    wbs_path: '9',
+    finish: '2026-07-01',
+    predecessor_ids: ['story-ready-a', 'task-elsewhere'],
+    rollup: null,
+    targeting_sprint_count: 1,
+    targeting_sprints: [],
+    forecast: {
+      status: computed ? 'computed' : 'not_computed',
+      reason: computed ? null : 'no_forecast_yet',
+      p50: computed ? '2026-07-01' : null,
+      p80: computed ? '2026-07-08' : null,
+      confidence: computed ? 'medium' : null,
+      basis: computed ? 'velocity_band' : null,
+      as_of: computed ? '2026-04-12T17:00:00Z' : null,
+      as_of_sprint_name: computed ? 'Sprint 13' : null,
+      age_days: computed ? 3 : null,
+      is_stale: false,
+      stale_reason: null,
+      definition: 'How steady the forecast is.',
+    },
+  };
+}
+
 async function setupPage(
   page: import('@playwright/test').Page,
-  opts: { demoReadOnly?: boolean } = {},
+  opts: { demoReadOnly?: boolean; milestone?: ReturnType<typeof milestoneDetail> } = {},
 ) {
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -184,7 +212,18 @@ async function setupPage(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ count: 1, next: null, previous: null, results: [PLANNED_SPRINT] }),
+      body: JSON.stringify({
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            ...PLANNED_SPRINT,
+            target_milestone: opts.milestone?.id ?? null,
+            target_milestone_detail: opts.milestone ?? null,
+          },
+        ],
+      }),
     }),
   );
   // Empty committed backlog — nothing has been pulled into the planned sprint yet.
@@ -568,5 +607,48 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     expect(batches).toEqual([
       [{ op: 'update', id: 'story-refine-c', data: { sprint: 'sp-planned' } }],
     ]);
+  });
+});
+
+test.describe('Story picker target milestone (#3606)', () => {
+  async function openPicker(
+    page: import('@playwright/test').Page,
+    milestone?: ReturnType<typeof milestoneDetail>,
+  ) {
+    await setupPage(page, { milestone });
+    await page.goto(BASE_URL);
+    await page
+      .getByRole('button', { name: /pull from backlog/i })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('checkbox', { name: 'Select Ready story A' })).toBeVisible();
+    return dialog.getByTestId('story-picker-milestone');
+  }
+
+  test('shows the milestone and its last forecast, and counts the selection live', async ({
+    page,
+  }) => {
+    const panel = await openPicker(page, milestoneDetail(true));
+    await expect(panel).toContainText('Target milestone: Beta launch');
+    await expect(panel).toContainText(
+      'Last forecast: Medium confidence, est. Jul 1 – Jul 8 (velocity estimate) · as of Sprint 13, 3 days ago',
+    );
+    await expect(panel).toContainText('Your selection has 0 of the 2 tasks');
+    await page.getByRole('checkbox', { name: 'Select Ready story A' }).check();
+    await expect(panel).toContainText('Your selection has 1 of the 2 tasks');
+    await page.getByRole('checkbox', { name: 'Select Ready story B' }).check();
+    await expect(panel).toContainText('Your selection has 1 of the 2 tasks');
+  });
+
+  test('a sprint with no milestone says so', async ({ page }) => {
+    const panel = await openPicker(page);
+    await expect(panel).toContainText('No target milestone.');
+    await expect(panel).not.toContainText('Last forecast');
+  });
+
+  test('a milestone with no forecast gives the reason', async ({ page }) => {
+    const panel = await openPicker(page, milestoneDetail(false));
+    await expect(panel).toContainText(/No forecast: no forecast has been made since its \w+ was bound\./);
   });
 });

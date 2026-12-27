@@ -246,6 +246,7 @@ function Stepper({
         onClick={() => onStep(-1)}
         disabled={current === 0}
         aria-label="Previous teammate"
+        // not a placeholder (rule 122 scope): disabled at a range or cooldown limit (boundary)
         className="flex min-h-[44px] items-center rounded-control border border-neutral-border px-6 text-sm text-neutral-text-primary transition-colors hover:bg-neutral-surface-raised disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
         ← Prev
@@ -258,6 +259,7 @@ function Stepper({
         onClick={() => onStep(1)}
         disabled={current >= count - 1}
         aria-label="Next teammate"
+        // not a placeholder (rule 122 scope): disabled at a range or cooldown limit (boundary)
         className="flex min-h-[44px] items-center rounded-control border border-neutral-border px-6 text-sm text-neutral-text-primary transition-colors hover:bg-neutral-surface-raised disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
         Next →

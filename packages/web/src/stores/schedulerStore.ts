@@ -10,19 +10,25 @@ interface SchedulerState {
   isRecalculating: boolean;
   /** Set when the server sends cpm_error; cleared on the next cpm_queued. */
   cpmError: CpmError | null;
-  /** ISO timestamp of the most recent successful cpm_complete event. */
-  recalculatedAt: string | null;
+  /**
+   * Counts the recalculations this client has seen complete. Read it only for
+   * change: a panel holding a value the engine computed refetches when it moves.
+   * A counter, not the project finish: a run that leaves the finish alone can still
+   * change the driving chain. One run may count twice, because the server announces
+   * it on two events, so debounce (`useAfterRecalculation` does).
+   */
+  recalcSeq: number;
   setRecalculating: (isRecalculating: boolean) => void;
   setCpmError: (error: CpmError) => void;
-  setCpmComplete: (recalculatedAt: string) => void;
+  setCpmComplete: () => void;
 }
 
 export const useSchedulerStore = create<SchedulerState>()((set) => ({
   isRecalculating: false,
   cpmError: null,
-  recalculatedAt: null,
+  recalcSeq: 0,
   setRecalculating: (isRecalculating) => set({ isRecalculating }),
   setCpmError: (error) => set({ isRecalculating: false, cpmError: error }),
-  setCpmComplete: (recalculatedAt) =>
-    set({ isRecalculating: false, cpmError: null, recalculatedAt }),
+  setCpmComplete: () =>
+    set((s) => ({ isRecalculating: false, cpmError: null, recalcSeq: s.recalcSeq + 1 })),
 }));

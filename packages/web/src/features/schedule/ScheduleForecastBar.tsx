@@ -53,6 +53,7 @@ function readExpanded(): boolean {
   }
 }
 
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const BTN_CLS =
   'inline-flex items-center h-7 px-3 rounded-control border border-neutral-border bg-neutral-surface ' +
   'text-xs font-medium text-neutral-text-primary ' +

@@ -266,6 +266,8 @@ export function useViewFilters({
           return [null, 'Critical'];
         case 'blocked':
           return [null, 'Blocked'];
+        case 'leaf':
+          return [null, 'No phases or subtasks'];
       }
     };
     return filterEntries(filters, capability).map((e): LabeledFilterEntry => {

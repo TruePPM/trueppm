@@ -66,6 +66,12 @@ from trueppm_api.apps.projects.metric_provenance import (
     definitions_field,
     definitions_field_by_field,
 )
+from trueppm_api.apps.projects.milestone_confidence import (
+    MilestoneForecastReason,
+    MilestoneForecastStaleReason,
+    MilestoneForecastStatus,
+    milestone_confidence,
+)
 from trueppm_api.apps.projects.models import (
     _VALID_DUE_WINDOWS,
     _VALID_EVM_MODES,
@@ -107,6 +113,8 @@ from trueppm_api.apps.projects.models import (
     EstimationMode,
     ExecutorKind,
     ExportJobStatus,
+    ForecastBasis,
+    ForecastConfidence,
     ForecastSnapshot,
     GovernanceClass,
     InboundTaskLink,
@@ -12219,6 +12227,48 @@ class RiskCommentSerializer(serializers.ModelSerializer[RiskComment]):
 # ---------------------------------------------------------------------------
 
 
+class MilestoneForecastSerializer(serializers.Serializer[dict[str, Any]]):
+    """A milestone's P50 to P80 band and confidence tier (``milestone_confidence``, #1103).
+
+    Render ``p50`` and ``p80`` together. Neither date, nor the tier alone, is the
+    forecast. Below the velocity audience (ADR-0104) every field is still served: it
+    carries dates and the coarse tier, never a velocity figure.
+    """
+
+    status = serializers.ChoiceField(
+        choices=MilestoneForecastStatus.choices,
+        help_text="`not_computed` means there is no band; `reason` says why.",
+    )
+    reason = serializers.ChoiceField(choices=MilestoneForecastReason.choices, allow_null=True)
+    p50 = serializers.DateField(allow_null=True)
+    p80 = serializers.DateField(allow_null=True)
+    confidence = serializers.ChoiceField(
+        choices=ForecastConfidence.choices,
+        allow_null=True,
+        help_text=METRIC_DEFINITIONS["milestone_confidence"],
+    )
+    basis = serializers.ChoiceField(
+        choices=ForecastBasis.choices,
+        allow_null=True,
+        help_text="Label `velocity_band` dates as an estimate, not as simulated percentiles.",
+    )
+    as_of = serializers.DateTimeField(allow_null=True, help_text="When the forecast was taken.")
+    as_of_sprint_name = serializers.CharField(
+        allow_null=True,
+        help_text="The project's last sprint to close before the forecast was taken.",
+    )
+    age_days = serializers.IntegerField(
+        allow_null=True, help_text="Whole days since `as_of`, on the project's own clock."
+    )
+    is_stale = serializers.BooleanField(
+        help_text="Say so wherever the dates are shown when this is true."
+    )
+    stale_reason = serializers.ChoiceField(
+        choices=MilestoneForecastStaleReason.choices, allow_null=True
+    )
+    definition = serializers.CharField(help_text="What `confidence` measures, in words.")
+
+
 class SprintSerializer(serializers.ModelSerializer[Sprint]):
     """Read/write serializer for sprints.
 
@@ -12405,6 +12455,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
                     )
                 ),
                 "targeting_sprints": MilestoneTargetingSprintSerializer(many=True),
+                "forecast": MilestoneForecastSerializer(),
             },
             allow_null=True,
         )
@@ -12435,6 +12486,11 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         feed = getattr(obj, "_target_milestone_feed", None)
         if feed is None:
             feed = batch_milestone_feeds([milestone])[milestone.pk]
+        forecast = getattr(obj, "_target_milestone_forecast", None)
+        if forecast is None:
+            forecast = milestone_confidence([milestone])[milestone.pk]
+        # The inline shape is returned as-is, so its dates must be serialized here.
+        forecast = MilestoneForecastSerializer(forecast).data
 
         wbs = milestone.wbs_path
         # ADR-0094 §3 (#866): the planning bridge banner shows "N of M predecessor
@@ -12486,6 +12542,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
                 for _, short_id, p in predecessors
             ],
             "rollup": feed.rollup,
+            "forecast": forecast,
             "targeting_sprint_count": len(feed.sprints),
             "targeting_sprints": feed.sprints,
         }
@@ -14200,6 +14257,17 @@ class VelocitySummarySerializer(serializers.Serializer[dict[str, Any]]):
     excluded_count = serializers.IntegerField()
 
 
+class ProjectMilestoneConfidenceSerializer(serializers.Serializer[dict[str, Any]]):
+    """One row of ``milestone_confidence`` on ``GET /projects/{id}/forecast/`` (#1103)."""
+
+    milestone_id = serializers.UUIDField()
+    milestone_qualified_id = serializers.CharField(
+        help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
+    milestone_name = serializers.CharField()
+    forecast = MilestoneForecastSerializer()
+
+
 class ProjectForecastSerializer(serializers.Serializer[dict[str, Any]]):
     """Project forecast read response (ADR-0106 §5, #487/#860).
 
@@ -14220,6 +14288,14 @@ class ProjectForecastSerializer(serializers.Serializer[dict[str, Any]]):
     sprints_to_complete_low = serializers.IntegerField(allow_null=True)
     sprints_to_complete_high = serializers.IntegerField(allow_null=True)
     milestones = ForecastSnapshotSerializer(many=True, read_only=True)
+    milestone_confidence = ProjectMilestoneConfidenceSerializer(
+        many=True,
+        help_text=(
+            "Every milestone a sprint is bound to, with its forecast in the shape the "
+            "overview and the sprint reads use. A milestone without a band is listed "
+            "with the reason."
+        ),
+    )
     # ADR-1485 D4 (#5130): which forecast every client headlines, per caller.
     headline_forecast_kind = serializers.ChoiceField(choices=HeadlineForecastKind.choices)
     headline_forecast_reason = serializers.ChoiceField(
@@ -16536,6 +16612,7 @@ class ProjectOverviewNextMilestoneSerializer(serializers.Serializer[dict[str, An
         allow_null=True,
         help_text=METRIC_DEFINITIONS["next_milestone_total_float"],
     )
+    forecast = MilestoneForecastSerializer(read_only=True)
 
 
 class ProjectOverviewWindowSerializer(serializers.Serializer[dict[str, str]]):

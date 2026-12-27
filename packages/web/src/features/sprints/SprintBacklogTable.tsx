@@ -125,7 +125,7 @@ export function SprintBacklogTable({
               onClick={onAddTask}
               className="border border-neutral-border rounded h-7 px-3 text-xs font-medium text-neutral-text-primary
                 hover:bg-neutral-surface-raised
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               + Add task
             </button>
@@ -135,7 +135,7 @@ export function SprintBacklogTable({
               type="button"
               onClick={onOpenPicker}
               className="text-xs font-medium text-brand-primary hover:text-brand-primary-dark
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
             >
               Pull from backlog →
             </button>
@@ -178,7 +178,7 @@ export function SprintBacklogTable({
                 onClick={onOpenPicker}
                 className="border border-neutral-border rounded h-7 px-3 text-xs font-medium text-neutral-text-primary
                   hover:bg-neutral-surface-raised
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
               >
                 Pull from backlog
               </button>
@@ -189,7 +189,7 @@ export function SprintBacklogTable({
                 onClick={onAddTask}
                 className="border border-neutral-border rounded h-7 px-3 text-xs font-medium text-neutral-text-primary
                   hover:bg-neutral-surface-raised
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
               >
                 + Add task
               </button>
@@ -333,7 +333,7 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
                     aria-label={`Open ${t.name}`}
                     className="block w-full text-left text-sm text-neutral-text-primary truncate
                     hover:text-brand-primary hover:underline rounded
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                    focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                   >
                     {t.name}
                   </button>
@@ -384,7 +384,7 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
                     // left to the glyph's width it overflows the table (#3519).
                     className="relative max-md:w-4 opacity-0 max-md:opacity-100 group-hover/row:opacity-100 text-neutral-text-disabled hover:text-semantic-critical
                     max-md:before:absolute max-md:before:content-[''] max-md:before:left-1/2 max-md:before:top-1/2 max-md:before:h-11 max-md:before:w-11 max-md:before:-translate-x-1/2 max-md:before:-translate-y-1/2
-                    focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                    focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
                   >
                     ×
                   </button>

@@ -774,6 +774,7 @@ export function ActivityTimeline({ projectId, taskId }: DrawerSectionProps) {
           type="button"
           onClick={() => void fetchNextPage()}
           disabled={isFetchingNextPage}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-9 w-full rounded-control border border-neutral-border text-xs font-medium text-neutral-text-secondary hover:border-brand-primary hover:text-neutral-text-primary disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
         >
           {isFetchingNextPage ? 'Loading…' : 'Load more'}

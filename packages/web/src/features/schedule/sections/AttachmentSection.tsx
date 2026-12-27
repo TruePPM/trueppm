@@ -231,6 +231,7 @@ function AttachmentRow({ attachment, projectId, taskId, canEdit }: AttachmentRow
           type="button"
           onClick={handleDownload}
           disabled={signedUrl.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="text-xs border border-neutral-border rounded-control px-2 min-h-11 md:min-h-7 font-medium
             text-neutral-text-primary hover:bg-neutral-surface
             focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
@@ -275,6 +276,7 @@ function AttachmentRow({ attachment, projectId, taskId, canEdit }: AttachmentRow
                 type="button"
                 onClick={handleDelete}
                 disabled={deleteAttachment.isPending}
+                // not a placeholder (rule 122 scope): disabled while the request is pending
                 className="text-xs bg-semantic-critical text-semantic-on-critical rounded-control px-2 min-h-11 md:min-h-7 font-medium
                 hover:opacity-90 disabled:opacity-50
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
@@ -503,6 +505,7 @@ export function AttachmentSection({
               disabled={uploadBlocked}
               title={demoDisabledTitle}
               aria-describedby={isDemoReadOnly ? demoNoteId : undefined}
+              // not a placeholder (rule 122 scope): disabled offline, in the demo (permission) or while uploading (pending)
               className="text-xs border border-neutral-border rounded-control px-3 min-h-11 md:min-h-7 font-medium
                 shrink-0 whitespace-nowrap
                 text-neutral-text-primary hover:bg-neutral-surface
@@ -517,6 +520,7 @@ export function AttachmentSection({
               disabled={uploadBlocked}
               title={demoDisabledTitle}
               aria-describedby={isDemoReadOnly ? demoNoteId : undefined}
+              // not a placeholder (rule 122 scope): disabled offline, in the demo (permission) or while uploading (pending)
               className="text-xs border border-neutral-border rounded-control px-3 min-h-11 md:min-h-7 font-medium
                 shrink-0 whitespace-nowrap
                 text-neutral-text-primary hover:bg-neutral-surface
