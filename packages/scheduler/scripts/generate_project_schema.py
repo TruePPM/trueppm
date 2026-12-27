@@ -230,7 +230,8 @@ _DESCRIPTIONS: dict[tuple[str, str], str] = {
 _FORMAT_VERSION = {
     "const": models.PROJECT_FORMAT_VERSION,
     "description": (
-        "Optional version of this document format; absent means 1, the only version. "
+        "Optional version of this document format, written as the integer 1, not 1.0; "
+        "absent means 1, the only version. "
         "The engine refuses any other value, and to_json() does not write it."
     ),
 }

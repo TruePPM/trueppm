@@ -64,9 +64,11 @@ def _count(n: int) -> str:
 def _error_text(err: BaseException) -> str:
     """A caught exception's text, control characters escaped and capped at 200 characters.
 
-    Forwarding ``str(err)`` verbatim re-opens what :func:`_short_repr` closes: the
-    ``TypeError`` of ``cls(**d)`` echoes an unknown key raw, so a 5 MB key (or one
-    carrying ESC and a newline) reached the caller's 400 body unbounded (#5468).
+    For every caught exception that is not already an ``InvalidScheduleInput``: the
+    ``ValueError`` of a field parser here, and whatever ``json.loads`` or a standard
+    constructor raises on a bad document. Nothing bounds or escapes the text of the
+    second kind, so forwarding ``str(err)`` verbatim would re-open what
+    :func:`_short_repr` closes (#5468).
     """
     text = str(err)
     cut = len(text) > _REPR_LIMIT
