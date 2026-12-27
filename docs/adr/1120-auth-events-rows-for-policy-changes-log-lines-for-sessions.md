@@ -354,6 +354,10 @@ it *cannot* diff. Every audited SSO field is a small scalar or a short list, so 
 before/after is available — and given an unbounded table with no pruning, a row per form
 save that answers no question is the wrong thing to accumulate.
 
+> **Amended by ADR-1721 (2026-12-27).** `workspace_settings_changed` now lists only the
+> settings whose value changed, and a save that changes nothing writes no row. It still
+> records names and never values, so the two verbs no longer diverge here.
+
 ## Alternatives Considered
 
 | Option | Pros | Cons |
