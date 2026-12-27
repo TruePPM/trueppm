@@ -606,6 +606,7 @@ def program_project_rows(
     """
     from trueppm_api.apps.projects.lifecycle import visible_projects
     from trueppm_api.apps.projects.metric_provenance import (
+        active_baseline_commitments,
         forecast_commitment_facts,
         latest_forecast_by_project,
     )
@@ -646,6 +647,7 @@ def program_project_rows(
     }
 
     rows: list[dict[str, Any]] = []
+    baselines = active_baseline_commitments(readable_ids)
     for project in projects:
         row: dict[str, Any] = {
             "id": str(project.id),
@@ -672,6 +674,7 @@ def program_project_rows(
                 p80=p80,
                 p80_at_day_start=forecast["p80_at_day_start"] if forecast else None,
                 calendar_for=_calendar_for(project),
+                baseline_commitment=baselines.get(str(project.id)),
             )
             lead = project.lead
             update = latest_updates.get(project.id)

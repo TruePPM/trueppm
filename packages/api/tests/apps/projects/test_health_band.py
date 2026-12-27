@@ -20,7 +20,7 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.services import create_program
 from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
-from trueppm_api.apps.projects.health_band import compute_health_band
+from trueppm_api.apps.projects.health_band import compute_health_band, program_health_facts
 from trueppm_api.apps.projects.models import (
     SCOPE_MCP_READ,
     ApiToken,
@@ -522,3 +522,28 @@ def test_a_project_the_caller_cannot_open_is_not_named_as_the_driver(
     assert body["derivation"]["driver_project"] is None
     assert body["derivation"]["driver_restricted"] is True
     assert "Secret" not in str(body["derivation"])
+
+
+def test_the_program_band_costs_the_same_for_one_project_or_many(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    """The band's own reads. The rest of the rollup has per-project reads of its own."""
+
+    def add(name: str) -> None:
+        project = _project(calendar, name, pm, program=program)
+        _baseline(project, COMMITMENT, at_start=True)
+        _forecast(project, 2)
+
+    def facts() -> dict[str, Any]:
+        projects = list(Project.objects.filter(program=program).select_related("program"))
+        return program_health_facts(projects, accessible_project_ids={p.pk for p in projects})
+
+    add("one")
+    facts()  # warm the workspace singletons, which are read once per process
+    with CaptureQueriesContext(connection) as one:
+        facts()
+    for i in range(4):
+        add(f"more {i}")
+    with CaptureQueriesContext(connection) as many:
+        assert facts()["derivation"]["total"] == 5
+    assert len(many) == len(one)
