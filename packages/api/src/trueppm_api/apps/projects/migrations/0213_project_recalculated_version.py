@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0204_task_milestone_link_at_day_end"),
+        ("projects", "0211_apitoken_api_read_scope"),
     ]
 
     operations = [
