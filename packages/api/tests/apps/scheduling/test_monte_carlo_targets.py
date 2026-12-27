@@ -213,6 +213,17 @@ class TestServedTargets:
                 (str(m2.pk), format_qualified_task_ref(m2))
             ]
 
+    def test_a_run_below_the_stored_minimum_still_cites_its_milestones(
+        self, admin_client: APIClient, project: Project, network: dict[str, Task]
+    ) -> None:
+        # Such a run is served from the task run's own result, not from `latest`.
+        body = self._run(admin_client, project, n_simulations=50)
+        assert body["stored_as_latest"] is False
+        assert {t["qualified_id"] for t in body["targets"]} == {
+            format_qualified_task_ref(network["M1"]),
+            format_qualified_task_ref(network["M2"]),
+        }
+
     def test_the_seeded_project_percentiles_do_not_move(
         self,
         admin_client: APIClient,
