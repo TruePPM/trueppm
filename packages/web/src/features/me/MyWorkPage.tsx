@@ -30,7 +30,7 @@
  * with header ``X-Source: my_work`` (see ``useMyWorkStatusUpdate``).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { type MyWorkGroup, type MyWorkTask, type MyWorkExternalItem } from '@/hooks/useMyWork';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
 import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
@@ -272,9 +272,28 @@ export function MyWorkPage() {
           <h1 className="font-display text-2xl font-semibold tracking-tight text-neutral-text-primary">
             {greeting(user?.display_name, now)}
           </h1>
-          <p className="text-sm text-neutral-text-secondary">
-            {greetingSubline(dueTodayCount, criticalCount)}
-          </p>
+          <div className="flex flex-wrap items-start gap-x-3 md:flex-nowrap md:gap-x-0">
+            <p className="text-sm text-neutral-text-secondary">
+              {greetingSubline(dueTodayCount, criticalCount)}
+            </p>
+            {/* Your files and links across projects (#5568). Lives in the header so
+                it is there in the loading, error and empty states too. The 44px
+                box grows upward over the headings; from md up it is also zero-width,
+                so it never changes where the header wraps. At some desktop widths the
+                project filter then covers the top of the box, leaving about 24px (the
+                WCAG 2.5.8 minimum). Accepted: a full 44px there would push the task
+                list down. */}
+            <div className="flex md:w-0 md:min-w-0">
+              <Link
+                to="/me/assets"
+                className="group -ml-1 -mt-6 inline-flex min-h-11 shrink-0 items-end whitespace-nowrap px-1 text-sm font-medium text-brand-primary focus-visible:outline-none md:-mb-1 md:-mt-5 md:ml-2 md:pb-1"
+              >
+                <span className="rounded-control group-hover:underline group-focus-visible:ring-2 group-focus-visible:ring-brand-primary group-focus-visible:ring-offset-1">
+                  My Assets
+                </span>
+              </Link>
+            </div>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <MyWorkProjectFacet

@@ -269,6 +269,25 @@ describe('useCommandItems — tier assembly', () => {
     expect(byId(result.current).get('task:t1')?.keywords).toContain('PLAT-T-10');
   });
 
+  it('offers a My Assets jump next to My Work that opens /me/assets (#5568)', () => {
+    const { result } = renderHook(() => useCommandItems(true));
+    const ids = result.current.map((i) => i.id);
+    expect(ids.indexOf('jump:my-assets')).toBe(ids.indexOf('jump:my-work') + 1);
+    const jump = byId(result.current).get('jump:my-assets');
+    expect(jump?.label).toBe('My Assets');
+    jump?.run();
+    expect(navigate).toHaveBeenCalledWith('/me/assets');
+  });
+
+  it.each(['my assets', 'files', 'links', 'attachments', 'documents'])(
+    'finds My Assets when searching %s (#5568)',
+    (query) => {
+      const { result } = renderHook(() => useCommandItems(true));
+      const hits = filterCommandItems(result.current, query).map((i) => i.id);
+      expect(hits).toContain('jump:my-assets');
+    },
+  );
+
   it('offers Personal settings to any role, and hides the admin-only Workspace jumps for non-admins (#2298, #2319)', () => {
     const { result } = renderHook(() => useCommandItems(true));
     const items = byId(result.current);

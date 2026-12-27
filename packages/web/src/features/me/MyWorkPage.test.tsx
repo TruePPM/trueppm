@@ -1,0 +1,77 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MyWorkPage } from './MyWorkPage';
+
+// Only the header is under test, so the self-contained panels render nothing.
+vi.mock('./MyWorkEmptyState', () => ({ MyWorkEmptyState: () => <p>empty state</p> }));
+vi.mock('./LandingContextHint', () => ({ LandingContextHint: () => null }));
+vi.mock('./LandingPrimaryUsePrompt', () => ({ LandingPrimaryUsePrompt: () => null }));
+vi.mock('./MyProjectsHealthSummary', () => ({ MyProjectsHealthSummary: () => null }));
+vi.mock('./MyCommitmentRequestsPanel', () => ({ MyCommitmentRequestsPanel: () => null }));
+vi.mock('@/features/pwa/OfflineChangesPanel', () => ({ OfflineChangesPanel: () => null }));
+vi.mock('@/features/shell/gettingStarted/GettingStartedPhoneRow', () => ({
+  GettingStartedPhoneRow: () => null,
+}));
+vi.mock('@/hooks/useHasAnyProjects', () => ({ useHasAnyProjects: () => false }));
+vi.mock('@/hooks/useProjects', () => ({ useProjects: () => ({ data: [] }) }));
+vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: undefined }) }));
+vi.mock('@/hooks/useTimeEntry', () => ({
+  useTimeRollup: () => ({ todayMinutes: 0, weekMinutes: 0 }),
+}));
+
+const work = vi.hoisted(() => ({ isLoading: false, error: null as Error | null }));
+vi.mock('@/features/pwa/useMyWorkWithOfflineSnapshot', () => ({
+  useMyWorkWithOfflineSnapshot: () => ({
+    data: undefined,
+    isLoading: work.isLoading,
+    error: work.error,
+    refetch: vi.fn(),
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: vi.fn(),
+    snapshotSavedAt: null,
+    offlineWithoutSnapshot: false,
+  }),
+}));
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/me/work']}>
+      <Routes>
+        <Route path="/me/work" element={<MyWorkPage />} />
+        <Route path="/me/assets" element={<p>assets page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('MyWorkPage header link to My Assets (#5568)', () => {
+  beforeEach(() => {
+    work.isLoading = false;
+    work.error = null;
+  });
+
+  it.each([
+    ['empty', false, null],
+    ['loading', true, null],
+    ['error', false, new Error('boom')],
+  ])('shows exactly one link in the %s state', (_state, isLoading, error) => {
+    work.isLoading = isLoading;
+    work.error = error;
+    renderPage();
+    const link = screen.getByRole('link', { name: 'My Assets' });
+    expect(link).toHaveAttribute('href', '/me/assets');
+    expect(link).toHaveClass('min-h-11');
+  });
+
+  it('is reachable by keyboard and opens My Assets', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'My Assets' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('assets page')).toBeInTheDocument();
+  });
+});

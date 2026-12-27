@@ -53,6 +53,14 @@ When the rows loaded so far span two or more projects, a **Filter by project** m
 - The choice is kept in the page address (`/me/work?project=…`), so a reload or a bookmark brings it back. A link to a project you have no work in shows all projects.
 - Picking a project loads the rest of your list, so the narrowed view is complete. The menu itself lists the projects in the rows loaded so far; on a long list, **Load more** can add to it.
 
+## Your files and links *(ships in 0.5)*
+
+:::note[Ships in 0.5]
+The current release has no link to My Assets on this page. Open it from **My Assets** in the sidebar.
+:::
+
+The page header will have a **My Assets** link. It opens [My Assets](/features/assets/#my-assets), the list of files and links on tasks assigned to you, across your projects. The link will be there even when you have no tasks.
+
 ## Groupings
 
 Tasks are grouped into three sections, computed on the server so every client groups them the same way:
