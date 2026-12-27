@@ -383,6 +383,15 @@ The Enterprise counterpart (a KMS-backed key) is not yet filed as its own issue.
 nearest existing item is customer-managed encryption keys, `trueppm-enterprise#181`,
 which does not mention this key.
 
+## The login error does not reveal account status
+
+A password sign-in for a deactivated account gets the same response, status and
+body, as a wrong password. This is a decision, not a gap. A message that says
+"this account is deactivated" would be shown to someone who has not yet proved who
+they are, so anyone could use the login form to learn which accounts exist and
+which of them are disabled. TruePPM therefore keeps one generic error, and a
+deactivated person learns why from their administrator.
+
 ## OSS and Enterprise
 
 The dividing line is the same one used everywhere else in TruePPM: **log in
