@@ -279,6 +279,7 @@ export function ResourceAssignmentSection({
             onClick={() => {
               if (!saving && held === null) setShowSearch(true);
             }}
+            // not a placeholder (rule 122 scope): disabled while saving (pending) or held for review (boundary)
             className="h-7 px-3 rounded-control text-xs border border-neutral-border
               text-neutral-text-secondary hover:text-neutral-text-primary hover:border-brand-primary
               aria-disabled:opacity-40 aria-disabled:cursor-not-allowed

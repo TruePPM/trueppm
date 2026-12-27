@@ -64,6 +64,7 @@ export const HIT_TARGET =
 /** Menu panel width; the anchored popover clamps it to the viewport. */
 const MENU_WIDTH = 256;
 
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const BTN = `${HIT_TARGET} inline-flex h-8 shrink-0 items-center gap-1 rounded-control border border-neutral-border px-3 text-xs font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-50`;
 const BTN_ON = 'bg-brand-primary/10 border-brand-primary';
 
@@ -237,6 +238,7 @@ function V2Menu({
                   // Rows are 44px tall (rule 5), not 32px with a cushion:
                   // stacked rows' cushions would overlap one another, so each
                   // row would still own only a 32px band of the pointer.
+                  // not a placeholder (rule 122 scope): disabled when the toolbar item is unavailable (boundary)
                   className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-raised focus:bg-neutral-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 >
                   {it.kind === 'checkbox' && (

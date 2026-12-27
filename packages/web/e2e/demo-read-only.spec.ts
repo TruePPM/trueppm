@@ -33,6 +33,9 @@ const FIXTURE_PROJECTS = [
     name: 'Read-only Demo Project',
     description: '',
     start_date: '2026-04-01',
+    // Without a data date the preview floors at today, and an April task would be drawn
+    // held at today instead of at the nudged date.
+    status_date: '2026-04-01',
     calendar: 'default',
   },
 ];

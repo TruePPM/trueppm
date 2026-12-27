@@ -196,6 +196,7 @@ export function RiskTaskPicker({
               : 'Search tasks to link…'
         }
         aria-label="Search tasks to link"
+        // not a placeholder (rule 122 scope): disabled at the selection limit (boundary) or while loading (pending)
         className="mt-1 w-full h-11 border border-neutral-border rounded-control px-3 bg-neutral-surface
           text-neutral-text-primary text-sm placeholder:text-neutral-text-disabled
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1

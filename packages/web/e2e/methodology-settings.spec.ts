@@ -211,6 +211,47 @@ test.describe('Workspace methodology defaults', () => {
     });
   }
 
+  // #3297: the workspace line. Its reach clause stays, it describes the control, and its
+  // muted text is readable in both themes.
+  for (const theme of THEMES) {
+    test(`${theme} mode, the workspace line says who set the default`, async ({ page }) => {
+      await applyTheme(page, theme);
+      await baseSetup(page);
+      await page.route('**/api/v1/workspace/', (r) => r.fulfill(json(workspace())));
+      await page.route('**/api/v1/workspace/methodology-provenance/', (r) =>
+        r.fulfill(json({ set_at: '2026-08-12T12:00:00Z', set_by: 'K. Hair' })),
+      );
+      await page.goto('/settings/methodology');
+
+      const sentence =
+        /^Set to Waterfall by K\. Hair on .*2026 · applies to new programs and projects$/;
+      const section = page.locator('[data-settings-section="methodology"]');
+      await expect(section.getByText(sentence)).toBeVisible();
+      await expect(
+        section.getByRole('radiogroup').filter({ has: page.getByTestId('method-chip') }),
+      ).toHaveAccessibleDescription(sentence);
+      const { violations, passes } = await new AxeBuilder({ page })
+        .include('#workspace-methodology-provenance')
+        .withRules(['color-contrast'])
+        .analyze();
+      expect(violations).toEqual([]);
+      expect(passes.length, 'axe must have measured something').toBeGreaterThan(0);
+    });
+  }
+
+  test('says nothing about who set the default when the server does not know', async ({ page }) => {
+    await baseSetup(page);
+    await page.route('**/api/v1/workspace/', (r) => r.fulfill(json(workspace())));
+    const answered = page.waitForResponse('**/api/v1/workspace/methodology-provenance/');
+    await page.route('**/api/v1/workspace/methodology-provenance/', (r) => r.fulfill(json({})));
+    await page.goto('/settings/methodology');
+
+    const section = page.locator('[data-settings-section="methodology"]');
+    await answered;
+    await expect(section.getByRole('radio', { name: /Waterfall/i, checked: true })).toBeVisible();
+    await expect(section.locator('#workspace-methodology-provenance')).toHaveCount(0);
+  });
+
   // #3314 gave this page its own fail-closed role gate because `RequireWorkspaceAdmin`
   // used to admit on a verdict-less /auth/me — `workspace_role: null` was the one
   // non-admin verdict that reached the component through the route.
@@ -504,6 +545,59 @@ test.describe('Project methodology', () => {
     await expect(methodPicker.getByRole('radio')).toHaveCount(0);
     await expect(
       methodology.getByLabel('Methodology: Waterfall, locked by workspace policy. View only.'),
+    ).toBeVisible();
+  });
+
+  // #3297 — the lock changes the value in force, not the project's own record. The line
+  // stays, reports the stored value, and is announced with the locked control.
+  test('who set the methodology stays readable under a workspace lock', async ({ page }) => {
+    await baseSetup(page);
+    await projectRoutes(page, { ws: { methodology_override_policy: 'inherit' } });
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+      r.fulfill(json(projectDetail({ methodology: 'AGILE', effective_methodology: 'WATERFALL' }))),
+    );
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/methodology-provenance/`, (r) =>
+      r.fulfill(
+        json({
+          created_at: '2026-01-14T12:00:00Z',
+          set_at: '2026-08-12T12:00:00Z',
+          set_by: 'K. Hair',
+        }),
+      ),
+    );
+
+    await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
+
+    const locked = page.getByLabel(
+      'Methodology: Waterfall, locked by workspace policy. View only.',
+    );
+    await expect(locked).toBeVisible();
+    await expect(locked).toHaveAccessibleDescription(/^Set to Agile by K\. Hair on .*2026$/);
+    await expect(page.getByText(/^Set to Agile by K\. Hair on/)).toBeVisible();
+  });
+
+  test('a failed read of who set it keeps the value and recovers on Retry', async ({ page }) => {
+    await baseSetup(page);
+    await projectRoutes(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) => r.fulfill(json(projectDetail())));
+    let healed = false;
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/methodology-provenance/`, (r) =>
+      healed
+        ? r.fulfill(json({ created_at: '2026-01-14T12:00:00Z', set_at: null }))
+        : r.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: pj({ detail: 'boom' }),
+          }),
+    );
+
+    await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
+
+    await expect(page.getByText('Agile. Who set it could not be loaded.')).toBeVisible();
+    healed = true;
+    await page.getByRole('button', { name: 'Retry loading who set the methodology' }).click();
+    await expect(
+      page.getByText(/^Agile — never configured since this project was created on .*2026$/),
     ).toBeVisible();
   });
 

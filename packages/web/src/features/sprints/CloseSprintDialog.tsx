@@ -242,10 +242,11 @@ export function CloseSprintDialog({
             type="button"
             onClick={onCancel}
             disabled={isClosing}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 px-3 rounded text-xs font-medium border border-neutral-border
               text-neutral-text-primary hover:bg-neutral-surface-raised
               disabled:opacity-50 disabled:cursor-not-allowed
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             Cancel
           </button>
@@ -253,10 +254,11 @@ export function CloseSprintDialog({
             type="button"
             onClick={handleConfirm}
             disabled={isClosing}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 px-3 rounded text-xs font-medium border border-semantic-critical/40
               text-semantic-critical hover:bg-semantic-critical-bg
               disabled:opacity-50 disabled:cursor-not-allowed
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1"
           >
             {isClosing ? 'Closing…' : `Close ${itl.lower}`}
           </button>

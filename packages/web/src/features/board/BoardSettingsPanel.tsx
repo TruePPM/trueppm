@@ -313,6 +313,7 @@ function ColumnRow({ col, err, readOnly, onChange }: RowProps) {
                 aria-pressed={selected}
                 aria-label={s.name}
                 title={s.name}
+                // not a placeholder (rule 122 scope): disabled without permission to edit
                 className={[
                   'w-11 h-11 rounded-control border-2',
                   selected ? 'border-brand-primary' : 'border-neutral-border',
@@ -330,6 +331,7 @@ function ColumnRow({ col, err, readOnly, onChange }: RowProps) {
             aria-pressed={col.color == null}
             aria-label="No color"
             title="No color"
+            // not a placeholder (rule 122 scope): disabled without permission to edit
             className={[
               'w-11 h-11 rounded-control border-2 bg-neutral-surface',
               col.color == null ? 'border-brand-primary' : 'border-neutral-border',
@@ -429,6 +431,7 @@ function ColumnRow({ col, err, readOnly, onChange }: RowProps) {
           disabled={readOnly}
           onChange={(e) => onChange({ visible: e.target.checked })}
           aria-checked={col.visible}
+          // not a placeholder (rule 122 scope): disabled without permission to edit
           className="w-11 h-11 accent-brand-primary
             focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none
             disabled:opacity-50 disabled:cursor-not-allowed"

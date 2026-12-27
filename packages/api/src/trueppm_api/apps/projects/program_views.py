@@ -82,6 +82,11 @@ from trueppm_api.apps.projects.bulk_settings import (
 )
 from trueppm_api.apps.projects.export_crypto import AGE_MAGIC, is_encrypted
 from trueppm_api.apps.projects.lifecycle import not_draft_q, visible_projects
+from trueppm_api.apps.projects.methodology_provenance import (
+    MethodologyProvenanceSerializer,
+    may_see_methodology_actor,
+    object_provenance,
+)
 from trueppm_api.apps.projects.models import (
     Baseline,
     Dependency,
@@ -115,6 +120,7 @@ from trueppm_api.apps.projects.serializers import (
     ProgramScheduleSerializer,
     ProgramSerializer,
     ProgramSplitBodySerializer,
+    ProgramSplitDraftsSerializer,
     ProjectIntegrationsSummarySerializer,
     SeedImportRequestSerializer,
     SponsorshipTransferBodySerializer,
@@ -1063,6 +1069,7 @@ class ProgramViewSet(
             "reopen",
             "transfer_sponsorship",
             "split",
+            "split_drafts",
             "remove_sample",
             "shift_sample_dates",
         ):
@@ -1096,7 +1103,7 @@ class ProgramViewSet(
             if self.request.method == "PATCH":
                 return [IsAuthenticated(), IsProgramAdmin(), IsProgramNotClosed()]
             return [IsAuthenticated(), IsProgramMember()]
-        if self.action in ("rollup", "schedule"):
+        if self.action in ("rollup", "schedule", "methodology_provenance"):
             # Computed overview rollup / merged program schedule — read-only. Open
             # to any program member, including on closed programs (overview and the
             # cross-project schedule stay available for forensics/archival).
@@ -3033,6 +3040,43 @@ class ProgramViewSet(
         )
 
     @extend_schema(
+        summary="List draft projects a program split covers",
+        responses={200: ProgramSplitDraftsSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="split-drafts")
+    def split_drafts(self, request: Request, pk: str | None = None) -> Response:
+        """Draft projects a split moves or leaves behind (#1276).
+
+        ``GET /programs/{pk}/projects/`` hides drafts (``visible_projects``), but
+        ``split_program`` covers every live project, so the split review needs
+        them. A draft is named only when the caller is a member of it (a draft is
+        member-only, ADR-1434). An agent token is also not told the name of a
+        draft whose project has MCP access off. The rest are counted and stay on
+        the closed program.
+
+        Owner only, the same gate as ``split``.
+        """
+        from trueppm_api.apps.access.permissions import live_member_project_ids
+        from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
+
+        program = self.get_object()
+        # Everything the roster's draft exclusion drops, without restating it.
+        live = Project.objects.filter(program=program, is_deleted=False)
+        drafts = list(
+            live.exclude(pk__in=visible_projects(live).values("pk"))
+            .order_by("name", "pk")
+            .values_list("pk", "name")
+        )
+        readable = live_member_project_ids(request.user, [pk for pk, _ in drafts])
+        readable -= set(mcp_excluded_project_ids(request) or ())
+        named = [{"id": pk, "name": name} for pk, name in drafts if pk in readable]
+        return Response(
+            ProgramSplitDraftsSerializer(
+                {"projects": named, "hidden_count": len(drafts) - len(named)}
+            ).data
+        )
+
+    @extend_schema(
         summary="Split a program into sub-programs",
         request=ProgramSplitBodySerializer,
         responses={
@@ -4000,6 +4044,27 @@ class ProgramViewSet(
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(ProgramRiskPolicySerializer(program).data)
+
+    @extend_schema(
+        summary="Get who last changed this program's methodology, and when",
+        responses={200: MethodologyProvenanceSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="methodology-provenance")
+    def methodology_provenance(self, request: Request, pk: str | None = None) -> Response:
+        """The last change to this program's own methodology (ADR-1721, #3297).
+
+        URL: ``GET /api/v1/programs/{pk}/methodology-provenance/``
+
+        Any program member may read when. ``set_by`` is ``null`` below program Admin, the
+        role that may write the field, and for every API token.
+        """
+        from trueppm_api.apps.access.permissions import effective_program_role
+
+        program = self.get_object()
+        show_actor = may_see_methodology_actor(
+            request, role=effective_program_role(request, program.pk), floor=Role.ADMIN
+        )
+        return Response(object_provenance(program, show_actor=show_actor))
 
     @extend_schema(
         summary="Bulk-set inherited settings across multiple programs",

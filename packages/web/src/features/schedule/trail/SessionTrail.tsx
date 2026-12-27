@@ -208,6 +208,7 @@ export function SessionTrail({
                       // which one they are on (ux-review §6.1). Only one is ever rendered,
                       // but the name has to survive that changing.
                       aria-label={`Undo: ${entry.text}`}
+                      // not a placeholder (rule 122 scope): disabled while the request is pending
                       className="shrink-0 h-6 px-2 rounded-control border border-neutral-border
                       text-xs font-medium text-neutral-text-secondary
                       hover:text-neutral-text-primary hover:border-brand-primary

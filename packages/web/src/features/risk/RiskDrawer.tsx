@@ -489,6 +489,7 @@ function RiskNotesSection({ projectId, riskId }: { projectId: string; riskId: st
                 aria-label="Add a note"
                 placeholder="Add a note…"
                 disabled={createComment.isPending}
+                // not a placeholder (rule 122 scope): disabled while the request is pending
                 className="w-full border border-neutral-border rounded-control px-3 py-2
                   bg-neutral-surface text-neutral-text-primary text-sm resize-none
                   placeholder:text-neutral-text-secondary
@@ -502,6 +503,7 @@ function RiskNotesSection({ projectId, riskId }: { projectId: string; riskId: st
               <button
                 type="submit"
                 disabled={createComment.isPending || !message.trim()}
+                // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
                 className="self-end h-8 px-3 rounded-control text-xs font-medium
                   bg-brand-primary border border-brand-primary-dark text-neutral-text-inverse
                   hover:bg-brand-primary-dark

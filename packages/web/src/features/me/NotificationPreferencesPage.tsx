@@ -538,6 +538,7 @@ export function NotificationPreferencesPage() {
                 applyPreset.mutate('signal_only', { onSuccess: () => setSavedAt(Date.now()) })
               }
               disabled={applyPreset.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="h-9 px-3 rounded-control text-sm font-medium bg-brand-primary text-neutral-text-inverse
                 hover:bg-brand-primary-dark disabled:opacity-60 disabled:cursor-progress
                 focus:outline-none focus:ring-2 focus:ring-brand-primary

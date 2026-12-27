@@ -32,7 +32,9 @@ import { useProgramDecisions, useSaveProgramDecision } from './useProgramDecisio
 
 const FOCUS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
+// not a placeholder (rule 122 scope): disabled while the request is pending or the form is incomplete
 const SECONDARY_BUTTON = `min-h-[44px] rounded-control border border-neutral-border px-3 text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:opacity-50 ${FOCUS}`;
+// not a placeholder (rule 122 scope): disabled while the request is pending or the form is incomplete
 const PRIMARY_BUTTON = `min-h-[44px] rounded-control bg-brand-primary px-4 text-sm font-medium text-neutral-text-inverse hover:opacity-90 disabled:opacity-50 ${FOCUS}`;
 const FIELD = `min-h-[44px] w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary ${FOCUS}`;
 

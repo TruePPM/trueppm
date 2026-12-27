@@ -182,6 +182,7 @@ export function RiskLinkedTasksSection({
           onClick={handleCreateMitigationTask}
           disabled={isCreating}
           aria-label="Create mitigation task from this risk"
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="mt-3 w-full md:w-auto h-9 px-3 inline-flex items-center justify-center gap-1
             rounded-control text-sm font-medium border border-neutral-border
             text-neutral-text-secondary hover:text-neutral-text-primary

@@ -139,6 +139,7 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
     : reportsJob && building
       ? 'Building…'
       : 'Import from JSON';
+  // not a placeholder (rule 122 scope): disabled while the request is pending, or during a cooldown (boundary)
   const className =
     variant === 'header'
       ? `h-9 rounded-control border border-neutral-border px-4 text-sm font-medium text-neutral-text-primary

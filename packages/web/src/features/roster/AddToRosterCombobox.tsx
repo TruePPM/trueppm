@@ -161,6 +161,7 @@ export function AddToRosterCombobox({ projectId, onSelect, onDismiss }: AddToRos
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={handleKeyDown}
         disabled={inlineCreate.isPending}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="w-full text-sm border border-neutral-border rounded-control px-3 py-2
           bg-neutral-surface text-neutral-text-primary placeholder:text-neutral-text-secondary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1

@@ -442,6 +442,7 @@ export function CeremonyModal({ programId, ceremony, onClose, onSaved }: Ceremon
               type="button"
               onClick={onClose}
               disabled={isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
               Cancel
@@ -449,6 +450,7 @@ export function CeremonyModal({ programId, ceremony, onClose, onSaved }: Ceremon
             <button
               type="submit"
               disabled={isPending || nameInvalid}
+              // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
               className="px-3 py-1.5 rounded-control bg-brand-primary text-neutral-text-inverse text-[13px] font-medium hover:bg-brand-primary-dark disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
               {isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Save'}

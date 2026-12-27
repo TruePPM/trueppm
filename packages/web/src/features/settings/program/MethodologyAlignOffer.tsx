@@ -303,6 +303,7 @@ function ErrorBody({
         }}
         aria-disabled={retrying}
         data-testid="methodology-align-retry"
+        // not a placeholder (rule 122 scope): disabled while the retry is pending
         className="font-medium text-brand-primary underline underline-offset-2 hover:text-brand-primary-dark aria-disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control"
       >
         {retrying ? 'Retrying…' : 'Retry'}

@@ -249,6 +249,7 @@ function NoticeAction({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      // not a placeholder (rule 122 scope): disabled while the request is pending, or until the new label name is entered
       className="rounded-control underline underline-offset-2 hover:no-underline disabled:opacity-50
         focus:outline-none focus:ring-2 focus:ring-brand-primary"
     >

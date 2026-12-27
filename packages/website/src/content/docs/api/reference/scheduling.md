@@ -229,8 +229,37 @@ Errors: `400` for a project with no committed tasks, a task that is not a commit
 | `remaining_committed_points` | `integer \| null` | Points left on committed work |
 | `sprints_to_complete_low`, `sprints_to_complete_high` | `integer \| null` | The remaining work re-paced into a sprint count range |
 | `milestones` | `array` | The latest forecast snapshot per bound milestone: `id`, `milestone_id`, `milestone_name`, `basis` (`monte_carlo` or `velocity_band`), `cpm_finish`, `cpm_finish_at_day_start`, `cpm_finish_shift_days`, `p50`, `p80`, `velocity_low`, `velocity_high`, `confidence` (`high`, `medium` or `low`), `unmodeled_dependency`, `taken_at`, `previous` and `previous_sprint_name`. `previous` is `null` or the snapshot before this one (`cpm_finish`, `cpm_finish_at_day_start`, `p50`, `p80`, `velocity_low`, `velocity_high`, `basis`, `confidence`, `taken_at`); `previous_sprint_name` is the closed sprint whose reforecast produced this row, `null` when it cannot be attributed to exactly one |
+| `milestone_confidence` | `array` | Ships in 0.5. Every milestone a sprint is bound to: `milestone_id`, `milestone_qualified_id`, `milestone_name` and `forecast`, in the shape below |
 | `headline_forecast_kind` | `string` | Which method the headline uses: `cpm_monte_carlo` or `team_velocity` |
 | `headline_forecast_reason` | `string \| null` | Why: `sparse_dependency_network`, `no_sprints`, `no_scheduled_tasks`, `dependency_network`, `no_velocity_forecast` or `velocity_withheld` (the caller is below the velocity audience, which says nothing about the project) |
+
+#### The milestone forecast shape
+
+:::note[Ships in 0.5]
+0.4 serves only the `milestones` rows above. From 0.5 the `forecast` object below will also be there.
+:::
+
+The same `forecast` object will appear in three reads: each `milestone_confidence` row here, `next_milestone.forecast` on `GET /projects/{id}/overview/`, and `target_milestone_detail.forecast` on a sprint.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `string` | `computed`, or `not_computed` when there is no band |
+| `reason` | `string \| null` | Why there is no band: `no_sprint_bound`, `no_forecast_yet` (no forecast has been made since a sprint was bound), `no_computed_finish`, or `no_range` (fewer than two closed sprints, no points left, or recent sprint results too low or too uneven to give a range) |
+| `p50`, `p80` | `date \| null` | The two ends of the band |
+| `confidence` | `string \| null` | `high`, `medium` or `low`: how steady the forecast is |
+| `definition` | `string` | What `confidence` measures, in words |
+| `basis` | `string \| null` | `velocity_band` (estimated from recent sprints) or `monte_carlo` (simulated) |
+| `as_of`, `as_of_sprint_name`, `age_days` | `datetime`, `string`, `integer`, each or `null` | When the forecast was taken, the last sprint that had closed by then, and its age in days |
+| `is_stale`, `stale_reason` | `boolean`, `string \| null` | `finish_moved` when the milestone's computed finish has moved since, `aged` when the forecast is older than the bound sprint is long in days, and never before it is more than 7 days old |
+
+Rules for a client:
+
+- Show `p50` and `p80` together. One date, or the tier alone, is not the forecast.
+- When `basis` is `velocity_band`, label the dates as an estimate. They are not simulated percentiles.
+- When `is_stale` is true, say so next to the dates.
+- `confidence` is not a percent chance of meeting the date. The API does not serve one for a milestone.
+
+Every member will read this object, including members below the velocity audience. It holds dates and the tier, never a velocity figure.
 
 ### Forecast snapshots
 

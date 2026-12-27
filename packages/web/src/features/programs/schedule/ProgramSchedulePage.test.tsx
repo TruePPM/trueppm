@@ -1,8 +1,9 @@
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProgramSchedulePage } from './ProgramSchedulePage';
+import { takeProgramScheduleView } from './drillDownReturn';
 import { transformProgramSchedule } from './transformProgramSchedule';
 import { HEADER_HEIGHT, ROW_HEIGHT } from '@/features/schedule/scheduleConstants';
 import { GanttEngineStub } from '@/features/schedule/engine';
@@ -83,6 +84,17 @@ class TestEngine extends GanttEngineStub {
 
   override fitToProject(): void {
     this.fitCalls += 1;
+  }
+
+  override pxPerDay: number | null = null;
+  override selectedTaskIds: ReadonlySet<string> = new Set();
+
+  override setPxPerDay(px: number): void {
+    this.pxPerDay = px;
+  }
+
+  override selectTask(taskId: string | null): void {
+    this.selectedTaskIds = new Set(taskId ? [taskId] : []);
   }
 
   /** Fire a subscribed engine event, as the real renderer would. */
@@ -235,6 +247,8 @@ function renderPage(initialPath = '/programs/prog-1/schedule') {
 describe('ProgramSchedulePage', () => {
   beforeEach(() => {
     activeEngine = null;
+    // Every MemoryRouter starts on the same history key.
+    takeProgramScheduleView('default');
     useBreakpoint.mockReturnValue('lg');
     useProgram.mockReturnValue({ data: { id: 'prog-1', name: 'Helios' } });
   });
@@ -273,6 +287,75 @@ describe('ProgramSchedulePage', () => {
     act(() => {
       engine.emit('task-open', { id: 't-a1' });
     });
+    expect(screen.getByText('Project schedule landed')).toBeInTheDocument();
+  });
+
+  describe('coming back from an opened task (#3896)', () => {
+    function BackButton() {
+      const navigate = useNavigate();
+      return <button onClick={() => void navigate(-1)}>Back</button>;
+    }
+    const renderWithBack = () =>
+      render(
+        <MemoryRouter initialEntries={['/programs/prog-1/schedule']}>
+          <Routes>
+            <Route path="/programs/:programId/schedule" element={<ProgramSchedulePage />} />
+            <Route path="/projects/:projectId/schedule" element={<BackButton />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+    it.each([
+      ['a task', 't-a1'],
+      ['a project lane', 'lane:proj-a'],
+    ])('restores zoom, scroll and selection after opening %s, once', async (_name, id) => {
+      const first = new TestEngine();
+      first.pxPerDay = 33;
+      first.selectedTaskIds = new Set(['t-a1']);
+      activeEngine = first;
+      useProgramSchedule.mockReturnValue(queryResult({ data: GOLDEN }));
+      renderWithBack();
+      await waitFor(() => expect(first.fitCalls).toBe(1));
+      const scroller = screen.getByTestId('program-schedule-canvas-scroll');
+      scroller.scrollLeft = 120;
+      scroller.scrollTop = 340;
+      act(() => first.emit('task-open', { id }));
+
+      const second = new TestEngine();
+      activeEngine = second;
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() => expect(second.pxPerDay).toBe(33));
+      expect(second.fitCalls).toBe(0);
+      expect([...second.selectedTaskIds]).toEqual(['t-a1']);
+      const restored = screen.getByTestId('program-schedule-canvas-scroll');
+      expect([restored.scrollLeft, restored.scrollTop]).toEqual([120, 340]);
+    });
+  });
+
+  it('opens nothing for a redacted task, which the viewer cannot reach', async () => {
+    const engine = new TestEngine();
+    activeEngine = engine;
+    useProgramSchedule.mockReturnValue(queryResult({ data: WITH_EXTERNAL }));
+    renderPage();
+    await waitFor(() => expect(engine.fitCalls).toBe(1));
+    act(() => engine.emit('task-open', { id: 't-ext' }));
+    expect(screen.queryByText('Project schedule landed')).not.toBeInTheDocument();
+  });
+
+  it('opens nothing for the lane of a project the viewer cannot open', async () => {
+    const engine = new TestEngine();
+    activeEngine = engine;
+    const [open, closed] = WITH_EXTERNAL.projects;
+    useProgramSchedule.mockReturnValue(
+      queryResult({
+        data: { ...WITH_EXTERNAL, projects: [open, { ...closed, accessible: false }] },
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(engine.fitCalls).toBe(1));
+    act(() => engine.emit('task-open', { id: 'lane:proj-b' }));
+    expect(screen.queryByText('Project schedule landed')).not.toBeInTheDocument();
+    act(() => engine.emit('task-open', { id: 'lane:proj-a' }));
     expect(screen.getByText('Project schedule landed')).toBeInTheDocument();
   });
 

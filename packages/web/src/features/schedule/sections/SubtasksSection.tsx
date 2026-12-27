@@ -221,6 +221,7 @@ export function SubtasksSection({ taskId, projectId, userRole, canEdit }: Drawer
             placeholder="Subtask name"
             disabled={isPending}
             aria-label="New subtask name"
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className={[
               'flex-1 h-8 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary',
               'placeholder:text-neutral-text-secondary',

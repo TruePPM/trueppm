@@ -94,6 +94,7 @@ export function NotesComposer({ projectId, taskId }: Props) {
         placeholder="Capture a decision or the why behind this work."
         disabled={createNote.isPending}
         aria-describedby={`note-counter-${taskId}`}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="text-sm bg-neutral-surface border border-neutral-border rounded-control p-2
           text-neutral-text-primary placeholder:text-neutral-text-secondary
           focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none

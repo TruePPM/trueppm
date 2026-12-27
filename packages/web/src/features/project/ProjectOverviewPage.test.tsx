@@ -653,7 +653,7 @@ describe('KPI card drill-downs', () => {
     setupRole(100);
     renderPage();
     const link = await screen.findByRole('link', { name: /view overdue tasks/i });
-    expect(link).toHaveAttribute('href', '/projects/proj-1/grid?due=overdue');
+    expect(link).toHaveAttribute('href', '/projects/proj-1/grid?due=overdue&leaf=1');
   });
 
   it('Open risks (high>0) links to the risk register High segment', async () => {

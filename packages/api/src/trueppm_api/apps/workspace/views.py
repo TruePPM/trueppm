@@ -48,6 +48,8 @@ from trueppm_api.apps.projects.config_notice import (
     capture_workspace_surfaces,
     notify_workspace_surface_changes,
 )
+from trueppm_api.apps.projects.methodology_provenance import MethodologyProvenanceSerializer
+from trueppm_api.apps.projects.models import ApiToken
 from trueppm_api.apps.workspace import services
 from trueppm_api.apps.workspace.capabilities import (
     CAPABILITY_FIELDS,
@@ -412,7 +414,10 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         ),
     )
     def patch(self, request: Request) -> Response:
-        workspace = Workspace.load()
+        # Locked for the request's transaction: an overlapping save would otherwise
+        # write its stale copy back over this one, and its before/after compare would
+        # record nothing (#3297). NO KEY so membership inserts are not blocked.
+        workspace = Workspace.objects.select_for_update(no_key=True).get(pk=Workspace.load().pk)
         # The workspace calendar (or its override policy) is the root of the calendar
         # inheritance chain (ADR-0441): changing either re-points every project that
         # inherits up to the workspace, so capture the before-values to fan out a CPM
@@ -438,6 +443,10 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
             if methodology_keys & set(serializer.validated_data)
             else None
         )
+        # The client may send every field on the page, so what it sent is not what moved.
+        # Compare each stored value across the save instead (#3297).
+        sent = list(serializer.validated_data)
+        before = {key: getattr(workspace, key) for key in sent}
         with transaction.atomic():
             serializer.save()
             for key, enabled in switches.items():
@@ -461,15 +470,25 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
             from trueppm_api.apps.projects.views import _recalc_projects_for_workspace_calendar
 
             _recalc_projects_for_workspace_calendar(actor=request.user)
-        # Audit the change (ADR-0157). Record which settings keys were touched —
-        # not their values, which may be large or sensitive (e.g. branding blobs).
-        services.record_audit_event(
-            event_type=AuditEventType.SETTINGS_CHANGED,
-            actor=request.user,
-            target_type="workspace",
-            target_label="Workspace settings",
-            metadata={"fields": sorted(serializer.validated_data.keys())},
-        )
+        # Audit the change (ADR-0157). Record which settings changed, not their values,
+        # which may be large or sensitive (e.g. branding blobs). ``fields_basis`` marks the
+        # row as one that can support an attribution: rows written before it list whatever
+        # the client sent. A save that changed nothing leaves no row.
+        changed = sorted(key for key in sent if getattr(workspace, key) != before[key])
+        if changed:
+            metadata: dict[str, Any] = {
+                "fields": changed,
+                "fields_basis": services.FIELDS_BASIS_CHANGED,
+            }
+            if isinstance(request.auth, ApiToken):
+                metadata["via_api_token"] = True
+            services.record_audit_event(
+                event_type=AuditEventType.SETTINGS_CHANGED,
+                actor=request.user,
+                target_type="workspace",
+                target_label="Workspace settings",
+                metadata=metadata,
+            )
         return Response(serializer.data)
 
     @extend_schema(
@@ -545,6 +564,28 @@ class WorkspaceCapabilitiesView(McpReadableViewMixin, APIView):
             Workspace.load(), show_actor=may_see_capability_actor(request)
         )
         return Response(WorkspaceCapabilitiesSerializer({"capabilities": payload}).data)
+
+
+class WorkspaceMethodologyProvenanceView(McpReadableViewMixin, APIView):
+    """GET /api/v1/workspace/methodology-provenance/ — last change to the default (ADR-1721).
+
+    Any active member may read when. ``set_by`` is ``null`` unless the caller is a workspace
+    Admin signed in as a person, the same rule as ``changed_by`` on an area switch.
+    """
+
+    # ADR-0678: one workspace-wide setting, no project rows to withhold.
+    mcp_scope = McpScope.NO_PROJECT_DATA
+
+    permission_classes = [IsAuthenticated, IsWorkspaceMember]
+
+    @extend_schema(
+        summary="Get who last changed the workspace default methodology, and when",
+        responses={200: MethodologyProvenanceSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(
+            services.workspace_methodology_provenance(show_actor=may_see_capability_actor(request))
+        )
 
 
 class WorkspaceOnboardingView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):

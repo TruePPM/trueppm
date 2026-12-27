@@ -405,7 +405,7 @@ function DialogHeader({
             aria-pressed={quickMode}
             className="hidden lg:inline-flex h-7 items-center rounded px-2 text-xs font-medium text-neutral-text-secondary
               hover:text-neutral-text-primary border border-neutral-border
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             {quickMode ? 'Show forecast' : 'Quick mode'}
           </button>
@@ -416,7 +416,7 @@ function DialogHeader({
           onClick={onClose}
           className="h-7 w-7 inline-flex items-center justify-center rounded text-neutral-text-disabled
             hover:text-neutral-text-primary
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         >
           <span aria-hidden="true" className="text-lg leading-none">
             ×
@@ -637,7 +637,7 @@ const ModeButton = forwardRef<HTMLButtonElement, ModeButtonProps>(function ModeB
       onClick={onClick}
       aria-pressed={active}
       className={`inline-flex items-center gap-1.5 rounded-control px-3 py-1.5 text-[13px] font-semibold
-        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+        focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
         ${
           active
             ? 'bg-neutral-surface text-neutral-text-primary border border-neutral-border'
@@ -796,7 +796,7 @@ function BindModeBody({
                 onClick={() => onSelect(m.id)}
                 onKeyDown={handleRadioKeyDown}
                 className={`flex items-center gap-2.5 rounded-control border px-3 py-2 text-left
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
                   ${
                     on
                       ? 'border-brand-primary bg-brand-primary-light'
