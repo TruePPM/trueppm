@@ -3,6 +3,8 @@
 ## Status
 Accepted — implemented on main; status corrected 2026-06-30 after ADR audit (verified: class TaskNote)
 
+**Update 2026-12-27 (#751, ships in 0.5):** project-wide full-text search over notes, deferred below, is added as `GET /api/v1/projects/{id}/notes/search/` with a GIN index on `TaskNote.body`. Card-scoped search stays client-side.
+
 ## Context
 
 Today a task carries collaborative annotations in a single mutable scalar field,

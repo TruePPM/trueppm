@@ -12,7 +12,7 @@ import { WarningIcon } from '@/components/Icons';
 import { useMemo, useState } from 'react';
 import type { EstimationScale } from '@/api/types';
 import { formatStoryPoints, storyPointsUnit } from '@/lib/storyPoints';
-import type { PokerSession } from '@/types';
+import type { PokerPreviousRound, PokerSession } from '@/types';
 import { outlierValue } from './pokerOutlier';
 import { PokerCardRow } from './PokerCardRow';
 import {
@@ -74,8 +74,18 @@ export function EstimationPokerCard({
   const liveTaskIds = new Set(sessions.map((s) => s.task.id));
   const nextCandidate = unestimated.find((c) => !liveTaskIds.has(c.id)) ?? null;
 
-  // Facilitator's chosen commit value (defaults to the consensus once revealed).
-  const [commitChoice, setCommitChoice] = useState<number | null>(null);
+  // Facilitator's chosen commit value (defaults to the consensus once revealed), tied to
+  // its round: the card stays mounted when the live round changes under it.
+  const [choice, setChoice] = useState<{ sessionId: string; value: number | null }>({
+    sessionId: '',
+    value: null,
+  });
+  const commitChoice = liveSession && choice.sessionId === liveSession.id ? choice.value : null;
+
+  // The facilitator's draft "why", tied to its round so it never carries to the next
+  // one, and held here so a re-vote does not throw it away.
+  const [draft, setDraft] = useState({ sessionId: '', text: '' });
+  const rationale = liveSession && draft.sessionId === liveSession.id ? draft.text : '';
 
   // Hide entirely when there's nothing to do (no unestimated candidates and no live round).
   if (!liveSession && unestimated.length === 0) return null;
@@ -119,18 +129,59 @@ export function EstimationPokerCard({
           session={liveSession}
           canFacilitate={canFacilitate}
           commitChoice={commitChoice ?? consensusDefault(liveSession)}
-          onPick={setCommitChoice}
+          onPick={(value) => setChoice({ sessionId: liveSession.id, value })}
+          rationale={rationale}
+          onRationaleChange={(text) => setDraft({ sessionId: liveSession.id, text })}
           onCommit={(points) => {
             commit.mutate(
-              { sprintId, sessionId: liveSession.id, points },
-              { onSuccess: () => setCommitChoice(null) },
+              { sprintId, sessionId: liveSession.id, points, rationale },
+              { onSuccess: () => setChoice({ sessionId: '', value: null }) },
             );
           }}
           onReopen={() => reopen.mutate({ sprintId, sessionId: liveSession.id })}
           committing={commit.isPending}
         />
       )}
+      {liveSession?.previous_round?.rationale && (
+        <PreviousRationale
+          // Remount on a state change so the default open/closed applies again.
+          key={`${liveSession.id}:${liveSession.state}`}
+          previous={liveSession.previous_round}
+          scale={scale}
+          defaultOpen={liveSession.state === 'revealed'}
+        />
+      )}
     </section>
+  );
+}
+
+/** Why the team chose its last estimate for this item (issue 3307). Closed while voting
+ *  is open, so the earlier number does not anchor anyone who has not asked for it. */
+function PreviousRationale({
+  previous,
+  scale,
+  defaultOpen,
+}: {
+  previous: PokerPreviousRound;
+  scale: EstimationScale;
+  defaultOpen: boolean;
+}) {
+  return (
+    <details open={defaultOpen} className="text-sm text-neutral-text-secondary">
+      <summary
+        className="cursor-pointer min-h-6 rounded focus:outline-none
+          focus:ring-2 focus:ring-brand-primary"
+      >
+        Why the last estimate
+      </summary>
+      <p className="mt-1 whitespace-pre-wrap break-words">
+        <span className="font-medium text-neutral-text-primary">
+          {commitLabel(previous.committed_points, scale)}
+        </span>
+        {' · '}
+        {previous.rationale}
+      </p>
+    </details>
   );
 }
 
@@ -249,6 +300,8 @@ function RevealBody({
   canFacilitate,
   commitChoice,
   onPick,
+  rationale,
+  onRationaleChange,
   onCommit,
   onReopen,
   committing,
@@ -258,6 +311,8 @@ function RevealBody({
   canFacilitate: boolean;
   commitChoice: number | null;
   onPick: (v: number | null) => void;
+  rationale: string;
+  onRationaleChange: (text: string) => void;
   onCommit: (points: number) => void;
   onReopen: () => void;
   committing: boolean;
@@ -303,6 +358,18 @@ function RevealBody({
             onSelect={onPick}
             groupLabel="Agreed estimate"
           />
+          <label className="flex flex-col gap-1 text-xs text-neutral-text-secondary">
+            Why this estimate? (optional)
+            <textarea
+              value={rationale}
+              onChange={(e) => onRationaleChange(e.target.value)}
+              rows={2}
+              maxLength={1000}
+              className="rounded border border-neutral-border bg-neutral-surface px-2 py-1 text-sm
+                text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2
+                focus-visible:ring-brand-primary"
+            />
+          </label>
           <div className="flex items-center gap-2">
             <button
               type="button"

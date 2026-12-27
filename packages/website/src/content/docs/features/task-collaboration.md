@@ -81,6 +81,40 @@ not hidden), and a live **"N of M notes"** count tells you how much the
 filter is catching. Press **Esc** to clear the search and restore the full
 log.
 
+### Searching notes across a project
+
+:::note[Ships in 0.5]
+Project-wide note search ships in 0.5. It is an API endpoint only. The web app
+will not have a screen for it, and the search box above will keep filtering one
+card.
+:::
+
+`GET /api/v1/projects/{project_id}/notes/search/?search=` will search the note log of
+every task in one project and return the best matches first, 50 per page.
+
+- **Who can use it.** Every project member, Viewer and up: the same people who can
+  read a task's log. Deleted notes, notes on deleted tasks and trashed projects
+  will not be searched.
+- **Query syntax.** Web search style: all words must match, `"a quoted phrase"`
+  matches in order, `or` matches either side and `-word` excludes.
+- **Word forms.** Note text is matched with PostgreSQL's `english` configuration,
+  so `blocker` also finds `blockers`. Common words such as `the` are ignored, so a
+  query made only of them matches no note text. Text in other languages can still
+  be searched, but word forms will not be matched.
+- **Authors.** The whole query is also compared, as one string of at least two
+  characters, with each author's username and full name. `jordan` returns
+  Jordan's notes. `jordan permit` does not combine an author with a word in the
+  note. Notes found only by author come after text matches.
+- **Limits.** A query longer than 200 characters is cut. An empty query returns
+  no results. The endpoint shares the rate limit class of the ⌘K search.
+
+Each result carries the note `id`, `author`, `created_at`, `edited_at`, `pinned`,
+`decision`, and the `task` it sits on with its parent tasks (`ancestors`,
+outermost first). `excerpt` is **plain text**, not HTML: render it as text.
+Markup tags in a note are left out of the excerpt. `highlights` lists the matched
+ranges as `start` and `end` offsets into `excerpt`, counted in Unicode code
+points. In JavaScript, slice `Array.from(excerpt)`, not the string itself.
+
 ### The freshness signal
 
 So you can tell at a glance when a task last gained a decision, a 📝 marker
@@ -436,6 +470,9 @@ findings and omits the links.
 The full REST surface is documented in [docs/api/](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/api/openapi.json).
 Brief tour of the new endpoints:
 
+- `GET /api/v1/projects/{project_id}/notes/search/?search=` — full-text search over the
+  project's task notes (ships in 0.5; see [Searching notes across a
+  project](#searching-notes-across-a-project))
 - `GET /api/v1/projects/{project_id}/tasks/{task_id}/attachments/` — list
 - `POST /api/v1/projects/{project_id}/tasks/{task_id}/attachments/` — multipart
   upload OR JSON `{ external_url, external_title }`

@@ -11,6 +11,7 @@ documentedFor: "0.5"
 | GET | `/api/v1/tasks/` | List (filter: `?project=`, the [shared filter keys](#filters), `?is_critical=true`, `?is_phase=true/false`, `?is_cpm_rollup=true/false`) |
 | GET | `/api/v1/schedule-tasks/` | Slim Schedule bootstrap (required: `?project=<uuid>`; ships in 0.5): every live task of the project in one response, 48 fields per row, no pagination. Refuses with `400` `schedule_too_large` above 20,000 tasks. See [the API reference overview](/api/reference/) |
 | GET | `/api/v1/tasks/search/` | Board card search (`?project=`, required, and `?search=`); returns slim `{id, name, status, short_id}` matches |
+| GET | `/api/v1/projects/{id}/notes/search/` | Full-text search of every task's notes in one project (`?search=`; ships in 0.5) — see [Searching notes across a project](/features/task-collaboration/#searching-notes-across-a-project) |
 | POST | `/api/v1/tasks/` | Create |
 | GET | `/api/v1/tasks/{id}/` | Retrieve |
 | PUT / PATCH | `/api/v1/tasks/{id}/` | Update |

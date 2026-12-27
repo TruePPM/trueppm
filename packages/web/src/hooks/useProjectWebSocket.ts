@@ -15,15 +15,17 @@
  *                        and record the moved count for the reforecast panel (#3158)
  *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false), re-read the project (#4831)
  *   project_calendar_changed → invalidate project (scheduling_calendar) + calendars
- *   task_created / task_deleted / task_restored → invalidate tasks
+ *   task_created / task_deleted / task_restored → invalidate tasks; delete and restore also
+ *                  invalidate poker + sprint-backlog (the server hides a round on a deleted task)
  *   task_updated → unless self-echo (actor_id === current user) or a duplicate/replayed
  *                  version (ADR-0152, #327): a plain field edit on a cached row reads that one
  *                  task back (GET /tasks/{id}/, coalesced) and splices it in (#2341); a status/progress/duration
  *                  edit also reads the cached ancestor summaries back, and a status change their
  *                  dependency successors (#4950); structural fields / owners / assignee / no
  *                  changed_fields / uncached row / failed read → invalidate tasks
- *   tasks_reordered / tasks_bulk_mutated → invalidate tasks
+ *   tasks_reordered / tasks_bulk_mutated → invalidate tasks (bulk also poker + sprint-backlog)
  *   tasks_restructured → invalidate tasks + dependencies (ungroup drops edges, undo restores them)
+ *                  + poker + sprint-backlog
  *   dependency_created / dependency_updated / dependency_deleted → invalidate dependencies,
  *                     splice the successor row (#4950); invalidate tasks if it cannot be resolved
  *   dependency_accepted / dependency_rejected / dependency_bulk_created
@@ -184,7 +186,13 @@ type InvalidateKey =
   | 'monte-carlo-latest'
   | 'project-resource-pool'
   | 'sprints'
-  | 'project-phases';
+  | 'project-phases'
+  | 'poker'
+  | 'sprint-backlog';
+// What the sprint planning card reads. The server hides a poker round while its task is
+// deleted, so every event that can carry a task delete or restore refreshes both: the
+// rounds, and the candidates the card offers next.
+const POKER_CARD_KEYS = ['poker', 'sprint-backlog'] as const;
 // Whole-project multi-page loads: invalidating one mid-flight stacks overlapping fetches.
 const SLOW_LOAD_KEYS: ReadonlySet<InvalidateKey> = new Set(['tasks', 'dependencies']);
 type ScheduleInvalidateFn = (...keys: InvalidateKey[]) => void;
@@ -282,6 +290,8 @@ function invalidateProjectCaches(
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === 'sprint' && q.queryKey[2] === 'burndown',
   });
+  // Poker rounds are keyed by sprint, so the first predicate misses them too.
+  void queryClient.invalidateQueries({ queryKey: ['poker'] });
   void queryClient.invalidateQueries({ queryKey: ['projects'] });
 }
 
@@ -789,7 +799,7 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       });
     }
   });
-  on(['task_created', 'task_deleted', 'task_restored'], (payload) => {
+  on(['task_created', 'task_deleted', 'task_restored'], (payload, eventType) => {
     // 'project-phases': a new or restored phase brings its saved color (#5210).
     scheduleInvalidate(
       'tasks',
@@ -799,6 +809,8 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       'project-phases',
       ...OVERVIEW_KEYS,
     );
+    // A task just created has no round to hide.
+    if (eventType !== 'task_created') scheduleInvalidate(...POKER_CARD_KEYS);
     // The drawer Activity tab merges the per-task history feed (#1867) —
     // create/delete/restore all append a history record for the affected task.
     const historyTaskId = typeof payload.id === 'string' ? payload.id : null;
@@ -924,7 +936,10 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // collaborator's resource pool is invalidated on every bulk mutation (#2793).
       // This is cheap: invalidation only marks the query stale, and only an
       // observer that is mounted right now (roster, capacity view) refetches.
-      if (event_type === 'tasks_bulk_mutated') scheduleInvalidate('project-resource-pool');
+      // The ids do not say which rows were deleted, so the poker card refreshes too.
+      if (event_type === 'tasks_bulk_mutated') {
+        scheduleInvalidate('project-resource-pool', ...POKER_CARD_KEYS);
+      }
     },
   );
 
@@ -941,6 +956,7 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
     scheduleInvalidate('tasks');
     scheduleInvalidate('dependencies');
     scheduleInvalidate(...OVERVIEW_KEYS);
+    scheduleInvalidate(...POKER_CARD_KEYS);
   });
 
   // --- Product-backlog priority_rank change (ADR-0105 auto-rank / ADR-0110 reorder) ---
@@ -1601,6 +1617,8 @@ function makeScheduleInvalidate(
           continue;
         }
         if (key === 'project-cost') invalidateCost(queryClient, projectIdRef.current);
+        // Keyed by sprint, not by project.
+        else if (key === 'poker') void queryClient.invalidateQueries({ queryKey: [key] });
         else void queryClient.invalidateQueries({ queryKey });
       }
       if (refs.pending.current.size > 0) {

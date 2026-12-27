@@ -46589,6 +46589,91 @@
                 }
             }
         },
+        "/api/v1/projects/{project_pk}/notes/search/": {
+            "get": {
+                "operationId": "v1_projects_notes_search_list",
+                "description": "``GET /api/v1/projects/{project_pk}/notes/search/?search=``.",
+                "summary": "Search the task notes of a project",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Search term in web search syntax (quoted phrase, `or`, `-word`). Also matched as one string against author names. Cut to 200 characters. An empty term returns no results."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedNoteSearchResultList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Authentication required."
+                    },
+                    "403": {
+                        "description": "Not a member of this project."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{project_pk}/phases/": {
             "get": {
                 "operationId": "v1_projects_phases_list",
@@ -84766,6 +84851,12 @@
                 "properties": {
                     "points": {
                         "$ref": "#/components/schemas/PointsEnum"
+                    },
+                    "rationale": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional note on why the team agreed on this value.",
+                        "maxLength": 1000
                     }
                 },
                 "required": [
@@ -92433,6 +92524,119 @@
                     "minutes"
                 ]
             },
+            "NoteSearchAncestor": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "NoteSearchHighlight": {
+                "type": "object",
+                "properties": {
+                    "start": {
+                        "type": "integer"
+                    },
+                    "end": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "end",
+                    "start"
+                ]
+            },
+            "NoteSearchResult": {
+                "type": "object",
+                "description": "One matching note. ``excerpt`` is plain text and must be rendered as text.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "excerpt": {
+                        "type": "string",
+                        "description": "Plain text around the match. Not HTML."
+                    },
+                    "highlights": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchHighlight"
+                        },
+                        "description": "Matched ranges in `excerpt`, as Unicode code point offsets (end exclusive)."
+                    },
+                    "author": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "pinned": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "boolean"
+                    },
+                    "task": {
+                        "$ref": "#/components/schemas/NoteSearchTask"
+                    }
+                },
+                "required": [
+                    "author",
+                    "created_at",
+                    "decision",
+                    "edited_at",
+                    "excerpt",
+                    "highlights",
+                    "id",
+                    "pinned",
+                    "task"
+                ]
+            },
+            "NoteSearchTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ancestors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchAncestor"
+                        },
+                        "description": "Parent tasks, outermost first."
+                    }
+                },
+                "required": [
+                    "ancestors",
+                    "id",
+                    "name"
+                ]
+            },
             "Notification": {
                 "type": "object",
                 "description": "Per-recipient inbox row.\n\nWrites are limited to is_read / is_archived (PATCH-only on the viewset).\nAll other fields are read-only.",
@@ -93445,6 +93649,37 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/MyApiToken"
+                        }
+                    }
+                }
+            },
+            "PaginatedNoteSearchResultList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchResult"
                         }
                     }
                 }
@@ -97781,6 +98016,26 @@
                     "value"
                 ]
             },
+            "PokerPreviousRound": {
+                "type": "object",
+                "properties": {
+                    "committed_points": {
+                        "type": "integer"
+                    },
+                    "rationale": {
+                        "type": "string"
+                    },
+                    "committed_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "committed_at",
+                    "committed_points",
+                    "rationale"
+                ]
+            },
             "PokerSession": {
                 "type": "object",
                 "description": "Privacy-filtered poker round (ADR-0179 §2).\n\nAlways returns the round's identity, the caller's own vote (``my_vote`` — survives a\nrefresh), and a ``vote_count``. The per-member ``votes`` list is returned ONLY once the\nround is revealed/committed; while ``open`` it is empty so no participant can read\nanother's value pre-reveal.",
@@ -97804,6 +98059,20 @@
                     "committed_points": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "rationale": {
+                        "type": "string",
+                        "description": "Why the round committed this value. Empty until committed, or if none given."
+                    },
+                    "previous_round": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PokerPreviousRound"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The task's latest earlier committed round in this project, or null."
                     },
                     "started_by": {
                         "allOf": [
@@ -97849,6 +98118,8 @@
                     "id",
                     "my_vote",
                     "participant_count",
+                    "previous_round",
+                    "rationale",
                     "started_at",
                     "started_by",
                     "state",

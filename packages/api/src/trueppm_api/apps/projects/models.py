@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, router, transaction
@@ -9082,6 +9083,10 @@ class PokerSessionState(models.TextChoices):
     CANCELLED = "cancelled", "Cancelled"
 
 
+# Upper bound on the facilitator's note about a committed estimate (#3307).
+POKER_RATIONALE_MAX_CHARS = 1000
+
+
 class PokerSession(models.Model):
     """One estimation-poker round on a single task during sprint planning (ADR-0179, #863).
 
@@ -9117,6 +9122,12 @@ class PokerSession(models.Model):
     # Set on commit — the agreed value written to Task.story_points (kept here as the
     # ceremony record of what the round concluded).
     committed_points = models.PositiveSmallIntegerField(null=True, blank=True)
+    # The facilitator's optional note on why the round landed there (#3307). Set only on
+    # commit and never filled from vote comments, which stay scoped to their round.
+    # ``db_default`` keeps a previous-image pod's INSERT valid mid-rollout.
+    rationale = models.CharField(
+        max_length=POKER_RATIONALE_MAX_CHARS, blank=True, default="", db_default=""
+    )
     started_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -10097,6 +10108,13 @@ class TaskComment(models.Model):
         self.save(update_fields=["is_deleted", "deleted_at", "deleted_by"])
 
 
+# Text search configuration for note search (#751). ``english`` so "blocker" finds
+# "blockers"; ``simple`` does no stemming. The index and the query must use the same
+# expression, or PostgreSQL silently stops using the index.
+TASK_NOTE_SEARCH_CONFIG = "english"
+TASK_NOTE_SEARCH_VECTOR = SearchVector("body", config=TASK_NOTE_SEARCH_CONFIG)
+
+
 class TaskNote(models.Model):
     """Per-author, append-with-edit-window note on a task (ADR-0143, #740).
 
@@ -10150,6 +10168,7 @@ class TaskNote(models.Model):
             models.Index(
                 fields=["task", "is_deleted", "-created_at"], name="ix_tasknote_task_recent"
             ),
+            GinIndex(TASK_NOTE_SEARCH_VECTOR, name="ix_tasknote_body_fts"),
         ]
 
     def __str__(self) -> str:

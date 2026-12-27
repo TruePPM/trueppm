@@ -303,6 +303,7 @@
 --+++++  GET api/v1/projects/<project_pk>/imports/::get
 --+++++  GET api/v1/projects/<project_pk>/labels/::list
 --+++++  GET api/v1/projects/<project_pk>/labels/<pk>/::retrieve
+--+++++  GET api/v1/projects/<project_pk>/notes/search/::get
 --+++++  GET api/v1/projects/<project_pk>/phases/::list
 --+++++  GET api/v1/projects/<project_pk>/phases/<pk>/::retrieve
 --+++++  GET api/v1/projects/<project_pk>/risks/::list
