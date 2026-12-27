@@ -471,6 +471,7 @@ describe('EditableCell write state (#3261)', () => {
     label: 'Duration',
     value: '9',
     display: '9',
+    fromCell: true,
     status: 'failed',
     token: 1,
     retrying: false,
@@ -497,7 +498,8 @@ describe('EditableCell write state (#3261)', () => {
   const onStartEdit = vi.fn();
 
   it('keeps the refused value and offers the reason, Retry and Revert without starting an edit', () => {
-    render(cell(failed));
+    const { rerender } = render(cell({ ...failed, status: 'pending' }));
+    rerender(cell(failed));
     expect(screen.getByRole('gridcell')).toHaveTextContent('9d');
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Duration of Pour slab not saved. Duration is locked.',
@@ -508,6 +510,21 @@ describe('EditableCell write state (#3261)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry Duration of Pour slab' }));
     expect(failed.retry).toHaveBeenCalledTimes(1);
     expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet for a refusal it did not send, or that it mounts with', () => {
+    const { rerender } = render(cell({ ...failed, status: 'pending' }));
+    rerender(cell({ ...failed, fromCell: false }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
+    // The ✕ still explains it on request.
+    fireEvent.click(screen.getByRole('button', { name: /Show why/ }));
+    expect(screen.getByRole('group', { name: 'Duration not saved' })).toBeInTheDocument();
+    rerender(<div />);
+    // A virtualized row scrolling back into view.
+    rerender(cell(failed));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('does not cover what the user is typing: the panel waits for the ✕', () => {

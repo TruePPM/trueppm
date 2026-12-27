@@ -19,6 +19,8 @@ export interface FieldWriteRef {
   value: string;
   /** How to write `value` for a reader when it is a code, e.g. "In progress". */
   display?: string;
+  /** Sent from a grid cell, so the cell is what announces and opens a refusal. */
+  fromCell?: boolean;
   /** Set by `sendFieldWrite`. */
   token?: number;
   idempotencyKey?: string;
@@ -65,6 +67,7 @@ export function sendFieldWrite(
     label: ref.label,
     value: ref.value,
     display: ref.display ?? ref.value,
+    fromCell: ref.fromCell ?? false,
     retrying,
   });
   // Our own earlier write of this field moved the row version. Declaring the older base
@@ -140,6 +143,6 @@ export function commitTaskName(
     id: task.id,
     projectId,
     name,
-    fieldWrite: { field: 'name', label: 'Name', taskName: task.name, value: name },
+    fieldWrite: { field: 'name', label: 'Name', taskName: task.name, value: name, fromCell: true },
   });
 }

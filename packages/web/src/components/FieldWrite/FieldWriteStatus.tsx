@@ -135,10 +135,16 @@ export function FieldWriteStatus({ write, inputId, id, className = '' }: FieldWr
           />
         )}
         <div className="min-w-0">
+          {/* The cell that sent it already announced it. */}
+          {failed && write.fromCell && (
+            <p className="break-words text-semantic-critical">
+              Not saved. {write.refusal?.message}
+            </p>
+          )}
           <RefusalAlert
             testId={write ? `field-write-error-${write.field}` : undefined}
             refusal={
-              failed && write.refusal
+              failed && !write.fromCell && write.refusal
                 ? { ...write.refusal, message: `Not saved. ${write.refusal.message}` }
                 : null
             }

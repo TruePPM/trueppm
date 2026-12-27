@@ -3655,7 +3655,13 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
               projectId,
               name,
               ...authoringDraftPatch(parse),
-              fieldWrite: { field: 'name', label: 'Name', taskName: task.name, value: name },
+              fieldWrite: {
+                field: 'name',
+                label: 'Name',
+                taskName: task.name,
+                value: name,
+                fromCell: true,
+              },
             });
             // `parent` and `predecessors` are NOT writable on the task serializer —
             // `parent_id` is explicitly read-only and the only dependency field is a
@@ -4351,6 +4357,7 @@ function TaskDurationCell({
               label: 'Duration',
               taskName: task.name,
               value: String(parsed),
+              fromCell: true,
             },
           });
           // Under the effective `confirm` policy this raises the inline
@@ -4520,6 +4527,7 @@ function TaskStartCell({
                   label: 'Start',
                   taskName: task.name,
                   value: iso,
+                  fromCell: true,
                 },
               });
             }
@@ -4754,6 +4762,7 @@ function TaskProgressCell({
                   label: 'Progress',
                   taskName: task.name,
                   value: String(parsed),
+                  fromCell: true,
                 },
               },
             );

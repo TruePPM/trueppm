@@ -11,5 +11,5 @@
 - **(e) Retry is offered on a `4xx` here, unlike rule 372(a).** A field's refusal can depend on another row ("Mar 1 is before Permit submission finishes"), so the same value can succeed later, and the control beside it is the field itself rather than a verb that Retry would hide.
 - **(f) Typing retires the refusal shown under the field** (rule 376) **but not its count.** The change is still not saved until it lands or is reverted.
 - **(g) Escape belongs to the field first.** It drops the typed text and stops there; the host closes on the next one.
-- **(h) A panel about one row must not cover the row being typed in.** A cell's refusal opens by itself only when no input has focus; otherwise the ✕ opens it, and the reason is announced either way.
+- **(h) A panel about one row must not cover the row being typed in.** A cell's refusal opens by itself only when no input has focus; otherwise the ✕ opens it, and the reason is announced either way. Several surfaces can show one entry at once; only the one that sent the write (`fromCell`) announces it or opens a panel.
 - **(i) Text with no write behind it still needs a guard.** An unsent comment is not a field: `ComposerDirtyContext` keeps asking.

@@ -192,6 +192,8 @@ test.describe('Commit on leave (#3261)', () => {
     await name.fill('Phone edit');
     await name.blur();
     await expect(drawer.getByTestId('task-save-readout')).toHaveText('1 not saved');
+    // The Grid row behind the sheet shows the same refusal and must not open over it.
+    await expect(page.getByRole('group', { name: 'Name not saved' })).toHaveCount(0);
     const retry = drawer.getByRole('button', { name: 'Retry Name of Permit submission' });
     expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await drawer.getByRole('button', { name: 'Close task detail' }).click();

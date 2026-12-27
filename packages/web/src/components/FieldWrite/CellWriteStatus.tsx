@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, XMarkIcon } from '@/components/Icons';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
@@ -10,9 +10,10 @@ import { FieldWriteActions, useSlow } from './FieldWriteStatus';
  * A grid cell's write state. A fixed-height row has no room for the reason, so the
  * refusal opens in a panel under the cell, from a ✕ that stays until it is resolved.
  *
- * The panel opens by itself only when the user is not typing: Enter in the outline moves
- * straight into a new row, and a panel over that row would hide what they type. The
- * reason is announced either way.
+ * The cell speaks up only for a refusal of its own edit that arrives while it is mounted:
+ * not for one the drawer sent, and not when a virtualized row scrolls back into view. Even
+ * then the panel opens by itself only when the user is not typing: Enter in the outline moves
+ * straight into a new row, and a panel over that row would hide what they type.
  */
 export function CellWriteStatus({
   write,
@@ -28,9 +29,16 @@ export function CellWriteStatus({
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const token = failed ? write.token : null;
+  const fromCell = write?.fromCell ?? false;
+  const [announced, setAnnounced] = useState(false);
+  const seenToken = useRef(token);
   useEffect(() => {
-    setOpen(token !== null && !document.activeElement?.matches('input, textarea, select'));
-  }, [token]);
+    if (seenToken.current === token) return;
+    seenToken.current = token;
+    const own = token !== null && fromCell;
+    setAnnounced(own);
+    setOpen(own && !document.activeElement?.matches('input, textarea, select'));
+  }, [token, fromCell]);
   const { triggerRef, popoverRef, popoverStyle } = useAnchoredPopover<
     HTMLButtonElement,
     HTMLDivElement
@@ -38,7 +46,6 @@ export function CellWriteStatus({
     open: failed && open,
     width: 300,
     estimatedHeight: 90,
-    align: 'right',
     onDismiss: () => setOpen(false),
   });
   if (slow) {
@@ -80,9 +87,11 @@ export function CellWriteStatus({
       >
         <XMarkIcon aria-hidden="true" className="h-3.5 w-3.5" />
       </button>
-      <span role="alert" className="sr-only">
-        {`${write.label} of ${write.taskName} not saved. ${write.refusal?.message ?? ''}`}
-      </span>
+      {announced && (
+        <span role="alert" className="sr-only">
+          {`${write.label} of ${write.taskName} not saved. ${write.refusal?.message ?? ''}`}
+        </span>
+      )}
       {open &&
         popoverStyle &&
         createPortal(

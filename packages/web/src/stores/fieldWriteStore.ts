@@ -27,6 +27,8 @@ export interface FieldWrite {
   value: string;
   /** `value` as a reader would write it; Review lists this one. */
   display: string;
+  /** Sent from a grid cell. Every surface shows a refusal; only the one that sent it speaks. */
+  fromCell: boolean;
   status: 'pending' | 'saved' | 'failed';
   /** Identifies one attempt, so a late answer to an older one is ignored. */
   token: number;
@@ -40,7 +42,7 @@ export interface FieldWrite {
 
 export type FieldWriteStart = Pick<
   FieldWrite,
-  'taskId' | 'projectId' | 'taskName' | 'field' | 'label' | 'value' | 'display' | 'retrying'
+  'taskId' | 'projectId' | 'taskName' | 'field' | 'label' | 'value' | 'display' | 'fromCell' | 'retrying'
 >;
 
 interface FieldWriteStoreState {
