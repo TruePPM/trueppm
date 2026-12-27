@@ -419,8 +419,8 @@ def test_take_v2_captured_carries_the_reason_and_v1_does_not(
     assert captured["id"] == str(row.to_baseline_id)
     assert captured["reason_code"] == "scope_change"
     assert captured["reason"] == "Owner added scope"
-    # Derived from the decision, not asserted: the row and the event agree, and a
-    # True is refused until #3901 (test below), so both are False today.
+    # Derived from the decision, not asserted: the row and the event agree.
+    # The tick is off by default; the ticked case is its own test below.
     assert captured["commitment_moved"] is row.commitment_moved is False
     assert captured["changeset_id"] == str(row.pk)
     assert _events(dispatch, "baseline.kept") == []

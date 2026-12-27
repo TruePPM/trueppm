@@ -68,7 +68,7 @@ type FormatDate = (iso: string) => string;
  * Two different "no"s (web rule 302): a Viewer has no rights here (`none`, the
  * controls are simply absent), while a closed program is read-only for everyone
  * until it is reopened (`closed`, which the page says out loud). Checking the
- * role alone offered Log / Mark made on a closed program, and every click came
+ * role alone offered Log / Record outcome on a closed program, and every click came
  * back as a 403.
  */
 export function decisionWriteAccess(
