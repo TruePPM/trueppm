@@ -554,7 +554,7 @@ class TestEnumInputMessages:
     """
 
     def test_invalid_dep_type_lists_allowed_set(self) -> None:
-        with pytest.raises(InvalidScheduleInput, match="Invalid dependency type") as exc:
+        with pytest.raises(InvalidScheduleInput, match="Invalid dep_type") as exc:
             Dependency.from_dict({"predecessor_id": "a", "successor_id": "b", "dep_type": "XX"})
         msg = str(exc.value)
         for allowed in ("FS", "FF", "SS", "SF"):

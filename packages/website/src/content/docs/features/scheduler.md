@@ -510,6 +510,27 @@ raise `InvalidScheduleInput`, never a bare `AttributeError` or `TypeError`.
 Construction stays lenient: the check runs when the project is scheduled or
 serialized, not when it is built.
 
+:::note[Ships in 0.5]
+The current release (0.4) refuses an unknown key on a task and drops it silently on every
+other object. It has no `format_version`, and its messages do not name the task.
+:::
+
+From 0.5, `from_json()` and `from_dict()` will refuse a key the format does not define, on
+the project, a task, a dependency, a calendar and a calendar exception, so a misspelled
+`lag` or `dep_type` is an error instead of a wrong schedule. Remove your own extra keys
+before you load a document. A document may also carry `"format_version": 1`; without it, a
+document is version 1, and any other version will be refused. `to_json()` will not write
+the key.
+
+An error will name the field and the object it is on: the index and id of a task, or the
+index and both endpoints of a dependency.
+
+```text
+Invalid project document: tasks[1] (id 'b'): optimistic_duration must be a number, got str: 'x'.
+Invalid project document: dependencies[0] ('a' -> 'b'): unknown key(s): 'lagg'.
+Invalid project document: missing required field 'start_date'.
+```
+
 ### CLI
 
 ```bash
@@ -667,6 +688,8 @@ In 0.4 these values are plain strings with no published list.
 
 From 0.5, `derive_value()` will type its vocabulary: `binding.kind` as `ContributionKind`, `quantity` as `Quantity`, `pass_` as `DerivationPass` and `dep_type` (also on `DrivingEdge`, and on the `GraphEdge` that `to_graph` returns) as `DependencyType`. All are `StrEnum`s, so comparing with a string keeps working and `to_dict()` emits the same strings. A later release may add a `ContributionKind`, so keep a default branch. One change to check for: `str(DependencyType.FS)` will return `"FS"` rather than `"DependencyType.FS"`.
 
+From 0.5, `derive_value()` will compare a `result` that `schedule()` did not return for that very project object (one read back from a pickle, or made from another project) with the project first. It will raise `UnknownTaskError` when the two do not hold the same task ids: a task that is linked to nothing still moves the project finish, and with it every late date and float. It will raise `InvalidScheduleInput` when the `project_id` differs or when a task's duration, progress, recorded dates, `planned_start` or calendar id differs. Two kinds of change are **not** detected, and give a stale value with no error: any edit made in place to the project after `schedule()` returned that result, and a changed link, calendar (`calendar` or an entry of `calendars`), `start_date` or `status_date`, which a result keeps no copy of.
+
 For a completed task, the derivation will name only facts: `actual_start` and `actual_finish` will be cited only when that date was recorded, a date worked out from the duration will be `duration_from_early_start` or `full_duration_backoff`, and the late dates will cite the task's own `early_start` and `early_finish`.
 
 ### CLI
@@ -690,7 +713,7 @@ each is individually catchable.
 | `CyclicDependencyError` | The dependency graph contains a cycle. `.cycle` holds the offending task IDs. |
 | `SimulationCapExceeded` | `monte_carlo(runs=…)` exceeds `max_runs`, or the project has more tasks than `max_tasks`. Both caps default to `None` (no limit; `runs` above an absolute 100,000,000 is always refused) — they are opt-in guards for an embedder exposing the engine to untrusted input. |
 | `InvalidScheduleInput` | The input is structurally valid but out of range, or the wrong type (see below), including `monte_carlo`'s own `sensitivity_cap`, `max_runs`, `max_tasks`, `max_lag_delta_cells` and `max_index_cells`. From 0.5, messages that echo a value will cap it at 200 characters and escape control characters, and a message that lists ids will name at most ten and then a count. |
-| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project, or (with a supplied `result`) a dependency of that task names a task the `result` lacks. From 0.5, it will also be raised when the derivation has to read any other task the `result` has no row for (for a project with a zero-duration task or an open task with no remaining work, a successor of a milestone elsewhere in the project). |
+| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project, or (with a supplied `result`) a dependency of that task names a task the `result` lacks. From 0.5, it will also be raised when a supplied `result` and the project do not hold the same task ids. When the project gained tasks in place after `schedule()` returned that `result`, the ids will not be compared, and it will be raised only if the derivation has to read a task the `result` has no row for. |
 
 **What this guarantee actually covers.** `Project.from_dict()` / `Project.from_json()`
 — the untrusted-input path — type-check and coerce every field, so a malformed

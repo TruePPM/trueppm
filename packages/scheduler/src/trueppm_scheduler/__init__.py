@@ -23,6 +23,7 @@ here; read the value at runtime, as it can change between releases):
   a run past it is clamped.
 * ``MC_SENSITIVITY_CAP``: the default number of tasks in ``MonteCarloResult.sensitivity``.
 * ``MC_TARGET_CAP``: the most ids ``monte_carlo(targets=)`` accepts.
+* ``PROJECT_FORMAT_VERSION``: the project document version ``Project.from_dict`` reads.
 """
 
 from importlib.metadata import PackageNotFoundError
@@ -105,6 +106,7 @@ from trueppm_scheduler.graph_export import (
     to_graph,
 )
 from trueppm_scheduler.models import (
+    PROJECT_FORMAT_VERSION,
     Calendar,
     DateRange,
     DeliveryMode,
@@ -133,6 +135,7 @@ __all__ = [
     "MAX_VELOCITY_SPRINTS",
     "MC_SENSITIVITY_CAP",
     "MC_TARGET_CAP",
+    "PROJECT_FORMAT_VERSION",
     "Calendar",
     "ContributionKind",
     "CostAssignment",
