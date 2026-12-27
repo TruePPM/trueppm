@@ -108,7 +108,10 @@ function LinkAfterForm({ projectId, taskIds, allTasks, actions, onClose }: BulkF
       onSubmit={(e) => {
         e.preventDefault();
         if (!link || !predecessor) return;
-        void actions.linkAfter(link, predecessor.name).then(onClose);
+        // A refusal keeps the form, and what was chosen in it.
+        void actions.linkAfter(link, predecessor.name).then((ok) => {
+          if (ok) onClose(true);
+        });
       }}
     >
       <label htmlFor={`${uid}-q`} className="text-sm font-medium text-neutral-text-primary">
@@ -209,7 +212,11 @@ function SetStartForm({ taskIds, today, actions, onClose }: BulkFormProps) {
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (date) void actions.setStart(taskIds, date).then(onClose);
+        if (date) {
+          void actions.setStart(taskIds, date).then((ok) => {
+            if (ok) onClose(true);
+          });
+        }
       }}
     >
       <label htmlFor={`${uid}-date`} className="text-sm font-medium text-neutral-text-primary">
@@ -246,7 +253,11 @@ function AssignSprintForm({ taskIds, sprints, actions, onClose }: BulkFormProps)
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (sprint) void actions.assignSprint(taskIds, sprint).then(onClose);
+        if (sprint) {
+          void actions.assignSprint(taskIds, sprint).then((ok) => {
+            if (ok) onClose(true);
+          });
+        }
       }}
     >
       <label htmlFor={`${uid}-sprint`} className="text-sm font-medium text-neutral-text-primary">

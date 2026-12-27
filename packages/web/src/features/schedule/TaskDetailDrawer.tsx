@@ -395,6 +395,14 @@ export function TaskDetailDrawer({
   // this guard is up (see escapeToClose below).
   const [expandGuardOpen, setExpandGuardOpen] = useState(false);
 
+  // Delete from the drawer's menu. With unsent text the delete waits for the answer,
+  // so Keep editing keeps both the text and the task.
+  const [pendingDelete, setPendingDelete] = useState<(() => void) | null>(null);
+  const gateDelete = useCallback((proceed: () => void) => {
+    if (composerDirtyRef.current) setPendingDelete(() => proceed);
+    else proceed();
+  }, []);
+
   // Close / Esc: ask first when a comment is unsent, else close. Suspend the
   // guard's document
   // Escape listener while the expand guard is showing — otherwise Esc there
@@ -442,7 +450,8 @@ export function TaskDetailDrawer({
   const { requestClose, guardOpen, keepEditing, discard } = useUnsavedChangesGuard({
     dirty: composerDirty,
     onClose: closeAndReset,
-    escapeToClose: isOpen && !expandGuardOpen && !swapGuardOpen && !leaveGuard.guardOpen,
+    escapeToClose:
+      isOpen && !expandGuardOpen && !swapGuardOpen && !leaveGuard.guardOpen && !pendingDelete,
   });
 
   // Deleted-externally banner verbs (#2054). "Copy my text" lets the user
@@ -561,7 +570,13 @@ export function TaskDetailDrawer({
   // StoryDetailDrawer). Suspended while any guard dialog is up so the guard's own
   // trap owns the Tab cycle.
   const mobileTrapRef = useFocusTrap<HTMLDivElement>(
-    isMobile && isOpen && !guardOpen && !expandGuardOpen && !swapGuardOpen && !leaveGuard.guardOpen,
+    isMobile &&
+      isOpen &&
+      !guardOpen &&
+      !expandGuardOpen &&
+      !swapGuardOpen &&
+      !leaveGuard.guardOpen &&
+      !pendingDelete,
   );
 
   // Read sections from the registry once per render. The registry sorts by
@@ -707,6 +722,8 @@ export function TaskDetailDrawer({
             drawerTitle={drawerTitle}
             closeButtonRef={closeButtonRef}
             onRequestClose={requestClose}
+            onDeleteLeave={closeAndReset}
+            gateDelete={gateDelete}
             onExpand={handleExpand}
             showViewLinks={desktopShell}
             tabs={visibleTabs}
@@ -821,6 +838,15 @@ export function TaskDetailDrawer({
           onDiscard={leaveGuard.discard}
         />
       )}
+      {pendingDelete && (
+        <UnsavedChangesDialog
+          onKeepEditing={() => setPendingDelete(null)}
+          onDiscard={() => {
+            setPendingDelete(null);
+            pendingDelete();
+          }}
+        />
+      )}
       {swapGuardOpen && renderedTask && pendingTask && (
         <UnsavedChangesDialog
           title="Unsent text"
@@ -841,6 +867,9 @@ interface DrawerContentProps {
   drawerTitle: string;
   closeButtonRef: RefObject<HTMLButtonElement | null>;
   onRequestClose: () => void;
+  /** Close without asking: the task is being deleted. */
+  onDeleteLeave: () => void;
+  gateDelete: (proceed: () => void) => void;
   onExpand: () => void;
   /** Desktop shell only: the phone layouts cannot scroll to a row or card. */
   showViewLinks: boolean;
@@ -907,6 +936,8 @@ function DrawerContent({
   drawerTitle,
   closeButtonRef,
   onRequestClose,
+  onDeleteLeave,
+  gateDelete,
   onExpand,
   showViewLinks,
   tabs,
@@ -1059,7 +1090,8 @@ function DrawerContent({
               className="h-11 w-11"
               // Closed first: the drawer must not read its own delete as someone
               // else's, and there is no task left for it to show.
-              onLeave={onRequestClose}
+              onLeave={onDeleteLeave}
+              gate={gateDelete}
             />
           )}
           {/* Icon-only: Tooltip surfaces the aria-label (#2454, rule 287);

@@ -186,8 +186,10 @@ export function useTaskField(options: UseTaskFieldOptions): TaskField {
     onChange,
     commit,
     cancel,
-    // A refusal describes the value that was sent. Once the user types over it, it is stale;
+    // A refusal describes the value that was sent, so it shows while that is still the text.
+    // Once the user types over it, it is stale;
     // the count in the header and the shell still says the change has not landed.
-    write: own !== null && write?.status === 'failed' ? undefined : write,
+    write:
+      own !== null && own !== idleSent.current && write?.status === 'failed' ? undefined : write,
   };
 }

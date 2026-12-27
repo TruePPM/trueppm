@@ -424,6 +424,21 @@ describe('Not linked', () => {
     });
   });
 
+  it('keeps the form and the choice when the server refuses', async () => {
+    post.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 403, data: { detail: 'You may not date this task.' } },
+    });
+    mount();
+    await openUnlinked();
+    await userEvent.click(screen.getByRole('button', { name: 'Set date Signage order' }));
+    const field = await screen.findByLabelText('Start 1 task on');
+    fireEvent.change(field, { target: { value: '2027-02-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Set start' }));
+    expect(await screen.findByText(/You may not date this task/)).toBeVisible();
+    expect(screen.getByLabelText('Start 1 task on')).toHaveValue('2027-02-01');
+  });
+
   it('says that a running sprint has to accept the work', async () => {
     post.mockResolvedValueOnce(bulkResponse({ applied: [{ id: 'u1' }] }));
     mount();

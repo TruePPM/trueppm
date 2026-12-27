@@ -251,7 +251,11 @@ function UnscheduledSheet({
                   )}
                   <button
                     type="button"
-                    onClick={() => onOpenTask(task.id)}
+                    onClick={() => {
+                      // The sheet sits above the drawer, so it goes first.
+                      onClose();
+                      onOpenTask(task.id);
+                    }}
                     className={`min-h-11 min-w-0 flex-1 px-2 py-2 text-left ${RING}`}
                   >
                     <span className="block truncate text-sm text-neutral-text-primary">

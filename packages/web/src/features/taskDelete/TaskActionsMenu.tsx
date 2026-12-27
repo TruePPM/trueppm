@@ -51,19 +51,25 @@ interface TaskDeleteMenuProps {
   projectId: string | null;
   /** Leave the surface showing the task. Runs before the delete is sent. */
   onLeave: () => void;
+  /** Ask first: calls `proceed` only if leaving the surface is still wanted. */
+  gate?: (proceed: () => void) => void;
   className?: string;
 }
 
 /** The same menu for a surface that shows one task and goes away with it. */
-export function TaskDeleteMenu({ task, projectId, onLeave, className }: TaskDeleteMenuProps) {
+export function TaskDeleteMenu({ task, projectId, onLeave, gate, className }: TaskDeleteMenuProps) {
   const { deleteTasks } = useTaskDelete(projectId);
   return (
     <TaskActionsMenu
       taskName={task.name}
       className={className}
       onDelete={() => {
-        onLeave();
-        deleteTasks([task]);
+        const proceed = () => {
+          onLeave();
+          deleteTasks([task]);
+        };
+        if (gate) gate(proceed);
+        else proceed();
       }}
     />
   );

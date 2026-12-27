@@ -5,6 +5,8 @@ import type { DeleteReceipt } from './deleteReceipt';
 export interface UndoableDelete {
   projectId: string;
   receipt: DeleteReceipt;
+  /** The toast offering this Undo, so any other way of undoing can take it down. */
+  toastId?: string;
   onUndone?: (receipt: DeleteReceipt) => void;
 }
 

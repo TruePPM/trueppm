@@ -162,6 +162,8 @@ export function useTaskDelete(projectId: string | null) {
     (entry: UndoableDelete) => {
       // Forgotten first, so a second ⌘Z takes back the delete before this one.
       useDeleteSession.getState().forget(entry.receipt.undo_token);
+      // Its button would send the same token again and be refused.
+      if (entry.toastId) toast.dismiss(entry.toastId);
       restore(entry).then(
         () => {
           entry.onUndone?.(entry.receipt);
@@ -208,6 +210,7 @@ export function useTaskDelete(projectId: string | null) {
           trailBacked: true,
         },
       );
+      entry.toastId = id;
       const { update } = useToastStore.getState();
       if (words.detail === null) {
         onNextForecast(entry.projectId, (finish, previous) =>

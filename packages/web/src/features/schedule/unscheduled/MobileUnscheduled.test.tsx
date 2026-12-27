@@ -122,6 +122,8 @@ it('opens a task from its row, and gives a viewer nothing else', async () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: /Signage order/ }));
   expect(onOpenTask).toHaveBeenCalledWith('u1');
+  // The list would otherwise sit over the task's drawer.
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('says how many Backlog items the list leaves out, even with no card to show', async () => {

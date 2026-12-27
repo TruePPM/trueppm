@@ -41,6 +41,11 @@ vi.mock('@/hooks/useTaskMutations', () => ({ useUpdateTask: () => ({ mutate }) }
 
 // Spy on navigation so the Expand → full-page path is assertable while keeping
 // the real MemoryRouter (imported below) for the surrounding route context.
+const deleteTasks = vi.hoisted(() => vi.fn());
+vi.mock('@/features/taskDelete/useTaskDelete', () => ({
+  useTaskDelete: () => ({ deleteTasks }),
+}));
+
 const navigateSpy = vi.fn();
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
@@ -409,7 +414,12 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
     act(() =>
       useFieldWriteStore
         .getState()
-        .failed('t1:name', token, { message: 'Name is taken.', detail: null, retryable: false }, retry),
+        .failed(
+          't1:name',
+          token,
+          { message: 'Name is taken.', detail: null, retryable: false },
+          retry,
+        ),
     );
     expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation v2');
     expect(desktop().getByText('Not saved. Name is taken.')).toBeInTheDocument();
@@ -494,8 +504,6 @@ describe('TaskDetailDrawer changed-elsewhere signal across all staged fields (#2
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(dialog.getByLabelText('Description')).toHaveValue('Pour footings before the frost');
   });
-
-
 });
 
 describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
@@ -753,9 +761,6 @@ describe('TaskDetailDrawer read mode (#3812, ADR-0776 §5, web rule 302)', () =>
     await user.type(name, ' edited');
     await waitFor(() => expect(name).toHaveValue('Foundation edited'));
   });
-
-
-
 });
 
 describe('TaskDetailDrawer close guard', () => {
@@ -769,8 +774,6 @@ describe('TaskDetailDrawer close guard', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
-
-
 
   // #2153: unstaged composer text must raise the same guard on close, without
   // masquerading as a field edit.
@@ -799,6 +802,36 @@ describe('TaskDetailDrawer close guard', () => {
     await user.click(within(guard).getByRole('button', { name: 'Keep editing' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('TaskDetailDrawer delete with unsent text', () => {
+  it('asks before deleting, and Keep editing keeps the task', async () => {
+    const user = userEvent.setup({ delay: null });
+    deleteTasks.mockClear();
+    const task = makeTask({ id: 'notestest', canDelete: true });
+    TASKS = [task];
+    const { onClose } = renderDrawerHarness(task);
+    await user.click(desktop().getByRole('button', { name: /^Notes/ }));
+    await user.type(desktop().getByRole('textbox', { name: /Note body/ }), 'half a note');
+    const chooseDelete = async () => {
+      await user.click(desktop().getByRole('button', { name: /^Actions for/ }));
+      await user.click(screen.getByRole('menuitem', { name: /Delete/ }));
+    };
+
+    await chooseDelete();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }),
+    );
+    expect(deleteTasks).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await chooseDelete();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /Discard/ }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(deleteTasks).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -871,8 +904,6 @@ describe('TaskDetailDrawer expand', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/tasks/t1');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
-
-
 });
 
 describe('TaskDetailDrawer tabs', () => {
@@ -1007,8 +1038,6 @@ function makeVisible(el: HTMLElement): HTMLElement {
 }
 
 describe('TaskDetailDrawer description (deferred notes draft)', () => {
-
-
   it('renders the description read-only for a non-editable task', () => {
     const task = makeTask({ canEdit: false });
     TASKS = [task];
@@ -1240,8 +1269,6 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
 });
 
 describe('TaskDetailDrawer swap guard edges (#1978)', () => {
-
-
   it('reseeds without a PATCH when only composer text was dirty', async () => {
     const user = userEvent.setup({ delay: null });
     const task = makeTask({ id: 'composertest', name: 'Foundation' });

@@ -120,6 +120,16 @@ describe('useTaskDelete', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the Undo button down when Ctrl+Z undid the delete', async () => {
+    const { result } = setup();
+    act(() => result.current.deleteTasks([row('t1')]));
+    await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
+    await screen.findByText('Restored “Lift”.');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it('says the forecast is updating until the recalculation lands', async () => {
     const { result } = setup();
     act(() => announceForecast('p', '2026-12-28'));

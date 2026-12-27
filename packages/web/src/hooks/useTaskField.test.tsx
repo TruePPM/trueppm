@@ -153,6 +153,18 @@ describe('useTaskField through useUpdateTask', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('shows a refused idle save while the user is still in the field', async () => {
+    vi.useFakeTimers();
+    render(ui(base, IDLE_COMMIT_MS));
+    type('Draft');
+    await act(() => vi.advanceTimersByTimeAsync(IDLE_COMMIT_MS));
+    await settle(() => sent[0].reject(400, { notes: ['Too long.'] }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('Too long.');
+    type('Draft2');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('holds a second value until the first lands, then sends it on the version that returned', async () => {
     render(ui(base));
     type('One');
