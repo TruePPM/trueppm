@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -135,6 +136,29 @@ def test_the_schema_marks_only_the_old_names_deprecated() -> None:
         # Requiring the new name would refuse a client that still sends the old one.
         assert not params[canonical].get("required"), path
         assert not params[legacy].get("required"), path
+
+
+def test_no_description_presents_a_deprecated_name_as_current() -> None:
+    """A published description names the old parameter only to say it is deprecated."""
+    paths = json.loads(SCHEMA.read_text())["paths"]
+    checked, stale = set(), []
+    for path, operations in paths.items():
+        for method, operation in operations.items():
+            if not isinstance(operation, dict):
+                continue
+            params = operation.get("parameters", [])
+            old = {p["name"] for p in params if p["in"] == "query" and p.get("deprecated")}
+            if not old:
+                continue
+            checked.add(path)
+            texts = [operation.get("summary", ""), operation.get("description", "")]
+            texts += [p.get("description", "") for p in params if p["name"] not in old]
+            mention = re.compile(rf"`[?&]?({'|'.join(sorted(old))})\b|[?&]({'|'.join(old)})=")
+            for block in re.split(r"\n\s*\n|\n\s*\* ", "\n\n".join(texts)):
+                if mention.search(block) and "deprecated" not in block.lower():
+                    stale.append((method, path, block.strip()[:80]))
+    assert checked >= {path for path, _ in SEARCHES} | {HISTORY, "/api/v1/me/time-entries/"}
+    assert stale == []
 
 
 def test_no_other_operation_declares_an_undeprecated_q_or_expand() -> None:

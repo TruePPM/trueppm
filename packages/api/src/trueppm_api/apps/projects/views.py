@@ -21554,7 +21554,7 @@ class MeSearchView(McpReadableViewMixin, APIView):
     re-filter of ``MeWorkView`` / ``/me/recent-projects/``.
 
     **Query params**:
-      * ``q`` — the search term. Fewer than :data:`_OMNI_SEARCH_MIN_Q` characters
+      * ``search`` — the search term. Fewer than :data:`_OMNI_SEARCH_MIN_Q` characters
         (after trim) returns an empty page; the term is truncated to
         :data:`_OMNI_SEARCH_MAX_Q` characters as a DoS guard.
       * ``type`` — comma-separated kinds to include, from ``epic`` / ``story`` /

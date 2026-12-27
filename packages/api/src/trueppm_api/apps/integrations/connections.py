@@ -360,7 +360,7 @@ class ExternalConnectionSummarySerializer(serializers.Serializer[Any]):
 
 
 class ExternalConnectionPollSerializer(serializers.Serializer[Any]):
-    """Payload for ``PATCH /me/connections/{source}/`` — the poll opt-in, alone.
+    """Payload for ``PATCH /me/connections/{source}/`` — the poll switch, alone.
 
     A separate, one-field serializer rather than a partial
     :class:`ExternalConnectionUpsertSerializer`: flipping the background-poll
@@ -474,7 +474,7 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
     Routes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):
         GET    /api/v1/me/connections/{source}/   summary (exists / status / config)
         PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)
-        PATCH  /api/v1/me/connections/{source}/   flip the background-poll opt-in
+        PATCH  /api/v1/me/connections/{source}/   turn the background poll on or off
         DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)
 
     All actions require authentication and are self-scoped to ``request.user`` —
