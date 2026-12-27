@@ -441,6 +441,56 @@ def test_p80_is_withheld_for_a_run_recorded_without_the_verdict(world: dict[str,
     assert _shared(world)["p80_cost"] is None
 
 
+def _assigned(world: dict[str, Any], person: int, days: int, **fields: Any) -> None:
+    """Give ``person`` one more open task of ``days`` days."""
+    name = f"Left {person}-{Task.objects.filter(project=world['p']).count()}"
+    task = Task.objects.create(project=world["p"], name=name, duration=days, **fields)
+    h.assign(task, Resource.objects.get(user=world["people"][person]))
+
+
+def _simulated_p80(world: dict[str, Any]) -> tuple[bool, str | None]:
+    """The verdict stored with a new run, and the P80 cost a link made after it shows."""
+    run = _simulate(world)
+    cost = _shared(world)
+    assert cost["actual_cost"] == "29000.00"
+    return (run.cost_forecast or {})["publishable"], cost["p80_cost"]
+
+
+@pytest.mark.parametrize(("days", "published"), [(200, False), (10, True)])
+def test_p80_weighs_the_plan_when_the_estimates_sit_below_it(
+    world: dict[str, Any], days: int, published: bool
+) -> None:
+    """The engine never draws below the planned duration: 8/10/12 on a 200-day task is 200
+    days of one person. Published, P80 less actual over their hours was about 126 an hour
+    against a rate of 118.37."""
+    estimates = {"optimistic_duration": 8, "most_likely_duration": 10, "pessimistic_duration": 12}
+    _assigned(world, 0, days, **estimates)
+    _assigned(world, 1, 10)
+    _assigned(world, 2, 10)
+    verdict, p80 = _simulated_p80(world)
+    assert verdict is published
+    # 28,725 + (10 to 12 d, 10 d, 10 d) x 8 h x the three rates: 51,705 to 53,599.
+    assert (p80 is not None) is published
+    if p80 is not None:
+        assert Decimal("52000") <= Decimal(p80) <= Decimal("54000")
+
+
+@pytest.mark.parametrize(("count", "published"), [(20, False), (2, True)])
+def test_p80_weighs_nearly_finished_tasks_by_the_days_still_priced(
+    world: dict[str, Any], count: int, published: bool
+) -> None:
+    """The engine takes off whole elapsed days: a 1-day task at 90% is priced for the day.
+    Twenty of them are 20 days of one person, 83% of what remains, not 2 days."""
+    for _ in range(count):
+        _assigned(world, 0, 1, percent_complete=90)
+    _assigned(world, 1, 2)
+    _assigned(world, 2, 2)
+    verdict, p80 = _simulated_p80(world)
+    assert verdict is published
+    # 28,725 + 2 d x 8 h x (118.37 + 91.11 + 77.77) = 33,321.
+    assert p80 == ("33000.00" if published else None)
+
+
 def _sched_task(tid: str, days: int, **over: Any) -> Any:
     from trueppm_scheduler import Task as SchedTask
 

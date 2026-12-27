@@ -961,28 +961,28 @@ def _public_amount(value: Decimal) -> str:
 def _labor_mix_is_publishable(people: Iterable[tuple[Decimal, Decimal]]) -> bool:
     """Whether a labor total is spread widely enough to be shown to anonymous readers.
 
-    One ``(likely, high)`` pair per person: their labor cost, and the most it could be.
-    The two are equal for time already logged and differ for remaining work, whose length
-    is an estimate. Needs :data:`PUBLIC_COST_MIN_PEOPLE` people with a cost, and neither
-    the largest nor the two largest together above their limit.
+    One ``(low, high)`` pair per person: the least and the most their labor cost can be.
+    The two are equal for time already logged and differ for remaining work, whose
+    length the simulation draws anew in every run. Needs :data:`PUBLIC_COST_MIN_PEOPLE`
+    people whose cost is above zero even at ``low``, and neither the largest nor the two
+    largest together above their limit.
 
     Each limit is tested at its worst: those people at ``high``, everyone else at
-    ``likely``. "Share > c" is then ``H > c(H + T - L)``, that is
-    ``(1 - c)H + cL > cT`` (H and L the suspects' high and likely sums, T everyone's
-    likely total). The left side adds up person by person, so the worst pair is simply
-    the two largest terms.
+    ``low``. "Share > c" is then ``H > c(H + T - L)``, that is
+    ``(1 - c)H + cL > cT`` (H and L the suspects' high and low sums, T everyone's
+    low total). The left side adds up person by person, so the worst pair is simply
+    the two largest terms. A mix that passes therefore passes for every combination of
+    amounts inside the pairs, not only for the likely one.
 
     Pass labor only. Expenses are not private to one person, so a reader can subtract
     them; counting them would make a dominated labor total look safe.
     """
-    pairs = [(likely, max(likely, high)) for likely, high in people if max(likely, high) > 0]
-    if sum(1 for likely, _ in pairs if likely > 0) < PUBLIC_COST_MIN_PEOPLE:
+    pairs = [(low, max(low, high)) for low, high in people if max(low, high) > 0]
+    if sum(1 for low, _ in pairs if low > 0) < PUBLIC_COST_MIN_PEOPLE:
         return False
-    total = sum((likely for likely, _ in pairs), Decimal(0))
+    total = sum((low for low, _ in pairs), Decimal(0))
     for count, limit in ((1, PUBLIC_COST_MAX_TOP_SHARE), (2, PUBLIC_COST_MAX_TOP_TWO_SHARE)):
-        terms = sorted(
-            ((1 - limit) * high + limit * likely for likely, high in pairs), reverse=True
-        )
+        terms = sorted(((1 - limit) * high + limit * low for low, high in pairs), reverse=True)
         if sum(terms[:count], Decimal(0)) > limit * total:
             return False
     return True
@@ -992,6 +992,82 @@ def _actual_labor_is_publishable(cost: ProjectCost) -> bool:
     """:func:`_labor_mix_is_publishable` over logged labor, one amount per person."""
     amounts = [ln.cost for ln in cost.lines if ln.cost is not None]
     return _labor_mix_is_publishable((amount, amount) for amount in amounts)
+
+
+def _priced_day_bounds(task: Any) -> tuple[int, int]:
+    """Fewest and most working days of open ``task`` one simulated run can price.
+
+    The engine prices a task's sampled duration less its elapsed days. Both ends come
+    from the engine's own remaining-work rule (``_effective_duration_days``: the
+    planned duration less the whole elapsed days it counts, which is not the exact
+    fraction ``duration x percent``), so a percent-complete task is weighed by the days
+    the engine will price, not by a second reading of its progress.
+
+    A task with all three estimates is drawn between the optimistic and pessimistic
+    ones, and every draw is then raised to the planned duration. So an estimate below
+    the plan prices the plan, and only the part of an estimate above the plan adds
+    days. Without all three the engine uses the plan.
+
+    A task marked as having no work left is drawn the same way but floored at its
+    elapsed days, which then come off: from nothing up to its largest estimate. That
+    range is wider than the engine's, never narrower.
+    """
+    from trueppm_scheduler.engine import _effective_duration_days
+
+    estimates = (task.optimistic_duration, task.most_likely_duration, task.pessimistic_duration)
+    drawn = [e.days for e in estimates if e is not None]
+    if len(drawn) < len(estimates):
+        drawn = []
+    if task.zero_remaining:
+        return 0, max(drawn, default=0)
+    remaining = _effective_duration_days(task)
+    if not drawn:
+        return remaining, remaining
+    planned = task.duration.days
+    return remaining + max(min(drawn) - planned, 0), remaining + max(max(drawn) - planned, 0)
+
+
+def _remaining_labor_bounds(
+    tasks: Collection[Any],
+    rows: Iterable[tuple[Any, Any, Any, Decimal | None, Any]],
+    *,
+    uses_velocity: bool,
+) -> dict[Any, tuple[Decimal, Decimal]] | None:
+    """Each person's least and most remaining labor over every run, or None if unknown.
+
+    ``tasks`` and ``rows`` are what the run is given: the engine's tasks and its cost
+    assignments (task, resource, units, rate, user). The engine prices, per run, every
+    assignment on an open task at ``units x rate x hours_per_day`` for each day
+    :func:`_priced_day_bounds` brackets; ``hours_per_day`` is one number for the whole
+    run, so it is left out of a comparison between people. Dependencies, constraints,
+    calendars and the data date move a task's dates, not the days priced, and a
+    completed task is in the actual cost already.
+
+    ``None`` means the amounts cannot be bounded before the run, and the caller must
+    not publish: a person without a rate (the engine then prices nothing), or work the
+    engine sizes from the team's velocity, whose days depend on the capacity the other
+    stories claim in that run. The velocity test is wider than the engine's (it does
+    not check that the history is usable or that points remain), which only withholds
+    more.
+    """
+    from trueppm_scheduler import DeliveryMode
+    from trueppm_scheduler.engine import _is_complete
+
+    by_id = {str(t.id): t for t in tasks}
+    people: dict[Any, tuple[Decimal, Decimal]] = {}
+    for tid, _rid, units, rate, uid in rows:
+        if rate is None:
+            return None
+        task = by_id[str(tid)]
+        day_cost = Decimal(units) * rate
+        if _is_complete(task) or day_cost <= 0:
+            continue
+        if uses_velocity and task.delivery_mode == DeliveryMode.SCRUM and task.story_points:
+            return None
+        low, high = _priced_day_bounds(task)
+        had = people.get(uid, (Decimal(0), Decimal(0)))
+        people[uid] = (had[0] + day_cost * low, had[1] + day_cost * high)
+    return people
 
 
 def _run_cost_is_publishable(
@@ -1010,43 +1086,19 @@ def _run_cost_is_publishable(
     cannot exceed the larger of their two shares. A run with no remaining labor adds
     nothing to divide.
 
-    The weights here only compare people with each other; no published amount is built
-    from them. A person's likely amount uses the plan's duration (the most likely
-    estimate when there is one) and the high amount uses the pessimistic one. Work the
-    engine sizes from a team's velocity has no such bound before the run, so a run that
-    prices any is not published.
+    The remaining labor differs from run to run, so the limits are tested against the
+    whole range each person's amount can take (:func:`_remaining_labor_bounds`), not
+    against one likely schedule: the verdict is true only when **every** run the engine
+    can draw keeps within them. A percentile is one run's cost, or a point between two
+    neighboring runs, so the limits then hold for the published figure as well. The
+    bounds only compare people with each other; no published amount is built from them.
+    Anything that cannot be bounded before the run is not published.
     """
-    from trueppm_scheduler import DeliveryMode
-
     if not _actual_labor_is_publishable(cost):
         return False
-    by_id = {str(t.id): t for t in tasks}
-    people: dict[Any, tuple[Decimal, Decimal]] = {}
-    for tid, _rid, units, rate, uid in rows:
-        task = by_id[str(tid)]
-        done = task.percent_complete >= 100 or task.actual_finish is not None
-        if done or task.zero_remaining:
-            continue
-        day_cost = Decimal(units) * (rate or Decimal(0))
-        if day_cost <= 0:
-            continue
-        if uses_velocity and task.delivery_mode == DeliveryMode.SCRUM and task.story_points:
-            return False
-        planned = task.duration.days
-        elapsed = Decimal(planned) * Decimal(str(task.percent_complete)) / 100
-        likely, high = planned, planned
-        estimates = (
-            task.optimistic_duration,
-            task.most_likely_duration,
-            task.pessimistic_duration,
-        )
-        if all(e is not None for e in estimates):  # else the engine uses the duration
-            likely, high = estimates[1].days, estimates[2].days
-        had = people.get(uid, (Decimal(0), Decimal(0)))
-        people[uid] = (
-            had[0] + day_cost * max(likely - elapsed, Decimal(0)),
-            had[1] + day_cost * max(high - elapsed, Decimal(0)),
-        )
+    people = _remaining_labor_bounds(tasks, rows, uses_velocity=uses_velocity)
+    if people is None:
+        return False
     if not any(high > 0 for _, high in people.values()):
         return True
     return _labor_mix_is_publishable(people.values())

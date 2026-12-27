@@ -98,8 +98,16 @@ function CostSection({ cost }: { cost: NonNullable<PublicStatusUpdate['cost']> }
   const rows = [
     ['Budget', cost.budget === null ? 'Not set' : formatMoney(cost.budget, cost.currency)],
     ['Actual cost', rounded(cost.actual_cost, cost.currency)],
-    ['P80 cost', cost.p80_cost === null ? 'Not computed' : rounded(cost.p80_cost, cost.currency)],
+    // "Not shown", never "Not computed": the server also withholds a P80 it did compute,
+    // and does not say which, because the reason is itself a fact about the project.
+    ['P80 cost', cost.p80_cost === null ? 'Not shown' : rounded(cost.p80_cost, cost.currency)],
   ];
+  const p80Note =
+    cost.p80_cost === null
+      ? 'Actual cost is rounded.'
+      : `Actual and P80 cost are rounded. The P80 cost has an 80% chance of not being exceeded${
+          cost.p80_as_of ? `, from the forecast of ${fmtUtcMedium(cost.p80_as_of)}` : ''
+        }.`;
   return (
     <section
       aria-labelledby="share-cost-h"
@@ -118,9 +126,7 @@ function CostSection({ cost }: { cost: NonNullable<PublicStatusUpdate['cost']> }
         ))}
       </dl>
       <p className="text-xs text-p1-text-2">
-        Taken on {fmtUtcMedium(cost.as_of)}, when this link was made. Actual and P80 cost are
-        rounded. The P80 cost has an 80% chance of not being exceeded
-        {cost.p80_as_of ? `, from the forecast of ${fmtUtcMedium(cost.p80_as_of)}` : ''}.
+        Taken on {fmtUtcMedium(cost.as_of)}, when this link was made. {p80Note}
       </p>
     </section>
   );
