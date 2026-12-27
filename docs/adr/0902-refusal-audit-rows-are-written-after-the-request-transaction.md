@@ -180,6 +180,11 @@ locks both before the head:
    (baseline capture, sprint cadence, membership changes, the Agents-page revoke) by a
    transaction waiting to append deadlocked the same way.
 
+*Amended 2026-12-26 by #5534:* a deadlock that still happens in the settle, the append or
+the COMMIT no longer answers a 500. The choke point's block is the request's real
+transaction, so it answers the retryable 409 itself (`core/commit_deadlock.py`), and the
+write and its success row are rolled back together.
+
 `record_agent_action` can keep that order only for the first row a transaction appends:
 by the second, the head is already held. A caller that appends several rows therefore
 locks every row's references once, before its first append. The account-wide token

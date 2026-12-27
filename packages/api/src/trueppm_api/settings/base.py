@@ -213,6 +213,11 @@ MIDDLEWARE = [
     "simple_history.middleware.HistoryRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Answer a deadlock raised by the ATOMIC_REQUESTS COMMIT with the same retryable
+    # 409 the DRF handler gives one raised inside the view (#5534). A process_exception
+    # hook, because Django turns the exception into a 500 before any outer middleware
+    # could catch it. The token-write transaction below handles its own COMMIT.
+    "trueppm_api.core.commit_deadlock.CommitDeadlockMiddleware",
     # Write queued agent-action audit rows after the view's ATOMIC_REQUESTS
     # transaction has closed (#3017, ADR-0902). A refusal audit written inside that
     # transaction is discarded by the set_rollback() DRF performs for every
