@@ -4,7 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
-import { useUpdateTask } from '@/hooks/useTaskMutations';
+import { IDLE_COMMIT_MS, useTaskField } from '@/hooks/useTaskField';
+import { useUpdateTask, type UpdateTaskPayload } from '@/hooks/useTaskMutations';
+import { FieldWriteStatus, fieldWriteClass } from '@/components/FieldWrite/FieldWriteStatus';
+import { sendFieldWrite, settleFieldWrite } from '@/lib/fieldWrites';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import {
   BLOCKER_TYPES,
@@ -128,22 +132,63 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
     [tasks, taskId],
   );
 
-  // Only the typed reason counts as unsaved text (#2153).
-  useReportComposerDirty(
-    reason !== null &&
-      reason.trim() !== (task?.blockedReason ?? '') &&
-      (formOpen || task?.blockedAgeSeconds != null),
-  );
+  // Only the new-flag form holds unsent text: an existing flag's fields commit (#2153).
+  useReportComposerDirty(formOpen && (reason ?? '').trim() !== '');
+
+  /**
+   * Commits one field of an existing flag. Offline it goes to the durable blocker queue
+   * (ADR-0247) instead of waiting in memory, carrying the flag's other fields with it
+   * because a queued op replaces the one before it.
+   */
+  function commitField(payload: UpdateTaskPayload) {
+    if (online || !task) {
+      updateTask(payload);
+      return;
+    }
+    queueOfflineBlocker(queryClient, {
+      projectId,
+      taskId,
+      kind: 'flag',
+      // `null` when the caller can't read the private reason: a type or link edit must
+      // not overwrite a stored reason it never saw.
+      reason: payload.blocked_reason ?? task.blockedReason ?? null,
+      blockerType: payload.blocker_type ?? task.blockerType ?? '',
+      blockingTask:
+        payload.blocking_task !== undefined ? payload.blocking_task : (task.blockingTask ?? null),
+    });
+    settleFieldWrite(payload, { kind: 'released' });
+    keepBlockerRevealed();
+    setAnnouncement('Blocker changes queued — they will sync when you reconnect.');
+  }
+
+  const reasonField = useTaskField({
+    task: task ?? null,
+    projectId,
+    field: 'blocked_reason',
+    label: 'Blocker reason',
+    serverValue: task?.blockedReason ?? '',
+    // A blank reason is what clears the flag, so leaving the field empty sends nothing.
+    // Unblock is a button, never a side effect of deleting text.
+    toPatch: (v) => (v.trim() === '' ? null : { blocked_reason: v.trim() }),
+    mutate: commitField,
+    idleMs: IDLE_COMMIT_MS,
+  });
+  const typeWrite = useFieldWrite(taskId, 'blocker_type');
+  const linkWrite = useFieldWrite(taskId, 'blocking_task');
 
   if (!task) return null;
 
   const isFlagged = task.blockedAgeSeconds != null;
   const canReadReason = task.blockedReason !== undefined;
 
-  // Draft values fall back to the persisted task; local edits override.
-  const reasonDraft = reason ?? task.blockedReason ?? '';
-  const typeDraft = type ?? task.blockerType ?? '';
-  const blockingDraft = blocking ?? task.blockingTask ?? '';
+  // The new-flag form drafts its values until Flag blocked; an existing flag has none.
+  const reasonDraft = reason ?? '';
+  const typeDraft = isFlagged
+    ? (typeWrite?.value ?? task.blockerType ?? '')
+    : (type ?? task.blockerType ?? '');
+  const blockingDraft = isFlagged
+    ? (linkWrite?.value ?? task.blockingTask ?? '')
+    : (blocking ?? task.blockingTask ?? '');
   const age = formatBlockedAge(task.blockedAgeSeconds);
 
   // A fresh offline flag has no server-stamped age yet — show "queued", not a fake
@@ -198,36 +243,31 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
     );
   }
 
-  function save() {
-    if (!online) {
-      // `reason: null` when the caller can't read the private reason — a type/link
-      // edit must not overwrite the stored reason it never saw.
-      queueOfflineBlocker(queryClient, {
-        projectId,
-        taskId,
-        kind: 'flag',
-        reason: canReadReason ? reasonDraft : null,
-        blockerType: typeDraft,
-        blockingTask: blockingDraft || null,
-      });
-      keepBlockerRevealed();
-      setAnnouncement('Blocker changes queued — they will sync when you reconnect.');
-      resetDrafts();
+  /** A choice on an existing flag is its own commit; in the new-flag form it is a draft. */
+  function pick(field: 'blocker_type' | 'blocking_task', value: string) {
+    if (!isFlagged) {
+      (field === 'blocker_type' ? setType : setBlocking)(value);
       return;
     }
-    updateTask(
-      {
-        id: taskId,
-        projectId,
-        ...(canReadReason ? { blocked_reason: reasonDraft } : {}),
-        blocker_type: typeDraft,
-        blocking_task: blockingDraft || null,
+    const isType = field === 'blocker_type';
+    sendFieldWrite(commitField, {
+      id: taskId,
+      projectId,
+      ...(isType ? { blocker_type: value } : { blocking_task: value || null }),
+      fieldWrite: {
+        field,
+        label: isType ? 'Blocker type' : 'Related task',
+        taskName: task?.name ?? '',
+        value,
+        display: isType
+          ? (blockerTypeLabel(value) ?? 'No type')
+          : (linkOptions.find((o) => o.id === value)?.name ?? 'None'),
       },
-      { onSuccess: resetDrafts },
-    );
+    });
   }
 
   function unblock() {
+    reasonField.cancel();
     if (!online) {
       queueOfflineBlocker(queryClient, {
         projectId,
@@ -246,11 +286,6 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
     updateTask({ id: taskId, projectId, blocked_reason: '' }, { onSuccess: resetDrafts });
   }
 
-  const dirty =
-    (canReadReason && reasonDraft !== (task.blockedReason ?? '')) ||
-    typeDraft !== (task.blockerType ?? '') ||
-    blockingDraft !== (task.blockingTask ?? '');
-
   // Shared editable controls (type picker + soft link) used in both states.
   const editableFields = (
     <>
@@ -261,7 +296,7 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
         <select
           id="blocker-type"
           value={typeDraft}
-          onChange={(e) => setType(e.target.value)}
+          onChange={(e) => pick('blocker_type', e.target.value)}
           className={CONTROL_CLASS}
         >
           <option value="">No type</option>
@@ -271,6 +306,7 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
             </option>
           ))}
         </select>
+        <FieldWriteStatus write={typeWrite} inputId="blocker-type" className="mt-1" />
       </div>
 
       <div>
@@ -283,7 +319,7 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
         <select
           id="blocker-link"
           value={blockingDraft}
-          onChange={(e) => setBlocking(e.target.value)}
+          onChange={(e) => pick('blocking_task', e.target.value)}
           className={CONTROL_CLASS}
         >
           <option value="">None</option>
@@ -293,6 +329,7 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
             </option>
           ))}
         </select>
+        <FieldWriteStatus write={linkWrite} inputId="blocker-link" className="mt-1" />
         <p className="mt-1 text-xs text-neutral-text-secondary">{SOFT_LINK_CAVEAT}</p>
       </div>
     </>
@@ -444,9 +481,24 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
               <textarea
                 id="blocker-reason"
                 rows={3}
-                value={reasonDraft}
-                onChange={(e) => setReason(e.target.value)}
-                className={CONTROL_CLASS}
+                value={reasonField.value}
+                onChange={(e) => reasonField.onChange(e.target.value)}
+                onBlur={reasonField.commit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && reasonField.cancel()) e.stopPropagation();
+                }}
+                aria-invalid={reasonField.write?.status === 'failed' || undefined}
+                className={`${CONTROL_CLASS} ${fieldWriteClass(reasonField.write)}`}
+              />
+              {reasonField.dirty && reasonField.value.trim() === '' && (
+                <p className="mt-1 text-xs text-neutral-text-secondary">
+                  Leaving this empty keeps the saved reason. To clear the blocker, use Unblock.
+                </p>
+              )}
+              <FieldWriteStatus
+                write={reasonField.write}
+                inputId="blocker-reason"
+                className="mt-1"
               />
               <p className="mt-1 flex items-center gap-1 text-xs text-neutral-text-secondary">
                 <LockIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
@@ -463,16 +515,6 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
           {editableFields}
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={save}
-              disabled={!dirty || isPending}
-              className="rounded-control bg-sage-500 px-3 py-2 text-sm font-medium text-navy-900 border border-sage-600
-                disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed
-                focus:outline-none focus:ring-2 focus:ring-navy-700 focus:ring-offset-1 focus:ring-offset-sage-500"
-            >
-              Save changes
-            </button>
             <button
               type="button"
               onClick={unblock}
