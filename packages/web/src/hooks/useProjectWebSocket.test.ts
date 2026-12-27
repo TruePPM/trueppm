@@ -2668,7 +2668,7 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     globalThis.WebSocket = MockWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       useTaskRunStore.setState({ runs: {} });
     });
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -2679,7 +2679,7 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     globalThis.WebSocket = originalWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: null, isAuthenticated: false });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       useTaskRunStore.setState({ runs: {} });
     });
   });
@@ -2696,7 +2696,7 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     expect(useSchedulerStore.getState().isRecalculating).toBe(true);
   });
 
-  it('clears isRecalculating and updates the finish pill when the run yields a date', () => {
+  it('clears isRecalculating and counts the run when it yields a date', () => {
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
     dispatch('task_run_started', {
@@ -2710,7 +2710,7 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     });
 
     expect(useSchedulerStore.getState().isRecalculating).toBe(false);
-    expect(useSchedulerStore.getState().recalculatedAt).toBe('2026-09-29T00:00:00Z');
+    expect(useSchedulerStore.getState().recalcSeq).toBe(1);
   });
 
   it('clears isRecalculating when a scheduling run completes with no finish date (#1976)', () => {
@@ -2726,6 +2726,8 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     dispatch('task_run_completed', { task_run_id: 'run-1', result_summary: null });
 
     expect(useSchedulerStore.getState().isRecalculating).toBe(false);
+    // It still recalculated: the panels that explain the schedule must refetch (#5531).
+    expect(useSchedulerStore.getState().recalcSeq).toBe(1);
   });
 
   it('leaves isRecalculating untouched for a non-scheduling run completing with no result', () => {
@@ -2900,7 +2902,7 @@ describe('useProjectWebSocket — task-run lifecycle store effects', () => {
     globalThis.WebSocket = MockWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       useTaskRunStore.setState({ runs: {}, activeCount: 0 });
     });
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -2910,7 +2912,7 @@ describe('useProjectWebSocket — task-run lifecycle store effects', () => {
     globalThis.WebSocket = originalWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: null, isAuthenticated: false });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       useTaskRunStore.setState({ runs: {}, activeCount: 0 });
     });
   });
@@ -3130,7 +3132,7 @@ describe('useProjectWebSocket — schedule_failed_at follow-up re-read', () => {
     globalThis.WebSocket = MockWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       useTaskRunStore.setState({ runs: {}, activeCount: 0 });
     });
     qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
@@ -3142,7 +3144,7 @@ describe('useProjectWebSocket — schedule_failed_at follow-up re-read', () => {
     globalThis.WebSocket = originalWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: null, isAuthenticated: false });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       useTaskRunStore.setState({ runs: {}, activeCount: 0 });
     });
   });
@@ -3313,7 +3315,7 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     globalThis.WebSocket = MockWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true });
-      useSchedulerStore.setState({ isRecalculating: true, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: true, cpmError: null, recalcSeq: 0 });
       usePresenceStore.setState({ users: {} });
     });
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -3323,7 +3325,7 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     globalThis.WebSocket = originalWebSocket;
     act(() => {
       useAuthStore.setState({ accessToken: null, isAuthenticated: false });
-      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
       usePresenceStore.setState({ users: {} });
     });
   });
@@ -3373,13 +3375,13 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     expect(useSchedulerStore.getState().cpmError).toEqual({ error: 'timeout', cycle: [] });
   });
 
-  it('records the project finish and refreshes shellStats on the cpm_complete compat event', () => {
+  it('counts the run and refreshes shellStats on the cpm_complete compat event', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
     dispatch('cpm_complete', { project_finish: '2026-12-01T00:00:00Z' });
 
-    expect(useSchedulerStore.getState().recalculatedAt).toBe('2026-12-01T00:00:00Z');
+    expect(useSchedulerStore.getState().recalcSeq).toBe(1);
     expect(useSchedulerStore.getState().isRecalculating).toBe(false);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellStats', 'proj-1'] });
     // The coarse compat event must NOT invalidate the tasks cache (ADR-0091).
@@ -3447,14 +3449,29 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     vi.useRealTimers();
   });
 
-  it('falls back to a generated timestamp when cpm_complete omits project_finish', () => {
+  it('counts a recalculation whose finish did not move, or that names none (#5531)', () => {
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
+    dispatch('cpm_complete', { project_finish: '2026-12-01' });
+    dispatch('cpm_complete', { project_finish: '2026-12-01' });
     dispatch('cpm_complete', {});
 
-    // A non-string finish → the handler stamps an ISO 'now'. Just assert it set *something*.
-    expect(typeof useSchedulerStore.getState().recalculatedAt).toBe('string');
-    expect(useSchedulerStore.getState().recalculatedAt).not.toBeNull();
+    expect(useSchedulerStore.getState().recalcSeq).toBe(3);
+  });
+
+  it('marks unshown driving chains of this project stale without fetching them (#5531)', () => {
+    const why = ['schedule', 'driving-chain', 'proj-1', 't1'];
+    const overview = ['driving-chain', 'proj-1', 't1'];
+    const other = ['driving-chain', 'proj-2', 't1'];
+    for (const key of [why, overview, other]) qc.setQueryData(key, {});
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatch('cpm_complete', { project_finish: '2026-12-01' });
+
+    expect(qc.getQueryState(why)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(overview)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(other)?.isInvalidated).toBe(false);
+    expect(qc.getQueryState(why)?.fetchStatus).toBe('idle');
   });
 });
 

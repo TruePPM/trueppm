@@ -226,6 +226,11 @@ export interface Task {
    * assignee, status, or points. `undefined`/`false` everywhere else.
    */
   isExternal?: boolean;
+  /**
+   * Program schedule view only: the lane of a member project the viewer cannot open.
+   * Not {@link isExternal}, which would hatch the lane's bar as a redacted task.
+   */
+  isLaneClosed?: boolean;
   status: TaskStatus;
   /**
    * Provenance of {@link status} (#3531): `'derived'` = rolled up from the

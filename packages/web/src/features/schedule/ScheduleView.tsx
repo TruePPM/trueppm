@@ -989,6 +989,20 @@ function runTaskHashDeepLink(ctx: {
 }
 
 /**
+ * True once the task rows exist to draw: not the loading skeleton, and not the first
+ * filtered load. Lives outside `ScheduleView` so its `||` chain does not count
+ * against that function's complexity ceiling.
+ */
+function areRowsReady(isLoading: boolean, rawTasks: unknown, filterStatus: string): boolean {
+  return !(isLoading || !rawTasks || filterStatus === 'first-load');
+}
+
+/** The task list is on screen only with rows, no load error, and an outline to hold it. */
+function isTaskListMounted(rowsReady: boolean, error: unknown, outlineRendered: boolean): boolean {
+  return rowsReady && !error && outlineRendered;
+}
+
+/**
  * `?task=<id>` deep-link → open-drawer consume (issues #2031, #2232). Opens +
  * scrolls to a task the live param names when it isn't already the selection,
  * latching on `lastConsumedTaskParamRef` so a just-closed drawer never reopens.
@@ -997,11 +1011,19 @@ function consumeTaskParam(ctx: {
   taskParam: string | null;
   selectedTaskId: string | null;
   allTasks: Task[];
-  lastConsumedTaskParamRef: { current: string | null };
+  /** `undefined` until the first run after mount, which is what tells an arrival apart. */
+  lastConsumedTaskParamRef: { current: string | null | undefined };
   setSelectedTaskId: (id: string | null) => void;
+  expand: (ids: string[]) => void;
   scrollToTask: (id: string) => void;
 }) {
   const { taskParam } = ctx;
+  // A row inside a folded phase is not in the list, so a scroll alone finds nothing.
+  const revealTask = (id: string) => {
+    const ancestors = ancestorIdsOf(ctx.allTasks, [id]);
+    if (ancestors.length > 0) ctx.expand(ancestors);
+    ctx.scrollToTask(id);
+  };
   if (!taskParam) {
     // Param cleared (drawer closed) — reset so a later re-link to the SAME
     // task is treated as a fresh deep-link and opens again.
@@ -1012,6 +1034,13 @@ function consumeTaskParam(ctx: {
     // Drawer already reflects the param (mount consume, or our own mirror
     // after an in-app selection). Record it so the close→null transition
     // below doesn't reopen it.
+    // The selection outlives this view, so a second arrival on the same link finds
+    // it already set. The list is new and at its top, so it still has to scroll, once
+    // the tasks are here to say which phases the row sits in.
+    if (ctx.lastConsumedTaskParamRef.current === undefined) {
+      if (ctx.allTasks.length === 0) return;
+      revealTask(taskParam);
+    }
     ctx.lastConsumedTaskParamRef.current = taskParam;
     return;
   }
@@ -1021,7 +1050,7 @@ function consumeTaskParam(ctx: {
   ctx.lastConsumedTaskParamRef.current = taskParam;
   if (ctx.allTasks.some((t) => t.id === taskParam)) {
     ctx.setSelectedTaskId(taskParam);
-    ctx.scrollToTask(taskParam);
+    revealTask(taskParam);
   }
   // Unknown id: latch (don't retry) and leave the drawer closed.
 }
@@ -1399,6 +1428,9 @@ export function ScheduleView() {
   const setReviewFilter = useReconcileStore((s) => s.setReviewFilter);
   const reviewTaskIds = useMemo(() => reviewableTaskIds(reconcileEntries), [reconcileEntries]);
 
+  /** False while the loading skeleton stands in for the task list and the chart. */
+  const rowsReady = areRowsReady(isLoading, rawTasks, filter.status);
+
   // Build tree and compute visible tasks for collapse/expand
   const { visibleTasks, summaryIds, childCountById, hiddenByCap } = useMemo(() => {
     if (allTasks.length === 0)
@@ -1479,7 +1511,6 @@ export function ScheduleView() {
           cur = cur.parentId ? byId.get(cur.parentId) : undefined;
         }
       }
-      const preCap = filtered;
       const capped = capChildren(
         filtered,
         (t) => t.parentId ?? null,
@@ -1489,11 +1520,13 @@ export function ScheduleView() {
       );
       filtered = capped.rows;
       hiddenByCap = capped.hiddenByParent;
-      // What the cap hides, plus the rows it is exempting now: those stay in the
+      // Every row off the list, plus the rows being exempted now: those stay in the
       // set so the selectors keep returning them and the exemption holds while the
-      // row stays selected, rather than flickering away on the next store write.
+      // row stays selected, rather than flickering away on the next store write. A
+      // row in a folded phase counts too: a task link unfolds the phase and selects
+      // the row in one step, and the cap must already know to leave it.
       const shown = new Set(capped.rows.map((t) => t.id));
-      const hidden = new Set(preCap.filter((t) => !shown.has(t.id)).map((t) => t.id));
+      const hidden = new Set(allTasks.filter((t) => !shown.has(t.id)).map((t) => t.id));
       for (const id of [selectedTaskIdForCap, scrollTargetIdForCap]) if (id) hidden.add(id);
       capHiddenIdsRef.current = hidden;
     } else {
@@ -2078,35 +2111,27 @@ export function ScheduleView() {
 
   // Sync vertical scroll between task list and canvas container
   const isSyncingRef = useRef(false);
+  // The canvas offset the task list was last put in step with. A sideways scroll fires
+  // the same event with `scrollTop` unchanged: the opening move to today does, in the
+  // frame where a deep link has just scrolled the list, and copying the canvas's old
+  // offset then would send the list back to the top. The canvas follows the list
+  // instead: it may not have been tall enough to when the list first moved.
+  const syncedCanvasTopRef = useRef(0);
 
   const handleCanvasScroll = useCallback(() => {
     if (isSyncingRef.current) return;
     const canvasContainer = canvasScrollRef.current;
     const taskList = taskListScrollRef.current;
     if (!canvasContainer || !taskList) return;
+    if (canvasContainer.scrollTop === syncedCanvasTopRef.current) {
+      canvasContainer.scrollTop = taskList.scrollTop;
+      return;
+    }
+    syncedCanvasTopRef.current = canvasContainer.scrollTop;
     isSyncingRef.current = true;
     taskList.scrollTop = canvasContainer.scrollTop;
     isSyncingRef.current = false;
   }, []);
-
-  // Wire task list → canvas vertical scroll sync (rule 10: no row height)
-  useEffect(() => {
-    const taskList = taskListScrollRef.current;
-    if (!taskList) return;
-    const handler = () => {
-      if (isSyncingRef.current) return;
-      const canvasContainer = canvasScrollRef.current;
-      if (!canvasContainer) return;
-      isSyncingRef.current = true;
-      canvasContainer.scrollTop = taskList.scrollTop;
-      isSyncingRef.current = false;
-    };
-    taskList.addEventListener('scroll', handler, { passive: true });
-    return () => taskList.removeEventListener('scroll', handler);
-    // Re-attach when the task list remounts (Timeline→Grid toggle, issue 1221; or
-    // the mobile full-width override, #1670): the panel unmounts in Timeline mode,
-    // so the listener must bind to the new node.
-  }, [effectiveViewMode]);
 
   // The canvas engine mounts only on the desktop branch (below `md` the
   // dedicated MobileSchedule surface renders instead, #1671/ADR-0348), so the
@@ -2309,16 +2334,6 @@ export function ScheduleView() {
 
   const dragPhase = useDragStore((s) => s.phase);
   const scheduleError = useScheduleStore((s) => s.scheduleError);
-
-  const handleDatePopoverConfirm = useCallback((newStart: string) => {
-    setDatePopoverTask(null);
-    const { commitDrag } = useDragStore.getState();
-    commitDrag(newStart);
-    keyboardModeRef.current = false;
-    if (ariaAssertiveRef.current) {
-      ariaAssertiveRef.current.textContent = 'Reschedule confirmed.';
-    }
-  }, []);
 
   const handleDatePopoverClose = useCallback(() => {
     setDatePopoverTask(null);
@@ -2603,7 +2618,7 @@ export function ScheduleView() {
   // Called here rather than earlier in the component because `authoringActive`
   // resolves from the role state above; the call is still unconditional and its
   // position is stable across renders, which is what the rules of hooks require.
-  useKeyboardReschedule({
+  const { commitReschedule } = useKeyboardReschedule({
     engine,
     tasks: allTasks,
     links: allLinks,
@@ -2621,6 +2636,23 @@ export function ScheduleView() {
     // confirmation gesture differs (Enter vs popover).
     onCommitReschedule: scheduleCommit.commitKeyboardReschedule,
   });
+
+  // An exact date saves through the same commit as Enter after a nudge, which previews
+  // the date first and announces the outcome: the drag store alone writes nothing.
+  const handleDatePopoverConfirm = useCallback(
+    (newStart: string) => {
+      const taskId = datePopoverTask?.id;
+      setDatePopoverTask(null);
+      keyboardModeRef.current = false;
+      if (!navigator.onLine) {
+        useDragStore.getState().cancelDrag();
+        useScheduleStore.getState().setScheduleError("You're offline — change not saved.");
+        return;
+      }
+      if (taskId) commitReschedule(taskId, newStart);
+    },
+    [datePopoverTask, commitReschedule],
+  );
 
   /**
    * The outline panel's real box on the active surface (#2960).
@@ -2641,6 +2673,28 @@ export function ScheduleView() {
     visibleTasks.length,
     effectiveMethodology,
   );
+
+  // Wire task list → canvas vertical scroll sync (rule 10: no row height)
+  const taskListMounted = isTaskListMounted(rowsReady, error, outlineRendered);
+  useEffect(() => {
+    const taskList = taskListScrollRef.current;
+    if (!taskList) return;
+    // A new list starts at its top, wherever the canvas is.
+    syncedCanvasTopRef.current = 0;
+    const handler = () => {
+      if (isSyncingRef.current) return;
+      const canvasContainer = canvasScrollRef.current;
+      if (!canvasContainer) return;
+      isSyncingRef.current = true;
+      canvasContainer.scrollTop = taskList.scrollTop;
+      isSyncingRef.current = false;
+    };
+    taskList.addEventListener('scroll', handler, { passive: true });
+    return () => taskList.removeEventListener('scroll', handler);
+    // The listener must bind to the node on screen. The list is absent on a cold load
+    // (the skeleton), after an error, below `md` and on an empty AGILE project, and a
+    // new node replaces it each time it comes back.
+  }, [effectiveViewMode, taskListMounted]);
 
   // Per-project leaf-surface visibility (ADR-0193, issue 956): the in-Schedule
   // Monte-Carlo sub-surface reads the server-resolved values. Hide-only
@@ -4477,7 +4531,7 @@ export function ScheduleView() {
   // task the user just closed: on close, `selectedTaskId` drops to null while
   // the URL param still reads `<id>` for one commit, so a bare disagreement
   // check would re-open it (#2232 regression the direct-mount test caught).
-  const lastConsumedTaskParamRef = useRef<string | null>(null);
+  const lastConsumedTaskParamRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     consumeTaskParam({
       taskParam,
@@ -4485,9 +4539,10 @@ export function ScheduleView() {
       allTasks,
       lastConsumedTaskParamRef,
       setSelectedTaskId,
+      expand,
       scrollToTask,
     });
-  }, [taskParam, selectedTaskId, allTasks, setSelectedTaskId, scrollToTask]);
+  }, [taskParam, selectedTaskId, allTasks, setSelectedTaskId, expand, scrollToTask]);
   // Mirror an explicit drawer-selection change back into `?task=` so a refresh
   // or link-copy round-trips. Fire ONLY on a real selection transition (tracked
   // via a ref) — never on a navigation that merely changed `setSearchParams`
@@ -5049,7 +5104,7 @@ export function ScheduleView() {
 
   // A link that arrives with a filter waits for its answer, so the chart never paints at
   // full contrast and then dims.
-  if ((isLoading || !rawTasks || filter.status === 'first-load') && !isMobile) {
+  if (!rowsReady && !isMobile) {
     const skeleton = (
       <div
         role="status"

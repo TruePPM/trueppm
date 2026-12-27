@@ -127,7 +127,15 @@ export function buildTaskAriaLabel(task: Task, band?: SprintBand, rowMode?: RowM
   }
   const kind = task.isMilestone ? ', milestone' : task.isSummary ? ', summary' : '';
   const percent = Math.round(task.progress);
-  const tail = `${sprint}${kind}${percent > 0 ? `, ${percent}% complete` : ''}`;
+  // The canvas marks a redacted task with a hatch and a pointer-only card, and a closed
+  // lane with nothing. Without this a keyboard user presses Enter on either, nothing
+  // opens, and nothing says why.
+  const external = task.isExternal
+    ? ', in a project you cannot open'
+    : task.isLaneClosed
+      ? ', a project you cannot open'
+      : '';
+  const tail = `${sprint}${kind}${percent > 0 ? `, ${percent}% complete` : ''}${external}`;
   if (!task.start || !task.finish) {
     return `${task.name}, ${task.duration} days, unscheduled${mode}${tail}`;
   }
@@ -308,6 +316,12 @@ interface ScheduleAriaOverlayProps {
    * safe answer rather than the permissive one.
    */
   canEditRow?: (task: Task) => boolean;
+  /**
+   * This surface mounts no keyboard reschedule (the program schedule). Enter opens the
+   * focused bar whatever modifier is held, the reschedule keys do
+   * nothing, and neither the help text nor the row announcement mentions them.
+   */
+  readOnly?: boolean;
   /** The shared filter's verdict per row, spoken here because the dimming is canvas paint. */
   rowFilter?: ScheduleFilterClassification;
   containerRef: RefObject<HTMLDivElement | null>;
@@ -359,6 +373,7 @@ function handleEnterKey(
   engine: GanttEngine | null,
   authoring: BuildModeApi | null,
   canEditRow: (task: Task) => boolean,
+  readOnly: boolean,
 ): void {
   if (!engine) return;
   // Alt+Enter always opens the drawer, in both modes (#2784). This is NOT a
@@ -367,7 +382,7 @@ function handleEnterKey(
   // inches to the left of this canvas — and `BacklogListRow` carries it too.
   // Before this change Alt+Enter opened the drawer in the outline and did
   // nothing on the bar, on one screen.
-  if (e.altKey) {
+  if (e.altKey || readOnly) {
     engine.openTask(taskId);
     return;
   }
@@ -407,6 +422,7 @@ export function ScheduleAriaOverlay({
   rowFilter,
   authoring = null,
   canEditRow = NO_ROW_IS_EDITABLE,
+  readOnly = false,
   containerRef,
 }: ScheduleAriaOverlayProps) {
   // Row geometry follows the pointer class (#2997): 28px on a mouse, 44px on a
@@ -555,7 +571,10 @@ export function ScheduleAriaOverlay({
         setFocusedTaskId(target.id);
         // Announce the reschedule convention for reschedulable rows; stay
         // silent on summary/complete rows to avoid spamming (#1031).
-        setLiveMessage(rescheduleHint(target, canEditRow(target) && authoring !== null) ?? '');
+        const hint = readOnly
+          ? null
+          : rescheduleHint(target, canEditRow(target) && authoring !== null);
+        setLiveMessage(hint ?? '');
         pendingFocusRef.current = target.id;
         // Bring the row into the virtualized window (Home/End can jump far
         // outside it) and the bar into horizontal view.
@@ -592,7 +611,7 @@ export function ScheduleAriaOverlay({
           break;
         case 'Enter':
           e.preventDefault();
-          handleEnterKey(e, taskId, tasks[idx], engine, authoring, canEditRow);
+          handleEnterKey(e, taskId, tasks[idx], engine, authoring, canEditRow, readOnly);
           break;
         case 'r':
         case 'R':
@@ -601,6 +620,7 @@ export function ScheduleAriaOverlay({
           // alias since #2205, so the deferred question — "where do open-drawer
           // and reschedule go once Enter is reassigned?" — only ever had ONE
           // binding to rehome. Selecting hands off to useKeyboardReschedule.
+          if (readOnly) break;
           e.preventDefault();
           if (engine) engine.selectTask(taskId);
           break;
@@ -611,7 +631,7 @@ export function ScheduleAriaOverlay({
           break;
       }
     },
-    [tasks, engine, containerRef, rowHeight, chartHeaderHeight, authoring, canEditRow],
+    [tasks, engine, containerRef, rowHeight, chartHeaderHeight, authoring, canEditRow, readOnly],
   );
 
   /**
@@ -655,9 +675,15 @@ export function ScheduleAriaOverlay({
         ) : (
           <>Press Enter to open the focused task&apos;s details.</>
         )}{' '}
-        On a reschedulable task, press {anyRowAuthorable ? 'R' : 'Shift+Enter or R'} to reschedule
-        it with the keyboard: left and right arrow keys nudge the start date, Enter confirms, Escape
-        cancels. Press Space to select a task without rescheduling.
+        {readOnly ? (
+          <>Press Space to select a task.</>
+        ) : (
+          <>
+            On a reschedulable task, press {anyRowAuthorable ? 'R' : 'Shift+Enter or R'} to
+            reschedule it with the keyboard: left and right arrow keys nudge the start date, Enter
+            confirms, Escape cancels. Press Space to select a task without rescheduling.
+          </>
+        )}
         {emptyCadenceSentence ? ` ${emptyCadenceSentence}` : ''}
       </span>
       <div

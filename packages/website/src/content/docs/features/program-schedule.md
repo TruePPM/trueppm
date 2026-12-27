@@ -69,10 +69,21 @@ On a phone-width screen the timeline is replaced by a list grouped by project. E
 ## Opening a task
 
 :::note[Ships in 0.5]
-Opening a task from the program timeline ships in 0.5. In the current release, double-clicking a bar on the program timeline does nothing; open the task from its own project's schedule instead.
+Opening a task from the program timeline ships in 0.5, with the mouse and with the keyboard. In the current release, double-clicking a bar on the program timeline does nothing; open the task from its own project's schedule instead.
 :::
 
-On the timeline itself, double-click a bar to open that task on its project's schedule. Back returns to the program view.
+On the timeline itself, double-click a bar to open that task on its project's schedule, with the task's details open. Double-click a project lane to open that project's schedule. A project you cannot access does not open, from its lane or from a task in it.
+
+From the keyboard, press Tab until focus reaches the timeline, then:
+
+| Key | What it will do |
+|---|---|
+| Up and Down arrows | Move between bars |
+| Home and End | Go to the first or last bar |
+| Enter | Open the bar, as a double-click does |
+| Space | Select the bar without opening it |
+
+The browser's Back button returns to the program schedule at the zoom level and scroll position you left, with the same bar selected. If you opened the task from the keyboard, focus returns to its bar. Reloading the page starts again with the whole program in view. The phone list returns to the top.
 
 ## Zoom and fit
 
