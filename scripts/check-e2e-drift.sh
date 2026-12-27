@@ -20,7 +20,9 @@
 # the push, and a clean run is NOT proof the specs still pass. It does not see:
 # names or keys built from variables, templates or ternaries; a regex locator
 # that matches only part of the removed text (`/remove/i` for "Remove item");
-# added items or section counts; and the generic navigation keys (Enter, Escape,
+# JSX text alone on its own line (the usual prettier layout); text under 6
+# characters (`<b>Save</b>`); a removed short `aria-label="Undo"` when the spec
+# matches it by regex (`{ name: /undo/i }`); added items or section counts; and the generic navigation keys (Enter, Escape,
 # Tab, Space, arrows, Home, End, PageUp/Down, Backspace, Delete), which are
 # skipped as too noisy. Keep using the manual grep recipe in .claude/rules/e2e.md
 # for those. Only e2e `*.ts` files are searched (no `.tsx` specs exist).
@@ -196,6 +198,8 @@ await page.getByRole('menuitemcheckbox').click();
 await page.keyboard.press('ControlOrMeta+k');
 await page.locator('body').press("?");
 await page.keyboard.press('Escape');
+await page.getByText('Save').click();
+await page.getByRole('button', { name: /zoom/i }).click();
 SPEC
 
   # expect_warn <name> <needle> <diff lines...>
@@ -230,6 +234,10 @@ SPEC
   expect_quiet readded-role '-<li role="menuitemcheckbox">' '+<div role="menuitemcheckbox">'
   expect_quiet native-role '-<div role="button">'
   expect_quiet unused '-<b>Never used text</b>' '-<b aria-label="Nope" role="grid" />'
+  # Documented limits (header above): no warning although a spec relies on it.
+  expect_quiet limit-own-line-jsx '-  Remove item' '+  Archive item'
+  expect_quiet limit-short-text '-<b>Save</b>' '+<b>Keep</b>'
+  expect_quiet limit-short-label-regex '-<button aria-label="Zoom" />'
   expect_quiet data-role "-  const u = { role: 'admin' };" '-  <X data-role="menuitemcheckbox" />'
   echo "check-e2e-drift self-test OK"
 }
