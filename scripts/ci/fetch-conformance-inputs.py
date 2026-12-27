@@ -27,7 +27,7 @@ whether it may list pipelines and read their artifacts depends on the instance's
 allowlist, which is why a ``read_api`` variable is the supported path.
 
 Usage:
-    fetch-conformance-inputs.py OUT_DIR              # fetch benchmark.json + mutation.json
+    fetch-conformance-inputs.py OUT_DIR              # fetch benchmark.json, mutation.json + provenance.json
     fetch-conformance-inputs.py --self-test
 """
 

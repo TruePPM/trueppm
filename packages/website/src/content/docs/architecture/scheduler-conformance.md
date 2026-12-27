@@ -8,14 +8,13 @@ documentedFor: "0.5"
 This page ships in 0.5. The per-release report it describes (mutation score,
 benchmark timings, engine version and git sha) is intended to be attached to each
 `scheduler-v*` tag pipeline as an artifact by the `scheduler:conformance-report`
-job. That job ran once, on the `scheduler-v0.5.0a1` tag, and failed while fetching
-its inputs, so no report exists yet and none is published to this site. The fetch
-has since been rewritten to resolve each input's job explicitly. That rewrite has
-run from a merge request pipeline, but not yet on a tag. Anything a release cannot
-measure yet (the Rust parity run result) is meant to be stated in the report as
-`not available in this release`, never left blank. Until a report has
-been produced, only the static sections below exist, and they describe the test
-suites in the repository, not a published measurement.
+job. The only tag run, on `scheduler-v0.5.0a1`, failed while fetching its
+inputs. The fetch has since been rewritten to resolve each input's job explicitly,
+and a merge request run has since built a report (!3979, job 19332232036). No
+report has been produced for a release, and none is published to this site. Anything
+a release cannot measure yet (the Rust parity run result) is meant to be stated in
+the report as `not available in this release`, never left blank. The static sections
+below describe the test suites in the repository, not a published measurement.
 :::
 
 `trueppm-scheduler` is a standalone library, and its correctness does not rest on

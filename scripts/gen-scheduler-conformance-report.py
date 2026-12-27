@@ -26,6 +26,16 @@ THE MATRIX IS DERIVED (#5114). ``tests/test_oracle_coverage_matrix.py`` draws fr
 oracle strategies, records each link type x task state x calendar scope it sees, and
 holds ``tests/oracle/coverage_matrix.json`` to that. This script stays stdlib-only and
 reads the file; it also checks that the properties it names still exist.
+
+Usage:
+  python3 scripts/gen-scheduler-conformance-report.py --check | --write | --self-test
+  python3 scripts/gen-scheduler-conformance-report.py --release OUT --strict \\
+      --benchmark packages/scheduler/benchmark.json --mutation mutants/mutmut-cicd-stats.json \\
+      --measurements measurements.json --provenance provenance.json \\
+      --numpy-version <x.y.z> --sha <git sha>
+
+``measurements.json`` comes from ``packages/scheduler/scripts/measure_conformance.py`` and
+``provenance.json`` from ``scripts/ci/fetch-conformance-inputs.py``.
 """
 
 from __future__ import annotations

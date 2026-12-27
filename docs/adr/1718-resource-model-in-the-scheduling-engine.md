@@ -186,7 +186,7 @@ It is still the implementation issue for the library model, with four changes:
 2. Move #4573 to 0.6, to land with leveling? The alternative is to ship it in 0.5 as
    provisional. (0.6 / 0.5)
 3. Convert effort in an explicit function, and rewrite #84 to match? (yes / no)
-4. Name the API field `resource_kind`, not `actor_kind`, in #1836? (yes / no)
+4. Name the API field `resource_kind`, not `actor_kind`, in #1836 and #4808? (yes / no)
 5. Is an exact single-program solver (#4558) OSS or Enterprise? (OSS / Enterprise)
 6. May the provisional label cover whole types until #4169 decides? (yes / no)
 
@@ -195,4 +195,7 @@ It is still the implementation issue for the library model, with four changes:
 - [ ] Open issues naming this ADR re-read against the settled decision:
       `python3 scripts/adr-accepted-issue-sweep.py --adr 1718`
 - [ ] #4573, #84, #1835 and #1836 rewritten, title and body, each led by a dated note.
+- [ ] #4808 (open, 0.5), which also specifies `actor_kind`, updated to the field name question 4
+      settles.
+- [ ] #3839 (open, 0.6) re-read: a comment there names `ProjectResource.actor_kind` too.
 - [ ] Dated note added to ADR-0190 on "the engine is resource-agnostic".

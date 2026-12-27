@@ -4617,7 +4617,9 @@ scheduler:conformance-report:
   # run those jobs (rules-scheduler is branch/MR scoped), so scripts/ci/fetch-conformance-inputs.py
   # resolves each job explicitly: the newest main pipeline (any status) whose job succeeded with a
   # live artifact (scheduled pipelines only for the weekly mutation job), then downloads
-  # by job id. The old `jobs/artifacts/main/raw/...?job=` call failed on a tag (#5331): the job
+  # by job id. Before assembling, the job also runs packages/scheduler/scripts/measure_conformance.py
+  # in its own checkout: the MS Project match count and the result-stability diff count are
+  # measured here, not fetched. The old `jobs/artifacts/main/raw/...?job=` call failed on a tag (#5331): the job
   # token cannot read another pipeline's artifacts, and main's latest successful pipeline is
   # normally a push pipeline that never ran scheduler:mutation.
   # Credentials: a read_api project variable (CONFORMANCE_API_TOKEN, else the shared
