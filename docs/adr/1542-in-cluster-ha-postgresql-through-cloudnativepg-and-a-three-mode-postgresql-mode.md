@@ -12,6 +12,11 @@ Proposed (2026-12-02)
 > presence on the CloudNativePG operand image has not been checked against a pulled
 > image either; the drill's install is that check. Move this ADR to Accepted when the
 > drill runs green.
+>
+> **Update (2026-12-26):** the drill has since run. `helm:cnpg-failover` passed on
+> `main` (job 19321719248): the three extensions were present, a different instance was
+> promoted 4 s after the kill, and `/readyz` returned 200 inside the window. The job is
+> still `allow_failure: true`. The text above is kept as written on 2026-12-02.
 
 ## Context
 

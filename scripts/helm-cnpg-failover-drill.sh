@@ -27,8 +27,8 @@
 # flight. Every poll here waits for a GOOD outcome to appear; nothing infers a
 # pass from a timeout.
 #
-# Status: written without a kind cluster to run it on. It has NOT run. The CI
-# job helm:cnpg-failover is advisory (allow_failure) until it runs green.
+# Status: has run green in CI (helm:cnpg-failover, e.g. job 19321719248). The
+# job is still advisory (allow_failure).
 #
 # The pure verdict helpers are unit-tested by
 # scripts/tests/helm-cnpg-failover-drill.test.sh, which sources this file with
@@ -278,6 +278,19 @@ app_on_primary || fail "before the failure, the app's DATABASE_URL did not reach
 log "baseline: /readyz 200, app on primary ${old_primary}"
 
 # ---- 4. kill the primary ----------------------------------------------------
+# No cordon here, unlike the Valkey drill (#5518). Deleting the primary pod is a
+# documented failover trigger, and the deleted primary cannot come back as
+# primary first (#5532):
+#   - CloudNativePG 1.25 docs, "Automated failover": with .spec.failoverDelay at
+#     its default 0 (the chart does not set it) failover starts immediately, and
+#     the former primary restarts, sees it is no longer primary and becomes a
+#     replica. https://cloudnative-pg.io/documentation/1.25/failover/
+#   - Operator v1.25.1, internal/controller/cluster_controller.go: each reconcile
+#     chooses the target primary (handleSwitchover) before it recreates missing
+#     pods (reconcileResources), and returns early while a failover is pending.
+# In CI the replica was promoted 4-5 s after the kill (jobs 19321719248,
+# 19318671364, 19314402907, 19305414272). Re-check this if the chart ever sets
+# failoverDelay or CNPG_VERSION moves.
 kill_epoch="$(date +%s)"
 log "force-deleting primary ${old_primary}"
 kubectl delete pod "$old_primary" --grace-period=0 --force >&2

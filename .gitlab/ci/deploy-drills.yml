@@ -723,10 +723,8 @@ helm:cnpg-failover:
   # scripts/helm-cnpg-failover-drill.sh for what is and is not proven (no barman
   # archive, no PITR restore).
   #
-  # ADVISORY (allow_failure) on every trigger until the drill has run green in
-  # CI: it was written where no kind cluster was available and has never run.
-  # Promote it to blocking, and drop the "not yet verified" wording in
-  # administration/deployment.md, only after that first green run.
+  # ADVISORY (allow_failure) on every trigger. The drill has run green in CI
+  # (job 19321719248); promoting it to blocking is a separate change.
   stage: test
   interruptible: false
   timeout: 45m

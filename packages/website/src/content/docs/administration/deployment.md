@@ -834,9 +834,11 @@ Other operators (Crunchy PGO, Zalando, StackGres) are supported the same way as 
 managed database: run their cluster yourself and use `mode: external` with
 `env.DATABASE_URL` pointing at its primary Service.
 
-The operator mode has not yet been proven by a live failover drill in CI. Until it
-has, treat it like any other unverified HA setup and test a failover in your own
-cluster before you rely on it.
+A CI drill on a kind cluster force-deletes the primary, then checks that a replica
+is promoted and that `/api/v1/readyz` returns 200 again. It has passed, but the job is
+still advisory. It does not cover WAL archiving, point-in-time restore, a CNI other
+than kind's default, or a failover during a write. Test a failover in your own cluster
+before you rely on it.
 
 ### Chart-generated passwords and GitOps
 
