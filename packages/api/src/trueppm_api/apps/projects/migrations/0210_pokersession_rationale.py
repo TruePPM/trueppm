@@ -4,6 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("projects", "0206_tasknote_body_fts"),
+        ("projects", "0209_methodology_stamp"),
     ]
 
     operations = [
