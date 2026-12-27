@@ -105,6 +105,8 @@ export function ScheduleCoachBar({ onDismiss, onShowCheatsheet, focusFallbackRef
   useLayoutEffect(() => {
     const bar = barRef.current;
     return () => {
+      // The fallback as it is now is the one wanted, not the one at mount.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       if (bar?.contains(document.activeElement)) focusFallbackRef?.current?.focus();
     };
   }, [focusFallbackRef]);
