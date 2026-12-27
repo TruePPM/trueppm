@@ -9,7 +9,6 @@
 # self-grant: the reviewer reading the diff is the control. Audit tracker: #5082.
 
 apps/access/views.py | unclassified | 4 | #5082 | callback calls helpers the registry does not know (notification fan-out, forecast snapshot, email, etc.); not yet audited into the registry
-apps/integrations/services.py | hole | 1 | #5082 | enqueue_external_sync: ExternalSyncRequest row committed first, drain_external_sync replays (read, not registered: helper name is generic)
 apps/notifications/services.py | hole | 1 | #5082 | drain nudge after Notification rows with email_pending are inserted; the periodic drain sends regardless (read)
 apps/observability/services.py | hole | 1 | #5082 | PurgeRun row created first; on broker failure the run is marked failed (no drain) (read)
 apps/projects/amend.py | unclassified | 1 | #5082 | callback calls helpers the registry does not know (notification fan-out, forecast snapshot, email, etc.); not yet audited into the registry

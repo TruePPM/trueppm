@@ -588,7 +588,7 @@ class ExternalSyncRequestReason(models.TextChoices):
     MANUAL = "manual", "Manual"
     # My Work opened and the cache was past the staleness floor (refresh-if-stale).
     ON_OPEN = "on_open", "On Open"
-    # The opt-in low-frequency Beat poll fired for an active connection.
+    # The low-frequency Beat poll fired for a connection that has polling on.
     POLL = "poll", "Poll"
 
 

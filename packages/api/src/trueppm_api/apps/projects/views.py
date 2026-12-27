@@ -450,6 +450,7 @@ from trueppm_api.core.openapi import (
     validation_envelope_400,
 )
 from trueppm_api.core.protect_conflict import describe_reference, protected_error_response
+from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.core.query_params import require_known_value as _require_known_value
 from trueppm_api.core.request_body import object_body
@@ -9205,15 +9206,10 @@ class TaskViewSet(
                 required=True,
                 description="Project to search within (required).",
             ),
-            OpenApiParameter(
-                "q",
-                OpenApiTypes.STR,
-                OpenApiParameter.QUERY,
-                required=True,
-                description=(
-                    "Search term. Case-insensitive substring match over a card's "
-                    "name (title) and notes (description). Trimmed; capped at 100 chars."
-                ),
+            *SEARCH.parameters(
+                "Search term. Case-insensitive substring match over a card's name "
+                "(title), notes (description) and comments. Trimmed; capped at 100 chars. "
+                "An absent or blank term returns an empty list."
             ),
         ],
         responses={
@@ -9232,11 +9228,12 @@ class TaskViewSet(
     )
     @suppress_list_pagination
     @action(detail=False, methods=["get"], url_path="search")
+    @SEARCH.flag
     def search(self, request: Request, **kwargs: Any) -> Response:
         """Board card full-text search (#323, ADR-0145).
 
         Returns a slim ``[{id, name, status, short_id}]`` list of cards whose title
-        (``name``), description (``notes``) or any live comment body contains ``?q=``
+        (``name``), description (``notes``) or any live comment body contains ``?search=``
         (case-insensitive substring), so the board client can dim non-matching cards in place. The
         slim shape deliberately carries no cost/budget/sensitive fields, so
         role-based field visibility is moot — project membership is the only gate.
@@ -9259,7 +9256,7 @@ class TaskViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        raw_q = (request.query_params.get("q") or "").strip()
+        raw_q = (SEARCH.get(request) or "").strip()
         if not raw_q:
             return Response([], status=status.HTTP_200_OK)
         # DoS guard: a pathological term can't force an unbounded trigram scan.
@@ -21517,8 +21514,8 @@ _OMNI_SEARCH_TYPE_RANK: dict[str, int] = {"epic": 0, "story": 1, "milestone": 2,
 # name and read as "the tool doesn't have my data" (#2442). The dump it guarded against is
 # still prevented by three bounds that all remain: the 2-char ``_OMNI_SEARCH_MIN_Q``
 # floor, the ``_OMNI_SEARCH_SCAN_CAP`` per-source bound, and prefix-first ranking. The
-# server default matches the palette's so an MCP agent calling ``/me/search/?q=`` gets the
-# same search the UI does rather than a narrower one.
+# server default matches the palette's so an MCP agent calling ``/me/search/?search=``
+# gets the same search the UI does rather than a narrower one.
 _OMNI_SEARCH_DEFAULT_TYPES = ("epic", "story", "task", "milestone")
 # Minimum query length. A one-character search is not selective enough to be useful
 # and would scan a large fraction of the trigram index; mirror the user_search /
@@ -21557,7 +21554,7 @@ class MeSearchView(McpReadableViewMixin, APIView):
     re-filter of ``MeWorkView`` / ``/me/recent-projects/``.
 
     **Query params**:
-      * ``q`` — the search term. Fewer than :data:`_OMNI_SEARCH_MIN_Q` characters
+      * ``search`` — the search term. Fewer than :data:`_OMNI_SEARCH_MIN_Q` characters
         (after trim) returns an empty page; the term is truncated to
         :data:`_OMNI_SEARCH_MAX_Q` characters as a DoS guard.
       * ``type`` — comma-separated kinds to include, from ``epic`` / ``story`` /
@@ -21740,14 +21737,9 @@ class MeSearchView(McpReadableViewMixin, APIView):
         # rename of the generated client method). Keep the stable name (#2267).
         operation_id="v1_me_search_list",
         parameters=[
-            OpenApiParameter(
-                name="q",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                description=(
-                    "Search term. Fewer than 2 characters returns an empty page; "
-                    "truncated to 100 characters."
-                ),
+            *SEARCH.parameters(
+                "Search term. Fewer than 2 characters returns an empty page; "
+                "truncated to 100 characters."
             ),
             OpenApiParameter(
                 name="type",
@@ -21778,13 +21770,14 @@ class MeSearchView(McpReadableViewMixin, APIView):
             )
         },
     )
+    @SEARCH.flag
     def get(self, request: Request) -> Response:
         # IsAuthenticated guarantees a concrete user; ``or -1`` keeps mypy happy about
         # the ``int | None`` from ``.pk`` (matches MeWorkView) and can never match a
         # real membership row at runtime.
         user_pk = request.user.pk or -1
 
-        raw_q = (request.query_params.get("q") or "").strip()
+        raw_q = (SEARCH.get(request) or "").strip()
         paginator = pagination.PageNumberPagination()
         if len(raw_q) < _OMNI_SEARCH_MIN_Q:
             # A merged Python list, not a QuerySet, is a valid paginate_queryset

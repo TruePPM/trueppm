@@ -213,6 +213,11 @@ MIDDLEWARE = [
     "simple_history.middleware.HistoryRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Answer a deadlock raised by the ATOMIC_REQUESTS COMMIT with the same retryable
+    # 409 the DRF handler gives one raised inside the view (#5534). A process_exception
+    # hook, because Django turns the exception into a 500 before any outer middleware
+    # could catch it. The token-write transaction below handles its own COMMIT.
+    "trueppm_api.core.commit_deadlock.CommitDeadlockMiddleware",
     # Write queued agent-action audit rows after the view's ATOMIC_REQUESTS
     # transaction has closed (#3017, ADR-0902). A refusal audit written inside that
     # transaction is discarded by the set_rollback() DRF performs for every
@@ -1037,12 +1042,13 @@ CELERY_BEAT_SCHEDULE = {
         "task": "integrations.drain_external_sync",
         "schedule": 300.0,
     },
-    # Opt-in low-frequency poll (ADR-0097 §4). Default-off per connection
-    # (config["poll_enabled"], set from the Connected Accounts toggle); fans out
-    # zero pulls until a user turns it on. 15 minutes is also the per-connection
-    # rate ceiling once one does: the outbox's one-PENDING-row-per-(user, source)
-    # constraint coalesces, so an opted-in connection can never exceed one pull
-    # per tick no matter how many sources or ticks are in flight.
+    # Low-frequency poll (ADR-0097 §4, #2707 amendment). Per connection
+    # (config["poll_enabled"]): connecting a source turns it on, the Connected
+    # Accounts toggle turns it off; fans out zero pulls until a user connects one.
+    # 15 minutes is also the per-connection rate ceiling: the outbox's
+    # one-PENDING-row-per-(user, source) constraint coalesces, so a polled
+    # connection can never exceed one pull per tick no matter how many sources or
+    # ticks are in flight.
     "poll-external-sources": {
         "task": "integrations.poll_external_sources",
         "schedule": crontab(minute="*/15"),

@@ -50,6 +50,7 @@ from trueppm_api.apps.access.permissions import (
 from trueppm_api.apps.projects import asset_feed
 from trueppm_api.apps.projects.asset_feed import AssetFeedResponseSerializer, build_asset_feed
 from trueppm_api.apps.projects.models import Program, Project
+from trueppm_api.core.query_alias import SEARCH
 
 _ASSET_PARAMS = [
     OpenApiParameter(
@@ -61,11 +62,7 @@ _ASSET_PARAMS = [
     OpenApiParameter(
         "provider", str, description="Restrict to links from this provider (link-only)."
     ),
-    OpenApiParameter(
-        "q",
-        str,
-        description="Case-insensitive substring matched against title/url on both sources.",
-    ),
+    *SEARCH.parameters("Case-insensitive substring matched against title/url on both sources."),
     OpenApiParameter(
         "cursor",
         str,
@@ -102,7 +99,7 @@ def _parse_asset_params(request: Request) -> dict[str, Any]:
         "kind": kind,
         "label": params.get("label"),
         "provider": params.get("provider"),
-        "q": params.get("q"),
+        "q": SEARCH.get(request),
         "cursor": cursor,
         "page_size": page_size,
     }
@@ -121,7 +118,7 @@ def _asset_response(entries: list[dict[str, Any]], next_cursor: Any) -> Response
 class ProjectAssetsView(APIView):
     """Unified Assets feed for a single project (ADR-0215).
 
-    ``GET /api/v1/projects/{project_pk}/assets/?kind=&label=&provider=&q=&cursor=&page_size=``
+    ``GET /api/v1/projects/{project_pk}/assets/?kind=&label=&provider=&search=&cursor=&page_size=``
 
     Any project member (Viewer+) may read; a non-member gets 403 (membership is
     checked at ``has_permission`` via the ``project_pk`` kwarg). Archived projects
@@ -136,6 +133,7 @@ class ProjectAssetsView(APIView):
         parameters=_ASSET_PARAMS,
         responses={200: OpenApiResponse(AssetFeedResponseSerializer)},
     )
+    @SEARCH.flag
     def get(self, request: Request, project_pk: str) -> Response:
         project = get_object_or_404(Project, pk=project_pk, is_deleted=False)
         self.check_object_permissions(request, project)
@@ -147,7 +145,7 @@ class ProjectAssetsView(APIView):
 class ProgramAssetsView(APIView):
     """Unified Assets feed across a program's member projects (ADR-0215).
 
-    ``GET /api/v1/programs/{program_pk}/assets/?kind=&label=&provider=&q=&cursor=&page_size=``
+    ``GET /api/v1/programs/{program_pk}/assets/?kind=&label=&provider=&search=&cursor=&page_size=``
 
     Any program member reaches the endpoint; results are narrowed to the caller's
     **readable** member projects (the audited ``ProgramViewSet.task_search``
@@ -163,6 +161,7 @@ class ProgramAssetsView(APIView):
         parameters=_ASSET_PARAMS,
         responses={200: OpenApiResponse(AssetFeedResponseSerializer)},
     )
+    @SEARCH.flag
     def get(self, request: Request, program_pk: str) -> Response:
         program = get_object_or_404(Program, pk=program_pk, is_deleted=False)
         self.check_object_permissions(request, program)
@@ -245,7 +244,7 @@ def _parse_program(request: Request) -> uuid.UUID | None:
 class WorkspaceAssetsView(McpReadableViewMixin, APIView):
     """Unified Assets feed across every project the caller can read (ADR-0428).
 
-    ``GET /api/v1/assets/?mine=&program=&kind=&label=&provider=&q=&cursor=&page_size=``
+    ``GET /api/v1/assets/?mine=&program=&kind=&label=&provider=&search=&cursor=&page_size=``
 
     The workspace tier of the Assets surface. Any authenticated user reaches the
     endpoint; results are narrowed to the caller's **readable** projects via the
@@ -273,6 +272,7 @@ class WorkspaceAssetsView(McpReadableViewMixin, APIView):
         parameters=_WORKSPACE_ASSET_PARAMS,
         responses={200: OpenApiResponse(AssetFeedResponseSerializer)},
     )
+    @SEARCH.flag
     def get(self, request: Request) -> Response:
         mine = _parse_mine(request)
         program_id = _parse_program(request)

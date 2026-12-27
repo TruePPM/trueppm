@@ -314,9 +314,9 @@ def test_poll_does_not_redispatch_a_pull_still_inside_its_retry_after(
     own ``Retry-After``. ``drain_external_sync`` honored the clock; the adopt path
     did not, so the backoff held only as long as nothing else asked for a pull.
 
-    Latent before the background-poll opt-in (#3104), routine after it: the poll
+    Routine, because a new connection polls by default (#2707): the poll
     ticks every 15 minutes and ``_RATE_LIMIT_MAX_BACKOFF`` is also 15 minutes, so
-    an opted-in connection lands inside an active backoff window with no user
+    a polling connection lands inside an active backoff window with no user
     involved at all.
     """
     from trueppm_api.apps.integrations import services
@@ -338,8 +338,8 @@ def test_poll_does_not_redispatch_a_pull_still_inside_its_retry_after(
         next_attempt_at=timezone.now() + timedelta(minutes=10),
     )
 
-    dispatched: list[str] = []
-    monkeypatch.setattr(services, "_dispatch_on_commit", lambda rid: dispatched.append(str(rid)))
+    dispatched: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(services, "dispatch_on_commit", lambda *a, **k: dispatched.append(a))
 
     _do_poll()
 
@@ -371,8 +371,8 @@ def test_an_elapsed_retry_clock_is_dispatched_again(
         next_attempt_at=timezone.now() - timedelta(seconds=1),
     )
 
-    dispatched: list[str] = []
-    monkeypatch.setattr(services, "_dispatch_on_commit", lambda rid: dispatched.append(str(rid)))
+    dispatched: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(services, "dispatch_on_commit", lambda *a, **k: dispatched.append(a))
 
     _do_poll()
 

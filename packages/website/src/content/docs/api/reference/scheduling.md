@@ -162,9 +162,9 @@ A `running` simulation cannot be canceled, because the engine is one uninterrupt
 
 ### Latest and history
 
-`GET /projects/{id}/monte-carlo/latest/` returns the most recent run, from the 24-hour cache or, past that, from the persisted record (`from_history: true`). `404` when no run exists. `GET /projects/{id}/monte-carlo/history/` returns `{results, cap, enabled}`, newest first; `?expand=distribution` adds each run's persisted distribution. Who a run is attributed to is shown to Admin and above by default, an operator setting.
+`GET /projects/{id}/monte-carlo/latest/` returns the most recent run, from the 24-hour cache or, past that, from the persisted record (`from_history: true`). `404` when no run exists. `GET /projects/{id}/monte-carlo/history/` returns `{results, cap, enabled}`, newest first; `?include=distribution` adds each run's persisted distribution (from 0.5; the current release takes only `?expand=distribution`, which will stay as a deprecated alias). Who a run is attributed to is shown to Admin and above by default, an operator setting.
 
-Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and their `*_at_day_start` readings, `n_simulations`, `task_count` (committed leaf tasks simulated), `status_date` (`null` on runs recorded before it was stored), `delta` (signed day change per percentile against the previous run, positive is later, `null` on the oldest), `triggered_by_name` (`null` below the attribution audience) and `distribution` (only with `?expand=distribution`).
+Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and their `*_at_day_start` readings, `n_simulations`, `task_count` (committed leaf tasks simulated), `status_date` (`null` on runs recorded before it was stored), `delta` (signed day change per percentile against the previous run, positive is later, `null` on the oldest), `triggered_by_name` (`null` below the attribution audience) and `distribution` (only when it is asked for).
 
 | Field | Type | Meaning |
 |---|---|---|

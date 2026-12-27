@@ -55,7 +55,7 @@ interface MonteCarloRunWire {
   task_count: number | null;
   delta: ForecastDelta | null;
   triggered_by_name: string | null;
-  // Per-run distribution — null unless the request set ?expand=distribution
+  // Per-run distribution — null unless the request set ?include=distribution
   // (issue 1231). Carries the same snake_case slice the /latest/ response holds.
   distribution?: PersistedDistributionWire | null;
 }
@@ -187,7 +187,7 @@ export interface UseMonteCarloRunDistributionReturn {
  * Fetch a single past run's persisted distribution and map it to a
  * `MonteCarloResult` for the histogram (issue 1231).
  *
- * Calls `GET /projects/{pk}/monte-carlo/history/?expand=distribution` (the list
+ * Calls `GET /projects/{pk}/monte-carlo/history/?include=distribution` (the list
  * endpoint with the heavier payload opted in) and picks `runId` out of the
  * results. The whole list is fetched rather than a per-run endpoint because the
  * history view is the only surface that serves the persisted distribution; the
@@ -205,7 +205,7 @@ export function useMonteCarloRunDistribution(
     queryFn: async () => {
       const res = await apiClient.get<MonteCarloHistoryResponse>(
         `/projects/${projectId}/monte-carlo/history/`,
-        { params: { expand: 'distribution' } },
+        { params: { include: 'distribution' } },
       );
       const wire = res.data.results.find((r) => r.id === runId);
       if (!wire) return null;

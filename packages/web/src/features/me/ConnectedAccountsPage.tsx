@@ -978,13 +978,12 @@ function SyncNowButton({ source }: { source: ExternalTaskSourceEntry }) {
 }
 
 /**
- * Background-poll opt-in for a connected source (#3104, ADR-0097 §4).
+ * Background-poll switch for a connected source (#3104, ADR-0097 §4).
  *
  * `integrations.poll_external_sources` has run on a 15-minute Beat cadence since
  * #1419, but it only picks up a connection whose `config.poll_enabled` is true —
- * and until this switch existed nothing in the product could write that key, so
- * the poll fanned out zero pulls on every install. This is the control that makes
- * the personal Jira pull continuous rather than on-demand.
+ * connecting a source sets it (#2707), and this switch turns it off or on. A
+ * connection made before that default stays off until its owner turns it on.
  *
  * It writes through `PATCH`, not the connect wizard's `PUT`: the `PUT` requires
  * the user's API token, which is write-only and unreadable, so a token the user
@@ -1196,9 +1195,8 @@ function EmptyStateHint() {
 // Helpers
 // ---------------------------------------------------------------------------
 
-// Opt-in polling defaults off (ADR-0097 §5 — a source only auto-refreshes if
-// the owner turns polling on; `BackgroundPollToggle` is the switch), so for
-// anyone who has not opted in "Sync now" is the only refresh path. A day-scale threshold flags a
+// A connection can have automatic checks off (`BackgroundPollToggle` is the switch;
+// one made before #2707 starts off), and then "Sync now" is its main refresh path. A day-scale threshold flags a
 // connection that has quietly gone unrefreshed without nagging on every
 // visit — matches the "Last synced 3 days ago" example in #1910's AC.
 const STALE_SYNC_THRESHOLD_MS = 24 * 60 * 60 * 1000;

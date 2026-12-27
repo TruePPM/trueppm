@@ -54,7 +54,7 @@ export function syncFailureMessage(outcome: ExternalSyncOutcome, sourceName: str
       return `${sourceName}'s saved filter or project keys are no longer valid — update them to resume.`;
     case 'rate_limited':
       // Deliberately does NOT promise the next sync resumes automatically.
-      // Polling is default-off with no toggle, and a pull has no resume cursor —
+      // The owner may have automatic checks off, and a pull has no resume cursor —
       // this token is only written once the retry budget is spent, so the honest
       // remedy is the manual control the user is looking at.
       return `${sourceName} is rate-limiting requests, so the last sync gave up. Try Sync now again in a few minutes.`;

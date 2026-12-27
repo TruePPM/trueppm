@@ -69,15 +69,18 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
-from django.db import OperationalError, connection, models, transaction
+from django.db import connection, models, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Greatest
+
+from trueppm_api.core.db import bound_transaction_waits, is_deadlock_abort
 
 #: A resolver maps a synced instance to the project ids whose sequence it draws
 #: from. Direct FKs read the id off the instance (no query). Indirect ones return
@@ -414,6 +417,56 @@ def stamp_rows_with_sync_seq(
 #: Tries at a deferred restamp before it is logged as lost (:class:`_Restamp`).
 _DEFERRED_RESTAMP_ATTEMPTS = 3
 
+#: How long one transaction's deferred restamps may take together before they stop waiting
+#: for locks (:class:`_RestampBudget`). They run in the request thread after the response's
+#: transaction has committed, and TruePPM configures no database-wide ``lock_timeout`` or
+#: ``statement_timeout``, so without this a long-held row lock would keep a web worker.
+_DEFERRED_RESTAMP_BUDGET_MS = 5_000
+
+#: Run time a statement keeps on top of the budget, so that a row which is free can still
+#: be stamped when the budget is spent.
+_DEFERRED_RESTAMP_WORK_MS = 1_000
+
+#: Row ids named in the failure log; the rest are counted.
+_DEFERRED_RESTAMP_LOGGED_PKS = 20
+
+
+class _RestampBudget:
+    """The time all deferred restamps of one transaction share.
+
+    A bulk write calls :func:`restamp_rows` once per task and each call gets its own
+    callback, so a limit per callback would add up to one full wait per held row.
+
+    It is reached only through the callbacks that hold it. A rolled-back savepoint takes
+    its callbacks away and leaves nothing behind here, and the budget is gone with the
+    last callback, so no later transaction on the connection can inherit a spent one.
+    """
+
+    def __init__(self) -> None:
+        self._spent = 0.0
+        self._started = 0.0
+
+    @contextmanager
+    def spend(self) -> Iterator[None]:
+        """Charge the time the block takes; :meth:`bound_waits` is called inside it."""
+        self._started = time.monotonic()
+        try:
+            yield
+        finally:
+            self._spent += time.monotonic() - self._started
+
+    def bound_waits(self) -> None:
+        """Limit the current transaction's lock waits to what is left.
+
+        Never below 1 ms, because ``0`` means "no limit". At 1 ms a free row is still
+        stamped and a held one fails at once, so a spent budget costs the held rows only.
+        """
+        spent = self._spent + time.monotonic() - self._started
+        left = max(1, int(_DEFERRED_RESTAMP_BUDGET_MS - spent * 1000))
+        # lock_timeout restarts for each row a statement locks; statement_timeout is what
+        # keeps one statement over many rows inside the budget.
+        bound_transaction_waits(lock_ms=left, statement_ms=left + _DEFERRED_RESTAMP_WORK_MS)
+
 
 class _Restamp:
     """One :func:`restamp_rows` call, kept in the transaction's own commit hooks.
@@ -426,11 +479,14 @@ class _Restamp:
     which another transaction held when the call ran.
     """
 
-    def __init__(self, model: Any, block: Any, pks: set[str], deferred: set[str]) -> None:
+    def __init__(
+        self, model: Any, block: Any, pks: set[str], deferred: set[str], budget: _RestampBudget
+    ) -> None:
         self.model = model
         self.block = block
         self.pks = pks
         self.deferred = deferred
+        self.budget = budget
 
     def __call__(self) -> None:
         """Stamp the deferred rows in a transaction of their own, waiting for each lock.
@@ -438,32 +494,43 @@ class _Restamp:
         The wait is safe here: nothing is held yet, and the rows are locked (in pk
         order) before the draw locks the project, as ``save()`` does. A writer that
         saves several rows can still form a cycle with it, so a lost deadlock is
-        retried. The write that asked for the restamp has committed, so a failure is
-        logged and never raised into its request.
+        retried. Nothing else is: a lock timeout means the holder is slow. The time comes
+        out of the transaction's shared :class:`_RestampBudget`. The write
+        that asked for the restamp has committed, so a failure is logged and never
+        raised into its request.
         """
         if not self.deferred:
             return
+        with self.budget.spend():
+            self._stamp()
+
+    def _stamp(self) -> None:
         for attempt in range(1, _DEFERRED_RESTAMP_ATTEMPTS + 1):
             try:
                 with transaction.atomic():
+                    self.budget.bound_waits()
                     rows = list(
                         self.model._base_manager.select_for_update(no_key=True)
                         .filter(pk__in=self.deferred)
                         .order_by("pk")
                         .values_list("pk", "project_id")
                     )
+                    # The project row is a second wait, so take off what the first one used.
+                    self.budget.bound_waits()
                     stamp_rows_with_sync_seq(self.model, rows)
                 return
             except SoftTimeLimitExceeded:
                 raise
             except Exception as exc:
-                if isinstance(exc, OperationalError) and attempt < _DEFERRED_RESTAMP_ATTEMPTS:
+                if is_deadlock_abort(exc) and attempt < _DEFERRED_RESTAMP_ATTEMPTS:
                     continue
                 logger.exception(
-                    "deferred sync restamp failed for %s %s: offline clients keep the old "
-                    "rollup until the row or its subtree next changes",
+                    "deferred sync restamp failed for %d %s rows (first %d: %s): offline "
+                    "clients keep the old rollup until the row or its subtree next changes",
+                    len(self.deferred),
                     self.model.__name__,
-                    sorted(self.deferred),
+                    _DEFERRED_RESTAMP_LOGGED_PKS,
+                    sorted(self.deferred)[:_DEFERRED_RESTAMP_LOGGED_PKS],
                 )
                 return
 
@@ -517,11 +584,16 @@ def restamp_rows(model: Any, pks: Iterable[Any]) -> None:
     # keeps the draw, the stamp and the record in one commit (#2617).
     with transaction.atomic():
         block = _outermost_block()
+        budget: _RestampBudget | None = None
         for _sids, func, *_ in connection.run_on_commit:
-            if isinstance(func, _Restamp) and func.model is model and func.block is block:
-                wanted -= func.pks
-                if not wanted:
-                    return
+            if isinstance(func, _Restamp) and func.block is block:
+                # Every surviving callback of a transaction holds the same budget, because
+                # each new one takes it from those before it, whatever their model.
+                budget = func.budget
+                if func.model is model:
+                    wanted -= func.pks
+                    if not wanted:
+                        return
         rows = list(
             model._base_manager.select_for_update(skip_locked=True, no_key=True)
             .filter(pk__in=wanted)
@@ -532,7 +604,7 @@ def restamp_rows(model: Any, pks: Iterable[Any]) -> None:
             stamp_rows_with_sync_seq(model, rows)
         deferred = wanted - {str(pk) for pk, _project_id in rows}
         # on-commit-ok: stamps rows in its own transaction, no Celery dispatch
-        transaction.on_commit(_Restamp(model, block, wanted, deferred))
+        transaction.on_commit(_Restamp(model, block, wanted, deferred, budget or _RestampBudget()))
 
 
 def allocate(instance: Any) -> None:

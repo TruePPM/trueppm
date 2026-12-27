@@ -18,7 +18,7 @@ const OMNI_SEARCH_DEBOUNCE_MS = 200;
 const OMNI_SEARCH_DEFAULT_TYPES = 'epic,story,task,milestone';
 
 /**
- * GET /api/v1/me/search/?q=&type= — the ⌘K palette's global cross-program
+ * GET /api/v1/me/search/?search=&type= — the ⌘K palette's global cross-program
  * Epic/Story omni-search (ADR-0508 D4, #2103).
  *
  * Membership-scoped server-side (a Task via project membership, a BacklogItem via
@@ -51,7 +51,7 @@ export function useOmniSearch(query: string, enabled = true, types = OMNI_SEARCH
     queryKey: ['me', 'search', types, debounced],
     queryFn: async () => {
       const res = await apiClient.get<PaginatedResponse<OmniSearchResult>>('/me/search/', {
-        params: { q: debounced, type: types },
+        params: { search: debounced, type: types },
       });
       const results = res.data?.results;
       return {
