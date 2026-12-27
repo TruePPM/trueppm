@@ -823,6 +823,17 @@ function handleRowKeyDown(e: React.KeyboardEvent, ctx: RowKeyDownCtx): void {
   // the row's Mark-Complete / clear-focus shortcuts. ADR-0101 §2: the
   // warn reason field is always optional and never blocked from input.
   if (sprintOutcome && e.target !== e.currentTarget) return;
+  // Enter and Space on a button inside the row press that button (web rule 487). The
+  // branches below cancel both keys, so "N more" did nothing and Space on the fold
+  // caret marked the task complete. Here rather than on each button: the shared
+  // `Tooltip` replaces its trigger's own `onKeyDown`.
+  if (
+    (e.key === 'Enter' || e.key === ' ') &&
+    !(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) &&
+    (e.target as Element).closest('button')
+  ) {
+    return;
+  }
   // Home/End jump the roving tab stop to the first/last grid row (#2204,
   // role="grid" contract). Only when the row div itself is the target — if the
   // event bubbled up from a cell input/button, Home/End move the caret there
@@ -3995,16 +4006,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
   const capHidden = useScheduleV2OpeningStore((s) => s.hiddenByParent.get(task.id) ?? 0);
   const revealAllChildren = useScheduleV2OpeningStore((s) => s.revealAll);
   return (
-    // The row acts on Enter and Space and cancels them, which would leave these buttons
-    // dead to the keyboard (web rule 487). Here rather than on each button: the shared
-    // `Tooltip` replaces its trigger's own `onKeyDown`.
-    <span
-      role="presentation"
-      className="contents"
-      onKeyDown={(e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && !e.altKey) e.stopPropagation();
-      }}
-    >
+    <>
       {/* `4 inside` / `4 hidden` (#3025) classifies the row, so it leads the
           controls. */}
       <RowContainmentCount childCount={childCount} isExpanded={isExpanded} />
@@ -4069,7 +4071,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
           Blocked
         </span>
       )}
-    </span>
+    </>
   );
 }
 
