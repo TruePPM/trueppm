@@ -9,9 +9,6 @@ import { setupTaskStore } from './fixtures/task-store';
  *
  * - Refusal: the edit form disables Planned start on a locked item and says why,
  *   rather than letting the save reach the server's 400.
- * - Golden path: an unlocked item in an ACTIVE sprint (the server would accept a
- *   date) is listed under the Schedule gutter's draggable Backlog section, not in
- *   the sprint's read-only group; a locked sibling stays in that group.
  */
 
 const PROJECT_ID = 'e2e-4938-0000-0000-0000-000000004938';
@@ -236,5 +233,4 @@ test.describe('Sprint date lock (#4938)', () => {
       dialog.getByText(/Sprint planning sets the dates for this backlog item/),
     ).toBeVisible();
   });
-
 });

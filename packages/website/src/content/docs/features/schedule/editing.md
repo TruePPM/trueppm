@@ -267,5 +267,5 @@ To date one of these tasks directly, remove it from the sprint first. Some write
 - You can remove a task from its sprint, then add it back with a date.
 - You can move a task out of Backlog status and date it in the same edit.
 
-The Schedule reads `dates_locked_by_sprint` as well. A sprint row the server would accept a date for is listed with the other unscheduled rows in the gutter, where it can be dragged onto the timeline, instead of under its **Targeted** header. Rows in a completed or canceled sprint stay read-only, under the existing freeze. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
+Every Backlog row that is in a sprint is listed read-only under its **Targeted** header, whether or not the server would accept a date for it. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
 :::

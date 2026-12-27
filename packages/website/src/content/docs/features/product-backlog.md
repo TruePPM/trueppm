@@ -29,7 +29,7 @@ backlog:
 | Board rail and toolbar | "N ideas in the inbox" | Tasks in Backlog status, including any already in a sprint; summary tasks are left out. |
 | Overview forecast | "the remaining sprint work (N pts)" | Points of unfinished, non-epic tasks in sprints that are not completed or canceled. |
 | Sprints health badge | "N tasks in no sprint and no phase" | Tasks in any status with neither; summary tasks and milestones are left out. |
-| Schedule tray | "Ideas · Unscheduled (N)" | Tasks in Backlog status with no dates that you can still schedule; tasks locked to a sprint are listed under their sprint. |
+| Line under the Schedule strip | "+ N Backlog items … aren't counted" | Tasks in Backlog status with no dates that are not in a sprint. Sprint-targeted tasks are counted separately in the same line. |
 | Board Queue layout | "Next up · ready to pull" | Tasks in Not started status; summary tasks are left out. |
 
 ## Landing here after creation
