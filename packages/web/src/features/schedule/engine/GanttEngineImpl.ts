@@ -1895,11 +1895,15 @@ export class GanttEngineImpl implements GanttEngine {
    * Track every active touch point; the second finger down begins a pinch,
    * canceling any in-progress single-finger pan or bar drag from the first
    * finger (#2160, rule 66). Touch has no ctrl+wheel, so this is the only way a
-   * tablet can zoom the timeline.
+   * tablet can zoom the timeline. Returns true when a pinch, new or already in
+   * progress, owns the press.
    */
   private _tryBeginPinch(e: PointerEvent): boolean {
     if (e.pointerType !== 'touch') return false;
     this._activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A further finger belongs to the pinch: it must not arm a tap, a selection, a
+    // pan or a bar drag of its own.
+    if (this._pinch) return true;
     if (this._activeTouches.size !== 2) return false;
     e.preventDefault();
     this._beginPinch();

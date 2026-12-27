@@ -1995,6 +1995,30 @@ describe('GanttEngineImpl — drag-to-link gesture (#1666)', () => {
     expect(engine.selectedTaskIds.size).toBe(0);
   });
 
+  it.each([
+    ['off', false],
+    ['on', true],
+  ])('ignores a third finger tapping a bar during a pinch, bar editing %s', (_label, editing) => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(editing);
+    const onTap = vi.fn();
+    engine.on('task-tap', onTap);
+    const touch = (pointerId: number, clientX: number, clientY: number) =>
+      ptr({ pointerId, clientX, clientY, pointerType: 'touch' });
+
+    internals._onPointerDown(touch(1, 300, 400));
+    internals._onPointerDown(touch(2, 400, 400));
+    internals._onPointerDown(touch(3, aRight - 20, 40));
+    expect(internals._dragFSM.state).toBe('IDLE');
+    internals._onPointerUp(touch(3, aRight - 20, 40));
+    expect(engine.selectedTaskIds.size).toBe(0);
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
   it('does not arm, and offers no crosshair, once link authoring is withheld', () => {
     const { engine } = setup();
     twoTasks(engine);
