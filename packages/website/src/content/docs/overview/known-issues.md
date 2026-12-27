@@ -450,8 +450,9 @@ Mutation testing lands on the first two engine modules in 0.5, `engine/calendar_
 and `engine/digraph.py`, which every date and ordering computation runs through, scored
 under a separate engine floor: `MUTATION_ENGINE_MIN` is 0.90, set from two complete
 nightly runs (2026-12-17 and 2026-12-19) that each scored 91.0% (657 of 722 mutants
-killed or timed out, 65 survivors). The 65 survivors are not yet triaged
-([#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377)). The forward and backward
+killed or timed out, 65 survivors). Those survivors have since been triaged: 40 are
+now killed by new tests, 21 are equivalent (no input can tell them apart from the real
+code), and 4 were in a function that has since been rewritten. The forward and backward
 passes, milestones, validation, and Monte Carlo will stay outside the mutated set in 0.5;
 the [conformance page](/architecture/scheduler-conformance/) lists the exact set.
 

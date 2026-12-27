@@ -1,0 +1,47 @@
+{
+  "id": "sf",
+  "name": "Start-to-finish, zero lag and a two-day lag",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "P",
+      "name": "P",
+      "duration": 172800
+    },
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 259200
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 172800
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 172800
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "P",
+      "successor_id": "A",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "SF",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "C",
+      "dep_type": "SF",
+      "lag": 172800
+    }
+  ]
+}

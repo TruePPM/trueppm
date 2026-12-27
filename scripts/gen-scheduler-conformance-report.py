@@ -6,7 +6,7 @@ scheduler-only conformance and benchmark report. The oracles, fuzzers and parity
 asked for already exist under ``packages/scheduler/tests/``; nothing published them. This
 generates the page from the repo and from CI artifacts rather than from prose. The refusal
 list, budgets, corpora and mutation scope are read from the tree; the coverage matrix cells
-are hand-declared (see below) and only checked for the existence of the tests they cite.
+are derived from the strategies (see below).
 
 Two parts, with different lifetimes:
 
@@ -22,18 +22,20 @@ Two parts, with different lifetimes:
            ``--strict`` ANY missing input is an error and nothing is written, because a
            partial report is worse than none.
 
-THE MATRIX IS DECLARED, NOT DERIVED. A cell's status is a human claim about what a generator
-draws, and no static read of a Hypothesis strategy can recover that. What the script does
-enforce is that every test a cell cites still exists (AST), so deleting an oracle property
-turns the page's claim into a failure instead of a lie. A reviewer still has to check the
-cell values against the generators when they change -- the cites bound the claim, they do
-not prove it.
+THE MATRIX IS DERIVED (#5114). ``tests/test_oracle_coverage_matrix.py`` draws from the
+oracle strategies, records each link type x task state x calendar scope it sees, and
+holds ``tests/oracle/coverage_matrix.json`` to that. This script stays stdlib-only and
+reads the file; it also checks that the properties it names still exist.
 
 Usage:
   python3 scripts/gen-scheduler-conformance-report.py --check | --write | --self-test
   python3 scripts/gen-scheduler-conformance-report.py --release OUT --strict \\
       --benchmark packages/scheduler/benchmark.json --mutation mutants/mutmut-cicd-stats.json \\
+      --measurements measurements.json --provenance provenance.json \\
       --numpy-version <x.y.z> --sha <git sha>
+
+``measurements.json`` comes from ``packages/scheduler/scripts/measure_conformance.py`` and
+``provenance.json`` from ``scripts/ci/fetch-conformance-inputs.py``.
 """
 
 from __future__ import annotations
@@ -61,31 +63,21 @@ LINKS = ("FS", "SS", "SF", "FF")
 STATES = ("live", "complete, no actuals", "complete, with actuals")
 SCOPES = ("project calendar", "per-task calendars")
 
-REF, PAR, NOT = "reference-checked", "parity-only", "not generated"
+REF, NOT = "reference-checked", "not generated"
 
-# (link, state, scope) -> (status, cited tests). Anything absent is NOT generated.
-# Verified by hand against ``progress_projects(modeled=True)``: an FF/SF link is drawn and
-# reference-checked in every state whether its two tasks share a calendar or not (ADR-1574,
-# #4639 lifted the cross-calendar refusal). A completed milestone with recorded actuals is
-# drawn with the API's hand-backs and reference-checked (#4684), except two refused corners.
+# Which cells are drawn is DERIVED: tests/test_oracle_coverage_matrix.py draws from the
+# oracle strategies and holds this file to what it sees (#5114). A drawn shape is
+# reference-checked, because the reference strategies only keep shapes it models.
+MATRIX_FILE = f"{TESTS}/oracle/coverage_matrix.json"
+# The properties that run the reference comparison over those strategies.
 _NET = ("test_python_engine_matches_reference_on_networks_of_work",)
 _PROG = ("test_python_engine_matches_reference_with_progress",)
-MATRIX: dict[tuple[str, str, str], tuple[str, tuple[str, ...]]] = {}
-for _l in LINKS:
-    MATRIX[(_l, STATES[0], SCOPES[0])] = (REF, _NET)
-    MATRIX[(_l, STATES[1], SCOPES[0])] = (REF, _PROG)
-    MATRIX[(_l, STATES[2], SCOPES[0])] = (REF, _PROG)
-    for _s in STATES:
-        MATRIX[(_l, _s, SCOPES[1])] = (REF, _PROG)
 
 # The Monte Carlo row (#5267): ``monte_carlo()`` compared run for run with
-# ``tests/oracle/reference_monte_carlo.py``. Verified by hand against ``mc_projects()``:
-# tasks with work, FS/SS links at any lag, the project calendar, no progress.
+# ``tests/oracle/reference_monte_carlo.py``.
 MC_ORACLE_FILE = f"{TESTS}/test_monte_carlo_reference_oracle.py"
 MC_REFERENCE = f"{TESTS}/oracle/reference_monte_carlo.py"
-_MC = ("test_monte_carlo_matches_the_reference_run_for_run",)
-MC_MATRIX: dict[str, tuple[str, tuple[str, ...]]] = dict.fromkeys(LINKS, (REF, _MC))
-MC_CITED = sorted({t for _, ts in MC_MATRIX.values() for t in ts})
+MC_CITED = ["test_monte_carlo_matches_the_reference_run_for_run"]
 
 # Footnote markers appended to a cell's status.
 _X_CAL, _X_MS = "\u2020", "\u2021"
@@ -100,7 +92,16 @@ def _marks(link: str, state: str, scope: str) -> str:
     return out
 
 
-CITED = sorted({t for _, ts in MATRIX.values() for t in ts})
+CITED = sorted({*_NET, *_PROG})
+
+
+def drawn_cells(kind: str) -> set[str]:
+    """The ``"LINK | state | scope"`` cells the strategies were observed to draw."""
+    return set(json.loads(read(MATRIX_FILE))[kind])
+
+
+def cell(cells: set[str], link: str, state: str, scope: str) -> str:
+    return REF if f"{link} | {state} | {scope}" in cells else NOT
 
 
 def read(rel: str) -> str:
@@ -116,6 +117,9 @@ def test_names(rel: str) -> set[str]:
 def given_counts() -> dict[str, int]:
     out: dict[str, int] = {}
     for p in sorted((REPO / TESTS).glob("test_*.py")):
+        # Its ``@given`` samples the other strategies; it is not a property of its own.
+        if p.name == "test_oracle_coverage_matrix.py":
+            continue
         tree = ast.parse(p.read_text(encoding="utf-8"))
         n = sum(
             1
@@ -189,6 +193,9 @@ def corpora() -> dict[str, int]:
         "rust-parity-cases": len(c["cases"]),
         "msproject-fixtures": len(list(ms.glob("*.json")))
         + len(list(ms.glob("*.mpp"))),
+        "hand-cases": len(
+            [d for d in (REPO / TESTS / "fixtures" / "cpm").iterdir() if d.is_dir()]
+        ),
         "stability-corpora": len([d for d in stab.iterdir() if d.is_dir()]),
     }
 
@@ -322,7 +329,7 @@ def mc_block() -> list[str]:
     if missing:
         raise SystemExit(
             f"Monte Carlo row cites tests that no longer exist in {MC_ORACLE_FILE}: "
-            f"{missing}. Update MC_MATRIX in scripts/gen-scheduler-conformance-report.py."
+            f"{missing}. Update MC_CITED in scripts/gen-scheduler-conformance-report.py."
         )
     lines = [
         "",
@@ -331,7 +338,10 @@ def mc_block() -> list[str]:
         "| Pass | " + " | ".join(LINKS) + " |",
         "|" + "---|" * (len(LINKS) + 1),
         "| `monte_carlo()`, live / project calendar | "
-        + " | ".join(MC_MATRIX.get(link, (NOT, ()))[0] for link in LINKS)
+        + " | ".join(
+            cell(drawn_cells("monte_carlo"), link, STATES[0], SCOPES[0])
+            for link in LINKS
+        )
         + " |",
         "",
         f"*{REF}*: each seeded run's sampled durations, every task's finish day, the "
@@ -356,27 +366,27 @@ def static_block() -> str:
     if missing:
         raise SystemExit(
             f"matrix cites tests that no longer exist in {ORACLE_FILE}: {missing}. "
-            "Update MATRIX in scripts/gen-scheduler-conformance-report.py."
+            "Update _NET/_PROG in scripts/gen-scheduler-conformance-report.py."
         )
     lines = ["### Oracle coverage matrix", ""]
     head = ["Link"] + [f"{s} / {c}" for s in STATES for c in SCOPES]
     lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    cells = drawn_cells("cpm")
     for link in LINKS:
         row = [link]
         for s in STATES:
             for c in SCOPES:
-                row.append(MATRIX.get((link, s, c), (NOT, ()))[0] + _marks(link, s, c))
+                status = cell(cells, link, s, c)
+                row.append(status + (_marks(link, s, c) if status == REF else ""))
         lines.append("| " + " | ".join(row) + " |")
     lines += [
         "",
         f"*{REF}*: the Python engine is compared date-for-date with an independent "
-        f"reference implementation (`tests/oracle/reference_cpm.py`). *{PAR}*: no reference "
-        "comparison, but a property over the engine's own output (the slip oracle) or a "
-        f"Python/Rust comparison covers it. *{NOT}*: no generator draws that shape. "
-        "Cell values are declared by hand in the generator and reviewed against the "
-        "oracle's strategies; the build checks only that each cited property still exists: "
-        + ", ".join(f"`{t}`" for t in CITED)
-        + ".",
+        f"reference implementation (`tests/oracle/reference_cpm.py`). *{NOT}*: no strategy "
+        "draws that shape. A link counts for a state or for per-task calendars when either "
+        "of its two tasks has it. The cells are derived from what the oracle strategies "
+        "actually draw (`tests/test_oracle_coverage_matrix.py` fails when they stop drawing "
+        "one). Compared by: " + ", ".join(f"`{t}`" for t in CITED) + ".",
         "",
         f"{_X_CAL} On per-task calendars an FF/SF link is drawn both between two tasks on the "
         "same calendar and across two different calendars, where the predecessor's calendar "
@@ -421,6 +431,9 @@ def static_block() -> str:
         f"- **MS Project known-answer fixtures**: {cp['msproject-fixtures']} files, "
         f"{cp['msproject-saved-rows']} saved task rows that `test_known_answer_parity` "
         "asserts at day level against `schedule()`.",
+        f"- **Hand-calculated corpus**: {cp['hand-cases']} cases whose expected CPM and "
+        "Monte Carlo answers were worked out by hand, not produced by TruePPM code "
+        "(`tests/test_external_oracle.py`).",
         f"- **Cross-version result-stability corpora**: {cp['stability-corpora']} frozen versions.",
         "",
         "### Mutation testing scope",
@@ -446,6 +459,45 @@ def splice(page: str, block: str) -> str:
 NA = "not available in this release"
 
 
+def provenance_block(path: Path | None) -> list[str]:
+    """Which pipeline, job and commit each downloaded artifact came from."""
+    lines = ["### Input artifacts", ""]
+    if not (path and path.is_file()):
+        return [*lines, f"{NA}: no provenance file was supplied.", ""]
+    lines += ["| File | Job | Job id | Pipeline id | Commit |", "|---|---|---|---|---|"]
+    for r in json.loads(path.read_text(encoding="utf-8")):
+        lines.append(
+            f"| `{r['file']}` | `{r['job']}` | {r['job_id']} | {r['pipeline_id']} "
+            f"| {r['sha']} |"
+        )
+    return [*lines, ""]
+
+
+def measured_block(measured: dict | None) -> list[str]:
+    """MS Project day-level match count and cross-version stability diff count."""
+    out = ["", "### MS Project known-answer parity", ""]
+    if measured is None:
+        out.append(f"{NA}: no measurements file was supplied.")
+    else:
+        ms = measured["msproject"]
+        out.append(
+            f"{ms['matched']} of {ms['compared']} saved task dates matched at day level, "
+            f"across {ms['fixtures']} fixture files (early start and early finish)."
+        )
+    out += ["", "### Cross-version result stability", ""]
+    if measured is None:
+        out.append(f"{NA}: no measurements file was supplied.")
+    else:
+        for s in measured["stability"]:
+            out.append(
+                f"- Against the `{s['stamp']}` stamp: {s['changed']} of {s['cases']} cases "
+                f"have a changed value ({s['schedule_changed']} in the CPM schedule, "
+                f"{s['monte_carlo_changed']} in Monte Carlo); {s['fields_only']} more "
+                "differ only by fields added or removed."
+            )
+    return out
+
+
 def release_report(
     benchmark: Path | None,
     mutation: Path | None,
@@ -453,10 +505,14 @@ def release_report(
     sha: str | None,
     strict: bool,
     numpy_version: str | None = None,
+    measurements: Path | None = None,
+    provenance: Path | None = None,
 ) -> str:
     """Render the per-release page; with ``strict`` any missing required input is fatal.
 
-    Required: benchmark JSON, mutation stats, git sha, numpy version. The Rust parity
+    Required: benchmark JSON, mutation stats, git sha, numpy version, the measurements
+    from ``packages/scheduler/scripts/measure_conformance.py`` and the artifact
+    provenance from ``scripts/ci/fetch-conformance-inputs.py``. The Rust parity
     result is optional because no CI job records one today; its section then says so
     instead of inventing a result.
     """
@@ -467,6 +523,8 @@ def release_report(
             ("--mutation", mutation),
             ("--sha", sha),
             ("--numpy-version", numpy_version),
+            ("--measurements", measurements),
+            ("--provenance", provenance),
         )
         if not v or (isinstance(v, Path) and not v.is_file())
     ]
@@ -483,6 +541,7 @@ def release_report(
         f"- Git sha: {sha or 'not recorded'}",
         f"- Generated: {dt.datetime.now(dt.UTC):%Y-%m-%d}",
         "",
+        *provenance_block(provenance),
         "### Mutation score",
         "",
     ]
@@ -538,13 +597,13 @@ def release_report(
         else f"Rust result: {NA}: `wasm:test` records no result artifact (it runs on "
         "wasm-scheduler path changes and the nightly)."
     )
-    out += [
-        "",
-        "### Cross-version result stability",
-        "",
-        f"{NA}: `test_result_stability` asserts the frozen corpora under `scheduler:test` "
-        "but no job records a diff count.",
-    ]
+    out += []
+    measured = (
+        json.loads(measurements.read_text(encoding="utf-8"))
+        if measurements and measurements.is_file()
+        else None
+    )
+    out += measured_block(measured)
     return "\n".join(out) + "\n\n" + static_block() + "\n"
 
 
@@ -658,6 +717,27 @@ def self_test() -> int:
         "a montecarlo glob must leave the top-level modules unmutated",
     )
     check("not available in this build" not in lenient, "stale wording")
+    check(
+        cell({"FS | live | project calendar"}, "SF", STATES[0], SCOPES[0]) == NOT,
+        "a shape no strategy draws must read 'not generated'",
+    )
+    with tempfile.TemporaryDirectory() as td:
+        m = Path(td) / "m.json"
+        m.write_text(
+            '{"msproject": {"matched": 7, "compared": 8, "fixtures": 1}, "stability": '
+            '[{"stamp": "0.0.1", "cases": 5, "changed": 2, "fields_only": 1, '
+            '"schedule_changed": 1, "monte_carlo_changed": 2}]}'
+        )
+        pv = Path(td) / "p.json"
+        pv.write_text(
+            '[{"file": "b.json", "job": "j", "job_id": 3, "pipeline_id": 4, "sha": "cafe"}]'
+        )
+        rep = release_report(
+            None, None, None, "abc", strict=False, measurements=m, provenance=pv
+        )
+        check("7 of 8 saved task dates matched" in rep, "match count missing")
+        check("2 of 5 cases" in rep, "stability diff count missing")
+        check("| `b.json` | `j` | 3 | 4 | cafe |" in rep, "provenance row missing")
     ghost = Path("/nonexistent/benchmark.json")
     try:
         release_report(ghost, ghost, None, "abc", strict=True, numpy_version="2.0")
@@ -692,6 +772,8 @@ def main() -> int:
     ap.add_argument("--parity-result", type=Path)
     ap.add_argument("--sha")
     ap.add_argument("--numpy-version")
+    ap.add_argument("--measurements", type=Path)
+    ap.add_argument("--provenance", type=Path)
     a = ap.parse_args()
     if a.self_test:
         return self_test()
@@ -704,6 +786,8 @@ def main() -> int:
                 a.sha,
                 a.strict,
                 a.numpy_version,
+                a.measurements,
+                a.provenance,
             )
         )
         return 0

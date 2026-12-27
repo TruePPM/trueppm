@@ -27,7 +27,7 @@ whether it may list pipelines and read their artifacts depends on the instance's
 allowlist, which is why a ``read_api`` variable is the supported path.
 
 Usage:
-    fetch-conformance-inputs.py OUT_DIR              # fetch benchmark.json + mutation.json
+    fetch-conformance-inputs.py OUT_DIR              # fetch benchmark.json, mutation.json + provenance.json
     fetch-conformance-inputs.py --self-test
 """
 
@@ -173,8 +173,8 @@ def find_job_id(
     job: str,
     source: str | None,
     now: datetime | None = None,
-) -> tuple[int, int]:
-    """Return ``(pipeline_id, job_id)`` of the newest successful ``job`` on ``main``.
+) -> tuple[int, int, str]:
+    """Return ``(pipeline_id, job_id, pipeline_sha)`` of the newest successful ``job`` on ``main``.
 
     Success is judged on the job, not the pipeline: ``scheduler:mutation`` uploads its
     artifact ``when: always``, so a scheduled pipeline where an unrelated job failed still
@@ -209,7 +209,11 @@ def find_job_id(
             ):
                 for j in jobs:
                     if j.get("name") == job and _artifact_live(j, now):
-                        return int(str(pipe["id"])), int(str(j["id"]))
+                        return (
+                            int(str(pipe["id"])),
+                            int(str(j["id"])),
+                            str(pipe.get("sha", "")),
+                        )
         if examined >= MAX_PIPELINES:
             break
     scope = f"{source} pipelines" if source else "pipelines"
@@ -222,14 +226,25 @@ def find_job_id(
 def fetch_all(get: PagedGetter, project: str, out_dir: Path) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     log: list[str] = []
+    sources: list[dict[str, object]] = []
     for job, artifact, filename, source in INPUTS:
-        pipeline_id, job_id = find_job_id(get, project, job, source)
+        pipeline_id, job_id, sha = find_job_id(get, project, job, source)
         try:
             data, _ = get(f"/projects/{project}/jobs/{job_id}/artifacts/{artifact}")
         except FetchError as exc:
             raise FetchError(f"{artifact} of {job} (job {job_id}): {exc}") from exc
         (out_dir / filename).write_bytes(data)
         log.append(f"{filename}: {job} job {job_id} in main pipeline {pipeline_id}")
+        sources.append(
+            {
+                "file": filename,
+                "job": job,
+                "job_id": job_id,
+                "pipeline_id": pipeline_id,
+                "sha": sha,
+            }
+        )
+    (out_dir / "provenance.json").write_text(json.dumps(sources), encoding="utf-8")
     return log
 
 
@@ -261,7 +276,7 @@ def _self_test() -> int:
     calls: list[str] = []
     pipelines: dict[str, list[dict[str, object]]] = {
         "push": [{"id": 30}, {"id": 20}],
-        "schedule": [{"id": 25}, {"id": 10}],
+        "schedule": [{"id": 25}, {"id": 10, "sha": "cafe10"}],
     }
     jobs: dict[int, list[dict[str, object]]] = {
         30: [art(301, "scheduler:post-test")],
@@ -307,6 +322,12 @@ def _self_test() -> int:
             any("job 101 in main pipeline 10" in line for line in log),
             "mutation must come from the scheduled pipeline that ran it, skipping 25",
         )
+        sources = json.loads((out / "provenance.json").read_text())
+        check(
+            [(r["job_id"], r["pipeline_id"], r["sha"]) for r in sources]
+            == [(301, 30, ""), (101, 10, "cafe10")],
+            f"provenance must name each artifact's job, pipeline and sha: {sources}",
+        )
         check(
             any("source=schedule" in c for c in calls)
             and any("source=schedule" not in c for c in calls),
@@ -347,7 +368,7 @@ def _self_test() -> int:
         raise FetchError("HTTP 404 for " + path)
 
     check(
-        find_job_id(get_paged, "7", "scheduler:post-test", None) == (80, 777),
+        find_job_id(get_paged, "7", "scheduler:post-test", None) == (80, 777, ""),
         "a hit on page 2 of the pipeline list and page 2 of its jobs must be found",
     )
     check(
@@ -466,13 +487,13 @@ def _self_test() -> int:
 
     check(
         find_job_id(get_status, "7", "scheduler:mutation", "schedule", fixed)
-        == (3, 31),
+        == (3, 31, ""),
         "a failed pipeline whose job succeeded with a live artifact is accepted",
     )
     pjobs[3] = [{**art(31, "scheduler:mutation"), "artifacts_expire_at": dead}]
     check(
         find_job_id(get_status, "7", "scheduler:mutation", "schedule", fixed)
-        == (2, 21),
+        == (2, 21, ""),
         "an expired artifact is skipped for an older valid one",
     )
     pjobs[2] = [{**art(21, "scheduler:mutation"), "artifacts_expire_at": dead}]
@@ -501,7 +522,7 @@ def _self_test() -> int:
 
     check(
         find_job_id(get_scoped, "7", "scheduler:mutation", "schedule", fixed)
-        == (2, 21),
+        == (2, 21, ""),
         "a failed newest job is passed over for the older successful one",
     )
 

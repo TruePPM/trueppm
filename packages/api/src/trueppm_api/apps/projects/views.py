@@ -24754,6 +24754,7 @@ class TaskAttachmentViewSet(
         return TaskAttachment.objects.filter(
             task__project_id=project_pk,
             task_id=task_pk,
+            task__is_deleted=False,
             is_deleted=False,
         ).select_related("uploaded_by", "deleted_by", "task")
 
@@ -25033,6 +25034,7 @@ class TaskCommentViewSet(
             TaskComment.objects.filter(
                 task__project_id=project_pk,
                 task_id=task_pk,
+                task__is_deleted=False,
                 is_deleted=False,
             )
             .select_related("author", "parent", "deleted_by", "task")
@@ -25376,6 +25378,7 @@ class CommentReactionViewSet(
             comment_id=comment_pk,
             comment__task_id=self.kwargs["task_pk"],
             comment__task__project_id=project_pk,
+            comment__task__is_deleted=False,
         ).select_related("user")
 
     def perform_create(self, serializer: BaseSerializer[CommentReaction]) -> None:
@@ -25389,6 +25392,7 @@ class CommentReactionViewSet(
             pk=comment_pk,
             task_id=task_pk,
             task__project_id=project_pk,
+            task__is_deleted=False,
             is_deleted=False,
         )
         self.check_object_permissions(self.request, comment)
@@ -25516,6 +25520,7 @@ class TaskNoteViewSet(
         return TaskNote.objects.filter(
             task__project_id=project_pk,
             task_id=task_pk,
+            task__is_deleted=False,
             is_deleted=False,
         ).select_related("author", "deleted_by", "task", "task__sprint", "task__project")
 

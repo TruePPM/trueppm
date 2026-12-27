@@ -1,0 +1,25 @@
+{
+  "id": "ss",
+  "name": "Start-to-start with a two-day lag",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 432000
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 518400
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "SS",
+      "lag": 172800
+    }
+  ]
+}

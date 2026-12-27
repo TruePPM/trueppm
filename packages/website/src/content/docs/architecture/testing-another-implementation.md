@@ -94,6 +94,11 @@ Conventions you need to match:
   and signed forms are refused.
 - Lag is counted in calendar days, then snapped forward to the next working day on
   the successor's calendar. `working_days` is a 7-bit mask, bit 0 Monday.
+- From 0.5, a key the format does not define will be refused on every object:
+  project, task, dependency, calendar and calendar exception.
+- `format_version` will be an optional key of the project object. When present it
+  must be the integer `1`; `1.0` will be refused. A document without it is
+  version 1.
 
 See [Scheduler conventions](/features/scheduler-conventions/) for the full rules.
 

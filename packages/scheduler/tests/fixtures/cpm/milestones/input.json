@@ -1,0 +1,74 @@
+{
+  "id": "milestones",
+  "name": "Zero-duration milestones take no working day (#4079)",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 259200
+    },
+    {
+      "id": "M1",
+      "name": "M1",
+      "duration": 0
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 172800
+    },
+    {
+      "id": "M3",
+      "name": "M3",
+      "duration": 0
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 432000
+    },
+    {
+      "id": "M2",
+      "name": "M2",
+      "duration": 0
+    },
+    {
+      "id": "D",
+      "name": "D",
+      "duration": 259200
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "M1",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "M1",
+      "successor_id": "B",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "M3",
+      "dep_type": "FS",
+      "lag": 259200
+    },
+    {
+      "predecessor_id": "C",
+      "successor_id": "M2",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "M2",
+      "successor_id": "D",
+      "dep_type": "FS",
+      "lag": 0
+    }
+  ]
+}

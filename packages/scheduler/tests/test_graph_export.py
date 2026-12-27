@@ -418,6 +418,54 @@ class TestLoaderHardening:
         with pytest.raises(InvalidScheduleInput):
             GraphExport.from_json(text)
 
+    @pytest.mark.parametrize(
+        ("mutate", "expected"),
+        [
+            (lambda d: d.pop("nodes"), "Missing required key(s) in graph export: 'nodes'"),
+            (
+                lambda d: d.pop("format_version"),
+                "Missing required key(s) in graph export: 'format_version'",
+            ),
+            (
+                lambda d: [d["nodes"][1].pop(k) for k in ("name", "early_start")],
+                "nodes[1] (id 't1'): Missing required key(s) in graph node: 'early_start', 'name'",
+            ),
+            (
+                lambda d: d["nodes"][1].update(early_start="2026-13-01"),
+                "nodes[1] (id 't1'): early_start is not a real calendar date, got '2026-13-01'.",
+            ),
+            (
+                lambda d: d["nodes"].append([]),
+                "nodes[2]: A graph node must be a JSON object, got list.",
+            ),
+            (
+                lambda d: d["edges"].append({"predecessor_id": "t0"}),
+                "edges[0] ('t0' -> ?): Missing required key(s) in graph edge: "
+                "'dep_type', 'is_driving', 'lag_days', 'successor_id'",
+            ),
+            (
+                lambda d: d["edges"].append(5),
+                "edges[0]: A graph edge must be a JSON object, got int.",
+            ),
+            (
+                lambda d: d["nodes"][1].update({5: 1, "x": 1}),
+                "nodes[1] (id 't1'): Unknown key(s) in graph node: 'x', 5",
+            ),
+        ],
+    )
+    def test_errors_name_the_key_and_the_item(self, mutate: Any, expected: str) -> None:
+        """#5028: no ``KeyError('nodes')`` text, and the node or edge is named."""
+        d = _bare_doc([_bare_node(0), _bare_node(1)])
+        mutate(d)
+        with pytest.raises(InvalidScheduleInput) as exc:
+            GraphExport.from_dict(d)
+        assert str(exc.value) == expected
+
+    def test_a_non_object_says_so(self) -> None:
+        with pytest.raises(InvalidScheduleInput) as exc:
+            GraphExport.from_dict([])  # type: ignore[arg-type]
+        assert str(exc.value) == "A graph export must be a JSON object, got list."
+
     @pytest.mark.parametrize("where", ["top", "node", "edge"])
     def test_unknown_keys_refused(self, where: str) -> None:
         d = _export(_diamond()).to_dict()

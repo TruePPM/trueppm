@@ -1,0 +1,31 @@
+{
+  "id": "constraints",
+  "name": "Start-no-earlier-than on a non-working day",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 172800
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 172800,
+      "planned_start": "2026-03-07"
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 259200
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "FS",
+      "lag": 0
+    }
+  ]
+}

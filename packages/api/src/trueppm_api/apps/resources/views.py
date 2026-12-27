@@ -795,6 +795,7 @@ class TaskSkillRequirementViewSet(IdempotencyMixin, viewsets.ModelViewSet[TaskSk
         # perform_destroy, both of which call _require_scheduler_on_task(instance.task)
         # and therefore load task.project_id (R1).
         qs = TaskSkillRequirement.objects.select_related("skill", "task").filter(
+            task__is_deleted=False,
             is_deleted=False,
             task__project_id__in=member_project_ids,
         )
@@ -878,7 +879,11 @@ def _caller_may_read_task(request: Request, task_id: Any) -> bool:
     parameter cannot be used to confirm that a task id exists. A malformed id is
     left to the install-wide malformed-uuid contract (400), as above.
     """
-    project_id = Task.objects.filter(pk=task_id).values_list("project_id", flat=True).first()
+    project_id = (
+        Task.objects.filter(pk=task_id, is_deleted=False)
+        .values_list("project_id", flat=True)
+        .first()
+    )
     if project_id is None:
         return False
     return _membership_role(request, project_id) is not None

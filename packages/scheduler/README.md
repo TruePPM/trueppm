@@ -264,6 +264,17 @@ with the same `project` object. From 0.5 the first call will index the project a
 later calls will reuse that, so each costs only its own task's links. Schedule again
 after any change to the project: a result explains the project it was computed from.
 
+From 0.5, `derive_value()` will compare a `result` that `schedule()` did not return for
+that very project object (one read back from a pickle, or made from another project) with
+the project first. It will raise `UnknownTaskError` when the two do not hold the same task
+ids: a task that is linked to nothing still moves the project finish, and with it every
+late date and float. It will raise `InvalidScheduleInput` when the `project_id` differs or
+when a task's duration, progress, recorded dates, `planned_start` or calendar id differs.
+Two kinds of change are **not** detected, and give a stale value with no error: any edit
+made in place to the project after `schedule()` returned that result, and a changed link,
+calendar (`calendar` or an entry of `calendars`), `start_date` or `status_date`, which a
+result keeps no copy of.
+
 This is what lets a UI (or an AI agent) answer "why is this task starting on the
 17th?" with the actual dependency instead of a guess — the value returned is
 computed the same way the engine computed it, not re-derived heuristically.
@@ -804,7 +815,7 @@ each is individually catchable:
 | `SimulationCapExceeded` | A Monte Carlo size cap: `runs` over `max_runs`; more tasks than `max_tasks`; `return_samples=True` over 50,000,000 `runs x tasks` cells; a `runs x tasks` product over the hard ceiling on sampled durations; a velocity team capacity running past the representable date range; the working-day indices over `max_index_cells`; and, as the subclass `SimulationTimeExceeded`, a passed `deadline`. |
 | `SimulationTimeExceeded` | From 0.5: `monte_carlo(deadline=…)` passed its `time.monotonic()` deadline before the run finished. A subclass of `SimulationCapExceeded`, so a handler for the size caps catches it too. The deadline is checked at phase boundaries: sampling, each calendar's working-day index, each new lag-delta array, each forward-pass chunk, the distribution build, the sensitivity tornado, each target result and the cost result. A run can therefore overshoot it by up to one of those phases. |
 | `InvalidScheduleInput` | The input is structurally valid but out of range, or the wrong type (see below), including `monte_carlo`'s own `sensitivity_cap`, `max_runs`, `max_tasks`, `max_lag_delta_cells` and (from 0.5) `max_index_cells`. From 0.5, messages that echo a value will cap it at 200 characters and escape control characters, and a message that lists ids names at most ten and then a count; no input, however large or deeply nested, makes a message raise instead. |
-| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project. From 0.5, it is also raised when (with a supplied `result`) the derivation has to read a task the `result` has no row for: a dependency of that task or, for a project with a zero-duration task or an open task with no remaining work, a successor of a milestone elsewhere in the project. A `result` from another or an older project that holds every row read is accepted and its dates are used as given. |
+| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project. From 0.5, it is also raised when a supplied `result` and the project do not hold the same task ids; the message names the ids that differ. When the project gained tasks in place after `schedule()` returned that `result`, the ids are not compared, and it is raised only if the derivation has to read a task the `result` has no row for. A `result` with another `project_id`, or computed from other task inputs, is an `InvalidScheduleInput` instead (see [Explaining a result](#explaining-a-result)). |
 
 **What this guarantee actually covers.** `Project.from_dict()` / `Project.from_json()`
 — the untrusted-input path — type-check and coerce every field, so a malformed
@@ -886,6 +897,13 @@ input up front rather than spinning on a degenerate project:
 
 `Project.from_json()` also rejects the non-standard JSON literals `NaN`,
 `Infinity`, and `-Infinity`.
+
+From 0.5, a refused document will say where the fault is: the field, the index and id of
+the task, and the index and both endpoints of the dependency. For example
+`Invalid project document: tasks[1] (id 'b'): optimistic_duration must be a number, got
+str: 'x'.` or `Invalid project document: dependencies[0] ('a' -> 'b'): missing required
+field 'successor_id'.` The wording is for people and may change in any release, so branch
+on the exception type, not on the text.
 
 ```python
 from trueppm_scheduler import schedule, InvalidScheduleInput
@@ -1005,6 +1023,18 @@ Here `432000` is 5 days and `864000` is 10. Save it as `plan.json`, then run
 `trueppm-scheduler schedule plan.json` or `trueppm-scheduler monte-carlo plan.json`.
 Every property of the schema carries a description that names its unit.
 
+- **Unknown keys are refused, from 0.5.** A key the format does not define raises
+  `InvalidScheduleInput` on every object of the document: the project, a task, a
+  dependency, a calendar and a calendar exception. 0.4 refused one only on a task and
+  dropped it everywhere else, so a misspelled `lag` or `dep_type` gave a wrong schedule with no
+  warning. Remove your own extra keys (a comment, a `label`) before you call
+  `from_dict()`. Every key `to_dict()` writes is known, computed fields included. The
+  schema says the same with `additionalProperties: false`.
+- **`format_version` is optional, from 0.5.** A project document may carry
+  `"format_version": 1`, the value of `PROJECT_FORMAT_VERSION`. Without the key a document
+  is version 1. Any other value is refused with a message that names the version this
+  release reads. `to_dict()` and `to_json()` do not write the key, so a document, and any
+  hash you take of it, stays the same as before. A later version of the format will write it.
 - **Where it lives:** `src/trueppm_scheduler/project.schema.json` in the repository,
   and `trueppm_scheduler/project.schema.json` inside the wheel (from 0.5). Read it with
   `importlib.resources.files("trueppm_scheduler") / "project.schema.json"`.
@@ -1039,7 +1069,9 @@ distinct leaf IDs under a summary task); the old `engine._WorkingDayCounter` and
 `GraphExport`, `GraphNode`, `GraphEdge` and `GRAPH_FORMAT_VERSION`.
 The derivation API is public too (see [Explaining a result](#explaining-a-result)):
 `derive_value`, `Derivation`, `DerivationContribution`, `Quantity` and
-`UnknownTaskError`. Bad input to `derive_value` raises a `SchedulerError`: an unknown
+`UnknownTaskError`. `PROJECT_FORMAT_VERSION`, the version of the
+[project document](#the-project-document-json-schema), will be public in 0.5 as well.
+Bad input to `derive_value` raises a `SchedulerError`: an unknown
 `quantity` is an `InvalidScheduleInput`, and an unknown `task_id` is an `UnknownTaskError`.
 Everything else — the `trueppm_scheduler.engine` internals, any underscore-
 prefixed helper, and module layout — is **unstable** and may move or change

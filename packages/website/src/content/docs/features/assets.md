@@ -21,6 +21,12 @@ Both appear as one chronological stream so a PM can answer *"what specs, PRs, an
 reference docs exist across this work?"* in a single glance, instead of opening
 tasks one at a time.
 
+From 0.5, a deleted task's files and links will not be listed in any Assets feed,
+and no new download links will be issued for its attachments. A signed URL issued
+earlier will keep working until it expires (15 minutes by default for S3; the
+download action never issues more than 60). Restoring the task will bring them
+back.
+
 ## Where to find it
 
 - **Project Assets** — the **Assets** tab on any project, under the *Track* group

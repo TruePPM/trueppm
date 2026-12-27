@@ -132,6 +132,7 @@ def decision_notes_queryset(project_id: Any, sprint_id: str | None = None) -> Qu
     """
     qs = TaskNote.objects.filter(
         task__project_id=project_id,
+        task__is_deleted=False,
         is_deleted=False,
         decision=True,
     ).select_related("author", "task", "task__sprint")

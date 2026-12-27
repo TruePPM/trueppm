@@ -59,7 +59,7 @@ def test_parse_timedelta_sub_microsecond_message_is_specific() -> None:
     # 86400 s + 100 ns: sub-µs fraction is quantized away by timedelta, so the
     # guard must reject it (and the message names *why* — both sentences).
     with pytest.raises(ValueError) as exc:
-        _parse_timedelta(86400.0000001)
+        _parse_timedelta(86400.0000001, "lag")
     msg = str(exc.value)
     assert "sub-microsecond precision that would be" in msg
     assert "silently quantized; the Rust engine rejects it" in msg
@@ -68,7 +68,7 @@ def test_parse_timedelta_sub_microsecond_message_is_specific() -> None:
 
 def test_parse_timedelta_accepts_exact_whole_day() -> None:
     # A clean whole-day value round-trips and must NOT be over-rejected (#1818).
-    assert _parse_timedelta(86400.0) == timedelta(days=1)
+    assert _parse_timedelta(86400.0, "duration") == timedelta(days=1)
 
 
 def test_reject_duplicate_keys_message_names_the_key() -> None:
@@ -125,7 +125,7 @@ def test_dependency_from_dict_bad_type_lists_every_allowed_value() -> None:
         Dependency.from_dict({"predecessor_id": "A", "successor_id": "B", "dep_type": "XY"})
     msg = str(exc.value)
     assert re.fullmatch(
-        r"Invalid dependency type 'XY'; must be one of: "
+        r"Invalid dependency document \('A' -> 'B'\): Invalid dep_type 'XY'; must be one of: "
         r"(FS|FF|SS|SF), (FS|FF|SS|SF), (FS|FF|SS|SF), (FS|FF|SS|SF)\.",
         msg,
     ), msg
@@ -169,7 +169,7 @@ def test_calendar_from_dict_empty_mapping_yields_documented_defaults() -> None:
 def test_calendar_from_dict_non_mapping_message_names_the_type() -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Calendar.from_dict("weekdays")  # type: ignore[arg-type]
-    assert str(exc.value) == "calendar must be an object, got str."
+    assert str(exc.value) == "Invalid calendar document: must be a JSON object, got str."
 
 
 @pytest.mark.parametrize("mask", [0, 1, 127])
@@ -183,19 +183,24 @@ def test_calendar_from_dict_accepts_both_bitmask_bounds(mask: int) -> None:
 def test_calendar_from_dict_rejects_masks_outside_the_seven_bits(mask: int) -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Calendar.from_dict({"working_days": mask})
-    assert str(exc.value) == f"working_days must be an integer bitmask in [0, 127] (got {mask})."
+    assert str(exc.value) == (
+        "Invalid calendar document: "
+        f"working_days must be an integer bitmask in [0, 127] (got {mask})."
+    )
 
 
 def test_calendar_from_dict_rejects_non_numeric_hours_per_day() -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Calendar.from_dict({"hours_per_day": "eight"})
-    assert str(exc.value) == "hours_per_day must be a number (got 'eight')."
+    assert str(exc.value) == (
+        "Invalid calendar document: hours_per_day must be a number (got 'eight')."
+    )
 
 
 def test_calendar_from_dict_rejects_non_string_timezone() -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Calendar.from_dict({"timezone": 5})
-    assert str(exc.value) == "timezone must be a string (got 5)."
+    assert str(exc.value) == "Invalid calendar document: timezone must be a string (got 5)."
 
 
 # ---------------------------------------------------------------------------
@@ -374,13 +379,15 @@ def test_project_to_json_forwards_keyword_arguments() -> None:
 def test_task_from_dict_non_string_id_message_is_exact() -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Task.from_dict({"id": 7, "name": "a", "duration": 86400})
-    assert str(exc.value) == "task id must be a string (got int: 7)."
+    assert str(exc.value) == "Invalid task document: task id must be a string (got int: 7)."
 
 
 def test_task_from_dict_non_string_name_message_is_exact() -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Task.from_dict({"id": "a", "name": None, "duration": 86400})
-    assert str(exc.value) == "task name must be a string (got NoneType: None)."
+    assert str(exc.value) == (
+        "Invalid task document (id 'a'): task name must be a string (got NoneType: None)."
+    )
 
 
 def test_task_from_dict_unhashable_id_message_names_the_container_type() -> None:
@@ -388,7 +395,7 @@ def test_task_from_dict_unhashable_id_message_names_the_container_type() -> None
     # name and the repr both have to survive into the message.
     with pytest.raises(InvalidScheduleInput) as exc:
         Task.from_dict({"id": ["x"], "name": "a", "duration": 86400})
-    assert str(exc.value) == "task id must be a string (got list: ['x'])."
+    assert str(exc.value) == ("Invalid task document: task id must be a string (got list: ['x']).")
 
 
 def test_project_from_dict_non_string_id_message_is_exact() -> None:
@@ -417,22 +424,22 @@ def test_project_from_dict_reports_a_nested_task_id_with_the_task_owner_label() 
                 "tasks": [{"id": 7, "name": "a", "duration": 86400}],
             }
         )
-    assert str(exc.value) == ("Invalid project document: task id must be a string (got int: 7).")
+    assert str(exc.value) == (
+        "Invalid project document: tasks[0]: task id must be a string (got int: 7)."
+    )
 
 
 def test_require_str_accepts_a_string_and_ignores_a_missing_key() -> None:
     # Both halves of the guard's condition: a present *string* must pass (a
     # mutant dropping the ``not`` rejects every valid document), and a *missing*
-    # key must be left to the caller's own KeyError/TypeError path rather than
+    # key must be left to the caller's own required-field check rather than
     # indexed here (a mutant flipping ``in`` to ``not in`` raises KeyError from
     # inside the guard, which the caller then reports as the wrong failure).
     _require_str({"id": "a"}, "id", "task")  # a present string: no rejection
     _require_str({}, "id", "task")  # absent: not this guard's business
     with pytest.raises(InvalidScheduleInput) as exc:
         Task.from_dict({"name": "a", "duration": 86400})
-    assert str(exc.value) == (
-        "Invalid task document: Task.__init__() missing 1 required keyword-only argument: 'id'"
-    )
+    assert str(exc.value) == ("Invalid task document: missing required field 'id'.")
 
 
 def test_require_str_owner_and_field_labels_are_not_interchangeable() -> None:
@@ -865,24 +872,24 @@ def test_check_sprint_length_messages() -> None:
 
 def test_parse_timedelta_error_messages_and_passthrough() -> None:
     td = timedelta(days=2)
-    assert _parse_timedelta(td) is td
-    assert _parse_timedelta(86400) == timedelta(days=1)
-    assert _parse_timedelta(0.5) == timedelta(seconds=0.5)
+    assert _parse_timedelta(td, "lag") is td
+    assert _parse_timedelta(86400, "lag") == timedelta(days=1)
+    assert _parse_timedelta(0.5, "lag") == timedelta(seconds=0.5)
     with pytest.raises(ValueError) as exc:
-        _parse_timedelta(float("inf"))
-    assert str(exc.value) == "Duration must be a finite number of seconds, got inf."
+        _parse_timedelta(float("inf"), "lag")
+    assert str(exc.value) == "lag must be a finite number of seconds, got inf."
     with pytest.raises(ValueError) as exc:
-        _parse_timedelta(float("nan"))
-    assert str(exc.value) == "Duration must be a finite number of seconds, got nan."
+        _parse_timedelta(float("nan"), "lag")
+    assert str(exc.value) == "lag must be a finite number of seconds, got nan."
     with pytest.raises(ValueError) as exc:
-        _parse_timedelta(1e300)
-    assert str(exc.value) == "Duration is out of range, got 1e+300."
+        _parse_timedelta(1e300, "lag")
+    assert str(exc.value) == "lag is out of range, got 1e+300."
     with pytest.raises(ValueError) as exc:
-        _parse_timedelta("5")
-    assert str(exc.value) == "Duration must be a number, got str: '5'."
+        _parse_timedelta("5", "lag")
+    assert str(exc.value) == "lag must be a number, got str: '5'."
     with pytest.raises(ValueError) as exc:
-        _parse_timedelta(86400.0000001)
-    assert str(exc.value).startswith("Duration 86400.0000001s carries sub-microsecond")
+        _parse_timedelta(86400.0000001, "lag")
+    assert str(exc.value).startswith("lag 86400.0000001s carries sub-microsecond")
 
 
 # --- #4794: from_dict / compose / Calendar messages and the exception-run helpers ---
@@ -901,35 +908,38 @@ def test_daterange_non_date_bound_messages() -> None:
 def test_task_from_dict_calendar_id_and_delivery_mode_messages() -> None:
     base = {"id": "a", "name": "n", "duration": 86400}
     assert _msg(Task.from_dict, {**base, "calendar_id": 5}) == (
-        "Invalid task document: calendar_id must be a string or null (got 5)."
+        "Invalid task document (id 'a'): calendar_id must be a string or null (got 5)."
     )
     assert _msg(Task.from_dict, {**base, "delivery_mode": "x"}) == (
-        f"Invalid delivery_mode 'x'; must be one of: {', '.join(m.value for m in DeliveryMode)}."
+        "Invalid task document (id 'a'): Invalid delivery_mode 'x'; must be one of: "
+        f"{', '.join(m.value for m in DeliveryMode)}."
     )
     assert len(list(DeliveryMode)) == 2  # the join separator is only visible with >= 2 members
 
 
 def test_dependency_from_dict_messages() -> None:
     assert _msg(Dependency.from_dict, {"predecessor_id": 1, "successor_id": "b"}) == (
+        "Invalid dependency document (? -> 'b'): "
         "dependency predecessor_id must be a string (got int: 1)."
     )
     assert _msg(Dependency.from_dict, {"predecessor_id": "a", "successor_id": 2}) == (
+        "Invalid dependency document ('a' -> ?): "
         "dependency successor_id must be a string (got int: 2)."
     )
     assert _msg(Dependency.from_dict, {"predecessor_id": "a", "successor_id": "b", "lag": "x"}) == (
-        "Invalid dependency lag: Duration must be a number, got str: 'x'."
+        "Invalid dependency document ('a' -> 'b'): lag must be a number, got str: 'x'."
     )
     assert _msg(Dependency.from_dict, {"predecessor_id": "a"}) == (
-        "Invalid dependency document: 'successor_id'"
+        "Invalid dependency document ('a' -> ?): missing required field 'successor_id'."
     )
 
 
 def test_calendar_from_dict_and_compose_messages() -> None:
     assert _msg(Calendar.from_dict, {"hours_per_day": float("inf")}) == (
-        "hours_per_day must be a finite number (got inf)."
+        "Invalid calendar document: hours_per_day must be a finite number (got inf)."
     )
     assert _msg(Calendar.from_dict, {"exceptions": {}}) == (
-        "exceptions must be a list (got dict: {})."
+        "Invalid calendar document: exceptions must be a list (got dict: {})."
     )
     assert _msg(Calendar.compose, 5) == "calendars must be an iterable of Calendar (got int)."
     assert _msg(Calendar.compose, [Calendar(), 3]) == (
@@ -1191,14 +1201,20 @@ def test_children_map_shape_error_names_the_offender(value: object, message: str
 def test_bad_delivery_mode_names_the_value(mode: object) -> None:
     with pytest.raises(InvalidScheduleInput) as info:
         Task.from_dict({"id": "a", "name": "a", "duration": 0, "delivery_mode": mode})
-    assert str(info.value).startswith(f"Invalid delivery_mode {mode!r}; must be one of: ")
+    assert str(info.value) == (
+        f"Invalid task document (id 'a'): Invalid delivery_mode {mode!r}; "
+        "must be one of: waterfall, scrum."
+    )
 
 
 @pytest.mark.parametrize("dep_type", [5, "XX"])
 def test_bad_dependency_type_is_named_from_dict(dep_type: object) -> None:
     with pytest.raises(InvalidScheduleInput) as info:
         Dependency.from_dict({"predecessor_id": "a", "successor_id": "b", "dep_type": dep_type})
-    assert str(info.value).startswith(f"Invalid dependency type {dep_type!r}; must be one of: ")
+    assert str(info.value) == (
+        f"Invalid dependency document ('a' -> 'b'): Invalid dep_type {dep_type!r}; "
+        "must be one of: FS, FF, SS, SF."
+    )
 
 
 def test_non_finite_literal_is_named() -> None:

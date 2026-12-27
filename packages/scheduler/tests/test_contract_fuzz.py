@@ -37,6 +37,7 @@ drawn — bracketing the duration and, deliberately, sitting below it.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import signal
@@ -64,6 +65,7 @@ from trueppm_scheduler import (
     Project,
     Quantity,
     SchedulerError,
+    ScheduleResult,
     Task,
     derive_value,
     expand_summary_dependencies,
@@ -71,6 +73,7 @@ from trueppm_scheduler import (
     monte_carlo,
     schedule,
 )
+from trueppm_scheduler.derive import _ROW_INPUTS
 
 pytestmark = pytest.mark.fuzz
 
@@ -1477,8 +1480,8 @@ _BASELINE_RESULT = schedule(_BASELINE)
 def _foreign_milestone_project(successor_id: str) -> Project:
     """``_BASELINE`` plus a milestone whose successor ``_BASELINE_RESULT`` has no row for.
 
-    The successor is not a dependency of the queried ``t0``, so only the milestone
-    replay reads it (#5518).
+    The successor is not a dependency of the queried ``t0``: the milestone replay used to
+    leak its id (#5518), and now the id comparison refuses the result first (#5025).
     """
     return Project(
         id="p",
@@ -1511,6 +1514,26 @@ def _malformed_derive_project(kind: str) -> Project:
     else:
         project.tasks[0].duration = 2  # type: ignore[assignment]
     return project
+
+
+def _relabeled_baseline(project: Project) -> ScheduleResult:
+    """``_BASELINE_RESULT``'s dates under ``project``'s id, task ids and task inputs.
+
+    derive_value refuses a result whose id, task ids or task inputs differ (#5025), so
+    only this form still reaches the derivation with dates that are not the project's.
+    """
+    dated = {row.id: row for row in _BASELINE_RESULT.tasks}
+    spare = _BASELINE_RESULT.tasks[-1]
+    rows = [
+        dataclasses.replace(
+            dated.get(t.id, spare) if isinstance(t.id, str) else spare,
+            id=t.id,
+            **{n: getattr(t, n) for n in _ROW_INPUTS},
+        )
+        for t in project.tasks
+        if isinstance(t, Task)
+    ]
+    return dataclasses.replace(_BASELINE_RESULT, project_id=project.id, tasks=rows)
 
 
 _DERIVE_ARGS: dict[str, Any] = {
@@ -1590,6 +1613,11 @@ def test_derive_value_with_result_conforms(
     unknown task, a new cycle) used to leak a bare KeyError or sort error."""
     _assert_conforms(
         "derive_value(result=...)",
+        lambda: derive_value(project, task_id, quantity, result=_relabeled_baseline(project)),
+    )
+    # The same result as it is: refused as another project's (#5025).
+    _assert_conforms(
+        "derive_value(foreign result)",
         lambda: derive_value(project, task_id, quantity, result=_BASELINE_RESULT),
     )
 

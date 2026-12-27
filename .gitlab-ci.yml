@@ -4617,7 +4617,9 @@ scheduler:conformance-report:
   # run those jobs (rules-scheduler is branch/MR scoped), so scripts/ci/fetch-conformance-inputs.py
   # resolves each job explicitly: the newest main pipeline (any status) whose job succeeded with a
   # live artifact (scheduled pipelines only for the weekly mutation job), then downloads
-  # by job id. The old `jobs/artifacts/main/raw/...?job=` call failed on a tag (#5331): the job
+  # by job id. Before assembling, the job also runs packages/scheduler/scripts/measure_conformance.py
+  # in its own checkout: the MS Project match count and the result-stability diff count are
+  # measured here, not fetched. The old `jobs/artifacts/main/raw/...?job=` call failed on a tag (#5331): the job
   # token cannot read another pipeline's artifacts, and main's latest successful pipeline is
   # normally a push pipeline that never ran scheduler:mutation.
   # Credentials: a read_api project variable (CONFORMANCE_API_TOKEN, else the shared
@@ -4648,6 +4650,7 @@ scheduler:conformance-report:
       changes:
         - scripts/gen-scheduler-conformance-report.py
         - scripts/ci/fetch-conformance-inputs.py
+        - packages/scheduler/scripts/measure_conformance.py
         - packages/website/src/content/docs/architecture/scheduler-conformance.md
       when: manual
       allow_failure: true
@@ -4656,7 +4659,9 @@ scheduler:conformance-report:
     - python3 scripts/ci/fetch-conformance-inputs.py --self-test
     - python3 scripts/ci/fetch-conformance-inputs.py conformance-inputs
     - NUMPY_VERSION="$(python3 -c 'import numpy; print(numpy.__version__)')"
-    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
+    # The MS Project match count and the result-stability diff count, measured here (#5114).
+    - python3 packages/scheduler/scripts/measure_conformance.py conformance-inputs/measurements.json
+    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --measurements conformance-inputs/measurements.json --provenance conformance-inputs/provenance.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
   artifacts:
     paths:
       - scheduler-conformance-report.md
