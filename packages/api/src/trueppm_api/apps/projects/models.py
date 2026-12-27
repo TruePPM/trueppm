@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, router, transaction
@@ -888,6 +889,82 @@ class CalendarRole(models.TextChoices):
     WORKSPACE = "workspace", "Workspace / shutdown"
 
 
+_HISTORY_EXCLUDED_METHODOLOGY_STAMP = [
+    "methodology_set_at",
+    "methodology_set_by_label",
+    "methodology_origin_unknown",
+]
+
+
+class MethodologyStampedModel(VersionedModel):
+    """Remembers who last changed ``methodology``, and when (ADR-1721).
+
+    The change is also in simple-history, but ``HistoricalProject`` rows are purged after
+    ``HISTORY_RETENTION_DAYS`` (90 by default), so history cannot tell "never changed" from
+    "changed before the purge". The stamp outlives the purge.
+
+    Creation is not a change: a new row has no stamp, whatever methodology it starts with.
+    """
+
+    methodology_set_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # A name, not a foreign key: it has to survive the account being deleted. Blank when no
+    # signed-in person made the change.
+    methodology_set_by_label = models.CharField(
+        max_length=255, blank=True, default="", db_default="", editable=False
+    )
+    # True only on a row that predates the stamp and whose history no longer reaches back
+    # to its creation. It keeps "nobody changed it" from being claimed without evidence,
+    # and the next change clears it. Never sent to clients (the response omits ``set_at``).
+    methodology_origin_unknown = models.BooleanField(
+        default=False, db_default=False, editable=False
+    )
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Stamp the change when the ``methodology`` column actually moves.
+
+        Compared with the stored row, not with the value this instance was loaded with: a
+        full save from a stale instance puts the old methodology back, and that is a change.
+        """
+        requested = kwargs.get("update_fields")
+        if not self._state.adding and (requested is None or "methodology" in requested):
+            stored = (
+                type(self)  # type: ignore[attr-defined]
+                .objects.filter(pk=self.pk)
+                .values_list("methodology", flat=True)
+                .first()
+            )
+            if stored is not None and stored != self.methodology:  # type: ignore[attr-defined]
+                self.methodology_set_at = timezone.now()
+                self.methodology_set_by_label = _signed_in_person_label()
+                self.methodology_origin_unknown = False
+                if requested is not None:
+                    kwargs["update_fields"] = [*requested, *_HISTORY_EXCLUDED_METHODOLOGY_STAMP]
+        super().save(*args, **kwargs)
+
+
+def _signed_in_person_label() -> str:
+    """Name of the person whose request this is, or ``""`` outside one.
+
+    Reads the request simple-history already tracks, so the stamp and ``history_user``
+    cannot name different people. A worker has no request, and an API token is not its
+    owner signing in, so an import, a system write or a token write is recorded without
+    a name. Falls back to the username and never the email: readers of this name cannot
+    necessarily read the address.
+    """
+    request = getattr(HistoricalRecords.context, "request", None)
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return ""
+    from trueppm_api.apps.projects.authentication import API_TOKEN_REQUEST_MARKER
+
+    if getattr(request, API_TOKEN_REQUEST_MARKER, False):
+        return ""
+    return str(user.get_full_name().strip() or user.get_username())[:255]
+
+
 class ProjectCalendarLayer(VersionedModel):
     """An overlay calendar applied on top of a project's base calendar (#906, ADR-0251).
 
@@ -1116,7 +1193,7 @@ class SlipPropagation(models.TextChoices):
     BLOCK = "block", "Block & escalate"
 
 
-class Program(VersionedModel):
+class Program(MethodologyStampedModel):
     """Named grouping of related projects for one PM or program team (ADR-0070).
 
     A program is the OSS unit of coordination — one PM's set of related
@@ -1401,7 +1478,12 @@ class Program(VersionedModel):
     history = HistoricalRecords(
         # Both are bookkeeping for the is_deleted transition history already
         # records, the same reason Project excludes ``deleted_at``.
-        excluded_fields=[*_HISTORY_EXCLUDED_BASE, "deleted_at", "detached_project_ids"]
+        excluded_fields=[
+            *_HISTORY_EXCLUDED_BASE,
+            *_HISTORY_EXCLUDED_METHODOLOGY_STAMP,
+            "deleted_at",
+            "detached_project_ids",
+        ]
     )
 
     class Meta:
@@ -1690,7 +1772,7 @@ class ProjectLifecycle(models.TextChoices):
     ACTIVE = "active", "Active"
 
 
-class Project(VersionedModel):
+class Project(MethodologyStampedModel):
     """A project — the top-level container for tasks and scheduling."""
 
     name = models.CharField(max_length=255)
@@ -2142,6 +2224,10 @@ class Project(VersionedModel):
         validators=[MinValueValidator(0)],
     )
 
+    # Nullable because rows older than the column may have no record of it left: the only
+    # one is the history creation row, which the retention purge removes (ADR-1721).
+    created_at = models.DateTimeField(auto_now_add=True, null=True, editable=False)
+
     history = HistoricalRecords(
         # ``deleted_at`` is tombstone-reap bookkeeping (grouped with
         # ``deleted_version``), not a user-meaningful audit fact — the
@@ -2149,6 +2235,8 @@ class Project(VersionedModel):
         # excluded from history exactly as it is on Task/Dependency.
         excluded_fields=[
             *_HISTORY_EXCLUDED_BASE,
+            *_HISTORY_EXCLUDED_METHODOLOGY_STAMP,
+            "created_at",
             "recalculated_at",
             "schedule_failed_at",
             "last_sync_version",
@@ -8995,6 +9083,10 @@ class PokerSessionState(models.TextChoices):
     CANCELLED = "cancelled", "Cancelled"
 
 
+# Upper bound on the facilitator's note about a committed estimate (#3307).
+POKER_RATIONALE_MAX_CHARS = 1000
+
+
 class PokerSession(models.Model):
     """One estimation-poker round on a single task during sprint planning (ADR-0179, #863).
 
@@ -9030,6 +9122,12 @@ class PokerSession(models.Model):
     # Set on commit — the agreed value written to Task.story_points (kept here as the
     # ceremony record of what the round concluded).
     committed_points = models.PositiveSmallIntegerField(null=True, blank=True)
+    # The facilitator's optional note on why the round landed there (#3307). Set only on
+    # commit and never filled from vote comments, which stay scoped to their round.
+    # ``db_default`` keeps a previous-image pod's INSERT valid mid-rollout.
+    rationale = models.CharField(
+        max_length=POKER_RATIONALE_MAX_CHARS, blank=True, default="", db_default=""
+    )
     started_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -10022,6 +10120,13 @@ class TaskComment(models.Model):
         self.save(update_fields=["is_deleted", "deleted_at", "deleted_by"])
 
 
+# Text search configuration for note search (#751). ``english`` so "blocker" finds
+# "blockers"; ``simple`` does no stemming. The index and the query must use the same
+# expression, or PostgreSQL silently stops using the index.
+TASK_NOTE_SEARCH_CONFIG = "english"
+TASK_NOTE_SEARCH_VECTOR = SearchVector("body", config=TASK_NOTE_SEARCH_CONFIG)
+
+
 class TaskNote(models.Model):
     """Per-author, append-with-edit-window note on a task (ADR-0143, #740).
 
@@ -10075,6 +10180,7 @@ class TaskNote(models.Model):
             models.Index(
                 fields=["task", "is_deleted", "-created_at"], name="ix_tasknote_task_recent"
             ),
+            GinIndex(TASK_NOTE_SEARCH_VECTOR, name="ix_tasknote_body_fts"),
         ]
 
     def __str__(self) -> str:

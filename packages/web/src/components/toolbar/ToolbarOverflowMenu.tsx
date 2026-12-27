@@ -381,6 +381,7 @@ export function ToolbarOverflowMenu({
    */
   function renderRow(item: ToolbarOverflowItem) {
     const index = flatItems.indexOf(item);
+    // not a placeholder (rule 122 scope): disabled when the menu item is unavailable (boundary or pending)
     const baseCls = [
       'flex items-center w-full px-3 py-1.5 gap-2 text-left text-xs',
       'text-neutral-text-primary hover:bg-neutral-surface-raised',

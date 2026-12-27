@@ -1,6 +1,7 @@
 ---
 title: Sprint backlog table
 description: Active-sprint tasks grouped by board status, with CP flags and owner avatars.
+documentedFor: "0.5"
 ---
 
 This is for the team and Scrum Master tracking what's in the current sprint. It's the bottom panel of the Sprints view: every task in the active sprint, grouped by board status (Done · In Review · In Progress · Not Started · Backlog), with a **CP** flag marking tasks on the schedule's critical path — the chain of dependent work that determines the project's finish date — and an avatar chip showing who owns each task.
@@ -50,6 +51,22 @@ Opens as a dialog over the Sprints page. Every backlog story shows its points an
   per-workspace setting (**General → Sprint planning**, inherited workspace →
   program → project) — overridable per session in the picker regardless of the
   configured default.
+
+#### Target milestone in the story picker
+
+:::note[Ships in 0.5]
+The target milestone in the story picker ships in 0.5.
+:::
+
+The picker will show the milestone the sprint is bound to:
+
+- how many of the selected stories lead directly to it. This count will change as you pick.
+- its last forecast: High, Medium or Low confidence, both ends of the date range, and the
+  sprint it was made after. This is the forecast from the last sprint close. It will not
+  change as you pick, and the picker will say so.
+
+A sprint with no milestone will say that it has none. A milestone with no forecast will
+give the reason.
 
 ## Where to find it in the app
 

@@ -43,7 +43,27 @@ const OVERVIEW = {
   critical_task_count: 5,
   total_tasks: 20,
   complete_tasks: 5,
-  next_milestone: { id: 'm1', name: 'Beta', date: '2026-07-01', percent_complete: 40 },
+  next_milestone: {
+    id: 'm1',
+    name: 'Beta',
+    date: '2026-07-01',
+    percent_complete: 40,
+    // The longest confidence line the strip can print, so the fold is measured with it.
+    forecast: {
+      status: 'computed',
+      reason: null,
+      p50: '2026-07-01',
+      p80: '2026-07-08',
+      confidence: 'medium',
+      basis: 'velocity_band',
+      as_of: '2026-06-12T17:00:00Z',
+      as_of_sprint_name: 'Sprint 13',
+      age_days: 3,
+      is_stale: true,
+      stale_reason: 'finish_moved',
+      definition: 'How steady the forecast is.',
+    },
+  },
 };
 
 // Eight To Do cards committed to the active sprint — more than fit, so the

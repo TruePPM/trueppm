@@ -143,7 +143,7 @@ const GOVERNED_SURFACES: { name: string; render: () => void }[] = [
       useSchedulerStore.setState({
         isRecalculating: false,
         cpmError: cpm === 'error' ? { error: 'cyclic_dependency', cycle: ['a', 'b'] } : null,
-        recalculatedAt: null,
+        recalcSeq: 0,
       });
       render(
         <ScheduleSummaryChip

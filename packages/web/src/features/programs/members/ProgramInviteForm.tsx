@@ -194,6 +194,7 @@ export function ProgramInviteForm({ programId }: Props) {
         <button
           type="submit"
           disabled={!selectedUser || isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className={[
             'h-9 shrink-0 rounded-control border border-brand-primary bg-brand-primary px-4 text-sm font-medium text-neutral-text-inverse',
             'hover:bg-brand-primary/90 transition-colors',

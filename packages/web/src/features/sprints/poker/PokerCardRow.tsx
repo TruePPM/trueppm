@@ -82,8 +82,9 @@ export function PokerCardRow({
                 move(-1, i);
               }
             }}
+            // not a placeholder (rule 122 scope): disabled by the round state or a pending vote (boundary/pending)
             className={`min-w-11 h-12 rounded border tppm-mono text-base font-medium
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
               disabled:opacity-50 disabled:cursor-not-allowed ${
                 selected
                   ? 'bg-brand-primary text-neutral-text-inverse border-brand-primary'

@@ -57,6 +57,10 @@ def _is_webhooks_manage_only(scopes: list[str] | None) -> bool:
     return SCOPE_WEBHOOKS_MANAGE in normalize_token_scopes(scopes) and not has_full_scope(scopes)
 
 
+#: Set on the Django ``HttpRequest`` when an API token authenticated it.
+API_TOKEN_REQUEST_MARKER = "trueppm_api_token_request"
+
+
 def _is_api_read(scopes: list[str] | None) -> bool:
     """Whether a token carries ``api:read`` without the full scope (ADR-1722)."""
     from trueppm_api.apps.projects.models import SCOPE_API_READ, has_full_scope
@@ -272,6 +276,9 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
         )
 
         user = resolved or AnonymousUser()
+        # Code holding only the Django request (the methodology stamp) cannot see
+        # ``request.auth``, so say there that no person is signed in.
+        setattr(getattr(request, "_request", request), API_TOKEN_REQUEST_MARKER, True)
         return (user, token)
 
     def _mark_identity_refusal(self, request: Request) -> None:

@@ -13,6 +13,8 @@ import { DateFormatEcho } from '@/components/DateFormatEcho';
 import { MemberPicker } from '../components/MemberPicker';
 import { ReadOnlyFieldset } from '../components/ReadOnlyFieldset';
 import { DangerZoneLink } from '../components/DangerZoneLink';
+import { MethodologyProvenanceLine } from '../components/MethodologyProvenanceLine';
+import { useMethodologyProvenance } from '../hooks/useMethodologyProvenance';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { useProgram } from '@/hooks/useProgram';
 import { useUpdateProgram } from '@/hooks/useProgramMutations';
@@ -88,6 +90,8 @@ const HEALTH_ACTIVE: Record<ProgramHealth, string> = {
  * half a test can watch fail.
  */
 const ALIGN_OFFER_ID = 'program-methodology-align-offer';
+
+const METHODOLOGY_PROVENANCE_ID = 'program-methodology-provenance';
 
 const METHODOLOGY_OPTIONS: Array<{ id: ProgramMethodology; label: string }> = [
   { id: 'WATERFALL', label: 'Waterfall' },
@@ -653,6 +657,11 @@ export function ProgramGeneralPage() {
   // the source of truth (a PATCH under lock is rejected 403) — this just spares a
   // doomed save. Under the lock the displayed value is the workspace default
   // (`effective_methodology`), not the program's stored override.
+  // Keyed on this program's own saved value, whatever a workspace lock puts in force.
+  const methodologyProvenance = useMethodologyProvenance(
+    programId ? `/programs/${programId}` : undefined,
+    program?.methodology,
+  );
   const methodologyLocked = ws?.methodologyOverridePolicy === 'inherit';
   const methodologyEditable = canEdit && !methodologyLocked;
   const methodologyShown = methodologyLocked
@@ -902,7 +911,13 @@ export function ProgramGeneralPage() {
                   // joins it while it is mounted (web-rule 335(a)) so the resolved counts
                   // are reachable from the control that produced them.
                   aria-describedby={
-                    [describedBy, showAlignOffer ? ALIGN_OFFER_ID : null]
+                    [
+                      describedBy,
+                      program && methodologyProvenance.status !== 'unknown'
+                        ? METHODOLOGY_PROVENANCE_ID
+                        : null,
+                      showAlignOffer ? ALIGN_OFFER_ID : null,
+                    ]
                       .filter(Boolean)
                       .join(' ') || undefined
                   }
@@ -934,6 +949,14 @@ export function ProgramGeneralPage() {
                     );
                   })}
                 </div>
+                {program && (
+                  <MethodologyProvenanceLine
+                    id={METHODOLOGY_PROVENANCE_ID}
+                    scope="program"
+                    value={program.methodology}
+                    provenance={methodologyProvenance}
+                  />
+                )}
                 {/* #3293 — the hint says a program's methodology does not reach existing
                     projects; this says which ones that leaves, and links to the one
                     surface that can change them. It navigates and never writes (D19). */}

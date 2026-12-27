@@ -322,6 +322,17 @@ export async function setupCatchAll(page: Page): Promise<void> {
   // a project, which is both noise and a false failure signal. Specs that need
   // seeded pins call `setupPinned` AFTER this so their route wins.
   await page.route('**/api/v1/me/pinned/', (route) => route.fulfill(jsonResponse([], 200)));
+  // The methodology provenance line under each settings control (#3297), and the drafts
+  // read behind the split-program review (#1276). Both are objects, so the list-shaped
+  // catch-all would render them as failed or malformed reads.
+  for (const scope of ['projects/*', 'programs/*', 'workspace']) {
+    await page.route(`**/api/v1/${scope}/methodology-provenance/`, (route) =>
+      route.fulfill(jsonResponse({ set_at: null, set_by: null }, 200)),
+    );
+  }
+  await page.route('**/api/v1/programs/*/split-drafts/', (route) =>
+    route.fulfill(jsonResponse({ projects: [], hidden_count: 0 }, 200)),
+  );
   await setupIdentityResolver(page);
 }
 

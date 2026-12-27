@@ -37,6 +37,7 @@ export function OversightConsentControl({ projectId }: { projectId: string }) {
         aria-label="Oversight visibility"
         disabled={setPolicy.isPending}
         onClick={() => setPolicy.mutate({ projectId, oversightVisible: !on })}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
           disabled:opacity-50 ${on ? 'bg-brand-primary' : 'bg-neutral-border'}`}

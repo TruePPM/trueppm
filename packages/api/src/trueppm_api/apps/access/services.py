@@ -626,6 +626,7 @@ def split_program(
         refuse_splitting_cross_project_edges,
     )
     from trueppm_api.apps.scheduling.services import collect_recalculates
+    from trueppm_api.apps.workspace.services import record_audit_event
 
     refuse_splitting_cross_project_edges(
         program.pk, {pid: index for index, (_, ids) in enumerate(normalized) for pid in ids}
@@ -634,6 +635,7 @@ def split_program(
     # Before any project moves: a split may take both ends of the last link with it.
     was_escalated = capture_escalation(program.pk)
     sub_programs: list[Program] = []
+    audit_splits: list[dict[str, Any]] = []
     # One sorted enqueue for every split's projects and the ones that stay.
     with collect_recalculates():
         for name, ids in normalized:
@@ -643,6 +645,7 @@ def split_program(
                 methodology=program.methodology,
                 created_by=actor,
             )
+            moved: list[dict[str, str]] = []
             # Filter by program=program as well as pk so a project moved out by a
             # racing request (despite the lock) is never silently captured.
             for project in (
@@ -653,7 +656,11 @@ def split_program(
                 project.program = sub
                 project.save(update_fields=["program"])
                 _enqueue_program_membership_recalc(project)
+                moved.append({"id": str(project.pk), "name": project.name})
             sub_programs.append(sub)
+            audit_splits.append(
+                {"program_id": str(sub.pk), "program_name": sub.name, "projects": moved}
+            )
         enqueue_merged_set_recompute(was_escalated)
 
     if not program.is_closed:
@@ -661,6 +668,28 @@ def split_program(
         program.closed_at = timezone.now()
         program.closed_by = actor
         program.save(update_fields=["is_closed", "closed_at", "closed_by"])
+
+    # Inside the transaction, like the project-delete event: the log must not name a
+    # restructure that rolled back. The mapping is built from the rows that moved, not
+    # from the payload, and keeps names beside ids because the row has to stay readable
+    # after a program or project is deleted. It is not truncated: this is the only record
+    # of where each project went. Only ``IsWorkspaceAuditViewer`` readers can see it.
+    record_audit_event(
+        event_type="program_split",
+        actor=actor,
+        target_type="program",
+        target_id=program.pk,
+        target_label=program.name,
+        metadata={
+            "splits": audit_splits,
+            "remaining_projects": [
+                {"id": str(pk), "name": name}
+                for pk, name in Project.objects.filter(program=program, is_deleted=False)
+                .order_by("pk")
+                .values_list("pk", "name")
+            ],
+        },
+    )
 
     return sub_programs
 

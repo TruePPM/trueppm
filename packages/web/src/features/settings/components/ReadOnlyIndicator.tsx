@@ -36,6 +36,8 @@ export interface ReadOnlyIndicatorProps {
    *  every row and so carries no per-row visual signal. Screen readers still hear
    *  the full phrase. */
   compact?: boolean;
+  /** Id of a longer sentence about the value, rendered elsewhere on the page. */
+  describedBy?: string;
   className?: string;
 }
 
@@ -45,6 +47,7 @@ export function ReadOnlyIndicator({
   provenance,
   filled = true,
   compact = false,
+  describedBy,
   className,
 }: ReadOnlyIndicatorProps) {
   return (
@@ -55,6 +58,7 @@ export function ReadOnlyIndicator({
       // roleless div (WCAG 4.1.2), so name it as a single labeled graphic (#2265).
       role="img"
       aria-label={`${label}: ${value}, ${provenance}. View only.`}
+      aria-describedby={describedBy}
     >
       <span className="inline-flex items-center gap-1.5" aria-hidden="true">
         <span

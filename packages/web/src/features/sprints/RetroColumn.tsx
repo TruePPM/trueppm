@@ -179,7 +179,7 @@ export function RetroColumn({
             className={[
               'w-full min-h-[48px] rounded border border-dashed border-neutral-border',
               'text-sm font-medium text-neutral-text-secondary hover:text-brand-primary hover:border-brand-primary',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+              'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
             ].join(' ')}
           >
             + Add a card

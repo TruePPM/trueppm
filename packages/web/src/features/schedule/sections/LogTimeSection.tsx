@@ -37,6 +37,7 @@ export function LogTimeSection({ taskId, projectId }: DrawerSectionProps) {
         disabled={isDemoReadOnly}
         title={isDemoReadOnly ? DEMO_DISABLED_NOTE : undefined}
         onClick={() => setOpen((v) => !v)}
+        // not a placeholder (rule 122 scope): disabled without permission to edit
         className="self-start h-11 md:h-8 px-3 rounded-control border border-neutral-border text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Log hours

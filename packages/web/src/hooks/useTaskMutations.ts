@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@/api/conflict';
 import { requestSlipReason } from '@/stores/slipReasonPromptStore';
 import { toast } from '@/components/Toast';
+import { useSchedulerStore } from '@/stores/schedulerStore';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import {
   extractRejectReason,
@@ -20,7 +21,6 @@ import {
   scheduleDatesFromUpdatePayload,
 } from '@/features/schedule/reconcile/fromMutation';
 import { captureDemoOverlayEntry, type DemoOverlayEntry } from '@/stores/demoOverlayStore';
-import { isDoneTask } from '@/lib/task';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
 import type { Task, TaskType, GovernanceClass, DeliveryMode } from '@/types';
 
@@ -469,8 +469,29 @@ function captureDemoOverlay(err: unknown, taskId: string, dates: DemoOverlayEntr
   });
 }
 
+/**
+ * Whether two copies of a row carry the same dates. Values, not object identity: a
+ * float-only delta or a teammate's edit of another field also replaces the row, and
+ * neither says where the server placed it.
+ */
+function sameDates(a: Task, b: Task): boolean {
+  return (
+    a.start === b.start &&
+    a.finish === b.finish &&
+    a.duration === b.duration &&
+    a.plannedStart === b.plannedStart
+  );
+}
+
+/** The cached row of one task. */
+function cachedTask(queryClient: QueryClient, projectId: string, taskId: string): Task | undefined {
+  return queryClient.getQueryData<Task[]>(['tasks', projectId])?.find((t) => t.id === taskId);
+}
+
 /** Wait before the one-shot refetch when the socket is not live (CPM recompute latency). */
 const DEGRADED_WS_REFETCH_MS = 3000;
+/** How many more times that wait may repeat while a recalculation is still running. */
+const MAX_RECALC_WAITS = 10;
 
 /**
  * PATCH /api/v1/tasks/{id}/ for drag/resize — applies an optimistic cache update
@@ -478,8 +499,9 @@ const DEGRADED_WS_REFETCH_MS = 3000;
  * success while the WebSocket is live: the CPM-computed dates for dependents arrive as
  * pushed events (or the 30 s fallback poll of `useScheduleTasks` when the socket is not
  * live). With the socket down that is a long window of stale dependent bars, so a
- * non-live socket schedules ONE delayed refetch (#2062). So does an edit of done work,
- * which the server can leave where it was and then push nothing for.
+ * non-live socket schedules ONE delayed refetch (#2062). So does a live one when the row
+ * still carries the optimistic dates by then: the server moved nothing (it holds the
+ * task where it is, or the work is done), so it pushed nothing to correct the row with.
  */
 export function useRescheduleTask() {
   const queryClient = useQueryClient();
@@ -552,7 +574,7 @@ export function useRescheduleTask() {
       // without touching them. A future write path that bypasses this hook
       // silently opts out of reconciliation — there is no gate for that.
       recordSchedulePreview(snapshot, id, optimistic);
-      return { snapshot };
+      return { snapshot, optimisticRow: cachedTask(queryClient, projectId, id) };
     },
     onError: (err, payload, context) => {
       const { id, projectId } = payload;
@@ -593,7 +615,7 @@ export function useRescheduleTask() {
         mutateRef.current?.(payload),
       );
     },
-    onSuccess: (_data, { id, projectId }) => {
+    onSuccess: (_data, { id, projectId }, context) => {
       // Deliberately no immediate ['tasks'] invalidation — it would snap the bar back
       // to the pre-CPM value. With the socket live the pushed CPM event refreshes the
       // dependents; otherwise (only the 30 s fallback poll would) refetch once after
@@ -601,16 +623,26 @@ export function useRescheduleTask() {
       // key with no optimistic state, so refreshing the dragged task's Activity
       // feed here is safe (#1867).
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId, id] });
-      // Done work can keep its dates whatever it is dragged or resized to, so the run
-      // may move nothing and push no event that would replace the optimistic bar. It
-      // refetches with the socket live too.
-      const row = queryClient.getQueryData<Task[]>(['tasks', projectId])?.find((t) => t.id === id);
-      const mayStayPut = row !== undefined && isDoneTask(row);
-      if (mayStayPut || useWsConnectionStore.getState().state !== 'live') {
+      // A write the server holds, or one on done work, moves nothing and pushes no event
+      // that would correct the optimistic dates, so with the socket live the check is
+      // whether the row still carries the dates written here. Server dates that equal
+      // them cost one needless read, which is better than keeping a wrong date.
+      const settle = (waits: number) => {
         setTimeout(() => {
+          if (useWsConnectionStore.getState().state === 'live') {
+            const row = cachedTask(queryClient, projectId, id);
+            const written = context?.optimisticRow;
+            if (!row || !written || !sameDates(row, written)) return;
+            // Reading before the run lands would draw the pre-CPM dates.
+            if (useSchedulerStore.getState().isRecalculating && waits < MAX_RECALC_WAITS) {
+              settle(waits + 1);
+              return;
+            }
+          }
           void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
         }, DEGRADED_WS_REFETCH_MS);
-      }
+      };
+      settle(0);
     },
   });
 

@@ -29,7 +29,7 @@ beforeEach(() => {
   useSchedulerStore.setState({
     isRecalculating: false,
     cpmError: null,
-    recalculatedAt: null,
+    recalcSeq: 0,
   });
 });
 

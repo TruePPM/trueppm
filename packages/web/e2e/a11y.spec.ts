@@ -654,25 +654,34 @@ test.describe('accessibility @a11y — routes', () => {
     await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
 
-  test('project Calendar has no critical/serious WCAG violations', async ({ page }, testInfo) => {
-    // This route carried no axe scan at all until #3241 — which is the reason a
-    // seven-column grid of role-less <div>s, with no accessible names and no key
-    // handling anywhere in the file, sat here unremarked: nothing looked. The
-    // scan is the guard, not the fix; without it the next surface to lose its
-    // roles does so silently again.
-    //
-    // Anchored on the fixture tasks' own month: the calendar defaults to today,
-    // and a window with no tasks renders the empty state instead of the grid, so
-    // an unanchored scan would cover a different surface every month.
-    await page.goto(`/projects/${PROJECT_ID}/calendar?calAnchor=2026-01-12`);
-    await expect(page.getByRole('grid', { name: 'Calendar dates' })).toBeVisible({
-      timeout: 10_000,
-    });
+  // #4669: dark too — the grid carries filled semantic/brand surfaces.
+  for (const theme of ['light', 'dark'] as const)
+    test(`project Calendar${theme === 'dark' ? ' in dark mode' : ''} has no critical/serious WCAG violations`, async ({
+      page,
+    }, testInfo) => {
+      if (theme === 'dark') {
+        await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      // This route carried no axe scan at all until #3241 — which is the reason a
+      // seven-column grid of role-less <div>s, with no accessible names and no key
+      // handling anywhere in the file, sat here unremarked: nothing looked. The
+      // scan is the guard, not the fix; without it the next surface to lose its
+      // roles does so silently again.
+      //
+      // Anchored on the fixture tasks' own month: the calendar defaults to today,
+      // and a window with no tasks renders the empty state instead of the grid, so
+      // an unanchored scan would cover a different surface every month.
+      await page.goto(`/projects/${PROJECT_ID}/calendar?calAnchor=2026-01-12`);
+      await expect(page.getByRole('grid', { name: 'Calendar dates' })).toBeVisible({
+        timeout: 10_000,
+      });
+      if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
 
-    await expectNoA11yViolations(page, testInfo, {
-      gateModerate: true,
+      await expectNoA11yViolations(page, testInfo, {
+        gateModerate: true,
+      });
     });
-  });
 
   // #5224: dark too — `text-brand-primary` on `bg-brand-primary-light` chips.
   for (const theme of ['light', 'dark'] as const) {
@@ -752,6 +761,42 @@ test.describe('accessibility @a11y — routes', () => {
     // a mid-transition or off-screen control as "incomplete", not as a violation.
     await del.scrollIntoViewIfNeeded();
     await expect(del).toHaveCSS('opacity', '1');
+
+    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+  });
+
+  // #4669: the destructive controls that only exist after an action.
+  test('program Settings with Delete program armed in dark mode has no critical/serious WCAG violations', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await setupProgramMembers(page);
+    await page.goto(`/programs/${PROGRAM_ID}/settings`);
+    const confirm = page.getByLabel('Confirm delete by typing the program code or name');
+    await confirm.fill('A11YP');
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const del = page.getByRole('button', { name: 'Delete program', exact: true });
+    await expect(del).toBeEnabled();
+    await del.scrollIntoViewIfNeeded();
+    await expect(del).toHaveCSS('opacity', '1');
+
+    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+  });
+
+  test('task delete confirmation in dark mode has no critical/serious WCAG violations', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const card = page.getByRole('button', { name: /^Technical Design, \d/ });
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await card.focus();
+    await page.keyboard.press('e');
+    await page.getByRole('button', { name: 'Delete task' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Delete this task?' })).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/dark/);
 
     await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
@@ -1043,7 +1088,8 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
             hidden_views: [],
             role_context: 'unified',
             can_access_admin_settings: true,
-            workspace_role: 300,
+            // Owner in the dark run only, which arms the Owner-only Delete (#4669).
+            workspace_role: theme === 'dark' ? 400 : 300,
           }),
         }),
       );
@@ -1138,7 +1184,20 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
       // scan is worthless against the empty state.
       await expect(page.getByText('Apollo', { exact: true })).toBeVisible();
 
-      if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
+      if (theme === 'dark') {
+        await expect(page.locator('html')).toHaveClass(/dark/);
+        // #4669: axe skips disabled controls, so arm Delete workspace first.
+        const confirm = page.getByPlaceholder(/^Type .+ to confirm$/);
+        const phrase = (await confirm.getAttribute('placeholder'))!.replace(
+          /^Type (.+) to confirm$/,
+          '$1',
+        );
+        await confirm.fill(phrase);
+        const del = page.getByRole('button', { name: 'Delete workspace permanently' });
+        await expect(del).toBeEnabled();
+        await del.scrollIntoViewIfNeeded();
+        await expect(del).toHaveCSS('opacity', '1');
+      }
       await expectNoA11yViolations(page, testInfo, { gateModerate: true });
     });
   }

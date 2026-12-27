@@ -15,15 +15,17 @@
  *                        and record the moved count for the reforecast panel (#3158)
  *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false), re-read the project (#4831)
  *   project_calendar_changed → invalidate project (scheduling_calendar) + calendars
- *   task_created / task_deleted / task_restored → invalidate tasks
+ *   task_created / task_deleted / task_restored → invalidate tasks; delete and restore also
+ *                  invalidate poker + sprint-backlog (the server hides a round on a deleted task)
  *   task_updated → unless self-echo (actor_id === current user) or a duplicate/replayed
  *                  version (ADR-0152, #327): a plain field edit on a cached row reads that one
  *                  task back (GET /tasks/{id}/, coalesced) and splices it in (#2341); a status/progress/duration
  *                  edit also reads the cached ancestor summaries back, and a status change their
  *                  dependency successors (#4950); structural fields / owners / assignee / no
  *                  changed_fields / uncached row / failed read → invalidate tasks
- *   tasks_reordered / tasks_bulk_mutated → invalidate tasks
+ *   tasks_reordered / tasks_bulk_mutated → invalidate tasks (bulk also poker + sprint-backlog)
  *   tasks_restructured → invalidate tasks + dependencies (ungroup drops edges, undo restores them)
+ *                  + poker + sprint-backlog
  *   dependency_created / dependency_updated / dependency_deleted → invalidate dependencies,
  *                     splice the successor row (#4950); invalidate tasks if it cannot be resolved
  *   dependency_accepted / dependency_rejected / dependency_bulk_created
@@ -184,7 +186,13 @@ type InvalidateKey =
   | 'monte-carlo-latest'
   | 'project-resource-pool'
   | 'sprints'
-  | 'project-phases';
+  | 'project-phases'
+  | 'poker'
+  | 'sprint-backlog';
+// What the sprint planning card reads. The server hides a poker round while its task is
+// deleted, so every event that can carry a task delete or restore refreshes both: the
+// rounds, and the candidates the card offers next.
+const POKER_CARD_KEYS = ['poker', 'sprint-backlog'] as const;
 // Whole-project multi-page loads: invalidating one mid-flight stacks overlapping fetches.
 const SLOW_LOAD_KEYS: ReadonlySet<InvalidateKey> = new Set(['tasks', 'dependencies']);
 type ScheduleInvalidateFn = (...keys: InvalidateKey[]) => void;
@@ -282,6 +290,8 @@ function invalidateProjectCaches(
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === 'sprint' && q.queryKey[2] === 'burndown',
   });
+  // Poker rounds are keyed by sprint, so the first predicate misses them too.
+  void queryClient.invalidateQueries({ queryKey: ['poker'] });
   void queryClient.invalidateQueries({ queryKey: ['projects'] });
 }
 
@@ -461,19 +471,14 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     if (completedName === undefined || completedName.startsWith('import.')) {
       invalidateGettingStarted(queryClient);
     }
-    // task_run_completed from the scheduler carries result_summary with project_finish.
     // cpm_complete is still also broadcast for compatibility; this handles the task_run path.
     if (wasScheduling) {
-      if (resultSummary && typeof resultSummary.project_finish === 'string') {
-        setCpmComplete(resultSummary.project_finish);
-      } else {
-        // A recalc can complete successfully without producing a finish date —
-        // e.g. a project with no schedulable tasks, or a run that escalates to
-        // the program. Those paths never emit the compat cpm_complete event, so
-        // clear the spinner here regardless, or the "Recalculating…" badge
-        // spins forever (#1976).
-        setRecalculating(false);
-      }
+      // With or without a finish date in the summary. A recalc can complete without
+      // one (a project with no schedulable tasks, or a run that escalates to the
+      // program) and then no compat cpm_complete follows, so skipping it here left
+      // the "Recalculating…" badge spinning forever (#1976).
+      setCpmComplete();
+      staleDrivingChains(queryClient, projectIdRef.current);
       // Task-date freshness is owned by the task_dates_updated delta event
       // (ADR-0091) — we no longer invalidate the tasks query here. We still
       // refresh the project-finish pill and the shell health stats.
@@ -546,14 +551,10 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
 
   // --- Legacy CPM compat broadcast ---
   on('cpm_complete', (payload) => {
-    // cpm_complete is still emitted by the scheduler for any client that hasn't
-    // migrated to task_run_completed. Handle it here so nothing breaks during
-    // the transition period.
-    const projectFinish =
-      typeof payload.project_finish === 'string'
-        ? payload.project_finish
-        : new Date().toISOString();
-    setCpmComplete(projectFinish);
+    // Not redundant with task_run_completed: a program pass sends every member
+    // project this event, and a client that connected mid-run knows no run name.
+    setCpmComplete();
+    staleDrivingChains(queryClient, projectIdRef.current);
     refreshScheduleFailedMarker('succeeded');
     // The tasks cache is maintained by task_dates_updated (ADR-0091); the
     // coarse compat event no longer invalidates it. Pill + stats only.
@@ -798,7 +799,7 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       });
     }
   });
-  on(['task_created', 'task_deleted', 'task_restored'], (payload) => {
+  on(['task_created', 'task_deleted', 'task_restored'], (payload, eventType) => {
     // 'project-phases': a new or restored phase brings its saved color (#5210).
     scheduleInvalidate(
       'tasks',
@@ -808,6 +809,8 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       'project-phases',
       ...OVERVIEW_KEYS,
     );
+    // A task just created has no round to hide.
+    if (eventType !== 'task_created') scheduleInvalidate(...POKER_CARD_KEYS);
     // The drawer Activity tab merges the per-task history feed (#1867) —
     // create/delete/restore all append a history record for the affected task.
     const historyTaskId = typeof payload.id === 'string' ? payload.id : null;
@@ -933,7 +936,10 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // collaborator's resource pool is invalidated on every bulk mutation (#2793).
       // This is cheap: invalidation only marks the query stale, and only an
       // observer that is mounted right now (roster, capacity view) refetches.
-      if (event_type === 'tasks_bulk_mutated') scheduleInvalidate('project-resource-pool');
+      // The ids do not say which rows were deleted, so the poker card refreshes too.
+      if (event_type === 'tasks_bulk_mutated') {
+        scheduleInvalidate('project-resource-pool', ...POKER_CARD_KEYS);
+      }
     },
   );
 
@@ -950,6 +956,7 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
     scheduleInvalidate('tasks');
     scheduleInvalidate('dependencies');
     scheduleInvalidate(...OVERVIEW_KEYS);
+    scheduleInvalidate(...POKER_CARD_KEYS);
   });
 
   // --- Product-backlog priority_rank change (ADR-0105 auto-rank / ADR-0110 reorder) ---
@@ -1302,6 +1309,11 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
     void queryClient.invalidateQueries({
       queryKey: ['project-milestones', projectIdRef.current],
     });
+    // Today reads the band from the overview, and the story picker from the sprint.
+    void queryClient.invalidateQueries({
+      queryKey: ['project-overview', projectIdRef.current],
+    });
+    void queryClient.invalidateQueries({ queryKey: ['sprints', projectIdRef.current] });
     void queryClient.invalidateQueries({
       predicate: (q) => q.queryKey[0] === 'reforecast-preview',
     });
@@ -1554,6 +1566,26 @@ interface InvalidateTimerRefs {
 }
 
 /**
+ * Mark every cached driving chain of the project out of date, without fetching.
+ *
+ * The read is a full CPM pass on the server and is throttled, so an open panel
+ * refetches once per burst through `useAfterRecalculation`. This covers the chains no
+ * panel is showing: `useDrivingChain` never goes stale on its own, so reopening a task
+ * would otherwise show the chain from before the recalculation.
+ */
+function staleDrivingChains(
+  queryClient: QueryClient,
+  projectId: string | null | undefined,
+): void {
+  for (const queryKey of [
+    ['schedule', 'driving-chain', projectId],
+    ['driving-chain', projectId],
+  ]) {
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+  }
+}
+
+/**
  * Build the throttled `scheduleInvalidate` used to coalesce a burst of
  * invalidations into one refetch per query key per window. High-frequency
  * mutation events (task_*, dependency_*, cpm_complete, bulk/reorder,
@@ -1585,6 +1617,8 @@ function makeScheduleInvalidate(
           continue;
         }
         if (key === 'project-cost') invalidateCost(queryClient, projectIdRef.current);
+        // Keyed by sprint, not by project.
+        else if (key === 'poker') void queryClient.invalidateQueries({ queryKey: [key] });
         else void queryClient.invalidateQueries({ queryKey });
       }
       if (refs.pending.current.size > 0) {

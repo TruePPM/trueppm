@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { expectNoA11yViolations } from './fixtures';
 
 /**
  * Workspace Settings → Retention & purge E2E (#693, ADR-0173).
@@ -173,5 +174,21 @@ test.describe('Workspace Settings → Retention & purge', () => {
     await page.goto('/settings/health/retention');
 
     await expect(page.getByText('No purges recorded yet', { exact: false })).toBeVisible();
+  });
+
+  test('the page and its purge confirmation pass axe in dark mode (#4669)', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await setup(page);
+    await page.goto('/settings/health/retention');
+    await expect(page.getByRole('heading', { name: 'Recent purges' })).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+
+    await page.getByRole('button', { name: 'Run purge now' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Run purge now?' })).toBeVisible();
+    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
 });

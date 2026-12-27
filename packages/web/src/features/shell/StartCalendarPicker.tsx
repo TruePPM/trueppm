@@ -50,6 +50,7 @@ export function StartCalendarPicker({
         form={formId}
         aria-label="Working calendar"
         style={{ backgroundImage: SELECT_CHEVRON }}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="h-9 pl-3 pr-8 rounded-control border border-neutral-border bg-neutral-surface
           text-sm text-neutral-text-primary appearance-none bg-no-repeat bg-[right_0.5rem_center]
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1

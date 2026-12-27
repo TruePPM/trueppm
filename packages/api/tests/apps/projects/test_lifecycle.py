@@ -34,6 +34,7 @@ from trueppm_api.apps.projects.models import (
     Dependency,
     Program,
     Project,
+    ProjectLifecycle,
     Risk,
     Sprint,
     SprintState,
@@ -956,6 +957,95 @@ def test_split_program_leaves_unlisted_projects_on_closed_parent(
 
 
 @pytest.mark.django_db
+def test_split_program_records_who_moved_what(
+    owner: object, program: Program, calendar: Calendar
+) -> None:
+    """One audit row, listed by the audit endpoint, with the full mapping (#1276)."""
+    from trueppm_api.apps.workspace.models import AuditEvent
+
+    moved = _project_in_program(program, calendar, "Moved")
+    stayed = _project_in_program(program, calendar, "Stayed")
+
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/split/",
+        {
+            "splits": [
+                {"name": "North", "project_ids": [str(moved.pk)]},
+                {"name": "Empty", "project_ids": []},
+            ]
+        },
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    north, empty = resp.data["sub_programs"]
+
+    viewer = User.objects.create_superuser(username="audit-reader", password="pw")
+    listing = _client(viewer).get("/api/v1/workspace/audit-events/?event_type=program_split")
+    assert listing.status_code == 200, listing.content
+    [row] = listing.data["results"]
+    event = AuditEvent.objects.get(event_type="program_split")
+    assert event.actor == owner
+    assert (event.target_type, event.target_id, event.target_label) == (
+        "program",
+        program.pk,
+        program.name,
+    )
+    assert row["actor_label"] == event.actor_label != ""
+    assert row["created_at"]
+    assert row["metadata"] == {
+        "splits": [
+            {
+                "program_id": north["id"],
+                "program_name": "North",
+                "projects": [{"id": str(moved.pk), "name": "Moved"}],
+            },
+            {"program_id": empty["id"], "program_name": "Empty", "projects": []},
+        ],
+        "remaining_projects": [{"id": str(stayed.pk), "name": "Stayed"}],
+    }
+
+
+@pytest.mark.django_db
+def test_split_audit_row_is_not_readable_by_a_plain_member(
+    other_user: object, owner: object, program: Program
+) -> None:
+    """The mapping names programs and projects, so it stays behind the Admin gate."""
+    from trueppm_api.apps.workspace.models import (
+        AuditEvent,
+        Workspace,
+        WorkspaceMembership,
+        WorkspaceRole,
+    )
+
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=other_user, role=WorkspaceRole.MEMBER
+    )
+    _client(owner).post(
+        f"/api/v1/programs/{program.pk}/split/",
+        {"splits": [{"name": "North", "project_ids": []}]},
+        format="json",
+    )
+    assert AuditEvent.objects.filter(event_type="program_split").exists()
+    assert _client(other_user).get("/api/v1/workspace/audit-events/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_refused_split_records_nothing(owner: object, program: Program, calendar: Calendar) -> None:
+    from trueppm_api.apps.workspace.models import AuditEvent
+
+    foreign = Project.objects.create(
+        name="Outsider", start_date=date(2026, 4, 1), calendar=calendar
+    )
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/split/",
+        {"splits": [{"name": "X", "project_ids": [str(foreign.pk)]}]},
+        format="json",
+    )
+    assert resp.status_code == 400
+    assert not AuditEvent.objects.filter(event_type="program_split").exists()
+
+
+@pytest.mark.django_db
 def test_split_program_bumps_moved_project_server_version(
     owner: object, program: Program, calendar: Calendar
 ) -> None:
@@ -1286,3 +1376,39 @@ def test_sponsorship_transfer_accepts_int_and_numeric_string_ids(
     assert ProgramMembership.objects.get(program=program, user=other_user).role == Role.OWNER
     program.refresh_from_db()
     assert program.lead_id == other_user.pk
+
+
+@pytest.mark.django_db
+def test_split_drafts_names_own_drafts_and_counts_the_rest(
+    owner: object, other_user: object, program: Program, calendar: Calendar
+) -> None:
+    """The split review sees drafts the roster hides, without naming others' (#1276)."""
+    mine = _project_in_program(program, calendar, "My draft")
+    theirs = _project_in_program(program, calendar, "Their draft")
+    Project.objects.filter(pk__in=[mine.pk, theirs.pk]).update(lifecycle=ProjectLifecycle.DRAFT)
+    _project_in_program(program, calendar, "Active")
+    ProjectMembership.objects.create(project=mine, user=owner, role=Role.OWNER)
+    ProjectMembership.objects.filter(project=theirs, user=owner).delete()
+    ProjectMembership.objects.create(project=theirs, user=other_user, role=Role.OWNER)
+
+    url = f"/api/v1/programs/{program.pk}/split-drafts/"
+    resp = _client(owner).get(url)
+    assert resp.status_code == 200, resp.content
+    assert resp.json() == {
+        "projects": [{"id": str(mine.pk), "name": "My draft"}],
+        "hidden_count": 1,
+    }
+
+    ProgramMembership.objects.create(program=program, user=other_user, role=Role.ADMIN)
+    assert _client(other_user).get(url).status_code == 403
+
+    moved = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/split/",
+        {"splits": [{"name": "North", "project_ids": [str(mine.pk)]}]},
+        format="json",
+    )
+    assert moved.status_code == 200, moved.content
+    mine.refresh_from_db()
+    theirs.refresh_from_db()
+    assert str(mine.program_id) == moved.data["sub_programs"][0]["id"]
+    assert theirs.program_id == program.pk

@@ -251,6 +251,10 @@ From 0.5, a vote's `value` must be a card on the project's `effective_estimation
 in a revealed round. Any other number returns `400` with the error keyed by the field.
 Through 0.4 both accept only 1, 2, 3, 5, 8, 13 and 21.
 
+From 0.5, a commit also takes an optional `rationale` (up to 1,000 characters). A round
+returns `rationale`, and `previous_round` (`committed_points`, `rationale`,
+`committed_at`, or null) for the task's latest earlier committed round in the project.
+
 See [Estimation poker](/features/estimation-poker/).
 
 ## Retro board items

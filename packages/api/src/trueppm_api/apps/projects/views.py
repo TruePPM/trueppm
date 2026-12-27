@@ -127,6 +127,11 @@ from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTEN
 from trueppm_api.apps.projects.commitment_status_serializers import (
     SprintCommitmentStatusSerializer,
 )
+from trueppm_api.apps.projects.methodology_provenance import (
+    MethodologyProvenanceSerializer,
+    may_see_methodology_actor,
+    object_provenance,
+)
 from trueppm_api.apps.projects.metric_provenance import (
     BURN_COMBINED_DEFINED,
     BURN_DEFINED,
@@ -143,6 +148,10 @@ from trueppm_api.apps.projects.metric_provenance import (
     definitions_for,
     latest_forecast_result,
     task_slip_definitions,
+)
+from trueppm_api.apps.projects.milestone_confidence import (
+    milestone_confidence,
+    project_milestone_confidence,
 )
 from trueppm_api.apps.projects.models import (
     _HISTORY_EXCLUDED_TASK,
@@ -273,6 +282,7 @@ from trueppm_api.apps.projects.serializers import (
     MeActiveSprintCardSerializer,
     MeWorkActiveSprintSerializer,
     MeWorkTaskSerializer,
+    MilestoneForecastSerializer,
     MilestoneListItemSerializer,
     MyApiTokenCreateSerializer,
     MyApiTokenMintedSerializer,
@@ -293,6 +303,7 @@ from trueppm_api.apps.projects.serializers import (
     ProjectExportJobSerializer,
     ProjectForecastSerializer,
     ProjectIntegrationsSummarySerializer,
+    ProjectMilestoneConfidenceSerializer,
     ProjectMyTasksSerializer,
     ProjectOverviewSerializer,
     ProjectResourceAllocationSerializer,
@@ -2115,7 +2126,9 @@ class ProjectViewSet(
         # what was reported about a project does not stop being the team's to read once
         # the project is closed. Named here rather than left to the default clause so
         # narrowing it is a deliberate edit to a line that says why.
-        if self.action in ("visit", "template_divergence"):
+        # `methodology_provenance` (#3297) is the same shape: when a setting last changed is
+        # still a fair question about an archived project. Its body withholds the name.
+        if self.action in ("visit", "template_divergence", "methodology_provenance"):
             return [IsAuthenticated(), IsProjectMember()]
         # Decisions list (ADR-0167, #748): any project member reaches the endpoint; the
         # finer team-vs-oversight read gate is enforced in the action body via
@@ -5169,6 +5182,26 @@ class ProjectViewSet(
         return Response(sections, status=status.HTTP_200_OK)
 
     @extend_schema(
+        summary="Get who last changed this project's methodology, and when",
+        responses={200: MethodologyProvenanceSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="methodology-provenance")
+    def methodology_provenance(self, request: Request, pk: str | None = None) -> Response:
+        """The last change to this project's own methodology (ADR-1721, #3297).
+
+        Any project member may read when. ``set_by`` is ``null`` below Scheduler, the role
+        that may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.
+        """
+        from trueppm_api.apps.access.permissions import effective_project_role
+
+        project = self.get_object()
+        self.check_object_permissions(request, project)
+        show_actor = may_see_methodology_actor(
+            request, role=effective_project_role(request, project.pk), floor=Role.SCHEDULER
+        )
+        return Response(object_provenance(project, show_actor=show_actor))
+
+    @extend_schema(
         summary="Get this project's template-divergence digest",
         description=(
             "How this project has diverged from the template it was created from "
@@ -7435,9 +7468,13 @@ def _attach_target_milestone_rollups(sprints: list[Sprint]) -> None:
     if not milestones:
         return
     feeds = batch_milestone_feeds(milestones)
+    forecasts = milestone_confidence(milestones)
     for sprint in sprints:
         if sprint.target_milestone_id is not None:
             sprint._target_milestone_feed = feeds.get(  # type: ignore[attr-defined]
+                sprint.target_milestone_id
+            )
+            sprint._target_milestone_forecast = forecasts.get(  # type: ignore[attr-defined]
                 sprint.target_milestone_id
             )
 
@@ -16094,7 +16131,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         spi, health = _project_spi_and_health(project, today)
 
         # ── Next milestone ─────────────────────────────────────────────────
-        next_milestone_qs = (
+        next_task = (
             Task.objects.filter(
                 project=project,
                 is_deleted=False,
@@ -16102,12 +16139,22 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 early_finish__gte=today,
             )
             .order_by("early_finish")
-            .values("id", "name", "short_id", "early_finish", "percent_complete", "total_float")
+            .only(
+                "id",
+                "project_id",
+                "name",
+                "short_id",
+                "early_finish",
+                "percent_complete",
+                "total_float",
+                *FINISH_READING_FIELDS,
+            )
             .first()
         )
         next_milestone = None
-        if next_milestone_qs:
-            early_finish: datetime.date | None = next_milestone_qs["early_finish"]
+        if next_task is not None:
+            forecast = milestone_confidence([next_task])[next_task.pk]
+            early_finish: datetime.date | None = next_task.early_finish
             # #5103: the milestone's own row in the ACTIVE baseline (has_cpm_dates
             # only, as everywhere a baseline finish is read), so the milestones
             # table can print "baseline <date>" beside the forecast. One query.
@@ -16117,21 +16164,22 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                     baseline__is_active=True,
                     baseline__is_deleted=False,
                     baseline__has_cpm_dates=True,
-                    task_id=next_milestone_qs["id"],
+                    task_id=next_task.id,
                 )
                 .values_list("finish", flat=True)
                 .first()
             )
             next_milestone = {
-                "id": str(next_milestone_qs["id"]),
+                "id": str(next_task.id),
                 "qualified_id": format_qualified_ref(
-                    project.code, format_short_id_display(next_milestone_qs["short_id"], "T")
+                    project.code, format_short_id_display(next_task.short_id, "T")
                 ),
-                "name": next_milestone_qs["name"],
+                "name": next_task.name,
                 "date": early_finish.isoformat() if early_finish else None,
-                "percent_complete": next_milestone_qs["percent_complete"],
+                "percent_complete": next_task.percent_complete,
                 "baseline_date": baseline_finish.isoformat() if baseline_finish else None,
-                "total_float": next_milestone_qs["total_float"],
+                "total_float": next_task.total_float,
+                "forecast": MilestoneForecastSerializer(forecast).data,
             }
 
         # ── Risk counts (open + high-severity band) ───────────────────────
@@ -23109,6 +23157,9 @@ class ProjectForecastView(McpReadableViewMixin, APIView):
                 "sprints_to_complete_low": stc_low,
                 "sprints_to_complete_high": stc_high,
                 "milestones": milestones,
+                "milestone_confidence": ProjectMilestoneConfidenceSerializer(
+                    cast(Any, project_milestone_confidence(project.pk)), many=True
+                ).data,
                 "headline_forecast_kind": headline_kind,
                 "headline_forecast_reason": headline_reason,
             },

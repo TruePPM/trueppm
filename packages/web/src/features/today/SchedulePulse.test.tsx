@@ -1,6 +1,11 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render as rtlRender, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import type { ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SchedulePulse } from './SchedulePulse';
+import { makeMilestoneForecast, notComputedForecast } from '@/test/milestoneForecast';
+
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 const useProjectScheduleSummary = vi.fn();
 const useActiveSprint = vi.fn();
@@ -104,6 +109,82 @@ describe('SchedulePulse', () => {
     expect(screen.getByText('Beta · 40%')).toBeInTheDocument();
   });
 
+  describe('drill-throughs and milestone confidence (#1298)', () => {
+    function withOverview(over: Record<string, unknown>) {
+      useProjectScheduleSummary.mockReturnValue({
+        data: { ...OVERVIEW, ...over },
+        isLoading: false,
+        error: null,
+      });
+      render(<SchedulePulse projectId="p1" />);
+    }
+    const withForecast = (forecast: unknown) =>
+      withOverview({ next_milestone: { ...OVERVIEW.next_milestone, forecast } });
+
+    it.each([
+      ['Critical: 5. View critical tasks.', '/projects/p1/grid?critical=1&leaf=1'],
+      ['Late: 2. View late tasks.', '/projects/p1/grid?due=overdue&leaf=1'],
+      ['Schedule health: At risk, SPI 0.92. View the schedule.', '/projects/p1/schedule'],
+      ['Next milestone: Beta · 40%. View the milestone.', '/projects/p1/tasks/m1'],
+    ])('links "%s"', (name, href) => {
+      render(<SchedulePulse projectId="p1" />);
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    });
+
+    it('leaves a zero count as plain text', () => {
+      withOverview({ critical_task_count: 0, tasks_late_count: 0 });
+      expect(screen.getAllByText('0')).toHaveLength(2);
+      expect(screen.queryByRole('link', { name: /critical tasks|late tasks/ })).toBeNull();
+    });
+
+    it('AGILE renders no link, so none can open a hidden Schedule tab', () => {
+      useProject.mockReturnValue({ data: { effective_methodology: 'AGILE' } });
+      render(<SchedulePulse projectId="p1" />);
+      expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('shows the tier with both dates, the basis and the age, and defines it', () => {
+      withForecast(makeMilestoneForecast());
+      const chip = screen.getByTestId('pulse-milestone-confidence');
+      expect(chip).toHaveTextContent(
+        'Medium est. Jul 1 – Jul 8 (velocity estimate) · as of Sprint 13, 3 days ago',
+      );
+      expect(chip).not.toHaveTextContent('Out of date');
+      const term = screen.getByRole('button', { name: 'Medium' });
+      act(() => term.focus());
+      expect(screen.getByRole('tooltip')).toHaveTextContent('not the probability');
+    });
+
+    it('says when the band is out of date', () => {
+      withForecast(makeMilestoneForecast({ is_stale: true, stale_reason: 'finish_moved' }));
+      expect(screen.getByTestId('pulse-milestone-confidence')).toHaveTextContent(
+        'Out of date: the plan has moved since',
+      );
+    });
+
+    it('gives the reason when no forecast was computed', () => {
+      withForecast(notComputedForecast('no_forecast_yet'));
+      expect(screen.getByTestId('pulse-milestone-confidence')).toHaveTextContent(
+        'Not computed: no forecast has been made since its sprint was bound',
+      );
+    });
+
+    it('uses the project’s own word for a sprint in the reason', () => {
+      useProject.mockReturnValue({
+        data: { effective_methodology: 'HYBRID', effective_iteration_label: 'Iteration' },
+      });
+      withForecast(notComputedForecast('no_forecast_yet'));
+      expect(screen.getByTestId('pulse-milestone-confidence')).toHaveTextContent(
+        'Not computed: no forecast has been made since its iteration was bound',
+      );
+    });
+
+    it('omits the chip for an older API that sends no forecast', () => {
+      render(<SchedulePulse projectId="p1" />);
+      expect(screen.queryByTestId('pulse-milestone-confidence')).toBeNull();
+    });
+  });
+
   it('derives the active sprint percent from board tasks (board → schedule rollup)', () => {
     useScheduleTasks.mockReturnValue({
       tasks: [
@@ -135,7 +216,9 @@ describe('SchedulePulse', () => {
     const bar = screen.getByRole('progressbar');
     expect(bar).toHaveAttribute('tabindex', '0');
     act(() => bar.focus());
-    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('50% complete · 1 of 2 tasks');
+    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(
+      '50% complete · 1 of 2 tasks',
+    );
     expect(bar).not.toHaveAttribute('aria-describedby');
   });
 

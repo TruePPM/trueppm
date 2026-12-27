@@ -182,6 +182,14 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
   };
 }
 
+// The line's own states are covered with the component and the hook. "Unknown" renders
+// nothing, so a test that does not set an answer sees the page without the line.
+const useMethodologyProvenance = vi.fn();
+vi.mock('../hooks/useMethodologyProvenance', () => ({
+  useMethodologyProvenance: (path: string | undefined, value: string | undefined) =>
+    (useMethodologyProvenance(path, value) as unknown) ?? { status: 'unknown' },
+}));
+
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -332,6 +340,26 @@ describe('ProgramGeneralPage (settings)', () => {
     const hint = document.getElementById(describedBy as string);
     expect(hint).not.toBeNull();
     expect(hint).toHaveTextContent(/New projects created in this program start with this/i);
+  });
+
+  it('describes the disabled control with this program’s own saved value under a lock (#3297)', () => {
+    useWorkspaceSettings.mockReturnValue({ data: { methodologyOverridePolicy: 'inherit' } });
+    useProgram.mockReturnValue({
+      data: makeProgram({ methodology: 'HYBRID', effective_methodology: 'WATERFALL' }),
+    });
+    useMethodologyProvenance.mockReturnValue({
+      status: 'changed',
+      setAt: '2026-08-12T12:00:00Z',
+      setBy: 'K. Hair',
+    });
+    renderPage();
+    const group = screen.getByRole('radiogroup', { name: 'Methodology' });
+    expect(group).toHaveAccessibleDescription(
+      /Set to Hybrid by K\. Hair on .* · applies to new projects only/,
+    );
+    expect(screen.getByRole('radio', { name: 'Hybrid' })).toBeDisabled();
+    expect(useMethodologyProvenance).toHaveBeenCalledWith('/programs/p-1', 'HYBRID');
+    useMethodologyProvenance.mockReset();
   });
 
   // #2549: ProgramViewSet.update/partial_update is gated by IsProgramNotClosed,

@@ -243,7 +243,7 @@ return `429` with the same `Retry-After` envelope shown above.
 | `password_reset` | 5/min | Password-reset request + confirm |
 | `refresh` | 60/min | JWT refresh |
 | `user_search` | 60/min | Member-invite user typeahead |
-| `omni_search` | 60/min (`TRUEPPM_THROTTLE_OMNI_SEARCH_RATE`) | ⌘K Epic/Story omni-search |
+| `omni_search` | 60/min (`TRUEPPM_THROTTLE_OMNI_SEARCH_RATE`) | ⌘K Epic/Story omni-search. From 0.5 it will also cover task note search (`/projects/{id}/notes/search/`), in the same bucket |
 | `resolve` | 120/min (`TRUEPPM_THROTTLE_RESOLVE_RATE`) | Key resolver and key suggestion (`/resolve/`, `/keys/`), per account |
 | `ws_ticket` | 120/min | WebSocket connection-ticket minting |
 | `invite_resend` | 5/min | Workspace invite resend |

@@ -106,6 +106,13 @@ describe('dragStore', () => {
       expect(s.worstMilestone).toBeNull();
     });
 
+    it('gives the keys back to the bars after a keyboard reschedule (#5530)', () => {
+      useDragStore.getState().startDrag('t1', true);
+      useDragStore.getState().setKeyboardDelta(2);
+      useDragStore.getState().commitDrag('2025-06-01');
+      expect(useDragStore.getState()).toMatchObject({ isKeyboardMode: false, keyboardDelta: 0 });
+    });
+
     it('sets confirmedStart when provided', () => {
       useDragStore.getState().commitDrag('2025-06-01');
       expect(useDragStore.getState().confirmedStart).toBe('2025-06-01');

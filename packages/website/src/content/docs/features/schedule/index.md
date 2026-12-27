@@ -364,6 +364,10 @@ use.
 - **Pointer events** throughout (no mouse/touch branching); pinch-to-zoom via two simultaneous active pointers
 - **Keyboard reschedule** as a WCAG 2.1.1 alternative (left/right arrows nudge dates; Enter confirms; Esc cancels) — see issue #34
 
+  :::note[Ships in 0.5]
+  Pressing `D` during a keyboard reschedule will let you type an exact date, and confirming it will save that date. If the schedule holds the task later than the date you ask for, for example behind a predecessor, the bar will show the held date and a message will give the start-no-earlier-than date that was saved. **Escape** or **Cancel** in the date box will return you to the reschedule without saving.
+  :::
+
 ### The confirmation popover names what moves with the task
 
 Releasing a drag or a resize opens a **Confirm / Cancel** popover. Under the task's own change (the old and new start, or the old and new duration) it carries one line from the same live calculation that drew the preview: how many downstream tasks move, and whether the project finish moves with them, for example "3 downstream tasks move; finish 2d later" or "No downstream tasks move; finish unchanged". The finish clause compares the project's latest finish before and after, so a task that is not on the longest chain reads "finish unchanged" even when its successors shift. This is the in-browser preview; the schedule the server then computes is the one that is saved.
@@ -533,7 +537,7 @@ The header badge (**Critical · 0 wd float** or **Near-critical · 6 wd float**)
 
 - **Copy as text** copies the whole chain as plain text, wrapped at 60 characters, for a status report. It includes everything the screen shows, plus the near-critical threshold, the unit key and when the schedule was computed.
 - **Open network view** (screens 768 px and wider) draws the upstream chain as a diagram you can move through with the arrow keys.
-- **Refresh** asks the server again. After a schedule recompute the section refreshes on its own and stays readable, dimmed, while it updates. If the server is busy it shows a countdown and waits for you to try again.
+- **Refresh** asks the server again. After a schedule recompute the section refreshes on its own and stays readable, dimmed, while it updates. A Viewer gets no live updates, so for them it refreshes every five minutes while it is open. If the server is busy it shows a countdown and waits for you to try again.
 
 Backlog items, uncommitted tasks, summary tasks and tasks without dependency links have no chain, and the section says why instead.
 

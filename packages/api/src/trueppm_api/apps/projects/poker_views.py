@@ -9,7 +9,8 @@ enforced per-object via ``check_object_permissions`` on the resolved project, no
   POST /api/v1/poker/<pk>/vote/                  — upsert my vote (participant)
   POST /api/v1/poker/<pk>/reveal/                — open -> revealed (facilitator)
   POST /api/v1/poker/<pk>/reopen/                — revealed -> open (facilitator)
-  POST /api/v1/poker/<pk>/commit/                — write story_points, close (facilitator)
+  POST /api/v1/poker/<pk>/commit/                — write story_points, close (facilitator);
+                                                   optional {rationale} kept on the round
   POST /api/v1/poker/<pk>/cancel/                — abandon the round (facilitator)
 
 Facilitator = ``can_manage_scope_with_facet`` (Admin+ OR Scrum-Master/Product-Owner facet,
@@ -45,6 +46,7 @@ from trueppm_api.apps.access.permissions import (
 from trueppm_api.apps.projects import poker_services
 from trueppm_api.apps.projects.estimation_scale import ALL_CARD_VALUES
 from trueppm_api.apps.projects.models import (
+    POKER_RATIONALE_MAX_CHARS,
     PokerSession,
     PokerSessionState,
     Project,
@@ -77,6 +79,13 @@ class _PokerRevealedVoteSerializer(serializers.Serializer[Any]):
     comment = serializers.CharField()
 
 
+@extend_schema_serializer(component_name="PokerPreviousRound")
+class _PokerPreviousRoundSerializer(serializers.Serializer[Any]):
+    committed_points = serializers.IntegerField()
+    rationale = serializers.CharField()
+    committed_at = serializers.DateTimeField(source="closed_at")
+
+
 class PokerSessionSerializer(serializers.Serializer[Any]):
     """Privacy-filtered poker round (ADR-0179 §2).
 
@@ -90,6 +99,12 @@ class PokerSessionSerializer(serializers.Serializer[Any]):
     task = serializers.SerializerMethodField()
     state = serializers.ChoiceField(choices=PokerSessionState.choices)
     committed_points = serializers.IntegerField(allow_null=True)
+    rationale = serializers.CharField(
+        help_text="Why the round committed this value. Empty until committed, or if none given."
+    )
+    previous_round = serializers.SerializerMethodField(
+        help_text="The task's latest earlier committed round in this project, or null."
+    )
     started_by = _MentionAuthorMiniSerializer(read_only=True, allow_null=True)
     started_at = serializers.DateTimeField()
     my_vote = serializers.SerializerMethodField()
@@ -100,6 +115,11 @@ class PokerSessionSerializer(serializers.Serializer[Any]):
     @extend_schema_field(_PokerTaskSerializer())
     def get_task(self, obj: PokerSession) -> dict[str, Any]:
         return _PokerTaskSerializer(obj).data
+
+    @extend_schema_field(_PokerPreviousRoundSerializer(allow_null=True))
+    def get_previous_round(self, obj: PokerSession) -> dict[str, Any] | None:
+        previous = self.context.get("previous_rounds", {}).get(obj.task_id)
+        return _PokerPreviousRoundSerializer(previous).data if previous else None
 
     def _uid(self) -> Any:
         request = self.context.get("request")
@@ -157,6 +177,13 @@ class CommitPokerSerializer(serializers.Serializer[Any]):
     """
 
     points = serializers.ChoiceField(choices=ALL_CARD_VALUES)
+    rationale = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=POKER_RATIONALE_MAX_CHARS,
+        default="",
+        help_text="Optional note on why the team agreed on this value.",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -192,8 +219,12 @@ class _PokerBase(APIView):
         return sprint
 
     def _session(self, pk: str) -> PokerSession:
+        # A round on a deleted task is hidden like the task itself. The row stays,
+        # so restoring the task brings the round back.
         session = get_object_or_404(
-            PokerSession.objects.select_related("sprint__project", "task"), pk=pk
+            PokerSession.objects.select_related("sprint__project", "task"),
+            pk=pk,
+            task__is_deleted=False,
         )
         self.check_object_permissions(self.request, session.sprint.project)
         return session
@@ -221,6 +252,7 @@ class _PokerBase(APIView):
         ctx = {
             "request": self.request,
             "participant_count": len(team_member_user_ids(project_id)),
+            "previous_rounds": poker_services.previous_rounds([session], project_id),
         }
         return PokerSessionSerializer(session, context=ctx).data
 
@@ -266,6 +298,7 @@ class SprintPokerView(_PokerBase):
         ctx = {
             "request": request,
             "participant_count": len(team_member_user_ids(sprint.project_id)),
+            "previous_rounds": poker_services.previous_rounds(sessions, sprint.project_id),
         }
         return Response(PokerSessionSerializer(sessions, many=True, context=ctx).data)
 
@@ -386,7 +419,9 @@ class PokerCommitView(_PokerBase):
         body.is_valid(raise_exception=True)
         try:
             session = poker_services.commit_points(
-                session_id=session.pk, points=body.validated_data["points"]
+                session_id=session.pk,
+                points=body.validated_data["points"],
+                rationale=body.validated_data["rationale"],
             )
         except PokerConflict as exc:
             return self._conflict(exc)

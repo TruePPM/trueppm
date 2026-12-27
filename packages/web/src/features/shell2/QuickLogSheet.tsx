@@ -15,6 +15,7 @@ import {
   type HoursByTask,
 } from './quickLogModel';
 
+// not a placeholder (rule 122 scope): disabled at zero or with nothing to log (boundary), or while pending
 const STEP_BTN =
   'flex h-11 w-11 items-center justify-center rounded-full border border-p1-hairline text-lg text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus aria-disabled:opacity-40';
 
@@ -243,6 +244,7 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
               type="button"
               onClick={() => void save()}
               aria-disabled={entries.length === 0 || saving}
+              // not a placeholder (rule 122 scope): disabled with nothing to log (boundary) or while pending
               className="h-11 w-full rounded-md bg-p1-brand text-sm font-medium text-p1-on-brand focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-offset-2 aria-disabled:opacity-50"
             >
               {saving ? 'Saving…' : entries.length > 0 ? `Save ${formatHours(total)}` : 'Save'}

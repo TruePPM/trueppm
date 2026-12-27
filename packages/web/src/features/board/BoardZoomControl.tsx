@@ -17,6 +17,7 @@ export interface BoardZoomControlProps {
   onZoomChange: (z: BoardZoom) => void;
 }
 
+// not a placeholder (rule 122 scope): disabled at the zoom limit (boundary)
 const STEP_BTN = [
   'flex h-7 w-7 items-center justify-center text-sm text-neutral-text-primary',
   'hover:bg-neutral-surface-raised disabled:opacity-40 disabled:cursor-default',

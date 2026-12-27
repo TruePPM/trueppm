@@ -35,6 +35,31 @@ poker** card appears in the planning workspace.
 If the team can't agree, the facilitator can **re-vote** — reopening the round keeps the
 existing votes so people adjust rather than start over.
 
+## Keeping the reason with the number
+
+:::note[Ships in 0.5]
+The commit rationale ships in 0.5.
+:::
+
+When committing, the facilitator will be able to add an optional **Why this estimate?** note
+of up to 1,000 characters: the assumptions, the risk, or the reason for 8 rather than 3. The
+note is stored on the committed round with its points.
+
+The next time the same item is put to poker in the same project, the card will offer that
+note under **Why the last estimate**. The web card only starts a round on an item that has no
+story points, so you will see the note only after the item's points are cleared. It stays
+closed while voting is open, so the earlier number does not anchor anyone, and opens after
+the reveal.
+
+Only what the facilitator types is kept. Vote comments are not copied into the note and stay
+with their own round. Every project member who can read a poker round can read the note. It is
+not exported with the project and is not available through the MCP server (Refs #5578).
+
+In the API, `POST /api/v1/poker/{id}/commit/` takes an optional `rationale`. A round carries
+`rationale`, and `previous_round` (`committed_points`, `rationale`, `committed_at`) for the
+item's latest earlier committed round. There is no endpoint that lists past rounds: you read
+the previous one by opening a new round for the item.
+
 ## Live and team-owned
 
 Poker is a live team ceremony: everyone votes at once from their own screen, and
