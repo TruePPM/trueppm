@@ -1248,7 +1248,7 @@ function PinnedTier({
               its wording is what a screen reader is spoken on first load, and
               it is the rail's narrowest line. */}
           <p role="status" className="text-xs text-chrome-text-secondary">
-            No projects yet — create one or load a demo.
+            No projects yet — create, import, or load a demo.
           </p>
           <button
             type="button"

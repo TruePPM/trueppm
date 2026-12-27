@@ -1635,7 +1635,7 @@ describe('Sidebar zero-project first run (#2034)', () => {
   it('offers create + demo instead of the "pin something" advice', () => {
     renderRail();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No projects yet — create one or load a demo.',
+      'No projects yet — create, import, or load a demo.',
     );
     expect(screen.queryByText(/Pin a project from its Overview/)).not.toBeInTheDocument();
   });
@@ -2076,7 +2076,7 @@ describe('Sidebar — project unavailable', () => {
  *
  * `GET /projects/` is membership-scoped, so a program Owner holding no
  * `ProjectMembership` read as a brand-new user and the rail offered them
- * "No projects yet — create one or load a demo" for a program they run.
+ * "No projects yet — create, import, or load a demo" for a program they run.
  */
 describe('Sidebar — program Owner with no project memberships', () => {
   beforeEach(() => {
@@ -2098,7 +2098,7 @@ describe('Sidebar — program Owner with no project memberships', () => {
     });
     renderRail();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No projects yet — create one or load a demo.',
+      'No projects yet — create, import, or load a demo.',
     );
   });
 });

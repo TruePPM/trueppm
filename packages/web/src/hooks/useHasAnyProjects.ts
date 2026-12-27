@@ -16,7 +16,7 @@ import { useProjects } from './useProjects';
  * program-scoped, so a program Owner with no project memberships reads as a
  * brand-new zero-project user to anything that counts only the first list: the
  * rail's pinned tier and My Work both told the owner of a four-project program
- * "No projects yet — create one or load a demo" (#3469). The program's own
+ * "No projects yet — create, import, or load a demo" (#3469). The program's own
  * `project_count` is the cheap answer — it is already annotated on every row of
  * the member-scoped program list the shell fetches once and caches under
  * `['programs']`, so this reads it rather than fanning out one roster request

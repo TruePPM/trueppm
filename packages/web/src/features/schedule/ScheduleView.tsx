@@ -5596,6 +5596,7 @@ export function ScheduleView() {
             displayTriggerRef.current?.focus();
           }}
           onShowCheatsheet={() => setCheatsheetOpen(true)}
+          focusFallbackRef={displayTriggerRef}
         />
       )}
 
