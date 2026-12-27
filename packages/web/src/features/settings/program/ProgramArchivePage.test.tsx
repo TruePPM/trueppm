@@ -69,17 +69,19 @@ describe('ProgramArchivePage lifecycle (#967)', () => {
     await user.click(screen.getByRole('button', { name: 'Split program…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Split into sub-programs' });
 
-    // Confirm is gated until at least one sub-program is named.
-    const confirm = within(dialog).getByRole('button', { name: 'Split program' });
-    expect(confirm).toBeDisabled();
+    // The review is gated until at least one sub-program is named.
+    const review = within(dialog).getByRole('button', { name: 'Review split' });
+    expect(review).toBeDisabled();
 
     await user.type(within(dialog).getByLabelText('Sub-program 1 name'), 'Alpha');
     // Assign the first project to the new sub (its select option value is the
     // sub's stable localId, 'sub-0' for the first row).
     await user.selectOptions(within(dialog).getByLabelText('Assign project Apollo to'), 'sub-0');
 
-    await waitFor(() => expect(confirm).toBeEnabled());
-    await user.click(confirm);
+    await waitFor(() => expect(review).toBeEnabled());
+    await user.click(review);
+    expect(splitMutate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Split program' }));
 
     expect(splitMutate).toHaveBeenCalledWith(
       { programId: 'p-1', splits: [{ name: 'Alpha', project_ids: ['proj-a'] }] },

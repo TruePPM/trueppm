@@ -30,7 +30,7 @@ Rows marked *(0.5)* below are not in the 0.4 release. In 0.4, renaming a shared
 calendar, or editing one that no project uses, writes no `calendar_changed` row;
 those edits are recorded from 0.5. `resource_rate_changed`,
 `member_set_password_link_sent`, `sso_provider_test_connection`,
-`resource_user_linked` and `resource_user_unlinked` also ship in 0.5.
+`resource_user_linked`, `resource_user_unlinked` and `program_split` also ship in 0.5.
 :::
 
 | Event type | When it fires | Target | Metadata |
@@ -43,6 +43,7 @@ those edits are recorded from 0.5. `resource_rate_changed`,
 | `project_created` | A project is created | The project | — |
 | `project_deleted` | A project is deleted (soft or hard) | The project | `mode` (`soft`/`hard`) |
 | `project_restored` | A soft-deleted project is restored from Trash | The project | — |
+| `program_split` *(0.5)* | A program is split into sub-programs, which closes the original | The original program | `splits` (each new program's `program_id`, `program_name` and `projects`), `remaining_projects` (what stayed on the closed program); each project is an `id` and a `name` |
 | `template_published` | A project is published as a workspace template | The template | — |
 | `workspace_settings_changed` | Workspace General settings are saved | The workspace | `fields` (the names of the fields that changed) |
 | `workspace_capability_changed` *(0.5)* | An Owner/Admin turns a [workspace area](/administration/workspace-areas/) on or off | The workspace | `key` (the area), `enabled` (the new value), `reason` (empty when none was given) |

@@ -74236,6 +74236,7 @@
                                 "member_set_password_link_sent",
                                 "member_status_changed",
                                 "ownership_transferred",
+                                "program_split",
                                 "project_created",
                                 "project_deleted",
                                 "project_restored",
