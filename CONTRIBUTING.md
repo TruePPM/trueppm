@@ -137,6 +137,22 @@ SONAR_TOKEN=xxxxxxxx make sonar # rewrites the web LCOV for the root run, then s
 `packages/web/` so they resolve from the repo root — without it the web report
 imports as 0%.
 
+## Writing user-facing text
+
+TruePPM ships in English only. Translation is deferred until after 1.0
+([ADR-1655](docs/adr/1655-defer-i18n-l10n-to-post-1-0.md)). So that it stays cheap to add:
+
+- Write US English copy, in one place per message.
+- Never build a sentence from concatenated fragments. Use one template per whole sentence,
+  and handle singular and plural inside it.
+- Do not store or compare display strings. Branch on enum values, ids and `code` fields.
+- Format dates, numbers and durations with `Intl`, and do not hardcode `'en-US'` at a new
+  call site.
+- Keep user-visible strings out of hooks, reducers and other logic.
+- Prefer logical Tailwind utilities (`ms-`, `me-`, `ps-`, `pe-`, `text-start`) in new UI.
+- Do not draw text into an image or canvas except through a helper that can change it.
+- Keep identifiers, enum values, file formats and API field names in English.
+
 ## Changelog
 
 Every MR that changes behavior must include a fragment file in `changelog.d/`:

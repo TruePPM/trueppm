@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-20, #728). The maintainer may overrule this in review.
+Accepted (2026-12-27, #728). Proposed 2026-12-20.
 
 ## Context
 
