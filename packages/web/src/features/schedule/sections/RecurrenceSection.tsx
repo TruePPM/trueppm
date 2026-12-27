@@ -219,6 +219,7 @@ function OccurrencePreview({
   );
 }
 
+// not a placeholder (rule 122 scope): no disabled prop is set on these pills, so the disabled: class never applies
 const PILL_BASE =
   'rounded-control px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50';
 
@@ -440,6 +441,7 @@ function RecurrenceForm({ taskId, rule, onClose }: FormProps) {
               disabled={draft.end_type !== 'ON_DATE'}
               onChange={(e) => set('end_date', e.target.value || null)}
               aria-label="End date"
+              // not a placeholder (rule 122 scope): disabled until "On date" is the chosen end type (toggle)
               className="h-8 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-40"
             />
           </div>
@@ -461,6 +463,7 @@ function RecurrenceForm({ taskId, rule, onClose }: FormProps) {
               disabled={draft.end_type !== 'AFTER_N'}
               onChange={(e) => set('end_count', e.target.value ? Number(e.target.value) : null)}
               aria-label="Number of occurrences"
+              // not a placeholder (rule 122 scope): disabled until "After N" is the chosen end type (toggle)
               className="h-8 w-16 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-40"
             />
             <span className="text-sm text-neutral-text-secondary">occurrences</span>
@@ -508,6 +511,7 @@ function RecurrenceForm({ taskId, rule, onClose }: FormProps) {
           type="button"
           onClick={handleSave}
           disabled={saving || clientError !== null}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or while the rule is invalid (validation)
           className="rounded-control bg-sage-500 text-navy-900 dark:bg-sage-400 dark:text-navy-900 px-3 h-9 text-sm font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50"
         >
           {saving ? 'Saving…' : rule ? 'Save recurrence' : 'Add recurrence'}
@@ -534,6 +538,7 @@ function RecurrenceForm({ taskId, rule, onClose }: FormProps) {
                   if (e.key === 'Escape') setConfirmingDelete(false);
                 }}
                 disabled={remove.isPending}
+                // not a placeholder (rule 122 scope): disabled while the request is pending
                 className="rounded-control bg-semantic-critical px-3 h-9 text-sm font-medium text-semantic-on-critical hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50"
               >
                 {remove.isPending ? 'Stopping…' : 'Confirm stop'}
@@ -577,7 +582,7 @@ function Toggle({ label, checked, onChange, deferred }: ToggleProps) {
   return (
     <label
       className={`flex items-center gap-2 text-sm ${
-        deferred ? 'text-neutral-text-secondary' : 'text-neutral-text-primary'
+        deferred ? 'settings-readonly text-neutral-text-secondary' : 'text-neutral-text-primary'
       }`}
     >
       <input
@@ -585,7 +590,7 @@ function Toggle({ label, checked, onChange, deferred }: ToggleProps) {
         checked={checked}
         disabled={deferred}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 rounded-chip border-neutral-border text-brand-primary focus-visible:ring-brand-primary disabled:opacity-50"
+        className="h-4 w-4 rounded-chip border-neutral-border text-brand-primary focus-visible:ring-brand-primary"
       />
       <span>{label}</span>
       {deferred && (

@@ -211,6 +211,7 @@ export function RosterDetailPanel({
             type="button"
             onClick={handleRemoveClick}
             disabled={removeMutation.isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="w-full h-10 rounded border border-semantic-critical/40 text-sm font-medium
               text-semantic-critical bg-semantic-critical-bg hover:bg-semantic-critical/10
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1

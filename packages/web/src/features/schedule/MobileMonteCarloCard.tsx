@@ -104,6 +104,7 @@ export function MobileMonteCarloCard({ projectId }: Props) {
           onClick={() => runMc.mutate({})}
           disabled={runMc.isPending || isLoading}
           aria-label="Run Monte Carlo simulation to see confidence dates"
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="md:hidden flex items-center gap-2 w-full min-h-11 px-4 py-2
           border-t border-neutral-border bg-neutral-surface-raised
           disabled:opacity-50 disabled:cursor-not-allowed

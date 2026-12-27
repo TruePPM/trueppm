@@ -185,7 +185,7 @@ export function SprintGoalCard({ sprint, projectId, canEdit = false, heading }: 
             type="button"
             onClick={() => setEditing(true)}
             className="text-xs font-medium text-brand-primary hover:text-brand-primary-dark
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded px-1"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded px-1"
           >
             Edit
           </button>

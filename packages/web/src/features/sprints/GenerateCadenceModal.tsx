@@ -274,17 +274,18 @@ export function GenerateCadenceModal({
                   onClick={onClose}
                   className="h-9 px-4 rounded text-sm font-medium border border-neutral-border
                     text-neutral-text-secondary hover:text-neutral-text-primary
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                    focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!setupValid || generate.isPending}
+                  // not a placeholder (rule 122 scope): disabled until the form is valid and while the request is pending
                   className="h-9 px-4 rounded text-sm font-medium bg-brand-primary text-neutral-text-inverse
                     disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white
-                    focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary"
+                    focus:outline-none focus:ring-2 focus:ring-white
+                    focus:ring-offset-2 focus:ring-offset-brand-primary"
                 >
                   {generate.isPending ? 'Working…' : 'Preview'}
                 </button>
@@ -334,6 +335,7 @@ export function GenerateCadenceModal({
                             onChange={(e) => editRow(index, { name: e.target.value })}
                             disabled={row.status === 'exists'}
                             maxLength={255}
+                            // not a placeholder (rule 122 scope): disabled because this row already exists (boundary)
                             className={`${inputClass} w-full disabled:opacity-60`}
                           />
                         </td>
@@ -346,6 +348,7 @@ export function GenerateCadenceModal({
                               editRow(index, { start_date: e.target.value })
                             }
                             disabled={row.status === 'exists'}
+                            // not a placeholder (rule 122 scope): disabled because this row already exists (boundary)
                             className={`${inputClass} tppm-mono w-full disabled:opacity-60`}
                           />
                         </td>
@@ -358,6 +361,7 @@ export function GenerateCadenceModal({
                               editRow(index, { finish_date: e.target.value })
                             }
                             disabled={row.status === 'exists'}
+                            // not a placeholder (rule 122 scope): disabled because this row already exists (boundary)
                             className={`${inputClass} tppm-mono w-full disabled:opacity-60`}
                           />
                         </td>
@@ -427,7 +431,7 @@ export function GenerateCadenceModal({
                   disabled={generate.isPending}
                   className="h-9 px-4 rounded text-sm font-medium border border-neutral-border
                     text-neutral-text-secondary hover:text-neutral-text-primary
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                    focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                 >
                   Back
                 </button>
@@ -438,7 +442,7 @@ export function GenerateCadenceModal({
                     disabled={generate.isPending}
                     className="h-9 px-4 rounded text-sm font-medium border border-neutral-border
                       text-neutral-text-secondary hover:text-neutral-text-primary
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                      focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                   >
                     Cancel
                   </button>
@@ -446,10 +450,11 @@ export function GenerateCadenceModal({
                     type="button"
                     onClick={commit}
                     disabled={!editedRowsValid || toCreate === 0 || generate.isPending}
+                    // not a placeholder (rule 122 scope): disabled until the rows are valid and while the request is pending
                     className="h-9 px-4 rounded text-sm font-medium bg-brand-primary text-neutral-text-inverse
                       disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white
-                      focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary"
+                      focus:outline-none focus:ring-2 focus:ring-white
+                      focus:ring-offset-2 focus:ring-offset-brand-primary"
                   >
                     {generate.isPending
                       ? 'Generating…'

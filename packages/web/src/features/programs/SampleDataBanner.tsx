@@ -206,6 +206,7 @@ export function SampleDataBanner({
             onClick={onShift}
             disabled={shiftDates.isPending}
             aria-busy={shiftDates.isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 rounded-control bg-brand-primary px-3 text-xs font-medium text-white dark:text-navy-900
               hover:bg-brand-primary/90 disabled:opacity-60 focus:outline-none
               focus:ring-2 focus:ring-white focus:ring-offset-1
@@ -237,6 +238,7 @@ export function SampleDataBanner({
             type="button"
             onClick={onRemove}
             disabled={removeSample.isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 rounded-control bg-semantic-critical px-3 text-xs font-medium text-semantic-on-critical hover:bg-semantic-critical/90 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-1 focus:ring-offset-semantic-critical"
           >
             {removeSample.isPending ? 'Removing…' : 'Remove'}

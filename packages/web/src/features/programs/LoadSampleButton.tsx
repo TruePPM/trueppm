@@ -79,6 +79,7 @@ export function LoadSampleButton({ variant = 'hero' }: LoadSampleButtonProps) {
         disabled={loadSample.isPending || cooldown.active}
         aria-haspopup={multiple ? 'menu' : undefined}
         aria-expanded={multiple ? open : undefined}
+        // not a placeholder (rule 122 scope): disabled while the request is pending, or at a range or cooldown limit (boundary)
         className={
           isHeader
             ? `h-9 rounded-control border border-brand-primary px-4 text-sm font-medium text-brand-primary

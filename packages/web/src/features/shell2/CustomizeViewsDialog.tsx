@@ -15,6 +15,7 @@ import { lensLabel } from './ViewsRow3';
 /** Plan layouts: the server refuses hiding the last visible one (`last_plan_layout`). */
 const PLAN_LAYOUTS = new Set(['schedule', 'grid', 'calendar']);
 
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const BTN =
   'inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium text-p1-brand hover:bg-p1-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus disabled:opacity-50';
 

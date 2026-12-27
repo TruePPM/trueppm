@@ -1296,6 +1296,7 @@ function ResultStep({
           // names the Ctrl form the handler also accepts. Additive — it does not
           // change the accessible name, so the existing name assertions hold.
           aria-keyshortcuts="Meta+Z Control+Z"
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="self-start text-sm font-medium text-brand-primary hover:underline
                 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-brand-primary
                 focus:ring-offset-1"
@@ -1374,6 +1375,7 @@ function WizardFooter({
           type="button"
           onClick={onReprocess}
           disabled={busy}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-11 rounded-control px-3 text-sm font-medium text-brand-primary
                 hover:underline disabled:opacity-60 focus:outline-none focus:ring-2
                 focus:ring-brand-primary focus:ring-offset-1"
@@ -1397,6 +1399,7 @@ function WizardFooter({
           type="button"
           disabled={!hasFile || busy}
           onClick={onNextFromUpload}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="h-11 rounded-control bg-brand-primary px-3 text-sm font-medium
                 text-neutral-text-inverse hover:bg-brand-primary-dark disabled:opacity-60
                 disabled:cursor-not-allowed focus:outline-none focus:ring-2
@@ -1410,6 +1413,7 @@ function WizardFooter({
           type="button"
           disabled={!canAdvanceFromMap || busy}
           onClick={onNextFromMap}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="h-11 rounded-control bg-brand-primary px-3 text-sm font-medium
                 text-neutral-text-inverse hover:bg-brand-primary-dark disabled:opacity-60
                 disabled:cursor-not-allowed focus:outline-none focus:ring-2
@@ -1423,6 +1427,7 @@ function WizardFooter({
           type="button"
           disabled={busy}
           onClick={onCommit}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-11 rounded-control bg-brand-primary px-3 text-sm font-medium
                 text-neutral-text-inverse hover:bg-brand-primary-dark disabled:opacity-60
                 focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"

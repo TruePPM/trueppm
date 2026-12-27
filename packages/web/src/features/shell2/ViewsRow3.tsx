@@ -12,6 +12,7 @@ export const lensLabel = (lens: string) => LENS_LABEL[lens] ?? lens;
 
 const ROW =
   'mt-1 flex min-h-[40px] flex-wrap items-center gap-x-2 gap-y-1 py-1 text-xs text-p1-text-2';
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const BTN =
   'inline-flex h-8 min-w-8 items-center justify-center rounded px-2 text-xs font-medium text-p1-brand hover:bg-p1-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus disabled:opacity-50';
 

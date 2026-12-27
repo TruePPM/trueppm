@@ -18,6 +18,7 @@ const KIND_LABEL: Record<string, string> = {
   status_update: 'Status update',
 };
 
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const BTN = `inline-flex min-h-[44px] items-center rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 ${FOCUS_RING}`;
 
 /**

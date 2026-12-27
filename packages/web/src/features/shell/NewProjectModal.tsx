@@ -759,6 +759,7 @@ export function NewProjectModal({
                     disabled={programsLoading}
                     aria-label="Program"
                     style={{ backgroundImage: SELECT_CHEVRON }}
+                    // not a placeholder (rule 122 scope): disabled while the request is pending
                     className="h-9 pl-3 pr-8 rounded-control border border-neutral-border bg-neutral-surface
                     text-sm text-neutral-text-primary appearance-none bg-no-repeat bg-[right_0.5rem_center]
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
@@ -931,6 +932,7 @@ export function NewProjectModal({
                 // is the answer to "what does this button do?", so it belongs in
                 // the description rather than in the accessible name (rule 316).
                 aria-describedby={COMMIT_NOTE_ID}
+                // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
                 className="h-9 px-4 rounded-control text-sm font-medium bg-brand-primary text-neutral-text-inverse
                   disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
                   focus:outline-none focus:ring-2 focus:ring-white

@@ -369,7 +369,7 @@ function ShippedRow({
           <button
             type="button"
             aria-label={`Reorder demo: ${story.task_title}`}
-            className="flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-neutral-text-secondary hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary active:cursor-grabbing"
+            className="flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-neutral-text-secondary hover:text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary active:cursor-grabbing"
             {...attributes}
             {...listeners}
           >
@@ -489,9 +489,10 @@ function DemoToggle({
         aria-label={`${story.demo_ready ? 'Remove from' : 'Add to'} demo list: ${story.task_title}`}
         disabled={pending}
         onClick={() => onToggle(!story.demo_ready)}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className={`shrink-0 h-7 px-2 rounded text-xs font-medium border whitespace-nowrap
           disabled:opacity-50 disabled:cursor-not-allowed
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
           ${
             story.demo_ready
               ? 'border-brand-primary bg-brand-primary/10 text-brand-primary'
@@ -652,7 +653,7 @@ function CriteriaFollowup({
           <button
             type="button"
             onClick={() => onFlagForBacklog()}
-            className="h-7 rounded border border-neutral-border px-2 text-xs font-medium text-neutral-text-secondary hover:border-brand-primary hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            className="h-7 rounded border border-neutral-border px-2 text-xs font-medium text-neutral-text-secondary hover:border-brand-primary hover:text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
           >
             Flag for backlog
           </button>

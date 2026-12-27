@@ -7492,6 +7492,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           disabled={!scheduleExport.canExport}
           aria-label="Export schedule as PDF"
           title={`Export schedule as PDF (${formatChord('mod+shift+e')})`}
+          // not a placeholder (rule 122 scope): disabled when there is nothing to export (boundary)
           className="inline-flex items-center gap-1.5 border border-neutral-border rounded-control h-7 px-3 text-xs font-medium flex-shrink-0
             focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
             focus-visible:ring-offset-neutral-surface

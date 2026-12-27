@@ -314,6 +314,7 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
             type="button"
             onClick={handleSaveEdit}
             disabled={update.isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-xs border border-neutral-border rounded-control px-3 h-8 font-medium
               text-neutral-text-primary hover:bg-neutral-surface disabled:opacity-50
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
@@ -382,6 +383,7 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
             type="button"
             onClick={handleRefresh}
             disabled={refresh.isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-xs text-neutral-text-secondary hover:text-neutral-text-primary rounded-control px-2 h-7
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none disabled:opacity-50"
             aria-label={`Refresh status for ${title}`}
@@ -418,6 +420,7 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
                   type="button"
                   onClick={handleDelete}
                   disabled={remove.isPending}
+                  // not a placeholder (rule 122 scope): disabled while the request is pending
                   className="text-xs bg-semantic-critical text-semantic-on-critical rounded-control px-2 h-7 font-medium
                     hover:opacity-90 disabled:opacity-50
                     focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
@@ -523,6 +526,7 @@ function AddLinkInput({ projectId, taskId }: AddLinkInputProps) {
           type="button"
           onClick={handleSubmit}
           disabled={!detected || create.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="text-xs border border-neutral-border rounded-control px-3 h-9 font-medium
             text-neutral-text-primary hover:bg-neutral-surface
             focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none disabled:opacity-50"
