@@ -1266,6 +1266,8 @@ async def _list_my_assets(
         "provider": provider,
         "label": label,
         "program": program_id,
+        # Not ``search``, the 0.5 name for it (#4480): a 0.4 server would ignore that and
+        # answer with every asset. Both spellings are read for the deprecation window.
         "q": q,
         "cursor": cursor,
         "page_size": page_size,

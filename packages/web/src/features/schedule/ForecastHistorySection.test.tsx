@@ -130,7 +130,7 @@ describe('ForecastHistorySection', () => {
 
   it('expands a past run to render its persisted distribution histogram (#1231)', async () => {
     // The first GET (no expand) lists runs; the row's "View distribution" GET
-    // (?expand=distribution) returns the same run carrying a populated
+    // (?include=distribution) returns the same run carrying a populated
     // distribution. Both go through the same mocked apiClient.get.
     const runWithDist = {
       ...RUN_NEWEST,

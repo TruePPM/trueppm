@@ -131,18 +131,20 @@ and is tracked in #4610.
 
 :::note[Ships in 0.5]
 This vocabulary is written down in 0.5. On the current release
-`GET /api/v1/me/time-entries/` takes only `from` and `to`; it will accept `start` and
-`end` from 0.5.
+`GET /api/v1/me/time-entries/` takes only `from` and `to`, the search endpoints below take
+only `q`, and the forecast history takes only `expand`. From 0.5 they will also accept
+the names in this table.
 :::
 
 New endpoints use these names. Older endpoints that spell a concept differently are
-listed here and keep working. Only the date window is implemented in 0.5. The `search` and `include` names are listed as the intended vocabulary but are not implemented in 0.5: no endpoint accepts them.
+listed here and keep working. An old name that has a replacement is a deprecated alias:
+see [Current deprecations](#current-deprecations).
 
 | Concept | Name | Notes |
 |---|---|---|
 | Date window | `start` and `end` | Inclusive ISO dates, sent together. `GET /api/v1/me/time-entries/` reads `start`/`end`; its 0.4 `from`/`to` are deprecated aliases (see [Current deprecations](#current-deprecations)). `GET /api/v1/tasks/` filters with `start__gte`, and the resource heat map takes `start` plus `weeks` |
-| Free-text search | `search` (not implemented in 0.5; no endpoint reads it) | Six endpoints read `q` (`/assets/`, `/me/search/`, `/programs/{id}/task-search/`, `/programs/{pk}/assets/`, `/projects/{pk}/assets/` and `/tasks/search/`) |
-| Embedding related data | `include` (not implemented in 0.5; no endpoint reads it) | `GET /api/v1/projects/{id}/monte-carlo/history/` reads `expand` |
+| Free-text search | `search` | Eight endpoints that shipped with `q` will read `search`, with `q` as a deprecated alias. `GET /api/v1/tasks/` is the exception: its `search` and `q` are two different filters, and neither is deprecated |
+| Embedding related data | `include` | Read by `GET /api/v1/projects/{id}/tasks/{task_id}/history/`. `GET /api/v1/projects/{id}/monte-carlo/history/` will read it from 0.5, with `expand` as a deprecated alias |
 | Page-number pagination | `page` and `page_size` | The default for list endpoints |
 | Cursor pagination | `cursor` | Allowed only where rows can be inserted while a client pages through the list, so page numbers would skip or repeat rows. Each endpoint's schema says which style it uses |
 
@@ -584,6 +586,43 @@ and both parameters will be `deprecated: true` in the schema.
 | Behavior during the window | `from`/`to` are read when `start`/`end` are absent; the response will be flagged |
 | Earliest removal | 0.6 |
 | Migration | send `start` and `end` |
+
+### `q` on the search endpoints (#4480)
+
+From 0.5 these endpoints will take their search text as `search`, the
+[query-parameter vocabulary](#query-parameter-vocabulary) name:
+
+- `GET /api/v1/assets/`, `GET /api/v1/projects/{id}/assets/` and `GET /api/v1/programs/{id}/assets/`
+- `GET /api/v1/me/search/`
+- `GET /api/v1/programs/{id}/task-search/`
+- `GET /api/v1/programs/{id}/backlog-items/`
+- `GET /api/v1/tasks/search/`
+- `GET /api/v1/users/search/`
+
+`q`, the only name on the current release, becomes a deprecated alias that matches the same
+way. When a request sends both, `search` will win.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | `q` is read when `search` is absent; the response will carry `Deprecation` and `Sunset` headers, and `q` will be `deprecated: true` in the schema. The schema will list neither name as required, because either one will do |
+| Earliest removal | 0.6 |
+| Migration | send `search` |
+
+`GET /api/v1/tasks/` is not part of this change. There `search` matches part of a task name,
+and `q` is the text filter shared with the Schedule, Board and Grid views.
+
+### `expand` on the forecast history (#4480)
+
+From 0.5, `GET /api/v1/projects/{id}/monte-carlo/history/` will take `include=distribution`,
+the name task history already uses. `expand=distribution` becomes a deprecated alias.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | `expand` is read when `include` is absent; the response will carry `Deprecation` and `Sunset` headers, and `expand` will be `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | send `include` |
 
 ### Utilization `load_band` replaced by `load_health` (#4478)
 

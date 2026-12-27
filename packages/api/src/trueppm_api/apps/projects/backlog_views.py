@@ -69,6 +69,7 @@ from trueppm_api.apps.projects.serializers import (
     TaskSerializer,
 )
 from trueppm_api.core.pagination import CatalogPagination
+from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.query_params import require_known_value
 from trueppm_api.core.request_body import object_body
 
@@ -103,13 +104,7 @@ from trueppm_api.core.request_body import object_body
                 many=True,
                 description="Repeatable (?tags=a&tags=b); items carrying ALL given tags.",
             ),
-            OpenApiParameter(
-                name="q",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description="Trigram fuzzy search on the title; closest match first.",
-            ),
+            *SEARCH.parameters("Trigram fuzzy search on the title; closest match first."),
         ],
     ),
 )
@@ -212,7 +207,7 @@ class BacklogItemViewSet(
         # ``similarity_threshold`` (default 0.3). We additionally annotate the
         # whole-string similarity and order by it desc so the closest title ranks
         # first, overriding the model's default priority_rank ordering for searches.
-        q = (self.request.query_params.get("q") or "").strip()
+        q = (SEARCH.get(self.request) or "").strip()
         if q:
             qs = (
                 qs.annotate(similarity=TrigramSimilarity("title", q))
@@ -221,6 +216,12 @@ class BacklogItemViewSet(
             )
 
         return qs
+
+    @SEARCH.flag
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """List the program's backlog items, optionally filtered."""
+        # Overridden so the ``q`` alias has a handler to flag.
+        return super().list(request, *args, **kwargs)
 
     def _resolve_program(self) -> Program:
         program = get_object_or_404(Program, pk=self.kwargs["program_pk"], is_deleted=False)

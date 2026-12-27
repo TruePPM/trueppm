@@ -48,7 +48,7 @@ describe('useBoardCardSearch', () => {
 
     // The request carries the project + trimmed query.
     expect(getMock).toHaveBeenCalledWith('/tasks/search/', {
-      params: { project: 'p1', q: 'found' },
+      params: { project: 'p1', search: 'found' },
     });
   });
 

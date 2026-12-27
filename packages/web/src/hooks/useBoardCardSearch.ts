@@ -49,7 +49,7 @@ export function useBoardCardSearch(
     queryKey: ['board-card-search', projectId, debounced],
     queryFn: async () => {
       const res = await apiClient.get<BoardCardSearchResult[]>('/tasks/search/', {
-        params: { project: projectId, q: debounced },
+        params: { project: projectId, search: debounced },
       });
       return res.data;
     },

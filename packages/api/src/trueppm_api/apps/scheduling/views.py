@@ -141,6 +141,7 @@ from trueppm_api.apps.scheduling.services import (
 )
 from trueppm_api.apps.scheduling.telemetry import monte_carlo_span
 from trueppm_api.core.dateparse import parse_date, parse_datetime
+from trueppm_api.core.query_alias import INCLUDE
 from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.workflows.consumers.requeue_failed_task import WORKFLOW_NAME as REQUEUE_WORKFLOW
 from trueppm_api.workflows.services import in_flight_idempotency_keys, start_workflow
@@ -2233,15 +2234,11 @@ def _mc_attribution_visible(request: Request, project: Project, pk: str) -> bool
 
 @extend_schema(
     parameters=[
-        OpenApiParameter(
-            "expand",
-            str,
-            description=(
-                "Set to 'distribution' to include each run's persisted distribution "
-                "({histogram_buckets, confidence_curve, sensitivity}) payload (#1231). "
-                "Omitted by default to keep the list lightweight; distribution is null "
-                "unless expanded or for legacy runs with no stored distribution."
-            ),
+        *INCLUDE.parameters(
+            "Set to 'distribution' to include each run's persisted distribution "
+            "({histogram_buckets, confidence_curve, sensitivity}) payload (#1231). "
+            "Omitted by default to keep the list lightweight; distribution is null "
+            "unless included or for legacy runs with no stored distribution."
         ),
     ],
     responses={
@@ -2262,7 +2259,7 @@ def _mc_attribution_visible(request: Request, project: Project, pk: str) -> bool
                 "— null for runs persisted before #2638), a per-percentile delta vs "
                 "the previous run (null on the oldest row), triggered_by_name "
                 "(non-null only for the resolved attribution audience), and "
-                "distribution (only when ?expand=distribution)."
+                "distribution (only when ?include=distribution)."
             ),
         ),
         404: OpenApiResponse(
@@ -2291,6 +2288,7 @@ class MonteCarloHistoryView(APIView):
     project_url_kwarg = "pk"
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]
 
+    @INCLUDE.flag
     def get(self, request: Request, pk: str) -> Response:
         """Return the capped, newest-first run history with per-run deltas."""
         from trueppm_api.apps.scheduling.forecast_history_settings import (
@@ -2315,9 +2313,9 @@ class MonteCarloHistoryView(APIView):
         # MC_HISTORY_RESPONSE_MAX rows. select_related avoids an N+1 on triggered_by
         # when attribution is serialized.
         limit = cap if cap is not None else MC_HISTORY_RESPONSE_MAX
-        # ?expand=distribution opts a single detail fetch into the heavier per-run
+        # ?include=distribution opts a single detail fetch into the heavier per-run
         # distribution payload (#1231); the default list stays lightweight.
-        expand_distribution = request.query_params.get("expand") == "distribution"
+        expand_distribution = INCLUDE.get(request) == "distribution"
         qs = (
             MonteCarloRun.objects.filter(project_id=pk)
             .select_related("triggered_by")

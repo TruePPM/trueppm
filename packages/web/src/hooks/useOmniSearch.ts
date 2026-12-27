@@ -51,7 +51,7 @@ export function useOmniSearch(query: string, enabled = true, types = OMNI_SEARCH
     queryKey: ['me', 'search', types, debounced],
     queryFn: async () => {
       const res = await apiClient.get<PaginatedResponse<OmniSearchResult>>('/me/search/', {
-        params: { q: debounced, type: types },
+        params: { search: debounced, type: types },
       });
       const results = res.data?.results;
       return {

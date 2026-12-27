@@ -35,8 +35,8 @@ describe('assetParams', () => {
   });
 
   it('trims q and drops it when blank', () => {
-    expect(assetParams({ ...DEFAULT_ASSET_FILTERS, q: '  payments ' }).q).toBe('payments');
-    expect(assetParams({ ...DEFAULT_ASSET_FILTERS, q: '   ' }).q).toBeUndefined();
+    expect(assetParams({ ...DEFAULT_ASSET_FILTERS, q: '  payments ' }).search).toBe('payments');
+    expect(assetParams({ ...DEFAULT_ASSET_FILTERS, q: '   ' }).search).toBeUndefined();
   });
 
   it('omits kind when null (both sources)', () => {

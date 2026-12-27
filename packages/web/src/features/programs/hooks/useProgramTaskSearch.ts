@@ -54,7 +54,7 @@ export function useProgramTaskSearch(
     // a stale sibling-project task list open across a long picker session.
     staleTime: 30_000,
     queryFn: async () => {
-      const params = new URLSearchParams({ q });
+      const params = new URLSearchParams({ search: q });
       if (excludeProjectId) params.set('exclude_project', excludeProjectId);
       const res = await apiClient.get<ProgramTaskResult[]>(
         `/programs/${programId}/task-search/?${params.toString()}`,

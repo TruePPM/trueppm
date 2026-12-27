@@ -310,9 +310,9 @@ Program Manager+. A group in an archived project or a closed program is read-onl
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/assets/?mine=&program=&kind=&label=&provider=&q=&cursor=&page_size=` | Workspace-wide feed across every project the caller can read |
-| GET | `/api/v1/projects/{id}/assets/?kind=&label=&provider=&q=&cursor=&page_size=` | One project's feed (Viewer+; readable even on an archived project) |
-| GET | `/api/v1/programs/{id}/assets/?kind=&label=&provider=&q=&cursor=&page_size=` | A program's feed, aggregated across its member projects |
+| GET | `/api/v1/assets/?mine=&program=&kind=&label=&provider=&search=&cursor=&page_size=` | Workspace-wide feed across every project the caller can read |
+| GET | `/api/v1/projects/{id}/assets/?kind=&label=&provider=&search=&cursor=&page_size=` | One project's feed (Viewer+; readable even on an archived project) |
+| GET | `/api/v1/programs/{id}/assets/?kind=&label=&provider=&search=&cursor=&page_size=` | A program's feed, aggregated across its member projects |
 
 Read-only, cursor-paginated aggregation of every task's file attachments and
 external links (ADR-0215/ADR-0428). The workspace tier never surfaces an asset
