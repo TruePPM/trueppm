@@ -300,7 +300,7 @@ class RewrittenKey(NamedTuple):
 def _creation_order(model: Any, historical_model: Any | None) -> dict[Any, Any]:
     """Map each row's pk to a sortable "when was it created" value.
 
-    ``Program`` carries ``created_at``. ``Project`` does not, so its history
+    ``Program`` carries ``created_at``. ``Project`` may have none (ADR-1721), so its history
     stands in — the closest thing to a creation timestamp the table has. A row
     with neither sorts last, by pk, which is deterministic if not meaningful.
 
@@ -313,7 +313,7 @@ def _creation_order(model: Any, historical_model: Any | None) -> dict[Any, Any]:
     """
     from django.db.models import Min
 
-    if any(f.name == "created_at" for f in model._meta.get_fields()):
+    if any(f.name == "created_at" and not f.null for f in model._meta.get_fields()):
         return dict(model.objects.values_list("pk", "created_at"))
     if historical_model is None:
         return {}
@@ -681,3 +681,81 @@ def frozen_backfill_sync_project(model: Any, task_model: Any, source: str) -> in
         sync_project_id=Subquery(owning_project)
     )
     return count
+
+
+_METHODOLOGY_STAMP_FIELDS = [
+    "methodology_set_at",
+    "methodology_set_by_label",
+    "methodology_origin_unknown",
+]
+
+
+def backfill_methodology_stamps(apps: Any, schema_editor: Any) -> None:
+    """Fill the methodology stamp from simple-history where history can prove it (#3297).
+
+    Per project and program, oldest row first:
+
+    - a row whose methodology differs from the one before it is a change; the newest one is
+      the stamp, named after its ``history_user`` (blank if that is gone or was never set);
+    - no change, and history starts at the creation row: never changed, so nothing to write;
+    - anything else is unknown: the start of the history was purged
+      (``HISTORY_RETENTION_DAYS``), or the stored value is not the last one history saw.
+
+    Writes with ``bulk_update``: no version bump and no history row, because nobody edited
+    these objects. The columns are not synced or serialized with the object. A project's
+    ``created_at`` comes from the same creation row, and stays empty without one.
+    """
+    for model_name in ("Program", "Project"):
+        model = apps.get_model("projects", model_name)
+        history = apps.get_model("projects", f"Historical{model_name}")
+        fields = ["methodology", *_METHODOLOGY_STAMP_FIELDS, "created_at"]
+        batch: list[Any] = []
+        for obj in model.objects.only(*fields).iterator(chunk_size=500):
+            batch.append(obj)
+            if len(batch) == 500:
+                _stamp_methodology_batch(apps, model, history, batch)
+                batch = []
+        if batch:
+            _stamp_methodology_batch(apps, model, history, batch)
+
+
+def _stamp_methodology_batch(apps: Any, model: Any, history: Any, batch: list[Any]) -> None:
+    """Stamp one batch of :func:`backfill_methodology_stamps`."""
+    from django.conf import settings
+
+    first: dict[Any, tuple[str, Any]] = {}
+    last_value: dict[Any, str] = {}
+    change: dict[Any, tuple[Any, Any]] = {}
+    rows = (
+        history.objects.filter(id__in=[obj.pk for obj in batch])
+        .order_by("history_date", "history_id")
+        .values_list("id", "methodology", "history_type", "history_date", "history_user_id")
+    )
+    for pk, value, history_type, when, user_id in rows.iterator(chunk_size=2000):
+        if pk not in first:
+            first[pk] = (history_type, when)
+        elif value != last_value[pk]:
+            change[pk] = (when, user_id)
+        last_value[pk] = value
+
+    user_model = apps.get_model(*settings.AUTH_USER_MODEL.split("."))
+    names = {
+        user.pk: (f"{user.first_name} {user.last_name}".strip() or user.username)[:255]
+        for user in user_model.objects.filter(
+            pk__in={user_id for _, user_id in change.values() if user_id is not None}
+        )
+    }
+    stamps_created = model.__name__ == "Project"
+    for obj in batch:
+        if last_value.get(obj.pk) != obj.methodology:
+            obj.methodology_origin_unknown = True
+        elif obj.pk in change:
+            obj.methodology_set_at, user_id = change[obj.pk]
+            obj.methodology_set_by_label = names.get(user_id, "")
+        elif first[obj.pk][0] != "+":
+            obj.methodology_origin_unknown = True
+        # A program has always recorded its creation time; a project had only this row.
+        if stamps_created and obj.pk in first and first[obj.pk][0] == "+":
+            obj.created_at = first[obj.pk][1]
+    extra = ["created_at"] if stamps_created else []
+    model.objects.bulk_update(batch, [*_METHODOLOGY_STAMP_FIELDS, *extra])

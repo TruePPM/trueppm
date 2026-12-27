@@ -1231,6 +1231,7 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "BacklogItemViewSet.retrieve": "one program intake row; no plan fields",
     "ProgramViewSet.download_sample": "static sample catalog download",
     "ProgramViewSet.samples": "static sample catalog",
+    "ProgramViewSet.split_drafts": "draft project id/name rows and a hidden count",
     "ProgramViewSet.export_job_detail": _PROGRAM_JOBS,
     "ProgramViewSet.export_jobs": _PROGRAM_JOBS,
     "ProgramViewSet.import_job_detail": "caller's own import job status row",
@@ -1238,6 +1239,7 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProgramViewSet.list": "program rows",
     "ProgramViewSet.retrieve": "program row",
     "ProgramViewSet.mention_reach": "who an @mention would notify",
+    "ProgramViewSet.methodology_provenance": "when the methodology last changed; no plan fields",
     "ProgramViewSet.risk_policy": "risk policy configuration",
     "ProgramViewSet.rollup_config": "KPI configuration, not values",
     "ProgramViewSet.task_search": "task id/name picker for the dependency dialog",
@@ -1248,6 +1250,7 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProjectViewSet.export_jobs": _PROGRAM_JOBS,
     "ProjectViewSet.health_summary": "project health bands from status, not baseline",
     "ProjectViewSet.integrations_summary": "integration connection counts",
+    "ProjectViewSet.methodology_provenance": "when the methodology last changed; no plan fields",
     "ProjectViewSet.product_backlog": "backlog task rows without baseline/assignment fields",
     "ProjectViewSet.retro_carryover": "carried-over retro action items",
     "ProjectViewSet.status_summary": "task status counts",
@@ -2375,8 +2378,8 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
         assert must in scanned, must
     assert len(scanned) >= 60, sorted(scanned)
     # A view that answers non-200 is not scanned; every one must be reviewed here.
-    # The five views the shared fixture has no rows for answer non-200 here; the next
-    # test scans them with their own rows.
+    # The views the shared fixture has no rows or role for answer non-200 here; the next
+    # test scans them with their own setup.
     expected = _BODY_SCAN_SKIPPED | _FIXTURE_SCANNED_VIEWS
     assert skipped - scanned == expected, sorted(skipped - scanned)
 
@@ -2385,6 +2388,7 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
 #: is scanned by ``test_fixture_scanned_views_carry_no_other_area_keys`` instead.
 _FIXTURE_SCANNED_VIEWS = frozenset(
     {
+        "ProgramViewSet.split_drafts",
         "ProjectViewSet.working_calendars_preview",
         "SprintViewSet.close_request",
         "SprintViewSet.pulse",
@@ -2396,12 +2400,13 @@ _FIXTURE_SCANNED_VIEWS = frozenset(
 
 @pytest.mark.django_db
 def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, Any]) -> None:
-    """Scan the five allowlisted Schedule reads that need their own rows (#5201 (b)).
+    """Scan the allowlisted Schedule reads that need their own rows (#5201 (b)).
 
     The agent has Schedule only, so any key naming Baselines, Dependencies or
     Resources data fails here unless it is reviewed onto ``_BODY_SCAN_REVIEWED``.
     """
     from trueppm_api.apps.projects.models import (
+        ProjectLifecycle,
         PulseResponse,
         RetroActionItem,
         Sprint,
@@ -2438,10 +2443,19 @@ def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, An
         RetroActionItem.objects.create(retro=retro, text="follow up", assignee=principal)
         if target == sprint:
             PulseResponse.objects.create(retro=retro, respondent=w["principal"], mood=3, energy=3)
+    # split-drafts is program-Owner only; give it one draft to name.
+    ProgramMembership.objects.update_or_create(
+        program=w["program"], user=principal, defaults={"role": Role.OWNER}
+    )
+    draft = _project("Atlas draft", w["program"])
+    draft.lifecycle = ProjectLifecycle.DRAFT
+    draft.save(update_fields=["lifecycle"])
+    ProjectMembership.objects.create(project=draft, user=principal, role=Role.ADMIN)
     _set_scope(w, dependencies="none", resources="none", baselines="none")
     agent = _bearer(w["raw"])
     pid, sid = project.id, sprint.id
     urls = {
+        "ProgramViewSet.split_drafts": f"/api/v1/programs/{w['program'].id}/split-drafts/",
         "ProjectViewSet.working_calendars_preview": (
             f"/api/v1/projects/{pid}/calendars/preview/?start=2026-04-01&end=2026-04-10"
         ),
@@ -2456,6 +2470,8 @@ def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, An
         assert resp.status_code == 200, (key, resp.status_code, getattr(resp, "data", None))
         hits = _other_area_keys(resp.data, view_key=key)
         assert not hits, f"{key}: {hits}"
+        if key == "ProgramViewSet.split_drafts":
+            assert [p["name"] for p in resp.data["projects"]] == ["Atlas draft"]
 
 
 @pytest.mark.django_db

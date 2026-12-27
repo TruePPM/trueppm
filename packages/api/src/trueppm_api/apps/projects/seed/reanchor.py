@@ -405,6 +405,15 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
     "timetracking.TimeEntry.deleted_at": _TOMBSTONE_REASON,
     "projects.Program.closed_at": "Lifecycle fact, not plan.",
     "projects.Program.deleted_at": _TOMBSTONE_REASON,
+    "projects.Project.created_at": (
+        "auto_now_add bookkeeping: when the row was made here, not a date in the plan."
+    ),
+    "projects.Project.methodology_set_at": (
+        "When a person changed the setting on this server (ADR-1721), not a date in the plan."
+    ),
+    "projects.Program.methodology_set_at": (
+        "When a person changed the setting on this server (ADR-1721), not a date in the plan."
+    ),
     "projects.Program.created_at": (
         "When the program row was minted. Moving it would claim the demo was "
         "loaded on a day it was not, and nothing renders it."

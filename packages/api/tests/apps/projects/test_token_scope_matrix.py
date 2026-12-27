@@ -116,6 +116,9 @@ _WRAPPED_READS = [
     "/api/v1/projects/",
     # Workspace-wide and project-free (McpScope.NO_PROJECT_DATA): ADR-1460.
     "/api/v1/workspace/capabilities/",
+    # Who set the methodology (ADR-1721); a token never gets the name.
+    "/api/v1/workspace/methodology-provenance/",
+    "/api/v1/projects/{project}/methodology-provenance/",
 ]
 
 _UNSAFE_CASES = [

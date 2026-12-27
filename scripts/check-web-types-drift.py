@@ -124,6 +124,7 @@ ALIASES: dict[str, str] = {
     "CollabUserMini": "_MentionAuthorMini",
     "DecisionsPolicy": "DecisionsPolicyRead",
     "McConfidencePoint": "MonteCarloConfidencePoint",
+    "MethodologyProvenanceResponse": "MethodologyProvenance",
     "MilestoneRollup": "MilestoneRollupPayload",
     "ShellStatTask": "ProjectStatusSummaryTask",
     "TaskLabel": "TaskLabelChip",

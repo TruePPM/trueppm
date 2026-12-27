@@ -119,12 +119,14 @@
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/import/jobs/(?P<job_id>[0-9a-f-]{36})/$::import_job_detail
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/integrations-summary/$::integrations_summary
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/mention-reach/$::mention_reach
+-++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/methodology-provenance/$::methodology_provenance
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/projects/$::projects
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/resource-contention/$::resource_contention
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/risk-policy/$::risk_policy
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/rollup-config/$::rollup_config
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/rollup/$::rollup
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/schedule/$::schedule
+-++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/split-drafts/$::split_drafts
 -++++++  GET api/v1/^programs/(?P<pk>[^/.]+)/task-search/$::task_search
 --+++++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/$::list
 --+++++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/$::retrieve
@@ -148,6 +150,7 @@
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/export/jobs/(?P<job_id>[0-9a-f-]{36})/$::export_job_detail
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/export/jobs/(?P<job_id>[0-9a-f-]{36})/download/$::export_job_download
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/integrations-summary/$::integrations_summary
+-++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/methodology-provenance/$::methodology_provenance
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/product-backlog/$::product_backlog
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resource-allocation/$::resource_allocation
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resources/heatmap/$::heatmap
@@ -393,6 +396,7 @@
 -------  GET api/v1/workspace/invites/::get
 +++++++  GET api/v1/workspace/logo/::get
 -++++++  GET api/v1/workspace/members/::get
+-++++++  GET api/v1/workspace/methodology-provenance/::get
 -------  GET api/v1/workspace/onboarding/::get
 -------  GET api/v1/workspace/sso/providers/::get
 -------  GET api/v1/workspace/sso/providers/<slug:slug>/::get

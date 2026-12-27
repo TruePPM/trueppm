@@ -58,6 +58,14 @@ vi.mock('./useMethodologyFlipImpact', () => ({
     },
 }));
 
+// The line's own states are covered with the component and the hook. "Unknown" renders
+// nothing, so a test that does not set an answer sees the page without the line.
+const useMethodologyProvenance = vi.fn();
+vi.mock('../hooks/useMethodologyProvenance', () => ({
+  useMethodologyProvenance: (path: string | undefined, value: string | undefined) =>
+    (useMethodologyProvenance(path, value) as unknown) ?? { status: 'unknown' },
+}));
+
 function makeProject(overrides: Record<string, unknown> = {}) {
   return {
     id: 'p-1',
@@ -841,5 +849,58 @@ describe('ProjectMethodologyPage', () => {
       expect(refetchWs).toHaveBeenCalledTimes(1);
       expect(refetchProject).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('ProjectMethodologyPage — who set the methodology (#3297)', () => {
+  beforeEach(() => {
+    useMethodologyProvenance.mockReset();
+    useProjectId.mockReturnValue('p-1');
+    useUpdateProject.mockReturnValue({ mutateAsync });
+    useCurrentUserRole.mockReturnValue({ role: 400, isLoading: false });
+    useSprints.mockReturnValue({ sprints: [], totalCount: 0, isLoading: false, error: null });
+    useMethodologyFlipImpact.mockReturnValue({
+      backlogCount: 0,
+      taskCount: 0,
+      dependencyCount: 0,
+      isLoading: false,
+    });
+    useMethodologyProvenance.mockReturnValue({
+      status: 'changed',
+      setAt: '2026-08-12T12:00:00Z',
+      setBy: 'K. Hair',
+    });
+  });
+
+  it('describes the picker with the line', () => {
+    useWorkspaceSettings.mockReturnValue({ data: { methodologyOverridePolicy: 'suggest' } });
+    useProject.mockReturnValue({ data: makeProject() });
+    renderPage();
+    const picker = document.querySelector('[role="radiogroup"][aria-labelledby="method-heading"]');
+    expect(picker).toHaveAccessibleDescription(/^Set to Agile by K\. Hair on/);
+  });
+
+  // D48: under a lock the line keeps reporting the project's own record, which is what it
+  // goes back to if the lock is lifted, and not the value the workspace puts in force.
+  it('still describes the locked control, with the stored value and not the one in force', () => {
+    useWorkspaceSettings.mockReturnValue({ data: { methodologyOverridePolicy: 'inherit' } });
+    useProject.mockReturnValue({
+      data: makeProject({ methodology: 'AGILE', effective_methodology: 'WATERFALL' }),
+    });
+    renderPage();
+    expect(
+      screen.getByLabelText('Methodology: Waterfall, locked by workspace policy. View only.'),
+    ).toHaveAccessibleDescription(/^Set to Agile by K\. Hair on/);
+    expect(useMethodologyProvenance).toHaveBeenCalledWith('/projects/p-1', 'AGILE');
+  });
+
+  it('leaves no dangling description when the origin is not known', () => {
+    useMethodologyProvenance.mockReturnValue({ status: 'unknown' });
+    useWorkspaceSettings.mockReturnValue({ data: { methodologyOverridePolicy: 'inherit' } });
+    useProject.mockReturnValue({ data: makeProject() });
+    renderPage();
+    expect(screen.getByLabelText(/^Methodology: .* View only\.$/)).not.toHaveAttribute(
+      'aria-describedby',
+    );
   });
 });

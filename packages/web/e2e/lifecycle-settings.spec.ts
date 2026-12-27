@@ -488,15 +488,23 @@ test.describe('Program lifecycle settings (#530)', () => {
     const dialog = page.getByRole('dialog', { name: 'Split into sub-programs' });
     await expect(dialog).toBeVisible();
 
-    // Confirm is gated until the sub-program is named.
-    const confirm = dialog.getByRole('button', { name: 'Split program' });
-    await expect(confirm).toBeDisabled();
+    // The review is gated until the sub-program is named.
+    const review = dialog.getByRole('button', { name: 'Review split' });
+    await expect(review).toBeDisabled();
 
     await dialog.getByLabel('Sub-program 1 name').fill('Alpha');
     await dialog.getByLabel('Assign project Apollo to').selectOption('sub-0');
 
-    await expect(confirm).toBeEnabled();
-    await confirm.click();
+    await expect(review).toBeEnabled();
+    await review.click();
+    await expect(dialog.getByRole('heading', { name: 'Review the split' })).toBeVisible();
+    await expect(dialog.getByRole('list', { name: 'New sub-programs' })).toContainText('Apollo');
+    const staying = dialog.getByRole('list', { name: 'Not assigned' });
+    await expect(staying).toContainText('1 project');
+    await expect(staying).toContainText('Beacon');
+    expect(captures.programSplit).toBeUndefined();
+
+    await dialog.getByRole('button', { name: 'Split program' }).click();
 
     await expect
       .poll(() => captures.programSplit?.body)
@@ -521,6 +529,7 @@ test.describe('Program lifecycle settings (#530)', () => {
     await expect(dialog).toBeVisible();
 
     await dialog.getByLabel('Sub-program 1 name').fill('Alpha');
+    await dialog.getByRole('button', { name: 'Review split' }).click();
     await dialog.getByRole('button', { name: 'Split program' }).click();
 
     await expect(
