@@ -10,7 +10,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0212_template_retired_at_excluded_phases"),
+        ("projects", "0213_project_recalculated_version"),
     ]
 
     operations = [
