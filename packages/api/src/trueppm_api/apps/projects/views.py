@@ -7793,17 +7793,6 @@ def _invalid_undo_token_response() -> Response:
             ),
         },
     ),
-    destroy=extend_schema(
-        responses={
-            204: OpenApiResponse(description="The task and its subtree are in the trash."),
-            400: state_refusal_400(
-                "Deleting the last subtask would give its parent back its own status, and "
-                "with the parent scheduled again the recalculation would refuse the plan "
-                "(#5046). Nothing is deleted.",
-                codes=(UNSCHEDULABLE_CHANGE_CODE,),
-            ),
-        },
-    ),
     partial_update=extend_schema(
         responses={
             200: TaskWriteResponseSerializer,
@@ -8746,7 +8735,15 @@ class TaskViewSet(
             "`POST /tasks/{id}/restore/` (or `POST /tasks/restore/`) and means Undo until "
             "`expires_at`; after that the task is still restorable from Trash."
         ),
-        responses={200: TaskDeleteReceiptSerializer},
+        responses={
+            200: TaskDeleteReceiptSerializer,
+            400: state_refusal_400(
+                "Deleting the last subtask would give its parent back its own status, and "
+                "with the parent scheduled again the recalculation would refuse the plan "
+                "(#5046). Nothing is deleted.",
+                codes=(UNSCHEDULABLE_CHANGE_CODE,),
+            ),
+        },
     )
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Delete one task and answer with its receipt (ADR-1719)."""
@@ -13711,10 +13708,28 @@ class TaskClassificationView(IdempotencyMixin, APIView):
     get=extend_schema(
         summary="A task's delivery mode and governance class, with a dry run of a change",
         parameters=[TaskClassificationQuerySerializer],
-        responses={200: TaskClassificationStateSerializer},
+        responses={
+            200: TaskClassificationStateSerializer,
+            400: validation_envelope_400(
+                "A query value is not one of the choices, or (code `subtree_too_large`) the "
+                "previewed cascade would touch more tasks than one request may change.",
+                extra_properties={
+                    key: {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": f"With `subtree_too_large`: {what}.",
+                    }
+                    for key, what in (
+                        ("matched", "how many tasks the cascade resolves"),
+                        ("max", "how many one request may change"),
+                    )
+                },
+            ),
+            404: OpenApiResponse(description="Unknown project, or no such task in it."),
+        },
     )
 )
-class TaskClassificationStateView(APIView):
+class TaskClassificationStateView(McpReadableViewMixin, APIView):
     """Read one task's classification, and preview a cascade without running it.
 
     ``delivery_mode`` decides how progress rolls up and how the forecast samples the
@@ -13726,6 +13741,10 @@ class TaskClassificationStateView(APIView):
     the preview is worked out from tasks the caller can already list.
     """
 
+    mcp_scope = McpScope.PATH
+    agent_area = "schedule"
+    project_url_kwarg = "project_pk"
+    # No `agent_strips`: modes, classes and counts of tasks are all Schedule data.
     permission_classes = [IsAuthenticated, IsProjectMember]
 
     def get(self, request: Request, project_pk: str, task_pk: str) -> Response:

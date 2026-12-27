@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import date
 from typing import Any
 
@@ -12,7 +13,8 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import ApiToken, Calendar, Project, Task
 
 pytestmark = pytest.mark.django_db
 
@@ -230,3 +232,40 @@ def test_the_project_states_its_defaults(
     body = owner.get(f"/api/v1/projects/{project.pk}/").json()
     assert body["default_delivery_mode"] == mode
     assert body["default_governance_class"] == governance
+
+
+class TestAgentRead:
+    """`get_task_classification` reads this with an ``mcp:read`` token."""
+
+    @staticmethod
+    def _agent(user: Any, scope: str) -> APIClient:
+        raw = TOKEN_PREFIX + secrets.token_hex(32)
+        ApiToken.objects.create(
+            owner=user,
+            name="agent",
+            token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+            token_hash=sha256_hex(raw),
+            scopes=[scope],
+        )
+        agent = APIClient()
+        agent.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+        return agent
+
+    def test_a_read_token_gets_what_its_owner_gets(self, owner: APIClient, phase: Task) -> None:
+        agent = self._agent(get_user_model().objects.get(username="owner"), "mcp:read")
+        seen, own = _get(agent, phase), _get(owner, phase)
+        assert seen.status_code == 200, seen.content
+        body, expected = seen.json(), own.json()
+        for answer in (body, expected):
+            answer["_provenance"].pop("computed_at")
+        assert body == expected
+
+    def test_the_wrong_scope_an_opted_out_project_and_a_stranger_are_refused(
+        self, owner: APIClient, phase: Task
+    ) -> None:
+        user = get_user_model().objects.get(username="owner")
+        assert _get(self._agent(user, "webhooks:manage"), phase).status_code == 401
+        stranger = get_user_model().objects.create_user(username="stranger", password="pw")
+        assert _get(self._agent(stranger, "mcp:read"), phase).status_code == 403
+        Project.objects.filter(pk=phase.project_id).update(mcp_enabled=False)
+        assert _get(self._agent(user, "mcp:read"), phase).status_code == 403

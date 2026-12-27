@@ -176,3 +176,6 @@ property-removed | response #/ProjectBurnSeries.baseline_series | baselineseries
 
 # #5243 - weekly time-entry read returns task-less (non-project) entries.
 became-optional | response #/TimeEntryWeekly.task | task-on-the-weekly-time-entry-read-is-nullable | non-project time (pto/admin/training) has no task; new in 0.5
+
+# #1779 (ADR-1719) - a task delete answers with a receipt; a 204 cannot carry a body.
+status-removed | DELETE /api/v1/tasks/{id}/ 204 | task-delete-answers-200-with-a-receipt-not-204-1779 | the receipt and its undo token need a body; clients that accept any 2xx are unaffected
