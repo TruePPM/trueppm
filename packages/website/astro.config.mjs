@@ -493,7 +493,6 @@ export default defineConfig({
                 { slug: "features/retrospective" },
                 { slug: "features/my-work" },
                 { slug: "features/timesheet" },
-                { slug: "features/cost-model" },
                 { slug: "features/multi-team-lens" },
               ],
             },
@@ -505,6 +504,7 @@ export default defineConfig({
                 { slug: "features/risk-register" },
                 { slug: "features/monte-carlo" },
                 { slug: "features/project-overview" },
+                { slug: "features/cost-model" },
               ],
             },
             {
