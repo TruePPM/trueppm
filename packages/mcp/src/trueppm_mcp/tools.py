@@ -1576,6 +1576,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         audience and says nothing about whether a velocity forecast exists.
 
         Cite a forecast milestone by ``milestone_qualified_id`` (``PLAT-T-10``).
+        ``milestone_confidence`` lists every sprint-bound milestone with its ``forecast``:
+        give ``p50`` and ``p80`` together with ``confidence``, name the ``basis``, say so
+        when ``is_stale`` is true, and give the ``reason`` when ``status`` is
+        ``not_computed``. ``confidence`` is not a probability.
 
         Args:
             project_id: The project's UUID.

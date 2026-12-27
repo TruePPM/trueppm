@@ -143,6 +143,10 @@ from trueppm_api.apps.projects.metric_provenance import (
     latest_forecast_result,
     task_slip_definitions,
 )
+from trueppm_api.apps.projects.milestone_confidence import (
+    milestone_confidence,
+    project_milestone_confidence,
+)
 from trueppm_api.apps.projects.models import (
     _HISTORY_EXCLUDED_TASK,
     DEPENDENCY_TYPE_CHOICES,
@@ -272,6 +276,7 @@ from trueppm_api.apps.projects.serializers import (
     MeActiveSprintCardSerializer,
     MeWorkActiveSprintSerializer,
     MeWorkTaskSerializer,
+    MilestoneForecastSerializer,
     MilestoneListItemSerializer,
     MyApiTokenCreateSerializer,
     MyApiTokenMintedSerializer,
@@ -292,6 +297,7 @@ from trueppm_api.apps.projects.serializers import (
     ProjectExportJobSerializer,
     ProjectForecastSerializer,
     ProjectIntegrationsSummarySerializer,
+    ProjectMilestoneConfidenceSerializer,
     ProjectMyTasksSerializer,
     ProjectOverviewSerializer,
     ProjectResourceAllocationSerializer,
@@ -7434,9 +7440,13 @@ def _attach_target_milestone_rollups(sprints: list[Sprint]) -> None:
     if not milestones:
         return
     feeds = batch_milestone_feeds(milestones)
+    forecasts = milestone_confidence(milestones)
     for sprint in sprints:
         if sprint.target_milestone_id is not None:
             sprint._target_milestone_feed = feeds.get(  # type: ignore[attr-defined]
+                sprint.target_milestone_id
+            )
+            sprint._target_milestone_forecast = forecasts.get(  # type: ignore[attr-defined]
                 sprint.target_milestone_id
             )
 
@@ -16093,7 +16103,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         spi, health = _project_spi_and_health(project, today)
 
         # ── Next milestone ─────────────────────────────────────────────────
-        next_milestone_qs = (
+        next_task = (
             Task.objects.filter(
                 project=project,
                 is_deleted=False,
@@ -16101,12 +16111,22 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 early_finish__gte=today,
             )
             .order_by("early_finish")
-            .values("id", "name", "short_id", "early_finish", "percent_complete", "total_float")
+            .only(
+                "id",
+                "project_id",
+                "name",
+                "short_id",
+                "early_finish",
+                "percent_complete",
+                "total_float",
+                *FINISH_READING_FIELDS,
+            )
             .first()
         )
         next_milestone = None
-        if next_milestone_qs:
-            early_finish: datetime.date | None = next_milestone_qs["early_finish"]
+        if next_task is not None:
+            forecast = milestone_confidence([next_task])[next_task.pk]
+            early_finish: datetime.date | None = next_task.early_finish
             # #5103: the milestone's own row in the ACTIVE baseline (has_cpm_dates
             # only, as everywhere a baseline finish is read), so the milestones
             # table can print "baseline <date>" beside the forecast. One query.
@@ -16116,21 +16136,22 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                     baseline__is_active=True,
                     baseline__is_deleted=False,
                     baseline__has_cpm_dates=True,
-                    task_id=next_milestone_qs["id"],
+                    task_id=next_task.id,
                 )
                 .values_list("finish", flat=True)
                 .first()
             )
             next_milestone = {
-                "id": str(next_milestone_qs["id"]),
+                "id": str(next_task.id),
                 "qualified_id": format_qualified_ref(
-                    project.code, format_short_id_display(next_milestone_qs["short_id"], "T")
+                    project.code, format_short_id_display(next_task.short_id, "T")
                 ),
-                "name": next_milestone_qs["name"],
+                "name": next_task.name,
                 "date": early_finish.isoformat() if early_finish else None,
-                "percent_complete": next_milestone_qs["percent_complete"],
+                "percent_complete": next_task.percent_complete,
                 "baseline_date": baseline_finish.isoformat() if baseline_finish else None,
-                "total_float": next_milestone_qs["total_float"],
+                "total_float": next_task.total_float,
+                "forecast": MilestoneForecastSerializer(forecast).data,
             }
 
         # ── Risk counts (open + high-severity band) ───────────────────────
@@ -23106,6 +23127,9 @@ class ProjectForecastView(McpReadableViewMixin, APIView):
                 "sprints_to_complete_low": stc_low,
                 "sprints_to_complete_high": stc_high,
                 "milestones": milestones,
+                "milestone_confidence": ProjectMilestoneConfidenceSerializer(
+                    cast(Any, project_milestone_confidence(project.pk)), many=True
+                ).data,
                 "headline_forecast_kind": headline_kind,
                 "headline_forecast_reason": headline_reason,
             },

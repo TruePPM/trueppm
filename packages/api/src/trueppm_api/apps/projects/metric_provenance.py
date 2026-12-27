@@ -107,6 +107,15 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "The next milestone's finish in the active baseline, or null when no active "
         "baseline with dates holds it."
     ),
+    "milestone_confidence": (
+        "How steady the forecast behind a milestone's P50 and P80 dates is. High when the "
+        "team's completed work per sprint varies by up to 20% around its average, medium "
+        "up to 50%, low above that. Always low when the milestone waits on work no bound "
+        "sprint holds, or when a bound sprint's scope changed after it was bound. It is "
+        "not the probability of meeting the date. P50 and P80 are the finish dates with "
+        "even odds and with some slow sprints allowed for; under the basis velocity_band "
+        "they are estimated from recent sprints, not simulated."
+    ),
     "next_milestone_total_float": (
         "Working days the next milestone can slip before it moves the project finish, "
         "from the last schedule calculation."
