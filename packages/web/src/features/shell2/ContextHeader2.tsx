@@ -11,6 +11,8 @@ import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useShellStats } from '@/hooks/useShellStats';
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { AREA_KEYS, AREA_LABEL, areaForProjectView } from '@/lib/capabilities';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { ROLE_ADMIN } from '@/lib/roles';
@@ -24,6 +26,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { useProjectViews } from '@/hooks/useProjectViews';
 import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { resolveContextTabs, type ContextTabsModel } from './contextTabs';
+import type { WorkspaceCapabilityKey } from '@/api/types';
 import { ViewsRow3, lensLabel } from './ViewsRow3';
 import { CustomizeViewsDialog } from './CustomizeViewsDialog';
 
@@ -109,12 +112,29 @@ const TAB =
  * the tabs, workspace-off views (focusable, announced disabled) and "Customize views…",
  * in one arrow-key order.
  */
+export interface OffAreas {
+  areas: readonly WorkspaceCapabilityKey[];
+  workspaceName: string | undefined;
+  /** The project path the area routes hang off. */
+  basePath: string;
+}
+
+/** Where an off area's "Why" goes: any route the area owns renders AreaOff. */
+function areaRoute(area: WorkspaceCapabilityKey, basePath: string): string {
+  if (area === 'agile') return `${basePath}/board`;
+  if (area === 'resources') return `${basePath}/resources`;
+  return area === 'time_cost' ? '/me/timesheet' : '/agents';
+}
+
 export function MoreMenu({
   model,
+  offAreas,
   onCustomize,
   viewIntent,
 }: {
   model: ContextTabsModel;
+  /** Workspace-off areas (ADR-1460), one row each. Project header only. */
+  offAreas?: OffAreas;
   /** Intent-prefetch handlers for a view's link (#5544). */
   viewIntent?: (view: string) => IntentHandlers;
   /** Opens "Views in {project}"; absent until the server's view set has answered. */
@@ -123,6 +143,13 @@ export function MoreMenu({
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const itemsRef = useRef<Array<HTMLElement | null>>([]);
+  // One row per off area, then any other enforced view the areas do not explain.
+  const areaRows = offAreas?.areas ?? [];
+  const offViews = model.off.filter((t) => {
+    const area = areaForProjectView(t.view);
+    return !(area && areaRows.includes(area));
+  });
+  const offCount = areaRows.length + offViews.length;
   const { triggerRef, popoverRef, popoverStyle } = useAnchoredPopover<
     HTMLButtonElement,
     HTMLDivElement
@@ -130,8 +157,7 @@ export function MoreMenu({
     open,
     width: 200,
     estimatedHeight:
-      44 * (model.more.length + model.hidden.length + model.off.length + (onCustomize ? 1 : 0)) +
-      72,
+      44 * (model.more.length + model.hidden.length + offCount + (onCustomize ? 1 : 0)) + 72,
     align: 'right',
     onDismiss: () => setOpen(false),
   });
@@ -185,7 +211,7 @@ export function MoreMenu({
     }
   };
 
-  if (model.more.length + model.hidden.length + model.off.length === 0 && !onCustomize) return null;
+  if (model.more.length + model.hidden.length + offCount === 0 && !onCustomize) return null;
   const offBase = model.more.length + model.hidden.length;
   const item =
     'flex min-h-11 flex-col justify-center rounded-md px-2.5 text-sm text-p1-text-2 no-underline hover:bg-p1-surface-2 hover:text-p1-text-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus aria-[current=page]:bg-p1-brand-tint aria-[current=page]:text-p1-text-1';
@@ -279,19 +305,37 @@ export function MoreMenu({
                 ))}
               </div>
             )}
-            {model.off.length > 0 && (
+            {offCount > 0 && (
               <div role="group" aria-labelledby={`${menuId}-off`}>
                 <div id={`${menuId}-off`} className={heading}>
-                  Off in this workspace
+                  Off in {offAreas?.workspaceName || 'this workspace'}
                 </div>
+                {areaRows.map((area, i) => (
+                  <Link
+                    key={area}
+                    ref={(el) => {
+                      itemsRef.current[offBase + i] = el;
+                    }}
+                    to={areaRoute(area, offAreas?.basePath ?? '')}
+                    role="menuitem"
+                    tabIndex={-1}
+                    onClick={() => setOpen(false)}
+                    className={item}
+                  >
+                    <span>
+                      <span aria-hidden="true">⊘ </span>
+                      {AREA_LABEL[area]} is off · Why
+                    </span>
+                  </Link>
+                ))}
                 {/* Off items stay in the arrow-key order and announce as disabled
                     (packages/web/CLAUDE.md: never drop an explained-unavailable control
                     out of keyboard reach), so a keyboard user hears why. */}
-                {model.off.map((t, i) => (
+                {offViews.map((t, i) => (
                   <div
                     key={t.view}
                     ref={(el) => {
-                      itemsRef.current[offBase + i] = el;
+                      itemsRef.current[offBase + areaRows.length + i] = el;
                     }}
                     role="menuitem"
                     aria-disabled="true"
@@ -299,7 +343,6 @@ export function MoreMenu({
                     className="flex min-h-11 items-center rounded-md px-2.5 text-sm text-p1-text-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus"
                   >
                     <span aria-hidden="true">⊘&nbsp;</span>
-                    {/* TODO(#4888): frame 1B's "· Why" link to the AreaOff page, which is not built yet. */}
                     {t.label} is off
                   </div>
                 ))}
@@ -309,7 +352,7 @@ export function MoreMenu({
               <button
                 type="button"
                 ref={(el) => {
-                  itemsRef.current[offBase + model.off.length] = el;
+                  itemsRef.current[offBase + offCount] = el;
                 }}
                 role="menuitem"
                 tabIndex={-1}
@@ -333,12 +376,14 @@ export function MoreMenu({
 
 function TabRow({
   model,
+  offAreas,
   layoutLabel,
   onCustomize,
   viewIntent,
 }: {
   model: ContextTabsModel;
   layoutLabel: string;
+  offAreas?: OffAreas;
   onCustomize?: () => void;
   viewIntent: (view: string) => IntentHandlers;
 }) {
@@ -363,7 +408,12 @@ function TabRow({
             {t.label}
           </Link>
         ))}
-        <MoreMenu model={model} onCustomize={onCustomize} viewIntent={viewIntent} />
+        <MoreMenu
+          offAreas={offAreas}
+          model={model}
+          onCustomize={onCustomize}
+          viewIntent={viewIntent}
+        />
       </nav>
       {toggles.length > 0 && (
         // Shown at every width: on a phone these are the only route to Grid,
@@ -422,6 +472,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
   // answers, the tab row is a skeleton (never a full row that is pruned a moment later).
   // On error it fails open to the unseeded composition below, and nothing is saved.
   const viewSet = useProjectViews(projectId);
+  const { off, workspaceName } = useCapabilities();
   const carriedSearch = useCarriedFilters();
   const [customizing, setCustomizing] = useState(false);
   if (unavailable || !project) return null;
@@ -477,6 +528,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
           <TabRow
             viewIntent={(view) => intent(viewPrefetch('project', view, projectId))}
             model={model}
+            offAreas={{ areas: AREA_KEYS.filter((a) => off.has(a)), workspaceName, basePath }}
             layoutLabel={`${model.tabs.find((t) => t.active)?.label ?? 'View'} layout`}
             onCustomize={viewSet.data ? () => setCustomizing(true) : undefined}
           />
@@ -508,11 +560,14 @@ function ProgramContextHeader({ programId }: { programId: string }) {
   const intent = useIntentPrefetch();
   const { pathname } = useLocation();
   const { data: program } = useProgram(programId);
+  const { isPathOff } = useCapabilities();
   if (!program) return null;
   const basePath = programPath(program);
   const activeView = segmentAfterRef(pathname, 'program') ?? 'overview';
   const isAdmin = (program.my_role ?? 0) >= ROLE_ADMIN;
-  const visibleViews = PROGRAM_VIEWS.filter((v) => v !== 'settings' || isAdmin);
+  const visibleViews = PROGRAM_VIEWS.filter(
+    (v) => (v !== 'settings' || isAdmin) && !isPathOff(`${basePath}/${v}`),
+  );
   const model = resolveContextTabs({
     scope: 'program',
     basePath,

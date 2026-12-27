@@ -9,6 +9,8 @@
  * server returns new (event_type, channel) rows.
  */
 
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { areaForEvent } from '@/lib/capabilities';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MeSettingsSubNav } from '@/features/me/MeSettingsSubNav';
 import {
@@ -342,6 +344,8 @@ export function NotificationPreferencesPage() {
     (p) => DIGEST_EVENT_TYPES.includes(p.event_type) && p.enabled,
   );
 
+  const { off } = useCapabilities();
+
   // Distinct event_type + channel sets, derived from the preferences list
   // so Enterprise additions (slack_dm, teams_dm, sms) appear automatically.
   const { eventTypes, channels, prefByKey } = useMemo(() => {
@@ -349,6 +353,10 @@ export function NotificationPreferencesPage() {
     const channelSet = new Set<string>();
     const byKey = new Map<string, NotificationPreferenceRow>();
     for (const p of preferences) {
+      // A workspace-off area's rows are hidden, not deleted: the saved choice
+      // comes back when the area does (ADR-1460).
+      const area = areaForEvent(p.event_type);
+      if (area && off.has(area)) continue;
       eventSet.add(p.event_type);
       channelSet.add(p.channel);
       byKey.set(`${p.event_type}:${p.channel}`, p);
@@ -390,7 +398,7 @@ export function NotificationPreferencesPage() {
       channels: ordered(channelSet, ['in_app', 'email']),
       prefByKey: byKey,
     };
-  }, [preferences]);
+  }, [preferences, off]);
 
   function scheduleUpdate(id: number, enabled: boolean) {
     const existing = debounceTimers.current.get(id);

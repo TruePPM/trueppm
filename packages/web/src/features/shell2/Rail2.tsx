@@ -12,6 +12,7 @@ import { Tooltip } from '@/components/Tooltip';
 import { resolveRailItems, type RailItem } from './railItems';
 import { WorkFlyout } from './WorkFlyout';
 import { HOME_PATH } from './homeModel';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useIntentPrefetch, type IntentHandlers } from '@/hooks/useIntentPrefetch';
 import { railPrefetch } from '@/hooks/destinationPrefetch';
 
@@ -118,12 +119,13 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
   const toggleSidebar = useShellStore((s) => s.toggleSidebar);
   const intent = useIntentPrefetch();
 
+  const { isPathOff } = useCapabilities();
   const items = resolveRailItems({
     pathname,
     landingPath: HOME_PATH,
     inboxCount,
     agentsCount: 0,
-  });
+  }).filter((item) => !isPathOff(item.to));
 
   const visiblePins = (pins ?? []).slice(0, MAX_PINS);
 

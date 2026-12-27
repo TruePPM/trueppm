@@ -10,6 +10,7 @@ import {
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { AREA_LABEL, areaForProjectView } from '@/lib/capabilities';
 import { lensLabel } from './ViewsRow3';
 
 /** Plan layouts: the server refuses hiding the last visible one (`last_plan_layout`). */
@@ -59,7 +60,8 @@ export function buildRows(
       status = '■ Always on';
       locked = lastPlan ? "The last Plan layout can't be hidden." : 'This view is always on.';
     } else if (view.binding === 'enforced') {
-      status = `⊘ Off in ${workspaceName || 'this workspace'}`;
+      const area = areaForProjectView(view.key);
+      status = `⊘ Off in ${workspaceName || 'this workspace'}${area ? ` (${AREA_LABEL[area]})` : ''}`;
       locked = 'A workspace admin turned this area off.';
       askAdmin = true;
     } else if (!view.visible && view.source === 'seed') {
@@ -136,20 +138,23 @@ export function CustomizeViewsDialog({
                     {r.locked && ` · ${r.locked}`}
                   </div>
                 </div>
-                {r.askAdmin && <span className="text-xs text-p1-text-2">Ask an admin</span>}
-                <Toggle
-                  on={r.view.visible}
-                  onChange={(on) => {
-                    if (r.locked || busy) return;
-                    update.mutate({ key: r.view.key, hidden: !on });
-                  }}
-                  onLabel="On"
-                  offLabel="Off"
-                  ariaLabel={`${r.label}: ${r.view.visible ? 'shown' : 'hidden'}`}
-                  describedBy={captionId}
-                  softDisabled={r.locked !== null}
-                  busy={busy}
-                />
+                {r.askAdmin ? (
+                  <span className="text-xs text-p1-text-2">Ask an admin</span>
+                ) : (
+                  <Toggle
+                    on={r.view.visible}
+                    onChange={(on) => {
+                      if (r.locked || busy) return;
+                      update.mutate({ key: r.view.key, hidden: !on });
+                    }}
+                    onLabel="On"
+                    offLabel="Off"
+                    ariaLabel={`${r.label}: ${r.view.visible ? 'shown' : 'hidden'}`}
+                    describedBy={captionId}
+                    softDisabled={r.locked !== null}
+                    busy={busy}
+                  />
+                )}
               </li>
             );
           })}

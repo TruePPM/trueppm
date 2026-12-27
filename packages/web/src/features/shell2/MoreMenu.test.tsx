@@ -55,3 +55,34 @@ describe('MoreMenu focus', () => {
     expect(screen.getByRole('menuitem', { name: 'Today' })).toHaveFocus();
   });
 });
+
+describe('MoreMenu off areas (ADR-1460)', () => {
+  it('lists one row per off area with a Why link, in place of its views', () => {
+    render(
+      <MemoryRouter>
+        <MoreMenu
+          model={{
+            ...model,
+            off: [{ view: 'board', label: 'Board', to: '/projects/ATL/board', active: false }],
+          }}
+          offAreas={{
+            areas: ['agile', 'time_cost'],
+            workspaceName: 'Northwind',
+            basePath: '/projects/ATL',
+          }}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const group = screen.getByRole('group', { name: 'Off in Northwind' });
+    expect(group).not.toHaveTextContent('Board');
+    expect(screen.getByRole('menuitem', { name: 'Agile is off · Why' })).toHaveAttribute(
+      'href',
+      '/projects/ATL/board',
+    );
+    expect(screen.getByRole('menuitem', { name: 'Time & cost is off · Why' })).toHaveAttribute(
+      'href',
+      '/me/timesheet',
+    );
+  });
+});

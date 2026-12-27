@@ -67,6 +67,7 @@ import { createdProjectDestination } from './createdProjectDestination';
 import { NewProgramModal } from '@/features/programs/NewProgramModal';
 import { ImportProjectModal } from '@/components/import/ImportProjectModal';
 import { ProgramIdentitySquare } from '@/features/programs/ProgramIdentitySquare';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
 import { methodologyStatusLabel } from '@/lib/methodologyLabel';
@@ -337,9 +338,7 @@ function settingsDestination(isWorkspaceAdmin: boolean): { to: string; label: st
 /** Drawer vs. desktop class/style variants for the rail's aside, body and Tier-2 wrapper. */
 function railLayout(isDrawer: boolean, sidebarWidth: number) {
   return {
-    asideStyle: isDrawer
-      ? undefined
-      : { width: sidebarWidth },
+    asideStyle: isDrawer ? undefined : { width: sidebarWidth },
     asideClass: [
       'flex flex-col h-full bg-chrome-surface overflow-hidden flex-shrink-0',
       isDrawer ? '' : 'motion-safe:transition-[width] duration-200 ease-out',
@@ -652,44 +651,42 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
             (#1688) — so it takes `display: contents` and the DOM shape stays the
             same in both branches for every spec that walks the rail. */}
           <div className={rail.tierWrapperClass}>
-          <nav
-            aria-label="Workspace navigation"
-            ref={isDrawer ? undefined : setTierScroller}
-            // A scroll region with nothing focusable inside is the one place a
-            // landmark takes a tab stop (WCAG 2.1.1); the hook gates it to that state.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-            tabIndex={tierNeedsTabStop ? 0 : undefined}
-            className={[
-              rail.tierNavClass,
-              tierNeedsTabStop
-                ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary'
-                : '',
-            ].join(' ')}
-          >
-            {(projectId && !projectUnavailable ? (
-              <ProjectViewsTier
-                projectId={projectId}
-                isDrawer={isDrawer}
-                collapsed={collapsed}
-                onClose={onClose}
-              />
-            ) : programId ? (
-              <ProgramViewsTier
-                programId={programId}
-                isDrawer={isDrawer}
-                collapsed={collapsed}
-                onClose={onClose}
-              />
-            ) : collapsed ? (
-              // The pinned list is the off-project fallback and its rows are
+            <nav
+              aria-label="Workspace navigation"
+              ref={isDrawer ? undefined : setTierScroller}
+              // A scroll region with nothing focusable inside is the one place a
+              // landmark takes a tab stop (WCAG 2.1.1); the hook gates it to that state.
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              tabIndex={tierNeedsTabStop ? 0 : undefined}
+              className={[
+                rail.tierNavClass,
+                tierNeedsTabStop
+                  ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary'
+                  : '',
+              ].join(' ')}
+            >
+              {projectId && !projectUnavailable ? (
+                <ProjectViewsTier
+                  projectId={projectId}
+                  isDrawer={isDrawer}
+                  collapsed={collapsed}
+                  onClose={onClose}
+                />
+              ) : programId ? (
+                <ProgramViewsTier
+                  programId={programId}
+                  isDrawer={isDrawer}
+                  collapsed={collapsed}
+                  onClose={onClose}
+                />
+              ) : collapsed ? // The pinned list is the off-project fallback and its rows are
               // user-named projects and programs, not taxonomy items. ADR-0979 §4
               // scopes the collapsed rail to "the taxonomy's own items at icon
               // size", and a pinned project has no authored icon — only an
               // initial square, which at 16px is a letter, not a mark. Suppressed
               // rather than guessed at; the Browse switcher and ⌘K both reach
               // them, and expanding is one keystroke.
-              null
-            ) : (
+              null : (
                 <PinnedTier
                   setNewProjectImportFirst={setNewProjectImportFirst}
                   hasPins={hasPins}
@@ -704,9 +701,9 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
                   setShowNewProject={setShowNewProject}
                   loadDemo={loadDemo}
                 />
-              ))}
-          </nav>
-          {/* Edge fades — the rule-290 clause (d) overflow cue, each rendered only
+              )}
+            </nav>
+            {/* Edge fades — the rule-290 clause (d) overflow cue, each rendered only
               while that side actually carries hidden content. BOTH sides, not just
               the bottom: Tab moves this scroller's offset onto a row deep in the
               list, so it is not a scroller with a fixed origin, and a bottom-only
@@ -718,18 +715,18 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
               is always present, so nothing shifts. The fade covers the platforms that
               auto-hide the scrollbar (macOS, touch), which is the case that made the
               overflow invisible in the first place. */}
-          {!isDrawer && tierHasAbove && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-chrome-surface to-transparent"
-            />
-          )}
-          {!isDrawer && tierHasBelow && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-chrome-surface to-transparent"
-            />
-          )}
+            {!isDrawer && tierHasAbove && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-chrome-surface to-transparent"
+              />
+            )}
+            {!isDrawer && tierHasBelow && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-chrome-surface to-transparent"
+              />
+            )}
           </div>
 
           {/* Getting-started checklist (#1413 D1) — above the Jump tier, OUTSIDE the
@@ -898,6 +895,7 @@ function YouTier({
   unreadCount: number;
   closeDrawer: () => void;
 }) {
+  const { isPathOff } = useCapabilities();
   // Session-scoped, deliberately not persisted: the rail never unmounts, so a
   // user who opens the fold keeps it open for as long as they are in the app.
   // Persisting it would make a first-run user's rail depend on a choice they made
@@ -988,147 +986,147 @@ function YouTier({
           three questions ADR-0979 §2 says the icon rail answers, and the counts
           that answer it live on them. */}
       {!collapsed && !folded && (
-      <div className="flex items-center gap-2 px-1 pb-1.5">
-        <AvatarInitials initials={initialsForUser(user)} size="md" />
-        <div className="min-w-0">
-          <span className="block min-w-0 truncate text-sm font-medium text-chrome-text-primary">
-            {labelForUser(user)}
-          </span>
-          {roleLabel && (
-            <span className="block min-w-0 truncate text-xs text-chrome-text-secondary">
-              {roleLabel}
+        <div className="flex items-center gap-2 px-1 pb-1.5">
+          <AvatarInitials initials={initialsForUser(user)} size="md" />
+          <div className="min-w-0">
+            <span className="block min-w-0 truncate text-sm font-medium text-chrome-text-primary">
+              {labelForUser(user)}
             </span>
-          )}
+            {roleLabel && (
+              <span className="block min-w-0 truncate text-xs text-chrome-text-secondary">
+                {roleLabel}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
       )}
       {/* The disclosure region. `hidden` rather than unmounted so the folded rail
           keeps one stable `aria-controls` target in both states — and because a
           `[hidden]` subtree is out of the tab order and out of the accessibility
           tree, which is the property `sr-only` would NOT have given here. */}
       <div id="you-tier-destinations" hidden={!showDestinations}>
-      {/* The role line survives the fold. It is a PROJECT-SCOPED fact (#1919), so
+        {/* The role line survives the fold. It is a PROJECT-SCOPED fact (#1919), so
           on exactly the routes the fold applies to it is the one identity detail
           the summary row does not already carry. */}
-      {folded && !collapsed && roleLabel && (
-        <p className="min-w-0 truncate px-2 pb-1 text-xs text-chrome-text-secondary">
-          {roleLabel}
-        </p>
-      )}
-      <NavLink
-        to="/me/work"
-        aria-label={dueTodayCount > 0 ? `My Work, ${dueTodayCount} due today` : 'My Work'}
-        onClick={closeDrawer}
-        className={({ isActive }) => youRowClass(isActive, collapsed)}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 14 14"
-          fill="currentColor"
-          aria-hidden="true"
-          className="shrink-0"
-        >
-          <path d="M2 3h10v2H2V3zm0 3h10v2H2V6zm0 3h6v2H2V9z" />
-        </svg>
-        <span className={labelClass(collapsed)}>My Work</span>
-        {dueTodayCount > 0 && (
-          collapsed ? (
-            // At 64px the count becomes a DOT, not smaller digits. Two reasons,
-            // and the second is the load-bearing one: 48px of row cannot hold a
-            // three-digit pill at the 12px type floor, and shrinking the type to
-            // fit would breach rule 50 — which permits sub-floor sizes only for a
-            // decorative single-glyph indicator whose meaning is carried
-            // elsewhere. It is carried elsewhere: the row's `aria-label` already
-            // reads "My Work, 3 due today", so the exact number is never lost,
-            // and the dot answers the only question the icon rail owes at this
-            // width — "is anything waiting for me" (ADR-0979 §2).
-            <span
-              aria-hidden="true"
-              className="absolute right-1 top-1 h-2 w-2 rounded-full bg-semantic-critical"
-            />
-          ) : (
-          <span className="tppm-mono ml-auto shrink-0 rounded-full bg-semantic-critical-bg px-1.5 py-0.5 text-xs text-semantic-critical">
-            {dueTodayCount}
-          </span>
-          )
+        {folded && !collapsed && roleLabel && (
+          <p className="min-w-0 truncate px-2 pb-1 text-xs text-chrome-text-secondary">
+            {roleLabel}
+          </p>
         )}
-      </NavLink>
-      <NavLink
-        to="/me/timesheet"
-        aria-label="Timesheet"
-        onClick={closeDrawer}
-        className={({ isActive }) => youRowClass(isActive, collapsed)}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 14 14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          aria-hidden="true"
-          className="shrink-0"
+        <NavLink
+          to="/me/work"
+          aria-label={dueTodayCount > 0 ? `My Work, ${dueTodayCount} due today` : 'My Work'}
+          onClick={closeDrawer}
+          className={({ isActive }) => youRowClass(isActive, collapsed)}
         >
-          <rect x="1.5" y="2" width="11" height="10" rx="1" />
-          <path d="M1.5 5h11M5 5v7M9 5v7" />
-        </svg>
-        <span className={labelClass(collapsed)}>Timesheet</span>
-      </NavLink>
-      <NavLink
-        to="/me/assets"
-        aria-label="My Assets"
-        onClick={closeDrawer}
-        className={({ isActive }) => youRowClass(isActive, collapsed)}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 14 14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          className="shrink-0"
-        >
-          <path d="M12 6.5 6.9 11.6a2.5 2.5 0 0 1-3.5-3.5l5-5a1.6 1.6 0 0 1 2.3 2.3l-5 5a.7.7 0 0 1-1-1L9.5 5" />
-        </svg>
-        <span className={labelClass(collapsed)}>My Assets</span>
-      </NavLink>
-      <NavLink
-        to="/me/notifications"
-        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-        onClick={closeDrawer}
-        className={({ isActive }) => youRowClass(isActive, collapsed)}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 14 14"
-          fill="currentColor"
-          aria-hidden="true"
-          className="shrink-0"
-        >
-          <path d="M7 1a3 3 0 0 0-3 3v2.5L2.5 9h9L10 6.5V4a3 3 0 0 0-3-3Zm0 12a2 2 0 0 0 2-2H5a2 2 0 0 0 2 2Z" />
-        </svg>
-        <span className={labelClass(collapsed)}>Notifications</span>
-        {unreadCount > 0 && (
-          collapsed ? (
-            // Same reasoning as the due-today dot above (rule 50 / ADR-0979 §2):
-            // the unread count is already on the row's accessible name.
-            <span
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 14 14"
+            fill="currentColor"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <path d="M2 3h10v2H2V3zm0 3h10v2H2V6zm0 3h6v2H2V9z" />
+          </svg>
+          <span className={labelClass(collapsed)}>My Work</span>
+          {dueTodayCount > 0 &&
+            (collapsed ? (
+              // At 64px the count becomes a DOT, not smaller digits. Two reasons,
+              // and the second is the load-bearing one: 48px of row cannot hold a
+              // three-digit pill at the 12px type floor, and shrinking the type to
+              // fit would breach rule 50 — which permits sub-floor sizes only for a
+              // decorative single-glyph indicator whose meaning is carried
+              // elsewhere. It is carried elsewhere: the row's `aria-label` already
+              // reads "My Work, 3 due today", so the exact number is never lost,
+              // and the dot answers the only question the icon rail owes at this
+              // width — "is anything waiting for me" (ADR-0979 §2).
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 h-2 w-2 rounded-full bg-semantic-critical"
+              />
+            ) : (
+              <span className="tppm-mono ml-auto shrink-0 rounded-full bg-semantic-critical-bg px-1.5 py-0.5 text-xs text-semantic-critical">
+                {dueTodayCount}
+              </span>
+            ))}
+        </NavLink>
+        {!isPathOff('/me/timesheet') && (
+          <NavLink
+            to="/me/timesheet"
+            aria-label="Timesheet"
+            onClick={closeDrawer}
+            className={({ isActive }) => youRowClass(isActive, collapsed)}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 14 14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.3"
               aria-hidden="true"
-              className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand-primary"
-            />
-          ) : (
-          <span className="tppm-mono ml-auto shrink-0 rounded-full bg-brand-primary px-1.5 py-0.5 text-xs text-neutral-text-inverse">
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
-          )
+              className="shrink-0"
+            >
+              <rect x="1.5" y="2" width="11" height="10" rx="1" />
+              <path d="M1.5 5h11M5 5v7M9 5v7" />
+            </svg>
+            <span className={labelClass(collapsed)}>Timesheet</span>
+          </NavLink>
         )}
-      </NavLink>
+        <NavLink
+          to="/me/assets"
+          aria-label="My Assets"
+          onClick={closeDrawer}
+          className={({ isActive }) => youRowClass(isActive, collapsed)}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 14 14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <path d="M12 6.5 6.9 11.6a2.5 2.5 0 0 1-3.5-3.5l5-5a1.6 1.6 0 0 1 2.3 2.3l-5 5a.7.7 0 0 1-1-1L9.5 5" />
+          </svg>
+          <span className={labelClass(collapsed)}>My Assets</span>
+        </NavLink>
+        <NavLink
+          to="/me/notifications"
+          aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+          onClick={closeDrawer}
+          className={({ isActive }) => youRowClass(isActive, collapsed)}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 14 14"
+            fill="currentColor"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <path d="M7 1a3 3 0 0 0-3 3v2.5L2.5 9h9L10 6.5V4a3 3 0 0 0-3-3Zm0 12a2 2 0 0 0 2-2H5a2 2 0 0 0 2 2Z" />
+          </svg>
+          <span className={labelClass(collapsed)}>Notifications</span>
+          {unreadCount > 0 &&
+            (collapsed ? (
+              // Same reasoning as the due-today dot above (rule 50 / ADR-0979 §2):
+              // the unread count is already on the row's accessible name.
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand-primary"
+              />
+            ) : (
+              <span className="tppm-mono ml-auto shrink-0 rounded-full bg-brand-primary px-1.5 py-0.5 text-xs text-neutral-text-inverse">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            ))}
+        </NavLink>
       </div>
     </div>
   );
@@ -1537,6 +1535,7 @@ function BrowseContent({
   setShowNewProject: Dispatch<SetStateAction<boolean>>;
   setShowImport: Dispatch<SetStateAction<boolean>>;
 }) {
+  const { isPathOff } = useCapabilities();
   // Type-to-filter (#2060): a 40-project / 8-program tree is a two-level scan. A plain
   // search input, not the rule-124 combobox — this tree is links with expand/collapse,
   // not a single-select listbox, so there is no active-descendant to manage. Shown only
@@ -1586,24 +1585,26 @@ function BrowseContent({
           through the nav.portfolio_section slot below; there is no built-in
           NavLink for it (#2609). */}
       <h2 className={GROUP_LABEL}>Organization</h2>
-      <NavLink
-        to="/resources"
-        aria-label="Resources catalog"
-        onClick={dismissSwitcher}
-        className={({ isActive }) => rowClass(isActive)}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 14 14"
-          fill="currentColor"
-          aria-hidden="true"
-          className="shrink-0"
+      {!isPathOff('/resources') && (
+        <NavLink
+          to="/resources"
+          aria-label="Resources catalog"
+          onClick={dismissSwitcher}
+          className={({ isActive }) => rowClass(isActive)}
         >
-          <path d="M5 3.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM0 11c0-1.7 1.3-3 3-3s3 1.3 3 3v1H0v-1Zm8 0c0-1.7 1.3-3 3-3s3 1.3 3 3v1H8v-1Z" />
-        </svg>
-        <span className="min-w-0 truncate">Resources</span>
-      </NavLink>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 14 14"
+            fill="currentColor"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <path d="M5 3.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM0 11c0-1.7 1.3-3 3-3s3 1.3 3 3v1H0v-1Zm8 0c0-1.7 1.3-3 3-3s3 1.3 3 3v1H8v-1Z" />
+          </svg>
+          <span className="min-w-0 truncate">Resources</span>
+        </NavLink>
+      )}
       {/* The cross-program Portfolio rollup is a daily-path nav destination, so
           per rule 231 (ADR-0266) it renders through the `nav.portfolio_section`
           extension-point slot: empty in the community edition (no disabled teaser,
@@ -1919,36 +1920,36 @@ function ProjectViewsTier({
           </span>
         </div>
       ) : (
-      <div className="mb-1 flex items-center gap-2 rounded-card border border-chrome-border/15 bg-app-canvas p-2">
-        <ProgramIdentitySquare
-          program={program ?? { color: null, code: '', name: programName ?? name }}
-          size="sm"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-chrome-text-primary">{name}</p>
-          {/* Program name truncates first — it carries the heavier shrink factor, so
+        <div className="mb-1 flex items-center gap-2 rounded-card border border-chrome-border/15 bg-app-canvas p-2">
+          <ProgramIdentitySquare
+            program={program ?? { color: null, code: '', name: programName ?? name }}
+            size="sm"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-chrome-text-primary">{name}</p>
+            {/* Program name truncates first — it carries the heavier shrink factor, so
               it gives up its width before the "how it runs" signal does. But the
               methodology must still be able to truncate as a last resort: a `shrink-0`
               span whose text exceeds the card simply overflows it, and the rail's
               `overflow-hidden` then cuts the phrase off mid-word with nothing marking
               it as truncated. `title` keeps the full line recoverable (rule 255). */}
-          <p
-            className="flex items-center gap-1 text-xs text-chrome-text-secondary"
-            title={subtitleTitle}
-          >
-            {programName && <span className="min-w-0 shrink-[9999] truncate">{programName}</span>}
-            {programName && (
-              <span aria-hidden="true" className="shrink-0">
-                ·
-              </span>
-            )}
-            <span className="min-w-0 truncate">{methodologyShort}</span>
-          </p>
+            <p
+              className="flex items-center gap-1 text-xs text-chrome-text-secondary"
+              title={subtitleTitle}
+            >
+              {programName && <span className="min-w-0 shrink-[9999] truncate">{programName}</span>}
+              {programName && (
+                <span aria-hidden="true" className="shrink-0">
+                  ·
+                </span>
+              )}
+              <span className="min-w-0 truncate">{methodologyShort}</span>
+            </p>
+          </div>
+          <span role="img" aria-label={HEALTH_LABEL[health]} className="shrink-0">
+            <HealthDot state={health} />
+          </span>
         </div>
-        <span role="img" aria-label={HEALTH_LABEL[health]} className="shrink-0">
-          <HealthDot state={health} />
-        </span>
-      </div>
       )}
 
       {/* The project view links live in their own `View` navigation landmark — the same
@@ -2062,6 +2063,7 @@ function ProgramViewsTier({
   const program = programs?.find((p) => p.id === programId) ?? null;
   // Same as the project tier: links match the address bar's key segment.
   const programRef = useProgramRef() ?? programId;
+  const { isPathOff } = useCapabilities();
   const name = program?.name ?? 'Program';
   const closeDrawer = () => {
     if (isDrawer) onClose?.();
@@ -2095,18 +2097,20 @@ function ProgramViewsTier({
           docstring). Settings stays active across its `/settings/*` sub-routes via
           NavLink's default prefix matching (no `end`), matching the old tab. */}
       <nav aria-label="Program">
-        {PROGRAM_VIEWS.map(({ view, label, Icon }) => (
-          <NavLink
-            key={view}
-            to={`/programs/${programRef}/${view}`}
-            onClick={closeDrawer}
-            title={collapsed ? label : undefined}
-            className={({ isActive }) => rowClass(isActive, false, collapsed)}
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className={labelClass(collapsed)}>{label}</span>
-          </NavLink>
-        ))}
+        {PROGRAM_VIEWS.filter((v) => !isPathOff(`/programs/_/${v.view}`)).map(
+          ({ view, label, Icon }) => (
+            <NavLink
+              key={view}
+              to={`/programs/${programRef}/${view}`}
+              onClick={closeDrawer}
+              title={collapsed ? label : undefined}
+              className={({ isActive }) => rowClass(isActive, false, collapsed)}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className={labelClass(collapsed)}>{label}</span>
+            </NavLink>
+          ),
+        )}
       </nav>
     </>
   );
@@ -2148,18 +2152,16 @@ function ProjectRow({
         // something different — and a screen-reader user should not have to reach the
         // end of the row to learn that. The visible chip below is `aria-hidden` because
         // this is where the fact is carried (rule 6).
-        aria-label={
-          [
-            isDraft ? 'Draft' : null,
-            name,
-            HEALTH_LABEL[health],
-            openTaskCount != null
-              ? `${openTaskCount} open ${openTaskCount === 1 ? 'task' : 'tasks'}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(', ')
-        }
+        aria-label={[
+          isDraft ? 'Draft' : null,
+          name,
+          HEALTH_LABEL[health],
+          openTaskCount != null
+            ? `${openTaskCount} open ${openTaskCount === 1 ? 'task' : 'tasks'}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         className="min-w-0 flex-1 truncate rounded-control text-left focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
       >
         {name}

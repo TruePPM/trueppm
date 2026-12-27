@@ -12,6 +12,8 @@ import {
   ALWAYS_ON_VIEW_KEYS,
   HIDEABLE_VIEW_KEYS,
 } from '@/features/shell/methodologyTabs';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { areaForProjectView } from '@/lib/capabilities';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { modifierKeyLabel } from '@/lib/platform';
@@ -158,6 +160,7 @@ export function ViewsMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const projectId = useProjectId();
+  const { off } = useCapabilities();
   const onSettingsRoute = useMatch('/projects/:projectId/settings/*');
   const { data: project } = useProject(projectId);
   const { role } = useCurrentUserRole(projectId ?? undefined);
@@ -225,6 +228,12 @@ export function ViewsMenu() {
     return true;
   };
 
+  // A workspace-off area (ADR-1460) is not a personal choice, so it has no toggle.
+  const areaOff = (view: string) => {
+    const area = areaForProjectView(view);
+    return area !== null && off.has(area);
+  };
+
   // Per-project leaf-surface toggles (ADR-0193, issue 956) are a stronger hide
   // than the per-user preference: a surface the project turned off is not a
   // meaningful personal toggle, so drop it from the menu entirely (only
@@ -241,7 +250,7 @@ export function ViewsMenu() {
     .map((g) => ({
       ...g,
       visibleViews: g.visibleViews.filter(
-        (v) => HIDEABLE_VIEW_KEYS.has(v) && roleAllows(v) && !surfaceHidden.has(v),
+        (v) => HIDEABLE_VIEW_KEYS.has(v) && roleAllows(v) && !surfaceHidden.has(v) && !areaOff(v),
       ),
     }))
     .filter((g) => g.visibleViews.length > 0);

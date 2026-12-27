@@ -123,8 +123,9 @@ describe('CustomizeViewsDialog', () => {
     expect(grid).toHaveAttribute('aria-disabled', 'true');
     expect(grid).not.toBeDisabled();
     fireEvent.click(grid);
-    fireEvent.click(screen.getByRole('switch', { name: 'Assets: hidden' }));
     expect(patch).not.toHaveBeenCalled();
+    // A workspace-off view offers no switch at all (ADR-1460).
+    expect(screen.queryByRole('switch', { name: /^Assets:/ })).not.toBeInTheDocument();
     expect(screen.getByText('Ask an admin')).toBeInTheDocument();
   });
 

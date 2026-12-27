@@ -10,6 +10,7 @@ import { HOME_PATH } from './homeModel';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
 import { railPrefetch } from '@/hooks/destinationPrefetch';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 
 const TAB =
   'relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-md text-xs text-p1-text-2 no-underline ' +
@@ -38,6 +39,9 @@ export function BottomBar2() {
     inboxCount,
     agentsCount: 0,
   });
+  const { isPathOff } = useCapabilities();
+  // Time logging lives in Time & cost (ADR-1460), so its button leaves with the area.
+  const canLog = !isPathOff('/me/timesheet');
   const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
   const left = [byKey.home, byKey.inbox];
   const right = [byKey.work];
@@ -71,28 +75,30 @@ export function BottomBar2() {
     <>
       <nav
         aria-label="Primary navigation"
-        className="grid shrink-0 grid-cols-5 items-start border-t border-p1-hairline bg-p1-surface-1 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5"
+        className={`grid shrink-0 ${canLog ? 'grid-cols-5' : 'grid-cols-4'} items-start border-t border-p1-hairline bg-p1-surface-1 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5`}
       >
         {left.map(tab)}
         {/* Opens the quick-log sheet; the full editor stays at /me/timesheet, linked from the sheet. */}
-        <Tooltip content="Log time" describe={false}>
-          <button
-            ref={logRef}
-            type="button"
-            aria-label="Log time"
-            aria-haspopup="dialog"
-            aria-expanded={logOpen}
-            onClick={() => setLogOpen(true)}
-            className="flex h-12 items-center justify-center rounded-md focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset"
-          >
-            <span
-              className="-mt-1.5 flex h-12 w-12 items-center justify-center rounded-full bg-p1-brand text-p1-on-brand"
-              aria-hidden="true"
+        {canLog && (
+          <Tooltip content="Log time" describe={false}>
+            <button
+              ref={logRef}
+              type="button"
+              aria-label="Log time"
+              aria-haspopup="dialog"
+              aria-expanded={logOpen}
+              onClick={() => setLogOpen(true)}
+              className="flex h-12 items-center justify-center rounded-md focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset"
             >
-              <ClockIcon className="h-[22px] w-[22px]" />
-            </span>
-          </button>
-        </Tooltip>
+              <span
+                className="-mt-1.5 flex h-12 w-12 items-center justify-center rounded-full bg-p1-brand text-p1-on-brand"
+                aria-hidden="true"
+              >
+                <ClockIcon className="h-[22px] w-[22px]" />
+              </span>
+            </button>
+          </Tooltip>
+        )}
         {right.map(tab)}
         <button
           type="button"

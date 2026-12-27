@@ -21,8 +21,15 @@ import type {
  * is mutated via the dedicated /workspace/logo/ endpoint, not this PATCH).
  */
 export type WorkspaceSettingsPatch = Partial<
-  Omit<WorkspaceSettings, 'subdomain' | 'fiscalYearStartDisplay' | 'logoUrl'>
->;
+  Omit<WorkspaceSettings, 'subdomain' | 'fiscalYearStartDisplay' | 'logoUrl' | 'capabilities'>
+> & {
+  /** Area switches (ADR-1460); Agents is `mcpEnabled`. */
+  agileEnabled?: boolean;
+  resourcesEnabled?: boolean;
+  timeCostEnabled?: boolean;
+  /** The workspace's exact name; needed to turn Agile off while a sprint is active. */
+  confirmText?: string;
+};
 
 /** snake_case body sent to the API. `fiscal_year_start_display` is read-only. */
 interface WorkspaceSettingsPatchRaw {
@@ -54,6 +61,10 @@ interface WorkspaceSettingsPatchRaw {
   allowed_attachment_types?: string[];
   attachments_override_policy?: AttachmentsOverridePolicy;
   mcp_enabled?: boolean;
+  agile_enabled?: boolean;
+  resources_enabled?: boolean;
+  time_cost_enabled?: boolean;
+  confirm_text?: string;
   calendar?: string | null;
   calendar_override_policy?: CalendarOverridePolicy;
 }
@@ -92,6 +103,10 @@ const FIELD_MAP: ReadonlyArray<[keyof WorkspaceSettingsPatch, keyof WorkspaceSet
   ['allowedAttachmentTypes', 'allowed_attachment_types'],
   ['attachmentsOverridePolicy', 'attachments_override_policy'],
   ['mcpEnabled', 'mcp_enabled'],
+  ['agileEnabled', 'agile_enabled'],
+  ['resourcesEnabled', 'resources_enabled'],
+  ['timeCostEnabled', 'time_cost_enabled'],
+  ['confirmText', 'confirm_text'],
   ['calendar', 'calendar'],
   ['calendarOverridePolicy', 'calendar_override_policy'],
   ['feedbackEnabled', 'feedback_enabled'],
@@ -125,6 +140,14 @@ export function useUpdateWorkspaceSettings() {
       if (patch.calendar !== undefined || patch.calendarOverridePolicy !== undefined) {
         void queryClient.invalidateQueries({ queryKey: ['project'] });
       }
+      // An area switch changes which views the server reports as `enforced`.
+      const switched = [
+        patch.agileEnabled,
+        patch.resourcesEnabled,
+        patch.timeCostEnabled,
+        patch.mcpEnabled,
+      ].some((v) => v !== undefined);
+      if (switched) void queryClient.invalidateQueries({ queryKey: ['project-views'] });
     },
   });
 }

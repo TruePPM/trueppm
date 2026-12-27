@@ -11,6 +11,17 @@ let currentLocation: { pathname: string; hash: string; search?: string } = {
   pathname: '/',
   hash: '',
 };
+const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+vi.mock('@/features/capabilities/useCapabilities', async () => {
+  const { areaForPath } = await import('@/lib/capabilities');
+  return {
+    useCapabilities: () => ({
+      off: areas.off,
+      isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
+    }),
+  };
+});
+
 vi.mock('react-router', () => ({
   useNavigate: () => navigate,
   useLocation: () => currentLocation,
@@ -976,5 +987,22 @@ describe('useCommandItems — tier assembly', () => {
       const { result } = renderHook(() => useCommandItems(false, ''));
       expect(byId(result.current).has(ID)).toBe(false);
     });
+  });
+});
+
+describe('useCommandItems — workspace-off areas (ADR-1460)', () => {
+  afterEach(() => {
+    areas.off = new Set();
+  });
+
+  it('drops every jump into an off area and keeps the rest', () => {
+    const before = renderHook(() => useCommandItems(true)).result.current.map((i) => i.id);
+    expect(before.some((id) => id.startsWith('board:'))).toBe(true);
+    areas.off = new Set(['agile']);
+    const after = renderHook(() => useCommandItems(true)).result.current.map((i) => i.id);
+    expect(after.filter((id) => /^(board|backlog):/.test(id))).toEqual([]);
+    expect(after.filter((id) => id.startsWith('jump:'))).toEqual(
+      before.filter((id) => id.startsWith('jump:')),
+    );
   });
 });

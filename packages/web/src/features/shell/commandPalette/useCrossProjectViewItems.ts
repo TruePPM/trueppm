@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 
 import { useProjects } from '@/hooks/useProjects';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import type { CommandItem } from './commandItems';
 import { buildCrossProjectViewItems } from './searchRanking';
@@ -13,12 +14,20 @@ export function useCrossProjectViewItems(enabled: boolean, query: string): Comma
   const navigate = useNavigate();
   const { data: projects } = useProjects();
   const setOpen = useCommandPaletteStore((s) => s.setOpen);
+  const { isPathOff } = useCapabilities();
   return useMemo(() => {
     if (!enabled) return [];
-    const go = (path: string) => () => {
-      setOpen(false);
-      void navigate(path);
+    const targets = new WeakMap<() => void, string>();
+    const go = (path: string) => {
+      const run = () => {
+        setOpen(false);
+        void navigate(path);
+      };
+      targets.set(run, path);
+      return run;
     };
-    return buildCrossProjectViewItems(projects, query, go);
-  }, [enabled, projects, query, navigate, setOpen]);
+    return buildCrossProjectViewItems(projects, query, go).filter(
+      (row) => !isPathOff(targets.get(row.run) ?? ''),
+    );
+  }, [enabled, projects, query, navigate, setOpen, isPathOff]);
 }
