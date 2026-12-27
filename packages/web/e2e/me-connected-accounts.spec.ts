@@ -188,6 +188,7 @@ async function setup(
   // Stateful on purpose: `useSetExternalPoll` invalidates the connection query in
   // `onSuccess`, so a stateless handler would re-serve the pre-PATCH body and erase
   // the write a moment after it rendered — green locally, flaky under load (#2752).
+  // The connect dialog's PUT invalidates the same query, so it is stateful too.
   const connectionState: Record<string, ConnectionRow> = JSON.parse(JSON.stringify(connections));
   await page.route('**/api/v1/me/connections/*/', async (route: Route) => {
     const match = new URL(route.request().url()).pathname.match(/connections\/([^/]+)\//);
@@ -206,12 +207,42 @@ async function setup(
       connectionState[source] = next;
       return route.fulfill({ status: 200, contentType: 'application/json', body: pj(withConfig(next)) });
     }
+    if (route.request().method() === 'PUT') {
+      const body = JSON.parse(route.request().postData() ?? '{}') as {
+        base_url: string;
+        account_email?: string;
+        jql?: string;
+        project_keys?: string[];
+        poll_enabled?: boolean;
+      };
+      const next: ConnectionRow = {
+        name: 'Jira',
+        exists: true,
+        base_url: body.base_url,
+        account_email: body.account_email ?? '',
+        status: 'connected',
+        last_synced_at: null,
+        jql: body.jql ?? '',
+        project_keys: body.project_keys ?? [],
+        // The server's rule (#2707): on for a new row, unchanged for an existing one,
+        // unless the request says otherwise.
+        poll_enabled: body.poll_enabled ?? (current.exists ? current.poll_enabled === true : true),
+        last_sync: null,
+      };
+      connectionState[source] = next;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: pj(withConfig(next)) });
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: pj(withConfig(current)),
     });
   });
+
+  // The connect dialog asks for a first pull as soon as the PUT succeeds.
+  await page.route('**/api/v1/me/connections/*/sync/', (r) =>
+    r.fulfill({ status: 202, contentType: 'application/json', body: pj({ queued: true }) }),
+  );
 
   await page.route('**/api/v1/me/credentials/*/', (route: Route) => {
     const url = new URL(route.request().url());
@@ -377,6 +408,39 @@ test.describe('Available sources section (#1420)', () => {
     const jiraCard = page.locator('#source-jira');
     await expect(jiraCard.getByText('Active', { exact: true })).toBeVisible();
     await expect(jiraCard.getByText(/Linked as alice@example\.com/i)).toBeVisible();
+  });
+
+  test('a first connect says it checks automatically, and the switch is then on (#2707)', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto('/me/settings/connected-accounts');
+    const jiraCard = page.locator('#source-jira');
+    await jiraCard.getByRole('button', { name: 'Connect' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/Site URL/i).fill('https://acme.atlassian.net');
+    await dialog.getByLabel(/Account email/i).fill('alice@example.com');
+    await dialog.getByLabel(/API token/i).fill('jira-token');
+    await dialog.getByRole('button', { name: /Continue/i }).click();
+
+    await expect(
+      dialog.getByText(/check Jira for new items about every 15 minutes/i),
+    ).toBeVisible();
+    const connected = page.waitForRequest(
+      (r) => r.method() === 'PUT' && r.url().endsWith('/me/connections/jira/'),
+    );
+    await dialog.getByRole('button', { name: /Start importing/i }).click();
+    // The default is the server's: the wizard must not send a value of its own.
+    expect((await connected).postDataJSON()).not.toHaveProperty('poll_enabled');
+
+    await expect(dialog).toHaveCount(0);
+    await expect(jiraCard.getByText('Active', { exact: true })).toBeVisible();
+    await expect(
+      jiraCard.getByRole('switch', { name: 'Check Jira for new items automatically' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      jiraCard.getByText(/checks Jira for new items about every 15 minutes/i),
+    ).toBeVisible();
   });
 
   test('opts a connected source into the background poll, and the state survives a refetch (#3104)', async ({
