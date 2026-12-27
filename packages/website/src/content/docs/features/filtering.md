@@ -26,7 +26,7 @@ on as you move between the three views of a project.
 | Epic | `epic` | tasks under one epic |
 | Critical | `critical=1` | tasks on the critical path |
 | Blocked | `blocked=1` | tasks that are blocked or flagged as blocked |
-| No phases or subtasks | `leaf=1` | work tasks only, which is what the counts on Overview and Today count |
+| No phases or subtasks | `leaf=1` | work tasks only, which is what the Critical and Late counts on Overview and Today count |
 
 Several values in one filter will widen it: two owners show the work of either. Different
 filters narrow it: an owner and **Overdue** show that person's late work.

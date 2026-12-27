@@ -169,6 +169,16 @@ describe('SchedulePulse', () => {
       );
     });
 
+    it('uses the project’s own word for a sprint in the reason', () => {
+      useProject.mockReturnValue({
+        data: { effective_methodology: 'HYBRID', effective_iteration_label: 'Iteration' },
+      });
+      withForecast(notComputedForecast('no_forecast_yet'));
+      expect(screen.getByTestId('pulse-milestone-confidence')).toHaveTextContent(
+        'Not computed: no forecast has been made since its iteration was bound',
+      );
+    });
+
     it('omits the chip for an older API that sends no forecast', () => {
       render(<SchedulePulse projectId="p1" />);
       expect(screen.queryByTestId('pulse-milestone-confidence')).toBeNull();

@@ -48,8 +48,9 @@ export interface SharedFilters {
   critical: boolean;
   blocked: boolean;
   /**
-   * Leaf work only: no phases and no drawer subtasks. The Overview and Today counts
-   * leave both out, so a link from a count carries this to list exactly what it counted.
+   * Leaf work only: no phases and no drawer subtasks. The Critical and Late counts on
+   * Overview and Today leave both out, so a link from one of them carries this to list
+   * exactly what it counted.
    */
   leaf: boolean;
 }

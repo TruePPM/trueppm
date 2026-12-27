@@ -8,6 +8,7 @@ import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { registry } from '@/lib/widget-registry';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
 import { milestoneForecastText } from '@/lib/milestoneForecast';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { MilestoneForecast } from '@/types';
 import {
   useProjectScheduleSummary,
@@ -91,8 +92,15 @@ function KpiChip({
  * The tier alone reads as a verdict, so it is never shown without the band. With no band
  * the chip gives the server's reason, because a blank would look like a clean forecast.
  */
-function MilestoneConfidenceChip({ forecast }: { forecast: MilestoneForecast | undefined }) {
-  const text = milestoneForecastText(forecast);
+function MilestoneConfidenceChip({
+  projectId,
+  forecast,
+}: {
+  projectId: string;
+  forecast: MilestoneForecast | undefined;
+}) {
+  const iteration = useIterationLabel(projectId);
+  const text = milestoneForecastText(forecast, iteration.lower);
   if (!text) return null;
   let body: ReactNode;
   if (text.computed) {
@@ -185,7 +193,10 @@ function ScheduleKpiChips({
             to={`${base}/tasks/${overview.next_milestone.id}`}
             toLabel="the milestone"
           />
-          <MilestoneConfidenceChip forecast={overview.next_milestone.forecast} />
+          <MilestoneConfidenceChip
+            projectId={projectId}
+            forecast={overview.next_milestone.forecast}
+          />
         </>
       )}
     </>
