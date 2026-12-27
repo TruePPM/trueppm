@@ -1635,7 +1635,7 @@ describe('Sidebar zero-project first run (#2034)', () => {
   it('offers create + demo instead of the "pin something" advice', () => {
     renderRail();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No projects yet — create one or load a demo.',
+      'No projects yet — create, import, or load a demo.',
     );
     expect(screen.queryByText(/Pin a project from its Overview/)).not.toBeInTheDocument();
   });
@@ -1657,6 +1657,22 @@ describe('Sidebar zero-project first run (#2034)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
     expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
   });
+
+  it.each(['+ New project', 'Import from a spreadsheet', 'Load a demo'])(
+    'hands focus to the Pinned heading when a project appears under %s (#3134 T11)',
+    (name) => {
+      const { rerender } = renderRail();
+      screen.getByRole('button', { name }).focus();
+      mockUseProjects.mockReturnValue({ data: [{ id: 'p1', name: 'Alpha' }], count: 1 });
+      rerender(
+        <MemoryRouter>
+          <Sidebar />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Pinned' })).toHaveFocus();
+    },
+  );
 
   it('opens the New project modal from the empty-state CTA', () => {
     renderRail();
@@ -1728,11 +1744,16 @@ describe('Sidebar zero-project first run (#2034)', () => {
     );
   });
 
-  it('disables the demo action while the sample is loading', () => {
+  // jsdom keeps focus on a button that becomes `disabled` (Chromium does not), so the
+  // attribute is what is asserted here; e2e/onboarding-rail-focus.spec.ts covers the blur.
+  it('keeps the demo action focusable and inert while the sample is loading (#3134 T11)', () => {
     mockUseLoadSample.mockReturnValue({ mutate: loadSampleMutate, isPending: true });
     renderRail();
     const demo = screen.getByRole('button', { name: 'Loading demo…' });
-    expect(demo).toBeDisabled();
+    expect(demo).not.toHaveAttribute('disabled');
+    expect(demo).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(demo);
+    expect(loadSampleMutate).not.toHaveBeenCalled();
   });
 });
 
@@ -2076,7 +2097,7 @@ describe('Sidebar — project unavailable', () => {
  *
  * `GET /projects/` is membership-scoped, so a program Owner holding no
  * `ProjectMembership` read as a brand-new user and the rail offered them
- * "No projects yet — create one or load a demo" for a program they run.
+ * "No projects yet — create, import, or load a demo" for a program they run.
  */
 describe('Sidebar — program Owner with no project memberships', () => {
   beforeEach(() => {
@@ -2098,7 +2119,7 @@ describe('Sidebar — program Owner with no project memberships', () => {
     });
     renderRail();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No projects yet — create one or load a demo.',
+      'No projects yet — create, import, or load a demo.',
     );
   });
 });

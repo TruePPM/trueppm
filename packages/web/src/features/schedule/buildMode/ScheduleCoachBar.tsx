@@ -1,5 +1,7 @@
+import type { RefObject } from 'react';
 import { CloseIcon } from '@/components/Icons';
 import { Tooltip } from '@/components/Tooltip';
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 import { formatChord } from '@/lib/platform';
 
 interface CoachLine {
@@ -32,14 +34,33 @@ interface CoachLine {
  * bindings; prose naming glyphs is not.
  */
 const LINES: readonly CoachLine[] = [
-  { key: formatChord('alt+ArrowRight'), label: 'indent', before: 'Indent an item — ', bold: 'the one above becomes a phase' },
-  { key: formatChord('mod+alt+g'), label: 'group', before: 'Select rows, ', bold: 'wrap them in a phase', after: ' — name it last' },
-  { key: 'hover a row', label: 'row controls', before: '', bold: '+ ⇤ ⇥ ◆', after: ' — insert, move, milestone' },
+  {
+    key: formatChord('alt+ArrowRight'),
+    label: 'indent',
+    before: 'Indent an item — ',
+    bold: 'the one above becomes a phase',
+  },
+  {
+    key: formatChord('mod+alt+g'),
+    label: 'group',
+    before: 'Select rows, ',
+    bold: 'wrap them in a phase',
+    after: ' — name it last',
+  },
+  {
+    key: 'hover a row',
+    label: 'row controls',
+    before: '',
+    bold: '+ ⇤ ⇥ ◆',
+    after: ' — insert, move, milestone',
+  },
 ];
 
 interface Props {
   onDismiss: () => void;
   onShowCheatsheet: () => void;
+  /** Where focus goes if the bar unmounts while holding it. */
+  focusFallbackRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -82,9 +103,14 @@ interface Props {
  * back for a planner who never hid it, and the Display-menu checkbox keeps
  * meaning what it says.
  */
-export function ScheduleCoachBar({ onDismiss, onShowCheatsheet }: Props) {
+export function ScheduleCoachBar({ onDismiss, onShowCheatsheet, focusFallbackRef }: Props) {
+  // The bar also unmounts without being dismissed: a collaborator deleting the
+  // last row takes it away (`T4`).
+  const barRef = useFocusHandoff(() => focusFallbackRef?.current?.focus());
+
   return (
     <div
+      ref={barRef}
       // `role="group"`, because a bare <div> maps to `role="generic"`, which is
       // name-PROHIBITED — the `aria-label` below was being discarded outright
       // and a screen-reader user met the two buttons with no container context.

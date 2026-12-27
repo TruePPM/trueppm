@@ -1,9 +1,12 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
+
 import type { ChecklistItem } from './gettingStartedModel';
 import { progressText } from './gettingStartedModel';
 import {
+  focusAccountMenuTrigger,
   useDismissGettingStarted,
   useGettingStarted,
   useGettingStartedFocusRequest,
@@ -29,6 +32,9 @@ export function GettingStartedChecklist() {
   const dismiss = useDismissGettingStarted();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
+  // The panel can also go without a dismissal (dismissed in another tab, the
+  // last project removed, the rail collapsed): same destination as dismissing.
+  const panelRef = useFocusHandoff(focusAccountMenuTrigger);
 
   // `D6`: re-opening from the account menu lands on the heading (tabindex -1,
   // not a tab stop), so the name and progress are heard before the actions.
@@ -42,6 +48,7 @@ export function GettingStartedChecklist() {
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={headingId}
       data-testid="getting-started-checklist"
       className="mx-2 mb-2 shrink-0 rounded-card border border-neutral-border bg-chrome-surface-raised px-3 py-2"

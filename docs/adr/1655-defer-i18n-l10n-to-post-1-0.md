@@ -2,7 +2,13 @@
 
 ## Status
 
-Proposed (2026-12-20, #728). The maintainer may overrule this in review.
+Accepted (2026-12-27, #728). Proposed 2026-12-20.
+
+**Note (2026-12-27, maintainer decision):** renamable record-type nouns (a workspace
+overriding the words for project, task, resource, baseline or program), which the
+roadmap had folded into this decision's scope, are deferred together with i18n, to
+after 1.0. Vocabulary that already ships, such as the configurable iteration label
+(ADR-0111) and the per-methodology wording, is unaffected and stays.
 
 ## Context
 

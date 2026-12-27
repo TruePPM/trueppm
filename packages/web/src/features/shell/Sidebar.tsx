@@ -29,6 +29,7 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectRef } from '@/hooks/useProjectRef';
 import { useCarriedFilters } from './useCarriedFilters';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 import { useHasAnyProjects } from '@/hooks/useHasAnyProjects';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useProgramRef } from '@/hooks/useProgramRef';
@@ -556,6 +557,8 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   // holding their freshly-assigned sprint (falling back to program overview).
   const loadSample = useLoadSampleProgram();
   const loadDemo = () => {
+    // The button stays focusable while pending (`aria-disabled`), so it can still be pressed.
+    if (loadSample.isPending) return;
     loadSample.mutate(undefined, {
       onSuccess: (result) => {
         dismissSwitcher();
@@ -1185,9 +1188,20 @@ function PinnedTier({
   setNewProjectImportFirst: Dispatch<SetStateAction<boolean>>;
   loadDemo: () => void;
 }) {
+  // A project arriving (a refetch, another tab, a teammate's invite) replaces the
+  // zero-project actions under whoever is on them. The group heading stays, so
+  // it takes the focus (#3134 `T11`).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const zeroProjectRef = useFocusHandoff(() => headingRef.current?.focus());
   return (
     <>
-      <h2 className={GROUP_LABEL}>Pinned</h2>
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className={`${GROUP_LABEL} focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary`}
+      >
+        Pinned
+      </h2>
       {!hasPins && (isLoading || isError) ? (
         <PinsPlaceholder isLoading={isLoading} />
       ) : hasPins ? (
@@ -1243,12 +1257,12 @@ function PinnedTier({
         // (#2034) — give them the two things they actually can do.
         // Keep `role="status"` on the advisory text only, not the
         // actions (a live region should not announce controls).
-        <div className="flex flex-col items-start gap-2 px-3 py-2">
+        <div ref={zeroProjectRef} className="flex flex-col items-start gap-2 px-3 py-2">
           {/* Reword this only on purpose: it is the `role="status"` text, so
               its wording is what a screen reader is spoken on first load, and
               it is the rail's narrowest line. */}
           <p role="status" className="text-xs text-chrome-text-secondary">
-            No projects yet — create one or load a demo.
+            No projects yet — create, import, or load a demo.
           </p>
           <button
             type="button"
@@ -1278,9 +1292,10 @@ function PinnedTier({
           <button
             type="button"
             onClick={loadDemo}
-            disabled={loadingDemo}
-            // not a placeholder (rule 122 scope): disabled while the request is pending
-            className="text-xs font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary rounded-control disabled:opacity-50"
+            // Not `disabled`: Chromium drops a disabled button's focus to <body>, where the
+            // hand-off above cannot see it and a failed load would leave it (#3134 `T11`).
+            aria-disabled={loadingDemo || undefined}
+            className="text-xs font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary rounded-control aria-disabled:opacity-50"
           >
             {loadingDemo ? 'Loading demo…' : 'Load a demo'}
           </button>

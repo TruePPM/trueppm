@@ -13,7 +13,12 @@ from datetime import date
 
 import pytest
 
-from trueppm_api.apps.projects import backfill, backfill_bundled_templates, bundled_templates
+from trueppm_api.apps.projects import (
+    backfill,
+    backfill_bundled_estimates,
+    backfill_bundled_templates,
+    bundled_templates,
+)
 from trueppm_api.apps.projects.models import Calendar, Methodology, Project, Task, TaskStatus
 from trueppm_api.apps.projects.services import rollup_config_defaults
 from trueppm_api.apps.sync import backfill as sync_backfill
@@ -35,7 +40,11 @@ def test_frozen_bundled_templates_match_live_today() -> None:
     assert backfill_bundled_templates.BUNDLED_TEMPLATE_NAMES == (
         bundled_templates.BUNDLED_TEMPLATE_NAMES
     )
-    frozen = [(n, d, b()) for n, d, b in backfill_bundled_templates.BUNDLED_TEMPLATES]
+    # What a fresh install ends with: 0145's snapshot, then 0216's estimates.
+    frozen = [
+        (n, d, backfill_bundled_estimates.with_estimates(n, b()))
+        for n, d, b in backfill_bundled_templates.BUNDLED_TEMPLATES
+    ]
     live = [(n, d, b()) for n, d, b in bundled_templates.BUNDLED_TEMPLATES]
     assert frozen == live
 

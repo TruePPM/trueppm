@@ -1,4 +1,5 @@
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { useRef } from 'react';
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { formatChord } from '@/lib/platform';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, afterEach } from 'vitest';
@@ -6,6 +7,42 @@ import { ScheduleCoachBar } from './ScheduleCoachBar';
 
 describe('ScheduleCoachBar', () => {
   afterEach(cleanup);
+
+  function Host({ bar }: { bar: boolean }) {
+    const fallback = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={fallback}>Display</button>
+        <button>Elsewhere</button>
+        {bar && (
+          <ScheduleCoachBar
+            onDismiss={() => {}}
+            onShowCheatsheet={() => {}}
+            focusFallbackRef={fallback}
+          />
+        )}
+      </>
+    );
+  }
+
+  it('hands focus to the fallback when it is removed while holding it', () => {
+    // The `T4` path: the last row is deleted by someone else and the bar goes.
+    const { rerender } = render(<Host bar />);
+    // Focusing opens the control's tooltip, which is a state change.
+    act(() => screen.getByRole('button', { name: /bring it back from Display options/i }).focus());
+    rerender(<Host bar={false} />);
+    expect(screen.getByRole('button', { name: 'Display' })).toHaveFocus();
+  });
+
+  it('takes no focus when it appears, or when removed with focus elsewhere', () => {
+    const { rerender } = render(<Host bar={false} />);
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+    rerender(<Host bar />);
+    expect(elsewhere).toHaveFocus();
+    rerender(<Host bar={false} />);
+    expect(elsewhere).toHaveFocus();
+  });
 
   it('teaches the gesture a static screen cannot show', () => {
     render(<ScheduleCoachBar onDismiss={() => {}} onShowCheatsheet={() => {}} />);
@@ -47,9 +84,7 @@ describe('ScheduleCoachBar', () => {
     fireEvent.focus(dismiss);
     // describe={false}: the tooltip restates the aria-label, so the panel is
     // aria-hidden and must be queried directly rather than via getByRole.
-    expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
-      'Hide the how-to bar',
-    );
+    expect(document.querySelector('[role="tooltip"]')).toHaveTextContent('Hide the how-to bar');
   });
 
   it('dismisses', async () => {

@@ -14,7 +14,7 @@ import { setupApiMocks, setupCatchAll, type ProjectFixture } from './fixtures';
  *      Program › Projects and landed on "This project isn't available" while the
  *      chrome around it kept describing a project that was not there: a
  *      placeholder rail card, an "On track" health chip, a permanent "Connecting…",
- *      and a "No projects yet — create one or load a demo" for the owner of a
+ *      and a "No projects yet — create, import, or load a demo" for the owner of a
  *      four-project program;
  *
  *  (b) a project member who is not a program member — a leading empty breadcrumb

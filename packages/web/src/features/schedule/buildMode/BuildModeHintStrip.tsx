@@ -1,6 +1,8 @@
+import { useRef, type RefObject } from 'react';
 import type { FocusMode } from './useScheduleFocus';
 import { formatChord } from '@/lib/platform';
 import { countRows } from '../rowVocabulary';
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 
 interface HintEntry {
   /** Glyph or short string rendered inside the <kbd> chip. */
@@ -112,6 +114,8 @@ export interface BuildModeHintStripProps {
   onBulkEdit?: () => void;
   /** Called when the "All shortcuts" affordance is clicked / activated. */
   onShowCheatsheet: () => void;
+  /** Where focus goes if the strip unmounts while holding it. */
+  focusFallbackRef?: RefObject<HTMLElement | null>;
 }
 
 function HintChip({ entry }: { entry: HintEntry }) {
@@ -144,7 +148,14 @@ export function BuildModeHintStrip({
   selectionCount = 0,
   onBulkEdit,
   onShowCheatsheet,
+  focusFallbackRef,
 }: BuildModeHintStripProps) {
+  const cheatsheetRef = useRef<HTMLButtonElement>(null);
+  // The strip goes whenever focus returns to NoSelection, including when a
+  // collaborator deletes the selected rows. The bulk-edit control can also go
+  // on its own, when the selection shrinks and the strip stays.
+  const stripRef = useFocusHandoff(() => focusFallbackRef?.current?.focus());
+  const bulkEditRef = useFocusHandoff(() => cheatsheetRef.current?.focus());
   const multiSelect = selectionCount > 1;
   // Rights first: a reader gets the same two navigation hints in every focus
   // state, because the mode and selection sets are entirely mutations for them.
@@ -155,6 +166,7 @@ export function BuildModeHintStrip({
       : HINTS_BY_MODE[mode];
   return (
     <div
+      ref={stripRef}
       // No live-region semantics (web rule 194): now that ScheduleView mounts
       // this strip contextually, a `role="status"` would re-announce on every
       // NoSelection→RowFocused / RowFocused↔CellEdit transition — aria-live
@@ -174,6 +186,7 @@ export function BuildModeHintStrip({
       <div className="flex items-center gap-4 flex-1 min-w-0 overflow-hidden">
         {hasEditRights && multiSelect && onBulkEdit && (
           <button
+            ref={bulkEditRef}
             type="button"
             onClick={onBulkEdit}
             data-testid="build-mode-bulk-edit"
@@ -196,6 +209,7 @@ export function BuildModeHintStrip({
         ))}
       </div>
       <button
+        ref={cheatsheetRef}
         type="button"
         onClick={onShowCheatsheet}
         // rule 214 — converted alongside the sibling control added in #3152

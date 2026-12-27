@@ -50,6 +50,17 @@ test.describe('first-run: first project from a template', () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${PID}/schedule`));
   });
 
+  test('a template with a range leads the preview with its P80', async ({ page }) => {
+    await setupFirstRun(page, { ranged: true });
+    await openPreview(page);
+
+    const pane = page.getByRole('region', { name: 'Live preview' });
+    await expect(pane.getByText('Feb 9, 2027', { exact: true })).toBeVisible();
+    await expect(pane.getByText('P50 finish')).toBeVisible();
+    await expect(pane.getByText('Planned finish (CPM)')).toBeVisible();
+    await expect(pane.getByText('No P80 yet.')).toHaveCount(0);
+  });
+
   test('a failed apply leaves no project behind and keeps the answers', async ({ page }) => {
     const captures = await setupFirstRun(page, { applyFails: true });
     await openPreview(page);

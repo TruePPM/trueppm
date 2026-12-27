@@ -5596,6 +5596,7 @@ export function ScheduleView() {
             displayTriggerRef.current?.focus();
           }}
           onShowCheatsheet={() => setCheatsheetOpen(true)}
+          focusFallbackRef={displayTriggerRef}
         />
       )}
 
@@ -5612,6 +5613,7 @@ export function ScheduleView() {
           // sheet's front door does not wait on that issue's outcome.
           onBulkEdit={hasEditRights && !readOnly ? bulkEdit.open : undefined}
           onShowCheatsheet={() => setCheatsheetOpen(true)}
+          focusFallbackRef={displayTriggerRef}
         />
       )}
 

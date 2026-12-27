@@ -77,11 +77,14 @@ move on without any of them.
 The template list can be filtered by where a template comes from: TruePPM, your
 workspace, or a program.
 
-**Why there may be no P80.** A P80 is a finish date with a range behind it, so it
-needs best, likely and worst-case durations. The templates that come with TruePPM
-have one duration per task, so their preview will show a planned finish and say
-why there is no P80. A template published from a project with three-point
-estimates will show a P80 first, with the P50 and the planned finish beside it.
+**Your first forecast.** The templates that come with TruePPM will carry best,
+likely and worst-case durations, so their preview will show a P80 finish date
+first, with the P50 and the planned finish beside it. The likely duration is the
+planned one, so the range changes the forecast and not the planned dates. These
+are starting estimates to argue with, not measurements of your team.
+
+A P80 is a finish date with a range behind it. A template published from a project
+with single durations will show a planned finish and say why there is no P80.
 
 If a template can't be applied, the empty project will be removed and your name,
 start date and calendar will stay on the page so you can try again.

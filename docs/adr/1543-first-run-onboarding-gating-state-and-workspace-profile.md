@@ -2,7 +2,10 @@
 
 ## Status
 
-Proposed (2026-12-02)
+Accepted (2026-12-27)
+
+The maintainer accepted this ADR on 2026-12-27. The notes below dated before then say
+"Proposed" because that was the status when they were written.
 
 > **Implementation status (2026-12-02, #1407):** design, plus the server half (state columns, API) on this branch. Verified on `main`
 > (724d68872): there is no onboarding state, no `onboarding_completed_at`, no
@@ -452,11 +455,26 @@ Section 7, for every width at which the rail is hidden (below `lg`).
 - **Offline.** The page shows a line of its own rather than the shell's banner, whose
   "edits sync when you reconnect" is about the outbox. No setup write enters the outbox.
 
+### As built (amendment, 2026-12-27)
+
+Checked against the code on acceptance.
+
+- **Redirect (section 3).** It fires on `/` and also as the default landing after sign-in
+  (`postLoginLanding`). A safe `next` deep link still wins, so no followed link is taken over.
+- **Starter estimates (#4816).** The note above that the shipped starters carry single
+  durations no longer holds. Their leaf tasks carry three-point ranges, with most likely
+  equal to the planned duration, so the preview returns a P50 and P80 and the CPM dates do
+  not change. Migration `projects.0216` refreshes existing installs: an unapplied starter
+  is rewritten in place, an applied one gets version 2, and a retired, unpublished,
+  replaced or edited one is left alone.
+
 ### On Acceptance
 
-- [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count
-      (#1407, #1408, #1409, #1410, #1411 and #4816 at least).
-- [ ] Rewrite #1409 (Q1, and the hint copy), #1411 (Q3) and #4816 (Q2) with a dated
-      correction note.
-- [ ] Update #732's closing comment pointer from `seed_demo_project` to
-      `POST /programs/load-sample/`.
+- [x] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count
+      (#1407, #1408, #1409, #1410, #1411 and #4816 at least). Run 2026-12-27: 837 open
+      issues scanned, 0 flagged for review. The sweep reads open issues only, and #1408,
+      #1409, #1410, #1411 and #732 are closed.
+- [x] Rewrite #1409 (Q1, and the hint copy), #1411 (Q3) and #4816 (Q2) with a dated
+      correction note. Posted 2026-12-27 as a comment on each issue.
+- [x] Update #732's closing comment pointer from `seed_demo_project` to
+      `POST /programs/load-sample/`. Posted 2026-12-27 as a follow-up comment.

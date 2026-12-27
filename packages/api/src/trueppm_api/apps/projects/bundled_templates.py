@@ -45,8 +45,16 @@ def _node(
     governance: str = "flow",
     task_type: str = "task",
     notes: str = "",
+    estimate: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
-    return {
+    """One structure node. ``estimate`` is ``(optimistic, pessimistic)`` working days.
+
+    Most likely is always the planned ``duration``: the CPM dates a starter shows stay
+    the ones its durations give, and the forecast adds only the range around them. The
+    engine floors every sample at ``duration`` (#3765), so the pessimistic side is what
+    moves P50 and P80.
+    """
+    node = {
         "ref": ref,
         "name": name,
         "wbs_path": path,
@@ -58,6 +66,10 @@ def _node(
         "is_subtask": False,
         "notes": notes,
     }
+    if estimate:
+        node["optimistic_duration"], node["pessimistic_duration"] = estimate
+        node["most_likely_duration"] = duration
+    return node
 
 
 def _document(
@@ -81,6 +93,8 @@ def _document(
     if any(t["is_milestone"] for t in tasks):
         carries.append("milestones")
     carries.append("delivery_modes")
+    if any("most_likely_duration" in t for t in tasks):
+        carries.append("three_point_estimates")
     if sprint_length:
         carries.append("sprint_length")
     return {
@@ -101,18 +115,27 @@ def scrum_product_team() -> dict[str, Any]:
     """A squad's first two sprints, plus the discovery that precedes them."""
     tasks = [
         _node("dsc", "Discovery", "1", duration=10, mode="scrum"),
-        _node("dsc-1", "Frame the problem and the users", "1.1", duration=3, mode="scrum"),
-        _node("dsc-2", "Shape the first slice", "1.2", duration=4, mode="scrum"),
-        _node("dsc-3", "Size and order the backlog", "1.3", duration=3, mode="scrum"),
+        _node(
+            "dsc-1",
+            "Frame the problem and the users",
+            "1.1",
+            duration=3,
+            mode="scrum",
+            estimate=(2, 5),
+        ),
+        _node("dsc-2", "Shape the first slice", "1.2", duration=4, mode="scrum", estimate=(3, 7)),
+        _node(
+            "dsc-3", "Size and order the backlog", "1.3", duration=3, mode="scrum", estimate=(2, 5)
+        ),
         _node("rdy", "Backlog ready", "1.4", milestone=True),
         _node("s1", "Sprint 1 — walking skeleton", "2", duration=10, mode="scrum"),
-        _node("s1-1", "Thinnest end-to-end path", "2.1", duration=5, mode="scrum"),
-        _node("s1-2", "Make it demonstrable", "2.2", duration=3, mode="scrum"),
-        _node("s1-3", "Sprint review and retro", "2.3", duration=1, mode="scrum"),
+        _node("s1-1", "Thinnest end-to-end path", "2.1", duration=5, mode="scrum", estimate=(4, 9)),
+        _node("s1-2", "Make it demonstrable", "2.2", duration=3, mode="scrum", estimate=(2, 5)),
+        _node("s1-3", "Sprint review and retro", "2.3", duration=1, mode="scrum", estimate=(1, 2)),
         _node("s2", "Sprint 2 — the first real slice", "3", duration=10, mode="scrum"),
-        _node("s2-1", "Build the slice", "3.1", duration=6, mode="scrum"),
-        _node("s2-2", "Harden and instrument", "3.2", duration=3, mode="scrum"),
-        _node("s2-3", "Sprint review and retro", "3.3", duration=1, mode="scrum"),
+        _node("s2-1", "Build the slice", "3.1", duration=6, mode="scrum", estimate=(5, 11)),
+        _node("s2-2", "Harden and instrument", "3.2", duration=3, mode="scrum", estimate=(2, 6)),
+        _node("s2-3", "Sprint review and retro", "3.3", duration=1, mode="scrum", estimate=(1, 2)),
     ]
     deps = [_fs("dsc", "s1"), _fs("s1", "s2"), _fs("dsc-3", "rdy")]
     return _document("AGILE", tasks, deps, sprint_length=10)
@@ -122,23 +145,51 @@ def stage_gate_delivery() -> dict[str, Any]:
     """Five gated phases with a hold point at each — the classic waterfall spine."""
     tasks = [
         _node("ini", "Initiate", "1", duration=10, governance="gated"),
-        _node("ini-1", "Charter and scope", "1.1", duration=5, governance="gated"),
-        _node("ini-2", "Stakeholders and constraints", "1.2", duration=5, governance="gated"),
+        _node("ini-1", "Charter and scope", "1.1", duration=5, governance="gated", estimate=(4, 8)),
+        _node(
+            "ini-2",
+            "Stakeholders and constraints",
+            "1.2",
+            duration=5,
+            governance="gated",
+            estimate=(4, 9),
+        ),
         _node("g1", "Gate 1 — approved to plan", "1.3", milestone=True, governance="gated"),
         _node("pln", "Plan", "2", duration=15, governance="gated"),
-        _node("pln-1", "Work breakdown", "2.1", duration=7, governance="gated"),
-        _node("pln-2", "Schedule and resource plan", "2.2", duration=8, governance="gated"),
+        _node("pln-1", "Work breakdown", "2.1", duration=7, governance="gated", estimate=(5, 11)),
+        _node(
+            "pln-2",
+            "Schedule and resource plan",
+            "2.2",
+            duration=8,
+            governance="gated",
+            estimate=(6, 13),
+        ),
         _node("g2", "Gate 2 — approved to execute", "2.3", milestone=True, governance="gated"),
         _node("exe", "Execute", "3", duration=40, governance="gated"),
-        _node("exe-1", "Build", "3.1", duration=25, governance="gated"),
-        _node("exe-2", "Integrate", "3.2", duration=15, governance="gated"),
+        _node("exe-1", "Build", "3.1", duration=25, governance="gated", estimate=(20, 40)),
+        _node("exe-2", "Integrate", "3.2", duration=15, governance="gated", estimate=(12, 26)),
         _node("ver", "Verify", "4", duration=15, governance="gated"),
-        _node("ver-1", "Test and defect burn-down", "4.1", duration=10, governance="gated"),
-        _node("ver-2", "Acceptance", "4.2", duration=5, governance="gated"),
+        _node(
+            "ver-1",
+            "Test and defect burn-down",
+            "4.1",
+            duration=10,
+            governance="gated",
+            estimate=(8, 18),
+        ),
+        _node("ver-2", "Acceptance", "4.2", duration=5, governance="gated", estimate=(4, 8)),
         _node("g3", "Gate 3 — approved to release", "4.3", milestone=True, governance="gated"),
         _node("clo", "Close", "5", duration=10, governance="gated"),
-        _node("clo-1", "Handover and documentation", "5.1", duration=6, governance="gated"),
-        _node("clo-2", "Lessons learned", "5.2", duration=4, governance="gated"),
+        _node(
+            "clo-1",
+            "Handover and documentation",
+            "5.1",
+            duration=6,
+            governance="gated",
+            estimate=(5, 9),
+        ),
+        _node("clo-2", "Lessons learned", "5.2", duration=4, governance="gated", estimate=(3, 6)),
         _node("g4", "Gate 4 — closed", "5.3", milestone=True, governance="gated"),
     ]
     deps = [
@@ -163,19 +214,49 @@ def regulated_release() -> dict[str, Any]:
     """
     tasks = [
         _node("pre", "Preparation", "1", duration=10, governance="hybrid"),
-        _node("pre-1", "Scope and regulatory basis", "1.1", duration=5, governance="gated"),
-        _node("pre-2", "Backlog and release goal", "1.2", duration=5, mode="scrum"),
+        _node(
+            "pre-1",
+            "Scope and regulatory basis",
+            "1.1",
+            duration=5,
+            governance="gated",
+            estimate=(4, 9),
+        ),
+        _node(
+            "pre-2", "Backlog and release goal", "1.2", duration=5, mode="scrum", estimate=(4, 8)
+        ),
         _node("bld", "Build", "2", duration=30, mode="scrum"),
-        _node("bld-1", "Sprint 1", "2.1", duration=10, mode="scrum"),
-        _node("bld-2", "Sprint 2", "2.2", duration=10, mode="scrum"),
-        _node("bld-3", "Sprint 3", "2.3", duration=10, mode="scrum"),
+        _node("bld-1", "Sprint 1", "2.1", duration=10, mode="scrum", estimate=(9, 14)),
+        _node("bld-2", "Sprint 2", "2.2", duration=10, mode="scrum", estimate=(9, 14)),
+        _node("bld-3", "Sprint 3", "2.3", duration=10, mode="scrum", estimate=(9, 14)),
         _node("val", "Validation", "3", duration=20, governance="gated"),
-        _node("val-1", "Protocol and traceability", "3.1", duration=8, governance="gated"),
-        _node("val-2", "Execute and record evidence", "3.2", duration=12, governance="gated"),
+        _node(
+            "val-1",
+            "Protocol and traceability",
+            "3.1",
+            duration=8,
+            governance="gated",
+            estimate=(6, 13),
+        ),
+        _node(
+            "val-2",
+            "Execute and record evidence",
+            "3.2",
+            duration=12,
+            governance="gated",
+            estimate=(9, 20),
+        ),
         _node("gv", "Validation gate", "3.3", milestone=True, governance="gated"),
         _node("rel", "Release", "4", duration=8, governance="gated"),
-        _node("rel-1", "Release notes and sign-off", "4.1", duration=5, governance="gated"),
-        _node("rel-2", "Deploy", "4.2", duration=3, governance="gated"),
+        _node(
+            "rel-1",
+            "Release notes and sign-off",
+            "4.1",
+            duration=5,
+            governance="gated",
+            estimate=(4, 8),
+        ),
+        _node("rel-2", "Deploy", "4.2", duration=3, governance="gated", estimate=(2, 5)),
         _node("gr", "Released", "4.3", milestone=True, governance="gated"),
     ]
     deps = [

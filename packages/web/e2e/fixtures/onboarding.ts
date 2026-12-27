@@ -78,7 +78,7 @@ const row = (id: number, patch: Record<string, unknown>) => ({
   ...patch,
 });
 
-/** What a bundled starter returns: a finish date, and a reason instead of a P80. */
+/** A template with single durations: a finish date, and a reason instead of a P80. */
 function previewFor(start: string) {
   return {
     template: TPL,
@@ -185,7 +185,7 @@ export interface FirstRunCaptures {
 
 export async function setupFirstRun(
   page: Page,
-  opts: { stage?: 'workspace' | 'first_project' | 'invite'; applyFails?: boolean } = {},
+  opts: { stage?: 'workspace' | 'first_project' | 'invite'; applyFails?: boolean; ranged?: boolean } = {},
 ): Promise<FirstRunCaptures> {
   const server = { stage: opts.stage ?? 'first_project', state: 'pending' };
   const workspace: Record<string, unknown> = { ...WORKSPACE };
@@ -301,7 +301,28 @@ export async function setupFirstRun(
   await page.route(`**/api/v1/project-templates/${TPL}/preview/`, async (route) => {
     const body = route.request().postDataJSON() as { start: string };
     captures.previews.push(body);
-    await route.fulfill(pj(previewFor(body.start)));
+    const preview = previewFor(body.start);
+    await route.fulfill(
+      pj(
+        // What a starter returns: the same dates, with a range behind them.
+        opts.ranged
+          ? {
+              ...preview,
+              p50: '2027-02-02',
+              p80: '2027-02-09',
+              p95: '2027-02-16',
+              delta_vs_cpm: { p50: 4, p80: 11, p95: 18 },
+              n_simulations: 1000,
+              forecast_diagnostic: {
+                ...preview.forecast_diagnostic,
+                deterministic: false,
+                reason: null,
+                tasks_with_variance: 2,
+              },
+            }
+          : preview,
+      ),
+    );
   });
   await page.route(`**/api/v1/project-templates/${TPL}/apply/`, (route) =>
     route.fulfill(pj({ queued: true, application: APP }, 202)),

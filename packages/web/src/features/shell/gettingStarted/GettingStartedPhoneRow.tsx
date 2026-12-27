@@ -2,10 +2,12 @@ import { useCallback, useId, useRef, useState } from 'react';
 
 import { ChevronDownIcon } from '@/components/Icons';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 
 import { ChecklistRow } from './GettingStartedChecklist';
 import { progressText } from './gettingStartedModel';
 import {
+  focusAccountMenuTrigger,
   useDismissGettingStarted,
   useGettingStarted,
   useGettingStartedFocusRequest,
@@ -37,6 +39,7 @@ function PhoneRow() {
   const summaryRef = useRef<HTMLButtonElement>(null);
   const headingId = useId();
   const panelId = useId();
+  const rowRef = useFocusHandoff(focusAccountMenuTrigger);
 
   // Re-opening from the account menu is a request to see the items, so it
   // expands the row; every other appearance stays collapsed and leaves focus be.
@@ -52,6 +55,7 @@ function PhoneRow() {
 
   return (
     <section
+      ref={rowRef}
       aria-labelledby={headingId}
       data-testid="getting-started-phone-row"
       className="shrink-0 border-b border-neutral-border bg-neutral-surface-raised"

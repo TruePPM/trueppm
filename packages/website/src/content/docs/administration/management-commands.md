@@ -5,7 +5,8 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-The `reencrypt_integration_secrets` command ships in 0.5. Every other command on this page is in 0.4.
+The `reencrypt_integration_secrets` command and the starter refresh in migration `projects.0216` ship
+in 0.5. Every other command on this page is in 0.4.
 :::
 
 TruePPM ships a small set of **Django management commands** — one-off scripts you
@@ -393,7 +394,8 @@ user-facing guide.
 A fresh install ships with three starter project templates so the **Template** way in
 is never empty. They are written by a data migration, not a command, so there is
 nothing to run: `migrate` seeds them. Operators reviewing what an upgrade does to the
-database should know exactly what it touches.
+database should know exactly what it touches. In 0.4, only `projects.0145` writes these
+rows, and the table and the create-only rules below describe that migration.
 
 | | |
 |---|---|
@@ -404,15 +406,14 @@ database should know exactly what it touches.
 
 The user-facing description of each starter is on [Project templates](/features/project-templates/#what-ships-with-the-install).
 
-### Upgrade semantics: create-only
+### Upgrade semantics of `projects.0145`: create-only
 
-The migration uses `get_or_create` on `name`, with the starter's content as `defaults`.
+The `0145` migration uses `get_or_create` on `name`, with the starter's content as `defaults`.
 That has four consequences:
 
-- **It never updates an existing row.** If a later release improves a starter, such as
-  more gates or a corrected dependency, an instance that already has the old row keeps
-  the old content after upgrading. A fresh install on the newer version gets the new
-  content, so the two can differ.
+- **It never updates an existing row.** Only a later migration can change a row that is
+  already there. Without one, an instance that has the old row keeps the old content
+  after upgrading.
 - **The migration runs once.** Django records it as applied, so a later `migrate` does
   not re-seed. The seed content is also a frozen copy inside the migration, deliberately
   not kept in sync with the application code, so editing a starter in a later release does
@@ -423,9 +424,31 @@ That has four consequences:
   row you renamed or edited is left as you made it. Matching is by name only, whether or
   not the row is published.
 
-If you want the newer content of a starter on an existing instance, delete the old row
-as below, then publish a template of your own from a project, or recreate it by hand.
 There is no command that re-seeds the bundled rows.
+
+### The 0.5 refresh (`projects.0216`)
+
+:::note[Ships in 0.5]
+Migration `projects.0216_bundled_template_estimates` will add three-point estimates to the
+starters, so their preview shows a P80. No planned date changes. Unlike `0145`, it will
+update existing rows, on fresh installs and upgrades alike.
+
+It will touch a starter only if the row still matches what was shipped: same name,
+Bundled, workspace-wide, version 1, published, not retired, not replaced by a newer
+version, and with the same task structure.
+
+- **Never applied to a project:** the row will be rewritten in place (`structure`,
+  `carries` and `updated_at`).
+- **Applied to at least one project:** the row will be left as it is, and a version 2 row
+  with the estimates and the shipped description will be added. The gallery will offer
+  version 2. The removal snippet below would delete an unapplied version 2 and leave the
+  applied version 1, which the gallery would then list again, so retire it instead.
+- **Retired, unpublished, replaced, renamed, or with an edited task structure:** left
+  alone.
+
+Reversing the migration will do nothing: the refreshed content and any version 2 rows
+stay.
+:::
 
 ### Removing the starters
 
@@ -454,7 +477,7 @@ untouched.delete()
 EOF
 ```
 
-The migration's own reverse step does the same thing (it deletes only starters with no
+The `0145` migration's own reverse step does the same thing (it deletes only starters with no
 adoption record), but reversing it also reverses every later `projects` migration, so use
 the snippet above rather than a reverse migrate.
 
