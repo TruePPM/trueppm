@@ -19,4 +19,6 @@ Root `CLAUDE.md` points here. Moved from it verbatim (#4875). Where a bullet say
   - `grep -rn "press.*'<old key>'\|press('<old key>')" packages/web/e2e/` — keyboard rebinds
   - For added/removed list items, section counts, menu options: search for the count or sibling-section names in spec assertions (e.g. "all five sections" → fails when you add a sixth)
 
+  `make pre-push` runs the static half of this recipe (`scripts/check-e2e-drift.sh`, warning only): removed strings and JSX text (also inside regex locators), short `aria-label` values, literal `role="..."` values and keybinds. It does not see names or keys built from variables, a regex that matches only part of the removed text, added items or counts, the generic navigation keys (Enter, Escape, Tab, arrows and the like) or roles that native elements carry (button, link and the like), so run the greps above for those.
+
   Update every matching spec in the **same commit** as the source change and run the affected specs locally: `cd packages/web && npx playwright test e2e/<spec>.spec.ts`. This rule is in addition to the "new or modified specs" rule above — that one targets specs you authored; this one targets specs you indirectly broke.
