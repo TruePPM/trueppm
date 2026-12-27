@@ -261,3 +261,10 @@ it is load-bearing") rather than assumed to match unseen mockup text.
 8. Dead-letter / failure handling: N/A — synchronous, no retry queue; a mid-sweep
    exception rolls back the whole `transaction.atomic()` block, leaving every row
    untouched rather than partially deleted.
+
+## Amendment (2026-12-27, #3423, #3087): apply from the blank Schedule canvas
+
+See [ADR-1720](1720-correct-retire-and-trim-a-project-template.md). The blank Schedule canvas
+can start an apply, and it lands in the same seeding state and banners as
+`?templateApplication=`. The seed banner reports links dropped with rows left out at apply
+time. A retired template offers no retry.

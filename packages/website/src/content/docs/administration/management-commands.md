@@ -407,7 +407,7 @@ The user-facing description of each starter is on [Project templates](/features/
 ### Upgrade semantics: create-only
 
 The migration uses `get_or_create` on `name`, with the starter's content as `defaults`.
-That has three consequences:
+That has four consequences:
 
 - **It never updates an existing row.** If a later release improves a starter, such as
   more gates or a corrected dependency, an instance that already has the old row keeps
@@ -417,6 +417,8 @@ That has three consequences:
   not re-seed. The seed content is also a frozen copy inside the migration, deliberately
   not kept in sync with the application code, so editing a starter in a later release does
   not change what this migration writes.
+- **A starter whose name is taken is skipped silently.** If a template with that name
+  already exists when the migration runs, that starter is not created and nothing reports it.
 - **A row you removed does not come back**, because the migration has already run. A
   row you renamed or edited is left as you made it. Matching is by name only, whether or
   not the row is published.
