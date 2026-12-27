@@ -908,6 +908,50 @@ def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
     }
 
 
+#: Fewest people with a priced, non-zero labor cost before a total may be published. With
+#: one, the total divided by the hours that person knows they logged is their rate; with
+#: two, either of them can subtract their own share and get the other's.
+PUBLIC_COST_MIN_PEOPLE = 3
+#: Significant digits a published computed total keeps. A weekly run of links gives a
+#: reader differences between totals; at cent precision each difference is an exact
+#: equation in people's rates. Rounding removes that precision.
+PUBLIC_COST_SIGNIFICANT_DIGITS = 2
+
+
+def _public_amount(value: Decimal) -> str:
+    """``value`` rounded half-up to :data:`PUBLIC_COST_SIGNIFICANT_DIGITS`, as a string."""
+    if value == 0:
+        return str(money(Decimal(0)))
+    exponent = value.adjusted() - (PUBLIC_COST_SIGNIFICANT_DIGITS - 1)
+    return str(money(value.quantize(Decimal(1).scaleb(exponent), rounding=ROUND_HALF_UP)))
+
+
+def public_cost_summary(cost: ProjectCost, currency: str) -> dict[str, Any] | None:
+    """The project totals an anonymous share page may carry, or None for none at all.
+
+    Totals only: no person, role, hour count or rate, and no reason when withheld (a
+    reason would tell an anonymous reader that people lack rates). ``None`` unless the
+    server itself calls cost computable (:attr:`ProjectCost.cost_computable`) and at
+    least :data:`PUBLIC_COST_MIN_PEOPLE` people have a priced cost, so that no published
+    figure can be divided back into somebody's rate. ``actual_cost`` and ``p80_cost`` are
+    rounded; ``budget`` is a number the Project Manager typed, not derived from rates, and
+    is published as set.
+    """
+    priced = sum(1 for ln in cost.lines if ln.cost is not None and ln.cost > 0)
+    if not cost.cost_computable or priced < PUBLIC_COST_MIN_PEOPLE:
+        return None
+    p80 = mc_cost_entries(cost)["p80_cost"]
+    p80_as_of = p80.get("as_of")
+    return {
+        "currency": currency,
+        "as_of": cost.as_of.isoformat(),
+        "budget": str(money(cost.budget)) if cost.has_budget and cost.budget else None,
+        "actual_cost": _public_amount(cost.actual_cost),
+        "p80_cost": _public_amount(Decimal(p80["value"])) if p80["available"] else None,
+        "p80_as_of": p80_as_of.isoformat() if p80["available"] and p80_as_of else None,
+    }
+
+
 def kpi_entry(value: Any, reason: str | None, **extra: Any) -> dict[str, Any]:
     """The ``{available, value | reason}`` shape the rollup and summary share."""
     if reason is not None:

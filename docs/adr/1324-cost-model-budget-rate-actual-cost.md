@@ -261,7 +261,7 @@ Money is serialized as **decimal strings** and ratios as numbers, the DRF
 | L10 | Workspace export | workspace Owner only (existing gate). Rates and budgets included, which is intended | `test_cost_rbac::test_workspace_export_is_owner_only` |
 | L11 | Seed / MS Project XML exporters | explicit field lists, no cost field emitted | `test_cost_rbac::test_seed_export_has_no_cost_fields` |
 | L12 | MCP (token reads of `projects/{id}/`, `programs/{id}/rollup/`, `projects/{id}/cost/`) | token user's role applies, same gates | `test_cost_rbac::test_mcp_member_token_sees_no_cost` |
-| L13 | Share links (`share_services`) | explicit payloads, no project or resource cost fields | `test_cost_rbac::test_share_payload_has_no_cost` |
+| L13 | Share links (`share_services`) | explicit payloads. Board and schedule links carry no cost. A status-update link carries rounded project totals only while the project's "Show cost on share links" is on (off by default, #4810 addendum below) | `test_cost_rbac::test_share_payload_has_no_cost`, `test_share_cost.py` |
 | L14 | Program rollup payload | `cost_restricted` below program Admin | `test_cost_rbac::test_rollup_cost_kpis_restricted_for_program_viewer` |
 | L14c | `weighted_by_budget` weighting for a caller below the cost floor | average + `cost_restricted`, decided before budgets are read | `test_cost.py::test_budget_weighting_is_not_an_oracle_for_a_caller_below_the_cost_floor` (negative control: returns the weighted 4.0, not the average 6.0, with the guard removed) |
 | L14b | Program rollup payload, program Admin who is not project Admin on every child | `cost_restricted`. Program roles do not cascade to projects (`_membership_role` reads only `ProjectMembership`). For a one-project program, BAC = CV / (pc − util), so the totals would hand a project Viewer the budget the Viewer role is denied | `test_cost.py::test_program_admin_needs_project_admin_on_every_project` (negative control: fails with the project check removed) |
@@ -455,3 +455,25 @@ Undefined denominators return no value with a reason (`no_actual_cost`, `no_earn
 
 **Revisit** if real users report that the people who need program cost cannot reasonably be made Project Manager on each project.
 
+### Addendum: cost on share links (#4810, 2026-12-27)
+
+**Question.** A Project Manager wants to send a sponsor who has no account a status update that includes cost. A share page is readable by anyone holding the link, and cost is project Admin+ (§4). What may the page carry?
+
+**Threat.** The page is anonymous, so its readers include the project's own members, who may not see cost and who know their own hours. The figure to protect is a person's rate:
+
+- A **live** total can be polled. Log one hour, read the total again, and the difference is that person's rate.
+- An **exact** total over one or two priced people divides back to a rate, for one of the two by subtracting their own cost.
+- Any copy that outlives "off" (a server cache, a browser cache, a stored snapshot) keeps publishing after the Project Manager has stopped.
+
+**Decision.** `Project.show_cost_on_share_links`, off by default, in Project settings › Budget.
+
+1. **Which links.** Only a **status-update** link made while the setting is on. Board and schedule links never carry cost.
+2. **Which figures.** Budget, actual cost, P80 cost, the currency and the time they were computed. Nothing per person, no hours, no count of people, no variance or utilization.
+3. **Frozen, on the link.** The figures are computed once, when the link is made, and stored on `ShareLink.cost_snapshot`. They are never in `StatusUpdate.snapshot`, which every project member reads, and never in its PDF.
+4. **Coarse.** Actual cost and P80 cost are published to two significant digits. The budget is shown as entered: a person typed it, and it holds nobody's rate.
+5. **Withheld whole** unless the server can compute cost and at least **three** people have priced time. The public payload then says `cost: null` with no reason, because the reason is itself a fact about the project.
+6. **Turning it on** changes no link that already exists. **Turning it off** removes cost from every link at once: the same transaction erases the stored figures, the serve path checks the setting again on every request, a payload with cost is cached under its own key and sent `no-store`. Turning it on again does not bring them back. A page already open in a browser keeps what it shows until it is reloaded.
+7. **Who.** A signed-in project Admin or Owner. Every API token is refused, an Admin's own included, as for making a link. It cannot be set when a project is created and is not copied by `copy_settings_from`. Below Admin the field is absent, like `budget`.
+8. **Audit.** `HistoricalProject` records each change with who made it, and the project's changelog shows it. Every project member can read that entry: that cost was made public is something the team may know, and the entry holds no figure.
+
+**Accepted residual.** A Project Manager who makes several links as time is logged publishes several rounded totals, and two of them can differ. Rounding to two digits means the difference shows a rate only when one person's new time moves the total by more than its rounding step. The three-person floor and the two digits (`cost.PUBLIC_COST_MIN_PEOPLE`, `cost.PUBLIC_COST_SIGNIFICANT_DIGITS`) are judgments, not measurements.

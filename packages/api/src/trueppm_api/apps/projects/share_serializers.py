@@ -16,6 +16,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.projects.models import ShareContentKind, ShareLink, StatusUpdate
+from trueppm_api.apps.projects.share_services import published_cost
 from trueppm_api.apps.projects.sharing_settings import (
     default_share_link_expiry_days,
 )
@@ -42,6 +43,9 @@ class ShareLinkSerializer(serializers.ModelSerializer[ShareLink]):
     # status-update link publishes without a second read. Null on other kinds.
     status_update_seq = serializers.SerializerMethodField()
     is_active = serializers.BooleanField(read_only=True)
+    show_cost = serializers.SerializerMethodField(
+        help_text="Whether the link's page shows project cost totals right now."
+    )
 
     class Meta:
         model = ShareLink
@@ -56,6 +60,7 @@ class ShareLinkSerializer(serializers.ModelSerializer[ShareLink]):
             "status_update_seq",
             "show_risks",
             "show_decisions",
+            "show_cost",
             "created_by",
             "created_by_name",
             "created_at",
@@ -67,6 +72,10 @@ class ShareLinkSerializer(serializers.ModelSerializer[ShareLink]):
             "is_expired",
         ]
         read_only_fields = fields
+
+    def get_show_cost(self, obj: ShareLink) -> bool:
+        """The fact only, never the amounts, which stay on the cost endpoint and the page."""
+        return published_cost(obj) is not None
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_status_update_seq(self, obj: ShareLink) -> int | None:

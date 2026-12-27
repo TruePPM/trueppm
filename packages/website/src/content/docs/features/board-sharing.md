@@ -68,7 +68,10 @@ A shared schedule withholds backlog items, epics and recurring tasks, showing on
 Neither view ever includes:
 
 - comments, notes, or attachments
-- story points, business value, cost, or any estimate
+- story points, business value, cost, or any estimate (cost stays out of these two views
+  even when the project turns on
+  [Show cost on share links](/features/cost-model/#show-cost-on-share-links), which ships
+  in 0.5 for status-update links)
 - schedule float or slack (how many days a task can slip before it delays the
   project) or Monte Carlo risk figures (probability-based finish-date forecasts)
 - blocker details

@@ -2,7 +2,8 @@
 
 ``GET/POST /projects/{project_pk}/status-updates/``,
 ``GET /projects/{project_pk}/status-updates/{update_id}/`` and its one-page PDF,
-``GET /projects/{project_pk}/status-updates/{update_id}/pdf/`` (#4805). There is deliberately no
+``GET /projects/{project_pk}/status-updates/{update_id}/pdf/`` (#4805), and the project
+header's export, ``GET /projects/{project_pk}/summary/pdf/`` (#1200). There is deliberately no
 PUT, PATCH or DELETE: a posted update is immutable and a correction is a new post.
 The public, snapshot-only read rides the share-link envelope in ``share_views``.
 """
@@ -338,6 +339,54 @@ class ProjectStatusUpdateDetailView(McpReadableViewMixin, APIView):
         return Response(_withhold_decisions([row], request)[0])
 
 
+_PDF_SIZE_PARAMETER = OpenApiParameter(
+    "size",
+    str,
+    enum=sorted(status_update_pdf.PAGE_SIZES),
+    required=False,
+    description="Page size; `letter` (default) or `a4`.",
+)
+
+
+def _requested_size(request: Request) -> str:
+    """The ``?size=`` page size, or a 400 naming the choices."""
+    size = str(request.query_params.get("size", "letter")).lower()
+    if size not in status_update_pdf.PAGE_SIZES:
+        raise serializers.ValidationError(
+            {"size": [f"Choose one of: {', '.join(sorted(status_update_pdf.PAGE_SIZES))}."]}
+        )
+    return size
+
+
+def _pdf_response(pdf: bytes, project: Project, suffix: str) -> HttpResponse:
+    """A PDF download, never held by a shared cache: a member's page names people and risks."""
+    code = "".join(c for c in (project.code or "project") if c.isalnum() or c in "-_")
+    resp = HttpResponse(pdf, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="{code or "project"}-{suffix}.pdf"'
+    resp["Cache-Control"] = "private, no-store"
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+def _posted_update_pdf(
+    request: Request, project: Project, update: StatusUpdate, size: str
+) -> HttpResponse:
+    """One posted update's PDF, or 409 when the row no longer hashes to its seal."""
+    if not status_update_services.snapshot_verified(update):
+        return Response(
+            {
+                "detail": "This update no longer matches the record taken when it was "
+                "posted, so it is not printed."
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+    decisions_visible = status_update_services.decision_visibility(
+        request.user, [update.snapshot or {}]
+    )[0]
+    pdf = status_update_pdf.pdf_for_update(update, size, decisions_visible=decisions_visible)
+    return _pdf_response(pdf, project, f"status-update-{update.seq}-{size}")
+
+
 class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
     """GET the one-page PDF of a posted update, Letter or A4 (#4805). Members only.
 
@@ -359,15 +408,7 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
 
     @extend_schema(
         summary="Download one status update as a one-page PDF (Letter or A4)",
-        parameters=[
-            OpenApiParameter(
-                "size",
-                str,
-                enum=sorted(status_update_pdf.PAGE_SIZES),
-                required=False,
-                description="Page size; `letter` (default) or `a4`.",
-            )
-        ],
+        parameters=[_PDF_SIZE_PARAMETER],
         responses={
             (200, "application/pdf"): OpenApiResponse(
                 response=OpenApiTypes.BINARY,
@@ -381,12 +422,7 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
         },
     )
     def get(self, request: Request, project_pk: str, update_id: str) -> HttpResponse:
-        size = str(request.query_params.get("size", "letter")).lower()
-        if size not in status_update_pdf.PAGE_SIZES:
-            return Response(
-                {"size": [f"Choose one of: {', '.join(sorted(status_update_pdf.PAGE_SIZES))}."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        size = _requested_size(request)
         project = get_object_or_404(Project, pk=project_pk, is_deleted=False)
         self.check_object_permissions(request, project)
         update = get_object_or_404(
@@ -394,24 +430,52 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
             pk=update_id,
             project=project,
         )
-        if not status_update_services.snapshot_verified(update):
-            return Response(
-                {
-                    "detail": "This update no longer matches the record taken when it was "
-                    "posted, so it is not printed."
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        decisions_visible = status_update_services.decision_visibility(
-            request.user, [update.snapshot or {}]
-        )[0]
-        pdf = status_update_pdf.pdf_for_update(update, size, decisions_visible=decisions_visible)
-        code = "".join(c for c in (project.code or "project") if c.isalnum() or c in "-_")
-        resp = HttpResponse(pdf, content_type="application/pdf")
-        resp["Content-Disposition"] = (
-            f'attachment; filename="{code or "project"}-status-update-{update.seq}-{size}.pdf"'
+        return _posted_update_pdf(request, project, update, size)
+
+
+class ProjectSummaryPdfView(McpReadableViewMixin, APIView):
+    """GET a project's one-page summary PDF, the Export action in the project header (#1200).
+
+    Draws the latest posted status update, exactly as its own PDF route does. A project
+    that has never posted one gets the same page read from the plan now and labeled as
+    live: exporting never posts a status update, because that is the Project Manager's
+    own permanent call. Read-only, project members, same gates as the update's PDF.
+    """
+
+    # ADR-0678: projects/<project_pk>/summary/pdf/
+    mcp_scope = McpScope.PATH
+    # Same reason as ProjectStatusUpdatePdfView: the page prints baseline figures.
+    agent_area = ("schedule", "baselines")
+    permission_classes = [IsAuthenticated, IsProjectMember]  # noqa: RUF012
+    http_method_names = ["get", "head", "options"]  # noqa: RUF012
+
+    @extend_schema(
+        summary="Download a project's one-page summary as a PDF (Letter or A4)",
+        parameters=[_PDF_SIZE_PARAMETER],
+        responses={
+            (200, "application/pdf"): OpenApiResponse(
+                response=OpenApiTypes.BINARY,
+                description="The latest status update, or the live plan's facts when the "
+                "project has never posted one.",
+            ),
+            400: OpenApiResponse(description="Unknown page size."),
+            404: OpenApiResponse(description="No such project for this member."),
+            409: OpenApiResponse(
+                description="The latest update no longer matches its seal; not printed."
+            ),
+        },
+    )
+    def get(self, request: Request, project_pk: str) -> HttpResponse:
+        size = _requested_size(request)
+        project = get_object_or_404(Project, pk=project_pk, is_deleted=False)
+        self.check_object_permissions(request, project)
+        latest = (
+            StatusUpdate.objects.filter(project=project)
+            .select_related("author", "project")
+            .order_by("-seq")
+            .first()
         )
-        # A member's PDF names people and risks: never held by a shared cache.
-        resp["Cache-Control"] = "private, no-store"
-        resp["X-Content-Type-Options"] = "nosniff"
-        return resp
+        if latest is not None:
+            return _posted_update_pdf(request, project, latest, size)
+        pdf = status_update_pdf.pdf_for_live_project(project, request.user, size)
+        return _pdf_response(pdf, project, f"summary-{size}")

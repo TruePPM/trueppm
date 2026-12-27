@@ -620,9 +620,11 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
     never carry data newer than N. Whitelisted and enforced here, not in the UI: no
     ids of any kind (no workspace links), no live diff, risks and decisions only when
     the link opts in, people's names only with ``show_assignees``, milestone rows only
-    with ``show_milestone_dates``. The snapshot holds no cost figures, so cost is not
-    disclosed on any link.
+    with ``show_milestone_dates``. The snapshot holds no cost figures: ``cost`` comes from
+    the totals frozen on the link itself, through ``share_services.published_cost``.
     """
+    from trueppm_api.apps.projects.share_services import published_cost
+
     update = link.status_update
     if update is None:
         # The serve path 404s a status-update link with no bound update before here.
@@ -648,6 +650,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "milestones": None,
         "risks": None,
         "decisions": None,
+        "cost": published_cost(link),
         "show_assignees": people,
         "show_milestone_dates": link.show_milestone_dates,
         "show_risks": link.show_risks,

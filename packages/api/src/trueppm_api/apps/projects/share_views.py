@@ -37,6 +37,7 @@ from trueppm_api.apps.projects.share_serializers import (
 )
 from trueppm_api.apps.projects.sharing_settings import public_sharing_instance_enabled
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
+from trueppm_api.core.schema_fields import DecimalStringField
 
 # Uniform 404 detail — the kill switch, an unknown token, and a policy-disabled
 # link must all be indistinguishable to the recipient.
@@ -382,7 +383,11 @@ def _serve_public_share_inner(
     # `private` (not `public`): a revoked link must stop resolving promptly, so a
     # shared/CDN cache must never serve a since-revoked snapshot to another viewer.
     # The per-viewer browser cache + ETag still make re-polls cheap.
-    resp["Cache-Control"] = "private, max-age=30"
+    #
+    # A response carrying cost (#4810) is not stored at all: the browser must ask again
+    # each time, so turning the setting off applies to the next request, not 30 s later.
+    carries_cost = share_services.published_cost(link) is not None
+    resp["Cache-Control"] = "private, no-store" if carries_cost else "private, max-age=30"
     # The token is a capability URL; keep it out of any Referer sent from the
     # public page's subresource/outbound requests (defense-in-depth alongside the
     # page's own <meta name="referrer">).
@@ -656,6 +661,21 @@ class PublicStatusUpdateShareView(APIView):
                             },
                             many=True,
                             allow_null=True,
+                        ),
+                        "cost": inline_serializer(
+                            name="PublicStatusUpdateCost",
+                            fields={
+                                "currency": serializers.CharField(),
+                                "as_of": serializers.DateTimeField(),
+                                "budget": DecimalStringField(allow_null=True),
+                                "actual_cost": DecimalStringField(),
+                                "p80_cost": DecimalStringField(allow_null=True),
+                                "p80_as_of": serializers.DateTimeField(allow_null=True),
+                            },
+                            allow_null=True,
+                            help_text="Project totals frozen when the link was made. Null "
+                            "unless the project shows cost on share links. actual_cost "
+                            "and p80_cost are rounded to two significant digits.",
                         ),
                         "show_assignees": serializers.BooleanField(),
                         "show_milestone_dates": serializers.BooleanField(),

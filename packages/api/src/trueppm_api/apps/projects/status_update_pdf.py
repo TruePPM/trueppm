@@ -386,6 +386,32 @@ class PdfFacts:
     #: The reader may not see the snapshot's program decisions (#5311): the column
     #: says so instead of claiming there are none.
     decisions_withheld: bool = False
+    #: Drawn from the plan now, for a project with no posted update (#1200). The page
+    #: then says it is live, and prints no call, narrative, author or update number.
+    live: bool = False
+
+
+def live_facts(
+    project: Any, snapshot: dict[str, Any], *, computed_health: str, decisions_visible: bool
+) -> PdfFacts:
+    """The printed facts of a project that has no status update yet (#1200).
+
+    Built from an unsaved snapshot: exporting must never create a status update, which is
+    the Project Manager's own signed and permanent call.
+    """
+    return PdfFacts(
+        project_name=project.name,
+        project_code=project.code or "",
+        seq=0,
+        rag="",
+        narrative="",
+        posted_at=str(snapshot["as_of"]),
+        author=None,
+        computed_health=computed_health,
+        snapshot=snapshot if decisions_visible else {**snapshot, "decisions": []},
+        decisions_withheld=not decisions_visible and bool(snapshot.get("decisions")),
+        live=True,
+    )
 
 
 def facts_for(update: Any, *, decisions_visible: bool = True) -> PdfFacts:
@@ -523,7 +549,8 @@ def layout_status_update(facts: PdfFacts, size: str) -> _Page:
     legal narrative. Every character still prints; only the layout gives way.
     """
     inner = PAGE_SIZES[size][0] - 2 * MARGIN
-    page = _first_fit(facts, size, narrative_lines(facts.narrative, inner))
+    narrative = NO_UPDATE_NOTE if facts.live else facts.narrative
+    page = _first_fit(facts, size, narrative_lines(narrative, inner))
     if page.body_bottom < page.footer_top:
         return page
     return _first_fit(facts, size, narrative_lines(run_in(facts.narrative), inner))
@@ -550,6 +577,13 @@ def run_in(narrative: str) -> str:
     )
 
 
+#: Printed where the narrative goes when the project has never posted an update.
+NO_UPDATE_NOTE = (
+    "No status update has been posted for this project, so there is no call and no narrative. "
+    "The facts below are read from the plan now."
+)
+
+
 def narrative_lines(narrative: str, inner: float) -> list[str]:
     """The narrative wrapped to the body width; ``""`` marks a paragraph break."""
     return wrap(narrative, inner, 10) or ["No narrative."]
@@ -566,31 +600,29 @@ def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, 
     y = MARGIN + 10
 
     # Header: product, project, update number, PM and date.
-    page.text(left, y, f"TruePPM {MIDDOT} Status update", 9, color=MUTED)
+    kind = "Project summary" if facts.live else "Status update"
+    page.text(left, y, f"TruePPM {MIDDOT} {kind}", 9, color=MUTED)
     y += 22
     title = facts.project_name + (f" ({facts.project_code})" if facts.project_code else "")
     page.text(left, y, fit(title, inner, 18, bold=True), 18, bold=True)
     y += 16
-    by = facts.author or "Former member"
-    page.text(
-        left,
-        y,
-        fit(
-            f"Update {facts.seq} {MIDDOT} {by} {MIDDOT} Posted {_fmt_instant(facts.posted_at)}",
-            inner,
-            10,
-        ),
-        10,
-        color=MUTED,
-    )
+    if facts.live:
+        byline = f"Live plan facts {MIDDOT} as of {_fmt_instant(facts.posted_at)}"
+    else:
+        by = facts.author or "Former member"
+        byline = f"Update {facts.seq} {MIDDOT} {by} {MIDDOT} Posted {_fmt_instant(facts.posted_at)}"
+    page.text(left, y, fit(byline, inner, 10), 10, color=MUTED)
     y += 10
     page.rule(left, y, inner)
 
     # The call and the computed health, each a glyph and a word.
     y += 20
     page.text(left, y, "The call", 9, color=MUTED)
-    page.glyph(facts.rag if facts.rag in BAND_COLOR else "amber", left + 48, y)
-    page.text(left + 60, y, RAG_WORD.get(facts.rag, facts.rag), 11, bold=True)
+    if facts.live:
+        page.text(left + 48, y, "Not posted yet", 11, bold=True)
+    else:
+        page.glyph(facts.rag if facts.rag in BAND_COLOR else "amber", left + 48, y)
+        page.text(left + 60, y, RAG_WORD.get(facts.rag, facts.rag), 11, bold=True)
     band, word = HEALTH.get(facts.computed_health, ("amber", facts.computed_health))
     hx = left + inner / 2
     page.text(hx, y, "Computed health", 9, color=MUTED)
@@ -652,7 +684,9 @@ def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, 
     completed = counts.get("completed_since_previous") or {}
     slipped = counts.get("slipped_since_previous") or {}
     y += 14
-    if completed.get("value") is None:
+    if facts.live:
+        since = "Since the last update: not computable (no update has been posted)"
+    elif completed.get("value") is None:
         since = "Since the last update: not computable (" + REASON["no_previous_update"] + ")"
     else:
         prev = snap.get("previous_seq")
@@ -670,10 +704,13 @@ def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, 
     # Footer, anchored to the bottom margin: the frozen-facts statement and definitions.
     p80_def = (forecast.get("p80") or {}).get("definition") or ""
     cpm_def = (forecast.get("cpm_finish") or {}).get("definition") or ""
+    taken = _fmt_instant(snap.get("as_of") or facts.posted_at)
     footer = [
-        f"These facts were frozen when update {facts.seq} was posted "
-        f"({_fmt_instant(snap.get('as_of') or facts.posted_at)}) and do not change "
-        "when the plan moves.",
+        f"These facts were read from the live plan at {taken}. They are not a posted "
+        "status update, and a later export can differ."
+        if facts.live
+        else f"These facts were frozen when update {facts.seq} was posted ({taken}) and do "
+        "not change when the plan moves.",
         f"P80: {p80_def}",
         f"CPM finish: {cpm_def}",
     ]
@@ -704,7 +741,9 @@ def render_pdf(facts: PdfFacts, size: str) -> bytes:
     page = layout_status_update(facts, size)
     content = zlib.compress(b"\n".join(page.ops), 9)
     stamp = facts.posted_at[:19].replace("-", "").replace(":", "").replace("T", "")
-    title = _ascii(f"{facts.project_name} status update {facts.seq}")
+    title = _ascii(
+        f"{facts.project_name} " + ("summary" if facts.live else f"status update {facts.seq}")
+    )
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -765,3 +804,26 @@ def pdf_for_update(update: Any, size: str, *, decisions_visible: bool = True) ->
     pdf = render_pdf(facts, size)
     cache.set(key, pdf, CACHE_SECONDS)
     return pdf
+
+
+def pdf_for_live_project(project: Any, user: Any, size: str) -> bytes:
+    """The one-page summary of a project with no posted update, from the plan now (#1200).
+
+    Not cached: unlike a posted update, its facts change with the plan. Nothing is saved.
+    """
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.status_update_services import (
+        build_snapshot,
+        decision_visibility,
+        derived_health,
+    )
+
+    snapshot = build_snapshot(project, posted_at=timezone.now(), previous=None)
+    facts = live_facts(
+        project,
+        snapshot,
+        computed_health=derived_health(project),
+        decisions_visible=decision_visibility(user, [snapshot])[0],
+    )
+    return render_pdf(facts, size)

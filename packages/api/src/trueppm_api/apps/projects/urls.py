@@ -76,6 +76,7 @@ from trueppm_api.apps.projects.status_update_views import (
     ProjectStatusUpdateDetailView,
     ProjectStatusUpdateListCreateView,
     ProjectStatusUpdatePdfView,
+    ProjectSummaryPdfView,
 )
 from trueppm_api.apps.projects.structural_operation_views import StructuralOperationViewSet
 from trueppm_api.apps.projects.template_preview_views import ProjectTemplatePreviewView
@@ -1001,6 +1002,11 @@ urlpatterns = [
         "projects/<project_pk>/status-updates/<update_id>/pdf/",
         ProjectStatusUpdatePdfView.as_view(),
         name="project-status-update-pdf",
+    ),
+    path(
+        "projects/<project_pk>/summary/pdf/",
+        ProjectSummaryPdfView.as_view(),
+        name="project-summary-pdf",
     ),
     path(
         "share/status-update/<token>/",

@@ -56,6 +56,13 @@ the policy forbids. The sample-data loader will skip its sample share link on an
 where Public sharing is off. In 0.4 only the share endpoint checks the policy at creation
 time; the policy is still checked when a link is served.
 
+### Cost on share links
+
+From 0.5, a status-update link can show a project's cost totals, only while that project's
+**Show cost on share links** setting is on. It is off by default, set per project by its
+Project Manager or Owner, and has no workspace or program default. See
+[Show cost on share links](/features/cost-model/#show-cost-on-share-links).
+
 ### Turning Public sharing off revokes existing links
 
 The switch is **retroactive and immediate**. The effective policy is re-checked on

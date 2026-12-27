@@ -30,8 +30,11 @@ from trueppm_api.apps.projects.models import (
     ApiToken,
     Calendar,
     Project,
+    Risk,
+    StatusUpdate,
     Task,
 )
+from trueppm_api.apps.scheduling.models import MonteCarloRun
 
 User = get_user_model()
 
@@ -418,3 +421,75 @@ def test_anonymous_share_read_and_uniform_404(project: Project, pm_client: APICl
     expired = anon.get(f"/api/v1/share/status-update/{minted['token']}/")
     assert unknown.status_code == expired.status_code == 404
     assert unknown.json() == expired.json()
+
+
+# --- The project header's Export action (#1200) ---------------------------------------
+
+
+def _summary_url(project: Project, size: str | None = None) -> str:
+    url = f"/api/v1/projects/{project.pk}/summary/pdf/"
+    return f"{url}?size={size}" if size else url
+
+
+@pytest.mark.django_db
+def test_summary_is_the_latest_posted_update(project: Project, pm_client: APIClient) -> None:
+    _post(pm_client, project, "First report.")
+    latest = _post(pm_client, project, "Second report.")
+    resp = pm_client.get(_summary_url(project))
+    assert resp.status_code == 200
+    assert "RIV-status-update-2-letter.pdf" in resp["Content-Disposition"]
+    assert resp.content == pm_client.get(_pdf_url(project, latest["id"])).content
+
+
+@pytest.mark.django_db
+def test_summary_without_an_update_is_live_labeled_and_saves_nothing(
+    project: Project, pm_client: APIClient
+) -> None:
+    """Exporting must not post: an update is the Project Manager's own permanent call."""
+    Risk.objects.create(project=project, title="Vendor insolvency", probability=5, impact=5)
+    MonteCarloRun.objects.create(
+        project=project,
+        p50=date(2026, 5, 1),
+        p80=date(2026, 6, 9),
+        p95=date(2026, 7, 1),
+        n_simulations=1000,
+    )
+    resp = pm_client.get(_summary_url(project, "a4"))
+    assert resp.status_code == 200
+    assert "RIV-summary-a4.pdf" in resp["Content-Disposition"]
+    assert resp["Cache-Control"] == "private, no-store"
+    text = _text(resp.content)
+    for part in (
+        b"Project summary",
+        b"Not posted yet",
+        b"No status update has been posted",
+        b"read from the live plan",
+        b"Computed health",
+        b"Vendor insolvency",
+        b"May 1, 2026",
+        b"Jun 9, 2026",
+    ):
+        assert part in text, part
+    assert b"frozen when update" not in text
+    assert _pages(resp.content) == 1
+    assert not StatusUpdate.objects.filter(project=project).exists()
+
+
+@pytest.mark.django_db
+def test_summary_is_for_members_only_and_checks_the_size(
+    project: Project, pm_client: APIClient
+) -> None:
+    viewer = _client(_member(project, "viewer", Role.VIEWER))
+    assert viewer.get(_summary_url(project)).status_code == 200
+    outsider = _client(User.objects.create_user(username="outsider", password="pw"))
+    assert outsider.get(_summary_url(project)).status_code in (403, 404)
+    assert APIClient().get(_summary_url(project)).status_code == 401
+    assert pm_client.get(_summary_url(project, "legal")).status_code == 400
+
+
+@pytest.mark.django_db
+def test_summary_refuses_an_altered_latest_update(project: Project, pm_client: APIClient) -> None:
+    """Falling back to live facts would hide that the record was tampered with."""
+    created = _post(pm_client, project)
+    StatusUpdate._base_manager.filter(pk=created["id"]).update(narrative="Rewritten.")
+    assert pm_client.get(_summary_url(project)).status_code == 409

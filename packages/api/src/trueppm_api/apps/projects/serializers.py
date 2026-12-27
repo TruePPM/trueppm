@@ -1278,6 +1278,9 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             # payload only for a project Admin+ caller (to_representation) and writable
             # only by one (validate) — a Member or Viewer never receives it.
             "budget",
+            # Whether new status-update links publish cost totals (#4810). Same audience
+            # as the budget; a signed-in Admin only may change it (validate).
+            "show_cost_on_share_links",
             "open_task_count",
             "is_pinned",
             "overdue_count",
@@ -1490,9 +1493,20 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         return cast("Project", _create_with_key(self, validated_data))
 
     def update(self, instance: Project, validated_data: dict[str, Any]) -> Project:
-        """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
+        """Route a ``code`` change through ``assign_key``; erase shared cost on switch-off."""
         _assign_key_on_update(self, instance, validated_data)
-        return super().update(instance, validated_data)
+        stops_sharing_cost = (
+            instance.show_cost_on_share_links
+            and validated_data.get("show_cost_on_share_links") is False
+        )
+        project = super().update(instance, validated_data)
+        if stops_sharing_cost:
+            # After the save, whose row lock a concurrent mint waits on (_freeze_cost), and
+            # in the same transaction, so "off" and the erase land together.
+            from trueppm_api.apps.projects.share_services import erase_shared_cost
+
+            erase_shared_cost(project)
+        return project
 
     def get_member_count(self, obj: Project) -> int | None:
         """Active membership count — only annotated on the ungrouped list
@@ -1768,6 +1782,39 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             role = _membership_role(request, obj.pk)
         return role is not None and role >= Role.ADMIN
 
+    def _validate_show_cost_on_share_links(self, attrs: dict[str, Any]) -> None:
+        """Only a signed-in project Admin may change "Show cost on share links" (#4810).
+
+        It publishes confidential figures to readers with no account, so it needs a person
+        present, like making the link itself: every API token is refused, a Project
+        Manager's own included. Refused below Admin even when the value is unchanged, as
+        for ``budget``, so the answer does not reveal the setting. A new project starts
+        with it off, whoever creates it.
+        """
+        field = "show_cost_on_share_links"
+        if field not in attrs:
+            return
+        from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated, _membership_role
+
+        request = self.context.get("request")
+        if request is None:
+            return
+        if self.instance is None:
+            if attrs[field]:
+                raise serializers.ValidationError(
+                    {field: "Turn this on in the project's settings after creating it."}
+                )
+            return
+        if not IsNotTokenAuthenticated().has_permission(request, None):  # type: ignore[arg-type]
+            raise serializers.ValidationError(
+                {field: "API tokens cannot change whether share links show cost. Sign in."}
+            )
+        role = _membership_role(request, self.instance.pk)
+        if role is None or role < Role.ADMIN:
+            raise serializers.ValidationError(
+                {field: "You need at least Project Manager role to change this."}
+            )
+
     def _roster_scope(self, instance: Project) -> str:
         return f"project:{instance.pk}"
 
@@ -1797,6 +1844,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             return {k: v for k, v in data.items() if k in WORKSPACE_NON_MEMBER_PROJECT_FIELDS}
         if "budget" in data and not self._caller_sees_cost(instance):
             data.pop("budget")
+            data.pop("show_cost_on_share_links", None)
         # Capability scope (#5118): the budget is Resources data ("project cost and
         # rates") on a Schedule-area row, so an agent without Resources read does not
         # get it even when the person it acts for is a Project Manager.
@@ -2470,6 +2518,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         """
         attrs = super().validate(attrs)
         instance = self.instance
+        self._validate_show_cost_on_share_links(attrs)
         # copy_settings_from is a create-only template source (#157, ADR-0242).
         # Reject it on update rather than let ModelSerializer.update() set a bogus
         # non-field attribute, and so it never trips the below-Admin field gate.
@@ -3378,7 +3427,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         return _validate_key_field(self, value, "program")
 
     def update(self, instance: Program, validated_data: dict[str, Any]) -> Program:
-        """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
+        """Route a ``code`` change through ``assign_key``; erase shared cost on switch-off."""
         _assign_key_on_update(self, instance, validated_data)
         return super().update(instance, validated_data)
 

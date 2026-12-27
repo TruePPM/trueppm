@@ -40,7 +40,21 @@ Open the project's **Settings › Budget**. The page is in both the current shel
 
 Next to it the page shows three things you cannot change there: **Actual cost** (labor plus expenses to date, or the reason it cannot be computed), the workspace **Currency**, and **Who sees cost** (Project Managers and the Owner of the project). A workspace admin with no role on the project sees none of these amounts, only who to ask.
 
-Share links never carry a budget or a cost.
+Share links carry no budget and no cost unless you turn on **Show cost on share links** (below).
+
+#### Show cost on share links
+
+A [status-update share link](/features/status-updates/#sharing-one-update-from-the-history) opens without signing in, so it shows no cost by default. To include it, turn on **Show cost on share links** in **Settings › Budget** and press **Save changes**, then make the link. Only a signed-in Project Manager or the Owner can change the setting. An API token cannot.
+
+The page then shows the budget, the actual cost, the P80 cost and when they were computed. It never shows a person, a rate or hours.
+
+- **Rounded.** Actual cost and P80 cost are rounded to two significant digits: 28,725 shows as 29,000. The budget shows as you entered it.
+- **Taken when you make the link.** The figures do not change afterwards.
+- **Left out** when the server cannot compute the project's cost, or when fewer than three people have time with a rate above zero. With one or two people, the total would give away what one of them is paid.
+- **Turning it on** affects only links you make from then on.
+- **Turning it off** removes cost from every existing link at once, and turning it on again does not bring it back. A page someone already has open keeps what it shows until they reload it.
+
+Board and schedule links never show cost. Each change of the setting is recorded in the project's history with who made it. In the API it is `show_cost_on_share_links` on `PATCH /api/v1/projects/{id}/`.
 
 ### One rate per resource, no history
 
