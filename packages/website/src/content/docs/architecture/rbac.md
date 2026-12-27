@@ -258,6 +258,32 @@ actually lived, and they are covered by the invariants above and by ordinary tes
 by a green run here. What a green run does claim, across the whole enumerated surface, is
 that nobody's entry-gate verdict changed.
 
+### The whole view, called as another tenant and as each role
+
+`tests/apps/access/test_authz_boundary_properties.py` covers the layers the matrix does not
+run. It builds two tenants that share no rows, walks the same URLconf, and calls every
+`/api/v1/` view for real with an existing project, program, task and resource in the URL.
+A new endpoint is covered as soon as it is routed. It asserts that:
+
+- **another tenant's Owner is refused** on every route that names one of those objects;
+- **the refusal has the right status**: 404 for the object itself, 403 for a route nested
+  inside a project or program;
+- **a route that names no object returns nothing of ours**, even when our ids are sent as
+  filters or in the body. An id that comes back is accepted only when the route answers the
+  same way for an id that does not exist;
+- **each role is held to the matrix**, a Viewer changes no project data, and a higher role is never
+  refused what a lower one may do;
+- **a project or program token stays in its own tenant**, even when the person who minted it
+  owns both.
+
+Exceptions are written in the file with a reason, and an exception that no longer applies
+fails the test. The space is finite, so all of it is checked rather than a random sample.
+It takes under a minute and runs in the normal `api:test` job.
+
+Two limits: ids of other objects (a sprint, a risk) are random, so a route that looks one of
+those up first answers 404 before its own role check runs. And the harness does not judge
+which fields a permitted response carries.
+
 ## The shared predicate: one rule, enforced and declared from the same place
 
 `can_user_edit_task(request, task, method)` is the authoritative "may this user
