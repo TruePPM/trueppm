@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import type { Page } from './fixtures/coverage';
-import { DEFAULT_USER } from './fixtures/api-mocks';
+import { DEFAULT_USER, setupCatchAll } from './fixtures/api-mocks';
 import { PID, setupFirstRun } from './fixtures/onboarding';
 
 /**
@@ -16,6 +16,7 @@ const pj = (data: unknown, status = 200) => ({
 
 /** A set-up workspace with no projects, until `arrive()` is called. */
 async function setupEmptyRail(page: Page) {
+  await setupCatchAll(page);
   await setupFirstRun(page);
   let arrived = false;
   await page.route('**/api/v1/auth/me/', (route) =>
