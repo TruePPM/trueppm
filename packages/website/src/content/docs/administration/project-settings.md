@@ -523,6 +523,16 @@ tokens: add, edit, test, and delete webhooks (with a format picker and delivery 
 and mint and revoke API tokens. Per-user credentials are not configured here — those
 live under User → Connected Accounts.
 
+:::note[Ships in 0.5]
+When you create an API token here, you will choose what it is for. **Full access** lets a CI
+job or another tool push tasks in. **Read-only** lets a dashboard or report read this project's
+burn, flow, milestone and forecast data, and refuses every change. A read-only token needs an
+expiration date within a year, and stops working when the person who created it is removed or
+disabled. See
+[Read-only tokens](/api/reference/authentication/#read-only-project-and-program-tokens-apiread).
+In 0.4 every token created here has full access.
+:::
+
 See [Webhooks](/features/webhooks/),
 [Personal access tokens](/features/personal-access-tokens/), and
 [Git-event automation](/administration/git-event-automation/). A program-scoped

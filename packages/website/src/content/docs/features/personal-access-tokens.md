@@ -99,6 +99,9 @@ walkthrough, including Cursor and Zed.
 Read-only AI tokens are **personal only**. The project and program **Settings →
 Integrations** pages mint `legacy:full` inbound-sync tokens and do not offer this
 scope — a token minted there has no owner, and the MCP read surface refuses it.
+From 0.5 those pages will also mint a read-only `api:read` token for one project or
+program. It is for dashboards and reports, and MCP refuses it too. See
+[Read-only tokens](/api/reference/authentication/#read-only-project-and-program-tokens-apiread).
 
 ## The 10-token cap
 

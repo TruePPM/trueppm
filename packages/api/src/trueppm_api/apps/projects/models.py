@@ -9137,6 +9137,11 @@ SCOPE_MCP_READ = "mcp:read"
 # only token that may create or update one — a full-access token is still refused
 # there, because a webhook's signing secret outlives the token that minted it (#4461).
 SCOPE_WEBHOOKS_MANAGE = "webhooks:manage"
+# ``api:read`` (ADR-1722) is the read-only tier for a project or program token. It
+# authenticates only on views that opted in through ``ApiReadTokenMixin``, only for the
+# exact project or program it is bound to, and never on an unsafe method or on the MCP
+# surface. It is not mintable on a personal token: ``mcp:read`` is that credential.
+SCOPE_API_READ = "api:read"
 
 #: Every spelling of the unrestricted scope. Order is irrelevant; membership is all.
 FULL_SCOPE_ALIASES: frozenset[str] = frozenset({SCOPE_API_FULL, SCOPE_LEGACY_FULL})
@@ -9148,6 +9153,7 @@ API_TOKEN_SCOPES: tuple[str, ...] = (
     SCOPE_LEGACY_FULL,
     SCOPE_MCP_READ,
     SCOPE_WEBHOOKS_MANAGE,
+    SCOPE_API_READ,
 )
 API_TOKEN_SCOPE_CHOICES = [(scope, scope) for scope in API_TOKEN_SCOPES]
 
@@ -9158,6 +9164,10 @@ API_TOKEN_SCOPE_CHOICES = [(scope, scope) for scope in API_TOKEN_SCOPES]
 # is self-limiting" intent the null check exists for. `legacy:full` tokens are
 # intentionally unaffected: they predate scopes and legitimately never expire.
 MCP_READ_TOKEN_MAX_EXPIRY_DAYS = 365
+
+# The same bound for ``api:read``, for the same reason: a leaked read credential leaves
+# no trace in the data, so nothing but its expiry is guaranteed to end it (ADR-1722).
+API_READ_TOKEN_MAX_EXPIRY_DAYS = MCP_READ_TOKEN_MAX_EXPIRY_DAYS
 
 # Default cap on the number of *active* personal access tokens (PATs) a single
 # user may hold at once (ADR-0214, issue #648). "Active" = owner-scoped, not
@@ -9290,7 +9300,9 @@ class ApiToken(VersionedModel):
         "'legacy:full' is the same scope under its original name, still accepted; "
         "'mcp:read' grants read-only access to the MCP-wrapped viewsets "
         "and is rejected at every write path; 'webhooks:manage' grants create, "
-        "read, update, delete and test-ping of outbound webhooks and nothing else.",
+        "read, update, delete and test-ping of outbound webhooks and nothing else; "
+        "'api:read' grants read-only access to one project or program and is refused "
+        "on every write.",
     )
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -122,6 +122,7 @@ from trueppm_api.apps.projects.agent_scope import (
     RESOURCE_TASK_FIELDS,
     apply_agent_strips,
 )
+from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
 from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from trueppm_api.apps.projects.commitment_status_serializers import (
     SprintCommitmentStatusSerializer,
@@ -16326,7 +16327,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         return Response(overview, status=status.HTTP_200_OK)
 
 
-class ProjectAttentionView(APIView):
+class ProjectAttentionView(ApiReadTokenMixin, APIView):
     """Prioritised attention list for the project overview dashboard.
 
     Returns up to 10 items, ordered by severity (critical > warning > info).
@@ -16335,6 +16336,8 @@ class ProjectAttentionView(APIView):
 
     Permission: Member (any role ≥ Viewer).
     """
+
+    api_read_kwarg = "pk"  # ADR-1722
 
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
     # this the project-scoped classes below resolve nothing and `has_permission`
@@ -23179,7 +23182,7 @@ class ProjectSprintForecastView(McpReadableViewMixin, APIView):
         return Response(SprintForecastSerializer(data).data, status=status.HTTP_200_OK)
 
 
-class FlowMetricsView(APIView):
+class FlowMetricsView(ApiReadTokenMixin, APIView):
     """``GET /api/v1/projects/<pk>/flow-metrics/`` — methodology-neutral flow analytics.
 
     Cycle/lead-time distributions, a cumulative flow diagram, and a weekly throughput
@@ -23195,6 +23198,8 @@ class FlowMetricsView(APIView):
     once the team shares upward. The aggregate-only ``data_integrity`` advisory block
     is not a performance signal and survives suppression.
     """
+
+    api_read_kwarg = "pk"  # ADR-1722
 
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
     # this the project-scoped classes below resolve nothing and `has_permission`
@@ -23251,7 +23256,7 @@ class FlowMetricsView(APIView):
         return Response(FlowMetricsSerializer(data).data, status=status.HTTP_200_OK)
 
 
-class ProjectMilestonesView(APIView):
+class ProjectMilestonesView(ApiReadTokenMixin, APIView):
     """``GET /api/v1/projects/<pk>/milestones/`` — slim milestone list (ADR-0106 §E1.3).
 
     Feeds the promote dialog's bind-existing picker without loading the whole
@@ -23259,6 +23264,8 @@ class ProjectMilestonesView(APIView):
     Each row carries ``is_bound`` (annotated via one ``Exists``). Any project
     member; read-only.
     """
+
+    api_read_kwarg = "pk"  # ADR-1722
 
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
     # this the project-scoped classes below resolve nothing and `has_permission`
@@ -23292,7 +23299,7 @@ class ProjectMilestonesView(APIView):
         )
 
 
-class ProjectBurnView(APIView):
+class ProjectBurnView(ApiReadTokenMixin, APIView):
     """``GET /api/v1/projects/<pk>/burn/`` — burndown / burnup series (issue #239).
 
     Reconstructs daily task counts (or story-point sums) from
@@ -23310,6 +23317,8 @@ class ProjectBurnView(APIView):
     today; see the ``since`` / ``until`` parameter descriptions for the limits. A
     window outside either bound is a 400.
     """
+
+    api_read_kwarg = "pk"  # ADR-1722
 
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
     # this the project-scoped classes below resolve nothing and `has_permission`

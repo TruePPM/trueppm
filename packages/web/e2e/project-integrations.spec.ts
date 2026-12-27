@@ -350,6 +350,57 @@ test.describe('Project Integrations — CRUD UI', () => {
     );
   });
 
+  test('mints a read-only token with an expiry, and shows a server refusal', async ({ page }) => {
+    await commonRoutes(page, [FIXTURE_PROJECT]);
+    await listRoutes(page, { webhooks: [], tokens: [] });
+    const bodies: unknown[] = [];
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/api-tokens/`, (r) => {
+      if (r.request().method() !== 'POST') {
+        return r.fulfill({ status: 200, contentType: 'application/json', body: page1([]) });
+      }
+      bodies.push(r.request().postDataJSON());
+      return bodies.length === 1
+        ? r.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: pj({ expires_at: ['expires_at must be within 365 days for an api:read token.'] }),
+          })
+        : r.fulfill({
+            status: 201,
+            contentType: 'application/json',
+            body: pj({
+              ...TOKEN,
+              id: 'tok-read',
+              scopes: ['api:read'],
+              token: 'tppm_THE_READ_ONLY_VALUE',
+            }),
+          });
+    });
+
+    await page.goto(`/projects/${PROJECT_ID}/settings/integrations`);
+    await page.getByRole('button', { name: 'Create token' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create API token' });
+    await dialog.getByPlaceholder('e.g. Jira Production').fill('Status dashboard');
+    await dialog.getByRole('radio', { name: /Read-only/ }).check();
+    const submit = dialog.getByRole('button', { name: 'Create token' });
+
+    await submit.click();
+    await expect(dialog.getByRole('alert')).toHaveText(/must expire/);
+    expect(bodies).toHaveLength(0);
+
+    const expiry = dialog.getByLabel(/Expiration/);
+    await expiry.fill((await expiry.getAttribute('min'))!);
+    await submit.click();
+    await expect(dialog.getByRole('alert')).toHaveText(/within 365 days/);
+
+    await submit.click();
+    await expect(page.getByRole('textbox', { name: 'New API token' })).toHaveValue(
+      'tppm_THE_READ_ONLY_VALUE',
+    );
+    expect(bodies[1]).toMatchObject({ name: 'Status dashboard', scopes: ['api:read'] });
+    expect((bodies[1] as { expires_at: string }).expires_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
   test('does not offer mcp:read at project scope; points at Personal Settings (#2890)', async ({
     page,
   }) => {

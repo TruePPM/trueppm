@@ -165,6 +165,57 @@ describe('ApiTokensManager', () => {
     expect(body).toEqual({ name: 'CI Pipeline', scopes: ['api:full'] });
   });
 
+  it('mints a read-only token, which must carry an expiry (ADR-1722)', () => {
+    useApiTokens.mockReturnValue(LOADED([]));
+    renderWithProvidersAndRouter(<ApiTokensManager scope={SCOPE} />);
+    const dialog = openCreateModal();
+    fireEvent.change(within(dialog).getByPlaceholderText(/Jira Production/i), {
+      target: { value: 'Dashboard' },
+    });
+    // Full access is the default, and it asks for no expiry.
+    expect(within(dialog).getByRole('radio', { name: /Full access/i })).toBeChecked();
+    expect(within(dialog).queryByLabelText(/Expiration/i)).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Read-only/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/must expire/i);
+    expect(createMutate).not.toHaveBeenCalled();
+
+    const expiry = within(dialog).getByLabelText<HTMLInputElement>(/Expiration/i);
+    const day = expiry.max;
+    fireEvent.change(expiry, { target: { value: day } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
+    const body = createMutate.mock.calls[0][0] as ApiTokenCreateBody;
+    expect(body).toEqual({
+      name: 'Dashboard',
+      scopes: ['api:read'],
+      expires_at: new Date(`${day}T23:59:59`).toISOString(),
+    });
+    // The last day on offer must be one the server accepts (365 days from now).
+    expect(new Date(body.expires_at!).getTime()).toBeLessThan(Date.now() + 365 * 86_400_000);
+  });
+
+  it('drops the expiry when the choice goes back to full access', () => {
+    useApiTokens.mockReturnValue(LOADED([]));
+    renderWithProvidersAndRouter(<ApiTokensManager scope={SCOPE} />);
+    const dialog = openCreateModal();
+    fireEvent.change(within(dialog).getByPlaceholderText(/Jira Production/i), {
+      target: { value: 'CI' },
+    });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Read-only/i }));
+    const expiry = within(dialog).getByLabelText<HTMLInputElement>(/Expiration/i);
+    fireEvent.change(expiry, { target: { value: expiry.min } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Full access/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
+    expect(createMutate.mock.calls[0][0]).toEqual({ name: 'CI', scopes: ['api:full'] });
+  });
+
+  it('labels an api:read token "Read-only" in its row', () => {
+    useApiTokens.mockReturnValue(LOADED([{ ...TOKEN, scopes: ['api:read'] }]));
+    renderWithProvidersAndRouter(<ApiTokensManager scope={SCOPE} />);
+    expect(screen.getByText('Read-only')).toBeInTheDocument();
+  });
+
   it('reveals the raw token exactly once on create (full scope)', async () => {
     useApiTokens.mockReturnValue({ data: [], isLoading: false, isError: false, refetch: vi.fn() });
     createMutate.mockImplementation(
