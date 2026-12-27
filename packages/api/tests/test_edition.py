@@ -205,7 +205,7 @@ class TestParseDemoAccessGate:
 
 @pytest.mark.django_db
 class TestEditionDemoResetSchedule:
-    """The reset cadence the demo bar states (#4152, ADR-1197 D9)."""
+    """The reset cadence the demo explainer states (#4152, ADR-1197 D9)."""
 
     def test_absent_by_default(self) -> None:
         r = APIClient().get("/api/v1/edition/")

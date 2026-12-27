@@ -399,9 +399,8 @@ def _expected_percent(task: Task, today: dt.date) -> float | None:
     *remaining-work* window and therefore begins at the data date. Measuring against
     that would report every started task as 0% expected, i.e. never behind, which is
     the trap `project_2621_2623_remaining_duration_semantics` records. It is also the
-    window the canvas bar is drawn from and the one the web's hint-target picker
-    reads (``features/schedule/demoHintTarget.ts``), so all three agree by
-    construction rather than by coincidence.
+    window the canvas bar is drawn from, so the two agree by construction rather
+    than by coincidence.
     """
     start = task.scheduled_start or task.early_start
     finish = task.early_finish
