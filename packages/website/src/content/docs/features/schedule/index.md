@@ -10,6 +10,15 @@ This is the home view for a PM planning and tracking a project's timeline. The *
 *Gantt chart* is the well-known industry term and is what most evaluators search for. We use **Schedule** in product copy and route names; the underlying paradigm is still a Gantt. The two words refer to the same thing in this docs site.
 :::
 
+:::note[Ships in 0.5]
+The task drawer will link a task between the Schedule and the Board. From a
+desktop-width drawer, **Show in Schedule** will open the Schedule at that task's row, and
+**Show on Board** will open the Board at its card with the drawer open. A link will not
+appear for the view you are on, for a view you have hidden, or (for the Board) on a
+summary, an epic or a backlog task. Unsaved edits will be kept until you save or discard
+them.
+:::
+
 ## In this section
 
 - [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
@@ -460,6 +469,9 @@ If you are a viewer, or you are not in build mode, none of this changes: `Enter`
 ## Schedule deep-link
 
 The [Advancing-to-Milestone card](/features/sprints/) on the Sprints view links into this Schedule view scrolled to a specific milestone task via the URL hash (`#task-<uuid>`). That's how the Sprints workspace bridges back to the Schedule without forcing the user to find the milestone manually.
+
+From 0.5, a linked row will also be revealed when it sits in a folded phase or past a
+phase's first ten children, and the timeline will open on that task's dates.
 
 ## On the hosted interactive demo
 

@@ -11,6 +11,7 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useProject } from '@/hooks/useProject';
 import { useSurfaceVisibility } from '@/hooks/useSurfaceVisibility';
 import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useCanRunMonteCarlo, MC_RUN_ROLE_NOTE } from '@/hooks/useCanRunMonteCarlo';
 import { ROLE_ADMIN, ROLE_SCHEDULER, canCommitPlan } from '@/lib/roles';
@@ -241,9 +242,10 @@ function daysFromToday(iso: string): number {
 interface ProjectHeaderProps {
   overview: OverviewData;
   projectId: string;
+  showCriticalPath: boolean;
 }
 
-function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
+function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderProps) {
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [commitDialogOpen, setCommitDialogOpen] = useState(false);
   const { data: project } = useProject(projectId);
@@ -345,7 +347,8 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
   const subtitle = [
     `Started ${formatIsoDate(overview.start_date)}`,
     `${overview.total_tasks} task${overview.total_tasks === 1 ? '' : 's'}`,
-    `${overview.critical_task_count} on critical path`,
+    // Omitted where the methodology hides the Schedule tab.
+    ...(showCriticalPath ? [`${overview.critical_task_count} on critical path`] : []),
     `Owner: ${overview.owner_name ?? '—'}`,
   ].join(' · ');
 
@@ -1067,6 +1070,8 @@ const HEALTH_VARIANT: Record<OverviewData['schedule_health'], OverviewMetric['va
 function buildScheduleMetric(
   overview: OverviewData | undefined,
   base: string | undefined,
+  showSchedule: boolean,
+  sprintsLabel: string,
 ): OverviewMetric {
   const health = overview?.schedule_health ?? 'unknown';
   const scheduleSub =
@@ -1085,8 +1090,9 @@ function buildScheduleMetric(
       overview?.spi != null ? `Schedule Performance Index: ${overview.spi.toFixed(2)}` : undefined,
     // Always actionable when a project exists — for `unknown` the schedule view
     // is where the scheduler is run, so navigation is the remedy, not a dead end.
-    to: base ? `${base}/schedule` : undefined,
-    toLabel: 'the schedule',
+    // A methodology that hides the Schedule tab gets the view it does work in.
+    to: base ? `${base}/${showSchedule ? 'schedule' : 'sprints'}` : undefined,
+    toLabel: showSchedule ? 'the schedule' : sprintsLabel,
   };
 }
 
@@ -1258,12 +1264,14 @@ function buildOverviewMetrics(
   overview: OverviewData | undefined,
   projectId: string | undefined,
   canSeeResources: boolean,
+  showSchedule = true,
+  sprintsLabel = 'Sprints',
 ): OverviewMetric[] {
   // Drill-down targets resolve to `undefined` (static card) whenever there is no
   // project id yet — the pre-load neutral placeholder set must never be clickable.
   const base = projectId ? `/projects/${projectId}` : undefined;
   return [
-    buildScheduleMetric(overview, base),
+    buildScheduleMetric(overview, base, showSchedule, sprintsLabel),
     buildTasksLateMetric(overview, base),
     buildOpenRisksMetric(overview, base),
     buildUtilizationMetric(overview, base, canSeeResources),
@@ -1565,7 +1573,14 @@ function ProjectOverviewV1({ projectId }: { projectId: string | undefined }) {
   // (rule 120: never fabricate a day count from SPI). Each metric also carries
   // its drill-down route (#1691) — an interactive card when actionable, a
   // static read for real-zero / no-data / role-gated cases (rule 172).
-  const metrics = buildOverviewMetrics(overview, projectId, canSeeResources);
+  const { plural: sprintsLabel } = useIterationLabel(projectId);
+  const metrics = buildOverviewMetrics(
+    overview,
+    projectId,
+    canSeeResources,
+    showCriticalPath,
+    sprintsLabel,
+  );
   const ranked = rankOverviewMetrics(metrics);
   // Added time holds the first column of the focus row unconditionally rather than
   // competing in the ranking: it is a relationship, not a severity reading, and it
@@ -1583,7 +1598,11 @@ function ProjectOverviewV1({ projectId }: { projectId: string | undefined }) {
       <h1 className="sr-only">Dashboard</h1>
       {/* Project header */}
       {overview && !overviewLoading && projectId && (
-        <ProjectHeader overview={overview} projectId={projectId} />
+        <ProjectHeader
+          overview={overview}
+          projectId={projectId}
+          showCriticalPath={showCriticalPath}
+        />
       )}
 
       {/* KPI rows — three risk-ranked focus cards lead, three demote to a

@@ -208,7 +208,7 @@ test.describe('AGILE project, populated Schedule reached by URL (#2619)', () => 
     await expect(page.getByText('Foundation pour')).toBeVisible();
 
     // Disjointness: the banner and the empty state are mutually exclusive.
-    await expect(page.getByText("Schedule isn't part of this project's workflow")).toHaveCount(0);
+    await expect(page.getByText('No dated work to show yet')).toHaveCount(0);
   });
 
   test('states the mismatch on the Calendar too', async ({ page }) => {

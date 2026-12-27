@@ -37,7 +37,7 @@ read, and out of the way otherwise.
   tasks finished. Showing these percentiles instead of a single average means a
   few unusually slow tasks show up here instead of being hidden by the average.
 - **Throughput forecast** *(continuous-flow boards only)* — using the team's
-  recent weekly throughput, this estimates when the remaining backlog will be
+  recent weekly throughput, this estimates when the remaining open work will be
   done, headlined as a P80 answer: **"finish in ~N weeks — by &lt;date&gt;"** —
   meaning there's an 80% chance of finishing by that date or earlier. It gives a
   Kanban team a forward delivery date without sprints or velocity. When there
@@ -76,5 +76,5 @@ The response is empty (with a flag noting the caller isn't authorized to see it)
 ## If you are…
 
 - **A Scrum Master / delivery lead** — read the CFD for where work piles up and the cycle-time P95 figure for predictability; both are more honest than a single velocity number.
-- **Running a Kanban team** — the throughput forecast is your delivery date: an 80%-confidence "by &lt;date&gt;" for the remaining backlog, refreshed as you complete work.
+- **Running a Kanban team** — the throughput forecast is your delivery date: an 80%-confidence "by &lt;date&gt;" for the remaining open work, refreshed as you complete work.
 - **A contributor** — leave the panel collapsed; nothing here tracks you individually, and the board works exactly the same whether it is open or closed.

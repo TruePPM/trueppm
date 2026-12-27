@@ -19,6 +19,10 @@ This page is for project managers who want to read a project's state in one glan
 - **Expenses.** For a Project Manager or Owner: each [expense](/features/cost-model/#expenses) on the project, with buttons to add, edit and delete one.
 - **Detail last.** The next milestone sits below the tiles, then **Changes since Monday**: the latest five entries from the project's change history since Monday 00:00, with a link to the full list on the Activity tab. Who made each change is not shown here. On a project that uses the Schedule, the [Baseline drift](/features/baselines/#baseline-drift-on-the-project-overview) summary follows: what moved against the active baseline. It is left out on an Agile project.
 
+:::note
+Critical-path figures follow the Schedule tab. On an Agile project, which hides that tab, the redesigned Overview will leave out the Critical tasks tile. In 0.5 the current Overview will also leave the critical-path count out of its header line, and its Schedule health tile will open Sprints instead of the Schedule.
+:::
+
 On a phone the lead card is laid out for one column: the P50, commitment and CPM dates sit in one row under the figure, the S-curve is drawn at the card's own width so its labels stay readable, and **Why this date?** is a full-width 44px link. The supporting tiles sit in a two-column grid: two by two, or with the third tile on its own row when Over-allocated is left out.
 
 With cost shown, the P80 cost stacks under the date with its own row of three figures.

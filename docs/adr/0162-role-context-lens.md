@@ -3,6 +3,13 @@
 ## Status
 Accepted — implemented on main; status corrected 2026-06-30 after ADR audit (verified: role_context)
 
+> **Implementation status (2026-12-26, #5547, #3380):** the lens is no longer the only
+> input to where a project opens. `/projects/:id`, which every "open this project"
+> link targets, resolves the view last used there in this browser (if still visible),
+> else the lens default, else Overview (`packages/web/src/features/shell/ProjectLanding.tsx`,
+> `lastProjectView.ts`). `Project.default_view` is settled as **lens wins**: it stays a
+> stored hint that navigation does not read.
+
 ## Context
 
 A single person frequently wears two hats: they run the waterfall program **and**

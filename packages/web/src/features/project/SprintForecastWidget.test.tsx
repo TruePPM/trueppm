@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders as render } from '@/test/utils';
 
 import { SprintForecastWidget } from './SprintForecastWidget';
@@ -52,6 +52,11 @@ describe('SprintForecastWidget', () => {
     render(<SprintForecastWidget projectId="p1" />);
     expect(screen.getByTestId('forecast-ready')).toBeTruthy();
     expect(screen.getByText(/60/)).toBeTruthy();
+    const summed = screen.getByText('the remaining sprint work', { exact: false });
+    fireEvent.focus(summed);
+    expect(summed.getAttribute('aria-describedby')).toBeTruthy();
+    expect(screen.getByRole('tooltip').textContent).toMatch(/unfinished tasks in sprints/);
+    expect(screen.queryByText(/remaining backlog/)).toBeNull();
     // Monte Carlo basis → P50/P80 vocabulary is allowed (web-rule 166).
     expect(screen.getByText(/P50/)).toBeTruthy();
     expect(screen.getByText(/P80/)).toBeTruthy();
@@ -63,26 +68,32 @@ describe('SprintForecastWidget', () => {
   it.each([
     ['velocity', READY],
     ['throughput', THROUGHPUT_READY],
-  ] as const)('qualifies the %s percentiles as a lower bound when runs were clamped', (_basis, data) => {
-    setForecast(data);
-    render(<SprintForecastWidget projectId="p1" />);
-    expect(screen.getByTestId('horizon-caveat').textContent).toMatch(/a lower bound/i);
-    expect(screen.getByRole('button', { name: /forecast horizon/i })).toBeTruthy();
-  });
+  ] as const)(
+    'qualifies the %s percentiles as a lower bound when runs were clamped',
+    (_basis, data) => {
+      setForecast(data);
+      render(<SprintForecastWidget projectId="p1" />);
+      expect(screen.getByTestId('horizon-caveat').textContent).toMatch(/a lower bound/i);
+      expect(screen.getByRole('button', { name: /forecast horizon/i })).toBeTruthy();
+    },
+  );
 
   it.each([
     ['velocity', READY],
     ['throughput', THROUGHPUT_READY],
-  ] as const)('%s: shows no lower-bound caveat when not saturated (false) or unknown (null)', (_basis, data) => {
-    for (const horizon_saturated of [false, null]) {
-      setForecast({ ...data, horizon_saturated });
-      const { unmount } = render(<SprintForecastWidget projectId="p1" />);
-      expect(screen.queryByTestId('horizon-caveat')).toBeNull();
-      expect(screen.queryByText(/a floor, not a percentile/i)).toBeNull();
-      expect(screen.getByRole('button', { name: /forecast horizon/i })).toBeTruthy();
-      unmount();
-    }
-  });
+  ] as const)(
+    '%s: shows no lower-bound caveat when not saturated (false) or unknown (null)',
+    (_basis, data) => {
+      for (const horizon_saturated of [false, null]) {
+        setForecast({ ...data, horizon_saturated });
+        const { unmount } = render(<SprintForecastWidget projectId="p1" />);
+        expect(screen.queryByTestId('horizon-caveat')).toBeNull();
+        expect(screen.queryByText(/a floor, not a percentile/i)).toBeNull();
+        expect(screen.getByRole('button', { name: /forecast horizon/i })).toBeTruthy();
+        unmount();
+      }
+    },
+  );
 
   it.each([
     ['warming up', { ...READY, status: 'warming_up' as const, p50_date: null, p80_date: null }],
@@ -95,7 +106,13 @@ describe('SprintForecastWidget', () => {
   });
 
   it('renders the warming-up state until two sprints have closed', () => {
-    setForecast({ ...READY, status: 'warming_up', p50_date: null, p80_date: null, sample_count: 1 });
+    setForecast({
+      ...READY,
+      status: 'warming_up',
+      p50_date: null,
+      p80_date: null,
+      sample_count: 1,
+    });
     render(<SprintForecastWidget projectId="p1" />);
     expect(screen.getByTestId('forecast-warming-up')).toBeTruthy();
     expect(screen.queryByTestId('forecast-ready')).toBeNull();

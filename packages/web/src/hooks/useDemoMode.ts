@@ -27,6 +27,12 @@ export function useDemoMode(): {
    */
   resetSchedule: string | null;
   isLoading: boolean;
+  /**
+   * The `/edition/` read failed. `isDemoReadOnly` is `false` in that case, which is
+   * the right answer for a withdrawal but not for a caller about to *write*: it
+   * cannot tell "normal install" from "could not tell", so it should wait instead.
+   */
+  isError?: boolean;
 } {
   const { data, isLoading, isError } = useQuery(editionQueryOptions);
   // A failed `/edition/` read is NOT an error surface (rule 246 does not apply): every
@@ -41,6 +47,7 @@ export function useDemoMode(): {
     loginHint: resolved?.demo_login_hint ?? null,
     resetSchedule: resolved?.demo_reset_schedule ?? null,
     isLoading,
+    isError,
   };
 }
 

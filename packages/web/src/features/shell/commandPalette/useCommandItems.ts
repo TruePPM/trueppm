@@ -236,15 +236,16 @@ function buildRecentItems(
     tag: 'Project',
     detail: [rp.program_name, formatRelative(new Date(rp.visited_at))].filter(Boolean).join(' · '),
     keywords: `recent recently visited project ${rp.program_name ?? ''}`,
-    run: go(`/projects/${rp.id}/overview`),
+    run: go(`/projects/${rp.id}`),
   }));
 }
 
 // ---- Pinned (cold-only, the caller's own pins) -----------------------------
 // #2390, design §4.6. Sits ABOVE `recent` cold: a pin is a standing intent, a
 // recent visit is an accident of history. Reads the same `/me/pinned/`
-// cache the rail does, so the two can never disagree. Deep-links to overview —
-// the one view every methodology has.
+// cache the rail does, so the two can never disagree. A project pin opens the bare
+// project URL (rule 499), so it lands on the view last used there; a program has
+// no such memory and opens its Overview.
 function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): CommandItem[] {
   if (!pinnedEnabled) return [];
   return (pinned ?? []).map((p) => ({
@@ -255,7 +256,7 @@ function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): C
     detail: p.program_name ?? undefined,
     keywords: `pinned pin ${p.code ?? ''} ${p.program_name ?? ''}`,
     pinTarget: { kind: p.kind, id: p.id, name: p.name, pinned: true },
-    run: go(p.kind === 'program' ? `/programs/${p.id}/overview` : `/projects/${p.id}/overview`),
+    run: go(p.kind === 'program' ? `/programs/${p.id}/overview` : `/projects/${p.id}`),
   }));
 }
 
@@ -357,8 +358,8 @@ function buildJumps(
         name: project.name,
         pinned: project.isPinned ?? false,
       },
-      // Overview is the one view present for every methodology — a safe default.
-      run: go(projectPath(project, 'overview')),
+      // The bare project URL resolves the view (last used, lens default, Overview).
+      run: go(projectPath(project)),
     });
   }
   // Cold-visible top-level landings (#2298). Workspace settings + Trash are

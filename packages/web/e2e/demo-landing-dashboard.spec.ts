@@ -182,6 +182,7 @@ const SIBLING_PROJECT = {
   estimation_mode: 'open',
   agile_features: true,
   methodology: 'AGILE',
+  effective_methodology: 'AGILE',
   program_detail: { id: PROGRAM_ID, name: 'Atlas Platform Launch', sample_days_stale: null },
 };
 
@@ -406,5 +407,34 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
       timeout: 10_000,
     });
     await expect(page.getByText(/No (active )?sprints?/i)).toHaveCount(0);
+  });
+
+  test('an agile project carries no drag hint and no "Try it" to the Schedule', async ({
+    page,
+  }) => {
+    await setup(page);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/`, SIBLING_PROJECT);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/presence/`, []);
+    await page.goto(`/projects/${SIBLING_ID}/sprints`);
+    const bar = page.getByRole('complementary', { name: 'Demo mode' });
+    await expect(bar.getByTestId('demo-project-switcher')).toContainText('Platform Core');
+    await expect(page.getByTestId('demo-tips-try')).toHaveCount(0);
+    await expect(page.getByRole('note', { name: 'Demo tips' })).toHaveCount(0);
+  });
+
+  test('the stale sample banner offers nothing the read-only demo refuses', async ({ page }) => {
+    await setup(page);
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/`, {
+      ...PROGRAM,
+      is_sample: true,
+      sample_days_stale: 55,
+      my_role: 100,
+    });
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/rollup/`, PROGRAM_ROLLUP);
+    await page.goto(`/programs/${PROGRAM_ID}`);
+    const banner = page.getByRole('status').filter({ hasText: 'This is sample data.' });
+    await expect(banner).toContainText('55 days ago', { timeout: 10_000 });
+    await expect(banner).not.toContainText(/shift|remove|owner/i);
+    await expect(banner.getByRole('button')).toHaveCount(0);
   });
 });

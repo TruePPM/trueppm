@@ -197,7 +197,7 @@ Committing a start that has already arrived also moves the task to **In progress
 
 ## Promote a backlog idea onto the schedule
 
-The **Unscheduled gutter** beneath the timeline now includes a **Backlog** section listing tasks that have been captured but not yet scheduled. Backlog cards are visually distinct — a dashed edge and a readiness label — so it's clear that placing one on the timeline does more than move it.
+The **Unscheduled gutter** beneath the timeline now includes a **Backlog** section listing tasks that have been captured but not yet scheduled. From 0.5 that section will be named **Ideas · Unscheduled** (**Not started · Unscheduled** on a waterfall project, which has no ideas). Backlog cards are visually distinct — a dashed edge and a readiness label — so it's clear that placing one on the timeline does more than move it.
 
 To pull a backlog item into your plan, **drag its card from the gutter up onto the timeline**. Dropping it adds the idea to the sprint at the drop date — a confirmation reads "Added '{name}' to the sprint, starting {date}" — and CPM cascades the rest of the plan automatically, so any successors re-forecast in the same motion. The drop dialog speaks in sprint terms ("Add to a sprint", a **Target date**) rather than CPM vocabulary, so you don't need to know about early start or float to commit an idea.
 
@@ -218,5 +218,5 @@ To date one of these tasks directly, remove it from the sprint first. Some write
 - You can remove a task from its sprint, then add it back with a date.
 - You can move a task out of Backlog status and date it in the same edit.
 
-The Schedule reads `dates_locked_by_sprint` as well. A sprint row the server would accept a date for is listed under **To Do** or **Backlog** in the gutter, where it can be dragged onto the timeline, instead of under its **Targeted** header. Rows in a completed or canceled sprint stay read-only, under the existing freeze. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
+The Schedule reads `dates_locked_by_sprint` as well. A sprint row the server would accept a date for is listed under **To Do** or **Ideas** (**Not started** on a waterfall project) in the gutter, where it can be dragged onto the timeline, instead of under its **Targeted** header. Rows in a completed or canceled sprint stay read-only, under the existing freeze. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
 :::

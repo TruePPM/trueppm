@@ -45,7 +45,7 @@ describe('refRoute', () => {
   it('routes projects, programs, sprints and risks', () => {
     expect(
       refRoute(resolved({ type: 'project', id: PROJECT, canonical_ref: 'PLAT' }), 'unified'),
-    ).toBe('/projects/PLAT/overview');
+    ).toBe('/projects/PLAT');
     expect(
       refRoute(
         resolved({

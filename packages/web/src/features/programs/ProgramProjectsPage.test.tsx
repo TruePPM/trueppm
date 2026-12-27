@@ -617,7 +617,7 @@ describe('ProgramProjectsPage — rows the viewer holds no membership on', () =>
   it('still links a row the viewer IS a member of', () => {
     renderPage();
     const bravo = screen.getByRole('link', { name: 'Bravo' });
-    expect(bravo).toHaveAttribute('href', '/projects/b/overview');
+    expect(bravo).toHaveAttribute('href', '/projects/b');
     expect(within(bravo.closest('li') as HTMLElement).queryByText('No access')).toBeNull();
   });
 

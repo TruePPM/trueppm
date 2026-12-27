@@ -52,6 +52,8 @@ const resetSaveMutation = vi.fn(() => {
   mockIsError = false;
   mockSaveError = null;
 });
+// The view links read the project over TanStack Query; they have their own test.
+vi.mock('./TaskViewLinks', () => ({ TaskViewLinks: () => null }));
 vi.mock('@/hooks/useTaskMutations', () => ({
   useUpdateTask: () => ({
     mutate,

@@ -4,7 +4,7 @@
  * 1. Sprint-finish projection — is the *active* sprint on pace? Derived from the
  *    burndown's burn_status / trend_points (#984), in Alex's standup language
  *    ("on track to finish", "12 pts behind at this pace").
- * 2. Release-horizon — at this pace, how many sprints until the backlog clears?
+ * 2. Release-horizon — at this pace, how many sprints until the remaining sprint work clears?
  *    Derived from the velocity Monte Carlo (/sprint-forecast/). Hidden when the
  *    velocity signal is team-private (ADR-0104) or still warming up.
  *
@@ -74,8 +74,8 @@ export function SprintForecastChips({ projectId, sprintId }: Props) {
       {showHorizon && forecast && forecast.forecast_basis === 'velocity' && (
         <span className="inline-flex items-center gap-1">
           <Chip to={to} tone="neutral" label="Release horizon">
-            <span aria-hidden="true">→</span> At this pace, the backlog clears in ~
-            <span className="tppm-mono">{forecast.p50_sprints}</span>{' '}
+            <span aria-hidden="true">→</span> At this pace, the remaining {itl.lower} work clears in
+            ~<span className="tppm-mono">{forecast.p50_sprints}</span>{' '}
             {forecast.p50_sprints === 1 ? itl.lower : itl.lowerPlural} (P80{' '}
             <span className="tppm-mono">{forecast.p80_sprints}</span>
             {forecast.horizon_saturated === true ? ' at the earliest' : ''})
@@ -109,7 +109,7 @@ function Chip({
   return (
     <Link
       to={to}
-      aria-label={`${label} — open the backlog forecast`}
+      aria-label={`${label} — open the Backlog forecast`}
       className={`inline-flex items-center gap-1 rounded border border-neutral-border
         bg-neutral-surface px-2 py-1 text-xs ${toneClass}
         hover:bg-chrome-row-hover
@@ -157,5 +157,9 @@ function sprintFinishChip(
       icon: <WarningIcon className="h-3 w-3 shrink-0" aria-hidden="true" />,
     };
   }
-  return { node: <>On plan to finish this {iterationLower}</>, tone: 'on-track', icon: <CheckIcon className="h-3 w-3 shrink-0" aria-hidden="true" /> };
+  return {
+    node: <>On plan to finish this {iterationLower}</>,
+    tone: 'on-track',
+    icon: <CheckIcon className="h-3 w-3 shrink-0" aria-hidden="true" />,
+  };
 }

@@ -95,7 +95,7 @@ test.describe('Board calm toolbar (epic #361 child B, issue #382)', () => {
     const toolbar = page.getByRole('toolbar', { name: 'Board toolbar' });
     await expect(toolbar).toBeVisible({ timeout: 10_000 });
     await expect(toolbar.getByText('Calm Toolbar Test Project')).toBeVisible();
-    await expect(toolbar.getByText(/active · .* in backlog/)).toBeVisible();
+    await expect(toolbar.getByText(/active · .* in inbox/)).toBeVisible();
 
     // Primary chips
     await expect(toolbar.getByRole('button', { name: 'Group lanes by' })).toBeVisible();

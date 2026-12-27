@@ -359,6 +359,16 @@ PM lands on the Schedule, a Scrum Master on the Board, and the neutral default
 lands on Today. The lens is presentation only: it never changes your
 permissions or what anyone else sees.
 
+:::note[Ships in 0.5]
+From 0.5, a project will open on the view you last used there. A rail row, a pin,
+the command palette and the bare project URL will all follow the same order: your
+last view on that project if you can still see it, then your View focus view, then
+Overview. A link that names a view will always open that view. The last view will
+be kept in your browser, per user, so it will not follow you to another device. A
+project's **Default view** setting will not change where it opens. In the current
+release, a project row opens the Dashboard and the bare URL follows View focus.
+:::
+
 ## Light, Dark, and Auto
 
 The whole interface supports Light, Dark, and Auto themes via a single toggle in
@@ -431,8 +441,10 @@ Shell v2 separates two questions the current chrome answers in one place:
   A tab opens on the first layout it has, so your methodology shapes the
   default by deciding which layouts exist; it never moves a view between tabs,
   and Board is under Deliver on every project. **Every project has Plan, and
-  Plan always offers Schedule**, including Agile projects. A view you hid in
-  your own settings stays hidden.
+  Plan always offers Schedule**, including Agile projects. On an Agile project
+  the Plan tab itself opens on **Grid**, with Schedule one click away in the
+  toggle row; if you hid Grid, it opens on the first layout you still have. A
+  view you hid in your own settings stays hidden.
 
 Other changes you will notice with the flag on:
 

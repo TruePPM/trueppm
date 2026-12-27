@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import type { Risk } from '@/api/types';
 
 /**
@@ -18,7 +18,7 @@ export function useRiskDeepLink(
   openRisk: (risk: Risk) => void,
   closeDrawer: () => void,
 ) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const param = searchParams.get('risk');
   const selectedRiskId = selectedRisk ? selectedRisk.id : null;
 

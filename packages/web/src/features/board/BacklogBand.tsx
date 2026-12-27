@@ -31,6 +31,8 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Task, TaskStatus, TaskReadiness } from '@/types';
 import { IDENTITY_SWATCHES } from '@/lib/identityColors';
 import { ReadinessChip } from './ReadinessChip';
+import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 const STORAGE_KEY = 'trueppm.board.backlogBand.collapsed';
 
@@ -444,9 +446,9 @@ function BacklogCardMenu({
   );
 }
 
-function backlogCardAriaLabel(task: Task): string {
+function backlogCardAriaLabel(task: Task, kind: string): string {
   const priority = task.priorityRank ? `, priority ${task.priorityRank}` : '';
-  return `${task.name}, backlog idea${priority}`;
+  return `${task.name}, ${kind}${priority}`;
 }
 
 function backlogCardHasMenu(
@@ -469,6 +471,7 @@ export function BacklogCard({
   onFileUnder,
   readOnly = false,
 }: BacklogCardProps) {
+  const copy = useInboxCopy();
   const initials = ownerInitialsFromTask(task);
   // Whether `BacklogCardMenu` will render anything — it returns null with no
   // actions to offer, and the card's reserved corner padding has to follow the
@@ -509,7 +512,7 @@ export function BacklogCard({
         <button
           ref={setNodeRef}
           type="button"
-          aria-label={backlogCardAriaLabel(task)}
+          aria-label={backlogCardAriaLabel(task, copy.cardKind)}
           onFocus={onFocus}
           onClick={(e) => onClick(e.currentTarget)}
           {...dragProps}
@@ -541,7 +544,7 @@ export function BacklogCard({
       <button
         ref={setNodeRef}
         type="button"
-        aria-label={backlogCardAriaLabel(task)}
+        aria-label={backlogCardAriaLabel(task, copy.cardKind)}
         onFocus={onFocus}
         onClick={(e) => onClick(e.currentTarget)}
         {...dragProps}
@@ -692,25 +695,19 @@ export function filterBacklogTasks(tasks: Task[], query: string): Task[] {
   });
 }
 
-/** "1 idea" / "4 ideas" — used by the rail's heading, aria-label and strip. */
-function ideaCount(n: number): string {
-  return `${n} ${n === 1 ? 'idea' : 'ideas'}`;
-}
-
 /**
  * Nothing in the backlog at all. The hint names quick capture only when the
  * user actually has it — a viewer is told the one thing they can do (drag).
  */
 function EmptyBacklogHint({ canQuickCapture }: { canQuickCapture: boolean }) {
+  const copy = useInboxCopy();
   return (
     <div
       className="flex-1 flex items-center justify-center rounded-card border border-dashed border-neutral-border text-xs italic text-neutral-text-secondary"
       role="status"
       style={{ minHeight: 88 }}
     >
-      {canQuickCapture
-        ? 'No backlog yet — capture an idea above, or drag a card here to defer it.'
-        : 'No backlog yet — drag a card here to defer it.'}
+      {canQuickCapture ? copy.emptyWithCapture : copy.empty}
     </div>
   );
 }
@@ -727,13 +724,14 @@ function NoBacklogMatchesHint({
   query: string;
   onClearSearch: () => void;
 }) {
+  const copy = useInboxCopy();
   return (
     <div
       className="flex-1 flex flex-col items-center justify-center gap-2 rounded-card border border-dashed border-neutral-border px-3 text-center text-xs italic text-neutral-text-secondary"
       role="status"
       style={{ minHeight: 88 }}
     >
-      <span>No ideas match “{query}”.</span>
+      <span>{copy.noMatches(query)}</span>
       <button
         type="button"
         onClick={onClearSearch}
@@ -773,6 +771,7 @@ export function BacklogBand({
   onOpenCommandPalette,
   readOnly = false,
 }: BacklogBandProps) {
+  const copy = useInboxCopy();
   const [collapsed, setCollapsed] = useBacklogRailCollapsed();
   const [query, setQuery] = useState('');
   const [captureDraft, setCaptureDraft] = useState('');
@@ -848,32 +847,34 @@ export function BacklogBand({
   // Collapsed: 44px vertical strip with rotated count.
   if (!isExpanded) {
     return (
-      <button
-        type="button"
-        ref={setNodeRef}
-        onClick={() => setCollapsed(false)}
-        aria-expanded={false}
-        aria-controls="backlog-rail-body"
-        aria-label={`Expand backlog rail, ${ideaCount(tasks.length)}`}
-        data-testid="backlog-band"
-        className={[
-          'flex flex-col items-center gap-3 py-4 cursor-pointer',
-          'border-r border-neutral-border bg-neutral-surface-raised',
-          'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset',
-          overTintClass,
-        ].join(' ')}
-        style={{ width: 44, flexShrink: 0 }}
-      >
-        <span aria-hidden="true" className="text-base text-neutral-text-secondary">
-          ›
-        </span>
-        <span
-          className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
-          style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+      <Tooltip content={copy.countFilter}>
+        <button
+          type="button"
+          ref={setNodeRef}
+          onClick={() => setCollapsed(false)}
+          aria-expanded={false}
+          aria-controls="backlog-rail-body"
+          aria-label={copy.expandLabel(tasks.length)}
+          data-testid="backlog-band"
+          className={[
+            'flex flex-col items-center gap-3 py-4 cursor-pointer',
+            'border-r border-neutral-border bg-neutral-surface-raised',
+            'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset',
+            overTintClass,
+          ].join(' ')}
+          style={{ width: 44, flexShrink: 0 }}
         >
-          Backlog · {tasks.length}
-        </span>
-      </button>
+          <span aria-hidden="true" className="text-base text-neutral-text-secondary">
+            ›
+          </span>
+          <span
+            className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
+            style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+          >
+            {copy.stripLabel(tasks.length)}
+          </span>
+        </button>
+      </Tooltip>
     );
   }
 
@@ -892,27 +893,31 @@ export function BacklogBand({
       <div className="flex items-center gap-2 px-4 pt-3.5 pb-2.5">
         <div className="flex-1 min-w-0">
           <div className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary">
-            Inbox · backlog
+            {copy.eyebrow}
           </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span aria-hidden="true" className="text-lg font-semibold text-neutral-text-primary">
-              {tasks.length}
+          <Tooltip content={copy.countFilter}>
+            {/* Names the rail via aria-labelledby, and takes focus so the filter is reachable. */}
+            <span
+              id="backlog-rail-heading"
+              role="img"
+              aria-label={copy.countSentence(tasks.length)}
+              className="mt-1 inline-flex items-baseline gap-2 rounded-chip focus:outline-none focus:ring-2 focus:ring-brand-primary"
+            >
+              <span className="text-lg font-semibold text-neutral-text-primary">
+                {tasks.length}
+              </span>
+              <span className="text-xs text-neutral-text-secondary">
+                {copy.countNoun(tasks.length)}
+              </span>
             </span>
-            {/* Names the rail via aria-labelledby; aria-label is prohibited on a roleless span. */}
-            <span id="backlog-rail-heading" className="sr-only">
-              {`${ideaCount(tasks.length)} in backlog`}
-            </span>
-            <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
-              {tasks.length === 1 ? 'idea' : 'ideas'}
-            </span>
-          </div>
+          </Tooltip>
         </div>
         <button
           type="button"
           onClick={() => setCollapsed(true)}
           aria-expanded
           aria-controls="backlog-rail-body"
-          aria-label="Collapse backlog rail"
+          aria-label={copy.collapseLabel}
           title="Collapse"
           // 24px visual control + invisible expander to the 44px touch target (rule 5).
           className="relative inline-flex items-center justify-center rounded-control border border-neutral-border bg-neutral-surface text-neutral-text-secondary
@@ -930,7 +935,7 @@ export function BacklogBand({
       {canQuickCapture && (
         <div className="px-4 pb-2.5">
           <form
-            aria-label="Capture a backlog idea"
+            aria-label={copy.captureLabel}
             onSubmit={(e) => {
               e.preventDefault();
               submitCapture();
@@ -957,8 +962,8 @@ export function BacklogBand({
               // keyboard) between every idea. `submitCapture` already refuses
               // while pending, so nothing double-fires (#2952).
               readOnly={isQuickCapturePending}
-              placeholder="Capture an idea…"
-              aria-label="Capture a backlog idea"
+              placeholder={copy.capturePlaceholder}
+              aria-label={copy.captureLabel}
               aria-keyshortcuts="Enter"
               className="flex-1 min-w-0 bg-transparent text-xs text-neutral-text-primary placeholder:text-neutral-text-secondary
                 focus:outline-none read-only:cursor-progress"
@@ -978,7 +983,7 @@ export function BacklogBand({
         <div className="px-4 pb-2.5">
           <form
             role="search"
-            aria-label="Search backlog"
+            aria-label={copy.searchLabel}
             onSubmit={(e) => e.preventDefault()}
             className="flex items-center gap-2 rounded-control border border-neutral-border bg-neutral-surface px-2.5 text-xs
               focus-within:border-brand-primary focus-within:ring-1 focus-within:ring-brand-primary"
@@ -991,8 +996,8 @@ export function BacklogBand({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search ideas…"
-              aria-label="Filter backlog ideas"
+              placeholder={copy.searchPlaceholder}
+              aria-label={copy.filterLabel}
               className="flex-1 min-w-0 bg-transparent text-xs text-neutral-text-primary placeholder:text-neutral-text-secondary
                 focus:outline-none"
             />
@@ -1000,7 +1005,7 @@ export function BacklogBand({
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="Clear backlog search"
+                aria-label={copy.clearSearchLabel}
                 title="Clear search"
                 // 16px glyph + invisible expander to the 44px touch target (rule 5).
                 className="relative inline-flex items-center justify-center rounded-control text-neutral-text-disabled
@@ -1065,7 +1070,7 @@ export function BacklogBand({
         id="backlog-rail-body"
         className="flex-1 min-h-0 overflow-y-auto px-3 pb-4 pt-1 flex flex-col gap-1.5"
         role="list"
-        aria-label="Backlog cards"
+        aria-label={copy.cardsLabel}
       >
         {sortedTasks.length === 0 ? (
           // `role="list"` may only own `listitem`/`group` children (#2618); the

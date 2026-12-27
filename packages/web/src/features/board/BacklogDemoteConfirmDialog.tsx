@@ -15,6 +15,7 @@
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { Button } from '@/components/Button';
 import type { Task } from '@/types';
+import { useInboxCopy } from './inboxCopy';
 
 export interface BacklogDemoteConfirmDialogProps {
   task: Task;
@@ -27,6 +28,7 @@ export function BacklogDemoteConfirmDialog({
   onConfirm,
   onCancel,
 }: BacklogDemoteConfirmDialogProps) {
+  const copy = useInboxCopy();
   // Cancel is first in DOM order, so the trap seats initial focus on the safe
   // action — a fast Enter can't blow past the demote. Escape routes to Cancel.
   const trapRef = useFocusTrap<HTMLDivElement>(true, onCancel);
@@ -41,25 +43,14 @@ export function BacklogDemoteConfirmDialog({
       tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center px-4 focus:outline-none"
     >
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-neutral-overlay"
-        onClick={onCancel}
-      />
+      <div aria-hidden="true" className="absolute inset-0 bg-neutral-overlay" onClick={onCancel} />
       <div className="relative bg-neutral-surface border border-neutral-border rounded-card max-w-md w-full p-5">
-        <h2
-          id="backlog-demote-heading"
-          className="text-sm font-semibold text-neutral-text-primary"
-        >
-          Move back to backlog?
+        <h2 id="backlog-demote-heading" className="text-sm font-semibold text-neutral-text-primary">
+          {copy.demoteTitle}
         </h2>
-        <p
-          id="backlog-demote-body"
-          className="mt-2 text-sm text-neutral-text-secondary"
-        >
-          <span className="font-medium text-neutral-text-primary">{task.name}</span>{' '}
-          will leave the committed columns. The change is recorded in this
-          task&apos;s history.
+        <p id="backlog-demote-body" className="mt-2 text-sm text-neutral-text-secondary">
+          <span className="font-medium text-neutral-text-primary">{task.name}</span> will leave the
+          committed columns. The change is recorded in this task&apos;s history.
         </p>
 
         <div className="mt-5 flex justify-end gap-2">
@@ -73,7 +64,7 @@ export function BacklogDemoteConfirmDialog({
             Cancel
           </button>
           <Button variant="primary" size="md" onClick={onConfirm}>
-            Move to backlog
+            {copy.demoteConfirm}
           </Button>
         </div>
       </div>

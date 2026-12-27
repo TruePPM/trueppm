@@ -18,6 +18,7 @@ import { ForecastHorizonHelp, HorizonCaveat } from '@/features/sprints/ForecastH
 import { formatShortDate } from '@/features/sprints/sprintMath';
 import { useSprintForecast } from '@/hooks/useSprints';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
+import { Tooltip } from '@/components/Tooltip';
 
 interface Props {
   projectId: string;
@@ -43,9 +44,7 @@ export function SprintForecastWidget({ projectId }: Props) {
 function Body({ data }: { data: NonNullable<ReturnType<typeof useSprintForecast>['data']> }) {
   const itl = useIterationLabel();
   if (data.velocity_suppressed) {
-    return (
-      <SignalPrivacyNote subject="backlog-forecast" size="sm" testId="forecast-suppressed" />
-    );
+    return <SignalPrivacyNote subject="backlog-forecast" size="sm" testId="forecast-suppressed" />;
   }
 
   // ADR-0130 D3: a continuous-flow (kanban) team forecasts from weekly throughput,
@@ -73,13 +72,18 @@ function Body({ data }: { data: NonNullable<ReturnType<typeof useSprintForecast>
   return (
     <div className="flex flex-col gap-1" data-testid="forecast-ready">
       <p className="text-sm text-neutral-text-primary">
-        At current velocity, the remaining backlog
-        {data.remaining_points !== null ? (
-          <>
-            {' '}
-            (<span className="tppm-mono">{data.remaining_points}</span> pts)
-          </>
-        ) : null}{' '}
+        At current velocity,{' '}
+        <Tooltip content="Story points of unfinished tasks in sprints that are not completed or canceled. Epics are not counted.">
+          <span>
+            the remaining sprint work
+            {data.remaining_points !== null ? (
+              <>
+                {' '}
+                (<span className="tppm-mono">{data.remaining_points}</span> pts)
+              </>
+            ) : null}
+          </span>
+        </Tooltip>{' '}
         is forecast to clear by{' '}
         <span className="tppm-mono font-semibold">{formatShortDate(data.p50_date)}</span>.
       </p>
@@ -92,8 +96,7 @@ function Body({ data }: { data: NonNullable<ReturnType<typeof useSprintForecast>
           {data.p50_sprints === 1 ? itl.lower : itl.lowerPlural} · P80{' '}
           <span className="tppm-mono">{formatShortDate(data.p80_date)}</span> (
           <span className="tppm-mono">{data.p80_sprints}</span>{' '}
-          {data.p80_sprints === 1 ? itl.lower : itl.lowerPlural}) · Monte&nbsp;Carlo over
-          velocity
+          {data.p80_sprints === 1 ? itl.lower : itl.lowerPlural}) · Monte&nbsp;Carlo over velocity
           <HorizonCaveat saturated={data.horizon_saturated} basis="velocity" />
         </span>
         <ForecastHorizonHelp basis="velocity" saturated={data.horizon_saturated} />
@@ -131,7 +134,7 @@ function ThroughputBody({
   return (
     <div className="flex flex-col gap-1" data-testid="forecast-ready-throughput">
       <p className="text-sm text-neutral-text-primary">
-        At current throughput, the remaining backlog
+        At current throughput, the remaining open work
         {data.remaining_count !== null ? (
           <>
             {' '}

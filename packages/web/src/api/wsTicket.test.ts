@@ -14,7 +14,7 @@ describe('fetchWsTicket (ADR-0141, #818)', () => {
 
     const ticket = await fetchWsTicket();
 
-    expect(post).toHaveBeenCalledWith('/ws/ticket/');
+    expect(post).toHaveBeenCalledWith('/ws/ticket/', undefined, { demoRefusalHandled: true });
     expect(ticket).toBe('tkt-xyz');
   });
 

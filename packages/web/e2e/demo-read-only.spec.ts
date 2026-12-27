@@ -546,3 +546,29 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 });
+
+test.describe('Read-only demo — opening a project (the visit ping)', () => {
+  test('the refused visit ping raises no toast', async ({ page }) => {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: FIXTURE_PROJECTS,
+      projectId: FIXTURE_PROJECT_ID,
+      tasks: FIXTURE_TASKS,
+      demoReadOnly: true,
+      demoLoginHint: DEMO_HINT,
+    });
+    await setupTaskStore(page, { tasks: FIXTURE_TASKS });
+    await page.route(/\/api\/v1\/projects\/[^/]+\/visit\/$/, (route) => route.fulfill(DEMO_403));
+
+    // Wait for the refusal itself, so the absence below is read after it arrived.
+    const refused = page.waitForResponse(
+      (r) => r.url().endsWith(`/projects/${FIXTURE_PROJECT_ID}/visit/`) && r.status() === 403,
+    );
+    await page.goto(BASE_URL);
+    await refused;
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId('toast-pill')).toHaveCount(0);
+  });
+});

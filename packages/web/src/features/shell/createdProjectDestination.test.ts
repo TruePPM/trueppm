@@ -28,9 +28,9 @@ describe('createdProjectDestination', () => {
   });
 
   it('lands a blank AGILE project on the product backlog, not the hidden Schedule', () => {
-    // methodologyTabs.ts hides the Schedule for AGILE and the route answers a
-    // direct URL with "Schedule isn't part of this project's workflow" (#2619) —
-    // routing there would trade a wrong landing for a dead end.
+    // methodologyTabs.ts hides the Schedule for AGILE and an undated one is only
+    // an empty state pointing elsewhere (#2619) — routing there would trade a
+    // wrong landing for a dead end.
     expect(createdProjectDestination('p1', { blank: true, methodology: 'AGILE' })).toBe(
       '/projects/p1/product-backlog',
     );

@@ -85,16 +85,16 @@ describe('BacklogBand (rail)', () => {
     renderBand({ tasks: [makeTask({ name: 'A' })] });
     // The sr-only count names the rail; readiness chips share the word "idea",
     // so disambiguate via the landmark's accessible name.
-    const rail = screen.getByRole('complementary', { name: '1 idea in backlog' });
+    const rail = screen.getByRole('complementary', { name: '1 idea in the inbox' });
     expect(rail).toBeInTheDocument();
-    expect(screen.getByText('1 idea in backlog')).not.toHaveAttribute('aria-label');
+    expect(screen.getByRole('img', { name: '1 idea in the inbox' })).toBeInTheDocument();
   });
 
   it('shows plural "ideas" copy for multiple cards', () => {
     renderBand({
       tasks: [makeTask({ id: '1', name: 'A' }), makeTask({ id: '2', name: 'B' })],
     });
-    expect(screen.getByRole('complementary', { name: '2 ideas in backlog' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: '2 ideas in the inbox' })).toBeInTheDocument();
   });
 
   // #2207: PriorityDot is aria-hidden (color-only), so the rank is folded into
@@ -166,7 +166,7 @@ describe('BacklogBand (rail)', () => {
     expect(screen.getByText('Card A')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse backlog rail' }));
     // Vertical strip exposes the count via its accessible name.
-    expect(screen.getByRole('button', { name: /Expand backlog rail/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Expand inbox rail/i })).toBeInTheDocument();
     expect(screen.queryByText('Card A')).not.toBeInTheDocument();
   });
 
@@ -552,7 +552,7 @@ describe('BacklogBand (rail)', () => {
         />
       </DndContext>,
     );
-    expect(screen.getByRole('button', { name: /Expand backlog rail/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Expand inbox rail/i })).toBeInTheDocument();
     expect(screen.queryByText('Card A')).not.toBeInTheDocument();
 
     rerender(
@@ -574,7 +574,7 @@ describe('BacklogBand (rail)', () => {
     renderBand({
       tasks: [makeTask({ statusEnteredAt: old })],
     });
-    expect(screen.getByText(/Backlog · 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Inbox · 1/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/stalled/i)).not.toBeInTheDocument();
   });
 
@@ -600,7 +600,7 @@ describe('BacklogBand (rail)', () => {
     localStorage.setItem('trueppm.board.backlogBand.collapsed', '1');
     renderBand({ tasks: [makeTask({ name: 'Idea card' })] });
     expect(screen.queryByText('Idea card')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Expand backlog rail/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Expand inbox rail/i }));
     expect(screen.getByText('Idea card')).toBeInTheDocument();
   });
 
@@ -708,7 +708,7 @@ describe('BacklogBand — collapsed-state persistence failures', () => {
       renderBand({ tasks: [makeTask({ name: 'Card A' })] });
       fireEvent.click(screen.getByRole('button', { name: 'Collapse backlog rail' }));
       // The in-session collapse is honored even though it could not be persisted.
-      expect(screen.getByRole('button', { name: /Expand backlog rail/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Expand inbox rail/i })).toBeInTheDocument();
       expect(screen.queryByText('Card A')).not.toBeInTheDocument();
     } finally {
       spy.mockRestore();
@@ -1089,16 +1089,14 @@ describe('BacklogBand — collapsed strip', () => {
   it('pluralizes the rotated count for multiple ideas', () => {
     localStorage.setItem('trueppm.board.backlogBand.collapsed', '1');
     renderBand({ tasks: [makeTask({ id: 'a' }), makeTask({ id: 'b' }), makeTask({ id: 'c' })] });
-    expect(
-      screen.getByRole('button', { name: 'Expand backlog rail, 3 ideas' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Backlog · 3/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand inbox rail, 3 ideas' })).toBeInTheDocument();
+    expect(screen.getByText(/Inbox · 3/)).toBeInTheDocument();
   });
 
   it('uses the singular in the rotated count for one idea', () => {
     localStorage.setItem('trueppm.board.backlogBand.collapsed', '1');
     renderBand({ tasks: [makeTask()] });
-    expect(screen.getByRole('button', { name: 'Expand backlog rail, 1 idea' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand inbox rail, 1 idea' })).toBeInTheDocument();
   });
 });
 

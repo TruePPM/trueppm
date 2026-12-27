@@ -59,7 +59,7 @@ export function refRoute(resolved: ResolveResponse, lens: RoleContext): string |
   const project = { id: resolved.project_id, code: resolved.key };
   switch (resolved.type) {
     case 'project':
-      return projectPath(project, 'overview');
+      return projectPath(project);
     case 'task':
       return taskDeepLinkPath(
         encodeURIComponent(resolved.key || resolved.project_id),

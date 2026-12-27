@@ -220,7 +220,8 @@ export function useTemplatePreview(
         // Omitted, not null, when inheriting: a workspace that locks calendars refuses
         // a request that names one.
         calendar ? { start, calendar } : { start },
-        { signal },
+        // A preview saves nothing, and `SchedulePreview` explains a demo refusal inline.
+        { signal, demoRefusalHandled: true },
       );
       return res.data;
     },

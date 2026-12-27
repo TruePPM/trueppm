@@ -1,3 +1,6 @@
+import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
+
 interface MobileBacklogNoticeProps {
   /** Backlog items the phone layout is not showing. */
   count: number;
@@ -15,6 +18,7 @@ interface MobileBacklogNoticeProps {
  * nothing when there is nothing hidden.
  */
 export function MobileBacklogNotice({ count, onSwitchToQueue }: MobileBacklogNoticeProps) {
+  const copy = useInboxCopy();
   if (count <= 0) return null;
   return (
     <div
@@ -23,8 +27,9 @@ export function MobileBacklogNotice({ count, onSwitchToQueue }: MobileBacklogNot
       className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-border bg-neutral-surface-raised px-4 py-2"
     >
       <p className="m-0 text-xs text-neutral-text-secondary">
-        Backlog hidden on phone ({count} {count === 1 ? 'item' : 'items'}) — switch to Queue to see
-        it.
+        <Tooltip content={copy.countFilter}>
+          <span>{copy.phoneHidden(count)}</span>
+        </Tooltip>
       </p>
       <button
         type="button"

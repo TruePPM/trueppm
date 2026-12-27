@@ -23,8 +23,12 @@ export function useRecordProjectVisit(projectId: string | null | undefined): voi
       return;
     }
     lastPingedRef.current = projectId;
-    void apiClient.post(`/projects/${projectId}/visit/`, {}).catch(() => {
-      // Best-effort telemetry — never surface a failed visit ping to the user.
-    });
+    // The visitor saved nothing, so the read-only demo's "not saved" toast must not
+    // answer this ping. The interceptor runs before `.catch`, hence the flag.
+    void apiClient
+      .post(`/projects/${projectId}/visit/`, {}, { demoRefusalHandled: true })
+      .catch(() => {
+        // Best-effort telemetry — never surface a failed visit ping to the user.
+      });
   }, [projectId]);
 }

@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useQueryClient } from '@tanstack/react-query';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -183,7 +183,7 @@ function useSelectedSprint(
   plannedSprint: ApiSprint | null,
   closed: ApiSprint[],
 ) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const [selectedSprintId, setSelectedSprintIdState] = useState<string | null>(() =>
     searchParams.get('sprint'),
   );

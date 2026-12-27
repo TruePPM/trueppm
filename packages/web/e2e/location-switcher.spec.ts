@@ -225,7 +225,7 @@ test.describe('Top-bar location switcher (#1643)', () => {
     await expect(page.getByRole('button', { name: /Switch project/ })).toHaveCount(0);
   });
 
-  test('off-project (My Work) — the "Jump to project…" picker lands on a project Overview (#2102, ADR-0508 D3)', async ({
+  test('off-project (My Work) — the "Jump to project…" picker opens the project on its landing view (#2102, ADR-0508 D3)', async ({
     page,
   }) => {
     await setupBothProjects(page, TWO_PROJECTS);
@@ -256,7 +256,7 @@ test.describe('Top-bar location switcher (#1643)', () => {
 
     // Selecting a project jumps into its Overview (never a listing route).
     await listbox.getByRole('option', { name: /Borealis Pipeline/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_B}/overview$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_B}/today$`));
     // On the project route the segment is now anchored to the chosen current project.
     await expect(
       page.getByRole('button', { name: 'Current project: Borealis Pipeline. Switch project.' }),

@@ -573,9 +573,9 @@ export function WorkspaceGeneralPage() {
                  changes nothing (#3234). */
               /* The replaced sentence corrected one false claim by asserting a
                  second: nothing opens a project on its own `default_view` either
-                 — the redirect follows the viewer's role-context lens (ADR-0162,
-                 #3376). */
-              body="The view a member is intended to land on the first time they open a project. TruePPM does not read it: opening a project takes you to the view your own role context prefers, and no project setting is consulted either. This field saves and reloads, but where you land does not change."
+                 — the redirect follows the view last used in that project, else
+                 the viewer's role-context lens (ADR-0162). */
+              body="The view a member is intended to land on the first time they open a project. TruePPM does not read it, and it is only a hint on a project too: opening a project takes you to the view you last used there, else the view your View focus prefers, else Overview. This field saves and reloads, but where you land does not change."
               docHref="administration/workspace-settings/#settings-that-are-stored-but-not-yet-read"
             />
           }

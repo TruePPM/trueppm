@@ -1,4 +1,5 @@
 import type { ResolvedView } from '@/api/types';
+import type { Methodology } from '@/types';
 
 export type ContextTabKey = 'overview' | 'plan' | 'deliver' | 'risks' | 'people';
 
@@ -69,6 +70,8 @@ export interface ContextTabsInput {
   resolved?: ReadonlyArray<ResolvedView>;
   /** Non-preference gates (role, surface visibility), applied with `resolved` only. */
   allows?: (view: string) => boolean;
+  /** The project's `effective_methodology`; only moves a tab's default destination. */
+  methodology?: Methodology;
 }
 
 /**
@@ -77,7 +80,8 @@ export interface ContextTabsInput {
  * default only by deciding which toggles exist (a Waterfall project has no
  * Sprints, so Deliver lands on Board; every project has Schedule, so Plan lands
  * there). It never moves a view between tabs, which is what makes spatial
- * memory survive a switch from a Waterfall project to an Agile one.
+ * memory survive a switch from a Waterfall project to an Agile one. One
+ * exception: an Agile project's Plan tab defaults to Grid (see `defaultView`).
  */
 const PROJECT_GROUPS: Record<ContextTabKey, string[]> = {
   overview: ['overview'],
@@ -114,6 +118,20 @@ const TAB_LABEL: Record<ContextTabKey, string> = {
  */
 const ALWAYS_VISIBLE_PROJECT_VIEWS = new Set(['schedule']);
 
+/**
+ * The toggle a tab opens on when none of its toggles is active. An Agile project
+ * has no dated plan to open on, so Plan goes to Grid there; Schedule stays first
+ * in the toggle row. A hidden Grid falls back to the first visible toggle.
+ */
+function defaultToggle(
+  key: ContextTabKey,
+  toggles: ContextToggle[],
+  input: ContextTabsInput,
+): ContextToggle {
+  const agilePlan = key === 'plan' && input.scope === 'project' && input.methodology === 'AGILE';
+  return (agilePlan ? toggles.find((t) => t.view === 'grid') : undefined) ?? toggles[0];
+}
+
 export function resolveContextTabs(input: ContextTabsInput): ContextTabsModel {
   const groups = input.scope === 'project' ? PROJECT_GROUPS : PROGRAM_GROUPS;
   const moreKeys = input.scope === 'project' ? PROJECT_MORE : PROGRAM_MORE;
@@ -142,7 +160,7 @@ export function resolveContextTabs(input: ContextTabsInput): ContextTabsModel {
     tabs.push({
       key,
       label: TAB_LABEL[key],
-      to: (activeToggle ?? toggles[0]).to,
+      to: (activeToggle ?? defaultToggle(key, toggles, input)).to,
       active: activeToggle !== undefined,
       toggles,
     });

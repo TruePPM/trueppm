@@ -292,6 +292,14 @@ for them. **Email and other channels follow your preferences** and are off by
 default; Do Not Disturb still holds back email. Everyone else follows their own
 preferences.
 
+The answer will go back to the person who asked. When someone accepts or rejects a task
+you added to an active sprint, including a rejection chosen when the sprint closes, you
+get an in-app notice (`sprint.scope_change_decided`) naming who decided and any reject
+reason. A bulk decision sends you one notice for all your tasks. You get none for your
+own decision, after you leave the project, or for a removal or a date change. This is an
+ordinary row in your preferences: you can mute it, and email is off unless you turn it
+on. It ships in 0.5.
+
 ## Schedule notices
 
 :::note[Ships in 0.5]

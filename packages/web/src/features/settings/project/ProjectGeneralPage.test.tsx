@@ -164,9 +164,14 @@ describe('ProjectGeneralPage', () => {
   // assertions are on the hint text, and each pairs the new sentence with the
   // absence of the old one. A presence-only check would pass on a page that
   // simply appended the correction beside the over-claim.
-  it('says the default view does not decide where you land', () => {
+  it('says the default view is a hint and states the landing rule', () => {
     renderPage();
-    expect(screen.getByText(/it does not decide where you land/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'A hint only. Opening a project takes you to the view you last used there, else your View focus view, else Overview.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/follows your own role-context lens/i)).not.toBeInTheDocument();
     // Nothing navigational reads default_view — /projects/:id follows the
     // viewer's own role-context lens (ADR-0162), so the select stays enabled.
     expect(screen.getByRole('combobox', { name: /default view/i })).not.toBeDisabled();

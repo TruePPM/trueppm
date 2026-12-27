@@ -110,6 +110,22 @@ TRUEPPM_DEMO_BASE_URL=https://demo.example.com \
   docker compose -f docker-compose.demo.yml up
 ```
 
+### The compose demo ages
+
+The sample's dates are set on the day it is loaded, and this stack does not reload it on
+a schedule. After a few weeks the active sprint, burndown, and overdue counts drift from
+today, and the read-only demo cannot shift them. To reload the sample with current dates,
+run the seed again while the stack is up:
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm demo-seed
+```
+
+The reload replaces the sample, so project addresses change. Pass the same
+`TRUEPPM_DEMO_SHARE_TOKEN` and `TRUEPPM_DEMO_BASE_URL` you used for `up`. A pinned share
+URL stays the same; without one the command prints a new link and the old one stops
+working. To do this on a schedule, run the command from your host's cron.
+
 ## Inspect before you import
 
 "Load demo data" writes a whole program — projects, tasks, resources, baselines,

@@ -114,6 +114,12 @@ the sprint started and will not count toward the committed plan until someone
 accepts it. Tapping it only explains the situation; accepting or declining is
 reserved for the Scrum Master, Product Owner, or an admin.
 
+:::note[Ships in 0.5]
+From 0.5, whoever added the task will get an in-app notice when it is accepted or
+rejected, with any reject reason. See
+[Commitment notices](/features/notifications/#commitment-notices).
+:::
+
 ### Removals from a running sprint
 
 :::note[Ships in 0.5]

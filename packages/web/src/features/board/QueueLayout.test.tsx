@@ -170,7 +170,7 @@ describe('QueueLayout', () => {
     expect(headings.map((h) => h.textContent)).toEqual([
       expect.stringMatching(/Next up/i),
       expect.stringMatching(/In flight/i),
-      expect.stringMatching(/Backlog/i),
+      expect.stringMatching(/Inbox/i),
       expect.stringMatching(/Recently done/i),
     ]);
     expect(sections.length).toBeGreaterThanOrEqual(0);
@@ -199,7 +199,7 @@ describe('QueueLayout', () => {
       /No work in flight/i,
     );
     expect(screen.getByTestId('queue-group-empty-backlog')).toHaveTextContent(
-      /Nothing in the backlog/i,
+      /Nothing in the inbox/i,
     );
     expect(screen.getByTestId('queue-group-empty-recentlyDone')).toHaveTextContent(
       /No tasks completed/i,

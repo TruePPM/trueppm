@@ -4234,7 +4234,12 @@ def _lock_scope_decision(scope_change: Any) -> tuple[Any, Any]:
 
 
 def accept_scope_change(
-    scope_change: Any, by: Any, *, gate_verified_for_project: Any = None, reason: str = ""
+    scope_change: Any,
+    by: Any,
+    *,
+    gate_verified_for_project: Any = None,
+    reason: str = "",
+    notify_requester: bool = True,
 ) -> Any:
     """Promote a pending scope injection into the sprint commitment (ADR-0102 §4).
 
@@ -4276,6 +4281,8 @@ def accept_scope_change(
         task.sprint_pending = False
         task._change_reason = "scope accepted into sprint"
         task.save(update_fields=["sprint_pending"])
+        if notify_requester:
+            _notify_scope_change_decided([locked], accepted=True, decider=by)
 
         sprint = locked.sprint
         project_id_str = str(task.project_id)
@@ -4315,7 +4322,12 @@ def accept_scope_change(
 
 
 def reject_scope_change(
-    scope_change: Any, by: Any, *, gate_verified_for_project: Any = None, reason: str = ""
+    scope_change: Any,
+    by: Any,
+    *,
+    gate_verified_for_project: Any = None,
+    reason: str = "",
+    notify_requester: bool = True,
 ) -> Any:
     """Reject a pending scope injection, removing the task from the sprint (ADR-0102 §4).
 
@@ -4358,6 +4370,8 @@ def reject_scope_change(
         task.sprint_pending = False
         task._change_reason = "scope rejected — removed from sprint"
         task.save(update_fields=["sprint", "sprint_pending"])
+        if notify_requester:
+            _notify_scope_change_decided([locked], accepted=False, decider=by, reason=reason)
         # The sprint start was this task's date floor (ADR-0168); without a recompute
         # it stays scheduled at the start of a sprint it is no longer in.
         from trueppm_api.apps.scheduling.models import ScheduleRequestReason
@@ -4894,6 +4908,13 @@ def _notify_scope_change_requested(row: Any) -> None:
     notify_scope_change_requested(row)
 
 
+def _notify_scope_change_decided(rows: list[Any], **outcome: Any) -> None:
+    """Trampoline to the requester's accepted/rejected notice."""
+    from trueppm_api.apps.projects.commitment_risk import notify_scope_change_decided
+
+    notify_scope_change_decided(rows, **outcome)
+
+
 def _on_commit_scope_webhook(row: Any, event_type: str, *, source: str = "api") -> None:
     """Record ``sprint.scope_changed`` / ``sprint.scope_change_requested`` durably.
 
@@ -5079,7 +5100,11 @@ def decide_scope_change_batch(
     """
     from rest_framework.exceptions import ValidationError
 
-    from trueppm_api.apps.projects.models import ScopeChangeStatus, SprintScopeChange
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+    )
 
     qs = SprintScopeChange.objects.filter(sprint_id=sprint.pk, status=ScopeChangeStatus.PENDING)
     if ids:
@@ -5105,7 +5130,11 @@ def decide_scope_change_batch(
                     .get(pk=sc_id, status=ScopeChangeStatus.PENDING)
                 )
                 decided = service(
-                    sc, by, gate_verified_for_project=sprint.project_id, reason=reason
+                    sc,
+                    by,
+                    gate_verified_for_project=sprint.project_id,
+                    reason=reason,
+                    notify_requester=False,
                 )
                 done.append(decided)
             # Rows this accept closed were in the request: report them, since the
@@ -5127,6 +5156,14 @@ def decide_scope_change_batch(
             if failed is not None:
                 failed.append({"id": str(sc_id), "detail": "The change could not be applied."})
             continue
+    # One notice per requester for the whole call, not one per row. Slips are not
+    # additions and are not announced here.
+    _notify_scope_change_decided(
+        [row for row in done if row.kind == ScopeChangeKind.INJECTION],
+        accepted=accept,
+        decider=by,
+        reason=reason,
+    )
     return done
 
 
@@ -5221,6 +5258,7 @@ def apply_pending_disposition(sprint: Any, disposition: str, by: Any = None) -> 
 
     if disposition == "reject":
         _reject_pending_rows(sprint, pending_rows)
+        _notify_scope_change_decided(pending_rows, accepted=False, decider=by, at_close=True)
         return
     _carry_pending_rows(sprint, pending_rows, by)
 

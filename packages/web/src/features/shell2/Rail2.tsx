@@ -174,7 +174,7 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
             const to =
               pin.kind === 'program'
                 ? programPath({ id: pin.id, code: pin.code }, 'overview')
-                : projectPath({ id: pin.id, code: pin.code }, 'overview');
+                : projectPath({ id: pin.id, code: pin.code });
             const active = pin.kind === 'project' ? pin.id === projectId : pin.id === programId;
             return (
               <Link

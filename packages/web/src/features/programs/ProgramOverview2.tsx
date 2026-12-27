@@ -331,7 +331,7 @@ function ProjectRow({
         <div className="flex min-w-0 items-center gap-2">
           <RowChip row={row} />
           <Link
-            to={`/projects/${row.id}/overview`}
+            to={`/projects/${row.id}`}
             className="truncate text-sm font-medium text-p1-text-1 underline"
           >
             {row.name}

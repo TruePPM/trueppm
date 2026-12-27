@@ -345,6 +345,7 @@ These rules are enforced at review time. Violations block merge.
 493. **Grid, Board and Schedule filter through the one `FilterBar` + `useViewFilters`: `sharedFilters.ts` alone reads and writes the URL keys, rows show by the server's `ids`, and a value the view cannot apply is a dashed chip from the capability table.** → [rule](../../docs/design/invariants/493-one-shared-filter-bar-and-the-server-decides-what-matches.md)
 494. **A view shows one hint row, and everyday PM tasks stay inside their flow budgets; `e2e/flow-walk.spec.ts` holds the numbers.** → [rule](../../docs/design/invariants/494-one-hint-row-per-view-and-flow-budgets.md)
 495. **An empty state may blame a filter, lens or scope only when removing it would show something, and every layout of the surface reads that reason from one function.** → [rule](../../docs/design/invariants/495-an-empty-state-blames-a-cause-only-if-removing-it-shows-something.md)
+499. **"Open this project" links to the bare `projectPath(project)`; only `ProjectLanding` picks the view.** → [rule](../../docs/design/invariants/499-open-this-project-targets-the-bare-project-url.md)
 
 ---
 

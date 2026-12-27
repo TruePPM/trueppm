@@ -448,7 +448,7 @@ test.describe('Schedule backlog gutter section (#318)', () => {
   }) => {
     await gotoSchedule(page);
 
-    const backlogSection = page.getByRole('group', { name: /Backlog, 2 items/i });
+    const backlogSection = page.getByRole('group', { name: /Ideas, 2 items/i });
     await expect(backlogSection.getByText('Spike Auth Provider')).toBeVisible();
     await expect(backlogSection.getByText('Research Offline Sync')).toBeVisible();
 
@@ -487,7 +487,7 @@ test.describe('Schedule backlog gutter section (#318)', () => {
     await gotoSchedule(page);
 
     const chip = page
-      .getByRole('group', { name: /Backlog, 2 items/i })
+      .getByRole('group', { name: /Ideas, 2 items/i })
       .getByText('Spike Auth Provider');
     const canvas = page.getByTestId('schedule-canvas-scroll');
     await expect(canvas).toBeVisible();

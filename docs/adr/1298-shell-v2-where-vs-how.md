@@ -66,6 +66,9 @@ and Plan always offers Schedule** — a person's own `hidden_views` choice is
 still honored (it is passed separately and always wins); the methodology
 filter that removed `schedule` from Agile projects is not.
 
+One narrowing of "first toggle": on an Agile project the **Plan** tab opens on
+Grid, not Schedule (Grid hidden: first visible toggle); the toggle row is unchanged.
+
 Programs use the same tabs (Overview · Plan = schedule · Deliver = intake backlog
 · People), without Risks; Projects, Labels, Agents, Members, Assets and Settings
 fold under More.

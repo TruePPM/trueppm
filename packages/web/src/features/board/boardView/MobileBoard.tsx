@@ -20,6 +20,7 @@ import {
   type EmptyReason,
   type IterationScope,
 } from './emptyReason';
+import { useInboxCopy } from '../inboxCopy';
 
 const NO_MATCH = 'No tasks match these filters';
 
@@ -226,6 +227,7 @@ export function MobileBoard({
   onActiveStatusChange,
   facetMatchIds,
 }: MobileBoardProps) {
+  const copy = useInboxCopy();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const columnRefs = useRef<(HTMLElement | null)[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -285,7 +287,7 @@ export function MobileBoard({
     allEmpty && !showFilterNotice && boardReason.kind === 'mine' ? boardReason.places : null;
   const mineNotice =
     minePlaces && mineOutside(minePlaces) + minePlaces.parkedHere + minePlaces.parkedElsewhere > 0
-      ? mineEmptyCopy(minePlaces, iteration)
+      ? mineEmptyCopy(minePlaces, iteration, copy.inSentence)
       : null;
 
   /** The way out a column offers in place, unless the notice above already offers one. */

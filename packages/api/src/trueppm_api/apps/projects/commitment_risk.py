@@ -11,7 +11,7 @@ sprint's finish date.
   unmutable in-app notice for the accept authority) and forgets the ones that
   recovered.
 * :func:`notify_scope_change_requested` is the batched notice for a change awaiting
-  a decision.
+  a decision, and :func:`notify_scope_change_decided` tells the requester the answer.
 
 Nothing here computes a schedule date. At-risk is a comparison of the task's stored
 CPM ``early_finish`` with the sprint's ``finish_date``; the slip in working days is
@@ -194,6 +194,20 @@ def commitment_status_payload(sprint: Any, *, with_causes: bool = True) -> dict[
     }
 
 
+def _notice_subject(text: str) -> str:
+    """Fit ``text`` to ``Notification.subject``, ending in an ellipsis when it is cut.
+
+    A sprint name is user text and can be as long as the subject column itself, so a
+    subject built around it overflows the column. The insert then raises, the
+    best-effort notice swallows it, and nobody is told. The bound is read from the
+    model field so it follows a column change.
+    """
+    from trueppm_api.apps.notifications.models import Notification
+
+    limit = Notification._meta.get_field("subject").max_length or 255
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def _notice_names(names: list[str]) -> str:
     shown = ", ".join(f'"{n}"' for n in names[:_NOTICE_NAME_LIMIT])
     extra = len(names) - _NOTICE_NAME_LIMIT
@@ -321,7 +335,7 @@ def _detect_for_sprint(sprint: Any) -> int:
             event_type=NotificationEventType.SPRINT_COMMITMENT_AT_RISK,
             recipient_ids=_sprint_lead_recipient_ids(sprint.project_id, None),
             project_id=sprint.project_id,
-            subject=(
+            subject=_notice_subject(
                 f"{count} committed task{'s' if count != 1 else ''} at risk of missing "
                 f"the end of {sprint.name}"
             ),
@@ -393,7 +407,7 @@ def notify_scope_change_requested(row: Any) -> None:
                     recipient_ids=recipients,
                     project_id=project_id,
                     group_key=f"batch:{row.batch_id}",
-                    subject=(
+                    subject=_notice_subject(
                         f"{count} commitment change{'s' if count != 1 else ''} awaiting "
                         f"your decision in {sprint_name}"
                     ),
@@ -408,7 +422,9 @@ def notify_scope_change_requested(row: Any) -> None:
                 create_event_notifications(
                     event_type=NotificationEventType.SPRINT_SCOPE_CHANGE_REQUESTED,
                     recipient_ids=recipients,
-                    subject=f"A task was added to {sprint_name} and awaits your decision",
+                    subject=_notice_subject(
+                        f"A task was added to {sprint_name} and awaits your decision"
+                    ),
                     body=(
                         f'"{row.item_name}" was added to {sprint_name} after it started. '
                         "It stays out of the commitment until someone accepts it."
@@ -419,4 +435,80 @@ def notify_scope_change_requested(row: Any) -> None:
     except Exception:
         logger.warning(
             "scope-change notice failed for row %s", getattr(row, "pk", None), exc_info=True
+        )
+
+
+def notify_scope_change_decided(
+    rows: list[Any], *, accepted: bool, decider: Any, reason: str = "", at_close: bool = False
+) -> None:
+    """Tell each requester that their mid-sprint additions were accepted or rejected.
+
+    ``rows`` are injection rows of one sprint that this call has just decided. Each
+    requester gets one notice for all of theirs, so a bulk decision costs one
+    membership read in total and one preference read per requester, not per row.
+    Nobody is told about their own decision, and a requester who has left the
+    project is told nothing: the notice names tasks they can no longer read.
+    ``reason`` is included on a rejection only. It is already readable by every
+    project member through the sprint's scope-change audit.
+
+    Runs inside the decision's transaction, like
+    :func:`notify_scope_change_requested`, so the notice and the decision commit
+    together. Best-effort: a failure is logged and never refuses the decision.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership
+    from trueppm_api.apps.notifications.models import NotificationEventType
+    from trueppm_api.apps.notifications.services import create_event_notifications
+
+    try:
+        decider_id = getattr(decider, "pk", None)
+        groups: dict[tuple[Any, Any], list[Any]] = {}
+        for row in rows:
+            if row.added_by_id is not None and row.added_by_id != decider_id:
+                groups.setdefault((row.task.project_id, row.added_by_id), []).append(row)
+        if not groups:
+            return
+        with transaction.atomic():
+            members = set(
+                ProjectMembership.objects.filter(
+                    project_id__in={project_id for project_id, _ in groups},
+                    user_id__in={user_id for _, user_id in groups},
+                    is_deleted=False,
+                    project__is_deleted=False,
+                ).values_list("project_id", "user_id")
+            )
+            verb = "accepted" if accepted else "rejected"
+            who = (decider.get_full_name() or decider.get_username()) if decider else ""
+            by = f" by {who}" if who else ""
+            why = "" if accepted or not reason.strip() else f" Reason: {reason.strip()}"
+            sprint_name = rows[0].sprint.name
+            for (project_id, user_id), mine in groups.items():
+                if (project_id, user_id) not in members:
+                    continue
+                count = len(mine)
+                one = count == 1
+                what = _notice_names([row.item_name for row in mine])
+                if accepted:
+                    outcome = f"{'is' if one else 'are'} now part of the commitment."
+                elif at_close:
+                    outcome = f"{'was' if one else 'were'} rejected when {sprint_name} closed."
+                else:
+                    outcome = f"{'was' if one else 'were'} removed from {sprint_name}."
+                subject = _notice_subject(
+                    f"A task you added to {sprint_name} was {verb}{by}"
+                    if one
+                    else f"{count} tasks you added to {sprint_name} were {verb}{by}"
+                )
+                create_event_notifications(
+                    event_type=NotificationEventType.SPRINT_SCOPE_CHANGE_DECIDED,
+                    recipient_ids=[user_id],
+                    subject=subject,
+                    body=f"{what} {outcome}{why}",
+                    project_id=project_id,
+                    task_id=mine[0].task_id if one else None,
+                )
+    except Exception:
+        logger.warning(
+            "scope-decision notice failed for rows %s",
+            [getattr(row, "pk", None) for row in rows],
+            exc_info=True,
         )

@@ -131,7 +131,7 @@ test.describe('Board BACKLOG rail (ADR-0057, epic #361 child A)', () => {
     // Plural copy on the rail header — the aside carries the accessible name
     // from the count heading via aria-labelledby.
     await expect(
-      page.getByRole('complementary', { name: /2 ideas in backlog/i }),
+      page.getByRole('complementary', { name: /2 ideas in the inbox/i }),
     ).toBeVisible();
   });
 
@@ -140,7 +140,7 @@ test.describe('Board BACKLOG rail (ADR-0057, epic #361 child A)', () => {
     await page.goto(`${BASE_URL}/board`);
 
     await expect(
-      page.getByRole('complementary', { name: /1 idea in backlog/i }),
+      page.getByRole('complementary', { name: /1 idea in the inbox/i }),
     ).toBeVisible({ timeout: 10_000 });
   });
 
@@ -330,7 +330,7 @@ test.describe('Board BACKLOG rail (ADR-0057, epic #361 child A)', () => {
     await page.getByRole('button', { name: 'Collapse backlog rail' }).click();
     await expect(rail.getByText('Tone-of-voice study')).not.toBeVisible();
 
-    await page.getByRole('button', { name: /Expand backlog rail/i }).click();
+    await page.getByRole('button', { name: /Expand inbox rail/i }).click();
     await expect(rail.getByText('Tone-of-voice study')).toBeVisible();
   });
 });

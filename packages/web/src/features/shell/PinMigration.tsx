@@ -9,6 +9,7 @@
  * Renders nothing.
  */
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { usePinMigration } from '@/hooks/usePinMigration';
 
 export function PinMigration() {
@@ -16,6 +17,11 @@ export function PinMigration() {
   // Gate on a resolved user: every POST is authenticated, so running before the
   // session is known would spend the one-shot migration on a burst of 401s and
   // then stamp the sentinel as if it had succeeded.
-  usePinMigration(!!user);
+  // The read-only demo refuses every pin POST, and the visitor asked for none.
+  // If the edition read failed we cannot tell a demo from a normal install, and a
+  // refused upload would still stamp the one-shot sentinel, so skip this session;
+  // nothing is stamped and the next load tries again.
+  const { isDemoReadOnly, isLoading: demoLoading, isError: demoError } = useDemoMode();
+  usePinMigration(!!user && !demoLoading && !demoError && !isDemoReadOnly);
   return null;
 }

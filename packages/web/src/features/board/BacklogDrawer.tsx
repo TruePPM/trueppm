@@ -23,6 +23,8 @@ import {
   ageInDays,
   type BacklogCardDensity,
 } from './BacklogBand';
+import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 const STORAGE_KEY = 'trueppm.board.backlogDrawer.open';
 
@@ -89,6 +91,7 @@ export function BacklogDrawer({
   onCardClick,
   readOnly = false,
 }: BacklogDrawerProps) {
+  const copy = useInboxCopy();
   const [open, setOpen] = useDrawerOpen();
   const { setNodeRef } = useDroppable({ id: BACKLOG_BAND_DROPPABLE_ID });
 
@@ -114,7 +117,7 @@ export function BacklogDrawer({
     return at < bt ? 1 : -1;
   });
 
-  const headerLabel = `${tasks.length} ${tasks.length === 1 ? 'idea' : 'ideas'}`;
+  const headerLabel = copy.countShort(tasks.length);
   const stalledLabel = stalled > 0 ? `${stalled} stalled` : null;
 
   return (
@@ -128,60 +131,62 @@ export function BacklogDrawer({
       ].join(' ')}
     >
       {/* Header row — disclosure caret + count + stalled count + hint + collapse */}
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={isExpanded}
-        aria-controls="backlog-drawer-body"
-        className="flex items-center gap-3 px-4 py-2 text-left
+      <Tooltip content={copy.countFilter}>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={isExpanded}
+          aria-controls="backlog-drawer-body"
+          className="flex items-center gap-3 px-4 py-2 text-left
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
-      >
-        <span
-          aria-hidden="true"
-          className="text-base text-neutral-text-secondary inline-block"
-          style={{
-            transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
-            transition: 'transform 150ms ease-out',
-          }}
         >
-          ▸
-        </span>
-        <span
-          id="backlog-drawer-heading"
-          className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
-        >
-          Backlog
-        </span>
-        <span aria-hidden="true" className="text-neutral-text-disabled">
-          ·
-        </span>
-        <span className="text-xs text-neutral-text-secondary">{headerLabel}</span>
-        {stalledLabel && (
-          <>
-            <span aria-hidden="true" className="text-neutral-text-disabled">
-              ·
-            </span>
-            <span
-              className="text-xs text-semantic-at-risk"
-              role="img"
-              aria-label={`${stalled} stalled ${stalled === 1 ? 'idea' : 'ideas'}`}
-            >
-              {stalledLabel}
-            </span>
-          </>
-        )}
-        <span className="flex-1" />
-        <span className="text-xs italic text-neutral-text-disabled hidden md:inline">
-          Drag a card down to defer it back to backlog
-        </span>
-      </button>
+          <span
+            aria-hidden="true"
+            className="text-base text-neutral-text-secondary inline-block"
+            style={{
+              transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+              transition: 'transform 150ms ease-out',
+            }}
+          >
+            ▸
+          </span>
+          <span
+            id="backlog-drawer-heading"
+            className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
+          >
+            {copy.drawerHeading}
+          </span>
+          <span aria-hidden="true" className="text-neutral-text-disabled">
+            ·
+          </span>
+          <span className="text-xs text-neutral-text-secondary">{headerLabel}</span>
+          {stalledLabel && (
+            <>
+              <span aria-hidden="true" className="text-neutral-text-disabled">
+                ·
+              </span>
+              <span
+                className="text-xs text-semantic-at-risk"
+                role="img"
+                aria-label={copy.stalledLabel(stalled)}
+              >
+                {stalledLabel}
+              </span>
+            </>
+          )}
+          <span className="flex-1" />
+          <span className="text-xs italic text-neutral-text-disabled hidden md:inline">
+            {copy.drawerHint}
+          </span>
+        </button>
+      </Tooltip>
 
       {/* Body — responsive card grid. Hidden when collapsed (no DOM remove so
           drop targets stay registered for transient mid-drag auto-expand). */}
       <div
         id="backlog-drawer-body"
         role="list"
-        aria-label="Backlog cards"
+        aria-label={copy.cardsLabel}
         hidden={!isExpanded}
         className="grid gap-2 px-4 pb-3"
         style={{
@@ -198,7 +203,7 @@ export function BacklogDrawer({
               className="flex items-center justify-center rounded-card border border-dashed border-neutral-border text-xs italic text-neutral-text-secondary py-3"
               role="status"
             >
-              No backlog yet — drag a card here to defer it.
+              {copy.empty}
             </div>
           </div>
         ) : (

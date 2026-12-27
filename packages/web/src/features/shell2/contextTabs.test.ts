@@ -111,8 +111,7 @@ describe('resolveContextTabs — project', () => {
       labelFor,
       carriedSearch: (view) => carriedFilterSearch('grid', view, '?owner=me&sort=name'),
     });
-    const to = (view: string) =>
-      m.tabs.flatMap((t) => t.toggles).find((t) => t.view === view)!.to;
+    const to = (view: string) => m.tabs.flatMap((t) => t.toggles).find((t) => t.view === view)!.to;
     expect(to('board')).toBe('/projects/ATL/board?owner=me');
     expect(to('schedule')).toBe('/projects/ATL/schedule?owner=me');
     expect(to('calendar')).toBe('/projects/ATL/calendar');
@@ -221,5 +220,45 @@ describe('resolveContextTabs — personal hidden views', () => {
       'calendar',
     ]);
     expect(m.tabs.some((t) => t.key === 'risks')).toBe(false);
+  });
+});
+
+describe('resolveContextTabs — Plan default by methodology', () => {
+  const planTarget = (
+    over: Partial<Parameters<typeof resolveContextTabs>[0]> = {},
+  ): string | undefined =>
+    resolveContextTabs({
+      userHiddenViews: [],
+      scope: 'project',
+      basePath: '/projects/ATL',
+      activeView: 'overview',
+      visibleViews: AGILE_NO_SCHEDULE,
+      labelFor,
+      ...over,
+    }).tabs.find((t) => t.key === 'plan')?.to;
+
+  it('opens Grid on an Agile project, leaving Schedule first in the toggle row', () => {
+    expect(planTarget({ methodology: 'AGILE' })).toBe('/projects/ATL/grid');
+  });
+
+  it('keeps Schedule on Waterfall and Hybrid', () => {
+    expect(planTarget({ methodology: 'WATERFALL', visibleViews: WATERFALL })).toBe(
+      '/projects/ATL/schedule',
+    );
+    expect(planTarget({ methodology: 'HYBRID', visibleViews: WATERFALL })).toBe(
+      '/projects/ATL/schedule',
+    );
+  });
+
+  it('keeps the active toggle on an Agile project', () => {
+    expect(planTarget({ methodology: 'AGILE', activeView: 'schedule' })).toBe(
+      '/projects/ATL/schedule',
+    );
+  });
+
+  it('falls back to the first visible toggle when Grid is hidden', () => {
+    expect(planTarget({ methodology: 'AGILE', userHiddenViews: ['grid'] })).toBe(
+      '/projects/ATL/schedule',
+    );
   });
 });

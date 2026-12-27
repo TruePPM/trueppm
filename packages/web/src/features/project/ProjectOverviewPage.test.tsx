@@ -1141,6 +1141,12 @@ describe('methodology-adaptive widget gating (#1765)', () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.queryByRole('region', { name: /critical path/i })).not.toBeInTheDocument();
+    // The header count and the Schedule health tile follow the hidden Schedule tab.
+    expect(screen.queryByText(/on critical path/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /schedule health.*view sprints/i })).toHaveAttribute(
+      'href',
+      '/projects/proj-1/sprints',
+    );
     // A baseline is a schedule artifact: its drift panel goes with the critical path.
     expect(screen.queryByRole('region', { name: /baseline drift/i })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: /backlog forecast/i })).toBeInTheDocument();
@@ -1158,6 +1164,10 @@ describe('methodology-adaptive widget gating (#1765)', () => {
       expect(screen.queryByRole('region', { name: /backlog forecast/i })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole('region', { name: /monte carlo forecast/i })).toBeInTheDocument();
+    expect(await screen.findByText(/on critical path/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /schedule health.*view the schedule/i }),
+    ).toHaveAttribute('href', '/projects/proj-1/schedule');
     expect(screen.getByRole('region', { name: /critical path/i })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /baseline drift/i })).toBeInTheDocument();
   });

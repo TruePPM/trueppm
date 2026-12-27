@@ -56,6 +56,7 @@ _EVENT_TYPE_CATEGORY: dict[str, str] = {
     NotificationEventType.TASK_MOVED_SPRINT.value: CATEGORY_TASKS,
     NotificationEventType.SPRINT_MEMBERSHIP_CHANGED.value: CATEGORY_TASKS,
     NotificationEventType.SPRINT_SCOPE_CHANGE_REQUESTED.value: CATEGORY_TASKS,
+    NotificationEventType.SPRINT_SCOPE_CHANGE_DECIDED.value: CATEGORY_TASKS,
     NotificationEventType.SPRINT_COMMITMENT_AT_RISK.value: CATEGORY_TASKS,
     # `tasks`, not `project` (#2964): the recipients are the people ASSIGNED to
     # the amended task, so it is an event about work they are on — the same

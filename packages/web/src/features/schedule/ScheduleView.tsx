@@ -35,7 +35,8 @@ import {
   type PointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
+import { useLocation } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { formatChord } from '@/lib/platform';
 import { useProjectId } from '@/hooks/useProjectId';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -194,7 +195,7 @@ import { ScheduleModeChip } from './toolbar/ScheduleModeChip';
 import { ImportModal } from '@/components/import/ImportModal';
 import { CsvImportWizard } from '@/components/import/CsvImportWizard';
 import { EmptyState } from '@/components/EmptyState';
-import { MethodologyEmptyState } from '@/features/shell/MethodologyEmptyState';
+import { AgileScheduleEmptyState } from './AgileScheduleEmptyState';
 import { MethodologyMismatchBanner } from '@/features/shell/MethodologyMismatchBanner';
 import { Button } from '@/components/Button';
 import { QueryErrorState } from '@/components/QueryErrorState';
@@ -789,10 +790,10 @@ export function resolveScheduleSeeding(input: {
  *
  * Two cases answer no. **Mobile** returns the dedicated `MobileSchedule` surface
  * instead of the split pane (#1670), so there is no panel. And an **AGILE
- * project with nothing scheduled** gets `MethodologyEmptyState` full-width: the
- * card says this view is not part of the project's workflow, and a live draft
- * row beside it would invite the author to fill in a form the card just said
- * does not apply.
+ * project with nothing scheduled** gets `AgileScheduleEmptyState` full-width: the
+ * card says there is nothing to draw yet and points at where agile work is
+ * planned, and a live draft row beside it would invite the author to fill in a
+ * form the card did not offer.
  */
 export function scheduleOutlineRendered(
   isMobile: boolean,
@@ -897,6 +898,26 @@ function commitCreateLink(
   );
 }
 
+/** The task a `#task-<id>` deep link names, or null. */
+function taskIdFromHash(hash: string): string | null {
+  return /^#task-(.+)$/.exec(hash)?.[1] ?? null;
+}
+
+/**
+ * The row a `#task-<id>` link names, which is exempt from the child-row cap for as long
+ * as this page is open. The store's scroll target cannot carry that: the list clears it on
+ * its next pass, often before the canvas is ready to scroll, and the row would be capped
+ * again. `linkedRowId` is kept after the hash goes, so opening a drawer does not take the
+ * row away; `hashTaskId` is only what the URL names now.
+ */
+function useHashLinkedRow() {
+  const { hash } = useLocation();
+  const hashTaskId = taskIdFromHash(hash);
+  const [linkedRowId, setLinkedRowId] = useState(hashTaskId);
+  if (hashTaskId !== null && hashTaskId !== linkedRowId) setLinkedRowId(hashTaskId);
+  return { hash, hashTaskId, linkedRowId };
+}
+
 /**
  * Deep-link scroll + pulse (issue 734). Scrolls the `#task-<id>` target into view
  * (horizontally to its date, vertically to its row) and fires the milestone pulse.
@@ -913,14 +934,18 @@ function runTaskHashDeepLink(ctx: {
   setPulsingMilestoneAt: (v: { x: number; y: number }) => void;
   setPulsingMilestoneId: (id: string) => void;
 }) {
-  const match = /^#task-(.+)$/.exec(ctx.hash);
-  if (!match) {
+  const taskId = taskIdFromHash(ctx.hash);
+  if (!taskId) {
     ctx.handledHashRef.current = null;
     return;
   }
   if (ctx.handledHashRef.current === ctx.hash) return;
   if (!ctx.engine || !ctx.scheduleScales) return;
-  const taskId = match[1];
+  // The opening frame can change the zoom in this same pass. Wait for the render that
+  // carries the new scale: until then the canvas is the old width, so the scroll would
+  // clamp and the pulse would be placed on the old scale.
+  // Compared by zoom, not identity: a task load rebuilds the engine's scale unannounced.
+  if (ctx.engine.scales?.pxPerMs !== ctx.scheduleScales.pxPerMs) return;
   const rowIdx = ctx.visibleTasks.findIndex((t) => t.id === taskId);
   if (rowIdx < 0) return; // task/tree not loaded yet — retry on next render
   const target = ctx.allTasks.find((t) => t.id === taskId);
@@ -1176,6 +1201,7 @@ export function ScheduleView() {
   const capHiddenIdsRef = useRef<ReadonlySet<string>>(new Set());
   const { selectedForCap: selectedTaskIdForCap, scrollTargetForCap: scrollTargetIdForCap } =
     useCapExemptIds(shellV2 && !noStartOnly, capHiddenIdsRef);
+  const { hash, hashTaskId, linkedRowId } = useHashLinkedRow();
 
   // Sprint lookup for the Duplicate Undo affordance (#477) and the blast-radius
   // hint (#480). The first page holds the oldest sprints, so the live ones are
@@ -1239,7 +1265,7 @@ export function ScheduleView() {
   // "send the stakeholder the critical-path-only view" was impossible as a link.
   // The display filters are mirrored into shareable query params; `?task=` (the
   // open drawer, issue #2031) round-trips through the same params object below.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
 
   // Focus mode and CP-only filter (issue #131) — seeded from / mirrored to URL.
   // These two, and Critical path below, are shell v1 controls. Shell v2 has no switch for
@@ -1258,7 +1284,19 @@ export function ScheduleView() {
   );
   // Mirror the display filters back into the URL so the filtered view is
   // shareable. Booleans are presence-encoded (`?cp=1`); false drops the key.
+  const displayParamsRef = useRef(searchParams);
+  displayParamsRef.current = searchParams;
   useEffect(() => {
+    // A write that changes nothing still navigates, and a navigation drops the
+    // `#task-<id>` hash a deep link arrived with before the scroll has read it.
+    const current = displayParamsRef.current;
+    const wanted = new URLSearchParams(current);
+    const flag = (key: string, on: boolean) => (on ? wanted.set(key, '1') : wanted.delete(key));
+    flag('focus', focusModeEnabled);
+    flag('cp', showCpOnly);
+    if (!shellV2) flag('crit', showCriticalOnly);
+    flag('ms', showMilestonesOnly);
+    if (wanted.toString() === current.toString()) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -1435,7 +1473,7 @@ export function ScheduleView() {
       const exempt = new Set<string>();
       for (const [id, state] of rowFilter.stateById) if (state !== 'dim') exempt.add(id);
       const byId = new Map(filtered.map((t) => [t.id, t]));
-      for (const id of [selectedTaskIdForCap, scrollTargetIdForCap]) {
+      for (const id of [selectedTaskIdForCap, scrollTargetIdForCap, linkedRowId]) {
         for (let cur = id ? byId.get(id) : undefined; cur; ) {
           exempt.add(cur.id);
           cur = cur.parentId ? byId.get(cur.parentId) : undefined;
@@ -1473,6 +1511,7 @@ export function ScheduleView() {
     showAllChildren,
     selectedTaskIdForCap,
     scrollTargetIdForCap,
+    linkedRowId,
     allTasks,
     expandedIds,
     showCriticalOnly,
@@ -1606,6 +1645,16 @@ export function ScheduleView() {
     expandAll(allIds.filter((id) => !doneSummaryIds.has(id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allTasks.length, isDemoReadOnly]);
+
+  // Open the phases above a deep-linked row. Must stay below the effect above and share
+  // its deps: that one replaces the whole expanded set, so each time it runs the linked
+  // row's phases have to be opened again. Never on a plain collapse, which is the user's.
+  useEffect(() => {
+    if (hashTaskId === null) return;
+    const ancestors = ancestorIdsOf(allTasks, [hashTaskId]);
+    if (ancestors.length > 0) expand(ancestors);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hashTaskId, allTasks.length, isDemoReadOnly]);
 
   const unscheduledTasks = useUnscheduledTasks(allTasks);
 
@@ -2117,6 +2166,9 @@ export function ScheduleView() {
       didInitialFrameRef.current = true;
       const w = openingWindow(todayIso, container.clientWidth);
       engine.setPxPerDay(w.pxPerDay);
+      // A deep link scrolls to its own task's dates; centering on today would undo it.
+      const linked = allTasks.find((t) => t.id === hashTaskId);
+      if (linked?.plannedStart ?? linked?.finish) return;
       // The spacer grows on the scales-change re-render; scroll after it lands or
       // the browser clamps the assignment (#2004).
       requestAnimationFrame(() => requestAnimationFrame(() => engine.scrollToDate(w.centerIso)));
@@ -2163,7 +2215,16 @@ export function ScheduleView() {
     } else {
       container.scrollLeft = framing.scrollLeft;
     }
-  }, [engine, scheduleScales, visibleTasks, rowHeight, isDemoReadOnly, shellV2]);
+  }, [
+    engine,
+    scheduleScales,
+    visibleTasks,
+    allTasks,
+    hashTaskId,
+    rowHeight,
+    isDemoReadOnly,
+    shellV2,
+  ]);
 
   // ADR-0132's data date (#2813): the floor the server applies to every
   // not-yet-finished task on the next CPM run. Read from the server's resolved
@@ -4386,7 +4447,6 @@ export function ScheduleView() {
   // arbitrary scroll position. Guarded by a ref so it fires once per hash and
   // only after the task tree + scales are ready (it re-attempts on the render
   // where they load, then latches).
-  const { hash } = useLocation();
   const handledHashRef = useRef<string | null>(null);
   useEffect(() => {
     runTaskHashDeepLink({
@@ -7709,24 +7769,6 @@ function ScheduleMainAreaEmptyState({
   | 'handleAddPhase'
   | 'setShowAddForm'
 > & { itl: ReturnType<typeof useIterationLabel> }) {
-  if (effectiveMethodology === 'AGILE') {
-    // AGILE hides this view's nav entry (methodologyTabs.ts), but the route
-    // stays reachable by direct URL on purpose (issue #2619). This
-    // methodology mismatch takes priority over build mode — an AGILE
-    // project has no schedule to build regardless of surface.
-    return (
-      <MethodologyEmptyState
-        className="h-full bg-neutral-surface"
-        projectId={projectId}
-        icon={GanttIcon}
-        title="Schedule isn't part of this project's workflow"
-        description={`This project runs on ${itl.lowerPlural}, not a phase-gated schedule.`}
-        adminHint={`If a full CPM schedule fits better here, switch the methodology in Settings.`}
-        primaryLabel={`Go to ${itl.plural}`}
-        primaryTo={projectId ? `/projects/${projectId}/sprints` : '#'}
-      />
-    );
-  }
   if (scheduleSeeding) {
     // #3312: a template apply is still writing. Fully replaces the blank
     // canvas rather than layering over it. That canvas's whole sentence is
@@ -7738,6 +7780,12 @@ function ScheduleMainAreaEmptyState({
     // larger element. AGILE keeps priority above: that project has no
     // schedule to build regardless of what is being written into it.
     return <ScheduleSeedingState />;
+  }
+  if (effectiveMethodology === 'AGILE') {
+    // After the seeding wait, which is a truer answer while a template is still
+    // writing. No blank canvas or build affordances here: an Agile team plans in
+    // the Grid and in iterations.
+    return <AgileScheduleEmptyState projectId={projectId} iterationPlural={itl.plural} />;
   }
   if (buildModeActive) {
     // #2733: a blank project is a canvas, not a card. The horizon draws

@@ -15,7 +15,7 @@
  * (IC personas) have flagged this scan cost on every board VoC pass since
  * the rail design.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { BuildModeRowMenu, type RowMenuItem } from '@/features/schedule/buildMode';
 import type { Task, TaskReadiness, TaskStatus } from '@/types';
 import { ReadinessChip } from './ReadinessChip';
@@ -23,6 +23,8 @@ import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { emptyReason } from './boardView/emptyReason';
 import { BoardIcon, ExternalLinkIcon, MilestoneIcon, WarningIcon } from '@/components/Icons';
+import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 /**
  * Per-row promote/demote wiring passed down from the board. `null` when the row
@@ -698,6 +700,17 @@ export interface QueueLayoutProps {
   onReorderGroup?: (entries: { id: string; serverVersion: number }[]) => void;
 }
 
+/** A group count, with its filter on hover and focus where the group has one to state. */
+function QueueCount({
+  filter,
+  children,
+}: {
+  filter?: string;
+  children: ReactElement<Record<string, unknown>>;
+}) {
+  return filter ? <Tooltip content={filter}>{children}</Tooltip> : children;
+}
+
 /** Groups the queue priority-sorts and therefore lets the user promote/demote
     within. Backlog is priority-sorted too but is not reorderable here (it has no
     queue-reorder slot); Recently done is immutable order. */
@@ -719,6 +732,7 @@ export function QueueLayout({
   canReorder = false,
   onReorderGroup,
 }: QueueLayoutProps) {
+  const copy = useInboxCopy();
   const groups = useMemo(() => groupTasksForQueue(tasks, now), [tasks, now]);
   // A group that is empty only because a lens hid its tasks must not read as an empty
   // group: "Nothing in the backlog." is false while My tasks hides the backlog.
@@ -777,18 +791,28 @@ export function QueueLayout({
               id={`queue-group-${group.key}`}
               className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
             >
-              {group.label}
+              {group.key === 'backlog' ? copy.queueHeading : group.label}
             </h2>
-            <span
-              className="inline-flex items-center justify-center rounded-full bg-neutral-surface-sunken
-                text-xs font-semibold text-neutral-text-secondary tppm-mono"
-              style={{ minWidth: 18, height: 16, padding: '0 6px' }}
-              role="img"
-              aria-label={`${group.tasks.length} ${group.tasks.length === 1 ? 'task' : 'tasks'}`}
-              data-testid={`queue-group-count-${group.key}`}
+            <QueueCount
+              filter={
+                group.key === 'nextUp'
+                  ? copy.nextUpFilter
+                  : group.key === 'backlog'
+                    ? copy.countFilter
+                    : undefined
+              }
             >
-              {group.tasks.length}
-            </span>
+              <span
+                className="inline-flex items-center justify-center rounded-full bg-neutral-surface-sunken
+                text-xs font-semibold text-neutral-text-secondary tppm-mono"
+                style={{ minWidth: 18, height: 16, padding: '0 6px' }}
+                role="img"
+                aria-label={`${group.tasks.length} ${group.tasks.length === 1 ? 'task' : 'tasks'}`}
+                data-testid={`queue-group-count-${group.key}`}
+              >
+                {group.tasks.length}
+              </span>
+            </QueueCount>
           </header>
           {group.tasks.length === 0 ? (
             <div
@@ -800,10 +824,12 @@ export function QueueLayout({
                 ? `${hiddenByGroup.get(group.key)} ${
                     hiddenByGroup.get(group.key) === 1 ? 'task is' : 'tasks are'
                   } hidden by your filters.`
-                : group.emptyCopy}
+                : group.key === 'backlog'
+                  ? copy.queueEmpty
+                  : group.emptyCopy}
             </div>
           ) : (
-            <div role="list" aria-label={group.label}>
+            <div role="list" aria-label={group.key === 'backlog' ? copy.queueHeading : group.label}>
               {group.tasks.map((task, index) => {
                 const phaseId = task.parentId ?? 'root';
                 const canReorderGroup =

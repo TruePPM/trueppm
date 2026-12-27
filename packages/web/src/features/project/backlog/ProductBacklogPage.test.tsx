@@ -1109,7 +1109,9 @@ describe('Health strip', () => {
     setData(makeBacklog());
     renderPage();
     expect(screen.getByText('90%')).toBeInTheDocument();
-    expect(screen.getByText('2 of 3 stories ready')).toBeInTheDocument();
+    const ready = screen.getByText('2 of 3 stories ready');
+    fireEvent.focus(ready);
+    expect(ready).toHaveAccessibleDescription(/^The product backlog: stories in Backlog status/);
     expect(screen.getByText('5 of 10 pts capacity')).toBeInTheDocument();
     expect(screen.getByText('all stories pointed')).toBeInTheDocument();
     expect(screen.getByText('3/4')).toBeInTheDocument();

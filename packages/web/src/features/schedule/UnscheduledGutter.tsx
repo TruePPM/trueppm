@@ -87,6 +87,35 @@ const COLLAPSED_KEY = 'trueppm.gantt.unscheduledGutter.collapsed';
  * cancels mid-drag (rule 28).
  */
 /**
+ * The holding section's words. A waterfall project has no ideas or product backlog
+ * (see `inboxCopy.ts`), so its tray says "Not started", which is also the status
+ * the section holds. "To Do" stays the other section's name, so the two differ.
+ */
+interface HoldingCopy {
+  heading: string;
+  ariaName: string;
+  empty: string;
+  countFilter: string;
+}
+
+const IDEAS_HOLDING: HoldingCopy = {
+  heading: 'Ideas',
+  ariaName: 'Ideas',
+  empty: 'No unscheduled ideas',
+  // What the Ideas count holds, so it is never read as the product backlog's count.
+  countFilter:
+    'Tasks in Backlog status with no dates that you can still schedule. Tasks locked to a sprint are listed under their sprint.',
+};
+
+const WATERFALL_HOLDING: HoldingCopy = {
+  heading: 'Not started',
+  ariaName: 'Not started',
+  empty: 'No unscheduled tasks that are not started',
+  countFilter:
+    'Tasks in Not started status with no dates that you can still schedule. Tasks locked to a sprint are listed under their sprint.',
+};
+
+/**
  * Whether a sprint-assigned Unscheduled row is read-only (#4938).
  *
  * The server's `dates_locked_by_sprint` verdict (#2984, ADR-0133) covers an undated
@@ -116,6 +145,8 @@ export function UnscheduledGutter({
   const itl = useIterationLabel();
   // Server-resolved today for the rows' date-gated disclosure (#3075).
   const { data: project } = useProject(projectId);
+  const holding =
+    project?.effective_methodology === 'WATERFALL' ? WATERFALL_HOLDING : IDEAS_HOLDING;
   // The walk control's hit target, resolved from the row-height owner rather
   // than a literal (rules 315/328): `ROW_HEIGHT_COARSE` on a coarse pointer,
   // 32px on a mouse to match the collapse toggle beside it. A `text-xs` count
@@ -688,16 +719,18 @@ export function UnscheduledGutter({
               )}
             </section>
 
-            {/* Backlog section */}
+            {/* Holding section (Ideas; "Not started" on waterfall): Backlog-status tasks the server would accept a date for */}
             <section
               role="group"
-              aria-label={`Backlog, ${countRows(backlogTasks.length)}`}
+              aria-label={`${holding.ariaName}, ${countRows(backlogTasks.length)}`}
               className="border-t border-neutral-border"
             >
               <div className="sticky top-0 z-10 bg-neutral-surface-sunken flex items-baseline gap-2 px-4 py-1.5">
-                <h3 className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
-                  Backlog ({backlogTasks.length})
-                </h3>
+                <Tooltip content={holding.countFilter}>
+                  <h3 className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
+                    {holding.heading} · Unscheduled ({backlogTasks.length})
+                  </h3>
+                </Tooltip>
                 {backlogTasks.length > 0 && (
                   <span className="hidden lg:inline ml-auto text-xs italic text-neutral-text-secondary">
                     drag onto the timeline to promote &amp; schedule
@@ -709,7 +742,7 @@ export function UnscheduledGutter({
                   role="status"
                   className="px-4 py-2 text-xs italic text-neutral-text-secondary"
                 >
-                  No backlog items
+                  {holding.empty}
                 </div>
               ) : (
                 backlogTasks.map((task) => (

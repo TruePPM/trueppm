@@ -141,11 +141,15 @@ export function mineOutside(places: MinePlaces): number {
  * The "My tasks" sentence: where the user's tasks are. "None assigned to you" is only
  * true when they have nothing anywhere in the project.
  */
-export function mineEmptyCopy(places: MinePlaces, scope: IterationScope | null): string {
+export function mineEmptyCopy(
+  places: MinePlaces,
+  scope: IterationScope | null,
+  holdingList = 'the backlog',
+): string {
   const { otherIteration, noIteration, parkedHere, parkedElsewhere } = places;
   const parkedPlace = places.parkedInBacklogOnly
-    ? 'in the backlog'
-    : 'in the backlog, on hold or in a hidden column';
+    ? `in ${holdingList}`
+    : `in ${holdingList}, on hold or in a hidden column`;
   const where = scope ? iterationName(scope) : 'this project';
 
   const elsewhere = [

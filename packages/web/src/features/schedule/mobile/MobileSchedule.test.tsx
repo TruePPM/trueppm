@@ -203,10 +203,10 @@ describe('MobileSchedule', () => {
     expect(screen.queryByRole('status', { name: 'Setting up your schedule' })).toBeNull();
   });
 
-  it('lets the methodology mismatch outrank the seeding wait', () => {
+  it('lets the seeding wait outrank the agile empty state', () => {
     renderSchedule({ tasks: [], seeding: true, effectiveMethodology: 'AGILE' });
-    expect(screen.getByText("Schedule isn't part of this project's workflow")).toBeInTheDocument();
-    expect(screen.queryByRole('status', { name: 'Setting up your schedule' })).toBeNull();
+    expect(screen.queryByText("No dated work to show yet")).toBeNull();
+    expect(screen.getByRole('status', { name: 'Setting up your schedule' })).toBeInTheDocument();
   });
 
   // #2619: AGILE hides this view's nav entry (methodologyTabs.ts), but the
@@ -214,10 +214,10 @@ describe('MobileSchedule', () => {
   // show the same explanatory state the desktop canvas does, not "No items yet".
   it('shows the methodology-mismatch empty state on an AGILE project', () => {
     renderSchedule({ tasks: [], effectiveMethodology: 'AGILE' });
-    expect(screen.getByText("Schedule isn't part of this project's workflow")).toBeInTheDocument();
+    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
     expect(screen.queryByText('No items yet')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to Sprints' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change methodology' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to Grid' })).toBeInTheDocument();
   });
 
   // #2619 finding A: the AGILE empty state above was the ONLY mismatch signal
@@ -232,7 +232,7 @@ describe('MobileSchedule', () => {
     expect(screen.getByRole('button', { name: 'Review methodology' })).toBeInTheDocument();
     // Disjointness: the banner and the empty state never co-occur.
     expect(
-      screen.queryByText("Schedule isn't part of this project's workflow"),
+      screen.queryByText("No dated work to show yet"),
     ).not.toBeInTheDocument();
   });
 
@@ -243,7 +243,7 @@ describe('MobileSchedule', () => {
 
   it("shows no banner on an EMPTY schedule under AGILE — that is the empty state's job", () => {
     renderSchedule({ tasks: [], effectiveMethodology: 'AGILE' });
-    expect(screen.getByText("Schedule isn't part of this project's workflow")).toBeInTheDocument();
+    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review methodology' })).not.toBeInTheDocument();
   });
 

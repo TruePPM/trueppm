@@ -16,7 +16,7 @@ vi.mock('react-router', async (importOriginal) => ({
 const state = vi.hoisted(() => ({
   projectId: 'p1' as string | null,
   project: undefined as unknown,
-  siblings: [] as { id: string; name: string }[],
+  siblings: [] as { id: string; name: string; effectiveMethodology?: string }[],
   isAdmin: null as boolean | null,
 }));
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => state.projectId }));
@@ -88,6 +88,14 @@ describe('DemoProjectSwitcher', () => {
     render(<DemoProjectSwitcher />);
     await openMenu();
     expect(screen.queryByText(MANAGE)).not.toBeInTheDocument();
+  });
+
+  it('lands on the Board of an agile sibling, which has no schedule in its workflow', async () => {
+    state.siblings = [{ id: 'p3', name: 'Platform Core', effectiveMethodology: 'AGILE' }];
+    render(<DemoProjectSwitcher />);
+    const user = await openMenu();
+    await user.click(screen.getByRole('menuitem', { name: 'Platform Core' }));
+    expect(navigate).toHaveBeenCalledWith('/projects/p3/board');
   });
 
   it('lists sibling projects (not the current one) and lands on their Schedule', async () => {

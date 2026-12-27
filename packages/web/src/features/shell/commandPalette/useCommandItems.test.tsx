@@ -730,9 +730,9 @@ describe('useCommandItems — tier assembly', () => {
     expect(atlas?.detail).toBe('Platform · 2h ago');
     // A project with no program drops the breadcrumb, keeping only recency.
     expect(items.get('recent:p2')?.detail).toBe('2h ago');
-    // Deep-links to the project overview.
+    // Opens the project; the bare URL resolves the view.
     atlas?.run();
-    expect(navigate).toHaveBeenCalledWith('/projects/p1/overview');
+    expect(navigate).toHaveBeenCalledWith('/projects/p1');
     // The hook was gated ON only because the query is empty (cold).
     expect(recentSearch).toHaveBeenCalledWith(true);
   });
@@ -764,7 +764,7 @@ describe('useCommandItems — tier assembly', () => {
       items.findIndex((i) => i.group === 'recent'),
     );
     harbor?.run();
-    expect(navigate).toHaveBeenCalledWith('/projects/p9/overview');
+    expect(navigate).toHaveBeenCalledWith('/projects/p9');
   });
 
   it('drops the Pinned strip once a query is typed', () => {

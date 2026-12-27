@@ -1,5 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { useSearchParams, type SetURLSearchParams } from 'react-router';
+import { type SetURLSearchParams } from 'react-router';
+import { usePageSearchParams } from './usePageSearchParams';
 
 /**
  * Write a single query param with replace semantics: set it when `value` is
@@ -59,7 +60,7 @@ export function setSearchParam(
 export function useUrlSelectedId(
   key: string,
 ): [string | null, Dispatch<SetStateAction<string | null>>] {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get(key));
   useEffect(() => {
     if (searchParams.get(key) === selectedId) return;

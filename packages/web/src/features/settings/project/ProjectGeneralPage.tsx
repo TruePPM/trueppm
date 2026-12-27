@@ -999,18 +999,18 @@ export function ProjectGeneralPage() {
           </FieldRow>
 
           {/* Pattern C (#3234): the select stays enabled and the copy stops
-              over-claiming. Nothing navigational reads default_view — /projects/:id
-              redirects on lensDefaultView(user.role_context) per ADR-0162, a
-              per-user frame that never consults the project column. The one
-              consumer is cosmetic (the blank-schedule facts strip). Kept editable
-              rather than disabled because it IS a real project-level statement of
-              intent; whether it should beat the lens is #3380, not a wiring bug. */}
+              over-claiming. Opening a project goes to the view the user last used
+              there, else their own View focus (role lens) view, else Overview;
+              the project column is a hint and never wins. The one other consumer
+              is cosmetic (the blank-schedule facts strip). Kept editable rather
+              than disabled because it IS a real project-level statement of
+              intent. */}
           <FieldRow
             label="Default view"
-            hint="Saved here, but it does not decide where you land — opening a project follows your own role-context lens."
+            hint="A hint only. Opening a project takes you to the view you last used there, else your View focus view, else Overview."
             help={fieldHelp({
               label: 'Default view',
-              body: "The view this project states it leads with. TruePPM does not route on it: opening a project takes you to the view your own role context prefers — Schedule for a delivery lens, Board for a Scrum Master lens — so two people opening the same project land in different places regardless of what is set here. The value is saved, returned by the API, and shown on an empty schedule as one of the project's stated facts.",
+              body: "The view this project states it leads with. It is a hint only and never decides where you land. Opening a project takes you to the view you last used in it; if you have not used it before, to the view your View focus prefers (Schedule for a delivery lens, Board for a Scrum Master lens); otherwise to Overview. So two people opening the same project can land in different places regardless of what is set here. The value is saved, returned by the API, and shown on an empty schedule as one of the project's stated facts.",
               docHref: 'administration/project-settings/#general',
             })}
           >

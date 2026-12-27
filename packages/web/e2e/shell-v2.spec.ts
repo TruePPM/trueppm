@@ -247,7 +247,7 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       await page.keyboard.press('ArrowRight'); // into the first child
       await expect(project).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/overview$`));
+      await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/today$`));
     });
 
     test('search narrows the tree without losing focus in the box', async ({ page }) => {

@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { PageFrame } from '@/components/page2/PageFrame';
@@ -48,6 +49,7 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useUrlSelectedId } from '@/hooks/useUrlSelectedId';
+import { useScrollLinkedCardIntoView } from '../useScrollLinkedCardIntoView';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCreateTask } from '@/hooks/useTaskMutations';
@@ -63,6 +65,8 @@ import {
   summarizeLane,
   type ColumnHead,
 } from './board2Model';
+import { inboxCopyFor } from '../inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 const WIP_DEFINITION =
   'Work-in-progress limit: the most cards this column should hold at once. It is advisory; a card can still be dropped over it.';
@@ -212,12 +216,13 @@ export function Board2Page() {
   useBoardOffline(projectIdOrNull);
   const { tasks, isLoading, error, dataUpdatedAt } = useScheduleTasks();
   const [selectedTaskId, setSelectedTaskId] = useUrlSelectedId('task');
+  useScrollLinkedCardIntoView();
   const updateStatus = useUpdateTaskStatus();
   const createTask = useCreateTask(projectIdOrNull);
   const online = useOnlineStatus();
   const { formatInstantTime } = useUserDateFormat();
   const isDesktop = useMinWidth(768);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const local = useBoardLocalFilters(projectIdOrNull, searchParams, setSearchParams);
   const { matches: matchesLocal } = local;
   // Sprint scope is the v1 hook: `?sprint=`, the smart default and the closed-sprint write
@@ -364,13 +369,14 @@ export function Board2Page() {
     ],
     [backlogOpen, isDesktop, columns],
   );
-  const labelOf = (s: TaskStatus) =>
-    s === 'BACKLOG' ? 'Backlog' : (columns.find((c) => c.status === s)?.label ?? s);
 
   // Export PDF reuses the v1 print surface (ADR-0159): it mounts off-screen only while
   // an export runs, from the same filtered lanes the board shows, so the PDF honors
   // the active filter and lane grouping with no second derivation.
   const { data: projectDetail } = useProject(projectIdOrNull);
+  const copy = inboxCopyFor(projectDetail?.effective_methodology ?? projectDetail?.methodology);
+  const labelOf = (s: TaskStatus) =>
+    s === 'BACKLOG' ? copy.listName : (columns.find((c) => c.status === s)?.label ?? s);
   const { user: currentUser } = useCurrentUser();
   // The PDF carries only the filtered cards, so its footer has to say what narrowed them.
   const facetSummary = [
@@ -567,7 +573,7 @@ export function Board2Page() {
           aria-pressed={backlogOpen}
           onClick={() => setBacklogOpen((v) => !v)}
         >
-          Backlog pane
+          {copy.paneToggle}
         </button>
       )}
       <Popover
@@ -809,17 +815,20 @@ export function Board2Page() {
       </div>
       {backlogOpen && (
         <aside
-          aria-label="Backlog"
+          aria-label={copy.listName}
           data-testid="board2-backlog"
           className="w-[248px] shrink-0 rounded-md border border-p1-hairline p-2"
           onDragOver={(e) => canCompose && e.preventDefault()}
           onDrop={() => dragged.current && move(dragged.current, 'BACKLOG')}
         >
-          <h2 className="m-0 mb-2 text-xs font-semibold text-p1-text-2">
-            Backlog · {shownBacklog.length}
-          </h2>
+          <h2 className="m-0 mb-1 text-xs font-semibold text-p1-text-2">{copy.eyebrow}</h2>
+          <p className="m-0 mb-2 text-xs text-p1-text-2">
+            <Tooltip content={copy.countFilter}>
+              <span>{copy.countSentence(shownBacklog.length)}</span>
+            </Tooltip>
+          </p>
           {backlog.length > 0 && shownBacklog.length === 0 ? (
-            <p className="m-0 text-sm text-p1-text-2">No backlog cards match the filter.</p>
+            <p className="m-0 text-sm text-p1-text-2">{copy.paneNoMatch}</p>
           ) : backlog.length === 0 ? (
             <div
               data-testid="board2-backlog-empty"
@@ -833,7 +842,7 @@ export function Board2Page() {
                   className={PAGE_BUTTON}
                   onClick={() => setAdding('BACKLOG')}
                 >
-                  Add to backlog
+                  {copy.addTo}
                 </Button>
               )}
               {canImport && (
@@ -963,14 +972,14 @@ export function Board2Page() {
           >
             <input
               ref={newInput}
-              aria-label={adding === 'BACKLOG' ? 'New backlog card name' : 'New card name'}
+              aria-label={adding === 'BACKLOG' ? copy.newCardLabel : 'New card name'}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setAdding(null)}
               className={`h-9 min-w-0 flex-1 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 max-md:h-11 ${FOCUS_RING}`}
             />
             <Button size="sm" type="submit" className={PAGE_BUTTON}>
-              {adding === 'BACKLOG' ? 'Add to backlog' : 'Add'}
+              {adding === 'BACKLOG' ? copy.addTo : 'Add'}
             </Button>
           </form>
         )}

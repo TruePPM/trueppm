@@ -18,6 +18,10 @@ interface WsTicketResponse {
  * including each reconnect attempt.
  */
 export async function fetchWsTicket(): Promise<string> {
-  const { data } = await apiClient.post<WsTicketResponse>('/ws/ticket/');
+  // Socket setup, not a change the user made: the read-only demo refuses it and
+  // must not answer with its "not saved" toast.
+  const { data } = await apiClient.post<WsTicketResponse>('/ws/ticket/', undefined, {
+    demoRefusalHandled: true,
+  });
   return data.ticket;
 }

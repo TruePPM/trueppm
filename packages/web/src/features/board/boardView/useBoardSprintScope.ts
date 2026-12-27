@@ -79,8 +79,16 @@ export function useBoardSprintScope(
         : resolveDefault(sprints),
     [defaultInUrl, urlSprintId, defaultLoading, allTasksFor, projectId, resolveDefault, sprints],
   );
-  // `none` ("in no sprint") is a filter, not a sprint the board can be scoped to.
-  const noSprint = !defaultInUrl && urlSprintId === SPRINT_NONE;
+  // `none` ("in no sprint") is a filter, not a sprint the board can be scoped to. The v1 board
+  // reads it as All tasks (the v2 board keeps it as a removable filter chip): a link
+  // to an unsprinted task must not leave the default sprint scope, or a sprint id
+  // nothing matches, hiding the card it points at.
+  const noSprint = urlSprintId === SPRINT_NONE;
+  // Removing that filter widens to All tasks. Falling back to the default sprint would
+  // hide the very cards the filter was showing.
+  useEffect(() => {
+    if (noSprint) setAllTasksFor(projectId);
+  }, [noSprint, projectId]);
   const selectedSprintId = noSprint ? null : (urlSprintId ?? appliedDefault);
   const selectedSprint = useMemo(
     () => sprints.find((s) => s.id === selectedSprintId) ?? null,

@@ -139,7 +139,7 @@ function BoardCardImpl(props: BoardCardProps) {
   const pointerListeners = { ...listeners };
   delete pointerListeners.onKeyDown;
   const dragProps = readOnly
-    ? { 'data-board-card': '', ...pointerTracking }
+    ? { 'data-board-card': task.id, ...pointerTracking }
     : {
         ...pointerListeners,
         ...attributes,
@@ -148,7 +148,7 @@ function BoardCardImpl(props: BoardCardProps) {
         'aria-disabled': undefined,
         'aria-roledescription': undefined,
         'aria-describedby': undefined,
-        'data-board-card': '',
+        'data-board-card': task.id,
         ...pointerTracking,
       };
 

@@ -245,7 +245,7 @@ Each row: `id`, `captured_at`, `triggered_by` (`recompute`, `scheduled` or `manu
 
 ### Sprint forecast
 
-`GET /projects/{id}/sprint-forecast/` forecasts how many sprints the remaining committed backlog will take, from a velocity simulation. It is gated like `forecast/`: below the velocity audience every figure is withheld and `velocity_suppressed` is `true`.
+`GET /projects/{id}/sprint-forecast/` forecasts how many sprints the remaining sprint work will take, from a velocity simulation. It is gated like `forecast/`: below the velocity audience every figure is withheld and `velocity_suppressed` is `true`.
 
 | Field | Type | Meaning |
 |---|---|---|

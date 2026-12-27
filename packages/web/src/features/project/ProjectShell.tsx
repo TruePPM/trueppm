@@ -7,6 +7,7 @@ import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import { useProjectWebSocket } from '@/hooks/useProjectWebSocket';
 import { useRecordProjectVisit } from '@/hooks/useRecordProjectVisit';
+import { useRecordLastProjectView } from '@/features/shell/lastProjectView';
 import { useSchedulerStore } from '@/stores/schedulerStore';
 import { ProjectNotFound } from './ProjectNotFound';
 import { QueryErrorState } from '@/components/QueryErrorState';
@@ -94,6 +95,7 @@ export function ProjectShell() {
   // Record a real last-visited ping so the app's landing default lands the user
   // on the project they actually last opened (ADR-0150). Fire-and-forget.
   useRecordProjectVisit(projectUnavailable ? null : projectId);
+  useRecordLastProjectView(projectUnavailable ? null : projectId);
 
   const isRecalculating = useSchedulerStore((s) => s.isRecalculating);
 
