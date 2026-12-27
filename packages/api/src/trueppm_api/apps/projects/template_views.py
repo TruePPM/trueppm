@@ -1267,7 +1267,9 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                     f"Nothing was queued. ``{TEMPLATE_RETIRED_CODE}``: the template is "
                     "retired, so pick one the gallery still lists. "
                     f"``{APPLY_IN_PROGRESS_CODE}``: this template is still being applied to "
-                    "the project with a different ``exclude_phases``, so wait for that one."
+                    "the project with a different ``exclude_phases``, or another template "
+                    "is still being applied and the project has no rows yet. Wait for "
+                    "that application to finish."
                 )
             ),
         },

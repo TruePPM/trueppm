@@ -212,6 +212,9 @@ The blank Schedule's **Ways to fill this project** panel will offer **Apply a
 template**. It will open the same gallery, scoped to the project's program, and the
 rows will arrive the same way, with the same banner and the same undo.
 
+While that first template is still being written, a second one will be refused, even
+after you reload the page or from the API. Wait for it to finish.
+
 The entry will be on the desktop Schedule only. Phone-sized screens will not offer it, and
 neither will an agile project.
 

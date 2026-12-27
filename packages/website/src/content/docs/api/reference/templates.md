@@ -95,6 +95,9 @@ them. Leave the field out, or send `[]`, to apply the whole template.
 - A second `apply` of the same template while the first is still running returns the first
   application, but only when both leave out the same rows. Otherwise it will be a **`409`**
   with `code: apply_in_progress`.
+- While a project has no rows, applying a second, different template before the first
+  application finishes will be a **`409`** with the same code. A project that has rows
+  will still queue it.
 - [Template divergence](/features/project-templates/#template-divergence) will return the
   same `excluded_phases`. They are never part of `removed`.
 :::
