@@ -2370,3 +2370,54 @@ async def test_a_server_error_body_is_not_passed_on(settings: Settings) -> None:
     body = {"detail": "secret", "finish": ["secret"]}
     message = await _whatif_error(settings, httpx.Response(500, json=body))
     assert message.endswith("HTTP 500.") and "secret" not in message
+
+
+_BLANK_UUID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+@pytest.mark.parametrize("value", ["", " \t"])
+@pytest.mark.parametrize("name", ["status", "sprint", "type", "q", "owner", "label", "due", "epic"])
+async def test_list_tasks_refuses_a_blank_filter_before_any_request(
+    settings: Settings, name: str, value: str
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        with pytest.raises(ToolError, match=f"{name} must not be blank"):
+            await server.call_tool("list_tasks", {"project_id": _BLANK_UUID, name: value})
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "scope"),
+    [
+        ("get_resource_allocation", "project_id"),
+        ("get_resource_contention", "program_id"),
+    ],
+)
+async def test_resource_tools_refuse_an_empty_resource_ids_before_any_request(
+    settings: Settings, tool_name: str, scope: str
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        with pytest.raises(ToolError, match="resource_ids must not be empty"):
+            await server.call_tool(tool_name, {scope: _BLANK_UUID, "resource_ids": []})
+
+
+async def test_omitted_and_null_filters_are_still_not_sent(settings: Settings) -> None:
+    seen: list[dict[str, str]] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json(_page([]))
+
+    client = _client(settings, {"tasks/": route})
+    server = build_server(client)
+    async with client:
+        await server.call_tool("list_tasks", {"project_id": _BLANK_UUID})
+        await server.call_tool("list_tasks", {"project_id": _BLANK_UUID, "q": None, "status": None})
+    assert seen == [{"project": _BLANK_UUID}] * 2
