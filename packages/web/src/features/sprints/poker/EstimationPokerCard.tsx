@@ -74,8 +74,13 @@ export function EstimationPokerCard({
   const liveTaskIds = new Set(sessions.map((s) => s.task.id));
   const nextCandidate = unestimated.find((c) => !liveTaskIds.has(c.id)) ?? null;
 
-  // Facilitator's chosen commit value (defaults to the consensus once revealed).
-  const [commitChoice, setCommitChoice] = useState<number | null>(null);
+  // Facilitator's chosen commit value (defaults to the consensus once revealed), tied to
+  // its round: the card stays mounted when the live round changes under it.
+  const [choice, setChoice] = useState<{ sessionId: string; value: number | null }>({
+    sessionId: '',
+    value: null,
+  });
+  const commitChoice = liveSession && choice.sessionId === liveSession.id ? choice.value : null;
 
   // The facilitator's draft "why", tied to its round so it never carries to the next
   // one, and held here so a re-vote does not throw it away.
@@ -124,13 +129,13 @@ export function EstimationPokerCard({
           session={liveSession}
           canFacilitate={canFacilitate}
           commitChoice={commitChoice ?? consensusDefault(liveSession)}
-          onPick={setCommitChoice}
+          onPick={(value) => setChoice({ sessionId: liveSession.id, value })}
           rationale={rationale}
           onRationaleChange={(text) => setDraft({ sessionId: liveSession.id, text })}
           onCommit={(points) => {
             commit.mutate(
               { sprintId, sessionId: liveSession.id, points, rationale },
-              { onSuccess: () => setCommitChoice(null) },
+              { onSuccess: () => setChoice({ sessionId: '', value: null }) },
             );
           }}
           onReopen={() => reopen.mutate({ sprintId, sessionId: liveSession.id })}

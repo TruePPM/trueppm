@@ -292,4 +292,26 @@ describe('EstimationPokerCard', () => {
     const { container } = renderCard();
     expect(container.querySelector('details')).toBeNull();
   });
+
+  it('a value picked on one round is not pre-selected on the next', () => {
+    useSprintPokerMock.mockReturnValue({ sessions: [revealed()], isLoading: false, error: null });
+    const card = (
+      <EstimationPokerCard scale="fibonacci" sprintId="sp1" candidates={CANDIDATES} canFacilitate />
+    );
+    const { rerender } = render(card);
+    fireEvent.click(screen.getByRole('radio', { name: '8 points' }));
+    expect(screen.getByRole('button', { name: /Commit · 8 points/ })).toBeTruthy();
+
+    useSprintPokerMock.mockReturnValue({ sessions: [], isLoading: false, error: null });
+    rerender(<EstimationPokerCard {...card.props} />);
+    useSprintPokerMock.mockReturnValue({
+      sessions: [revealed({ id: 's2' })],
+      isLoading: false,
+      error: null,
+    });
+    rerender(<EstimationPokerCard {...card.props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Commit · 3 points/ }));
+    expect(commitMock.mock.calls[0][0]).toMatchObject({ sessionId: 's2', points: 3 });
+  });
 });
