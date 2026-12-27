@@ -126,7 +126,7 @@ async function setup(page: import('@playwright/test').Page) {
 }
 
 test.describe('Story detail drawer (#1043)', () => {
-  test('opens on row click and batches a title edit through the Save bar', async ({ page }) => {
+  test('opens on row click and saves a title edit on leaving the field', async ({ page }) => {
     const { taskPatches } = await setup(page);
     await page.goto(`${BASE_URL}/product-backlog`);
 
@@ -135,11 +135,10 @@ test.describe('Story detail drawer (#1043)', () => {
     const drawer = page.getByRole('dialog', { name: 'Failover handling' });
     await expect(drawer).toBeVisible({ timeout: 10_000 });
 
-    // No Save bar until dirty.
-    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0);
-
     await drawer.getByLabel('Story title').fill('Failover handling v2');
-    await drawer.getByRole('button', { name: 'Save' }).click();
+    // No Save bar, dirty or not.
+    await expect(drawer.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+    await drawer.getByLabel('Story title').blur();
 
     await expect.poll(() => taskPatches.length).toBeGreaterThan(0);
     expect(taskPatches[0]).toMatchObject({ name: 'Failover handling v2' });

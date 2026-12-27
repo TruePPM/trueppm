@@ -4243,9 +4243,7 @@ function TaskNameContent(props: TaskNameContentProps) {
   const prompting = props.recalcPrompt?.taskId === props.task.id;
   return (
     <div
-      // The end of the cell is left to the row's ⋯ button, which is positioned over it: a
-      // control that reaches there covers ⋯, or is covered by it.
-      className="flex shrink-0 min-w-0 items-center gap-1 overflow-hidden pr-6"
+      className="flex shrink-0 min-w-0 items-center gap-1 overflow-hidden"
       style={{ width: taskNameWidth }}
     >
       <TaskNameLabel {...props} />
