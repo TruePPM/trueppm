@@ -1262,8 +1262,11 @@ def simulate_and_record_monte_carlo(
     # arithmetic, this layer only loads rates, assignments and actual cost.
     from trueppm_api.apps.projects.cost import mc_cost_inputs, mc_cost_record
 
-    cost_model, project_cost = mc_cost_inputs(
-        project.pk, [t.id for t in graph.tasks], float(sched_calendar.hours_per_day)
+    cost_model, project_cost, cost_publishable = mc_cost_inputs(
+        project.pk,
+        graph.tasks,
+        float(sched_calendar.hours_per_day),
+        uses_velocity=bool(velocity_samples),
     )
     try:
         # Checked here, before simulating, so a cost input the engine refuses (negative
@@ -1422,7 +1425,7 @@ def simulate_and_record_monte_carlo(
         status_date=mc_status_date,
         plan_version=plan_version,
         cpm_finish_at_day_start=cpm_finish_at_day_start,
-        cost_forecast=mc_cost_record(mc_result.cost, project_cost),
+        cost_forecast=mc_cost_record(mc_result.cost, project_cost, publishable=cost_publishable),
     )
     # Not cached: tells the caller whether their run became the shared latest forecast.
     result_dict["stored_as_latest"] = store_as_latest

@@ -50,7 +50,12 @@ The page then shows the budget, the actual cost, the P80 cost and when they were
 
 - **Rounded.** Actual cost and P80 cost are rounded to two significant digits: 28,725 shows as 29,000. The budget shows as you entered it.
 - **Taken when you make the link.** The figures do not change afterwards.
-- **Left out** when the server cannot compute the project's cost, or when fewer than three people have time with a rate above zero. With one or two people, the total would give away what one of them is paid.
+- **Left out** when the server cannot compute the project's cost, or when too few people account for it. All three of these must hold, counting labor only (expenses do not help):
+  - at least three people have time with a rate above zero;
+  - no one person accounts for more than 50% of the labor cost;
+  - no two people together account for more than 80% of it.
+- **P80 cost can be left out on its own.** It also contains work still to do, so the same three limits apply to the remaining labor in the simulation, with the largest people taken at their pessimistic estimates. P80 cost is left out too when the simulation sizes any assigned work from the team's velocity, and until you run a new simulation if the last one was recorded before these limits existed.
+- **Not a guarantee.** The limits and the rounding make a person's rate hard to work out from a total. They do not make it impossible: someone who knows a person's hours, or what others are paid, can still narrow it down. Leave the setting off if that matters on your project.
 - **Turning it on** affects only links you make from then on.
 - **Turning it off** removes cost from every existing link at once, and turning it on again does not bring it back. A page someone already has open keeps what it shows until they reload it.
 

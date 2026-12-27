@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer, inline_serializer
 from rest_framework import serializers, status
@@ -1494,18 +1494,24 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
 
     def update(self, instance: Project, validated_data: dict[str, Any]) -> Project:
         """Route a ``code`` change through ``assign_key``; erase shared cost on switch-off."""
-        _assign_key_on_update(self, instance, validated_data)
-        stops_sharing_cost = (
-            instance.show_cost_on_share_links
-            and validated_data.get("show_cost_on_share_links") is False
+        from trueppm_api.apps.projects.share_services import (
+            erase_shared_cost,
+            lock_share_cost_setting,
         )
-        project = super().update(instance, validated_data)
-        if stops_sharing_cost:
-            # After the save, whose row lock a concurrent mint waits on (_freeze_cost), and
-            # in the same transaction, so "off" and the erase land together.
-            from trueppm_api.apps.projects.share_services import erase_shared_cost
 
-            erase_shared_cost(project)
+        _assign_key_on_update(self, instance, validated_data)
+        # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
+        # this only makes the lock, the save and the erase one for any other caller.
+        with transaction.atomic(savepoint=False):
+            # The save writes every column, so an edit that does not name the setting must
+            # carry the committed value, not the one loaded before the lock.
+            lock_share_cost_setting(instance)
+            project = super().update(instance, validated_data)
+            if validated_data.get("show_cost_on_share_links") is False:
+                # Whatever this request loaded: the setting may have been turned on, and a
+                # link made, since then. The lock also holds off a concurrent mint
+                # (_freeze_cost), which then reads "off".
+                erase_shared_cost(project)
         return project
 
     def get_member_count(self, obj: Project) -> int | None:
@@ -3427,7 +3433,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         return _validate_key_field(self, value, "program")
 
     def update(self, instance: Program, validated_data: dict[str, Any]) -> Program:
-        """Route a ``code`` change through ``assign_key``; erase shared cost on switch-off."""
+        """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
         _assign_key_on_update(self, instance, validated_data)
         return super().update(instance, validated_data)
 

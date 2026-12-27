@@ -8,27 +8,42 @@ link, a token, or a total that can be divided back into one person's rate.
 
 from __future__ import annotations
 
+import datetime
 import json
 import secrets
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from tests.apps.projects import cost_helpers as h
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.projects import share_services
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
-from trueppm_api.apps.projects.cost import _public_amount
+from trueppm_api.apps.projects.cost import (
+    CostLine,
+    ProjectCost,
+    _labor_mix_is_publishable,
+    _public_amount,
+    _run_cost_is_publishable,
+)
 from trueppm_api.apps.projects.models import (
     SCOPE_LEGACY_FULL,
     ApiToken,
+    Expense,
     Project,
     ShareContentKind,
     ShareLink,
+    Task,
 )
+from trueppm_api.apps.resources.models import Resource
+from trueppm_api.apps.scheduling.models import MonteCarloRun
 
 pytestmark = pytest.mark.django_db
 
@@ -291,3 +306,288 @@ def test_each_flip_is_on_the_history_record_with_who_did_it(world: dict[str, Any
 )
 def test_public_amount_keeps_two_significant_digits(raw: str, shown: str) -> None:
     assert _public_amount(Decimal(raw)) == shown
+
+
+# --- One person carrying most of the cost -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("amounts", "ok"),
+    [
+        (("1", "1", "1"), True),
+        (("50", "25", "25"), True),  # the largest at exactly 50%
+        (("50.01", "25", "24.99"), False),
+        (("40", "40", "20"), True),  # the two largest at exactly 80%
+        (("40.01", "40", "19.99"), False),
+        (("41", "39.5", "10", "9.5"), False),
+        (("30", "30", "20", "20"), True),
+        (("50", "50"), False),
+        (("50", "50", "0"), False),  # a person at zero cost hides nobody
+        ((), False),
+    ],
+)
+def test_labor_mix_limits(amounts: tuple[str, ...], ok: bool) -> None:
+    pairs = [(Decimal(a), Decimal(a)) for a in amounts]
+    assert _labor_mix_is_publishable(pairs) is ok
+    assert _labor_mix_is_publishable(reversed(pairs)) is ok
+
+
+@pytest.mark.parametrize(
+    ("highs", "ok"),
+    [
+        (("20", "10", "10"), True),  # 20 of 20 + 20: exactly half
+        (("20.02", "10", "10"), False),
+        (("20", "20", "10"), True),  # 40 of 40 + 10: exactly 80%
+        (("20.1", "20", "10"), False),
+    ],
+)
+def test_labor_mix_tests_the_largest_at_their_high_estimate(
+    highs: tuple[str, ...], ok: bool
+) -> None:
+    assert _labor_mix_is_publishable([(Decimal(10), Decimal(h)) for h in highs]) is ok
+
+
+def _dominate(world: dict[str, Any]) -> None:
+    """The first person ends on 16,667 h against 100 h for each of the others."""
+    h.log(world["task"], world["people"][0], 1_000_020 - 6000)
+
+
+def _shared(world: dict[str, Any]) -> Any:
+    """What the public page of a link made now says about cost."""
+    c, p = world["client"], world["p"]
+    assert _set(c, p, True).status_code == 200
+    return _open(_mint(c, p, _update(c, p))["token"]).json()["cost"]
+
+
+def test_withheld_when_one_person_carries_the_cost(world: dict[str, Any]) -> None:
+    """Published, the total over that person's hours would be within 2% of their rate."""
+    _dominate(world)
+    assert _shared(world) is None
+
+
+def test_expenses_do_not_make_a_dominated_total_publishable(world: dict[str, Any]) -> None:
+    _dominate(world)
+    Expense.objects.create(
+        project=world["p"],
+        category="rental",
+        kind="one_time",
+        amount=Decimal("9000000.00"),
+        date=datetime.date(2026, 1, 5),
+    )
+    assert _shared(world) is None
+
+
+# --- P80 cost has its own mix: the work still to do ---------------------------------
+
+
+def _plan(world: dict[str, Any], *days: int) -> None:
+    """Give each person one open task of that many days."""
+    for i, duration in enumerate(days):
+        task = Task.objects.create(project=world["p"], name=f"Left {i}", duration=duration)
+        h.assign(task, Resource.objects.get(user=world["people"][i]))
+
+
+def _simulate(world: dict[str, Any]) -> MonteCarloRun:
+    p = world["p"]
+    resp = world["client"].post(
+        f"/api/v1/projects/{p.pk}/monte-carlo/", {"n_simulations": 100}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+    assert "publishable" not in resp.content.decode()
+    run: MonteCarloRun = MonteCarloRun.objects.filter(project=p).latest("taken_at")
+    assert run.cost_forecast is not None and run.cost_forecast["p80"] is not None
+    return run
+
+
+def test_p80_is_published_when_the_remaining_work_is_spread(world: dict[str, Any]) -> None:
+    _plan(world, 5, 5, 5)
+    _simulate(world)
+    cost = _shared(world)
+    # 28,725 + 5 d x 8 h x (118.37 + 91.11 + 77.77) = 40,215.
+    assert cost["p80_cost"] == "40000.00"
+    assert cost["p80_as_of"] is not None
+
+
+@pytest.mark.parametrize("days", [(200, 1, 1), (5, 5), (5,)])
+def test_p80_is_withheld_when_few_people_hold_the_remaining_work(
+    world: dict[str, Any], days: tuple[int, ...]
+) -> None:
+    """Logged time is spread, but P80 minus actual cost is one person's plan x rate."""
+    _plan(world, *days)
+    _simulate(world)
+    cost = _shared(world)
+    assert cost["actual_cost"] == "29000.00"
+    assert cost["p80_cost"] is None
+    assert cost["p80_as_of"] is None
+
+
+def test_p80_is_judged_on_the_time_logged_when_it_ran(world: dict[str, Any]) -> None:
+    _plan(world, 5, 5, 5)
+    _dominate(world)
+    _simulate(world)
+    for person in world["people"][1:]:  # by now the logged time is spread again
+        h.log(world["task"], person, 1_200_000)
+    cost = _shared(world)
+    assert cost["actual_cost"] is not None
+    assert cost["p80_cost"] is None
+
+
+def test_p80_is_withheld_for_a_run_recorded_without_the_verdict(world: dict[str, Any]) -> None:
+    _plan(world, 5, 5, 5)
+    run = _simulate(world)
+    record = dict(run.cost_forecast or {})
+    assert record.pop("publishable") is True
+    MonteCarloRun.objects.filter(pk=run.pk).update(cost_forecast=record)
+    assert _shared(world)["p80_cost"] is None
+
+
+def _sched_task(tid: str, days: int, **over: Any) -> Any:
+    from trueppm_scheduler import Task as SchedTask
+
+    return SchedTask(id=tid, name=tid, duration=datetime.timedelta(days=days), **over)
+
+
+def _run_ok(tasks: list[Any], *, uses_velocity: bool = False) -> bool:
+    """The verdict for one person per task, all on one rate, with logged time spread."""
+    cost = ProjectCost(project_id="p", budget=None, percent_complete=None)
+    cost.lines = [CostLine(None, i, "", 60, Decimal(100)) for i in range(3)]
+    rows = [(t.id, f"r{i}", Decimal(1), Decimal(100), i) for i, t in enumerate(tasks)]
+    return _run_cost_is_publishable(cost, tasks, rows, uses_velocity=uses_velocity)
+
+
+def _est(low: int, likely: int, high: int) -> dict[str, datetime.timedelta]:
+    return {
+        "optimistic_duration": datetime.timedelta(days=low),
+        "most_likely_duration": datetime.timedelta(days=likely),
+        "pessimistic_duration": datetime.timedelta(days=high),
+    }
+
+
+def test_run_verdict_weighs_only_what_is_left() -> None:
+    a, b, c = (_sched_task(x, 10) for x in "abc")
+    assert _run_ok([a, b, c]) is True
+    # Nearly finished work leaves the other two holding almost all of what remains.
+    assert _run_ok([a, b, _sched_task("c", 10, percent_complete=90.0)]) is False
+    assert _run_ok([a, b, _sched_task("c", 10, percent_complete=100.0)]) is False
+    # Nothing left for anyone: P80 is the logged cost, which passed on its own.
+    assert _run_ok([_sched_task(x, 10, percent_complete=100.0) for x in "abc"]) is True
+
+
+def test_run_verdict_uses_pessimistic_estimates() -> None:
+    b, c = _sched_task("b", 10), _sched_task("c", 10)
+    assert _run_ok([_sched_task("a", 10, **_est(8, 10, 12)), b, c]) is True
+    assert _run_ok([_sched_task("a", 10, **_est(8, 10, 90)), b, c]) is False
+
+
+def test_run_verdict_refuses_velocity_sized_work() -> None:
+    from trueppm_scheduler import DeliveryMode
+
+    story = _sched_task("a", 10, delivery_mode=DeliveryMode.SCRUM, story_points=5)
+    tasks = [story, _sched_task("b", 10), _sched_task("c", 10)]
+    assert _run_ok(tasks) is True  # no velocity history: the engine uses the duration
+    assert _run_ok(tasks, uses_velocity=True) is False
+
+
+def test_one_person_with_two_resources_counts_once() -> None:
+    cost = ProjectCost(project_id="p", budget=None, percent_complete=None)
+    cost.lines = [CostLine(None, i, "", 60, Decimal(100)) for i in range(3)]
+    tasks = [_sched_task(x, 10) for x in "abc"]
+    rows = [(t.id, f"r{i}", Decimal(1), Decimal(100), i // 2) for i, t in enumerate(tasks)]
+    assert _run_cost_is_publishable(cost, tasks, rows, uses_velocity=False) is False
+
+
+# --- Edits that overlap a change of the setting -------------------------------------
+
+
+def _during(target: str, action: Any) -> Any:
+    """Run ``action`` once, after the request loaded its project and before it saves."""
+    import importlib
+
+    module, name = target.rsplit(".", 1)
+    real = getattr(importlib.import_module(module), name)
+    state = SimpleNamespace(ran=False)
+
+    def hook(*args: Any, **kwargs: Any) -> Any:
+        if not state.ran:
+            state.ran = True
+            action()
+        return real(*args, **kwargs)
+
+    return patch(target, side_effect=hook)
+
+
+_BEFORE_SAVE = "trueppm_api.apps.projects.views.check_field_conflict"
+
+
+def test_an_edit_that_overlaps_off_does_not_turn_it_on_again(world: dict[str, Any]) -> None:
+    c, p = world["client"], world["p"]
+    _set(c, p, True)
+    minted = _mint(c, p, _update(c, p))
+    with _during(_BEFORE_SAVE, lambda: _set(c, p, False)) as hook:
+        resp = c.patch(f"/api/v1/projects/{p.pk}/", {"description": "x"}, format="json")
+    assert hook.call_count == 2 and resp.status_code == 200, resp.content
+    p.refresh_from_db()
+    assert p.description == "x"
+    assert p.show_cost_on_share_links is False
+    assert resp.json()[FIELD] is False
+    # The unrelated edit's history row does not claim a flip either.
+    assert p.history.order_by("-history_id").first().show_cost_on_share_links is False
+    assert _open(minted["token"]).json()["cost"] is None
+
+
+def test_off_that_overlaps_on_still_erases_the_figures(world: dict[str, Any]) -> None:
+    """This "off" loaded the project while the setting was already off."""
+    c, p = world["client"], world["p"]
+    update_id = _update(c, p)
+    minted: dict[str, Any] = {}
+
+    def on_and_mint() -> None:
+        _set(c, p, True)
+        minted.update(_mint(c, p, update_id))
+
+    with _during(_BEFORE_SAVE, on_and_mint):
+        assert _set(c, p, False).status_code == 200
+    assert minted["show_cost"] is True
+    p.refresh_from_db()
+    assert p.show_cost_on_share_links is False
+    assert not ShareLink.objects.filter(cost_snapshot__isnull=False).exists()
+    _set(c, p, True)
+    assert _open(minted["token"]).json()["cost"] is None
+
+
+def test_an_edit_locks_the_project_before_it_reads_the_setting(world: dict[str, Any]) -> None:
+    c, p = world["client"], world["p"]
+    with CaptureQueriesContext(
+        connection,
+    ) as ctx:
+        c.patch(f"/api/v1/projects/{p.pk}/", {"description": "x"}, format="json")
+    sql = [q["sql"] for q in ctx.captured_queries]
+    locked = [i for i, s in enumerate(sql) if "FOR UPDATE" in s and FIELD in s]
+    saved = [i for i, s in enumerate(sql) if s.startswith("UPDATE") and f'"{FIELD}" = ' in s]
+    assert locked and saved and locked[0] < saved[0]
+
+
+def test_delete_and_restore_do_not_turn_it_on_again(world: dict[str, Any]) -> None:
+    from trueppm_api.apps.access.models import ProjectMembership
+
+    c, p = world["client"], world["p"]
+    ProjectMembership.objects.filter(project=p, user=world["admin"]).update(role=Role.OWNER)
+    _set(c, p, True)
+    url = f"/api/v1/projects/{p.pk}/"
+    off = Project.objects.filter(pk=p.pk)
+    with _during(
+        "trueppm_api.apps.projects.program_schedule.capture_escalation",
+        lambda: off.update(**{FIELD: False}),
+    ) as hook:
+        assert c.delete(url).status_code == 204
+    assert hook.called
+    assert off.get().is_deleted and off.get().show_cost_on_share_links is False
+
+    off.update(**{FIELD: True})
+    with _during(
+        "trueppm_api.apps.projects.project_restore_guard.find_wbs_path_collision",
+        lambda: off.update(**{FIELD: False}),
+    ) as hook:
+        resp = c.post(f"{url}restore/", {}, format="json")
+    assert hook.called and resp.status_code == 200, resp.content
+    assert not off.get().is_deleted and off.get().show_cost_on_share_links is False

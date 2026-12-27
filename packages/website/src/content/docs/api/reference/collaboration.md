@@ -340,7 +340,8 @@ correction is a new post. A status-update share link is minted on
 `/share-links/` with `content_kind: "status_update"` and the `status_update` id;
 its public endpoint returns the same `404` for every unavailable link, revoked
 and expired included. Its `cost` is null unless the link was made while the project's
-`show_cost_on_share_links` was on; the link list reports that as `show_cost`. See
+`show_cost_on_share_links` was on and enough people shared the labor cost; the link list
+reports that as `show_cost`. `cost.p80_cost` can be null by itself. See
 [Show cost on share links](/features/cost-model/#show-cost-on-share-links).
 
 ## Public share links

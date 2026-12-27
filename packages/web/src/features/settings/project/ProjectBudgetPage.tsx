@@ -198,7 +198,7 @@ export function ProjectBudgetPage() {
               help={
                 <FieldHelp
                   label="Show cost on share links"
-                  body="The page shows the budget, the actual cost and the P80 cost, taken when you make the link. It never shows a person or a rate. Cost is left out when it can’t be computed, or when fewer than three people have priced time. Board and schedule links never show cost."
+                  body="The page shows the budget, the actual cost and the P80 cost, taken when you make the link. It never shows a person or a rate. Cost is left out when it can’t be computed, when fewer than three people have priced time, or when one or two people account for most of it. P80 cost can be left out on its own, for the same reasons in the work still to do. These limits make a person’s rate hard to work out, not impossible. Board and schedule links never show cost."
                   docHref="features/cost-model/#show-cost-on-share-links"
                 />
               }

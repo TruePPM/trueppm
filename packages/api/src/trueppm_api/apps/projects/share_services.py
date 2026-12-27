@@ -172,6 +172,22 @@ def published_cost(link: ShareLink) -> dict[str, Any] | None:
     return cast("dict[str, Any]", link.cost_snapshot)
 
 
+def lock_share_cost_setting(project: Project) -> None:
+    """Lock ``project``'s row and re-read "Show cost on share links" onto the instance.
+
+    Call it before any save of a project that writes every column (the serializer's
+    ``update``, ``soft_delete``, ``restore``). Such a save writes back whatever the
+    instance was loaded with, so one loaded before the setting was turned off and saved
+    after would turn it on again, with nobody having asked. Only this field is re-read:
+    the instance's other values are the caller's edit. Must run in a transaction, and the
+    save must be in the same one.
+    """
+    project.refresh_from_db(
+        fields=["show_cost_on_share_links"],
+        from_queryset=Project.objects.select_for_update(),
+    )
+
+
 def erase_shared_cost(project: Any) -> int:
     """Drop the cost frozen on every link of ``project``; returns the links changed.
 

@@ -134,7 +134,7 @@ describe('StatusUpdatesSection', () => {
   it.each([
     [undefined, false, /Cost is not shown/, /^The page shows no cost\.$/],
     [true, true, /can also show the budget/, /shows the project’s budget and rounded cost/],
-    [true, false, /can also show the budget/, /fewer than three people have priced time/],
+    [true, false, /can also show the budget/, /too few people account for most of it/],
   ])(
     'says whether the page shows cost (setting %s, link %s) (#4810)',
     async (sharesCost, showCost, before, after) => {

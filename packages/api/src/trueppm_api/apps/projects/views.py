@@ -3276,6 +3276,7 @@ class ProjectViewSet(
             find_wbs_path_collision,
             shed_unschedulable_links,
         )
+        from trueppm_api.apps.projects.share_services import lock_share_cost_setting
         from trueppm_api.apps.projects.task_grouping import GroupingRejected
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
@@ -3320,6 +3321,7 @@ class ProjectViewSet(
                         is_deleted=True,
                     ).values_list("pk", flat=True)
                 )
+                lock_share_cost_setting(project)  # restore() saves every column
                 project.restore()
                 if not project.code:
                     # A seed re-import handed this project's key to its rebuilt

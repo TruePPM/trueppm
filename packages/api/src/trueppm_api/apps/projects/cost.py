@@ -41,7 +41,7 @@ user→resource resolution then runs in Python over the small grouped result.
 from __future__ import annotations
 
 import datetime
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -782,16 +782,26 @@ def _add_expenses(out: dict[Any, ProjectCost]) -> None:
 
 
 def mc_cost_inputs(
-    project_id: Any, task_ids: Collection[str], hours_per_day: float
-) -> tuple[Any, ProjectCost]:
+    project_id: Any,
+    tasks: Collection[Any],
+    hours_per_day: float,
+    *,
+    uses_velocity: bool,
+) -> tuple[Any, ProjectCost, bool]:
     """The engine's ``CostModel`` for one Monte Carlo run, and the cost facts behind it.
 
     Loads inputs only: ``actual_to_date`` is this module's AC (labor plus expenses to
     date, so recorded expenses are a fixed addition no run varies), and each person
-    assigned to a simulated task (``task_ids``, the leaf network) carries their
+    assigned to a simulated task (``tasks``, the engine's leaf network) carries their
     resource's current rate and the assignment's units. Non-human resources are left
     out, as in ``missing_rate_count`` (non-labor cost is #2557). The per-run
     arithmetic is ``trueppm_scheduler.monte_carlo(cost=...)``'s, never this layer's.
+
+    The third value says whether this run's cost may go on a public page
+    (:func:`_run_cost_is_publishable`). It is decided here because these are the run's
+    own inputs: by the time a link is made, the rates, the assignments and the logged
+    time may all have changed. ``uses_velocity`` says whether the run is given a
+    velocity history.
     """
     from trueppm_scheduler import CostAssignment, CostModel
 
@@ -800,9 +810,13 @@ def mc_cost_inputs(
     cost = project_cost_facts([project_id])[project_id]
     rows = (
         TaskResource.objects.active()
-        .filter(task_id__in=list(task_ids), task__is_deleted=False, resource__user__isnull=False)
+        .filter(
+            task_id__in=[t.id for t in tasks],
+            task__is_deleted=False,
+            resource__user__isnull=False,
+        )
         .order_by("task_id", "resource_id")
-        .values_list("task_id", "resource_id", "units", "resource__cost_rate")
+        .values_list("task_id", "resource_id", "units", "resource__cost_rate", "resource__user_id")
     )
     model = CostModel(
         actual_to_date=float(cost.actual_cost),
@@ -814,19 +828,21 @@ def mc_cost_inputs(
                 rate=None if rate is None else float(rate),
                 units=float(units),
             )
-            for tid, rid, units, rate in rows
+            for tid, rid, units, rate, _uid in rows
         ],
     )
-    return model, cost
+    publishable = _run_cost_is_publishable(cost, tasks, rows, uses_velocity=uses_velocity)
+    return model, cost, publishable
 
 
-def mc_cost_record(forecast: Any, cost: ProjectCost) -> dict[str, Any] | None:
+def mc_cost_record(forecast: Any, cost: ProjectCost, *, publishable: bool) -> dict[str, Any] | None:
     """What a ``MonteCarloRun`` stores of the engine's ``CostForecast`` (#4809).
 
     Computable only when the engine priced every assignee **and** the actual cost has
     no unpriced hours (``ProjectCost.cost_computable``, the wider scope): a percentile
     built on a partial AC would understate every level. Amounts are cent-rounded
-    decimal strings, the one rounding rule (:func:`money`).
+    decimal strings, the one rounding rule (:func:`money`). ``publishable`` is
+    :func:`mc_cost_inputs`'s verdict, kept with the figures it is about.
     """
     if forecast is None:
         return None
@@ -842,7 +858,28 @@ def mc_cost_record(forecast: Any, cost: ProjectCost) -> dict[str, Any] | None:
         "p50": amount(forecast.p50),
         "p80": amount(forecast.p80),
         "p95": amount(forecast.p95),
+        "publishable": computable and publishable,
     }
+
+
+def _latest_costed_run(project_id: Any) -> Any | None:
+    """The newest run that recorded a cost, with ``superseded`` when a newer one did not."""
+    from django.db.models import Exists, OuterRef
+
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+
+    newer_unpriced = MonteCarloRun.objects.filter(
+        project_id=OuterRef("project_id"),
+        cost_forecast__isnull=True,
+        taken_at__gt=OuterRef("taken_at"),
+    )
+    return (
+        MonteCarloRun.objects.filter(project_id=project_id, cost_forecast__isnull=False)
+        .annotate(superseded=Exists(newer_unpriced))
+        .order_by("-taken_at")
+        .only("taken_at", "n_simulations", "cost_forecast")
+        .first()
+    )
 
 
 def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
@@ -863,22 +900,10 @@ def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
     refused, so it simulated unpriced): the figure served is then not the latest
     simulation's, and saying ``stale: false`` beside it would claim it is.
     """
-    from django.db.models import Exists, OuterRef
+    return _mc_cost_entries(cost, _latest_costed_run(cost.project_id))
 
-    from trueppm_api.apps.scheduling.models import MonteCarloRun
 
-    newer_unpriced = MonteCarloRun.objects.filter(
-        project_id=OuterRef("project_id"),
-        cost_forecast__isnull=True,
-        taken_at__gt=OuterRef("taken_at"),
-    )
-    run = (
-        MonteCarloRun.objects.filter(project_id=cost.project_id, cost_forecast__isnull=False)
-        .annotate(superseded=Exists(newer_unpriced))
-        .order_by("-taken_at")
-        .only("taken_at", "n_simulations", "cost_forecast")
-        .first()
-    )
+def _mc_cost_entries(cost: ProjectCost, run: Any | None) -> dict[str, dict[str, Any]]:
     if run is None:
         return {
             f"p{q}_cost": kpi_entry(
@@ -912,6 +937,13 @@ def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
 #: one, the total divided by the hours that person knows they logged is their rate; with
 #: two, either of them can subtract their own share and get the other's.
 PUBLIC_COST_MIN_PEOPLE = 3
+#: Largest share of the priced labor one person, or the two largest together, may hold
+#: before a total is withheld. Counting people is not enough: when one of three carries
+#: 99% of the cost, the total divided by that person's hours is close to their rate. A
+#: share equal to the limit is still published. These limits, like the head count, make
+#: working out a rate harder and less exact; they do not make it impossible.
+PUBLIC_COST_MAX_TOP_SHARE = Decimal("0.50")
+PUBLIC_COST_MAX_TOP_TWO_SHARE = Decimal("0.80")
 #: Significant digits a published computed total keeps. A weekly run of links gives a
 #: reader differences between totals; at cent precision each difference is an exact
 #: equation in people's rates. Rounding removes that precision.
@@ -926,21 +958,124 @@ def _public_amount(value: Decimal) -> str:
     return str(money(value.quantize(Decimal(1).scaleb(exponent), rounding=ROUND_HALF_UP)))
 
 
+def _labor_mix_is_publishable(people: Iterable[tuple[Decimal, Decimal]]) -> bool:
+    """Whether a labor total is spread widely enough to be shown to anonymous readers.
+
+    One ``(likely, high)`` pair per person: their labor cost, and the most it could be.
+    The two are equal for time already logged and differ for remaining work, whose length
+    is an estimate. Needs :data:`PUBLIC_COST_MIN_PEOPLE` people with a cost, and neither
+    the largest nor the two largest together above their limit.
+
+    Each limit is tested at its worst: those people at ``high``, everyone else at
+    ``likely``. "Share > c" is then ``H > c(H + T - L)``, that is
+    ``(1 - c)H + cL > cT`` (H and L the suspects' high and likely sums, T everyone's
+    likely total). The left side adds up person by person, so the worst pair is simply
+    the two largest terms.
+
+    Pass labor only. Expenses are not private to one person, so a reader can subtract
+    them; counting them would make a dominated labor total look safe.
+    """
+    pairs = [(likely, max(likely, high)) for likely, high in people if max(likely, high) > 0]
+    if sum(1 for likely, _ in pairs if likely > 0) < PUBLIC_COST_MIN_PEOPLE:
+        return False
+    total = sum((likely for likely, _ in pairs), Decimal(0))
+    for count, limit in ((1, PUBLIC_COST_MAX_TOP_SHARE), (2, PUBLIC_COST_MAX_TOP_TWO_SHARE)):
+        terms = sorted(
+            ((1 - limit) * high + limit * likely for likely, high in pairs), reverse=True
+        )
+        if sum(terms[:count], Decimal(0)) > limit * total:
+            return False
+    return True
+
+
+def _actual_labor_is_publishable(cost: ProjectCost) -> bool:
+    """:func:`_labor_mix_is_publishable` over logged labor, one amount per person."""
+    amounts = [ln.cost for ln in cost.lines if ln.cost is not None]
+    return _labor_mix_is_publishable((amount, amount) for amount in amounts)
+
+
+def _run_cost_is_publishable(
+    cost: ProjectCost,
+    tasks: Collection[Any],
+    rows: Iterable[tuple[Any, Any, Any, Decimal | None, Any]],
+    *,
+    uses_velocity: bool,
+) -> bool:
+    """Whether a Monte Carlo run's cost percentiles may be shown to anonymous readers.
+
+    A percentile is the run's actual cost plus the remaining labor it simulated. The
+    same page shows the actual cost, so a reader can subtract it: the remaining labor
+    has to be spread widely enough **by itself**, however widely the logged time is
+    spread. When both parts pass, their sum does too, since a person's share of a sum
+    cannot exceed the larger of their two shares. A run with no remaining labor adds
+    nothing to divide.
+
+    The weights here only compare people with each other; no published amount is built
+    from them. A person's likely amount uses the plan's duration (the most likely
+    estimate when there is one) and the high amount uses the pessimistic one. Work the
+    engine sizes from a team's velocity has no such bound before the run, so a run that
+    prices any is not published.
+    """
+    from trueppm_scheduler import DeliveryMode
+
+    if not _actual_labor_is_publishable(cost):
+        return False
+    by_id = {str(t.id): t for t in tasks}
+    people: dict[Any, tuple[Decimal, Decimal]] = {}
+    for tid, _rid, units, rate, uid in rows:
+        task = by_id[str(tid)]
+        done = task.percent_complete >= 100 or task.actual_finish is not None
+        if done or task.zero_remaining:
+            continue
+        day_cost = Decimal(units) * (rate or Decimal(0))
+        if day_cost <= 0:
+            continue
+        if uses_velocity and task.delivery_mode == DeliveryMode.SCRUM and task.story_points:
+            return False
+        planned = task.duration.days
+        elapsed = Decimal(planned) * Decimal(str(task.percent_complete)) / 100
+        likely, high = planned, planned
+        estimates = (
+            task.optimistic_duration,
+            task.most_likely_duration,
+            task.pessimistic_duration,
+        )
+        if all(e is not None for e in estimates):  # else the engine uses the duration
+            likely, high = estimates[1].days, estimates[2].days
+        had = people.get(uid, (Decimal(0), Decimal(0)))
+        people[uid] = (
+            had[0] + day_cost * max(likely - elapsed, Decimal(0)),
+            had[1] + day_cost * max(high - elapsed, Decimal(0)),
+        )
+    if not any(high > 0 for _, high in people.values()):
+        return True
+    return _labor_mix_is_publishable(people.values())
+
+
 def public_cost_summary(cost: ProjectCost, currency: str) -> dict[str, Any] | None:
     """The project totals an anonymous share page may carry, or None for none at all.
 
     Totals only: no person, role, hour count or rate, and no reason when withheld (a
     reason would tell an anonymous reader that people lack rates). ``None`` unless the
-    server itself calls cost computable (:attr:`ProjectCost.cost_computable`) and at
-    least :data:`PUBLIC_COST_MIN_PEOPLE` people have a priced cost, so that no published
-    figure can be divided back into somebody's rate. ``actual_cost`` and ``p80_cost`` are
-    rounded; ``budget`` is a number the Project Manager typed, not derived from rates, and
-    is published as set.
+    server itself calls cost computable (:attr:`ProjectCost.cost_computable`) and the
+    logged labor passes :func:`_labor_mix_is_publishable`: enough people, none of them
+    most of the cost. ``p80_cost`` has a second gate of its own, the ``publishable``
+    verdict stored with the run, because it also contains remaining work; a run recorded
+    without the verdict is not published.
+
+    These rules reduce what a reader can infer, they do not remove it. Someone who knows
+    a person's hours still learns an upper bound on that person's rate, and someone who
+    knows several people's pay learns more. That is why the setting is off by default.
+
+    ``actual_cost`` and ``p80_cost`` are rounded; ``budget`` is a number the Project
+    Manager typed, not derived from rates, and is published as set.
     """
-    priced = sum(1 for ln in cost.lines if ln.cost is not None and ln.cost > 0)
-    if not cost.cost_computable or priced < PUBLIC_COST_MIN_PEOPLE:
+    if not cost.cost_computable or not _actual_labor_is_publishable(cost):
         return None
-    p80 = mc_cost_entries(cost)["p80_cost"]
+    run = _latest_costed_run(cost.project_id)
+    p80 = _mc_cost_entries(cost, run)["p80_cost"]
+    if run is None or not (run.cost_forecast or {}).get("publishable"):
+        p80 = {"available": False}
     p80_as_of = p80.get("as_of")
     return {
         "currency": currency,

@@ -341,7 +341,7 @@ function ShareLinkPanel({
           {link.show_cost
             ? 'The page shows the project’s budget and rounded cost totals.'
             : sharesCost
-              ? 'The page shows no cost: it can’t be computed yet, or fewer than three people have priced time.'
+              ? 'The page shows no cost: it can’t be computed yet, or too few people account for most of it.'
               : 'The page shows no cost.'}
         </p>
       </div>

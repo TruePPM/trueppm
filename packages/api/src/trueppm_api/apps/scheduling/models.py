@@ -467,11 +467,15 @@ class MonteCarloRun(models.Model):
     # says which engine produced it.
     engine_epoch = models.PositiveIntegerField(null=True, blank=True)
     # Cost percentiles priced from this run's own simulated schedules (#4809):
-    # ``{computable, missing_rate_count, actual_to_date, p50, p80, p95}`` with amounts
-    # as cent-rounded decimal strings (``trueppm_api.apps.projects.cost
-    # .mc_cost_record``). Confidential: served only by the Admin+ cost summary, never
-    # on the Member-readable forecast, cache or history. Nullable with NO backfill: a
-    # run recorded before #4809 has no cost and the summary reports ``no_simulation``.
+    # ``{computable, missing_rate_count, actual_to_date, p50, p80, p95, publishable}``
+    # with amounts as cent-rounded decimal strings (``trueppm_api.apps.projects.cost
+    # .mc_cost_record``). ``publishable`` is whether the run's labor was spread widely
+    # enough for a public share page (#4810); absent on an older run, which is "no".
+    # Confidential: served only by the Admin+ cost summary, never on the
+    # Member-readable forecast, cache or history; the rounded P80 also goes on a
+    # status-update share link when the project turns that on. Nullable with NO
+    # backfill: a run recorded before #4809 has no cost and the summary reports
+    # ``no_simulation``.
     cost_forecast = models.JSONField(null=True, blank=True)
 
     class Meta:
