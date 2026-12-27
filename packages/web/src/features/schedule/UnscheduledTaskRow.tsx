@@ -446,6 +446,7 @@ export function UnscheduledTaskRow({
                 // the field below, where a sighted user reads it without the button
                 // resizing on every keystroke.
                 aria-label={promoteClause ? `Promote to schedule — ${promoteClause}` : undefined}
+                // not a placeholder (rule 122 scope): disabled until the required input is provided
                 className="h-7 rounded-control border border-neutral-border text-xs font-medium
                 disabled:opacity-40 hover:border-brand-primary hover:text-brand-primary
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"

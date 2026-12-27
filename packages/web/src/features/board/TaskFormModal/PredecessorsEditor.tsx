@@ -99,6 +99,7 @@ export function PredecessorsEditor({
                   onClick={() => onRemove(index)}
                   disabled={disabled}
                   aria-label={`Remove predecessor ${row.predecessorName}`}
+                  // not a placeholder (rule 122 scope): disabled without permission to edit
                   className="w-6 h-6 inline-flex items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-sunken focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-40 shrink-0"
                 >
                   <span aria-hidden="true">×</span>
@@ -118,6 +119,7 @@ export function PredecessorsEditor({
             // Defer focus so the input has mounted.
             window.setTimeout(() => inputRef.current?.focus(), 0);
           }}
+          // not a placeholder (rule 122 scope): disabled without permission to edit
           className="h-8 px-3 self-start rounded-control border border-dashed border-neutral-border text-[13px] text-neutral-text-secondary hover:bg-neutral-surface-sunken focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-40"
         >
           + Link predecessor

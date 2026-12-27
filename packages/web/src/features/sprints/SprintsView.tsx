@@ -1062,7 +1062,7 @@ function GuardrailRow({
           className="shrink-0 h-7 px-2 rounded text-xs font-medium
         border border-neutral-border bg-neutral-surface text-neutral-text-primary
         hover:bg-neutral-surface-raised
-        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+        focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         >
           <RadioDotIcon
             aria-hidden="true"
@@ -1127,7 +1127,7 @@ function CapacityWarningsAlert({
         type="button"
         onClick={onDismiss}
         className="shrink-0 text-xs underline hover:no-underline
-      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-at-risk focus-visible:ring-offset-1 rounded"
+      focus:outline-none focus:ring-2 focus:ring-semantic-at-risk focus:ring-offset-1 rounded"
       >
         Dismiss
       </button>
@@ -1667,7 +1667,7 @@ function PlannedSprintSurface({
         >
           <summary
             className="cursor-pointer px-4 py-2 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded-control"
           >
             Velocity
           </summary>

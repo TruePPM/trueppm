@@ -279,6 +279,7 @@ function AssetsView({ scope }: { scope: Scope }) {
               type="button"
               onClick={() => void fetchNextPage()}
               disabled={isFetchingNextPage}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className={`inline-flex h-9 items-center rounded-control border border-neutral-border bg-neutral-surface px-4 text-xs font-medium text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:opacity-50 ${FOCUS_RING}`}
             >
               {isFetchingNextPage ? 'Loading…' : 'Load more'}

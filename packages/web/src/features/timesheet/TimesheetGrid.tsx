@@ -126,6 +126,7 @@ export function TimesheetGrid({
               onClick={() => onFillAcross(row)}
               disabled={fillingTaskIds.has(rowKeyOf(row))}
               aria-label={`Fill across the week for ${row.taskShortId} ${row.taskName}`}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control px-2 text-xs text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
               Fill across

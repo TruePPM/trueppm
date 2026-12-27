@@ -247,6 +247,7 @@ function CommentRow({
               type="button"
               onClick={handleSaveEdit}
               disabled={update.isPending || draft.trim().length === 0}
+              // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
               className="text-xs border border-brand-primary/40 text-brand-primary rounded-control px-3 h-7 font-medium
                 hover:bg-brand-primary/10
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none
@@ -261,6 +262,7 @@ function CommentRow({
                 setIsEditing(false);
               }}
               disabled={update.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-xs border border-neutral-border rounded-control px-3 h-7 font-medium
                 text-neutral-text-secondary hover:bg-neutral-surface
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none
@@ -301,6 +303,7 @@ function CommentRow({
                 ? 'Remove your acknowledgement'
                 : 'Acknowledge this comment'
             }
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className={`text-xs border rounded-control px-2 min-h-11 md:min-h-7 font-medium
               focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none
               disabled:opacity-50
@@ -321,6 +324,7 @@ function CommentRow({
             disabled={react.isPending}
             aria-pressed={comment.has_my_reaction}
             aria-label={comment.has_my_reaction ? 'Remove your 👍 reaction' : 'React with 👍'}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className={`text-xs border rounded-control px-2 min-h-11 md:min-h-7 font-medium
               focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none
               disabled:opacity-50
@@ -355,6 +359,7 @@ function CommentRow({
               type="button"
               onClick={handleDeleteClick}
               disabled={del.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-xs border border-neutral-border rounded-control px-2 h-7 font-medium
                 text-neutral-text-secondary hover:bg-semantic-critical-bg hover:text-semantic-critical hover:border-semantic-critical/40
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none
@@ -386,6 +391,7 @@ function CommentRow({
                 handleDelete();
               }}
               disabled={del.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-xs border border-semantic-critical/40 text-semantic-critical rounded-control px-3 h-7 font-medium
                 hover:bg-semantic-critical-bg
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none

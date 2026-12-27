@@ -562,6 +562,7 @@ function RevokeDialog({
             type="button"
             disabled={pending}
             onClick={onConfirm}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 px-3 rounded-control border border-semantic-critical/50 text-[13px] font-medium text-semantic-critical hover:bg-semantic-critical/10 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1"
           >
             {pending ? 'Revoking…' : 'Revoke token'}

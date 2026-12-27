@@ -87,10 +87,11 @@ function CarryoverRow({ item, canPull, isPulling, iterationLower, onPull }: RowP
           type="button"
           onClick={onPull}
           disabled={isPulling}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="border border-neutral-border rounded h-7 px-2 text-xs font-medium text-neutral-text-primary
             hover:bg-neutral-surface
             disabled:opacity-50 disabled:cursor-not-allowed
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         >
           Pull to {iterationLower}
         </button>

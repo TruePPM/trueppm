@@ -317,6 +317,7 @@ export function ExternalSourceConnectDialog({ source, onDismiss, onConnected, co
               <button
                 type="submit"
                 disabled={!canSubmitCredentials}
+                // not a placeholder (rule 122 scope): disabled until the required input is provided
                 className="h-8 px-3 rounded-control bg-brand-primary text-neutral-text-inverse text-[13px] font-medium hover:bg-brand-primary-dark disabled:opacity-50 focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-primary focus:outline-none"
               >
                 Continue

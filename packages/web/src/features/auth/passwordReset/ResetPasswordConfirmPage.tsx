@@ -108,6 +108,7 @@ export function ResetPasswordConfirmPage() {
               disabled={isSubmitting}
               aria-invalid={serverErrors.length > 0}
               aria-describedby={serverErrors.length > 0 ? serverErrorId : undefined}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="
                 h-10 w-full pl-3 pr-10 rounded border border-neutral-border
                 bg-neutral-surface text-neutral-text-primary text-sm font-mono
@@ -141,6 +142,7 @@ export function ResetPasswordConfirmPage() {
             disabled={isSubmitting}
             aria-invalid={confirm.length > 0 && !passwordsMatch}
             aria-describedby={confirm.length > 0 && !passwordsMatch ? mismatchId : undefined}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="
               h-10 w-full px-3 rounded border border-neutral-border
               bg-neutral-surface text-neutral-text-primary text-sm font-mono
@@ -184,6 +186,7 @@ export function ResetPasswordConfirmPage() {
         <button
           type="submit"
           disabled={!canSubmit}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="
             h-11 w-full rounded bg-brand-primary text-neutral-text-inverse
             text-sm font-semibold

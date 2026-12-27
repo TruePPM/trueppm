@@ -391,6 +391,7 @@ function ConnectCredentialDialog({ provider, mode, onDismiss }: ConnectDialogPro
             <button
               type="submit"
               disabled={upsert.isPending || secret.trim() === ''}
+              // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
               className="h-8 px-3 rounded-control bg-brand-primary text-neutral-text-inverse text-[13px] font-medium hover:bg-brand-primary-dark disabled:opacity-50 focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-primary focus:outline-none"
             >
               {upsert.isPending ? 'Saving…' : verb}
@@ -474,6 +475,7 @@ function ConfirmAlertDialog({
             type="button"
             disabled={confirmPending}
             onClick={onConfirm}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 px-3 rounded-control border border-semantic-critical/50 bg-transparent text-[13px] font-medium text-semantic-critical hover:bg-semantic-critical/10 disabled:opacity-50 focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1 focus:outline-none"
           >
             {confirmPending ? confirmPendingLabel : confirmLabel}
@@ -961,6 +963,7 @@ function SyncNowButton({ source }: { source: ExternalTaskSourceEntry }) {
               ),
           });
         }}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="h-8 px-3 rounded-control border border-neutral-border bg-transparent text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:opacity-50 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none"
       >
         {sync.isPending ? 'Syncing…' : 'Sync now'}

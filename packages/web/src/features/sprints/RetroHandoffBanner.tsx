@@ -52,7 +52,7 @@ export function RetroHandoffBanner({
           className="h-7 px-2.5 rounded text-xs font-medium
             border border-brand-primary/40 bg-brand-primary/10 text-brand-primary
             hover:bg-brand-primary/20
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         >
           Run the {sprintName} retro →
         </button>
@@ -63,7 +63,7 @@ export function RetroHandoffBanner({
           className="relative h-7 w-7 grid place-items-center rounded text-neutral-text-secondary
           before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']
             hover:bg-neutral-surface-raised
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         >
           <span aria-hidden="true">×</span>
         </button>

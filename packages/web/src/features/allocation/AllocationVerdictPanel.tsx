@@ -223,6 +223,7 @@ export function AllocationVerdictPanel({
           {/* aria-disabled while saving: a failed save must leave focus on this button. */}
           <Button
             variant="secondary"
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className={`${PAGE_BUTTON} aria-disabled:cursor-default aria-disabled:opacity-50`}
             aria-disabled={busy || undefined}
             onClick={accept}

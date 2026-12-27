@@ -31,10 +31,9 @@ export function DateInputPopover({ task, onConfirm, onClose }: Props) {
 
   // Trap Tab focus inside the dialog, seat initial focus on the start-date input
   // (the first focusable inside the panel), and restore focus to the trigger on
-  // close (WCAG 2.4.3 / 2.1.2). The hook also owns Escape: its document-level
-  // handler stopPropagation's Escape before it reaches the window-level
-  // keyboard-reschedule listener, so the previous duplicate document Escape
-  // listener is gone (mirrors ScheduleDependencyPicker).
+  // close (WCAG 2.4.3 / 2.1.2). The hook also owns Escape. The keyboard
+  // reschedule this dialog opens over listens on `document` too, and leaves every
+  // key alone while a modal dialog is open (`isDialogKey`).
   const dialogRef = useFocusTrap<HTMLDivElement>(Boolean(task), onClose);
 
   // Seed the start-date input from the task when the popover opens.

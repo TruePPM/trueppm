@@ -88,6 +88,7 @@ function TaskTimerControl({ task }: Props) {
         onClick={() => stopTimer()}
         disabled={isStopping}
         aria-label={`Stop timer on ${task.name} and log time`}
+        // not a placeholder (rule 122 scope): disabled while the request is pending, or on a complete task (boundary)
         className="inline-flex h-11 items-center gap-1.5 rounded-control px-2 md:h-7
           border border-semantic-on-track/40 bg-semantic-on-track-bg text-semantic-on-track
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
@@ -113,6 +114,7 @@ function TaskTimerControl({ task }: Props) {
       disabled={isStarting || isComplete}
       aria-label={`Start timer on ${task.name}`}
       title="Start timer"
+      // not a placeholder (rule 122 scope): disabled while the request is pending
       className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-neutral-text-secondary md:h-7 md:w-7
         hover:text-brand-primary hover:bg-brand-primary/5
         focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
@@ -421,6 +423,7 @@ export function MyWorkTaskRow({ task }: Props) {
           aria-expanded={pickerOpen}
           aria-label={`Status: ${STATUS_LABEL[status]}, change`}
           disabled={updateStatus.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className={[
             'inline-flex h-7 min-w-[7rem] items-center justify-center gap-1 rounded-control',
             'border px-2 py-0.5 text-xs font-medium',

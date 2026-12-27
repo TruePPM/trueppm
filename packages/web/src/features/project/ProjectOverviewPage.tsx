@@ -449,6 +449,7 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
                  focus of a button, and this trigger is specifically one the focus trap
                  hands focus back to after a pointer-opened sheet is cancelled, so the
                  restored focus would have no visible ring at all. */
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-xs bg-brand-primary text-neutral-text-inverse rounded-control px-3 h-7 font-medium
                 hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none"
@@ -924,6 +925,7 @@ function MonteCarloWidget({ projectId }: MonteCarloWidgetProps) {
       type="button"
       onClick={() => runMutation.mutate({})}
       disabled={runMutation.isPending}
+      // not a placeholder (rule 122 scope): disabled while the request is pending
       className="self-start text-xs border border-neutral-border bg-neutral-surface rounded-control px-3 h-7 font-medium
         text-neutral-text-primary hover:bg-neutral-surface-raised disabled:opacity-50
         focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
@@ -1030,6 +1032,7 @@ function MonteCarloWidget({ projectId }: MonteCarloWidgetProps) {
               type="button"
               onClick={() => runMutation.mutate({})}
               disabled={runMutation.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="self-start text-xs bg-brand-primary text-neutral-text-inverse rounded-control px-3 h-7 font-medium
               hover:opacity-90 disabled:opacity-50
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1

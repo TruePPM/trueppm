@@ -346,6 +346,116 @@ describe('useScheduleCommit', () => {
       expect(result.current.state!.newStart).toBe('2026-01-05');
     });
 
+    const cachedRow = (qc: QueryClient) => qc.getQueryData<Task[]>(['tasks', 'p1'])?.[0];
+
+    it('a held keyboard reschedule draws the held start and says what was saved (#5530)', async () => {
+      const { result, qc, ariaAssertiveRef } = renderCommit(new ControllableEngine());
+      qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+      heldBy('t1', '2026-01-08', '2026-01-04');
+      act(() => result.current.commitKeyboardReschedule('t1', '2026-01-04'));
+      await waitFor(() =>
+        expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { planned_start: '2026-01-05' }),
+      );
+      expect(cachedRow(qc)).toMatchObject({ start: '2026-01-08', finish: '2026-01-14' });
+      await waitFor(() =>
+        expect(ariaAssertiveRef.current?.textContent).toMatch(
+          /^Reschedule confirmed\. Saved: start no earlier than .*5.* The schedule places this task at .*8/,
+        ),
+      );
+      expect(useScheduleStore.getState().scheduleActionToast?.message).toMatch(
+        /start no earlier than/,
+      );
+    });
+
+    it('a keyboard reschedule nothing holds draws the requested start', async () => {
+      const { result, qc } = renderCommit(new ControllableEngine());
+      qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+      act(() => result.current.commitKeyboardReschedule('t1', '2026-01-05'));
+      await waitFor(() => expect(cachedRow(qc)?.start).toBe('2026-01-05'));
+    });
+
+    it.each([
+      ['a pointer drop', true],
+      ['a keyboard reschedule', false],
+    ])(
+      'snap to project start after %s draws where the task is held (#5530)',
+      async (_n, pointer) => {
+        const engine = new ControllableEngine();
+        const { result, qc, ariaAssertiveRef } = renderCommit(engine, {
+          projectStartDate: '2026-01-06',
+        });
+        qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+        heldBy('t1', '2026-01-08', '2026-01-04');
+        if (pointer) {
+          act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+          act(() => result.current.handleConfirm());
+        } else {
+          act(() => result.current.commitKeyboardReschedule('t1', '2026-01-04'));
+        }
+        expect(result.current.beforeStartPrompt).not.toBeNull();
+        act(() => result.current.handleSnapToProjectStart());
+        await waitFor(() =>
+          expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { planned_start: '2026-01-06' }),
+        );
+        expect(engine.updateTaskCalls.at(-1)?.patch).toMatchObject({ start: '2026-01-08' });
+        expect(cachedRow(qc)?.start).toBe('2026-01-08');
+        await waitFor(() =>
+          expect(ariaAssertiveRef.current?.textContent).toBe(
+            'Snapped to the project start date. Saved: start no earlier than Jan 6. The schedule places this task at Jan 8.',
+          ),
+        );
+        expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(
+          'Saved: start no earlier than Jan 6.',
+        );
+      },
+    );
+
+    it('a snap to project start that nothing holds says only that it snapped', async () => {
+      const { result, ariaAssertiveRef } = renderCommit(new ControllableEngine(), {
+        projectStartDate: '2026-01-06',
+      });
+      // Held at the project start itself, which is where the snap puts it.
+      heldBy('t1', '2026-01-06', '2026-01-04');
+      act(() => result.current.commitKeyboardReschedule('t1', '2026-01-04'));
+      act(() => result.current.handleSnapToProjectStart());
+      await waitFor(() =>
+        expect(ariaAssertiveRef.current?.textContent).toBe('Snapped to the project start date.'),
+      );
+      expect(useScheduleStore.getState().scheduleActionToast).toBeNull();
+    });
+
+    it.each([
+      [
+        'the network holds draws and names the held start',
+        '2026-01-08',
+        '2026-01-08',
+        'Project start moved; task scheduled. Saved: start no earlier than Jan 5. The schedule places this task at Jan 8.',
+        'Saved: start no earlier than Jan 5.',
+      ],
+      [
+        'only the old project start held draws the requested start',
+        '2026-01-06',
+        '2026-01-05',
+        'Project start moved; task scheduled.',
+        undefined,
+      ],
+    ])(
+      'moving the project start for a task %s (#5530)',
+      async (_n, heldStart, drawn, announced, toast) => {
+        const { result, qc, ariaAssertiveRef } = renderCommit(new ControllableEngine(), {
+          projectStartDate: '2026-01-06',
+        });
+        qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+        heldBy('t1', heldStart, '2026-01-04');
+        act(() => result.current.commitKeyboardReschedule('t1', '2026-01-04'));
+        act(() => result.current.handleMoveProjectStart());
+        await waitFor(() => expect(ariaAssertiveRef.current?.textContent).toBe(announced));
+        expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { planned_start: '2026-01-05' });
+        expect(cachedRow(qc)?.start).toBe(drawn);
+        expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(toast);
+      },
+    );
+
     it('ignores a cascade summary left by another task', () => {
       const engine = new ControllableEngine();
       const { result } = renderCommit(engine);

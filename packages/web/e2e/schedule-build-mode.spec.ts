@@ -13,7 +13,7 @@
  * the vitest layer where they can be asserted without canvas/network coupling.
  */
 import { test, expect } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar, modeChip, openScheduleCheatsheet, readFields } from './fixtures';
+import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar, modeChip, openScheduleCheatsheet, readFields, expectNoA11yViolations } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 
 const FIXTURE_PROJECT_ID = 'e2e-build-00000000-0000-0000-0000-000000000349';
@@ -493,6 +493,20 @@ test.describe('Schedule build-mode — subtree delete confirms, Undo restores it
       'Delete “Design Phase” and its 2 subtasks?',
     );
     expect(deleteCount).toBe(0);
+  });
+
+  test('the subtree delete confirmation passes axe in dark mode (#4669)', async ({ page }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(BASE_URL);
+    await page.locator('[data-row-id="phase"]').focus();
+    await page.keyboard.press('Backspace');
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+
+    await expectNoA11yViolations(page, testInfo, {
+      gateModerate: true,
+    });
   });
 
   test('canceling the confirm keeps the phase and issues no delete', async ({ page }) => {

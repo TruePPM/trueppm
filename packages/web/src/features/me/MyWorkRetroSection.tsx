@@ -75,6 +75,7 @@ function SuggestedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
                     accept.mutate({ taskId: it.task_id, suggestionId: it.suggestion_id! })
                   }
                   disabled={accept.isPending}
+                  // not a placeholder (rule 122 scope): disabled while the request is pending
                   className="h-9 px-3 rounded-control text-xs font-medium bg-brand-primary text-neutral-text-inverse
                     disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
                     focus:outline-none focus:ring-2 focus:ring-white
@@ -88,6 +89,7 @@ function SuggestedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
                     decline.mutate({ taskId: it.task_id, suggestionId: it.suggestion_id! })
                   }
                   disabled={decline.isPending}
+                  // not a placeholder (rule 122 scope): disabled while the request is pending
                   className="h-9 px-3 rounded-control text-xs font-medium border border-neutral-border text-neutral-text-primary
                     hover:bg-neutral-surface
                     disabled:opacity-50 disabled:cursor-not-allowed

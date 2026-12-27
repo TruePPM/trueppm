@@ -62,6 +62,7 @@ export function TimerChip() {
         onClick={() => stopTimer()}
         disabled={isStopping}
         aria-label={`Stop timer and log time on ${taskLabel}`}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="grid h-11 w-11 shrink-0 place-items-center rounded-control md:h-7 md:w-7
           hover:bg-current/10
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1

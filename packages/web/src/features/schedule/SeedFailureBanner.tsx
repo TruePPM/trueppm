@@ -193,6 +193,7 @@ export function SeedFailureBanner({
             onClick={handleRetry}
             disabled={applyMutation.isPending}
             data-testid="seed-failure-banner-retry"
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="relative h-7 rounded px-2.5 text-xs font-medium
               border border-semantic-critical/40 bg-neutral-surface text-semantic-critical
               before:absolute before:inset-x-0 before:top-1/2 before:h-11

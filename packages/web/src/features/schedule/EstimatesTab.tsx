@@ -207,6 +207,7 @@ function VelocitySuggestionBanner({
           type="button"
           onClick={() => dismissSuggestion.mutate(suggestion.id)}
           disabled={dismissSuggestion.isPending || acceptSuggestion.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending; aria-disabled while estimate edits are unsaved (validation)
           className="h-8 px-3 rounded-control text-xs font-medium border border-neutral-border
                 text-neutral-text-secondary bg-neutral-surface hover:bg-neutral-surface-raised
                 disabled:opacity-50 disabled:cursor-not-allowed
@@ -227,6 +228,7 @@ function VelocitySuggestionBanner({
           aria-disabled={velocityLocked || undefined}
           aria-describedby={velocityLocked ? `est-accept-blocked-${task.id}` : undefined}
           title={velocityLocked ? 'Save or discard your estimate edits first.' : undefined}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="font-semibold aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
         >
           {acceptSuggestion.isPending ? 'Accepting…' : 'Accept'}
@@ -275,6 +277,7 @@ function EstimatePendingApprovalBanner({
           type="button"
           onClick={() => approveEstimates.mutate(task.id)}
           disabled={approveEstimates.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="shrink-0 h-8 px-3 rounded-control text-xs font-semibold border border-semantic-at-risk/50
                 text-semantic-at-risk bg-transparent hover:bg-semantic-at-risk/10
                 disabled:opacity-50 disabled:cursor-not-allowed
