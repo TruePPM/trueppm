@@ -313,7 +313,7 @@ interface ScheduleAriaOverlayProps {
   canEditRow?: (task: Task) => boolean;
   /**
    * This surface mounts no keyboard reschedule (the program schedule). Enter opens the
-   * focused bar with any modifier but Command or Control, the reschedule keys do
+   * focused bar whatever modifier is held, the reschedule keys do
    * nothing, and neither the help text nor the row announcement mentions them.
    */
   readOnly?: boolean;
