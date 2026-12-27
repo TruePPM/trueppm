@@ -30,6 +30,23 @@ Search your code for `Task(`, `Project(`, `Dependency(`, `Calendar(`, `DateRange
 
 `engine` moved from one module to a package. Imports from the top-level `trueppm_scheduler` package, and `from trueppm_scheduler.engine import X` for every name importable in 0.4 (underscore-prefixed helpers included), keep working: `engine/__init__.py` re-exports them for the whole 0.5 line. The exception is `nx`, the `networkx` module alias, which goes away with the `networkx` dependency. Code that reached into `trueppm_scheduler.engine.nx` has to import `networkx` itself, and should not depend on it being installed.
 
+### A project document with an unknown key is refused
+
+`Project.from_dict()` and `Project.from_json()` raise `InvalidScheduleInput` for a key the format does not define, on the project, a task, a dependency, a calendar and a calendar exception. 0.4 refused one only on a task and dropped it on the others.
+
+```python
+doc["dependencies"][0]["lagg"] = 172800
+
+# 0.4: loaded, with no lag on the link
+# 0.5: InvalidScheduleInput: Invalid project document:
+#      dependencies[0] ('a' -> 'b'): unknown key(s): 'lagg'.
+Project.from_dict(doc)
+```
+
+If your documents carry keys of your own, such as a comment or the name of a holiday, remove them before you load. The command-line tool reads documents the same way.
+
+The text of the parse errors also changes: it names the field, and the task or the link it is on. If your code matches the message, match the exception type instead.
+
 ## 2. Numbers that change without an error
 
 ### `monte_carlo()` runs 10,000 times by default
@@ -74,8 +91,9 @@ If you persist schedule output, new fields round-trip it: persist `milestone_lin
 1. Pin `trueppm-scheduler==0.5.0` (or the 0.5 pre-release you test against) in a branch.
 2. Add keyword names to every dataclass constructor call; run the test suite.
 3. Replace any import of `trueppm_scheduler.engine.nx`.
-4. Re-record stored seeded percentiles, or set `runs=1_000` and expect them to differ regardless.
-5. Compare dates for a few real projects between 0.4 and 0.5, using section 3 to explain differences.
-6. Read the [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md) for anything this page does not name that touches a feature you use.
+4. Load your stored project documents with `Project.from_json()` and remove any key it refuses.
+5. Re-record stored seeded percentiles, or set `runs=1_000` and expect them to differ regardless.
+6. Compare dates for a few real projects between 0.4 and 0.5, using section 3 to explain differences.
+7. Read the [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md) for anything this page does not name that touches a feature you use.
 
 A wrong date after upgrading may be a defect: see [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).

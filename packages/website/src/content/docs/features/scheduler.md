@@ -510,6 +510,27 @@ raise `InvalidScheduleInput`, never a bare `AttributeError` or `TypeError`.
 Construction stays lenient: the check runs when the project is scheduled or
 serialized, not when it is built.
 
+:::note[Ships in 0.5]
+The current release (0.4) refuses an unknown key on a task and drops it silently on every
+other object. It has no `format_version`, and its messages do not name the task.
+:::
+
+From 0.5, `from_json()` and `from_dict()` will refuse a key the format does not define, on
+the project, a task, a dependency, a calendar and a calendar exception, so a misspelled
+`lag` or `dep_type` is an error instead of a wrong schedule. Remove your own extra keys
+before you load a document. A document may also carry `"format_version": 1`; without it, a
+document is version 1, and any other version will be refused. `to_json()` will not write
+the key.
+
+An error will name the field and the object it is on: the index and id of a task, or the
+index and both endpoints of a dependency.
+
+```text
+Invalid project document: tasks[1] (id 'b'): optimistic_duration must be a number, got str: 'x'.
+Invalid project document: dependencies[0] ('a' -> 'b'): unknown key(s): 'lagg'.
+Invalid project document: missing required field 'start_date'.
+```
+
 ### CLI
 
 ```bash

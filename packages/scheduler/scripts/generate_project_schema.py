@@ -226,9 +226,14 @@ _DESCRIPTIONS: dict[tuple[str, str], str] = {
     ): "Optional WBS: summary task id to the ids of its direct children. Summary rows stay in tasks; the engine schedules the leaves.",
 }
 
-# Classes whose unknown keys the engine refuses (Task.from_dict passes the mapping to
-# the constructor), as opposed to ones it ignores. Verified by the fixture gate.
-_CLOSED = {"Task"}
+# The one document key that is not a dataclass field: the reader checks it and drops it.
+_FORMAT_VERSION = {
+    "const": models.PROJECT_FORMAT_VERSION,
+    "description": (
+        "Optional version of this document format; absent means 1, the only version. "
+        "The engine refuses any other value, and to_json() does not write it."
+    ),
+}
 
 
 def _date_schema() -> dict[str, Any]:
@@ -287,8 +292,8 @@ def _class_schema(cls: type) -> dict[str, Any]:
     schema: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
-    if cls.__name__ in _CLOSED:
-        schema["additionalProperties"] = False
+    # Every object refuses an unknown key, as from_dict does (#5029).
+    schema["additionalProperties"] = False
     return schema
 
 
@@ -299,6 +304,7 @@ def build_schema() -> dict[str, Any]:
         for cls in (models.DateRange, models.Task, models.Dependency, models.Calendar)
     }
     project = _class_schema(models.Project)
+    project["properties"]["format_version"] = _FORMAT_VERSION
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "TruePPM scheduler project document",

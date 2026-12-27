@@ -887,6 +887,13 @@ input up front rather than spinning on a degenerate project:
 `Project.from_json()` also rejects the non-standard JSON literals `NaN`,
 `Infinity`, and `-Infinity`.
 
+From 0.5, a refused document will say where the fault is: the field, the index and id of
+the task, and the index and both endpoints of the dependency. For example
+`Invalid project document: tasks[1] (id 'b'): optimistic_duration must be a number, got
+str: 'x'.` or `Invalid project document: dependencies[0] ('a' -> 'b'): missing required
+field 'successor_id'.` The wording is for people and may change in any release, so branch
+on the exception type, not on the text.
+
 ```python
 from trueppm_scheduler import schedule, InvalidScheduleInput
 
@@ -1005,6 +1012,18 @@ Here `432000` is 5 days and `864000` is 10. Save it as `plan.json`, then run
 `trueppm-scheduler schedule plan.json` or `trueppm-scheduler monte-carlo plan.json`.
 Every property of the schema carries a description that names its unit.
 
+- **Unknown keys are refused, from 0.5.** A key the format does not define raises
+  `InvalidScheduleInput` on every object of the document: the project, a task, a
+  dependency, a calendar and a calendar exception. 0.4 refused one only on a task and
+  dropped it everywhere else, so a misspelled `lag` or `dep_type` gave a wrong schedule with no
+  warning. Remove your own extra keys (a comment, a `label`) before you call
+  `from_dict()`. Every key `to_dict()` writes is known, computed fields included. The
+  schema says the same with `additionalProperties: false`.
+- **`format_version` is optional, from 0.5.** A project document may carry
+  `"format_version": 1`, the value of `PROJECT_FORMAT_VERSION`. Without the key a document
+  is version 1. Any other value is refused with a message that names the version this
+  release reads. `to_dict()` and `to_json()` do not write the key, so a document, and any
+  hash you take of it, stays the same as before. A later version of the format will write it.
 - **Where it lives:** `src/trueppm_scheduler/project.schema.json` in the repository,
   and `trueppm_scheduler/project.schema.json` inside the wheel (from 0.5). Read it with
   `importlib.resources.files("trueppm_scheduler") / "project.schema.json"`.
@@ -1039,7 +1058,9 @@ distinct leaf IDs under a summary task); the old `engine._WorkingDayCounter` and
 `GraphExport`, `GraphNode`, `GraphEdge` and `GRAPH_FORMAT_VERSION`.
 The derivation API is public too (see [Explaining a result](#explaining-a-result)):
 `derive_value`, `Derivation`, `DerivationContribution`, `Quantity` and
-`UnknownTaskError`. Bad input to `derive_value` raises a `SchedulerError`: an unknown
+`UnknownTaskError`. `PROJECT_FORMAT_VERSION`, the version of the
+[project document](#the-project-document-json-schema), will be public in 0.5 as well.
+Bad input to `derive_value` raises a `SchedulerError`: an unknown
 `quantity` is an `InvalidScheduleInput`, and an unknown `task_id` is an `UnknownTaskError`.
 Everything else — the `trueppm_scheduler.engine` internals, any underscore-
 prefixed helper, and module layout — is **unstable** and may move or change

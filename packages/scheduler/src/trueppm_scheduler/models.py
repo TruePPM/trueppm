@@ -8,12 +8,19 @@ import json
 import math
 import re
 import sys
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass, field, fields
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import MISSING, asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta
-from typing import Any, NoReturn, Self, get_args, get_type_hints
+from functools import cache
+from typing import Any, NoReturn, Self, TypeVar, get_args, get_type_hints
 
 from trueppm_scheduler._slots import pickle_as_field_dict
+
+PROJECT_FORMAT_VERSION = 1
+"""Version of the project document :meth:`Project.from_dict` reads.
+
+A document may state it as ``format_version``; one that does not is version 1.
+"""
 
 _REPR_LIMIT = 200
 
@@ -228,19 +235,17 @@ class DateRange:
             The reconstructed :class:`DateRange`.
 
         Raises:
-            InvalidScheduleInput: If a key is missing or a date is malformed.
+            InvalidScheduleInput: If ``data`` is not a mapping, a key is missing or
+                unknown, or a date is malformed.
         """
-        # Wrap malformed input in the public InvalidScheduleInput (#826) so the
-        # deserialization surface raises one documented exception type.
-        from trueppm_scheduler.engine.errors import InvalidScheduleInput
+        return _read("Invalid date range", cls._from_document, data)
 
-        try:
-            return cls(
-                start=_parse_date(data["start"], "start"),
-                end=_parse_date(data["end"], "end"),
-            )
-        except (KeyError, ValueError, TypeError) as err:
-            raise InvalidScheduleInput(f"Invalid date range: {_error_text(err)}") from err
+    @classmethod
+    def _from_document(cls, data: Any) -> Self:
+        """:meth:`from_dict` without the message prefix; may raise a ``ValueError``."""
+        _check_object(data)
+        _check_keys(data, DateRange)
+        return cls(start=_parse_date(data["start"], "start"), end=_parse_date(data["end"], "end"))
 
 
 @pickle_as_field_dict
@@ -595,54 +600,166 @@ class Task:
             The reconstructed :class:`Task`.
 
         Raises:
-            InvalidScheduleInput: If a required field is missing or malformed, a
-                numeric field is non-finite, or ``delivery_mode`` is not a known
-                mode.
+            InvalidScheduleInput: If ``data`` is not a mapping, a required field is
+                missing or malformed, a key is not a :class:`Task` field, a numeric
+                field is non-finite, or ``delivery_mode`` is not a known mode. The
+                message names the field and the task id.
         """
-        # Wrap the whole body so a directly-called Task.from_dict (a public
-        # classmethod) raises the documented InvalidScheduleInput rather than a bare
-        # TypeError/KeyError — e.g. a non-string planned_start hitting
-        # _parse_date, or an unknown field reaching cls(**d) (#1209). Via
-        # Project.from_dict the same coverage already applied; this closes the
-        # direct-call surface. InvalidScheduleInput is re-raised unwrapped so its
-        # specific message (bad delivery_mode) survives.
+        return _read("Invalid task document", cls._from_document, data, _task_label)
+
+    @classmethod
+    def _from_document(cls, data: Any) -> Self:
+        """:meth:`from_dict` without the message prefix; may raise a ``ValueError``."""
+        _check_object(data)
+        _check_keys(data, cls)
+        d = dict(data)
+        _require_str(d, "id", "task")
+        _require_str(d, "name", "task")
+        d["duration"] = _parse_timedelta(d["duration"], "duration")
+        d["total_float"] = _parse_timedelta(d.get("total_float", 0), "total_float")
+        d["free_float"] = _parse_timedelta(d.get("free_float", 0), "free_float")
+        _require_bool(d, "is_critical")
+        _require_bool(d, "milestone_at_day_end")
+        _require_bool(d, "zero_remaining")
+        _require_bool(d, "live_link_at_day_end")
+        _require_bool(d, "milestone_link_at_day_end")
+        if d.get("summary_at_day_end") is not None:
+            _require_bool(d, "summary_at_day_end")
+        # Rust ``percent_complete: f64`` refuses an explicit null; Python used
+        # to treat it as 0% (#4708). An absent key still defaults to 0.
+        if "percent_complete" in d and d["percent_complete"] is None:
+            raise ValueError("percent_complete must be a number, got NoneType: None.")
+        _check_finite(d, "percent_complete")
+        _check_percent_range(d)
+        _check_finite(d, "story_points")
+        _coerce_task_dates(d)
+        _coerce_pert_durations(d)
+        _coerce_delivery_mode(d)
+        # Rust ``calendar_id: Option<String>``; a non-string id is refused by
+        # schedule() too, so accepting it here split the accepted set (#4517).
+        if d.get("calendar_id") is not None and not isinstance(d["calendar_id"], str):
+            raise ValueError(
+                f"calendar_id must be a string or null (got {_short_repr(d['calendar_id'])})."
+            )
+        return cls(**d)
+
+
+# --- Document reading: what a message says about where it went wrong (#5028, #5029) ---
+
+_LABEL_ID_LIMIT = 80
+
+_T = TypeVar("_T")
+
+
+def _no_label(data: Any) -> str:
+    return ""
+
+
+def _read(
+    where: str,
+    parse: Callable[[Any], _T],
+    data: Any,
+    label: Callable[[Any], str] = _no_label,
+) -> _T:
+    """``parse(data)``, with a failure re-raised as ``InvalidScheduleInput`` saying where.
+
+    Each object of a document is read through one call, so the prefixes stack from the
+    outside in (``Invalid project document: tasks[1] (id 'b'): duration must be ...``).
+    ``label`` runs only on a failure. A message this module wrote as an
+    ``InvalidScheduleInput`` is already bounded and escaped and is kept whole; capping it
+    again at each level would cut the reason off behind a long id. Any other
+    exception goes through :func:`_error_text`.
+    """
+    try:
+        return parse(data)
+    except (KeyError, ValueError, TypeError, AttributeError) as err:
+        # Function-local import: models <-> engine is circular at module load.
         from trueppm_scheduler.engine.errors import InvalidScheduleInput
 
-        try:
-            d = dict(data)
-            _require_str(d, "id", "task")
-            _require_str(d, "name", "task")
-            d["duration"] = _parse_timedelta(d["duration"])
-            d["total_float"] = _parse_timedelta(d.get("total_float", 0))
-            d["free_float"] = _parse_timedelta(d.get("free_float", 0))
-            _require_bool(d, "is_critical")
-            _require_bool(d, "milestone_at_day_end")
-            _require_bool(d, "zero_remaining")
-            _require_bool(d, "live_link_at_day_end")
-            _require_bool(d, "milestone_link_at_day_end")
-            if d.get("summary_at_day_end") is not None:
-                _require_bool(d, "summary_at_day_end")
-            # Rust ``percent_complete: f64`` refuses an explicit null; Python used
-            # to treat it as 0% (#4708). An absent key still defaults to 0.
-            if "percent_complete" in d and d["percent_complete"] is None:
-                raise ValueError("percent_complete must be a number, got NoneType: None.")
-            _check_finite(d, "percent_complete")
-            _check_percent_range(d)
-            _check_finite(d, "story_points")
-            _coerce_task_dates(d)
-            _coerce_pert_durations(d)
-            _coerce_delivery_mode(d)
-            # Rust ``calendar_id: Option<String>``; a non-string id is refused by
-            # schedule() too, so accepting it here split the accepted set (#4517).
-            if d.get("calendar_id") is not None and not isinstance(d["calendar_id"], str):
-                raise ValueError(
-                    f"calendar_id must be a string or null (got {_short_repr(d['calendar_id'])})."
-                )
-            return cls(**d)
-        except InvalidScheduleInput:
-            raise
-        except (KeyError, ValueError, TypeError, AttributeError) as err:
-            raise InvalidScheduleInput(f"Invalid task document: {_error_text(err)}") from err
+        text = str(err) if isinstance(err, InvalidScheduleInput) else _error_text(err)
+        raise InvalidScheduleInput(f"{where}{label(data)}: {text}") from err
+
+
+def _task_label(data: Any) -> str:
+    """`` (id 'b')`` for a task document with a string id, else nothing."""
+    task_id = data.get("id") if isinstance(data, Mapping) else None
+    return f" (id {_short_repr(task_id, _LABEL_ID_LIMIT)})" if isinstance(task_id, str) else ""
+
+
+def _dependency_label(data: Any) -> str:
+    """`` ('a' -> 'b')`` for a dependency document; ``?`` stands for an unusable endpoint."""
+    if not isinstance(data, Mapping):
+        return ""
+    ends = [data.get("predecessor_id"), data.get("successor_id")]
+    if not any(isinstance(end, str) for end in ends):
+        return ""
+    shown = [_short_repr(end, _LABEL_ID_LIMIT) if isinstance(end, str) else "?" for end in ends]
+    return f" ({' -> '.join(shown)})"
+
+
+def _check_object(data: Any, what: str = "") -> None:
+    """Refuse a document (or a nested part of one) that is not a JSON object."""
+    if not isinstance(data, Mapping):
+        raise ValueError(f"{what}must be a JSON object, got {type(data).__name__}.")
+
+
+@cache
+def _document_keys(cls: type) -> tuple[frozenset[str], tuple[str, ...]]:
+    """The keys a ``cls`` document may carry, and the ones it must.
+
+    Derived from the dataclass, as ``project.schema.json`` is, so a new field is
+    readable without a second list to keep in step. Computed fields are included:
+    ``to_dict`` emits them and ``from_dict`` reads its own output back.
+    """
+    own = [f for f in fields(cls) if f.init]  # a calendar's private caches are not init
+    required = tuple(f.name for f in own if f.default is MISSING and f.default_factory is MISSING)
+    return frozenset(f.name for f in own), required
+
+
+def _check_keys(data: Mapping[Any, Any], cls: type, extra: frozenset[str] = frozenset()) -> None:
+    """Refuse a key the format does not define, then a required one that is absent.
+
+    A dropped key is a silent wrong schedule: a misspelled ``dep_type`` or ``lag`` used
+    to schedule as a plain FS link with no warning (#5029). The unknown key is reported
+    first because it is usually the misspelling of the one that is missing.
+    """
+    allowed, required = _document_keys(cls)
+    allowed |= extra
+    if not allowed.issuperset(data):
+        unknown = [key for key in data if key not in allowed]
+        names = _short_list(unknown, lambda key: _short_repr(key, _REPR_ID_LIMIT))
+        raise ValueError(f"unknown key(s): {names}.")
+    for name in required:
+        if name not in data:
+            raise ValueError(f"missing required field {name!r}.")
+
+
+def _read_each(
+    data: Mapping[str, Any],
+    field_name: str,
+    parse: Callable[[Any], _T],
+    label: Callable[[Any], str] = _no_label,
+) -> list[_T]:
+    """Read every element of a list field, naming the index of the one that fails."""
+    return [
+        _read(f"{field_name}[{i}]", parse, item, label)
+        for i, item in enumerate(_list_field(data, field_name))
+    ]
+
+
+def _read_calendars(raw: Any) -> dict[str, Calendar] | None:
+    """The per-task calendar registry (ADR-0120 D3); ``None`` means one calendar."""
+    if raw is None:
+        return None
+    _check_object(raw, "calendars ")
+    # JSON keys are always strings; a Python-dict caller's int key would not
+    # survive to_json (#4517).
+    if any(not isinstance(cid, str) for cid in raw):
+        raise ValueError("calendars keys must be string calendar ids.")
+    return {
+        cid: _read(f"calendars[{_short_repr(cid, _LABEL_ID_LIMIT)}]", Calendar._from_document, cal)
+        for cid, cal in raw.items()
+    }
 
 
 def _require_str(d: dict[str, Any], field_name: str, owner: str) -> None:
@@ -652,7 +769,7 @@ def _require_str(d: dict[str, Any], field_name: str, owner: str) -> None:
     fails to parse there; Python used to accept it, scheduling the task as an
     isolated node (a dependency endpoint is string-checked, so it can never match),
     while an unhashable id (list/dict) or ``None`` leaked a bare TypeError/ValueError
-    from the graph. A missing key is left to the caller's existing KeyError path.
+    from the graph. :func:`_check_keys` has already refused a missing key.
     """
     if field_name in d and not isinstance(d[field_name], str):
         from trueppm_scheduler.engine.errors import InvalidScheduleInput
@@ -718,7 +835,7 @@ def _check_finite(d: dict[str, Any], field_name: str) -> None:
         raise ValueError(f"{field_name} must be a finite number.")
 
 
-def _list_field(d: dict[str, Any], field_name: str) -> list[Any]:
+def _list_field(d: Mapping[str, Any], field_name: str) -> list[Any]:
     """Return ``d[field_name]`` (default ``[]``), refusing a non-list (#4521).
 
     Rust's ``Vec<T>`` accepts only a JSON array; iterating ``""`` or ``{}`` parsed
@@ -796,7 +913,7 @@ def _coerce_pert_durations(d: dict[str, Any]) -> None:
     """Parse the three PERT duration fields in place."""
     for f in ("optimistic_duration", "most_likely_duration", "pessimistic_duration"):
         if d.get(f) is not None:
-            d[f] = _parse_timedelta(d[f])
+            d[f] = _parse_timedelta(d[f], f)
 
 
 def _coerce_delivery_mode(d: dict[str, Any]) -> None:
@@ -881,52 +998,47 @@ class Dependency:
 
         Raises:
             InvalidScheduleInput: If ``data`` is not a mapping (``None``, a string,
-                a list, ...), a required key is missing, ``predecessor_id``/
-                ``successor_id`` is not a string, ``dep_type`` is not a known
-                dependency type, or ``lag`` is not a finite number of seconds
-                (strings and bools refused) (#4522).
+                a list, ...), a required key is missing, a key is not a
+                :class:`Dependency` field, ``predecessor_id``/``successor_id`` is not
+                a string, ``dep_type`` is not a known dependency type, or ``lag`` is
+                not a finite number of seconds (strings and bools refused) (#4522).
+                The message names the field and both endpoints.
         """
-        # Wrap the whole body so a directly-called Dependency.from_dict (a public
-        # classmethod) raises the documented InvalidScheduleInput rather than a bare
-        # TypeError/AttributeError/KeyError — e.g. a non-mapping `data` (None, a
-        # string, a list) failing `dict()`/`.get()`, or a dict missing a required
-        # key (#4522), mirroring Task.from_dict's wrapper (#1209).
-        from trueppm_scheduler.engine.errors import InvalidScheduleInput
+        return _read("Invalid dependency document", cls._from_document, data, _dependency_label)
 
-        try:
-            d = dict(data)
-            # A bad dep_type would otherwise surface as Python's bare
-            # ``ValueError: 'XX' is not a valid DependencyType`` — accurate but it
-            # neither names the field nor lists what *is* allowed, which is exactly
-            # the first-run error quality alpha adopters judge the library on (#947).
-            # The Rust ``predecessor_id``/``successor_id`` are ``String`` under serde, so
-            # a non-string id fails to parse there; Python used to accept it (#4521).
-            _require_str(d, "predecessor_id", "dependency")
-            _require_str(d, "successor_id", "dependency")
-            raw_type = d.get("dep_type", "FS")
-            allowed = ", ".join(t.value for t in DependencyType)
-            message = f"Invalid dependency type {_short_repr(raw_type)}; must be one of: {allowed}."
-            # Type-checked first: the enum's ValueError reprs the value (#5469).
-            if not isinstance(raw_type, str):
-                raise InvalidScheduleInput(message)
-            try:
-                dep_type = DependencyType(raw_type)
-            except ValueError as err:
-                raise InvalidScheduleInput(message) from err
-            try:
-                lag = _parse_timedelta(d.get("lag", 0))
-            except ValueError as err:
-                raise InvalidScheduleInput(f"Invalid dependency lag: {_error_text(err)}") from err
-            return cls(
-                predecessor_id=d["predecessor_id"],
-                successor_id=d["successor_id"],
-                dep_type=dep_type,
-                lag=lag,
-            )
-        except InvalidScheduleInput:
-            raise
-        except (KeyError, ValueError, TypeError, AttributeError) as err:
-            raise InvalidScheduleInput(f"Invalid dependency document: {_error_text(err)}") from err
+    @classmethod
+    def _from_document(cls, data: Any) -> Self:
+        """:meth:`from_dict` without the message prefix; may raise a ``ValueError``."""
+        _check_object(data)
+        _check_keys(data, Dependency)
+        d = dict(data)
+        # The Rust ``predecessor_id``/``successor_id`` are ``String`` under serde, so
+        # a non-string id fails to parse there; Python used to accept it (#4521).
+        _require_str(d, "predecessor_id", "dependency")
+        _require_str(d, "successor_id", "dependency")
+        return cls(
+            predecessor_id=d["predecessor_id"],
+            successor_id=d["successor_id"],
+            dep_type=_parse_dep_type(d.get("dep_type", "FS")),
+            lag=_parse_timedelta(d.get("lag", 0), "lag"),
+        )
+
+
+def _parse_dep_type(raw: Any) -> DependencyType:
+    """``raw`` as a :class:`DependencyType`, listing the allowed values on failure.
+
+    The enum's own ``'XX' is not a valid DependencyType`` neither names the field nor
+    says what *is* allowed (#947).
+    """
+    allowed = ", ".join(t.value for t in DependencyType)
+    message = f"Invalid dep_type {_short_repr(raw)}; must be one of: {allowed}."
+    # Type-checked first: the enum's ValueError reprs the value (#5469).
+    if not isinstance(raw, str):
+        _invalid(message)
+    try:
+        return DependencyType(raw)
+    except ValueError:
+        _invalid(message)
 
 
 def _mask_days_between(lo: int, hi: int, mask: int) -> int:
@@ -1274,17 +1386,20 @@ class Calendar:
             The reconstructed :class:`Calendar`.
 
         Raises:
-            InvalidScheduleInput: If ``data`` is not a mapping, ``working_days``
-                is not an integer bitmask in range, ``exceptions`` is not a
-                list, ``hours_per_day`` is not a number, or ``timezone`` is not a string.
+            InvalidScheduleInput: If ``data`` is not a mapping, a key is not a
+                :class:`Calendar` field, ``working_days`` is not an integer bitmask
+                in range, ``exceptions`` is not a list of date ranges,
+                ``hours_per_day`` is not a number, or ``timezone`` is not a string.
         """
+        return _read("Invalid calendar document", cls._from_document, data)
+
+    @classmethod
+    def _from_document(cls, data: Any) -> Self:
+        """:meth:`from_dict` without the message prefix; may raise a ``ValueError``."""
         from trueppm_scheduler.engine.errors import InvalidScheduleInput
 
-        # A non-dict ``calendar`` (e.g. the JSON string ``"weekdays"``) otherwise
-        # reaches ``data.get`` and leaks a bare AttributeError past the documented
-        # exception contract (#1207).
-        if not isinstance(data, dict):
-            raise InvalidScheduleInput(f"calendar must be an object, got {type(data).__name__}.")
+        _check_object(data)
+        _check_keys(data, Calendar)
         # Validate the bitmask at parse time: a string/float/negative working_days
         # is silently accepted here and only blows up later inside schedule() as a
         # bare TypeError on ``working_days & mask`` (#1209). bool is an int subclass
@@ -1319,15 +1434,9 @@ class Calendar:
         # Rust ``exceptions: Vec<DateRange>`` accepts only a JSON array. Python
         # iterated any iterable, so ``""``/``{}`` parsed as "no exceptions" and
         # ``null``/``5`` leaked a bare TypeError on a direct call (#4521).
-        raw_exceptions = data.get("exceptions", [])
-        if not isinstance(raw_exceptions, list):
-            raise InvalidScheduleInput(
-                f"exceptions must be a list (got {type(raw_exceptions).__name__}: "
-                f"{_short_repr(raw_exceptions)})."
-            )
         return cls(
             working_days=wd,
-            exceptions=[DateRange.from_dict(e) for e in raw_exceptions],
+            exceptions=_read_each(data, "exceptions", DateRange._from_document),
             hours_per_day=hpd,
             timezone=tz,
         )
@@ -1531,6 +1640,9 @@ class Project:
         # retiring Rust engine parses with ``deny_unknown_fields`` and cannot apply
         # summaries, so it keeps accepting every flat document and refuses a WBS one
         # rather than scheduling summaries as leaves (ADR-0599, ADR-1573).
+        # ``format_version`` is not emitted for the same reason: a version 1 document is
+        # one that does not state a version, so documents, and the seeds and input hashes
+        # an embedder derives from them, are the same as before the key existed.
         if self.children_map:
             doc["children_map"] = {sid: list(kids) for sid, kids in self.children_map.items()}
         return doc
@@ -1542,80 +1654,75 @@ class Project:
         Args:
             data: A project mapping with ``id``, ``name``, ``start_date`` and
                 optional ``tasks``, ``dependencies``, ``calendar``, velocity
-                inputs, ``status_date``, per-task ``calendars`` registry, and
-                the ``children_map`` WBS structure (absent or ``null`` means flat).
+                inputs, ``status_date``, per-task ``calendars`` registry, the
+                ``children_map`` WBS structure (absent or ``null`` means flat), and
+                ``format_version`` (absent means 1, the only version there is).
 
         Returns:
             The reconstructed :class:`Project`.
 
         Raises:
-            InvalidScheduleInput: If the document is not a mapping, a required
-                field is missing, or any nested task/dependency/calendar is
-                malformed (non-finite velocity samples included), or ``tasks``,
-                ``dependencies`` or ``velocity_samples`` is not a list.
+            InvalidScheduleInput: If the document is not a mapping, its
+                ``format_version`` is not supported, a required field is missing, a
+                key is unknown (on the project or on any nested object), any nested
+                task/dependency/calendar is malformed (non-finite velocity samples
+                included), or ``tasks``, ``dependencies`` or ``velocity_samples`` is
+                not a list. The message names the field and where it is: the index
+                and id of a task, the index and endpoints of a dependency.
         """
-        # Wrap the raw KeyError/ValueError/TypeError from a malformed document in
-        # the public InvalidScheduleInput so the documented exception surface is
-        # complete (#826) — callers catch one exception type, not the internals
-        # of dict access / date parsing. Function-local import avoids the
-        # models<->engine circular import at module load.
-        from trueppm_scheduler.engine.errors import InvalidScheduleInput
+        return _read("Invalid project document", cls._from_document, data)
 
-        try:
-            velocity_samples = data.get("velocity_samples")
-            _check_velocity_samples(velocity_samples)
-            sprint_length_days = data.get("sprint_length_days")
-            _check_sprint_length(sprint_length_days)
-            # Per-task calendar registry (ADR-0120 D3). Absent/null → None (the
-            # single-calendar default). A non-dict value reaches ``.items()`` and
-            # is wrapped as InvalidScheduleInput by the surrounding except, like
-            # every other malformed-shape on this path.
-            calendars_data = data.get("calendars")
-            calendars = (
-                {cid: Calendar.from_dict(cal) for cid, cal in calendars_data.items()}
-                if calendars_data is not None
+    @classmethod
+    def _from_document(cls, data: Any) -> Self:
+        """:meth:`from_dict` without the message prefix; may raise a ``ValueError``."""
+        _check_object(data)
+        # Before the key check: a newer document's version explains its new keys.
+        # The type is checked too, because ``1.0 == 1`` and ``True == 1`` in Python.
+        version = data.get("format_version", PROJECT_FORMAT_VERSION)
+        if type(version) is not int or version != PROJECT_FORMAT_VERSION:
+            raise ValueError(
+                f"unsupported format_version {_short_repr(version)}; "
+                f"this release reads version {PROJECT_FORMAT_VERSION}."
+            )
+        _check_keys(data, Project, extra=frozenset({"format_version"}))
+        velocity_samples = data.get("velocity_samples")
+        _check_velocity_samples(velocity_samples)
+        sprint_length_days = data.get("sprint_length_days")
+        _check_sprint_length(sprint_length_days)
+        calendars = _read_calendars(data.get("calendars"))
+        # WBS structure (#4171). Shape only here; empty child lists, cycles and
+        # the summary-link rules are schedule()'s to refuse, as for a cycle in
+        # ``dependencies``.
+        children_map = data.get("children_map")
+        shape_error = _children_map_shape_error(children_map)
+        if shape_error is not None:
+            raise ValueError(shape_error)
+        d = dict(data)
+        _require_str(d, "id", "project")
+        _require_str(d, "name", "project")
+        return cls(
+            id=d["id"],
+            name=d["name"],
+            start_date=_parse_date(d["start_date"], "start_date"),
+            tasks=_read_each(d, "tasks", Task._from_document, _task_label),
+            dependencies=_read_each(
+                d, "dependencies", Dependency._from_document, _dependency_label
+            ),
+            calendar=_read("calendar", Calendar._from_document, d.get("calendar", {})),
+            velocity_samples=velocity_samples,
+            sprint_length_days=sprint_length_days,
+            status_date=(
+                _parse_date(d["status_date"], "status_date")
+                if d.get("status_date") is not None
                 else None
-            )
-            # JSON keys are always strings; a Python-dict caller's int key would not
-            # survive to_json (#4517).
-            if calendars is not None and any(not isinstance(cid, str) for cid in calendars):
-                raise ValueError("calendars keys must be string calendar ids.")
-            # WBS structure (#4171). Shape only here; empty child lists, cycles and
-            # the summary-link rules are schedule()'s to refuse, as for a cycle in
-            # ``dependencies``.
-            children_map = data.get("children_map")
-            shape_error = _children_map_shape_error(children_map)
-            if shape_error is not None:
-                raise ValueError(shape_error)
-            _require_str(data, "id", "project")
-            _require_str(data, "name", "project")
-            return cls(
-                id=data["id"],
-                name=data["name"],
-                start_date=_parse_date(data["start_date"], "start_date"),
-                tasks=[Task.from_dict(t) for t in _list_field(data, "tasks")],
-                dependencies=[Dependency.from_dict(d) for d in _list_field(data, "dependencies")],
-                calendar=Calendar.from_dict(data.get("calendar", {})),
-                velocity_samples=velocity_samples,
-                sprint_length_days=sprint_length_days,
-                status_date=(
-                    _parse_date(data["status_date"], "status_date")
-                    if data.get("status_date") is not None
-                    else None
-                ),
-                calendars=calendars,
-                children_map=(
-                    {sid: list(kids) for sid, kids in children_map.items()}
-                    if children_map is not None
-                    else None
-                ),
-            )
-        except (KeyError, ValueError, TypeError, AttributeError) as err:
-            # AttributeError covers a non-dict top-level document (``[1,2,3]``,
-            # ``42``) reaching ``data.get`` / ``data[...]`` — without it the
-            # untrusted-input ``from_json`` path leaked a bare AttributeError past
-            # the documented exception contract (#1207).
-            raise InvalidScheduleInput(f"Invalid project document: {_error_text(err)}") from err
+            ),
+            calendars=calendars,
+            children_map=(
+                {sid: list(kids) for sid, kids in children_map.items()}
+                if children_map is not None
+                else None
+            ),
+        )
 
     def to_json(self, **kwargs: Any) -> str:
         """Serialize the project to a JSON string.
@@ -1754,12 +1861,17 @@ def _parse_date(val: Any, field_name: str) -> date:
             f"{_short_repr(val)}."
         )
     # The regex pins the shape; fromisoformat still validates the calendar
-    # (month in 1..12, day in range for the month).
-    return date.fromisoformat(val)
+    # (month in 1..12, day in range for the month). Its own text names no field.
+    try:
+        return date.fromisoformat(val)
+    except ValueError as err:
+        raise ValueError(
+            f"{field_name} is not a real calendar date, got {_short_repr(val)}."
+        ) from err
 
 
-def _parse_timedelta(val: Any) -> timedelta:
-    """Parse a timedelta from seconds (int/float) or an existing timedelta.
+def _parse_timedelta(val: Any, field_name: str) -> timedelta:
+    """Parse the ``field_name`` timedelta from seconds (int/float) or a timedelta.
 
     Rejects non-finite values: ``timedelta(seconds=inf)`` raises a bare
     ``OverflowError`` that callers don't expect, so normalise it to a
@@ -1768,14 +1880,16 @@ def _parse_timedelta(val: Any) -> timedelta:
     """
     if isinstance(val, timedelta):
         return val
-    _require_number(val, "Duration")
+    _require_number(val, field_name)
     seconds = float(val)
     if not math.isfinite(seconds):
-        raise ValueError(f"Duration must be a finite number of seconds, got {_short_repr(val)}.")
+        raise ValueError(
+            f"{field_name} must be a finite number of seconds, got {_short_repr(val)}."
+        )
     try:
         td = timedelta(seconds=seconds)
     except OverflowError as err:  # finite but beyond timedelta's range (e.g. 1e300)
-        raise ValueError(f"Duration is out of range, got {_short_repr(val)}.") from err
+        raise ValueError(f"{field_name} is out of range, got {_short_repr(val)}.") from err
     # Quantization guard (#1862). ``timedelta`` has microsecond resolution, so a
     # raw seconds value with a sub-microsecond fraction — e.g. 86400.0000001 s
     # (1 day + 100 ns) — is silently *rounded* to the nearest microsecond here
@@ -1792,7 +1906,7 @@ def _parse_timedelta(val: Any) -> timedelta:
     # round-trip cleanly, so a legitimate whole-day duration is never over-rejected.
     if td.total_seconds() != seconds:
         raise ValueError(
-            f"Duration {_short_repr(seconds)}s carries sub-microsecond precision that would be "
+            f"{field_name} {_short_repr(seconds)}s carries sub-microsecond precision that would be "
             "silently quantized; the Rust engine rejects it, so it is rejected here too."
         )
     return td
