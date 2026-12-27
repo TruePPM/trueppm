@@ -127,9 +127,14 @@ export function buildTaskAriaLabel(task: Task, band?: SprintBand, rowMode?: RowM
   }
   const kind = task.isMilestone ? ', milestone' : task.isSummary ? ', summary' : '';
   const percent = Math.round(task.progress);
-  // The canvas marks a redacted task with a hatch and a pointer-only card. Without this a
-  // keyboard user presses Enter on it, nothing opens, and nothing says why.
-  const external = task.isExternal ? ', in a project you cannot open' : '';
+  // The canvas marks a redacted task with a hatch and a pointer-only card, and a closed
+  // lane with nothing. Without this a keyboard user presses Enter on either, nothing
+  // opens, and nothing says why.
+  const external = task.isExternal
+    ? ', in a project you cannot open'
+    : task.isLaneClosed
+      ? ', a project you cannot open'
+      : '';
   const tail = `${sprint}${kind}${percent > 0 ? `, ${percent}% complete` : ''}${external}`;
   if (!task.start || !task.finish) {
     return `${task.name}, ${task.duration} days, unscheduled${mode}${tail}`;

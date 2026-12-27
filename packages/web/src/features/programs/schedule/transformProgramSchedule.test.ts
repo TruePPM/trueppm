@@ -187,6 +187,10 @@ describe('transformProgramSchedule', () => {
       critical_path: [],
     });
     const { tasks } = transformProgramSchedule(schedule);
+    // The closed lane says so without being drawn as a redacted task.
+    const lanes = tasks.filter((t) => t.isSummary);
+    expect(lanes.map((l) => l.isLaneClosed)).toEqual([false, true]);
+    expect(lanes.some((l) => l.isExternal)).toBe(false);
     const ext = tasks.find((t) => t.id === 't-ext');
     expect(ext?.isExternal).toBe(true);
     expect(ext?.name).toBe('Locked-away work'); // title, not name

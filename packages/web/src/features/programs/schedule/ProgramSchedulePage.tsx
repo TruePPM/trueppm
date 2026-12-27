@@ -151,9 +151,13 @@ export function ProgramSchedulePage() {
   // Open a bar (double-click, or Enter on its option: the engine's `task-open`) on its own
   // project's schedule, with the task drawer open via the `?task=` deep link
   // (#3896). Browser Back returns here, to the view remembered below.
-  // A redacted external task is skipped (the viewer cannot open that project);
-  // a synthetic lane row opens its project's schedule.
+  // A redacted external task is skipped (the viewer cannot open that project), and so
+  // is the lane of such a project; any other lane row opens its project's schedule.
   const taskById = useMemo(() => new Map((data?.tasks ?? []).map((t) => [t.id, t])), [data]);
+  const openableProjectIds = useMemo(
+    () => new Set((data?.projects ?? []).filter((p) => p.accessible).map((p) => p.id)),
+    [data],
+  );
   useEffect(() => {
     if (!engine) return;
     const rememberView = (id: string) => {
@@ -172,8 +176,10 @@ export function ProgramSchedulePage() {
     };
     return engine.on('task-open', ({ id }) => {
       if (isLaneId(id)) {
+        const projectId = projectIdFromLaneId(id);
+        if (!openableProjectIds.has(projectId)) return;
         rememberView(id);
-        void navigate(`/projects/${projectIdFromLaneId(id)}/schedule`);
+        void navigate(`/projects/${projectId}/schedule`);
         return;
       }
       const task = taskById.get(id);
@@ -181,7 +187,7 @@ export function ProgramSchedulePage() {
       rememberView(id);
       void navigate(`/projects/${task.project_id}/schedule?task=${task.id}`);
     });
-  }, [engine, taskById, navigate, locationKey]);
+  }, [engine, taskById, openableProjectIds, navigate, locationKey]);
 
   /** Put the chart back the way it was when the reader opened a task from it. */
   const restoreView = useCallback((target: GanttEngine, view: ProgramScheduleView) => {

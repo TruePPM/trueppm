@@ -390,6 +390,37 @@ test.describe('Program schedule bars are read-only (#5496)', () => {
   });
 });
 
+test.describe('A project the viewer cannot open (#5529)', () => {
+  test('its lane says so, and opens by neither double-click nor Enter', async ({ page }) => {
+    await setup(page, {
+      status: 200,
+      body: {
+        ...FIXTURE_SCHEDULE,
+        projects: FIXTURE_SCHEDULE.projects.map((p) =>
+          p.id === 'proj-a' ? { ...p, accessible: false } : p,
+        ),
+      },
+    });
+    const programUrl = `/programs/${PROGRAM_ID}/schedule`;
+    await page.goto(programUrl);
+    const lane = page.getByRole('option', { name: /^Helios Platform, .*, a project you cannot open$/ });
+    await expect(lane).toBeAttached();
+    // First row, on the lane's March bar (viewport coordinates from the default 1280x720).
+    await expect(async () => {
+      await page.mouse.click(544, 183);
+      await expect(lane).toHaveAttribute('aria-selected', 'true', { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await page.mouse.dblclick(544, 183);
+    await lane.focus();
+    await page.keyboard.press('Enter');
+    // The other lane opens, so the keys did reach the chart.
+    await expect(page).toHaveURL(new RegExp(`${programUrl}$`));
+    await page.getByRole('option', { name: /^Helios Mobile, .*, summary$/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/projects\/proj-b\/schedule$/);
+  });
+});
+
 /**
  * The same drill-down from the keyboard, in a plan too tall and too wide for the
  * viewport, so landing on the task and coming back to the same place both show.

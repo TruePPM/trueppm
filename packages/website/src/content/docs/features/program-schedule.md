@@ -72,7 +72,7 @@ On a phone-width screen the timeline is replaced by a list grouped by project. E
 Opening a task from the program timeline ships in 0.5, with the mouse and with the keyboard. In the current release, double-clicking a bar on the program timeline does nothing; open the task from its own project's schedule instead.
 :::
 
-On the timeline itself, double-click a bar to open that task on its project's schedule, with the task's details open. Double-click a project lane to open that project's schedule. A task in a project you cannot access does not open.
+On the timeline itself, double-click a bar to open that task on its project's schedule, with the task's details open. Double-click a project lane to open that project's schedule. A project you cannot access does not open, from its lane or from a task in it.
 
 From the keyboard, press Tab until focus reaches the timeline, then:
 

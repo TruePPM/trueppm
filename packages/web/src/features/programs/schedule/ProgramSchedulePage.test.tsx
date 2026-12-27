@@ -342,6 +342,23 @@ describe('ProgramSchedulePage', () => {
     expect(screen.queryByText('Project schedule landed')).not.toBeInTheDocument();
   });
 
+  it('opens nothing for the lane of a project the viewer cannot open', async () => {
+    const engine = new TestEngine();
+    activeEngine = engine;
+    const [open, closed] = WITH_EXTERNAL.projects;
+    useProgramSchedule.mockReturnValue(
+      queryResult({
+        data: { ...WITH_EXTERNAL, projects: [open, { ...closed, accessible: false }] },
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(engine.fitCalls).toBe(1));
+    act(() => engine.emit('task-open', { id: 'lane:proj-b' }));
+    expect(screen.queryByText('Project schedule landed')).not.toBeInTheDocument();
+    act(() => engine.emit('task-open', { id: 'lane:proj-a' }));
+    expect(screen.getByText('Project schedule landed')).toBeInTheDocument();
+  });
+
   it('shows a loading skeleton while fetching', () => {
     useProgramSchedule.mockReturnValue(queryResult({ isLoading: true }));
     renderPage();

@@ -315,6 +315,17 @@ describe('a surface with nothing to reschedule (#5529)', () => {
     expect(cellFor('Build')).not.toHaveAccessibleName(/cannot open/);
   });
 
+  it('names the lane of a closed project as one that cannot be opened', () => {
+    render(
+      <Harness
+        engine={makeEngine()}
+        tasks={[{ ...TASKS[0], isSummary: true, isLaneClosed: true }, TASKS[1]]}
+        readOnly
+      />,
+    );
+    expect(cellFor('Design')).toHaveAccessibleName(/, a project you cannot open$/);
+  });
+
   it('keeps focus on the bar when a refetch replaces the rows', () => {
     const engine = makeEngine();
     const { rerender } = render(<Harness engine={engine} tasks={TASKS} readOnly />);
