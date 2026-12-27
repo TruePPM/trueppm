@@ -244,7 +244,7 @@ The same `forecast` object will appear in three reads: each `milestone_confidenc
 | Field | Type | Meaning |
 |---|---|---|
 | `status` | `string` | `computed`, or `not_computed` when there is no band |
-| `reason` | `string \| null` | Why there is no band: `no_sprint_bound`, `no_forecast_yet` (no forecast has been made since a sprint was bound), `no_computed_finish`, or `no_range` (fewer than two closed sprints, no points left, or sprint results that vary too much to give a range) |
+| `reason` | `string \| null` | Why there is no band: `no_sprint_bound`, `no_forecast_yet` (no forecast has been made since a sprint was bound), `no_computed_finish`, or `no_range` (fewer than two closed sprints, no points left, or recent sprint results too low or too uneven to give a range) |
 | `p50`, `p80` | `date \| null` | The two ends of the band |
 | `confidence` | `string \| null` | `high`, `medium` or `low`: how steady the forecast is |
 | `definition` | `string` | What `confidence` measures, in words |

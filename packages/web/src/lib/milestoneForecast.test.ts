@@ -45,7 +45,7 @@ describe('milestoneForecastText', () => {
     ['no_computed_finish', 'it had no computed finish date'],
     [
       'no_range',
-      'too little history, no points left, or sprint results that vary too much to give a range',
+      'too little history, no points left, or recent sprint results too low or too uneven to give a range',
     ],
     ['a_later_reason', 'no reason given'],
   ])('gives the reason %s in words', (reason, words) => {

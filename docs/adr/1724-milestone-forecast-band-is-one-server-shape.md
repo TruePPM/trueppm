@@ -30,8 +30,8 @@ derived from the P50 to P80 spread in a browser.
 
 `status` is `computed` or `not_computed`, with `reason` one of `no_sprint_bound`,
 `no_forecast_yet`, `no_computed_finish`, `no_range`. `no_range` covers the collapsed case:
-below two closed sprints, with no points left, or with sprint results that vary too much to
-give a range (the low end of the velocity range is 0), the reforecast stores P50 = P80 = the
+below two closed sprints, with no points left, or with recent sprint results too low or too
+uneven to give a range (the low end of the velocity range is 0), the reforecast stores P50 = P80 = the
 computed finish. Serving that as a band would claim certainty nobody computed.
 
 ### 3. Stale is judged on the computed finish and the forecast's age

@@ -206,12 +206,13 @@ def test_reforecast_grades_a_perfectly_steady_team_high() -> None:
 
 
 @pytest.mark.django_db
-def test_reforecast_gives_no_range_when_results_vary_too_much() -> None:
+@pytest.mark.parametrize("past_b_points", [20, 0], ids=["uneven", "all_zero"])
+def test_reforecast_gives_no_range_when_results_vary_too_much(past_b_points: int) -> None:
     project = Project.objects.create(
         name="P", start_date=date(2026, 4, 1), calendar=Calendar.objects.create(name="C")
     )
     _closed_sprint(project, name="Past A", completed_points=0, days_ago=30)
-    _closed_sprint(project, name="Past B", completed_points=20, days_ago=15)
+    _closed_sprint(project, name="Past B", completed_points=past_b_points, days_ago=15)
     milestone = _milestone(project, early_finish=date(2026, 5, 1))
     _bound_sprint_with_work(project, milestone, remaining=30)
 

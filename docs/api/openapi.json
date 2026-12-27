@@ -90474,7 +90474,7 @@
                     "no_range"
                 ],
                 "type": "string",
-                "description": "* `no_sprint_bound` - No open or completed sprint is bound to the milestone\n* `no_forecast_yet` - No forecast has been made since a sprint was bound\n* `no_computed_finish` - The milestone had no computed finish date\n* `no_range` - Too little history, no points left, or sprint results that vary too much to give a range",
+                "description": "* `no_sprint_bound` - No open or completed sprint is bound to the milestone\n* `no_forecast_yet` - No forecast has been made since a sprint was bound\n* `no_computed_finish` - The milestone had no computed finish date\n* `no_range` - Too little history, no points left, or recent sprint results too low or too uneven to give a range",
                 "x-trueppm-enum": "open"
             },
             "MilestoneForecastStaleReasonEnum": {

@@ -6448,7 +6448,7 @@ def _velocity_band_percentiles(
     remaining committed work from the team's average to its slow-tail velocity:
     ``penalty = remaining × (sprint_days/velocity_low − sprint_days/avg)``. ``p80``
     takes 0.6 of it, ``p95`` the whole tail. Below the 2-closed-sprint floor (band
-    null), with a low end of 0 (results vary too much to re-pace against) or with no
+    null), with a low end of 0 (results too low or too uneven to re-pace against) or with no
     remaining work the spread collapses to ``cpm_finish``.
 
     Returns ``(p50, p80, p95, usable)`` where ``usable`` is True only when a real
