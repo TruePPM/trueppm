@@ -143,6 +143,24 @@ function isMoveWithinEnginePreStart(
   return currentStart < floor && attemptedStart >= currentStart && attemptedStart < floor;
 }
 
+/** What a held write saved. Not why: a predecessor, the data date and recorded actuals all hold a task. */
+function savedNoEarlierThan(iso: string): string {
+  return `Saved: start no earlier than ${formatDayLabel(iso)}.`;
+}
+
+/**
+ * The announcement for a saved start. A held bar is not drawn where the user sent
+ * it, so the bare outcome alone would give a screen reader user the wrong position.
+ */
+function startSavedAnnouncement(
+  outcome: string,
+  savedIso: string,
+  held: HeldPosition | null,
+): string {
+  if (!held) return outcome;
+  return `${outcome} ${savedNoEarlierThan(savedIso)} The schedule places this task at ${formatDayLabel(held.start)}.`;
+}
+
 /** Toast and announcement for a move {@link isMoveWithinEnginePreStart} declines. */
 const ENGINE_PRE_START_MESSAGE =
   'The schedule places this task before the project start — change not saved.';
@@ -781,14 +799,13 @@ export function useScheduleCommit({
         },
         {
           onSuccess: () => {
-            // The row did not go where the user sent it, so say what was saved. Not why:
-            // a predecessor, the data date and recorded actuals all hold a task.
-            const saved = `Saved: start no earlier than ${formatDayLabel(proposed.newStart)}.`;
-            if (held) setScheduleActionToast({ message: saved });
+            if (held) setScheduleActionToast({ message: savedNoEarlierThan(proposed.newStart) });
             if (ariaAssertiveRef.current) {
-              ariaAssertiveRef.current.textContent = held
-                ? `Reschedule confirmed. ${saved} The schedule places this task at ${formatDayLabel(held.start)}.`
-                : 'Reschedule confirmed.';
+              ariaAssertiveRef.current.textContent = startSavedAnnouncement(
+                'Reschedule confirmed.',
+                proposed.newStart,
+                held,
+              );
             }
           },
           onError: (err) => {
@@ -897,9 +914,7 @@ export function useScheduleCommit({
         setState(null);
         // The bar shows the held date, so a saved hold looks like nothing happened.
         if (action.kind === 'reschedule' && action.heldSaveIso) {
-          setScheduleActionToast({
-            message: `Saved: start no earlier than ${formatDayLabel(action.heldSaveIso)}.`,
-          });
+          setScheduleActionToast({ message: savedNoEarlierThan(action.heldSaveIso) });
         }
         if (ariaAssertiveRef.current) {
           ariaAssertiveRef.current.textContent =
@@ -983,12 +998,8 @@ export function useScheduleCommit({
     const snapped = computeRescheduleResize(p.effectiveFloorDate, p.duration, isWorkingDay);
     const snappedStart = snapped.newStart;
     // Draw the bar at the floor, or where the network holds it when that is later.
-    const optimistic = heldOptimisticDates(
-      heldAfter(p.held, snappedStart),
-      snapped,
-      p.duration,
-      isWorkingDay,
-    );
+    const held = heldAfter(p.held, snappedStart);
+    const optimistic = heldOptimisticDates(held, snapped, p.duration, isWorkingDay);
     // An SNET holds a milestone at the start of its day (#4079).
     if (engine) {
       engine.updateTask(p.taskId, {
@@ -1007,8 +1018,13 @@ export function useScheduleCommit({
       {
         onSuccess: () => {
           setBeforeStartPrompt(null);
+          if (held) setScheduleActionToast({ message: savedNoEarlierThan(snappedStart) });
           if (ariaAssertiveRef.current) {
-            ariaAssertiveRef.current.textContent = 'Snapped to the project start date.';
+            ariaAssertiveRef.current.textContent = startSavedAnnouncement(
+              'Snapped to the project start date.',
+              snappedStart,
+              held,
+            );
           }
         },
         onError: (err) => {
@@ -1022,6 +1038,7 @@ export function useScheduleCommit({
     engine,
     rescheduleTask,
     setScheduleError,
+    setScheduleActionToast,
     ariaAssertiveRef,
     failBeforeStartPrompt,
   ]);
@@ -1044,23 +1061,38 @@ export function useScheduleCommit({
         onSuccess: () => {
           // The attempted start stays as the user chose it (the project start
           // moves to meet it); only the drawn finish steps over working days.
-          const finish = finishFromStartIso(
-            p.attemptedStart,
-            p.duration,
-            resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
+          const isWorkingDay = resolveWorkingDayPredicate(
+            calendarRef.current,
+            workingDaysMaskRef.current,
           );
+          const finish = finishFromStartIso(p.attemptedStart, p.duration, isWorkingDay);
+          // A hold later than the old floor comes from the network, so moving the
+          // floor does not lift it. One AT the floor was the project start itself.
+          const held = heldAfter(p.held, p.effectiveFloorDate);
           rescheduleTask.mutate(
             {
               id: p.taskId,
               projectId,
               planned_start: p.attemptedStart,
-              optimistic: { start: p.attemptedStart, finish },
+              optimistic: heldOptimisticDates(
+                held,
+                { newStart: p.attemptedStart, newFinish: finish },
+                p.duration,
+                isWorkingDay,
+              ),
             },
             {
               onSuccess: () => {
                 setBeforeStartPrompt(null);
+                if (held) {
+                  setScheduleActionToast({ message: savedNoEarlierThan(p.attemptedStart) });
+                }
                 if (ariaAssertiveRef.current) {
-                  ariaAssertiveRef.current.textContent = 'Project start moved; task scheduled.';
+                  ariaAssertiveRef.current.textContent = startSavedAnnouncement(
+                    'Project start moved; task scheduled.',
+                    p.attemptedStart,
+                    held,
+                  );
                 }
               },
               onError: (err) => {
@@ -1088,6 +1120,7 @@ export function useScheduleCommit({
     updateProject,
     rescheduleTask,
     setScheduleError,
+    setScheduleActionToast,
     ariaAssertiveRef,
     failBeforeStartPrompt,
   ]);
