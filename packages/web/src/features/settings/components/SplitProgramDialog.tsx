@@ -15,16 +15,20 @@
  *
  * Assignment uses a native `<select>` per project rather than drag-and-drop:
  * it is keyboard-accessible for free (no rule-105/167 a11y gap) and trivial to
- * render for any project count. The dialog never mutates directly — the caller
- * passes `onConfirm` so the page owns cache invalidation, navigation, and the
- * error surface (mirrors `TransferOwnershipDialog`).
+ * render for any project count.
+ *
+ * The split has no undo, so the form never submits. "Review split" swaps the
+ * form for a read-only summary built from the same state as the payload, and
+ * only that summary carries the "Split program" button. The dialog never mutates
+ * directly — the caller passes `onConfirm` so the page owns cache invalidation,
+ * navigation, and the error surface (mirrors `TransferOwnershipDialog`).
  */
 
 import { Button } from '@/components/Button';
 import { WarningIcon } from '@/components/Icons';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useProgramProjects } from '@/hooks/useProgramProjects';
+import { useProgramProjects, useProgramSplitDrafts } from '@/hooks/useProgramProjects';
 
 interface SplitProgramDialogProps {
   programId: string | undefined;
@@ -56,7 +60,13 @@ export function SplitProgramDialog({
   onCancel,
   onConfirm,
 }: SplitProgramDialogProps) {
-  const { data: projects, isLoading } = useProgramProjects(programId);
+  const roster = useProgramProjects(programId);
+  // The roster hides drafts, but a split covers them too.
+  const drafts = useProgramSplitDrafts(programId);
+  const isLoading = roster.isLoading || drafts.isLoading;
+  const refetch = () => Promise.all([roster.refetch(), drafts.refetch()]);
+  const [step, setStep] = useState<'edit' | 'review'>('edit');
+  const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const nextId = useRef(1);
   const makeId = () => `sub-${nextId.current++}`;
@@ -71,7 +81,13 @@ export function SplitProgramDialog({
   // form is valid, so it is never autofocused. The hook's Escape stopPropagation
   // keeps a parent discard guard from also reacting, and focus restores to the
   // trigger on close.
-  const trapRef = useFocusTrap<HTMLDivElement>(true, onCancel);
+  const trapRef = useFocusTrap<HTMLDivElement>(true, onCancel, step);
+
+  // Runs after the trap's own re-seat, so the summary is read from its top
+  // rather than from whichever button comes first.
+  useEffect(() => {
+    if (step === 'review') reviewHeadingRef.current?.focus();
+  }, [step]);
 
   const addSub = () => {
     if (subs.length >= MAX_SUBS) return;
@@ -94,18 +110,37 @@ export function SplitProgramDialog({
     setSubs((prev) => prev.map((s) => (s.localId === localId ? { ...s, name } : s)));
   };
 
-  const projectList = projects ?? [];
-  const assignedCount = projectList.filter((p) => (assignment[p.id] ?? null) !== null).length;
-  const staysCount = projectList.length - assignedCount;
+  // A project committed between the two reads can show up in both.
+  const rosterIds = new Set((roster.data ?? []).map((p) => p.id));
+  const projectList = [
+    ...(roster.data ?? []),
+    ...(drafts.data?.projects ?? [])
+      .filter((p) => !rosterIds.has(p.id))
+      .map((p) => ({ id: p.id, name: `${p.name} (draft)` })),
+  ];
+  const hiddenDrafts = drafts.data?.hidden_count ?? 0;
+  const hiddenDraftsNote =
+    hiddenDrafts === 0
+      ? null
+      : `${hiddenDrafts} draft project${hiddenDrafts === 1 ? '' : 's'} you are not a member of ` +
+        `${hiddenDrafts === 1 ? 'stays' : 'stay'} on ${programName}.`;
 
   const allNamed = subs.length > 0 && subs.every((s) => s.name.trim() !== '');
-  const canConfirm = allNamed && !busy;
+  // An unread project list is not an empty one. Reviewing without it would claim
+  // that no project stays behind, so the review waits for the read.
+  const projectsKnown = roster.data !== undefined && drafts.data !== undefined;
+  const canReview = allNamed && projectsKnown;
+  const canConfirm = canReview && !busy;
+  const projectsIn = (localId: string) => projectList.filter((p) => assignment[p.id] === localId);
+  const staying = projectList.filter((p) => (assignment[p.id] ?? null) === null);
+  const staysCount = staying.length;
+  const assignedCount = projectList.length - staysCount;
 
   const handleConfirm = () => {
     if (!canConfirm) return;
     const splits = subs.map((s) => ({
       name: s.name.trim(),
-      project_ids: projectList.filter((p) => assignment[p.id] === s.localId).map((p) => p.id),
+      project_ids: projectsIn(s.localId).map((p) => p.id),
     }));
     onConfirm(splits);
   };
@@ -140,133 +175,196 @@ export function SplitProgramDialog({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5">
-          {/* New sub-programs */}
-          <div className="mb-4">
-            <div className="mb-1.5 flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-text-secondary">
-                New sub-programs
+          {step === 'review' ? (
+            <div className="mb-4">
+              <h3
+                ref={reviewHeadingRef}
+                tabIndex={-1}
+                className="mb-1.5 rounded text-[13px] font-semibold text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+              >
+                Review the split
               </h3>
-              <span className="text-[10px] tabular-nums text-neutral-text-secondary">
-                {subs.length} of {MAX_SUBS}
-              </span>
-            </div>
-            <div className="space-y-2">
-              {subs.map((s, i) => (
-                <div key={s.localId} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={s.name}
-                    onChange={(e) => renameSub(s.localId, e.target.value)}
-                    placeholder={`Sub-program ${i + 1} name`}
-                    aria-label={`Sub-program ${i + 1} name`}
-                    aria-invalid={s.name.trim() === '' ? true : undefined}
-                    className={[
-                      'h-7 flex-1 rounded border bg-neutral-surface-raised px-2 text-[12px] text-neutral-text-primary',
-                      'placeholder:text-neutral-text-secondary',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
-                      s.name.trim() === ''
-                        ? 'border-semantic-critical/60'
-                        : 'border-neutral-border',
-                    ].join(' ')}
+              <ul aria-label="New sub-programs" className="space-y-2">
+                {subs.map((s) => (
+                  <ReviewGroup
+                    key={s.localId}
+                    name={s.name.trim()}
+                    projects={projectsIn(s.localId)}
+                    emptyText="No projects. It is created empty."
                   />
-                  <button
-                    type="button"
-                    onClick={() => removeSub(s.localId)}
-                    disabled={subs.length <= 1}
-                    aria-label={`Remove sub-program ${i + 1}`}
-                    title={subs.length <= 1 ? 'At least one sub-program is required' : 'Remove'}
-                    className={[
-                      'flex h-7 w-7 shrink-0 items-center justify-center rounded border border-neutral-border text-[13px] text-neutral-text-secondary',
-                      'hover:bg-neutral-surface-sunken',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
-                      'disabled:cursor-not-allowed disabled:text-neutral-text-disabled disabled:hover:bg-transparent',
-                    ].join(' ')}
-                  >
-                    &times;
-                  </button>
-                </div>
-              ))}
+                ))}
+              </ul>
+              <h4 className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-widest text-neutral-text-secondary">
+                Not assigned
+              </h4>
+              <ul aria-label="Not assigned">
+                <ReviewGroup
+                  name={`Stays on ${programName} (closed)`}
+                  projects={staying}
+                  emptyText={
+                    hiddenDraftsNote
+                      ? 'No other projects stay behind.'
+                      : 'Every project moves to a sub-program.'
+                  }
+                />
+              </ul>
+              {hiddenDraftsNote && (
+                <p role="note" className="mt-1.5 text-[11px] text-neutral-text-secondary">
+                  {hiddenDraftsNote}
+                </p>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={addSub}
-              disabled={subs.length >= MAX_SUBS}
-              className={[
-                'mt-2 h-7 rounded border border-neutral-border bg-transparent px-2.5 text-[11px] font-medium text-neutral-text-primary',
-                'hover:bg-neutral-surface-sunken',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
-                'disabled:cursor-not-allowed disabled:text-neutral-text-disabled',
-              ].join(' ')}
-            >
-              + Add sub-program
-            </button>
-          </div>
-
-          {/* Assign projects */}
-          <div className="mb-4">
-            <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-neutral-text-secondary">
-              Assign projects
-            </h3>
-            {isLoading ? (
-              <p className="text-[11px] text-neutral-text-secondary">Loading projects…</p>
-            ) : projectList.length === 0 ? (
-              <p role="note" className="text-[11px] text-neutral-text-secondary">
-                This program has no projects — the sub-programs are created as empty shells.
-              </p>
-            ) : (
-              <>
-                <ul className="divide-y divide-neutral-border rounded border border-neutral-border">
-                  {projectList.map((p) => (
-                    <li
-                      key={p.id}
-                      className="flex items-center justify-between gap-3 px-2.5 py-1.5"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-text-primary">
-                        {p.name}
-                      </span>
-                      <select
-                        value={assignment[p.id] ?? ''}
-                        onChange={(e) =>
-                          setAssignment((prev) => ({
-                            ...prev,
-                            [p.id]: e.target.value === '' ? null : e.target.value,
-                          }))
-                        }
-                        aria-label={`Assign project ${p.name} to`}
+          ) : (
+            <>
+              {/* New sub-programs */}
+              <div className="mb-4">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-text-secondary">
+                    New sub-programs
+                  </h3>
+                  <span className="text-[10px] tabular-nums text-neutral-text-secondary">
+                    {subs.length} of {MAX_SUBS}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {subs.map((s, i) => (
+                    <div key={s.localId} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={s.name}
+                        onChange={(e) => renameSub(s.localId, e.target.value)}
+                        placeholder={`Sub-program ${i + 1} name`}
+                        aria-label={`Sub-program ${i + 1} name`}
+                        aria-invalid={s.name.trim() === '' ? true : undefined}
                         className={[
-                          'h-7 max-w-[12rem] shrink-0 rounded border border-neutral-border bg-neutral-surface-raised px-1.5 text-[11px] text-neutral-text-primary',
+                          'h-7 flex-1 rounded border bg-neutral-surface-raised px-2 text-[12px] text-neutral-text-primary',
+                          'placeholder:text-neutral-text-secondary',
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+                          s.name.trim() === ''
+                            ? 'border-semantic-critical/60'
+                            : 'border-neutral-border',
+                        ].join(' ')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeSub(s.localId)}
+                        disabled={subs.length <= 1}
+                        aria-label={`Remove sub-program ${i + 1}`}
+                        title={subs.length <= 1 ? 'At least one sub-program is required' : 'Remove'}
+                        className={[
+                          'flex h-7 w-7 shrink-0 items-center justify-center rounded border border-neutral-border text-[13px] text-neutral-text-secondary',
+                          'hover:bg-neutral-surface-sunken',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+                          'disabled:cursor-not-allowed disabled:text-neutral-text-disabled disabled:hover:bg-transparent',
                         ].join(' ')}
                       >
-                        <option value="">Stays on {programName} (closed)</option>
-                        {subs.map((s, i) => (
-                          <option key={s.localId} value={s.localId}>
-                            {s.name.trim() || `Sub-program ${i + 1}`}
-                          </option>
-                        ))}
-                      </select>
-                    </li>
+                        &times;
+                      </button>
+                    </div>
                   ))}
-                </ul>
-                <p
-                  role="status"
-                  aria-live="polite"
-                  className="mt-1.5 text-[11px] text-neutral-text-secondary"
+                </div>
+                <button
+                  type="button"
+                  onClick={addSub}
+                  disabled={subs.length >= MAX_SUBS}
+                  className={[
+                    'mt-2 h-7 rounded border border-neutral-border bg-transparent px-2.5 text-[11px] font-medium text-neutral-text-primary',
+                    'hover:bg-neutral-surface-sunken',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+                    'disabled:cursor-not-allowed disabled:text-neutral-text-disabled',
+                  ].join(' ')}
                 >
-                  {assignedCount} of {projectList.length} project
-                  {projectList.length === 1 ? '' : 's'} assigned
-                  {staysCount > 0 ? ` · ${staysCount} stays on ${programName}` : ''}
-                </p>
-              </>
-            )}
-          </div>
+                  + Add sub-program
+                </button>
+              </div>
+
+              {/* Assign projects */}
+              <div className="mb-4">
+                <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-neutral-text-secondary">
+                  Assign projects
+                </h3>
+                {isLoading ? (
+                  <p className="text-[11px] text-neutral-text-secondary">Loading projects…</p>
+                ) : !projectsKnown ? (
+                  <div role="alert" className="text-[11px] text-semantic-critical">
+                    Couldn&rsquo;t load this program&rsquo;s projects, so the split can&rsquo;t be
+                    reviewed.{' '}
+                    <button
+                      type="button"
+                      onClick={() => void refetch()}
+                      className="rounded font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                    >
+                      Retry loading projects
+                    </button>
+                  </div>
+                ) : projectList.length === 0 && !hiddenDraftsNote ? (
+                  <p role="note" className="text-[11px] text-neutral-text-secondary">
+                    This program has no projects — the sub-programs are created as empty shells.
+                  </p>
+                ) : (
+                  <>
+                    <ul className="divide-y divide-neutral-border rounded border border-neutral-border">
+                      {projectList.map((p) => (
+                        <li
+                          key={p.id}
+                          className="flex items-center justify-between gap-3 px-2.5 py-1.5"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-text-primary">
+                            {p.name}
+                          </span>
+                          <select
+                            value={assignment[p.id] ?? ''}
+                            onChange={(e) =>
+                              setAssignment((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.value === '' ? null : e.target.value,
+                              }))
+                            }
+                            aria-label={`Assign project ${p.name} to`}
+                            className={[
+                              'h-7 max-w-[12rem] shrink-0 rounded border border-neutral-border bg-neutral-surface-raised px-1.5 text-[11px] text-neutral-text-primary',
+                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+                            ].join(' ')}
+                          >
+                            <option value="">Stays on {programName} (closed)</option>
+                            {subs.map((s, i) => (
+                              <option key={s.localId} value={s.localId}>
+                                {s.name.trim() || `Sub-program ${i + 1}`}
+                              </option>
+                            ))}
+                          </select>
+                        </li>
+                      ))}
+                    </ul>
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className="mt-1.5 text-[11px] text-neutral-text-secondary"
+                    >
+                      {assignedCount} of {projectList.length} project
+                      {projectList.length === 1 ? '' : 's'} assigned
+                      {staysCount > 0 ? ` · ${staysCount} stays on ${programName}` : ''}
+                    </p>
+                    {hiddenDraftsNote && (
+                      <p role="note" className="mt-1 text-[11px] text-neutral-text-secondary">
+                        {hiddenDraftsNote}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="shrink-0 border-t border-neutral-border p-5 pt-3">
           <p className="mb-3 text-[11px] text-semantic-at-risk">
-            <WarningIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+            <WarningIcon
+              className="inline-block h-3 w-3 align-[-0.125em] mr-1"
+              aria-hidden="true"
+            />
             {programName} will be closed after the split. It keeps any projects you leave unassigned
-            and can be reopened later.
+            and can be reopened later. The split itself cannot be undone.
           </p>
           {error ? (
             <p className="mb-3 text-[11px] text-semantic-critical" role="alert">
@@ -281,16 +379,77 @@ export function SplitProgramDialog({
             >
               Cancel
             </button>
-            <Button
-              type="button"
-              disabled={!canConfirm}
-              onClick={handleConfirm}
-            >
-              {busy ? 'Splitting…' : 'Split program'}
-            </Button>
+            {step === 'review' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setStep('edit')}
+                  className="h-8 rounded border border-neutral-border bg-transparent px-3 text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:text-neutral-text-disabled"
+                >
+                  Back
+                </button>
+                <Button
+                  key="confirm"
+                  type="button"
+                  disabled={!canConfirm}
+                  // This button can appear where "Review split" was. Without the check,
+                  // the second click of a double-click would commit an unread summary.
+                  onClick={(e) => {
+                    if (e.detail <= 1) handleConfirm();
+                  }}
+                >
+                  {busy ? 'Splitting…' : 'Split program'}
+                </Button>
+              </>
+            ) : (
+              <Button
+                key="review"
+                type="button"
+                disabled={!canReview}
+                onClick={() => setStep('review')}
+              >
+                Review split
+              </Button>
+            )}
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** One read-only row of the review: a program and the projects that end up in it. */
+function ReviewGroup({
+  name,
+  projects,
+  emptyText,
+}: {
+  name: string;
+  projects: { id: string; name: string }[];
+  emptyText: string;
+}) {
+  return (
+    <li className="rounded border border-neutral-border px-2.5 py-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 break-words text-[12px] font-medium text-neutral-text-primary">
+          {name}
+        </span>
+        <span className="shrink-0 text-[11px] tabular-nums text-neutral-text-secondary">
+          {projects.length} project{projects.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      {projects.length === 0 ? (
+        <p className="text-[11px] text-neutral-text-secondary">{emptyText}</p>
+      ) : (
+        <ul className="list-disc pl-4 text-[11px] text-neutral-text-secondary">
+          {projects.map((p) => (
+            <li key={p.id} className="break-words">
+              {p.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }

@@ -469,6 +469,7 @@ export function MyWorkPage() {
                     type="button"
                     onClick={() => void fetchNextPage()}
                     disabled={isFetchingNextPage}
+                    // not a placeholder (rule 122 scope): disabled while the request is pending
                     className="h-9 px-4 rounded-control text-sm font-medium border border-neutral-border
                       text-neutral-text-primary bg-neutral-surface hover:bg-neutral-surface-raised
                       disabled:opacity-60 disabled:cursor-progress

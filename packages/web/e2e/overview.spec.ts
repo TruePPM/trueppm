@@ -704,9 +704,9 @@ test.describe('Project overview page', () => {
   test('Tasks late card drills into the grid filtered to overdue', async ({ page }) => {
     await expect(page.getByText('1 late')).toBeVisible();
     const link = page.getByRole('link', { name: /tasks late.*view overdue tasks/i });
-    await expect(link).toHaveAttribute('href', /\/grid\?due=overdue/);
+    await expect(link).toHaveAttribute('href', /\/grid\?due=overdue&leaf=1$/);
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/grid\\?due=overdue`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/grid\\?due=overdue&leaf=1`));
   });
 
   test('Schedule health card drills into the schedule view', async ({ page }) => {

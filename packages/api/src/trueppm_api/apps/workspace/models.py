@@ -988,6 +988,10 @@ class AuditEventType(models.TextChoices):
         "member_set_password_link_sent",
         "Member set-password link sent",
     )
+    # #1276. A split closes the parent program and moves its projects under new ones, with
+    # no undo. No program verb existed here, so nothing named who restructured what; the
+    # row's metadata carries where every project ended up.
+    PROGRAM_SPLIT = "program_split", "Program split"
 
 
 class AuditEvent(models.Model):

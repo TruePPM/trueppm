@@ -84,6 +84,7 @@ export function ForgotPasswordPage() {
             // eslint-disable-next-line jsx-a11y/no-autofocus -- single-purpose recovery screen: focus its only input on open
             autoFocus
             placeholder="you@company.com"
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="
               h-10 px-3 rounded border border-neutral-border
               bg-neutral-surface text-neutral-text-primary text-sm
@@ -104,6 +105,7 @@ export function ForgotPasswordPage() {
         <button
           type="submit"
           disabled={!canSubmit}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="
             h-11 w-full rounded bg-brand-primary text-neutral-text-inverse
             text-sm font-semibold

@@ -60,7 +60,8 @@ export function useOpenPoker() {
       });
       return res.data;
     },
-    onSuccess: (_d, { sprintId }) => {
+    // Also after a failure: the usual refusal is that a round is already live.
+    onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
     },
     // Opening a round is a facilitator write with no optimistic UI, so a failure
@@ -137,7 +138,9 @@ function useSessionAction(action: 'reveal' | 'reopen' | 'cancel') {
       const res = await apiClient.post<PokerSession>(`/poker/${sessionId}/${action}/`);
       return res.data;
     },
-    onSuccess: (_d, { sprintId }) => {
+    // Also after a failure: a refused action usually means the round is gone or has
+    // moved on (its task was deleted, someone else revealed it), so show its real state.
+    onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
     },
     // Facilitator lifecycle writes have no optimistic UI, so a failure is
@@ -156,18 +159,26 @@ interface CommitVars {
   sprintId: string;
   sessionId: string;
   points: number;
+  /** Optional note on why the team agreed; omitted from the request when blank. */
+  rationale?: string;
 }
 
 /** POST /api/v1/poker/{sessionId}/commit/ — write the agreed Task.story_points (facilitator). */
 export function useCommitPoker() {
   const qc = useQueryClient();
   return useMutation<PokerSession, Error, CommitVars>({
-    mutationFn: async ({ sessionId, points }) => {
-      const res = await apiClient.post<PokerSession>(`/poker/${sessionId}/commit/`, { points });
+    mutationFn: async ({ sessionId, points, rationale }) => {
+      const note = rationale?.trim();
+      const res = await apiClient.post<PokerSession>(`/poker/${sessionId}/commit/`, {
+        points,
+        ...(note ? { rationale: note } : {}),
+      });
       return res.data;
     },
-    onSuccess: (_d, { sprintId }) => {
+    onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
+    },
+    onSuccess: () => {
       // The committed story_points lands on the task → refresh the planning backlog.
       void qc.invalidateQueries({ queryKey: ['sprint-backlog'] });
     },

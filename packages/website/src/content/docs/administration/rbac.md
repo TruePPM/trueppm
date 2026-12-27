@@ -63,7 +63,9 @@ still a member, and requires Member or above:
   same as the program-scoped case above.
 - A minter *removed* from the project while still Member or above keeps a working token.
   [Project- and program-scoped tokens are org assets](/administration/workspace-settings/#off-boarding-also-revokes-long-lived-credentials)
-  that deliberately survive their minter's off-boarding.
+  that deliberately survive their minter's off-boarding. From 0.5, `api:read` and
+  `webhooks:manage` tokens will be the exception: they will act as their minter and will
+  not survive it.
 - A minter demoted below Member and *then* removed stays refused, including a minter
   who removes themselves. Leaving the project does not undo a demotion.
 
@@ -286,7 +288,7 @@ All querysets are scoped to projects the requesting user is a member of via `Pro
 
 ## WebSocket auth
 
-WebSocket connections authenticate with a short-lived, single-use **ticket** (`?ticket=<ticket>`), minted via `POST /api/v1/ws/ticket/` — so no JWT ever reaches a URL or an access log. The legacy `?token=<jwt>` handshake, off by default and opt-in through `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED` before 0.5, will be removed in 0.5. Viewer (role=1) connections are refused with close code 4003 — real-time push requires Team Member or above. The web app reads the project's `can_subscribe_live` flag and does not open a socket for a Viewer; tasks and the forecast refresh from the API every 5 minutes, other views refresh when reopened, and the status bar reads **No live updates** (from 0.5, on a phone, which has no status bar, the sync badge's dialog will say the same). See [WebSocket connections](/administration/deployment/#websocket-connections).
+WebSocket connections authenticate with a short-lived, single-use **ticket** (`?ticket=<ticket>`), minted via `POST /api/v1/ws/ticket/` — so no JWT ever reaches a URL or an access log. The legacy `?token=<jwt>` handshake, off by default and opt-in through `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED` before 0.5, will be removed in 0.5. Viewer (role=1) connections are refused with close code 4003 — real-time push requires Team Member or above. The web app reads the project's `can_subscribe_live` flag and does not open a socket for a Viewer; tasks and the forecast refresh from the API every 5 minutes (from 0.5, an open driving chain will too), other views refresh when reopened, and the status bar reads **No live updates** (from 0.5, on a phone, which has no status bar, the sync badge's dialog will say the same). See [WebSocket connections](/administration/deployment/#websocket-connections).
 
 ## Server-derived capability flags
 

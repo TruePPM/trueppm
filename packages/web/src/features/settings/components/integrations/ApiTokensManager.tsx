@@ -7,8 +7,8 @@
  * see this again" warning. After the modal closes it is unrecoverable.
  *
  * A token is minted with a capability scope (issue 601, ADR-0186 §F). At project
- * and program scope the only scope on offer is `api:full` (read + write, for CI
- * / inbound sync).
+ * and program scope the dialog offers `api:full` (read + write, for CI / inbound
+ * sync) and `api:read` (read-only, bound to this project or program, ADR-1722).
  *
  * `mcp:read` is deliberately NOT offered here (#2890). A token minted at project
  * or program scope has a null `owner`, and the MCP read surface admits owner-scoped
@@ -45,9 +45,13 @@ export interface ApiTokensManagerProps {
   scope: IntegrationScope;
 }
 
-/** Whether a created/listed token carries the read-only MCP scope. */
-function isMcpRead(scopes: ApiTokenScope[] | undefined): boolean {
-  return Array.isArray(scopes) && scopes.includes('mcp:read');
+/** Whether a listed token is confined to reads, by either read-only scope. */
+function isReadOnly(scopes: ApiTokenScope[]): boolean {
+  return (
+    (scopes.includes('mcp:read') || scopes.includes('api:read')) &&
+    // A row that also carries a full scope resolves to full authority server-side.
+    !scopes.some((s) => s === 'api:full' || s === 'legacy:full')
+  );
 }
 
 export function ApiTokensManager({ scope }: ApiTokensManagerProps) {
@@ -177,7 +181,7 @@ export function ApiTokensManager({ scope }: ApiTokensManagerProps) {
  */
 function ScopeBadge({ scopes }: { scopes: ApiTokenScope[] | undefined }) {
   if (!scopes || scopes.length === 0) return null;
-  const readOnly = isMcpRead(scopes);
+  const readOnly = isReadOnly(scopes);
   // A `webhooks:manage` token (minted by API call, ADR-1536) manages this
   // project's or program's outbound webhooks and nothing else; calling it "Full"
   // would overstate it. A row that also carries a full scope resolves to full.
@@ -214,6 +218,9 @@ function ScopesReference() {
 function CreateTokenModal({ scope, onClose }: { scope: IntegrationScope; onClose: () => void }) {
   const create = useCreateApiToken(scope);
   const [name, setName] = useState('');
+  const [tokenScope, setTokenScope] = useState<MintableScope>('api:full');
+  const [expiresAt, setExpiresAt] = useState('');
+  const readOnly = tokenScope === 'api:read';
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedApiToken | null>(null);
 
@@ -235,9 +242,18 @@ function CreateTokenModal({ scope, onClose }: { scope: IntegrationScope; onClose
       setError('Give the token a name.');
       return;
     }
+    if (readOnly && !expiresAt) {
+      setError('Set an expiration date. A read-only token must expire.');
+      return;
+    }
     setError(null);
     create.mutate(
-      { name: name.trim(), scopes: ['api:full'] },
+      {
+        name: name.trim(),
+        scopes: [tokenScope],
+        // End of the chosen day, so the token works through that whole day.
+        ...(readOnly && { expires_at: new Date(`${expiresAt}T23:59:59`).toISOString() }),
+      },
       {
         onSuccess: (data) => setCreated(data),
         onError: (e) => setError(extractError(e)),
@@ -283,7 +299,29 @@ function CreateTokenModal({ scope, onClose }: { scope: IntegrationScope; onClose
               className="w-full h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             />
 
-            <TokenPurposeNote />
+            <TokenScopePicker scope={scope} value={tokenScope} onChange={setTokenScope} />
+
+            {readOnly && (
+              <label className="mt-3 flex flex-col gap-1">
+                <span className="text-[13px] font-medium text-neutral-text-primary">
+                  Expiration (required)
+                </span>
+                <input
+                  type="date"
+                  value={expiresAt}
+                  min={isoDateFromNow(1)}
+                  max={isoDateFromNow(MAX_READ_TOKEN_DAYS)}
+                  required
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  className="h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                />
+                <span className="text-[12px] text-neutral-text-secondary">
+                  Up to one year from today.
+                </span>
+              </label>
+            )}
+
+            <McpSignpost />
 
             {error && (
               <p className="text-[12px] text-semantic-critical mt-2" role="alert">
@@ -314,39 +352,113 @@ function CreateTokenModal({ scope, onClose }: { scope: IntegrationScope; onClose
   );
 }
 
+type MintableScope = Extract<ApiTokenScope, 'api:full' | 'api:read'>;
+
 /**
- * What this token is for, and where to go if it is the other thing (#2890).
- *
- * This replaced a two-option scope picker whose second option, "Read-only for AI
- * assistants" (`mcp:read`), minted a credential the MCP read surface refuses: a
- * project/program token has a null `owner` and `TokenIsOwnerScoped` (#1712) 401s it
- * at the MCP server's boot-time auth check. So the picker offered a choice with one
- * real answer and one dead end that failed several steps later, outside the app.
- *
- * A single scope needs no radio group — but it does need the signpost, because the
- * page a user lands on looking for "connect an AI assistant" is this one.
+ * Last day offered for a read-only token. The server refuses anything past 365 days
+ * from now; the chosen day is sent as its last second, so 365 itself could overshoot.
  */
-function TokenPurposeNote() {
+const MAX_READ_TOKEN_DAYS = 364;
+
+/** The local calendar date `days` from today, as a date input expects it. */
+function isoDateFromNow(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Full access or read-only. `webhooks:manage` stays API-only (ADR-1536) and
+ * `mcp:read` is refused at this scope, so neither is offered.
+ */
+function TokenScopePicker({
+  scope,
+  value,
+  onChange,
+}: {
+  scope: IntegrationScope;
+  value: MintableScope;
+  onChange: (v: MintableScope) => void;
+}) {
+  const target = scope.kind === 'program' ? "this program's projects" : 'this project';
+  const options: { scope: MintableScope; label: string; help: string }[] = [
+    {
+      scope: 'api:full',
+      label: 'Full access (inbound sync)',
+      help: `Lets CI or external tools push tasks into ${target}.`,
+    },
+    {
+      scope: 'api:read',
+      label: 'Read-only (reports and dashboards)',
+      help: `Reads burn, flow, milestone and forecast data for ${target}, and the full schedule, including task notes, as MS Project XML. It can't make any changes.`,
+    },
+  ];
   return (
-    <div className="mt-4">
-      <p className="text-[13px] font-medium text-neutral-text-primary">
-        Full access (inbound sync)
-      </p>
-      <p className="mt-0.5 text-[12px] text-neutral-text-secondary">
-        Reads and writes this project&apos;s data — lets CI or external tools push tasks in.
-      </p>
-      <p className="mt-2 text-[12px] text-neutral-text-secondary">
-        Connecting an AI assistant? Read-only MCP tokens are personal, not project-scoped —
-        create one from{' '}
-        <Link
-          to="/me/settings/api-tokens"
-          className="rounded font-medium text-brand-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-        >
-          Personal Settings → API tokens
-        </Link>
-        . It then reads only what your own role can see.
-      </p>
-    </div>
+    <fieldset className="mt-4">
+      <legend className="mb-1.5 text-[13px] font-medium text-neutral-text-primary">
+        What is this token for?
+      </legend>
+      <div className="flex flex-col gap-2">
+        {options.map((opt) => {
+          const selected = value === opt.scope;
+          const inputId = `api-token-scope-${opt.scope.replace(':', '-')}`;
+          return (
+            <label
+              key={opt.scope}
+              htmlFor={inputId}
+              className={[
+                'flex gap-2.5 p-2.5 rounded-control border cursor-pointer',
+                selected
+                  ? 'border-brand-primary ring-1 ring-brand-primary/40 bg-brand-primary/5'
+                  : 'border-neutral-border hover:bg-neutral-surface-sunken',
+              ].join(' ')}
+            >
+              <input
+                id={inputId}
+                type="radio"
+                name="api-token-scope"
+                value={opt.scope}
+                checked={selected}
+                onChange={() => onChange(opt.scope)}
+                aria-describedby={`${inputId}-help`}
+                className="mt-0.5 accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              />
+              <span className="flex flex-col text-[13px] font-medium text-neutral-text-primary">
+                {opt.label}
+                <span
+                  id={`${inputId}-help`}
+                  className="text-[12px] font-normal text-neutral-text-secondary"
+                >
+                  {opt.help}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * Where to go for an AI assistant's token (#2890). An MCP client cannot use a
+ * project or program token of any scope: the MCP read surface refuses them by type
+ * (`TokenIsOwnerScoped`, #1712). This page is where people look for one.
+ */
+function McpSignpost() {
+  return (
+    <p className="mt-3 text-[12px] text-neutral-text-secondary">
+      Connecting an AI assistant? Read-only MCP tokens are personal, not project-scoped — create
+      one from{' '}
+      <Link
+        to="/me/settings/api-tokens"
+        className="rounded font-medium text-brand-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+      >
+        Personal Settings → API tokens
+      </Link>
+      . It then reads only what your own role can see.
+    </p>
   );
 }
 

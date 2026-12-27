@@ -29,6 +29,7 @@ from trueppm_api.apps.workspace.views import (
     WorkspaceMemberDetailView,
     WorkspaceMemberListView,
     WorkspaceMemberSetPasswordLinkView,
+    WorkspaceMethodologyProvenanceView,
     WorkspaceOnboardingView,
     WorkspaceSettingsView,
 )
@@ -41,6 +42,11 @@ urlpatterns = [
         "workspace/capabilities/",
         WorkspaceCapabilitiesView.as_view(),
         name="workspace-capabilities",
+    ),
+    path(
+        "workspace/methodology-provenance/",
+        WorkspaceMethodologyProvenanceView.as_view(),
+        name="workspace-methodology-provenance",
     ),
     # First-run onboarding state; ADMIN+ on every method
     path(

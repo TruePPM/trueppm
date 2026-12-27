@@ -33,8 +33,9 @@ import {
   parseGuardrailBlockedError,
 } from './useTaskMutations';
 import type { Task } from '@/types';
-import { applyTaskDatesDelta } from '@/hooks/useScheduleTasks';
+import { applyTaskDatesDelta, applyTaskFloatDelta } from '@/hooks/useScheduleTasks';
 import { needsBaselineVarianceRefetch } from '@/lib/baselineFinishVariance';
+import { useSchedulerStore } from '@/stores/schedulerStore';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { useDemoOverlayStore } from '@/stores/demoOverlayStore';
 import { useReconcileStore } from '@/stores/reconcileStore';
@@ -189,17 +190,60 @@ describe('useRescheduleTask', () => {
       ).toHaveLength(1);
     });
 
-    it('does not refetch when the socket is live', async () => {
+    it('does not refetch when a live socket has brought the server dates', async () => {
       useWsConnectionStore.getState().markLive();
       vi.useFakeTimers({ shouldAdvanceTime: true });
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], [baseTask]);
       const spy = vi.spyOn(qc, 'invalidateQueries');
       const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
       result.current.mutate(payload);
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], (old) =>
+        old?.map((t) => ({ ...t, start: '2026-01-08', finish: '2026-01-14' })),
+      );
       await vi.advanceTimersByTimeAsync(4000);
       expect(
         spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]'),
       ).toHaveLength(0);
+    });
+
+    it.each([
+      ['a float-only delta', (t: Task) => applyTaskFloatDelta(t, ['t1', null, null, 3, 1])],
+      ["a teammate's rename", (t: Task) => ({ ...t, name: 'Renamed' })],
+    ])('still refetches when %s has replaced the optimistic row (#5530)', async (_n, replace) => {
+      useWsConnectionStore.getState().markLive();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], [{ ...baseTask, isComplete: true }]);
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
+      result.current.mutate(payload);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], (old) => old?.map(replace));
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(
+        spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]'),
+      ).toHaveLength(1);
+    });
+
+    it('refetches a write the server held, once the recalculation has finished (#5530)', async () => {
+      // Held: no date moves, so no event ever replaces the optimistic row.
+      useWsConnectionStore.getState().markLive();
+      useSchedulerStore.setState({ isRecalculating: true });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], [baseTask]);
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const reads = () =>
+        spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]').length;
+      const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
+      result.current.mutate(payload);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(reads()).toBe(0);
+      useSchedulerStore.setState({ isRecalculating: false });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reads()).toBe(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(reads()).toBe(1);
     });
   });
 

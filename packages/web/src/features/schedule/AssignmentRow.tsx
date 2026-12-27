@@ -94,6 +94,7 @@ export function AssignmentRow({
             }}
             onBlur={commitDraft}
             onKeyDown={handleKeyDown}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="w-14 text-xs text-center border border-neutral-border rounded-control px-1.5 py-1
               bg-neutral-surface text-neutral-text-primary
               disabled:opacity-40 disabled:cursor-not-allowed
@@ -111,6 +112,7 @@ export function AssignmentRow({
             onClick={onRemove}
             disabled={isDisabled}
             aria-label={`Remove ${assignment.resourceName} from task`}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="w-6 h-6 flex items-center justify-center rounded-control text-neutral-text-disabled
               hover:text-semantic-critical
               disabled:opacity-40 disabled:cursor-not-allowed

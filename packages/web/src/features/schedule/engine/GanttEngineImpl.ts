@@ -75,6 +75,7 @@ import type { BaselineDates, ChartRenderOptions, DependencyLayout } from './Gant
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import { CHART_HEADER_HEIGHT, subscribeCadenceRail } from '../scheduleConstants';
+import { isDialogKey } from '@/lib/dialogKeys';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1895,11 +1896,15 @@ export class GanttEngineImpl implements GanttEngine {
    * Track every active touch point; the second finger down begins a pinch,
    * canceling any in-progress single-finger pan or bar drag from the first
    * finger (#2160, rule 66). Touch has no ctrl+wheel, so this is the only way a
-   * tablet can zoom the timeline.
+   * tablet can zoom the timeline. Returns true when a pinch, new or already in
+   * progress, owns the press.
    */
   private _tryBeginPinch(e: PointerEvent): boolean {
     if (e.pointerType !== 'touch') return false;
     this._activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A further finger belongs to the pinch: it must not arm a tap, a selection, a
+    // pan or a bar drag of its own.
+    if (this._pinch) return true;
     if (this._activeTouches.size !== 2) return false;
     e.preventDefault();
     this._beginPinch();
@@ -2378,6 +2383,8 @@ export class GanttEngineImpl implements GanttEngine {
     if (e.code !== 'Space' && e.key !== ' ') return;
     if (!this._canvasHovered) return;
     if (this._isEditableTarget(e.target)) return;
+    // A dialog can open over a canvas the pointer still rests on: Space presses its buttons.
+    if (isDialogKey(e)) return;
     if (e.repeat) return;
     // Suppress the page scroll Space would otherwise trigger while panning.
     e.preventDefault();

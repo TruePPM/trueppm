@@ -15,8 +15,11 @@ from typing import Any
 import pytest
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.generics import GenericAPIView
+from rest_framework.mixins import DestroyModelMixin, RetrieveModelMixin, UpdateModelMixin
+from rest_framework.viewsets import ViewSetMixin
 
 from trueppm_api.apps.projects.models import Calendar, Label, Program, Project, Risk, Task
+from trueppm_api.apps.projects.note_search_views import ProjectNoteSearchView
 from trueppm_api.apps.resources.models import Resource, Skill
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 
@@ -40,11 +43,19 @@ def _walk(patterns: list[Any]) -> Iterator[URLPattern]:
             yield p
 
 
+# Views that declare ``search_fields`` but have no detail route, so there is no pk lookup
+# for ``?search=`` to break. ``test_list_only_exemptions_have_no_detail_route`` keeps
+# each entry honest. A viewset never belongs here.
+LIST_ONLY_VIEWS: frozenset[type] = frozenset({ProjectNoteSearchView})
+
+
 def _search_viewsets() -> list[type]:
     found: dict[str, type] = {}
     for p in _walk(get_resolver().url_patterns):
         cls = getattr(p.callback, "cls", None)
-        if cls is not None and getattr(cls, "search_fields", None):
+        if cls is None or cls in LIST_ONLY_VIEWS:
+            continue
+        if getattr(cls, "search_fields", None):
             found[f"{cls.__module__}.{cls.__qualname__}"] = cls
     return [found[k] for k in sorted(found)]
 
@@ -55,6 +66,19 @@ SEARCH_VIEWSETS = _search_viewsets()
 def test_registry_has_a_nonzero_denominator() -> None:
     # The 8 known today: Calendar, Project, Task, Risk, Label, Skill, Resource, Program.
     assert len(SEARCH_VIEWSETS) >= 8, [c.__name__ for c in SEARCH_VIEWSETS]
+
+
+@pytest.mark.parametrize("view", sorted(LIST_ONLY_VIEWS, key=repr), ids=lambda c: c.__name__)
+def test_list_only_exemptions_have_no_detail_route(view: type) -> None:
+    detail_bases = (ViewSetMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin)
+    assert not issubclass(view, detail_bases), view.__name__
+    routes = [
+        str(p.pattern)
+        for p in _walk(get_resolver().url_patterns)
+        if getattr(p.callback, "cls", None) is view
+    ]
+    assert routes, f"{view.__name__} is exempt but not routed; drop the entry"
+    assert not any("<" in r.rstrip("/").rsplit("/", 1)[-1] for r in routes), routes
 
 
 @pytest.mark.parametrize("view", SEARCH_VIEWSETS, ids=lambda c: c.__name__)

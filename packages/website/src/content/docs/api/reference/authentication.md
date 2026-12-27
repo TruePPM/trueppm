@@ -143,7 +143,8 @@ non-JWT scheme. Mint a token in **Project settings → API tokens**; it is scope
 to a single project (or, for `programs/{id}/api-tokens/`, to every project in a
 program) and authorizes only these two endpoints (ADR-0068); from 0.5 a token minted with the
 `webhooks:manage` scope instead authorizes that one project's or program's webhook
-routes (see the note below). Send it as a
+routes, and one minted with `api:read` will authorize a fixed set of reads (see
+[Read-only tokens](#read-only-project-and-program-tokens-apiread)). Send it as a
 bearer token:
 
 ```http
@@ -185,13 +186,67 @@ that does not authorize the URL project never learns whether it is archived
 
 The only scope this endpoint mints in 0.4 is the full-access scope (**`legacy:full`**;
 named `api:full` from 0.5, see the note below); from 0.5 it also mints `webhooks:manage`
-(see the note below). Sending
+(see the note below) and
+[`api:read`](#read-only-project-and-program-tokens-apiread). Sending
 `{"scopes": ["mcp:read"]}` to `POST /api/v1/projects/{id}/api-tokens/` (or the
 program equivalent) is a `400`: a token minted at project or program scope has no
 owner, and the MCP read surface accepts owner-scoped (personal) tokens only, so
 such a token could read nothing at all. Mint MCP credentials from
 [`POST /api/v1/me/api-tokens/`](#personal-access-tokens-apiv1meapi-tokens-adr-0214)
 instead.
+
+### Read-only project and program tokens (`api:read`)
+
+:::note[Ships in 0.5]
+The `api:read` scope ships in 0.5. In 0.4 a project or program token always has full
+access to the inbound endpoints above.
+:::
+
+A token minted with `api:read` will read one project or program and change nothing. Use it
+for a dashboard, a report or a spreadsheet. Mint it from **Settings → Integrations** on the
+project or program, or by API:
+
+```http
+POST /api/v1/projects/{project_id}/api-tokens/
+Content-Type: application/json
+
+{"name": "Status dashboard", "scopes": ["api:read"], "expires_at": "2027-06-30T00:00:00Z"}
+```
+
+`expires_at` will be required, at most 365 days ahead. The scope will not combine with
+another one, and will be refused with a `400` on a personal token.
+
+The token will authenticate on these routes only (`apiReadTokenAuth` in the schema), with
+`GET` or `HEAD`:
+
+| Path under `/api/v1/` | What it returns |
+|---|---|
+| `projects/{id}/attention/` | Items that need attention |
+| `projects/{id}/burn/` | Burn-up and burn-down series |
+| `projects/{id}/flow-metrics/` | Cycle time and throughput |
+| `projects/{id}/milestones/` | Milestones |
+| `projects/{id}/forecast-snapshots/` | Saved forecast snapshots |
+| `projects/{id}/monte-carlo/history/` | Past Monte Carlo runs |
+| `projects/{id}/export/msproject.xml` | The full schedule, with every task, its notes and resource assignments, as MS Project XML |
+| `programs/{id}/label-catalog/` | Labels used in the program |
+| `programs/{id}/label-tasks/` | Tasks that carry a program label |
+
+A project token will read its own project. A program token will read its own program and
+each project currently in it. There is no JSON task list for this scope: use the MS Project
+XML export, or a personal token.
+
+The token will act as the person who minted it, under that person's current role, so it
+never reads more than they can. It will answer:
+
+| Status | When |
+|---|---|
+| `401` | Another project or program, any other route, a revoked or expired token, a minter whose account is disabled or deleted, or (program token) a minter who is no longer a member of the program |
+| `403` | A write on one of the routes above, or a minter who is not a member of the project being read |
+| `429` | More requests than the per-token limit, which is the same as for `mcp:read` |
+
+An `api:read` token will not work with an MCP client. Use a personal `mcp:read` token there.
+A project's **Agent read access** setting governs MCP clients, so it will not stop this token.
+To stop it, revoke it where it was minted.
 
 ## Personal Access Tokens (`/api/v1/me/api-tokens/`, ADR-0214)
 

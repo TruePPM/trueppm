@@ -10,7 +10,7 @@
  * plain viewer (can_edit:false) sees a read-only header with no edit button at all.
  */
 import { expect, test } from './fixtures/coverage';
-import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { expectNoA11yViolations, setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-epic-00000000-0000-0000-0000-000000001339';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -273,6 +273,24 @@ test.describe('Product backlog epic management (#1339)', () => {
 
     await dialog.getByRole('button', { name: 'Delete epic' }).click();
     await expect.poll(() => isDeleted()).toBe(true);
+  });
+
+  test('the delete-epic confirmation passes axe in dark mode (#4669)', async ({ page }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await setup(page);
+    await page.goto(`${BASE_URL}/product-backlog`);
+    await page.getByRole('button', { name: 'Epic actions: Telemetry' }).click();
+    await page.getByRole('menuitem', { name: 'Delete epic' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+
+    // The rows behind the dialog carry a structural nested-interactive finding that
+    // is not this scan's subject; the dialog itself is what #4669 asks about.
+    await expectNoA11yViolations(page, testInfo, {
+      exclude: ['[data-backlog-row-id]'],
+      gateModerate: true,
+    });
   });
 
   test('a Product Owner without delete rights can edit but has no delete kebab', async ({

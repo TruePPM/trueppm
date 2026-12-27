@@ -514,7 +514,8 @@ These exist for specific operational situations and are not part of routine use:
   <username-or-email>` — the off-boarding or stolen-laptop case — revokes that one
   account's personal tokens, refresh tokens, share links, git-automation webhook
   secret, outgoing webhooks, and pending workspace invitations it sent, and closes its live project WebSocket connections,
-  whether or not the account currently owns a personal token; `--all-personal`
+  whether or not the account currently owns a personal token.
+  `--user` does not revoke project or program tokens that user minted. `--all-personal`
   revokes every personal token on the instance plus that same sweep for each
   account that owns one of those tokens, leaving team integration tokens (and
   accounts with no personal token) alone; or `--all` (**every** token including

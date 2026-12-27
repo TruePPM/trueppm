@@ -1,9 +1,11 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
+import { useSchedulerStore } from '@/stores/schedulerStore';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import type { MonteCarloResult } from '@/types';
 import {
   ProjectOverview2,
@@ -601,6 +603,37 @@ describe('ProjectOverview2 — #5103 facts', () => {
     expect(items[0]).toContain('Permits');
     expect(items[1]).toContain('Pour foundation');
     expect(items[2]).toContain('project finish');
+  });
+
+  it('refetches an open driver chain after a recalculation, and a closed one not at all (#5531)', async () => {
+    h.mc.data = { ...MC, sensitivity: SENS };
+    h.urls = [];
+    const chainReads = () => h.urls.filter((u) => u.includes('/driving-chain/')).length;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const recalculate = async () => {
+        // The server announces one run on two events.
+        act(() => useSchedulerStore.getState().setCpmComplete());
+        act(() => useSchedulerStore.getState().setCpmComplete());
+        await act(() => vi.advanceTimersByTimeAsync(3100));
+      };
+      renderPage();
+      const toggle = await screen.findByTestId('overview2-chain-toggle');
+      await recalculate();
+      expect(chainReads()).toBe(0);
+      fireEvent.click(toggle);
+      await screen.findByTestId('overview2-driver-chain');
+      expect(chainReads()).toBe(1);
+      await recalculate();
+      expect(chainReads()).toBe(2);
+      // A viewer gets no live events, so an open chain polls instead.
+      act(() => useWsConnectionStore.getState().markRefused());
+      await act(() => vi.advanceTimersByTimeAsync(301_000));
+      expect(chainReads()).toBe(3);
+    } finally {
+      act(() => useWsConnectionStore.getState().markConnecting());
+      vi.useRealTimers();
+    }
   });
 });
 

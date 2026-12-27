@@ -23,7 +23,7 @@
  * - Rule 55: engine.on() always paired with unsubscribe in useEffect cleanup.
  */
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type { GanttEngine } from '@/features/schedule/engine';
 import type { Task, TaskLink } from '@/types';
 import type { PreviewCalendar, RecalcMessage, ResultMessage } from '@/workers/cpmWorker.types';
@@ -37,7 +37,15 @@ import { milestoneDeltaAnnouncement } from '@/features/schedule/milestoneDeltaAn
 import { keyboardNudgeStart } from '@/features/schedule/scheduleUtils';
 import { resolveWorkingDayPredicate } from '@/workers/workingCalendar';
 import { createCpmWorker } from '@/workers/createCpmWorker';
+import { cascadeSummary } from '@/hooks/useDragCpm';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
+import { isDialogKey } from '@/lib/dialogKeys';
+
+/**
+ * How long a commit waits for the preview of its date. The reply takes milliseconds;
+ * past this the date is saved without knowing whether the schedule holds the task.
+ */
+export const PREVIEW_REPLY_WAIT_MS = 1000;
 
 export interface UseKeyboardRescheduleOptions {
   engine: GanttEngine | null;
@@ -116,6 +124,17 @@ export interface UseKeyboardRescheduleOptions {
   onOpenDatePopover: (taskId: string) => void;
 }
 
+export interface UseKeyboardRescheduleApi {
+  /**
+   * Save a start date for a task, once the preview has said where that date lands.
+   *
+   * `onCommitReschedule` draws the task where the preview held it, and it can only do
+   * that when the last preview was for this exact date. An exact date typed in the
+   * dialog never had one, and Enter can arrive before the reply to the last nudge.
+   */
+  commitReschedule: (taskId: string, newStartIso: string) => void;
+}
+
 export function useKeyboardReschedule({
   engine,
   tasks,
@@ -130,9 +149,11 @@ export function useKeyboardReschedule({
   authoringActive = false,
   onOpenDatePopover,
   onCommitReschedule,
-}: UseKeyboardRescheduleOptions): void {
+}: UseKeyboardRescheduleOptions): UseKeyboardRescheduleApi {
   const workerRef = useRef<Worker | null>(null);
   const seqRef = useRef(0);
+  /** A confirmed date waiting for the preview's reply; `save` runs at most once. */
+  const pendingCommitRef = useRef<{ seq: number; save: () => void } | null>(null);
   /** The last nudge sentence, which the worker's reply may add the hold to. */
   const nudgeTextRef = useRef('');
 
@@ -163,6 +184,9 @@ export function useKeyboardReschedule({
   const authoringActiveRef = useRef(authoringActive);
   useEffect(() => { authoringActiveRef.current = authoringActive; }, [authoringActive]);
 
+  const onCommitRescheduleRef = useRef(onCommitReschedule);
+  useEffect(() => { onCommitRescheduleRef.current = onCommitReschedule; }, [onCommitReschedule]);
+
   const startDrag = useDragStore((s) => s.startDrag);
   const updatePreview = useDragStore((s) => s.updatePreview);
   const commitDrag = useDragStore((s) => s.commitDrag);
@@ -181,7 +205,22 @@ export function useKeyboardReschedule({
       if (msg.type !== 'RESULT') return;
       if (msg.seq < seqRef.current) return;
 
-      updatePreview(msg.results, msg.worstMilestone, msg.overflowCount);
+      const pending = pendingCommitRef.current;
+      if (pending && msg.seq === pending.seq) {
+        // The gesture is over, so only the summary is kept: there is no bar to preview.
+        updatePreview([], null, 0, cascadeSummary(msg, null));
+        pending.save();
+        return;
+      }
+
+      // The hold in the summary is what the commit draws after Enter (#5530). The
+      // project finish shift is only shown by the pointer path's popover.
+      updatePreview(
+        msg.results,
+        msg.worstMilestone,
+        msg.overflowCount,
+        cascadeSummary(msg, null),
+      );
 
       // Only the worker knows the hold, so it follows the nudge sentence (rule 325).
       // A reply landing after Enter or Escape must not overwrite their announcement.
@@ -196,10 +235,59 @@ export function useKeyboardReschedule({
     };
 
     return () => {
+      // The reply can no longer arrive, and the user has confirmed this date.
+      pendingCommitRef.current?.save();
       worker.terminate();
       workerRef.current = null;
     };
   }, [engine, updatePreview, ariaLiveRef, ariaAssertiveRef, keyboardModeRef]);
+
+  /** Ask the worker where `newStartIso` lands. Returns the request's sequence number. */
+  const postPreview = useCallback((worker: Worker, taskId: string, newStartIso: string): number => {
+    const seq = ++seqRef.current;
+    const msg: RecalcMessage = {
+      type: 'RECALC',
+      seq,
+      draggedTaskId: taskId,
+      newStartIso,
+      subgraph: buildSubgraph(
+        taskId,
+        tasksRef.current,
+        linksRef.current,
+        externalLinksRef.current,
+      ),
+      statusDate: statusDateRef.current,
+      calendar: calendarRef.current,
+      projectStart: projectStartRef.current,
+    };
+    worker.postMessage(msg);
+    return seq;
+  }, []);
+
+  const commitReschedule = useCallback(
+    (taskId: string, newStartIso: string) => {
+      // A second confirm must not drop the first one's write.
+      pendingCommitRef.current?.save();
+      const { cascade } = useDragStore.getState();
+      commitDrag(newStartIso);
+
+      const worker = workerRef.current;
+      const answered = cascade?.taskId === taskId && cascade.draggedStartFor === newStartIso;
+      const unmoved = tasksRef.current.find((t) => t.id === taskId)?.start === newStartIso;
+      if (!worker || answered || unmoved) {
+        onCommitRescheduleRef.current(taskId, newStartIso);
+        return;
+      }
+      const save = () => {
+        clearTimeout(timer);
+        pendingCommitRef.current = null;
+        onCommitRescheduleRef.current(taskId, newStartIso);
+      };
+      const timer = setTimeout(save, PREVIEW_REPLY_WAIT_MS);
+      pendingCommitRef.current = { seq: postPreview(worker, taskId, newStartIso), save };
+    },
+    [commitDrag, postPreview],
+  );
 
   // Track the selected task via engine.on('selection-change') (rule 55: always unsubscribe)
   useEffect(() => {
@@ -229,25 +317,7 @@ export function useKeyboardReschedule({
         newDelta,
         resolveWorkingDayPredicate(calendarRef.current),
       );
-      const subgraph = buildSubgraph(
-        taskId,
-        tasksRef.current,
-        linksRef.current,
-        externalLinksRef.current,
-      );
-      const seq = ++seqRef.current;
-
-      const msg: RecalcMessage = {
-        type: 'RECALC',
-        seq,
-        draggedTaskId: taskId,
-        newStartIso: newStart,
-        subgraph,
-        statusDate: statusDateRef.current,
-        calendar: calendarRef.current,
-        projectStart: projectStartRef.current,
-      };
-      worker.postMessage(msg);
+      postPreview(worker, taskId, newStart);
       setKeyboardDelta(newDelta);
 
       // Assertive announcement of the nudge direction + magnitude (rule 53)
@@ -352,13 +422,13 @@ export function useKeyboardReschedule({
         resolveWorkingDayPredicate(calendarRef.current),
       );
       const taskId = selectedTaskIdRef.current;
-      commitDrag(confirmedStart);
       exitKeyboardMode();
       // No announcement here. The write is async and its outcome is not knowable
       // at this point — announcing success unconditionally is the defect this
       // fixes (#3141). `onCommitReschedule` announces confirmation on success
       // and the reason on failure.
-      if (taskId) onCommitReschedule(taskId, confirmedStart);
+      if (taskId) commitReschedule(taskId, confirmedStart);
+      else cancelDrag();
     };
 
     /** Escape in keyboard mode: discard the pending nudge. */
@@ -403,6 +473,9 @@ export function useKeyboardReschedule({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The exact-date dialog opens while the mode is active. Enter on its Confirm or
+      // Cancel button is that button's click, not a confirm of the nudge behind it.
+      if (isDialogKey(e)) return;
       // This listener is on `document`. Suppress every binding while the user
       // is typing in a field, except Escape (which must still cancel an active
       // reschedule). Without this guard, pressing Enter to submit a search box
@@ -424,12 +497,14 @@ export function useKeyboardReschedule({
     engine,
     keyboardModeRef,
     startDrag,
-    commitDrag,
-    onCommitReschedule,
+    commitReschedule,
+    postPreview,
     cancelDrag,
     setKeyboardDelta,
     ariaLiveRef,
     ariaAssertiveRef,
     onOpenDatePopover,
   ]);
+
+  return { commitReschedule };
 }

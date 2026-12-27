@@ -76,7 +76,7 @@ export function RetroStickyEditor({ initialText = '', label, onSubmit, onCancel 
             type="button"
             onClick={onCancel}
             className="inline-flex min-h-[44px] items-center px-3 text-xs text-neutral-text-secondary hover:text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
           >
             Cancel
           </button>
@@ -85,7 +85,7 @@ export function RetroStickyEditor({ initialText = '', label, onSubmit, onCancel 
             onMouseDown={(e) => e.preventDefault() /* keep textarea focus through blur */}
             onClick={commit}
             className="inline-flex min-h-[44px] items-center px-3 text-xs font-medium text-brand-primary hover:text-brand-primary-dark
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
           >
             Save
           </button>

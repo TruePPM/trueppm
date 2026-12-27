@@ -84,6 +84,7 @@ export function LinkInputModal({ open, onClose, onSubmit, submitting }: Props) {
             required
             maxLength={2048}
             disabled={submitting}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-sm bg-neutral-surface border border-neutral-border rounded-control p-2
               text-neutral-text-primary
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none
@@ -99,6 +100,7 @@ export function LinkInputModal({ open, onClose, onSubmit, submitting }: Props) {
             placeholder="Drawing rev 3"
             maxLength={255}
             disabled={submitting}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-sm bg-neutral-surface border border-neutral-border rounded-control p-2
               text-neutral-text-primary
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none
@@ -115,6 +117,7 @@ export function LinkInputModal({ open, onClose, onSubmit, submitting }: Props) {
             type="button"
             onClick={onClose}
             disabled={submitting}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-xs border border-neutral-border rounded-control px-3 h-7 font-medium
               text-neutral-text-secondary hover:bg-neutral-surface-raised
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none

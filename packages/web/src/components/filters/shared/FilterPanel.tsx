@@ -288,7 +288,7 @@ export function FilterPanel({
       )}
     </button>
   );
-  const flip = (key: 'overdue' | 'critical' | 'blocked') =>
+  const flip = (key: 'overdue' | 'critical' | 'blocked' | 'leaf') =>
     update((current: SharedFilters) => ({ ...current, [key]: !current[key] }));
 
   const clear = (
@@ -436,6 +436,9 @@ export function FilterPanel({
         </FilterCheck>
         <FilterCheck checked={filters.blocked} onChange={() => flip('blocked')}>
           Blocked only
+        </FilterCheck>
+        <FilterCheck checked={filters.leaf} onChange={() => flip('leaf')}>
+          No phases or subtasks
         </FilterCheck>
       </FilterSection>
 

@@ -89,6 +89,7 @@ function laneSummaryTask(lane: ProgramScheduleLane, laneTasks: ProgramScheduleTa
     isComplete: false,
     isSummary: true,
     isMilestone: false,
+    isLaneClosed: !lane.accessible,
     status: 'NOT_STARTED',
     assignees: [],
     notes: '',

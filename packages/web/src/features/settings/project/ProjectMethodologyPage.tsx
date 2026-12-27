@@ -6,6 +6,8 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { ReadOnlyIndicator } from '../components/ReadOnlyIndicator';
 import { InheritableSelectField } from '../components/InheritableSelectField';
 import { ESTIMATION_SCALE_HINT, ESTIMATION_SCALE_OPTIONS } from '../estimationScale';
+import { MethodologyProvenanceLine } from '../components/MethodologyProvenanceLine';
+import { useMethodologyProvenance } from '../hooks/useMethodologyProvenance';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import {
@@ -137,6 +139,8 @@ function resolveFlipTarget(
   return null;
 }
 
+const PROVENANCE_ID = 'project-methodology-provenance';
+
 const METHOD_LABEL: Record<Methodology, string> = {
   AGILE: 'Agile',
   WATERFALL: 'Waterfall',
@@ -161,6 +165,13 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
     refetch: refetchWs,
   } = useWorkspaceSettings();
   const itl = useIterationLabel(projectId);
+  // Keyed on this project's own saved value, never the pending pick and never the value a
+  // workspace lock puts in force: the line reports this project's own record.
+  const provenance = useMethodologyProvenance(
+    projectId ? `/projects/${projectId}` : undefined,
+    project?.methodology,
+  );
+  const provenanceId = provenance.status === 'unknown' ? undefined : PROVENANCE_ID;
   // Existing sprints (any state) this project already carries — the flip-warning
   // check below (issue #2619) needs the count regardless of methodology, so this
   // is unconditional rather than gated on the pending selection.
@@ -486,12 +497,14 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
               provenance={
                 lockedByPolicy ? 'locked by workspace policy' : 'managed by the project scheduler'
               }
+              describedBy={provenanceId}
             />
           ) : (
             <div
               className="grid grid-cols-3 gap-3.5"
               role="radiogroup"
               aria-labelledby="method-heading"
+              aria-describedby={provenanceId}
             >
               {METHODS.map((m) => {
                 const isSelected = (lockedByPolicy ? effective : methodology) === m.id;
@@ -578,6 +591,12 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
               })}
             </div>
           )}
+          <MethodologyProvenanceLine
+            id={PROVENANCE_ID}
+            scope="project"
+            value={project.methodology}
+            provenance={provenance}
+          />
         </section>
 
         {/* Estimate governance (ADR-0041, #2018). Scheduler+-writable, independent of

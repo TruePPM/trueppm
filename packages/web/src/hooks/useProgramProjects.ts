@@ -54,9 +54,7 @@ interface ApiProject {
  * can render identical rows. `colorDot` is omitted here — the program tab does
  * not use the 8-px sidebar dot.
  */
-export function useProgramProjects(
-  programId: string | undefined,
-): UseQueryResult<Project[]> {
+export function useProgramProjects(programId: string | undefined): UseQueryResult<Project[]> {
   return useQuery({
     queryKey: ['programs', programId, 'projects'],
     queryFn: async () => {
@@ -94,5 +92,27 @@ export function useProgramProjects(
       }));
     },
     enabled: !!programId,
+  });
+}
+
+/** Drafts a program split covers, which the roster above leaves out. */
+export interface ProgramSplitDrafts {
+  /** Drafts the caller is a member of, so may be named and assigned. */
+  projects: { id: string; name: string }[];
+  /** Drafts not named: the caller is not a member (or, for an agent token, MCP is off). */
+  hidden_count: number;
+}
+
+/** GET /api/v1/programs/{id}/split-drafts/ (Program Admin only). */
+export function useProgramSplitDrafts(
+  programId: string | undefined,
+): UseQueryResult<ProgramSplitDrafts> {
+  return useQuery({
+    queryKey: ['programs', programId, 'split-drafts'],
+    queryFn: async () =>
+      (await apiClient.get<ProgramSplitDrafts>(`/programs/${programId}/split-drafts/`)).data,
+    enabled: !!programId,
+    // The review precedes an action with no undo, so never open on a cached answer.
+    refetchOnMount: 'always',
   });
 }

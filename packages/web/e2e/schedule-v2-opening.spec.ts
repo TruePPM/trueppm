@@ -187,6 +187,17 @@ function feasibility(loop: boolean) {
 }
 
 test.describe('shell v2 Schedule opening state (#5106)', () => {
+  test('a task link opens the folded phase its task sits in (#3896)', async ({ page }) => {
+    await open(page);
+    const row = page.getByRole('row', { name: /Past child/ });
+    await expect(page.getByText('Work item 1', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(row).toHaveCount(0);
+    await page.goto(`${BASE_URL}?task=past1`);
+    await expect(row).toBeInViewport({ timeout: 15_000 });
+    // Today's phase stays open beside it.
+    await expect(page.getByText('Work item 1', { exact: true })).toBeVisible();
+  });
+
   test('today phase open, past phase folded, children capped at 10 with N more', async ({
     page,
   }) => {

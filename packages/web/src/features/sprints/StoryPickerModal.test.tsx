@@ -6,6 +6,7 @@ import type { Task } from '@/types';
 import type { ProductBacklog } from '@/features/project/backlog/types';
 import { StoryPickerModal } from './StoryPickerModal';
 import { makeSprint } from './sprintTestFixtures';
+import { makeMilestoneForecast, notComputedForecast } from '@/test/milestoneForecast';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
@@ -392,5 +393,77 @@ describe('StoryPickerModal', () => {
     renderModal({ onClose });
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('target milestone (#3606)', () => {
+  const MILESTONE = {
+    id: 'm1',
+    name: 'Beta launch',
+    predecessor_ids: ['s1', 's3', 'elsewhere'],
+    forecast: makeMilestoneForecast(),
+  };
+
+  function renderFor(target_milestone_detail: typeof MILESTONE | null) {
+    useProductBacklogMock.mockReturnValue({ data: backlog(), isLoading: false, isError: false });
+    renderWithProvidersAndRouter(
+      <StoryPickerModal
+        projectId="p1"
+        sprint={{ ...SPRINT, target_milestone_detail }}
+        committedPoints={0}
+        readyOnlyDefault
+        onClose={vi.fn()}
+      />,
+    );
+    return screen.getByTestId('story-picker-milestone');
+  }
+
+  it('names the milestone and its last forecast, labeled as not live', () => {
+    const panel = renderFor(MILESTONE);
+    expect(panel).toHaveTextContent('Target milestone: Beta launch');
+    expect(panel).toHaveTextContent(
+      'Last forecast: Medium confidence, est. Jul 1 – Jul 8 (velocity estimate) · as of Sprint 13, 3 days ago. It does not change as you pick.',
+    );
+  });
+
+  it('counts the selected stories that lead to the milestone, live', async () => {
+    const user = userEvent.setup();
+    const panel = renderFor(MILESTONE);
+    expect(panel).toHaveTextContent('Your selection has 0 of the 3 tasks');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Ready story A' }));
+    expect(panel).toHaveTextContent('Your selection has 1 of the 3 tasks');
+    // Not a predecessor: the count must not move for it.
+    await user.click(screen.getByRole('checkbox', { name: 'Select Ready story B' }));
+    expect(panel).toHaveTextContent('Your selection has 1 of the 3 tasks');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Ready story A' }));
+    expect(panel).toHaveTextContent('Your selection has 0 of the 3 tasks');
+  });
+
+  it('says when the forecast is out of date', () => {
+    const forecast = makeMilestoneForecast({ is_stale: true, stale_reason: 'aged' });
+    expect(renderFor({ ...MILESTONE, forecast })).toHaveTextContent(
+      'Out of date: more than one sprint old',
+    );
+  });
+
+  it('gives the reason when there is no forecast', () => {
+    const forecast = notComputedForecast('no_forecast_yet');
+    const panel = renderFor({ ...MILESTONE, forecast });
+    expect(panel).toHaveTextContent(
+      'No forecast: no forecast has been made since its sprint was bound.',
+    );
+    expect(panel).not.toHaveTextContent('Last forecast');
+  });
+
+  it('says so when no task leads to the milestone', () => {
+    expect(renderFor({ ...MILESTONE, predecessor_ids: [] })).toHaveTextContent(
+      'No task leads directly to this milestone yet.',
+    );
+  });
+
+  it('has a defined state for a sprint with no milestone', () => {
+    const panel = renderFor(null);
+    expect(panel).toHaveTextContent('No target milestone. This sprint is not bound to one');
+    expect(panel).not.toHaveTextContent('Last forecast');
   });
 });

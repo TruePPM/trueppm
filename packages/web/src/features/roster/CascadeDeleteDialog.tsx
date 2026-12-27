@@ -53,6 +53,7 @@ export function CascadeDeleteDialog({
             type="button"
             onClick={onCancel}
             disabled={isLoading}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-9 px-4 rounded border border-neutral-border text-sm font-medium
               text-neutral-text-primary bg-neutral-surface hover:bg-neutral-surface-raised
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
@@ -64,6 +65,7 @@ export function CascadeDeleteDialog({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-9 px-4 rounded border border-semantic-critical/40 text-sm font-medium
               text-semantic-critical bg-semantic-critical-bg hover:bg-semantic-critical/10
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1

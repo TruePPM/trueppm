@@ -243,7 +243,7 @@ return `429` with the same `Retry-After` envelope shown above.
 | `password_reset` | 5/min | Password-reset request + confirm |
 | `refresh` | 60/min | JWT refresh |
 | `user_search` | 60/min | Member-invite user typeahead |
-| `omni_search` | 60/min (`TRUEPPM_THROTTLE_OMNI_SEARCH_RATE`) | ⌘K Epic/Story omni-search |
+| `omni_search` | 60/min (`TRUEPPM_THROTTLE_OMNI_SEARCH_RATE`) | ⌘K Epic/Story omni-search. From 0.5 it will also cover task note search (`/projects/{id}/notes/search/`), in the same bucket |
 | `resolve` | 120/min (`TRUEPPM_THROTTLE_RESOLVE_RATE`) | Key resolver and key suggestion (`/resolve/`, `/keys/`), per account |
 | `ws_ticket` | 120/min | WebSocket connection-ticket minting |
 | `invite_resend` | 5/min | Workspace invite resend |
@@ -268,7 +268,7 @@ return `429` with the same `Retry-After` envelope shown above.
 | `seed_import` | 6/min (`TRUEPPM_THROTTLE_SEED_IMPORT_RATE`) | Caller-supplied program seed import |
 | `seed_validate` | 20/min (`TRUEPPM_THROTTLE_SEED_VALIDATE_RATE`) | Seed import dry run |
 | `sample_download` | 60/min (`TRUEPPM_THROTTLE_SAMPLE_DOWNLOAD_RATE`) | Bundled-fixture file download |
-| `mcp_read` | 120/min (`TRUEPPM_THROTTLE_MCP_READ_RATE`) | Per-token baseline on any MCP-readable view |
+| `mcp_read` | 120/min (`TRUEPPM_THROTTLE_MCP_READ_RATE`) | Per-token baseline on any MCP-readable view. From 0.5 it will also bound each read-only (`api:read`) project or program token |
 | `mcp_read_compute` | 12/min (`TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE`) | Stacks on `mcp_read` for the compute-heavy MCP reads (what-if, the schedule what-if verdict in both modes, latest Monte Carlo, forecasts, schedule derivation, program schedule) |
 | `share_mint` | 20/min (`TRUEPPM_THROTTLE_SHARE_MINT_RATE`) | Minting a public board/schedule share link |
 | `share_access` | 60/min (`TRUEPPM_THROTTLE_SHARE_ACCESS_RATE`) | Resolving a public share link |

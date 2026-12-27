@@ -163,6 +163,7 @@ export function MilestoneDatePopover({ open, parents, onSelect, onClose, style, 
             type="button"
             onClick={handleCustomSubmit}
             disabled={!customDate}
+            // not a placeholder (rule 122 scope): disabled until the required input is provided
             className="text-xs px-1.5 py-0.5 rounded-control bg-sage-500 text-navy-900 dark:bg-sage-400 dark:text-navy-900 disabled:opacity-40
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary
               focus-visible:ring-offset-1"

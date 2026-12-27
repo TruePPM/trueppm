@@ -30,7 +30,7 @@ export function PriorRetroSection({ prior }: Props) {
       <summary
         className="cursor-pointer px-3 py-2 text-xs font-semibold tracking-widest uppercase
           text-neutral-text-secondary
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
       >
         Prior retro
       </summary>

@@ -1,9 +1,9 @@
 import { AxiosError, type AxiosResponse } from 'axios';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode, type RefObject } from 'react';
 import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FIXTURE_TASKS, FIXTURE_LINKS } from '@/fixtures/tasks';
@@ -381,13 +381,19 @@ vi.mock('@/hooks/useGlobalShortcut', () => ({
 let mockLifecycle: 'draft' | undefined;
 const mockExternalLinks: TaskLink[] = [];
 const useDragCpmMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
-const useKeyboardRescheduleMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
+const useKeyboardRescheduleMock =
+  vi.fn<
+    (options: { externalLinks?: TaskLink[]; onOpenDatePopover: (taskId: string) => void }) => void
+  >();
+const commitRescheduleMock = vi.fn<(taskId: string, newStart: string) => void>();
 vi.mock('@/hooks/useDragCpm', () => ({
   useDragCpm: (options: { externalLinks?: TaskLink[] }) => useDragCpmMock(options),
 }));
 vi.mock('@/hooks/useKeyboardReschedule', () => ({
-  useKeyboardReschedule: (options: { externalLinks?: TaskLink[] }) =>
-    useKeyboardRescheduleMock(options),
+  useKeyboardReschedule: (options: Parameters<typeof useKeyboardRescheduleMock>[0]) => {
+    useKeyboardRescheduleMock(options);
+    return { commitReschedule: commitRescheduleMock };
+  },
 }));
 vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useTaskMutations')>();
@@ -479,6 +485,7 @@ vi.mock('./useDependencyHover', () => ({
 }));
 vi.mock('./useScheduleCommit', () => ({
   useScheduleCommit: () => ({
+    commitKeyboardReschedule: vi.fn(),
     state: null,
     beforeStartPrompt: null,
     isPending: false,
@@ -566,6 +573,8 @@ vi.mock('./CanvasScheduleTimeline', () => ({
     );
   },
 }));
+/** The rows of every list render, for what must hold in the render that opens a phase. */
+const panelRenders = vi.hoisted((): string[][] => []);
 vi.mock('./TaskListPanel', () => ({
   // The real draft row lives in TaskListPanel (and has its own spec); this stub
   // surfaces `onCommitDraftRow` so ScheduleView's half of the wiring — that the
@@ -579,7 +588,9 @@ vi.mock('./TaskListPanel', () => ({
     appendAtEndReadOnly,
     phaseInWaitingIds,
     readOnly,
+    scrollRef,
   }: {
+    scrollRef: RefObject<HTMLDivElement | null>;
     tasks: Task[];
     onCommitDraftRow?: (name: string, opts?: { onError?: () => void }) => void;
     onAppendTaskAtEnd?: () => void;
@@ -587,46 +598,50 @@ vi.mock('./TaskListPanel', () => ({
     appendAtEndReadOnly?: boolean;
     phaseInWaitingIds?: Set<string>;
     readOnly?: boolean;
-  }) => (
-    <div
-      data-testid="task-list-panel"
-      data-phase-in-waiting={[...(phaseInWaitingIds ?? [])].sort().join(',')}
-      // #3809: the panel-level flag the row uses to keep rename/menu items
-      // present-but-inert in Read mode. Asserted directly because the row
-      // itself is not rendered by this stub.
-      data-read-only={readOnly ? 'true' : 'false'}
-    >
-      {tasks.map((t) => (
-        <div key={t.id}>{t.name}</div>
-      ))}
-      {onCommitDraftRow && (
-        <button type="button" onClick={() => onCommitDraftRow('Pour foundations')}>
-          commit-draft
-        </button>
-      )}
-      {/* #2957: the footer's own rendering has its own spec — this stub covers
+  }) => {
+    panelRenders.push(tasks.map((t) => t.id));
+    return (
+      <div
+        ref={scrollRef}
+        data-testid="task-list-panel"
+        data-phase-in-waiting={[...(phaseInWaitingIds ?? [])].sort().join(',')}
+        // #3809: the panel-level flag the row uses to keep rename/menu items
+        // present-but-inert in Read mode. Asserted directly because the row
+        // itself is not rendered by this stub.
+        data-read-only={readOnly ? 'true' : 'false'}
+      >
+        {tasks.map((t) => (
+          <div key={t.id}>{t.name}</div>
+        ))}
+        {onCommitDraftRow && (
+          <button type="button" onClick={() => onCommitDraftRow('Pour foundations')}>
+            commit-draft
+          </button>
+        )}
+        {/* #2957: the footer's own rendering has its own spec — this stub covers
           ScheduleView's half, that the callback exists at all and appends at the
           top level regardless of the cursor. */}
-      {onAppendTaskAtEnd && (
-        <button
-          type="button"
-          data-read-only={appendAtEndReadOnly ? 'true' : 'false'}
-          onClick={onAppendTaskAtEnd}
-        >
-          append-at-end
-        </button>
-      )}
-      {/* The ghost "⊕ Add first item to this phase" affordance lives on
+        {onAppendTaskAtEnd && (
+          <button
+            type="button"
+            data-read-only={appendAtEndReadOnly ? 'true' : 'false'}
+            onClick={onAppendTaskAtEnd}
+          >
+            append-at-end
+          </button>
+        )}
+        {/* The ghost "⊕ Add first item to this phase" affordance lives on
           `TaskListRow`; this stub covers ScheduleView's half — that the create it
           fires announces itself like every other insert (#3018). `t1` is the
           fixture's phase row. */}
-      {onAddPhaseFirstChild && (
-        <button type="button" onClick={() => onAddPhaseFirstChild('t1')}>
-          add-phase-first-child
-        </button>
-      )}
-    </div>
-  ),
+        {onAddPhaseFirstChild && (
+          <button type="button" onClick={() => onAddPhaseFirstChild('t1')}>
+            add-phase-first-child
+          </button>
+        )}
+      </div>
+    );
+  },
 }));
 vi.mock('./mobile/MobileSchedule', () => ({
   MobileSchedule: ({ onAddTask, seeding }: { onAddTask: () => void; seeding?: boolean }) => (
@@ -811,7 +826,17 @@ vi.mock('./MilestoneDeltaTooltip', () => ({
   MilestoneDeltaTooltip: () => null,
   MilestoneDeltaAnchor: () => null,
 }));
-vi.mock('./DateInputPopover', () => ({ DateInputPopover: () => null }));
+const datePopoverMock = vi.hoisted(() => ({
+  confirm: null as ((newStart: string) => void) | null,
+  taskId: null as string | null,
+}));
+vi.mock('./DateInputPopover', () => ({
+  DateInputPopover: (p: { task: Task | null; onConfirm: (newStart: string) => void }) => {
+    datePopoverMock.confirm = p.onConfirm;
+    datePopoverMock.taskId = p.task?.id ?? null;
+    return null;
+  },
+}));
 vi.mock('./UnscheduledGutter', () => ({ UnscheduledGutter: () => null }));
 vi.mock('./PendingCrossProjectReview', () => ({ PendingCrossProjectReview: () => null }));
 vi.mock('@/features/project/RecalculatingBadge', () => ({ RecalculatingBadge: () => null }));
@@ -929,13 +954,16 @@ function renderSchedule(initialEntries: string[] = ['/']) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={initialEntries}>
         <ScheduleView />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  // For the module-level data mocks: change one, then render the same view again.
+  return { ...view, rerenderSchedule: () => view.rerender(tree()) };
 }
 
 beforeEach(() => {
@@ -1782,6 +1810,199 @@ describe('ScheduleView — ?task deep-link', () => {
     expect(
       screen.getByRole('dialog', { name: 'Task drawer Discovery & Design' }),
     ).toBeInTheDocument();
+  });
+
+  it('scrolls to the task on a second arrival, when it is still the selection (#3896)', async () => {
+    // Opened from the program schedule, Back, opened again: the store kept the selection.
+    const scrollToTask = vi.fn();
+    const realScrollToTask = useScheduleStore.getState().scrollToTask;
+    onTestFinished(() => useScheduleStore.setState({ scrollToTask: realScrollToTask }));
+    useScheduleStore.setState({ selectedTaskId: 't2', scrollToTask });
+    renderSchedule(['/?task=t2']);
+    await screen.findByRole('dialog', { name: 'Task drawer Discovery & Design' });
+    expect(scrollToTask).toHaveBeenCalledWith('t2');
+  });
+
+  it('does not scroll the list when the selection was made in this view', async () => {
+    const scrollToTask = vi.fn();
+    const realScrollToTask = useScheduleStore.getState().scrollToTask;
+    onTestFinished(() => useScheduleStore.setState({ scrollToTask: realScrollToTask }));
+    useScheduleStore.setState({ scrollToTask });
+    renderSchedule();
+    await screen.findByTestId('canvas-timeline');
+    act(() => useScheduleStore.getState().setSelectedTaskId('t2'));
+    await screen.findByRole('dialog', { name: 'Task drawer Discovery & Design' });
+    expect(scrollToTask).not.toHaveBeenCalledWith('t2');
+  });
+
+  it('keeps the list where the link scrolled it when the canvas scrolls sideways (#3896)', async () => {
+    renderSchedule();
+    const canvas = await screen.findByTestId('schedule-canvas-scroll');
+    const list = screen.getByTestId('task-list-panel');
+    // The opening move to today, dispatched before the list's own scroll event.
+    list.scrollTop = 317;
+    canvas.scrollLeft = 500;
+    fireEvent.scroll(canvas);
+    expect(list.scrollTop).toBe(317);
+    expect(canvas.scrollTop).toBe(317);
+    fireEvent.scroll(canvas);
+    // A vertical canvas scroll still moves the list, including back to the top.
+    canvas.scrollTop = 100;
+    fireEvent.scroll(canvas);
+    expect(list.scrollTop).toBe(100);
+    canvas.scrollTop = 0;
+    fireEvent.scroll(canvas);
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('moves the chart with a list that mounted after a cold load (#3896)', () => {
+    mockIsLoading = true;
+    const { rerenderSchedule } = renderSchedule();
+    expect(screen.queryByTestId('task-list-panel')).toBeNull();
+    mockIsLoading = false;
+    rerenderSchedule();
+    const canvas = screen.getByTestId('schedule-canvas-scroll');
+    const list = screen.getByTestId('task-list-panel');
+    list.scrollTop = 317;
+    fireEvent.scroll(list);
+    expect(canvas.scrollTop).toBe(317);
+  });
+
+  it.each([
+    ['a reload', (on: boolean) => void (mockIsLoading = on)],
+    ['a load error', (on: boolean) => void (mockError = on ? new Error('boom') : null)],
+  ])('puts a new list and chart in step after %s (#3896)', (_reason, unmount) => {
+    const { rerenderSchedule } = renderSchedule();
+    const before = screen.getByTestId('schedule-canvas-scroll');
+    before.scrollTop = 200;
+    fireEvent.scroll(before);
+    expect(screen.getByTestId('task-list-panel').scrollTop).toBe(200);
+    unmount(true);
+    rerenderSchedule();
+    expect(screen.queryByTestId('task-list-panel')).toBeNull();
+    unmount(false);
+    rerenderSchedule();
+    const canvas = screen.getByTestId('schedule-canvas-scroll');
+    const list = screen.getByTestId('task-list-panel');
+    // The opening move to today, dispatched before the list's own scroll event.
+    list.scrollTop = 317;
+    canvas.scrollLeft = 500;
+    fireEvent.scroll(canvas);
+    expect([list.scrollTop, canvas.scrollTop]).toEqual([317, 317]);
+    list.scrollTop = 90;
+    fireEvent.scroll(list);
+    expect(canvas.scrollTop).toBe(90);
+  });
+
+  describe('to a task in a folded phase (shell v2, #3896)', () => {
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const row = (over: Partial<Task>): Task => ({
+      ...FIXTURE_TASKS.find((t) => t.id === 't2')!,
+      ...over,
+    });
+    const PHASES = [
+      row({ id: 'now', wbs: '1', name: 'Now', parentId: null, isSummary: true }),
+      row({ id: 'now1', wbs: '1.1', name: 'Now child', parentId: 'now' }),
+      row({ id: 'later', wbs: '2', name: 'Later', parentId: null, isSummary: true }),
+      row({ id: 'later1', wbs: '2.1', name: 'Later child', parentId: 'later' }),
+    ].map((t) =>
+      t.id.startsWith('now')
+        ? { ...t, start: day(-5), finish: day(5) }
+        : { ...t, start: day(30), finish: day(40) },
+    );
+    const scrollToTask = vi.fn<(id: string | null) => void>();
+
+    beforeEach(() => {
+      act(() => setFeatureFlag('shell_v2', true));
+      mockTasks = PHASES;
+      mockLinks = [];
+      scrollToTask.mockClear();
+      const realScrollToTask = useScheduleStore.getState().scrollToTask;
+      useScheduleStore.setState({ scrollToTask });
+      onTestFinished(() =>
+        act(() => {
+          setFeatureFlag('shell_v2', false);
+          useScheduleStore.setState({ scrollToTask: realScrollToTask });
+        }),
+      );
+    });
+    const list = () => within(screen.getByTestId('task-list-panel'));
+
+    it('starts with only the current phase open', () => {
+      renderSchedule();
+      expect(list().getByText('Now child')).toBeInTheDocument();
+      expect(list().queryByText('Later child')).toBeNull();
+    });
+
+    it.each([
+      ['a fresh link', null],
+      ['a link to the task that is still selected', 'later1'],
+    ])('opens the phase for %s, on a cold load', (_name, selectedTaskId) => {
+      useScheduleStore.setState({ selectedTaskId });
+      mockIsLoading = true;
+      mockTasks = null;
+      const { rerenderSchedule } = renderSchedule(['/?task=later1']);
+      expect(scrollToTask).not.toHaveBeenCalled();
+      mockIsLoading = false;
+      mockTasks = PHASES;
+      rerenderSchedule();
+      expect(list().getByText('Later child')).toBeInTheDocument();
+      expect(list().getByText('Now child')).toBeInTheDocument();
+      expect(scrollToTask).toHaveBeenCalledExactlyOnceWith('later1');
+      // Once per arrival: a refetch does not reopen a phase folded since.
+      act(() => useWbsStore.getState().toggle('later'));
+      mockTasks = [...PHASES];
+      rerenderSchedule();
+      expect(list().queryByText('Later child')).toBeNull();
+      expect(scrollToTask).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a fresh link', null],
+      ['a link to the task that is still selected', 'later13'],
+    ])('shows a task past the ten-row cap of that phase for %s', (_name, selectedTaskId) => {
+      useScheduleStore.setState({ selectedTaskId });
+      const later = PHASES.find((t) => t.id === 'later1')!;
+      mockTasks = [
+        ...PHASES.filter((t) => t.id !== 'later1'),
+        ...Array.from({ length: 13 }, (_, i) => ({
+          ...later,
+          id: `later${i + 1}`,
+          wbs: `2.${i + 1}`,
+          name: `Later child ${i + 1}`,
+        })),
+      ];
+      panelRenders.length = 0;
+      renderSchedule(['/?task=later13']);
+      expect(list().getByText('Later child 13')).toBeInTheDocument();
+      // From the first render of the open phase: the list scrolls once, in that render,
+      // and gives up on a row it does not have yet.
+      const opened = panelRenders.filter((ids) => ids.includes('later1'));
+      expect(opened.length).toBeGreaterThan(0);
+      expect(opened.filter((ids) => !ids.includes('later13'))).toEqual([]);
+      expect(list().queryByText('Later child 12')).toBeNull();
+    });
+
+    it.each([
+      ['fresh', null],
+      ['still selected', 'gone'],
+    ])('leaves the outline alone for a deleted task (%s)', (_name, selectedTaskId) => {
+      useScheduleStore.setState({ selectedTaskId });
+      const { rerenderSchedule } = renderSchedule(['/?task=gone']);
+      mockTasks = [...PHASES];
+      rerenderSchedule();
+      expect(list().queryByText('Later child')).toBeNull();
+      expect(scrollToTask.mock.calls.length).toBeLessThanOrEqual(1);
+    });
+
+    it('scrolls once for a task a filter hides', () => {
+      const { rerenderSchedule } = renderSchedule(['/?task=later1&ms=1']);
+      mockTasks = [...PHASES];
+      rerenderSchedule();
+      expect(list().queryByText('Later child')).toBeNull();
+      expect(scrollToTask).toHaveBeenCalledExactlyOnceWith('later1');
+    });
   });
 
   it('keeps the drawer closed on a slim bootstrap row and opens it once the full row lands (#3382)', async () => {
@@ -3996,5 +4217,17 @@ describe('cross-project anchors in the drag preview', () => {
     renderSchedule();
     expect(useDragCpmMock.mock.lastCall?.[0].externalLinks).toBe(expected);
     expect(useKeyboardRescheduleMock.mock.lastCall?.[0].externalLinks).toBe(expected);
+  });
+});
+
+describe('exact date entry during a keyboard reschedule', () => {
+  it('saves the typed date through the commit that previews it first', () => {
+    renderSchedule();
+    const target = mockTasks!.find((t) => !t.isSummary)!;
+    act(() => useKeyboardRescheduleMock.mock.lastCall![0].onOpenDatePopover(target.id));
+    expect(datePopoverMock.taskId).toBe(target.id);
+    act(() => datePopoverMock.confirm!('2027-03-01'));
+    expect(commitRescheduleMock).toHaveBeenCalledExactlyOnceWith(target.id, '2027-03-01');
+    expect(datePopoverMock.taskId).toBeNull();
   });
 });

@@ -8,6 +8,8 @@ import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
 import { useEdition } from '@/hooks/useEdition';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import { useUpdateWorkspaceSettings } from '../hooks/useUpdateWorkspaceSettings';
+import { MethodologyProvenanceLine } from '../components/MethodologyProvenanceLine';
+import { useMethodologyProvenance } from '../hooks/useMethodologyProvenance';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { ESTIMATION_SCALE_HINT, ESTIMATION_SCALE_OPTIONS } from '../estimationScale';
 import { IDENTITY_AMBER, IDENTITY_SAGE, IDENTITY_VIOLET } from '@/lib/identityColors';
@@ -41,6 +43,8 @@ import type { EstimationScale, MethodologyOverridePolicy, ProgramMethodology } f
  * Whether the route guard itself should fail closed is a separate, wider call
  * (it affects every wrapped route) and is deliberately not changed here.
  */
+
+const PROVENANCE_ID = 'workspace-methodology-provenance';
 
 const POLICY_LABEL: Record<MethodologyOverridePolicy, string> = {
   suggest: 'Suggest',
@@ -137,6 +141,10 @@ export function WorkspaceMethodologyPage() {
   // rather than editable — see the role-gate note in the module docstring.
   const canEdit = useIsWorkspaceAdmin() === true;
 
+  // Keyed on the saved value, never the pending pick: the line reports what was set.
+  const provenance = useMethodologyProvenance('/workspace', ws?.methodology);
+  const provenanceId = provenance.status === 'unknown' ? undefined : PROVENANCE_ID;
+
   const values = { methodology, overridePolicy, estimationScale };
 
   const onSave = useCallback(async () => {
@@ -225,12 +233,14 @@ export function WorkspaceMethodologyPage() {
               label="Default methodology"
               value={METHODS.find((m) => m.id === methodology)?.label ?? methodology}
               provenance="managed by a workspace admin"
+              describedBy={provenanceId}
             />
           ) : (
             <div
               className="grid grid-cols-3 gap-3.5"
               role="radiogroup"
               aria-labelledby="method-heading"
+              aria-describedby={provenanceId}
             >
               {METHODS.map((m) => {
                 const isSelected = methodology === m.id;
@@ -312,6 +322,12 @@ export function WorkspaceMethodologyPage() {
               })}
             </div>
           )}
+          <MethodologyProvenanceLine
+            id={PROVENANCE_ID}
+            scope="workspace"
+            value={ws.methodology}
+            provenance={provenance}
+          />
         </section>
 
         {/* Estimation scale (ADR-0510, #2027). The workspace is the non-null root; no

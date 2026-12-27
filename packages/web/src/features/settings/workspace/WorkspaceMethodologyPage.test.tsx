@@ -66,6 +66,14 @@ const WS: WorkspaceSettings = {
   capabilities: [],
 };
 
+// The line's own states are covered with the component and the hook. "Unknown" renders
+// nothing, so a test that does not set an answer sees the page without the line.
+const useMethodologyProvenance = vi.fn();
+vi.mock('../hooks/useMethodologyProvenance', () => ({
+  useMethodologyProvenance: (path: string | undefined, value: string | undefined) =>
+    (useMethodologyProvenance(path, value) as unknown) ?? { status: 'unknown' },
+}));
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -93,6 +101,27 @@ describe('WorkspaceMethodologyPage', () => {
     expect(
       screen.getByRole('radio', { name: /Suggest \(recommended\)/i, checked: true }),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['editable', true],
+    ['read-only', false],
+  ])('describes the %s control with who set the saved default (#3297)', (_name, admin) => {
+    isWorkspaceAdmin.mockReturnValue(admin);
+    useMethodologyProvenance.mockReturnValue({
+      status: 'changed',
+      setAt: '2026-08-12T12:00:00Z',
+      setBy: 'K. Hair',
+    });
+    renderPage();
+    const control = admin
+      ? document.querySelector('[role="radiogroup"][aria-labelledby="method-heading"]')
+      : screen.getByLabelText(/: Waterfall, managed by a workspace admin/);
+    expect(control).toHaveAccessibleDescription(
+      /^Set to Waterfall by K\. Hair on .* · applies to new programs and projects$/,
+    );
+    expect(useMethodologyProvenance).toHaveBeenCalledWith('/workspace', 'WATERFALL');
+    useMethodologyProvenance.mockReset();
   });
 
   it('saves the chosen method and policy via PATCH', async () => {

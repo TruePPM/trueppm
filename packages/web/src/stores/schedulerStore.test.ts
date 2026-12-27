@@ -7,15 +7,15 @@ describe('useSchedulerStore', () => {
     useSchedulerStore.setState({
       isRecalculating: false,
       cpmError: null,
-      recalculatedAt: null,
+      recalcSeq: 0,
     });
   });
 
   it('starts idle with no error and no recalc timestamp', () => {
-    const { isRecalculating, cpmError, recalculatedAt } = useSchedulerStore.getState();
+    const { isRecalculating, cpmError, recalcSeq } = useSchedulerStore.getState();
     expect(isRecalculating).toBe(false);
     expect(cpmError).toBeNull();
-    expect(recalculatedAt).toBeNull();
+    expect(recalcSeq).toBe(0);
   });
 
   it('setRecalculating(true) raises the running flag (cpm_queued)', () => {
@@ -34,14 +34,16 @@ describe('useSchedulerStore', () => {
     expect(cpmError).toEqual(err);
   });
 
-  it('setCpmComplete clears the spinner and any prior error, stamping the time', () => {
+  it('setCpmComplete clears the spinner and any prior error, and counts every run', () => {
     useSchedulerStore.getState().setCpmError({ error: 'internal_error', cycle: [] });
     useSchedulerStore.getState().setRecalculating(true);
-    useSchedulerStore.getState().setCpmComplete('2026-06-15T10:00:00Z');
+    useSchedulerStore.getState().setCpmComplete();
 
-    const { isRecalculating, cpmError, recalculatedAt } = useSchedulerStore.getState();
+    const { isRecalculating, cpmError, recalcSeq } = useSchedulerStore.getState();
     expect(isRecalculating).toBe(false);
     expect(cpmError).toBeNull();
-    expect(recalculatedAt).toBe('2026-06-15T10:00:00Z');
+    expect(recalcSeq).toBe(1);
+    useSchedulerStore.getState().setCpmComplete();
+    expect(useSchedulerStore.getState().recalcSeq).toBe(2);
   });
 });

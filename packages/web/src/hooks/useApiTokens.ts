@@ -37,8 +37,15 @@ function tokensKey(scope: IntegrationScope) {
  *   call only; the UI never offers it, but a token in the personal list or in a
  *   project's or program's list can carry it (a project/program token is bound to
  *   that one project's or program's webhook routes, ADR-1536).
+ * - `api:read` — read-only, for one project or program (ADR-1722). Never on a
+ *   personal token, and it must carry an expiry of at most a year.
  */
-export type ApiTokenScope = 'api:full' | 'legacy:full' | 'mcp:read' | 'webhooks:manage';
+export type ApiTokenScope =
+  | 'api:full'
+  | 'legacy:full'
+  | 'mcp:read'
+  | 'webhooks:manage'
+  | 'api:read';
 
 export interface ApiToken {
   id: string;
@@ -68,6 +75,8 @@ export interface CreatedApiToken extends ApiToken {
 export interface ApiTokenCreateBody {
   name: string;
   scopes?: ApiTokenScope[];
+  /** ISO instant. Required by the server when `scopes` is `['api:read']`. */
+  expires_at?: string;
   status_map?: Record<string, string>;
 }
 

@@ -89,6 +89,7 @@ def agent_tokens() -> QuerySet[ApiToken]:
     project or program (ADR-1536) — is deliberately absent: ``AgentControlGuard``
     does not bind it, so the page must not offer a Pause that would do nothing. The
     stop lever for one is revoking it, which also deactivates every webhook it set.
+    An ``api:read`` token (ADR-1722) is absent for the same reason.
     """
     now = timezone.now()
     return (

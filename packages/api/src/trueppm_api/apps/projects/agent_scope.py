@@ -235,7 +235,9 @@ def is_controlled_agent(auth: object) -> TypeGuard[ApiToken]:
     never reaches the MCP read surface — so listing it with a Pause control would show
     a control that does nothing. The same holds for a project- or program-scoped
     ``webhooks:manage`` token (ADR-1536), which ``auth.owner_id`` excludes on purpose:
-    revoking it from project or program settings is its stop lever, not a Pause.
+    revoking it from project or program settings is its stop lever, not a Pause. An
+    ``api:read`` token (ADR-1722) is always project- or program-scoped, so it falls out
+    the same way.
     This is the one predicate the Agents list
     (``control.agent_tokens``), ``AgentControlGuard`` and the refusal Inbox item share.
     """

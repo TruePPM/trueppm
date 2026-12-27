@@ -26,7 +26,10 @@ carrying the **`mcp:read` scope**. The read surface accepts only owner-scoped
 (personal) tokens — so the credential acts as *you* and reads only what your role
 permits, never beyond it. The project and program **Settings → Integrations**
 pages mint inbound-sync tokens and do not offer this scope; asking for it there
-is a `400` naming this path instead.
+is a `400` naming this path instead. From 0.5 those pages will also offer
+**"Read-only (reports and dashboards)"** (`api:read`), for one project or program.
+MCP refuses it too. See
+[Read-only tokens](/api/reference/authentication/#read-only-project-and-program-tokens-apiread).
 
 1. Open **Personal Settings → API tokens → Create token**.
 2. Choose the **"Read-only for AI assistants"** scope (`mcp:read`) and **set an

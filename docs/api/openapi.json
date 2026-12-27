@@ -16333,6 +16333,90 @@
                 }
             }
         },
+        "/api/v1/programs/{id}/methodology-provenance/": {
+            "get": {
+                "operationId": "v1_programs_methodology_provenance_retrieve",
+                "description": "The last change to this program's own methodology (ADR-1721, #3297).\n\nURL: ``GET /api/v1/programs/{pk}/methodology-provenance/``\n\nAny program member may read when. ``set_by`` is ``null`` below program Admin, the\nrole that may write the field, and for every API token.",
+                "summary": "Get who last changed this program's methodology, and when",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this program.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "programs"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MethodologyProvenance"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/programs/{id}/pin/": {
             "post": {
                 "operationId": "v1_programs_pin_create",
@@ -18049,6 +18133,90 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/programs/{id}/split-drafts/": {
+            "get": {
+                "operationId": "v1_programs_split_drafts_retrieve",
+                "description": "Draft projects a split moves or leaves behind (#1276).\n\n``GET /programs/{pk}/projects/`` hides drafts (``visible_projects``), but\n``split_program`` covers every live project, so the split review needs\nthem. A draft is named only when the caller is a member of it (a draft is\nmember-only, ADR-1434). An agent token is also not told the name of a\ndraft whose project has MCP access off. The rest are counted and stay on\nthe closed program.\n\nOwner only, the same gate as ``split``.",
+                "summary": "List draft projects a program split covers",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this program.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "programs"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProgramSplitDrafts"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -22272,6 +22440,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -22361,6 +22532,9 @@
                     "programs"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -29181,6 +29355,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -30185,6 +30362,9 @@
                     "sprints"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -31623,6 +31803,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -31824,6 +32007,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -31971,6 +32157,90 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/methodology-provenance/": {
+            "get": {
+                "operationId": "v1_projects_methodology_provenance_retrieve",
+                "description": "The last change to this project's own methodology (ADR-1721, #3297).\n\nAny project member may read when. ``set_by`` is ``null`` below Scheduler, the role\nthat may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.",
+                "summary": "Get who last changed this project's methodology, and when",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this project.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MethodologyProvenance"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/milestones/": {
             "get": {
                 "operationId": "v1_projects_milestones_list",
@@ -31999,6 +32269,9 @@
                     "tasks"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -32258,6 +32531,9 @@
                     "scheduling"
                 ],
                 "security": [
+                    {
+                        "apiReadTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -41814,6 +42090,9 @@
                 ],
                 "security": [
                     {
+                        "apiReadTokenAuth": []
+                    },
+                    {
                         "personalApiTokenAuth": []
                     },
                     {
@@ -46443,6 +46722,91 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{project_pk}/notes/search/": {
+            "get": {
+                "operationId": "v1_projects_notes_search_list",
+                "description": "``GET /api/v1/projects/{project_pk}/notes/search/?search=``.",
+                "summary": "Search the task notes of a project",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Search term in web search syntax (quoted phrase, `or`, `-word`). Also matched as one string against author names. Cut to 200 characters. An empty term returns no results."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedNoteSearchResultList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Authentication required."
+                    },
+                    "403": {
+                        "description": "Not a member of this project."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -74349,6 +74713,7 @@
                                 "member_set_password_link_sent",
                                 "member_status_changed",
                                 "ownership_transferred",
+                                "program_split",
                                 "project_created",
                                 "project_deleted",
                                 "project_restored",
@@ -78842,6 +79207,78 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/workspace/methodology-provenance/": {
+            "get": {
+                "operationId": "v1_workspace_methodology_provenance_retrieve",
+                "description": "GET /api/v1/workspace/methodology-provenance/ — last change to the default (ADR-1721).\n\nAny active member may read when. ``set_by`` is ``null`` unless the caller is a workspace\nAdmin signed in as a person, the same rule as ``changed_by`` on an area switch.",
+                "summary": "Get who last changed the workspace default methodology, and when",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MethodologyProvenance"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
                                 }
                             }
                         }
@@ -84555,6 +84992,12 @@
                 "properties": {
                     "points": {
                         "$ref": "#/components/schemas/PointsEnum"
+                    },
+                    "rationale": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional note on why the team agreed on this value.",
+                        "maxLength": 1000
                     }
                 },
                 "required": [
@@ -90480,6 +90923,28 @@
                 "description": "* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid",
                 "x-trueppm-enum": "open"
             },
+            "MethodologyProvenance": {
+                "type": "object",
+                "description": "The last change to one object's methodology. See the module docstring.\n\nDeclares the response shape only. Do not render a payload through it: DRF turns a\nmissing ``allow_null`` key into ``null``, which would send \"never\" for \"unknown\".",
+                "properties": {
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the project or program was created. Absent for the workspace, and for a project older than the record of it."
+                    },
+                    "set_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the methodology was last changed. `null` means never, since creation. Absent means the server does not know; do not read that as never."
+                    },
+                    "set_by": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who made that change, as named at the time. `null` when the caller may not change the methodology here, when the caller is an API token, or when no signed-in person made the change (an API token, an import or a system write). Absent with `set_at`."
+                    }
+                }
+            },
             "MetricEnum": {
                 "enum": [
                     "tasks",
@@ -90487,6 +90952,143 @@
                 ],
                 "type": "string",
                 "description": "* `tasks` - tasks\n* `points` - points",
+                "x-trueppm-enum": "open"
+            },
+            "MilestoneForecast": {
+                "type": "object",
+                "description": "A milestone's P50 to P80 band and confidence tier (``milestone_confidence``, #1103).\n\nRender ``p50`` and ``p80`` together. Neither date, nor the tier alone, is the\nforecast. Below the velocity audience (ADR-0104) every field is still served: it\ncarries dates and the coarse tier, never a velocity figure.",
+                "properties": {
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecastStatusEnum"
+                            }
+                        ],
+                        "description": "`not_computed` means there is no band; `reason` says why.\n\n* `computed` - Computed\n* `not_computed` - Not computed"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecastReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "p50": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "confidence": {
+                        "nullable": true,
+                        "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, or when a bound sprint's scope changed after it was bound. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ForecastConfidenceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "basis": {
+                        "nullable": true,
+                        "description": "Label `velocity_band` dates as an estimate, not as simulated percentiles.\n\n* `monte_carlo` - Monte Carlo\n* `velocity_band` - Velocity band",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ForecastBasisEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the forecast was taken."
+                    },
+                    "as_of_sprint_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The project's last sprint to close before the forecast was taken."
+                    },
+                    "age_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Whole days since `as_of`, on the project's own clock."
+                    },
+                    "is_stale": {
+                        "type": "boolean",
+                        "description": "Say so wherever the dates are shown when this is true."
+                    },
+                    "stale_reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecastStaleReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "definition": {
+                        "type": "string",
+                        "description": "What `confidence` measures, in words."
+                    }
+                },
+                "required": [
+                    "age_days",
+                    "as_of",
+                    "as_of_sprint_name",
+                    "basis",
+                    "confidence",
+                    "definition",
+                    "is_stale",
+                    "p50",
+                    "p80",
+                    "reason",
+                    "stale_reason",
+                    "status"
+                ]
+            },
+            "MilestoneForecastReasonEnum": {
+                "enum": [
+                    "no_sprint_bound",
+                    "no_forecast_yet",
+                    "no_computed_finish",
+                    "no_range"
+                ],
+                "type": "string",
+                "description": "* `no_sprint_bound` - No open or completed sprint is bound to the milestone\n* `no_forecast_yet` - No forecast has been made since a sprint was bound\n* `no_computed_finish` - The milestone had no computed finish date\n* `no_range` - Too little history, no points left, or recent sprint results too low or too uneven to give a range",
+                "x-trueppm-enum": "open"
+            },
+            "MilestoneForecastStaleReasonEnum": {
+                "enum": [
+                    "finish_moved",
+                    "aged"
+                ],
+                "type": "string",
+                "description": "* `finish_moved` - The computed finish has moved since the forecast\n* `aged` - The forecast is older than its sprint is long, and more than a week old",
+                "x-trueppm-enum": "open"
+            },
+            "MilestoneForecastStatusEnum": {
+                "enum": [
+                    "computed",
+                    "not_computed"
+                ],
+                "type": "string",
+                "description": "* `computed` - Computed\n* `not_computed` - Not computed",
                 "x-trueppm-enum": "open"
             },
             "MilestoneListItem": {
@@ -91689,7 +92291,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_at": {
                         "type": "string",
@@ -91708,7 +92310,7 @@
                         "format": "date-time",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one."
                     },
                     "revoked_at": {
                         "type": "string",
@@ -91753,7 +92355,7 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true,
-                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one."
                     },
                     "scopes": {
                         "type": "array",
@@ -91792,7 +92394,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_at": {
                         "type": "string",
@@ -91811,7 +92413,7 @@
                         "format": "date-time",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past. 'mcp:read' and 'api:read' tokens require one."
                     },
                     "revoked_at": {
                         "type": "string",
@@ -92078,6 +92680,119 @@
                 "required": [
                     "category",
                     "minutes"
+                ]
+            },
+            "NoteSearchAncestor": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "NoteSearchHighlight": {
+                "type": "object",
+                "properties": {
+                    "start": {
+                        "type": "integer"
+                    },
+                    "end": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "end",
+                    "start"
+                ]
+            },
+            "NoteSearchResult": {
+                "type": "object",
+                "description": "One matching note. ``excerpt`` is plain text and must be rendered as text.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "excerpt": {
+                        "type": "string",
+                        "description": "Plain text around the match. Not HTML."
+                    },
+                    "highlights": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchHighlight"
+                        },
+                        "description": "Matched ranges in `excerpt`, as Unicode code point offsets (end exclusive)."
+                    },
+                    "author": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "pinned": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "boolean"
+                    },
+                    "task": {
+                        "$ref": "#/components/schemas/NoteSearchTask"
+                    }
+                },
+                "required": [
+                    "author",
+                    "created_at",
+                    "decision",
+                    "edited_at",
+                    "excerpt",
+                    "highlights",
+                    "id",
+                    "pinned",
+                    "task"
+                ]
+            },
+            "NoteSearchTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ancestors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchAncestor"
+                        },
+                        "description": "Parent tasks, outermost first."
+                    }
+                },
+                "required": [
+                    "ancestors",
+                    "id",
+                    "name"
                 ]
             },
             "Notification": {
@@ -93092,6 +93807,37 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/MyApiToken"
+                        }
+                    }
+                }
+            },
+            "PaginatedNoteSearchResultList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NoteSearchResult"
                         }
                     }
                 }
@@ -97428,6 +98174,26 @@
                     "value"
                 ]
             },
+            "PokerPreviousRound": {
+                "type": "object",
+                "properties": {
+                    "committed_points": {
+                        "type": "integer"
+                    },
+                    "rationale": {
+                        "type": "string"
+                    },
+                    "committed_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "committed_at",
+                    "committed_points",
+                    "rationale"
+                ]
+            },
             "PokerSession": {
                 "type": "object",
                 "description": "Privacy-filtered poker round (ADR-0179 §2).\n\nAlways returns the round's identity, the caller's own vote (``my_vote`` — survives a\nrefresh), and a ``vote_count``. The per-member ``votes`` list is returned ONLY once the\nround is revealed/committed; while ``open`` it is empty so no participant can read\nanother's value pre-reveal.",
@@ -97451,6 +98217,20 @@
                     "committed_points": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "rationale": {
+                        "type": "string",
+                        "description": "Why the round committed this value. Empty until committed, or if none given."
+                    },
+                    "previous_round": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PokerPreviousRound"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The task's latest earlier committed round in this project, or null."
                     },
                     "started_by": {
                         "allOf": [
@@ -97496,6 +98276,8 @@
                     "id",
                     "my_vote",
                     "participant_count",
+                    "previous_round",
+                    "rationale",
                     "started_at",
                     "started_by",
                     "state",
@@ -100439,6 +101221,42 @@
                     "splits"
                 ]
             },
+            "ProgramSplitDraft": {
+                "type": "object",
+                "description": "One draft project the caller may name and assign in a split.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "ProgramSplitDrafts": {
+                "type": "object",
+                "description": "Response of ``GET /programs/{id}/split-drafts/`` (#1276).\n\n``hidden_count`` covers drafts the caller may not be shown: ones they are\nnot a member of and, for an agent token, ones whose project has MCP access\noff. They are counted, never named.",
+                "properties": {
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProgramSplitDraft"
+                        }
+                    },
+                    "hidden_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "hidden_count",
+                    "projects"
+                ]
+            },
             "ProgramSplitEntryRequest": {
                 "type": "object",
                 "description": "One sub-program of a split: its name and the projects moved under it.",
@@ -101223,7 +102041,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_by": {
                         "type": "integer",
@@ -101287,13 +102105,13 @@
                         "items": {
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
-                        "description": "Capabilities to grant. Defaults to ['api:full'] (full access). 'mcp:read' is NOT available here — the MCP read surface accepts only owner-scoped (personal) tokens, so mint one from POST /api/v1/me/api-tokens/ instead. Send ['webhooks:manage'] to mint a token that manages this project's (or program's) outbound webhooks only — create, read, update, delete, test ping and replay, never the delivery log — under your own live role; it cannot be combined with another scope."
+                        "description": "Capabilities to grant. Defaults to ['api:full'] (full access). 'mcp:read' is NOT available here — the MCP read surface accepts only owner-scoped (personal) tokens, so mint one from POST /api/v1/me/api-tokens/ instead. Send ['webhooks:manage'] to mint a token that manages this project's (or program's) outbound webhooks only — create, read, update, delete, test ping and replay, never the delivery log — under your own live role; it cannot be combined with another scope. Send ['api:read'] to mint a read-only token for this project or program; it requires a non-null expires_at and cannot be combined with another scope."
                     },
                     "expires_at": {
                         "type": "string",
                         "format": "date-time",
                         "nullable": true,
-                        "description": "Optional expiry. Required (non-null, in the future, and no more than 365 days out) for any token carrying the 'mcp:read' scope so a leaked read token cannot live forever; optional for legacy:full sync tokens (backward-compatible)."
+                        "description": "Optional expiry. Required (non-null, in the future, and no more than 365 days out) for any token carrying the 'api:read' scope so a leaked read token cannot live forever; optional for every other scope."
                     }
                 },
                 "required": [
@@ -101343,7 +102161,7 @@
                             "$ref": "#/components/schemas/ScopesEnum"
                         },
                         "readOnly": true,
-                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else; 'api:read' grants read-only access to one project or program and is refused on every write."
                     },
                     "created_by": {
                         "type": "integer",
@@ -102974,6 +103792,13 @@
                         },
                         "readOnly": true
                     },
+                    "milestone_confidence": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMilestoneConfidence"
+                        },
+                        "description": "Every milestone a sprint is bound to, with its forecast in the shape the overview and the sprint reads use. A milestone without a band is listed with the reason."
+                    },
                     "headline_forecast_kind": {
                         "$ref": "#/components/schemas/HeadlineForecastKindEnum"
                     },
@@ -102989,6 +103814,7 @@
                 "required": [
                     "headline_forecast_kind",
                     "headline_forecast_reason",
+                    "milestone_confidence",
                     "milestones",
                     "remaining_committed_points",
                     "sprints_to_complete_high",
@@ -103514,6 +104340,32 @@
                 },
                 "required": [
                     "user"
+                ]
+            },
+            "ProjectMilestoneConfidence": {
+                "type": "object",
+                "description": "One row of ``milestone_confidence`` on ``GET /projects/{id}/forecast/`` (#1103).",
+                "properties": {
+                    "milestone_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "milestone_qualified_id": {
+                        "type": "string",
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
+                    "milestone_name": {
+                        "type": "string"
+                    },
+                    "forecast": {
+                        "$ref": "#/components/schemas/MilestoneForecast"
+                    }
+                },
+                "required": [
+                    "forecast",
+                    "milestone_id",
+                    "milestone_name",
+                    "milestone_qualified_id"
                 ]
             },
             "ProjectMyTasks": {
@@ -104235,11 +105087,20 @@
                         "readOnly": true,
                         "nullable": true,
                         "description": "Working days the next milestone can slip before it moves the project finish, from the last schedule calculation."
+                    },
+                    "forecast": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecast"
+                            }
+                        ],
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "baseline_date",
                     "date",
+                    "forecast",
                     "id",
                     "name",
                     "percent_complete",
@@ -110948,10 +111809,11 @@
                     "api:full",
                     "legacy:full",
                     "mcp:read",
-                    "webhooks:manage"
+                    "webhooks:manage",
+                    "api:read"
                 ],
                 "type": "string",
-                "description": "* `api:full` - api:full\n* `legacy:full` - legacy:full\n* `mcp:read` - mcp:read\n* `webhooks:manage` - webhooks:manage",
+                "description": "* `api:full` - api:full\n* `legacy:full` - legacy:full\n* `mcp:read` - mcp:read\n* `webhooks:manage` - webhooks:manage\n* `api:read` - api:read",
                 "x-trueppm-enum": "open"
             },
             "SecurityEnum": {
@@ -116655,10 +117517,14 @@
                         "items": {
                             "$ref": "#/components/schemas/MilestoneTargetingSprint"
                         }
+                    },
+                    "forecast": {
+                        "$ref": "#/components/schemas/MilestoneForecast"
                     }
                 },
                 "required": [
                     "finish",
+                    "forecast",
                     "id",
                     "name",
                     "predecessor_ids",
@@ -127895,6 +128761,12 @@
             }
         },
         "securitySchemes": {
+            "apiReadTokenAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "tppm_<64-hex>",
+                "description": "Project- or program-scoped API token carrying the `api:read` scope. Send as `Authorization: Bearer tppm_<64-hex>`. Reads only the operations that list this scheme, and only for the project or program it was minted on; a program token also reads the projects in its program that its creator is a member of. It acts as the person who minted it, under that person's current role. Any other project, program or route is a 401, and a write is refused."
+            },
             "cookieAuth": {
                 "type": "apiKey",
                 "in": "cookie",
@@ -127915,7 +128787,7 @@
                 "type": "http",
                 "scheme": "bearer",
                 "bearerFormat": "tppm_<64-hex>",
-                "description": "TruePPM API token. Send as `Authorization: Bearer tppm_<64-hex>`. Three token types share this scheme: personal (owner-scoped) tokens minted in personal settings; project-scoped tokens (ADR-0068) bound to a single project's task-sync surface; and program-scoped tokens bound to a program. A token also carries scopes: `api:full` (the unrestricted superset and the default; `legacy:full` is the same scope under its original name and is still accepted), `mcp:read` (the read-only MCP surface — owner-scoped tokens only) or `webhooks:manage` (the outbound-webhook routes only; see `webhooksManageTokenAuth`). MCP-token access can be disabled instance-wide by the operator (TRUEPPM_MCP_ENABLED)."
+                "description": "TruePPM API token. Send as `Authorization: Bearer tppm_<64-hex>`. Three token types share this scheme: personal (owner-scoped) tokens minted in personal settings; project-scoped tokens (ADR-0068) bound to a single project's task-sync surface; and program-scoped tokens bound to a program. A token also carries scopes: `api:full` (the unrestricted superset and the default; `legacy:full` is the same scope under its original name and is still accepted), `mcp:read` (the read-only MCP surface — owner-scoped tokens only), `webhooks:manage` (the outbound-webhook routes only; see `webhooksManageTokenAuth`) or `api:read` (read-only, project- and program-scoped tokens only; see `apiReadTokenAuth`). MCP-token access can be disabled instance-wide by the operator (TRUEPPM_MCP_ENABLED)."
             },
             "webhooksManageTokenAuth": {
                 "type": "http",

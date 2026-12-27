@@ -30,7 +30,12 @@ Rows marked *(0.5)* below are not in the 0.4 release. In 0.4, renaming a shared
 calendar, or editing one that no project uses, writes no `calendar_changed` row;
 those edits are recorded from 0.5. `resource_rate_changed`,
 `member_set_password_link_sent`, `sso_provider_test_connection`,
-`resource_user_linked` and `resource_user_unlinked` also ship in 0.5.
+`resource_user_linked`, `resource_user_unlinked` and `program_split` also ship in 0.5.
+
+In 0.4, `workspace_settings_changed` lists every setting the save sent, including the
+ones that kept their value. From 0.5 it will list only the settings whose value changed,
+and such a row will carry `fields_basis` set to `changed`. A save that changes nothing
+will write no row.
 :::
 
 | Event type | When it fires | Target | Metadata |
@@ -43,9 +48,10 @@ those edits are recorded from 0.5. `resource_rate_changed`,
 | `project_created` | A project is created | The project | — |
 | `project_deleted` | A project is deleted (soft or hard) | The project | `mode` (`soft`/`hard`) |
 | `project_restored` | A soft-deleted project is restored from Trash | The project | — |
+| `program_split` *(0.5)* | A program is split into sub-programs, which closes the original | The original program | `splits` (each new program's `program_id`, `program_name` and `projects`), `remaining_projects` (what stayed on the closed program); each project is an `id` and a `name` |
 | `template_published` | A project is published as a workspace template | The template | — |
 | `template_retired` *(0.5)* | A template is [retired](/features/project-templates/#correcting-and-retiring-a-template) from the gallery | The template | `version`, `retired_versions` (every version withdrawn with it) |
-| `workspace_settings_changed` | Workspace General settings are saved | The workspace | `fields` (the names of the fields that changed) |
+| `workspace_settings_changed` | Workspace General settings are saved | The workspace | `fields` (the names of the settings), `fields_basis` *(0.5)* (`changed` when `fields` holds only settings whose value changed), `via_api_token` *(0.5)* (`true`; present only when an API token made the change) |
 | `workspace_capability_changed` *(0.5)* | An Owner/Admin turns a [workspace area](/administration/workspace-areas/) on or off | The workspace | `key` (the area), `enabled` (the new value), `reason` (empty when none was given) |
 | `workspace_export_triggered` | A workspace export is started | The export job | — |
 | `invite_sent` *(0.4)* | An Owner/Admin invites an email address | The invite | `role` |

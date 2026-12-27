@@ -136,6 +136,7 @@ function SaveViewModal({ onSave, onCancel, isSaving, popoverRef, style }: SaveVi
           type="button"
           disabled={!name.trim() || isSaving}
           onClick={() => name.trim() && onSave(name.trim())}
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
           className="border border-brand-primary/40 rounded-control px-2 py-0.5 text-xs text-brand-primary
             hover:bg-brand-primary/5 focus:ring-2 focus:ring-brand-primary focus:outline-none
             disabled:opacity-50 disabled:cursor-not-allowed"

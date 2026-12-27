@@ -20,7 +20,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { GanttEngine } from '@/features/schedule/engine';
 import { dragDropStartIso, leftToDate } from '@/features/schedule/engine';
-import type { Task, TaskLink } from '@/types';
+import type { DragCascadeSummary, Task, TaskLink } from '@/types';
 import type {
   DragEndMessage,
   DragMoveMessage,
@@ -119,6 +119,29 @@ export function projectFinishDelta(
   return Math.round(
     (Date.parse(after + 'T00:00:00Z') - Date.parse(before + 'T00:00:00Z')) / DAY_MS,
   );
+}
+
+/**
+ * What the drag store keeps of a worker result after the gesture ends, or null for a
+ * result that carries no summary. Shared with `useKeyboardReschedule`, so a commit
+ * from either gesture can read where the preview held it (`heldDropPosition`).
+ *
+ * @param finishDeltaDays - Shift of the project's latest finish; null when not known.
+ */
+export function cascadeSummary(
+  msg: ResultMessage,
+  finishDeltaDays: number | null,
+): DragCascadeSummary | null {
+  if (msg.movedCount === undefined) return null;
+  return {
+    taskId: msg.draggedTaskId,
+    movedCount: msg.movedCount,
+    finishDeltaDays,
+    draggedStart: msg.draggedStart ?? null,
+    draggedAtDayEnd: msg.draggedAtDayEnd ?? false,
+    draggedStartFor: msg.forStartIso ?? null,
+    heldByOtherProject: msg.heldByOtherProject ?? false,
+  };
 }
 
 /**
@@ -228,22 +251,15 @@ export function useDragCpm({
         msg.results,
         msg.worstMilestone,
         msg.overflowCount,
-        msg.movedCount === undefined
-          ? null
-          : {
-              taskId: msg.draggedTaskId,
-              movedCount: msg.movedCount,
-              finishDeltaDays: projectFinishDelta(
-                tasksRef.current,
-                subgraphIdsRef.current,
-                msg.draggedTaskId,
-                msg.maxFinish ?? null,
-              ),
-              draggedStart: msg.draggedStart ?? null,
-              draggedAtDayEnd: msg.draggedAtDayEnd ?? false,
-              draggedStartFor: msg.forStartIso ?? null,
-              heldByOtherProject: msg.heldByOtherProject ?? false,
-            },
+        cascadeSummary(
+          msg,
+          projectFinishDelta(
+            tasksRef.current,
+            subgraphIdsRef.current,
+            msg.draggedTaskId,
+            msg.maxFinish ?? null,
+          ),
+        ),
       );
 
       // Update aria-live directly via DOM ref (rule 30)

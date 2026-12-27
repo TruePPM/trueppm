@@ -515,7 +515,7 @@ class TestPersonalAccessTokenCreateValidation:
         # #1713: a leaked read credential must be self-limiting. This unit-level
         # assertion moved here from the project serializer when #2890 made the
         # personal surface the only one that can mint mcp:read at all — the shared
-        # `_validate_mcp_read_expiry` helper is now only reachable through this
+        # `_validate_read_token_expiry` helper is now only reachable through this
         # serializer, so this is where its coverage belongs.
         with pytest.raises(serializers.ValidationError, match="expires_at is required"):
             MyApiTokenCreateSerializer().validate({"scopes": ["mcp:read"], "expires_at": None})
