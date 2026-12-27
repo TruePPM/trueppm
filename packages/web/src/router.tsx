@@ -13,6 +13,7 @@ import { ProjectShell } from '@/features/project/ProjectShell';
 import { ProgramRefBoundary, ProjectRefBoundary } from '@/router/RefBoundary';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { AreaGate } from '@/features/capabilities/AreaGate';
 import { RequireAdminSettings } from '@/features/settings/RequireAdminSettings';
 import { RequireWorkspaceAdmin } from '@/features/settings/RequireWorkspaceAdmin';
 import { SectionRedirect } from '@/features/settings/SectionRedirect';
@@ -882,18 +883,22 @@ export const routes: RouteObject[] = [
                   {
                     path: 'board',
                     element: (
-                      <Suspense fallback={<RouteLoadingFallback />}>
-                        <BoardRoute />
-                      </Suspense>
+                      <AreaGate area="agile">
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <BoardRoute />
+                        </Suspense>
+                      </AreaGate>
                     ),
                     handle: { title: 'Board' } satisfies RouteHandle,
                   },
                   {
                     path: 'sprints',
                     element: (
-                      <Suspense fallback={<RouteLoadingFallback />}>
-                        <SprintsView />
-                      </Suspense>
+                      <AreaGate area="agile">
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <SprintsView />
+                        </Suspense>
+                      </AreaGate>
                     ),
                     handle: { title: 'Sprints' } satisfies RouteHandle,
                   },
@@ -901,9 +906,11 @@ export const routes: RouteObject[] = [
                     // ADR-0105 — Product-Owner backlog / grooming view (#494).
                     path: 'product-backlog',
                     element: (
-                      <Suspense fallback={<RouteLoadingFallback />}>
-                        <ProductBacklogPage />
-                      </Suspense>
+                      <AreaGate area="agile">
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <ProductBacklogPage />
+                        </Suspense>
+                      </AreaGate>
                     ),
                     handle: { title: 'Product Backlog' } satisfies RouteHandle,
                   },
@@ -919,9 +926,11 @@ export const routes: RouteObject[] = [
                   {
                     path: 'resources',
                     element: (
-                      <Suspense fallback={<RouteLoadingFallback />}>
-                        <TeamView />
-                      </Suspense>
+                      <AreaGate area="resources">
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <TeamView />
+                        </Suspense>
+                      </AreaGate>
                     ),
                     handle: { title: 'Team' } satisfies RouteHandle,
                     // The Roster / Allocation / Heatmap children deliberately carry
@@ -1119,9 +1128,11 @@ export const routes: RouteObject[] = [
               {
                 path: 'resources',
                 element: (
-                  <Suspense fallback={<RouteLoadingFallback />}>
-                    <ResourcesPage />
-                  </Suspense>
+                  <AreaGate area="resources">
+                    <Suspense fallback={<RouteLoadingFallback />}>
+                      <ResourcesPage />
+                    </Suspense>
+                  </AreaGate>
                 ),
                 handle: { title: 'Resource Catalog' } satisfies RouteHandle,
               },
@@ -1130,9 +1141,11 @@ export const routes: RouteObject[] = [
               {
                 path: 'people',
                 element: (
-                  <Suspense fallback={<RouteLoadingFallback />}>
-                    <PeoplePage />
-                  </Suspense>
+                  <AreaGate area="resources">
+                    <Suspense fallback={<RouteLoadingFallback />}>
+                      <PeoplePage />
+                    </Suspense>
+                  </AreaGate>
                 ),
                 handle: { title: 'People' } satisfies RouteHandle,
               },
@@ -1141,9 +1154,11 @@ export const routes: RouteObject[] = [
               {
                 path: 'agents',
                 element: (
-                  <Suspense fallback={<RouteLoadingFallback />}>
-                    <AgentsPage />
-                  </Suspense>
+                  <AreaGate area="agents">
+                    <Suspense fallback={<RouteLoadingFallback />}>
+                      <AgentsPage />
+                    </Suspense>
+                  </AreaGate>
                 ),
                 handle: { title: 'Agents' } satisfies RouteHandle,
               },
@@ -1171,9 +1186,11 @@ export const routes: RouteObject[] = [
               {
                 path: 'me/timesheet',
                 element: (
-                  <Suspense fallback={<RouteLoadingFallback />}>
-                    <TimesheetPage />
-                  </Suspense>
+                  <AreaGate area="time_cost">
+                    <Suspense fallback={<RouteLoadingFallback />}>
+                      <TimesheetPage />
+                    </Suspense>
+                  </AreaGate>
                 ),
                 handle: { title: 'Timesheet' } satisfies RouteHandle,
               },
@@ -1348,18 +1365,22 @@ export const routes: RouteObject[] = [
                   {
                     path: 'resources',
                     element: (
-                      <Suspense fallback={<RouteLoadingFallback />}>
-                        <ProgramResourcesPage />
-                      </Suspense>
+                      <AreaGate area="resources">
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <ProgramResourcesPage />
+                        </Suspense>
+                      </AreaGate>
                     ),
                     handle: { title: 'Program Resources' } satisfies RouteHandle,
                   },
                   {
                     path: 'agents',
                     element: (
-                      <Suspense fallback={<RouteLoadingFallback />}>
-                        <ProgramAgentsPage />
-                      </Suspense>
+                      <AreaGate area="agents">
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <ProgramAgentsPage />
+                        </Suspense>
+                      </AreaGate>
                     ),
                     handle: { title: 'Program Agents' } satisfies RouteHandle,
                   },
