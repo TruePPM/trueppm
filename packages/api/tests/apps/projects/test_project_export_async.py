@@ -196,6 +196,28 @@ def test_run_export_builds_and_stores_archive(populated_project: Project, owner:
     assert any(n.startswith("attachments/") and n.endswith("plan.txt") for n in names)
 
 
+def test_run_export_leaves_out_files_on_a_deleted_task(
+    populated_project: Project, owner: Any
+) -> None:
+    """#5570: a deleted task is in neither seed.json nor the MS Project file."""
+    Task.objects.get(project=populated_project).soft_delete()
+    job = ProjectExportJob.objects.create(project=populated_project, requested_by=owner)
+    _run_export(job)
+    job.refresh_from_db()
+    assert job.status == ExportJobStatus.SUCCESS
+
+    from django.core.files.storage import default_storage
+
+    with default_storage.open(job.file_path, "rb") as fh:
+        raw = fh.read()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        names = set(tar.getnames())
+        index = tar.extractfile("attachments/index.json")
+        assert index is not None
+        assert json.loads(index.read()) == []
+    assert not any(n.endswith("plan.txt") for n in names)
+
+
 def test_run_export_withholds_note_on_non_project_category_entries(
     project: Project, owner: Any
 ) -> None:

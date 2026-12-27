@@ -162,8 +162,10 @@ def _file_queryset(
     """DB-filtered, N+1-safe ``TaskAttachment`` source queryset (ADR-0215 §2)."""
     from trueppm_api.apps.projects.models import TaskAttachment
 
+    # A task's soft delete leaves its attachment rows live (so a restore brings
+    # the files back), so the task's own tombstone has to be checked here (#5570).
     qs = TaskAttachment.objects.filter(
-        is_deleted=False, task__project_id__in=list(project_ids)
+        is_deleted=False, task__is_deleted=False, task__project_id__in=list(project_ids)
     ).select_related("task", "task__project", "task__project__program", "uploaded_by")
     if assignee_id is not None:
         # The ``mine`` filter (ADR-0428) — assets on tasks assigned to the caller.
@@ -193,8 +195,10 @@ def _link_queryset(
     """DB-filtered, N+1-safe ``TaskLink`` source queryset (ADR-0215 §2)."""
     from trueppm_api.apps.integrations.models import TaskLink
 
+    # The task delete already tombstones its links; ``task__is_deleted`` is a
+    # backstop for rows that sweep did not reach (#5570).
     qs = TaskLink.objects.filter(
-        is_deleted=False, task__project_id__in=list(project_ids)
+        is_deleted=False, task__is_deleted=False, task__project_id__in=list(project_ids)
     ).select_related("task", "task__project", "task__project__program")
     if assignee_id is not None:
         # The ``mine`` filter (ADR-0428) — see ``_file_queryset``. Same assignee-only

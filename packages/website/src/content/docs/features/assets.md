@@ -21,6 +21,9 @@ Both appear as one chronological stream so a PM can answer *"what specs, PRs, an
 reference docs exist across this work?"* in a single glance, instead of opening
 tasks one at a time.
 
+A deleted task's files and links are not listed in any Assets feed, and its
+attachment downloads stop working. Restoring the task brings them back.
+
 ## Where to find it
 
 - **Project Assets** — the **Assets** tab on any project, under the *Track* group

@@ -24761,6 +24761,7 @@ class TaskAttachmentViewSet(
         return TaskAttachment.objects.filter(
             task__project_id=project_pk,
             task_id=task_pk,
+            task__is_deleted=False,
             is_deleted=False,
         ).select_related("uploaded_by", "deleted_by", "task")
 
