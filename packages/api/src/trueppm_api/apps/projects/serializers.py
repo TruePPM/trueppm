@@ -20,6 +20,7 @@ from rest_framework import serializers, status
 from rest_framework.exceptions import APIException
 from trueppm_scheduler import InvalidScheduleInput, find_cycle
 
+from trueppm_api.apps.projects.task_classification_defaults import ROLLUP_BASIS_CHOICES
 from trueppm_api.apps.scheduling.graph_guard import (
     TypedEdge,
     validate_expansion_with_edge,
@@ -1045,6 +1046,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # from workspace (X)" affordance and the policy-driven read-only treatment.
     effective_methodology = serializers.SerializerMethodField()
     inherited_methodology = serializers.SerializerMethodField()
+    # What a new task on this project starts as, so a client can say which mode is the
+    # unmarked one without copying the rule.
+    default_delivery_mode = serializers.SerializerMethodField()
+    default_governance_class = serializers.SerializerMethodField()
     # Server-resolved duration-change percent policy (ADR-0151, #414): project ??
     # program ?? workspace. Clients read the ``effective_*`` field, never the raw
     # nullable override; ``inherited_*`` is what the project would resolve to if its
@@ -1168,6 +1173,8 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             # for tab visibility — and the value inherited if the override were ignored.
             "effective_methodology",
             "inherited_methodology",
+            "default_delivery_mode",
+            "default_governance_class",
             # Duration-change percent policy OVERRIDE (ADR-0151, #414). Nullable: NULL
             # = inherit program/workspace. Admin+-gated write by the allowlist default
             # (not in _SCHEDULER_WRITABLE_FIELDS, so the validate() gate blocks Scheduler).
@@ -1314,6 +1321,8 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "inherited_iteration_label",
             "effective_methodology",
             "inherited_methodology",
+            "default_delivery_mode",
+            "default_governance_class",
             "effective_task_duration_change_percent_policy",
             "inherited_task_duration_change_percent_policy",
             "effective_estimation_scale",
@@ -2171,6 +2180,25 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         from .methodology import resolve_effective_methodology
 
         return resolve_effective_methodology(obj, workspace=self._iteration_workspace())
+
+    @extend_schema_field(serializers.ChoiceField(choices=DeliveryMode.choices))
+    def get_default_delivery_mode(self, obj: Project) -> str:
+        """The delivery mode a new task gets here when the caller names none.
+
+        Follows ``effective_methodology`` and ``board_cadence``, so it can change without
+        a write to any task. A task carries no "inherited" flag: one that equals this
+        value may still have been set by hand.
+        """
+        from .task_classification_defaults import resolve_default_delivery_mode
+
+        return resolve_default_delivery_mode(self.get_effective_methodology(obj), obj.board_cadence)
+
+    @extend_schema_field(serializers.ChoiceField(choices=GovernanceClass.choices))
+    def get_default_governance_class(self, obj: Project) -> str:
+        """The governance class a new task gets here when the caller names none."""
+        from .task_classification_defaults import resolve_default_governance_class
+
+        return resolve_default_governance_class(self.get_effective_methodology(obj))
 
     def get_agile_features(self, obj: Project) -> bool:
         """Whether sprint/story-point chrome is surfaced — derived from methodology.
@@ -9418,7 +9446,10 @@ class TaskBulkDependencySerializer(serializers.Serializer[Any]):
 
 
 class TaskBulkDependencyBucketSerializer(serializers.Serializer[Any]):
-    """The ``dependencies`` bucket. Only ``created`` is accepted in 0.4."""
+    """The ``dependencies`` bucket: links to create, or links of this project to delete.
+
+    One or the other per request, so a rejected entry's ``index`` names one list.
+    """
 
     created = serializers.ListField(
         child=TaskBulkDependencySerializer(),
@@ -9426,6 +9457,21 @@ class TaskBulkDependencyBucketSerializer(serializers.Serializer[Any]):
         default=list,
         max_length=TASK_BULK_MAX_DEPENDENCIES,
     )
+    deleted = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        default=list,
+        max_length=TASK_BULK_MAX_DEPENDENCIES,
+        help_text=(
+            "Ids of links between two tasks of this project. A cross-project link is "
+            "`not_found` here; delete it with `DELETE /dependencies/{id}/`."
+        ),
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("created") and attrs.get("deleted"):
+            raise serializers.ValidationError("Send created or deleted links, not both.")
+        return attrs
 
 
 #: Caller-declared provenance for rows this batch *creates* (#3038, ADR-0786).
@@ -9485,6 +9531,96 @@ class TaskBulkPlacementSerializer(serializers.Serializer[Any]):
         return ids
 
 
+class DeletedTaskSerializer(serializers.Serializer[Any]):
+    """One row a delete removed. ``cascaded`` rows went with a deleted ancestor."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    type = serializers.CharField()
+    wbs_path = serializers.CharField(allow_blank=True)
+    cascaded = serializers.BooleanField(
+        help_text="True when the row was removed because a row above it was deleted."
+    )
+
+
+class RemovedLinkSerializer(serializers.Serializer[Any]):
+    """One dependency a delete removed. Undo brings it back."""
+
+    id = serializers.UUIDField()
+    predecessor = serializers.UUIDField()
+    successor = serializers.UUIDField()
+    dep_type = serializers.CharField()
+
+
+class DeleteSprintImpactSerializer(serializers.Serializer[Any]):
+    """What a delete took out of an active sprint (#5282)."""
+
+    scope_change_id = serializers.UUIDField()
+    kind = serializers.ChoiceField(
+        choices=["injection", "removal"],
+        help_text=(
+            "`removal`: a committed task left the sprint and the leads are notified. "
+            "`injection`: a task still awaiting acceptance was withdrawn, silently."
+        ),
+    )
+    sprint = serializers.UUIDField()
+    sprint_name = serializers.CharField()
+    task = serializers.UUIDField()
+    points = serializers.IntegerField(allow_null=True)
+    points_before = serializers.IntegerField()
+    points_after = serializers.IntegerField()
+
+
+class DeleteActorSerializer(serializers.Serializer[Any]):
+    """Who made the delete."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class TaskDeleteReceiptSerializer(serializers.Serializer[Any]):
+    """What one delete removed, and the token that undoes it (ADR-1719)."""
+
+    deleted = DeletedTaskSerializer(many=True)
+    links_removed = RemovedLinkSerializer(many=True)
+    epic_children = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text="Live tasks still linked to a deleted epic. They keep the link.",
+    )
+    sprint_impact = DeleteSprintImpactSerializer(many=True)
+    forecast_change = serializers.JSONField(
+        allow_null=True,
+        help_text=(
+            "Always null: the schedule is recalculated after the delete commits, and the "
+            "recalculation event announces the result."
+        ),
+    )
+    actor = DeleteActorSerializer()
+    retention_days = serializers.IntegerField(
+        allow_null=True,
+        help_text="How long Trash keeps the tasks before they are purged. Null for no limit.",
+    )
+    undo_token = serializers.CharField()
+    expires_at = serializers.DateTimeField(
+        help_text="Until then `undo_token` means Undo. After it, a restore is from Trash."
+    )
+
+
+class TaskRestoreSerializer(serializers.Serializer[Any]):
+    """Optional body for ``POST /tasks/{id}/restore/``."""
+
+    undo_token = serializers.CharField(
+        required=False,
+        help_text="The delete receipt's token. Omit it to restore from Trash.",
+    )
+
+
+class TaskBatchRestoreSerializer(serializers.Serializer[Any]):
+    """Body for ``POST /tasks/restore/``."""
+
+    undo_token = serializers.CharField(help_text="The delete receipt's token.")
+
+
 class TaskBulkSerializer(serializers.Serializer[Any]):
     """Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.
 
@@ -9525,9 +9661,15 @@ class TaskBulkSerializer(serializers.Serializer[Any]):
         # A placement is a whole request on its own: mixing it with hand-written rows
         # would leave two answers to "what is this task's start" in one batch.
         placement = attrs.get("place_by_dependencies")
-        if placement is None and not attrs.get("operations"):
+        links = attrs.get("dependencies") or {}
+        has_links = bool(links.get("created") or links.get("deleted"))
+        if placement is None and not attrs.get("operations") and not has_links:
             raise serializers.ValidationError(
-                {"operations": ["Send operations, or a place_by_dependencies action."]}
+                {
+                    "operations": [
+                        "Send operations, dependencies, or a place_by_dependencies action."
+                    ]
+                }
             )
         if placement is not None and (attrs.get("operations") or attrs.get("dependencies")):
             raise serializers.ValidationError(
@@ -9588,7 +9730,11 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
     subtree = serializers.UUIDField()
     #: False classifies the root alone. The popover previews "this task" against "this
     #: task and its N descendants", so the distinction is a caller choice, not a mode.
-    cascade = serializers.BooleanField(required=False, default=True)
+    cascade = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text="Include everything beneath the task, not only the task itself.",
+    )
     governance_class = serializers.ChoiceField(
         choices=GovernanceClass.choices, required=False, allow_null=True, default=None
     )
@@ -9597,10 +9743,20 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
     )
     #: Defaults true, and that default is what makes cascading safe to try: explicit
     #: per-task governance (``parent_governance_inherited=False``) survives a cascade.
-    preserve_governance_overrides = serializers.BooleanField(required=False, default=True)
+    preserve_governance_overrides = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text="Leave a governance class that was set on a task directly.",
+    )
     #: Governs the GOVERNANCE axis on a milestone row only. ``delivery_mode`` is never
     #: written to a milestone under any value — see ``task_classification._classify_row``.
-    skip_milestones = serializers.BooleanField(required=False, default=True)
+    skip_milestones = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text=(
+            "Leave the governance class of milestones. Their delivery mode is never changed."
+        ),
+    )
 
     def validate_delivery_mode(self, value: str | None) -> str | None:
         """Reject ``milestone`` as a cascade target.
@@ -9689,6 +9845,112 @@ class TaskClassificationResponseSerializer(serializers.Serializer[Any]):
     # control that cannot work. Kept orthogonal to `operation_id` so a `false`
     # never has to mean two different things.
     can_undo = serializers.BooleanField()
+
+
+class TaskClassificationQuerySerializer(TaskClassificationSerializer):
+    """Query of GET /api/v1/projects/{pk}/tasks/{task}/classification/.
+
+    The cascade's own body minus the root, which the path names. Both axes are optional:
+    naming neither reads the current state, naming one asks what the cascade would do.
+    """
+
+    subtree = None  # type: ignore[assignment]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Unlike the cascade, naming no axis is the ordinary read."""
+        return attrs
+
+
+class TaskModeCountsSerializer(serializers.Serializer[Any]):
+    """Tasks per delivery mode. Milestones are left out: a gate is not a mode of work."""
+
+    waterfall = serializers.IntegerField()
+    scrum = serializers.IntegerField()
+    kanban = serializers.IntegerField()
+
+
+class TaskGovernanceOptionCountsSerializer(serializers.Serializer[Any]):
+    """Rows a cascade to each governance class would change."""
+
+    flow = serializers.IntegerField()
+    gated = serializers.IntegerField()
+    hybrid = serializers.IntegerField()
+
+
+class TaskClassificationOptionsSerializer(serializers.Serializer[Any]):
+    """Rows each choice would change, the phases inside the branch included."""
+
+    delivery_mode = TaskModeCountsSerializer()
+    governance_class = TaskGovernanceOptionCountsSerializer()
+
+
+class TaskRollupBasisChangeSerializer(serializers.Serializer[Any]):
+    """How the row's percent is worked out, before and after."""
+
+    before = serializers.ChoiceField(choices=ROLLUP_BASIS_CHOICES)
+    after = serializers.ChoiceField(choices=ROLLUP_BASIS_CHOICES)
+
+
+class TaskCountChangeSerializer(serializers.Serializer[Any]):
+    """A count of tasks, before and after."""
+
+    before = serializers.IntegerField()
+    after = serializers.IntegerField()
+
+
+class TaskClassificationPreviewSerializer(serializers.Serializer[Any]):
+    """What the cascade described by the query would do. Nothing is written."""
+
+    rows_changed = serializers.IntegerField()
+    milestones_skipped = serializers.IntegerField()
+    overrides_kept = serializers.IntegerField(
+        help_text="Rows that keep the governance class set on them directly."
+    )
+    rolls_up_as = TaskRollupBasisChangeSerializer()
+    velocity_sampled_tasks = TaskCountChangeSerializer(
+        help_text=(
+            "Open Scrum tasks with story points. The Monte Carlo forecast samples these "
+            "from the team's velocity once the team has a velocity history."
+        )
+    )
+
+
+class TaskClassificationStateSerializer(serializers.Serializer[Any]):
+    """One task's delivery mode and governance class, explained."""
+
+    task_id = serializers.UUIDField()
+    delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
+    governance_class = serializers.ChoiceField(
+        choices=GovernanceClass.choices,
+        help_text="Advisory: a label naming which overlay governs the work. Nothing enforces it.",
+    )
+    default_delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
+    default_governance_class = serializers.ChoiceField(choices=GovernanceClass.choices)
+    rolls_up_as = serializers.ChoiceField(
+        choices=ROLLUP_BASIS_CHOICES,
+        help_text=(
+            "How this row's percent complete is worked out. A phase takes it from the tasks "
+            "inside it, never from its own delivery_mode, and reads `mixed` when they differ."
+        ),
+    )
+    mode_counts = TaskModeCountsSerializer(
+        help_text="The tasks inside this row, by mode. Phases are not counted. All zero on a task."
+    )
+    milestones_not_counted = serializers.IntegerField()
+    delivery_mode_changed_by = serializers.CharField(allow_null=True)
+    delivery_mode_changed_at = serializers.DateTimeField(
+        allow_null=True, help_text="Null when the value has not changed since the task was created."
+    )
+    governance_class_changed_by = serializers.CharField(allow_null=True)
+    governance_class_changed_at = serializers.DateTimeField(allow_null=True)
+    options = TaskClassificationOptionsSerializer()
+    preview = TaskClassificationPreviewSerializer(
+        allow_null=True, help_text="Null unless the query names an axis."
+    )
+
+
+# Class-body syntax can't declare a field named with a leading underscore; add it here.
+TaskClassificationStateSerializer._declared_fields["_provenance"] = AnswerProvenanceSerializer()
 
 
 class BaselineTaskSerializer(serializers.ModelSerializer[BaselineTask]):

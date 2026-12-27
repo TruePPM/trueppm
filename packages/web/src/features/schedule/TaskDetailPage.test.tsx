@@ -1,5 +1,6 @@
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
 
 import type { Task } from '@/types';
@@ -143,6 +144,7 @@ describe('TaskDetailPage', () => {
     );
 
     mutate.mockClear();
+    act(() => useFieldWriteStore.getState().reset());
     // Blank name reverts to the saved value rather than issuing a wipe PATCH.
     fireEvent.change(nameInput, { target: { value: '   ' } });
     fireEvent.blur(nameInput);

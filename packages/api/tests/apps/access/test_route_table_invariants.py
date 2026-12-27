@@ -1615,6 +1615,7 @@ AUTH_ONLY_PERMISSION_CLASSES: frozenset[str] = frozenset(
 _P = "api/v1/projects/<project_pk>/tasks/<task_pk>"
 AUTH_ONLY_BODY_CHECK_ENTRIES: dict[str, str] = {
     "api/v1/^task-relations/$::create": "TaskRelationViewSet.perform_create: source",
+    "api/v1/^tasks/restore/$::restore_batch": "TaskViewSet.restore_batch: each trashed task",
     f"{_P}/labels/::post": "TaskLabelAttachView/TaskLabelDetachView: resolved task",
     f"{_P}/labels/<label_id>/::delete": "TaskLabelAttachView/TaskLabelDetachView: resolved task",
     f"{_P}/field-values/<field_id>/::put": "TaskCustomFieldValueView: resolved task",

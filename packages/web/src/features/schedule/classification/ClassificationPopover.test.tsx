@@ -5,6 +5,49 @@ import type { ComponentProps } from 'react';
 import type { DeliveryMode, GovernanceClass, Task } from '@/types';
 import { ClassificationPopover } from './ClassificationPopover';
 import { auditDialogsAfterEach } from '@/test/a11y';
+import { classificationState } from '@/test/taskClassificationState';
+import type { ClassificationQuery, TaskClassificationState } from '@/hooks/useTaskClassification';
+
+/** What the server answers, per query. Each test may replace it. */
+let answer: (query: ClassificationQuery) => {
+  data?: TaskClassificationState;
+  isPlaceholderData?: boolean;
+  isError?: boolean;
+};
+vi.mock('@/hooks/useTaskClassification', () => ({
+  useTaskClassificationState: (
+    _projectId: string,
+    _taskId: string,
+    { query }: { query: ClassificationQuery },
+  ) => ({ isPlaceholderData: false, isError: false, refetch: vi.fn(), ...answer(query) }),
+}));
+
+const COUNTED = classificationState({
+  delivery_mode: 'scrum',
+  governance_class: 'flow',
+  mode_counts: { waterfall: 2, scrum: 4, kanban: 0 },
+  milestones_not_counted: 1,
+  options: {
+    delivery_mode: { waterfall: 4, scrum: 2, kanban: 6 },
+    governance_class: { flow: 0, gated: 6, hybrid: 6 },
+  },
+});
+
+function serverAnswer(query: ClassificationQuery) {
+  if (!query.delivery_mode && !query.governance_class) return { data: COUNTED };
+  return {
+    data: {
+      ...COUNTED,
+      preview: {
+        rows_changed: query.cascade ? 2 : 1,
+        milestones_skipped: 1,
+        overrides_kept: 1,
+        rolls_up_as: { before: 'mixed', after: 'burndown' },
+        velocity_sampled_tasks: { before: 4, after: 6 },
+      } as const,
+    },
+  };
+}
 
 auditDialogsAfterEach();
 
@@ -47,6 +90,7 @@ function setup(overrides: Partial<ComponentProps<typeof ClassificationPopover>> 
   const onClose = vi.fn();
   render(
     <ClassificationPopover
+      projectId="p1"
       anchor={{ x: 10, y: 10 }}
       target={TREE[0]}
       tasks={TREE}
@@ -66,6 +110,7 @@ function setup(overrides: Partial<ComponentProps<typeof ClassificationPopover>> 
 describe('ClassificationPopover', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    answer = serverAnswer;
   });
 
   it('names the subtree it will act on', () => {
@@ -101,7 +146,7 @@ describe('ClassificationPopover', () => {
     // "flow + kanban without learning Scrum vocabulary" is the reason the two
     // axis rows stay visible under the presets.
     const { onApply } = setup();
-    await userEvent.click(screen.getByRole('radio', { name: 'kanban' }));
+    await userEvent.click(screen.getByRole('radio', { name: /Kanban/ }));
     await userEvent.click(screen.getByTestId('classification-apply'));
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({ governance_class: null, delivery_mode: 'kanban' }),
@@ -110,47 +155,92 @@ describe('ClassificationPopover', () => {
 
   it('disables the milestone delivery mode — a cascade cannot create gates', () => {
     setup();
-    expect(screen.getByRole('radio', { name: 'milestone' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Milestone' })).toBeDisabled();
   });
 
-  it('previews what changes, and names the milestone it will not touch', async () => {
+  it('opens on what is true now, before any input', () => {
     setup();
-    await userEvent.click(screen.getByTestId('classification-preset-scrum'));
+    const now = screen.getByTestId('classification-now');
+    expect(now).toHaveTextContent('This row: Scrum · Governance: Flow');
+    expect(now).toHaveTextContent('Its 6 tasks: 4 Scrum · 2 Waterfall (1 milestone not counted)');
+    expect(now).toHaveTextContent('From the server · as of');
+    expect(screen.getByRole('radio', { name: "Keep each task's current mode" })).toBeChecked();
+  });
+
+  it('says how many tasks each choice changes', () => {
+    setup();
+    expect(screen.getByRole('radio', { name: 'Set all to Waterfall changes 4' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Set all to Kanban changes 6' })).toBeEnabled();
+  });
+
+  it('keeps each axis to its own words', () => {
+    setup();
+    const mode = screen.getByRole('group', { name: 'Delivery mode' });
+    const governance = screen.getByRole('group', { name: 'Governance' });
+    expect(mode.textContent).not.toMatch(/gated|flow|hybrid/i);
+    expect(governance.textContent).not.toMatch(/waterfall|scrum|kanban/i);
+  });
+
+  it("states the server's dry run and re-reads it when the scope narrows", async () => {
+    setup();
+    await userEvent.click(screen.getByRole('radio', { name: /Set all to Scrum/ }));
     const preview = screen.getByTestId('classification-preview');
-    // p, c1, c2 change; the milestone is skipped on both axes.
-    expect(preview).toHaveTextContent('3 tasks change');
-    expect(preview).toHaveTextContent('1 milestone unchanged');
-    expect(preview).toHaveTextContent('a gate is not a delivery mode');
-  });
+    expect(preview).toHaveTextContent('If applied: 2 tasks change');
+    expect(preview).toHaveTextContent('1 milestone unchanged — a gate is not a delivery mode');
+    expect(preview).toHaveTextContent('Task p would roll up as: Burndown of points.');
+    expect(preview).toHaveTextContent('would sample 2 more tasks from team velocity');
+    expect(preview).not.toHaveTextContent('governance override');
 
-  it('states that delivery mode has no inherit bit, and counts overrides only for governance', async () => {
-    setup();
-    await userEvent.click(screen.getByTestId('classification-preset-scrum'));
-    const preview = screen.getByTestId('classification-preview');
-    expect(preview).toHaveTextContent('governance overrides kept');
-    expect(preview).toHaveTextContent('has no inherit bit');
-  });
-
-  it('re-previews when the scope narrows to the root alone', async () => {
-    setup();
-    await userEvent.click(screen.getByTestId('classification-preset-scrum'));
-    expect(screen.getByTestId('classification-preview')).toHaveTextContent('3 tasks change');
     await userEvent.click(screen.getByTestId('classification-cascade'));
-    expect(screen.getByTestId('classification-preview')).toHaveTextContent('1 task change');
+    expect(preview).toHaveTextContent('If applied: 1 task changes');
     expect(screen.getByTestId('classification-apply')).toHaveTextContent('Apply to task');
   });
 
-  it('counts a preserved governance override rather than silently changing it', async () => {
-    const tree = [
-      task('p', null),
-      task('c1', 'p', { governanceClass: 'gated', parentGovernanceInherited: false }),
-      task('c2', 'p'),
-    ];
-    setup({ target: tree[0], tasks: tree });
-    await userEvent.click(screen.getByRole('radio', { name: 'flow' }));
-    expect(screen.getByTestId('classification-preview')).toHaveTextContent(
-      '1 governance overrides kept',
-    );
+  it('claims no effect on progress or the forecast for governance alone', async () => {
+    setup();
+    await userEvent.click(screen.getByRole('radio', { name: /Set all to Gated/ }));
+    const preview = screen.getByTestId('classification-preview');
+    expect(preview).toHaveTextContent('1 governance override kept');
+    expect(preview).toHaveTextContent('progress and the forecast stay the same');
+    expect(preview).not.toHaveTextContent('roll up as');
+  });
+
+  it('will not apply a choice that changes nothing, by button or by Enter', async () => {
+    answer = (query) => {
+      const { data } = serverAnswer(query);
+      return { data: { ...data, preview: data.preview && { ...data.preview, rows_changed: 0 } } };
+    };
+    const { onApply } = setup();
+    await userEvent.click(screen.getByRole('radio', { name: /Set all to Scrum/ }));
+    expect(screen.getByTestId('classification-apply')).toBeDisabled();
+    await userEvent.keyboard('{Enter}');
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('does not apply on the answer to an earlier question', async () => {
+    answer = (query) => ({ ...serverAnswer(query), isPlaceholderData: true });
+    setup();
+    await userEvent.click(screen.getByRole('radio', { name: /Set all to Scrum/ }));
+    expect(screen.getByTestId('classification-preview')).toHaveTextContent('Working out');
+    expect(screen.getByTestId('classification-apply')).toBeDisabled();
+  });
+
+  it('leaves the decision to the server when the preview cannot be read', async () => {
+    answer = () => ({ isError: true });
+    const { onApply } = setup();
+    expect(screen.getByTestId('classification-now')).toHaveTextContent('Couldn’t load the counts');
+    await userEvent.click(screen.getByRole('radio', { name: /Set all to Scrum/ }));
+    await userEvent.click(screen.getByTestId('classification-apply'));
+    expect(onApply).toHaveBeenCalledOnce();
+  });
+
+  it('shows a value this client does not know as Unknown', () => {
+    answer = () => ({
+      data: classificationState({ delivery_mode: 'swarm' as unknown as DeliveryMode }),
+    });
+    setup();
+    expect(screen.getByTestId('classification-now')).toHaveTextContent('This row: Unknown');
+    expect(screen.getByTitle('swarm')).toBeInTheDocument();
   });
 
   it('sends preserve_governance_overrides=true by default', async () => {
@@ -164,7 +254,7 @@ describe('ClassificationPopover', () => {
 
   it('submits on Enter from inside, so the keyboard path needs no Tab to Apply', async () => {
     const { onApply } = setup();
-    await userEvent.click(screen.getByRole('radio', { name: 'scrum' }));
+    await userEvent.click(screen.getByRole('radio', { name: /Scrum/ }));
     await userEvent.keyboard('{Enter}');
     expect(onApply).toHaveBeenCalledTimes(1);
   });
@@ -319,10 +409,7 @@ describe('ClassificationPopover', () => {
       note.id,
     );
     // …and the redundant half.
-    expect(screen.getByTestId('classification-apply')).toHaveAttribute(
-      'aria-describedby',
-      note.id,
-    );
+    expect(screen.getByTestId('classification-apply')).toHaveAttribute('aria-describedby', note.id);
   });
 
   it('leaves both undescribed when the note is absent', () => {

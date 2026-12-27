@@ -1,7 +1,11 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { Task } from '@/types';
-import { useUpdateTask } from '@/hooks/useTaskMutations';
+import { useUpdateTask, type UpdateTaskPayload } from '@/hooks/useTaskMutations';
+import { FieldWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
+import { useTaskField } from '@/hooks/useTaskField';
+import { sendFieldWrite } from '@/lib/fieldWrites';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import { useEffectiveDurationPolicy, useProject, useProjectHoursPerDay } from '@/hooks/useProject';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { PencilIcon, WarningIcon } from '@/components/Icons';
@@ -115,15 +119,6 @@ function shouldShowRemainingChip(task: Task): boolean {
     typeof task.remainingDuration === 'number' &&
     task.remainingDuration !== task.duration
   );
-}
-
-/** Pull the server's `{duration: [...]}` validation message off a failed PATCH. */
-function extractDurationError(err: unknown): string | null {
-  const data = (err as { response?: { data?: { duration?: unknown } } })?.response?.data;
-  const d = data?.duration;
-  if (Array.isArray(d) && typeof d[0] === 'string') return d[0];
-  if (typeof d === 'string') return d;
-  return null;
 }
 
 interface DurationCellProps {
@@ -577,6 +572,63 @@ function DeadlineRow({ task, onCommit }: { task: Task; onCommit?: (iso: string |
   );
 }
 
+/** Why a sprint-locked backlog item takes no start, and the two ways out the server accepts. */
+const SPRINT_DATE_LOCK_EXPLANATION =
+  'Sprint planning sets the dates for this backlog item. Change its status from Backlog, or take it off the sprint, to set a start.';
+
+/**
+ * The start the planner asks for, as opposed to the Start cell, which shows where the
+ * schedule put it. It commits on leave, not on every change: each commit recalculates
+ * the project, and typing a date passes through several valid ones.
+ */
+function PlannedStartRow({ task, projectId }: { task: Task; projectId: string }) {
+  const id = useId();
+  const { mutate } = useUpdateTask();
+  const label = task.isMilestone ? 'Set date' : 'Planned start';
+  const field = useTaskField({
+    task,
+    projectId,
+    field: 'planned_start',
+    label: task.isMilestone ? 'Date' : 'Planned start',
+    serverValue: task.plannedStart?.slice(0, 10) ?? '',
+    toPatch: (v) => ({ planned_start: v || null }),
+    mutate,
+  });
+  // The server refuses to date this row, so say so rather than offer a refused write.
+  const locked = task.datesLockedBySprint === true;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-neutral-border px-3.5 py-2">
+      <label
+        htmlFor={id}
+        className="text-xs uppercase tracking-wider text-neutral-text-secondary"
+      >
+        {label}
+      </label>
+      <input
+        id={id}
+        type="date"
+        value={field.value}
+        disabled={locked}
+        aria-describedby={locked ? `${id}-lock` : undefined}
+        aria-invalid={field.write?.status === 'failed' || undefined}
+        onChange={(e) => field.onChange(e.target.value)}
+        onBlur={field.commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape' && field.cancel()) e.stopPropagation();
+        }}
+        className={`tppm-mono min-h-11 rounded-sm border border-neutral-border bg-neutral-surface px-1.5 py-0.5 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:text-neutral-text-secondary md:min-h-0 ${fieldWriteClass(field.write)}`}
+      />
+      {locked && (
+        <p id={`${id}-lock`} className="basis-full text-xs text-neutral-text-secondary">
+          {SPRINT_DATE_LOCK_EXPLANATION}
+        </p>
+      )}
+      <FieldWriteStatus write={field.write} inputId={id} className="basis-full" />
+    </div>
+  );
+}
+
 /**
  * Pure render of the bordered vitals frame — Start · Finish · {duration slot} ·
  * Float, plus an optional below-grid slot (inline error / recalc prompt) and the
@@ -990,6 +1042,8 @@ function EditableStrip({
     updateTask.mutate({ id: task.id, projectId, duration_unit: unit });
   };
 
+  const durationWrite = useFieldWrite(task.id, 'duration');
+  const deadlineWrite = useFieldWrite(task.id, 'deadline');
   const [recalcPrompt, setRecalcPrompt] = useState<RecalcPromptState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState('');
@@ -1004,9 +1058,8 @@ function EditableStrip({
     const oldDuration = task.duration;
     const oldPercent = task.progress;
     setError(null);
-    updateTask.mutate(
-      { id: task.id, projectId, duration: newDays },
-      {
+    const send = (payload: UpdateTaskPayload) =>
+      updateTask.mutate(payload, {
         onSuccess: () => {
           setLive(
             `Duration set to ${newDays} ${newDays === 1 ? 'day' : 'days'}. Schedule updated.`,
@@ -1024,29 +1077,45 @@ function EditableStrip({
             }),
           );
         },
-        onError: (err) => {
-          // The optimistic patch is already rolled back by the hook; surface the
-          // server span-cap message (#1862) inline rather than a silent failure.
-          setError(extractDurationError(err) ?? 'Could not update the duration.');
-        },
+      });
+    // A refusal (the server's span cap, #1862) shows under the strip and keeps the value.
+    sendFieldWrite(send, {
+      id: task.id,
+      projectId,
+      duration: newDays,
+      fieldWrite: {
+        field: 'duration',
+        label: 'Duration',
+        taskName: task.name,
+        value: String(newDays),
       },
-    );
+    });
   };
 
   const commitDeadline = (iso: string | null) => {
     setError(null);
-    updateTask.mutate(
-      { id: task.id, projectId, deadline: iso },
-      {
+    const send = (payload: UpdateTaskPayload) =>
+      updateTask.mutate(payload, {
         onSuccess: () =>
           setLive(iso ? `Deadline set to ${fmtUtcShort(iso)}.` : 'Deadline cleared.'),
-        onError: () => setError('Could not update the deadline.'),
+      });
+    sendFieldWrite(send, {
+      id: task.id,
+      projectId,
+      deadline: iso,
+      fieldWrite: {
+        field: 'deadline',
+        label: 'Deadline',
+        taskName: task.name,
+        value: iso ?? '',
       },
-    );
+    });
   };
 
   const belowGrid = (
     <>
+      {/* A phase's start is its subtasks', so there is nothing to ask for here. */}
+      {!task.isSummary && <PlannedStartRow task={task} projectId={projectId} />}
       {isMissingCommittedStart(task) ? (
         <NoCommittedStartAdvisory task={task} projectId={projectId} onAnnounce={setLive} />
       ) : (
@@ -1066,6 +1135,9 @@ function EditableStrip({
         </div>
       )}
 
+      <FieldWriteStatus write={durationWrite} className={durationWrite ? 'px-3.5 py-2' : ''} />
+      <FieldWriteStatus write={deadlineWrite} className={deadlineWrite ? 'px-3.5 py-2' : ''} />
+
       {recalcPrompt && recalcPrompt.taskId === task.id && (
         <div className="px-3.5 py-2 border-t border-neutral-border">
           <RecalcPercentChip
@@ -1083,11 +1155,11 @@ function EditableStrip({
   return (
     <div aria-label="Schedule" role="group">
       <StripFrame
-        task={task}
+        task={deadlineWrite ? { ...task, deadline: deadlineWrite.value || null } : task}
         startComputed={isStartComputed(task)}
         durationCell={
           <DurationCell
-            days={task.duration}
+            days={durationWrite ? Number(durationWrite.value) : task.duration}
             remainingDays={
               shouldShowRemainingChip(task) ? (task.remainingDuration as number) : null
             }
@@ -1159,6 +1231,9 @@ export function TaskScheduleStrip({
     <div aria-label="Schedule" role="group">
       <StripFrame
         task={task}
+        belowGrid={
+          canEdit && projectId ? <PlannedStartRow task={task} projectId={projectId} /> : undefined
+        }
         // The computed-Start cue is a drawer treatment scoped to non-milestones
         // (#2314); a milestone's "Date" is a single committed point, not a
         // CPM-computed span endpoint. The editable path is already non-milestone.

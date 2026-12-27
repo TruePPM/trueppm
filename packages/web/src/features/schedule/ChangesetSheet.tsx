@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { closeChangesetGroup } from '@/lib/changesetHints';
 import { Button } from '@/components/Button';
 import { toast } from '@/components/Toast';
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
@@ -36,9 +37,6 @@ const KIND_LABEL: Record<ApiChangesetEntry['kind'], string> = {
   move: 'restructured',
   delete: 'removed work',
 };
-
-/** Phone Keep v1 is one tap plus a 10 s Undo (Pass 5 4A pin 3; Q4.1 open). */
-export const KEEP_UNDO_MS = 10_000;
 
 /** "Baseline v1" → "v1", for the compact exits. Falls back to the full name. */
 export function shortBaselineName(name: string | null | undefined): string {
@@ -289,11 +287,11 @@ function ChangesetSheetBody({ projectId, data, currentRole, isPhone, onClose, de
           undone = true;
         },
       },
-      { durationMs: KEEP_UNDO_MS },
+      { durationMs: UNDO_WINDOW_MS },
     );
     window.setTimeout(() => {
       if (!undone) post('kept');
-    }, KEEP_UNDO_MS);
+    }, UNDO_WINDOW_MS);
   };
 
   const offlineNote = !online && (

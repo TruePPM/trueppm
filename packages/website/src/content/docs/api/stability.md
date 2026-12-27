@@ -756,6 +756,24 @@ server only reads `latest/` and is unaffected.
 | Announced | 0.5 (changed with no window; pre-1.0 policy exception, see above) |
 | Migration | poll `GET /api/v1/projects/{id}/task-runs/{task_run_id}/` until `status` is `success` or `failed`, then read the forecast from `GET /api/v1/projects/{id}/monte-carlo/latest/` when `result_summary.stored_as_latest` is `true`, else from `result_summary.result`; on `failed`, `result_summary` is the refusal body plus `status_code` |
 
+### Task delete answers 200 with a receipt, not 204 (#1779)
+
+From 0.5, `DELETE /api/v1/tasks/{id}/` will answer `200` with a receipt instead of `204`
+with no body. The receipt lists what the delete removed: `deleted`, `links_removed`,
+`epic_children` and `sprint_impact`. It also carries an `undo_token` that
+`POST /api/v1/tasks/{id}/restore/` and `POST /api/v1/tasks/restore/` take until
+`expires_at`. Removing a documented status code is **Breaking** by the table above, and it
+ships with no deprecation window as a pre-1.0 policy exception. A `204` cannot carry a
+body, so the two answers cannot be served side by side.
+
+A client that accepts any `2xx` needs no change. Other deletes, `DELETE` on a phase
+included, will keep their `204`.
+
+| | |
+|---|---|
+| Announced | 0.5 (changed with no window; pre-1.0 policy exception, see above) |
+| Migration | accept `200`, or any `2xx`, from `DELETE /api/v1/tasks/{id}/`; read the body only if you want the receipt |
+
 ### Timer and timesheet-submit paths published with a trailing slash (#3792)
 
 `POST /api/v1/me/timer/start`, `POST /api/v1/me/timer/stop` and

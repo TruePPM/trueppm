@@ -15,7 +15,9 @@ documentedFor: "0.5"
 | POST | `/api/v1/tasks/` | Create |
 | GET | `/api/v1/tasks/{id}/` | Retrieve |
 | PUT / PATCH | `/api/v1/tasks/{id}/` | Update |
-| DELETE | `/api/v1/tasks/{id}/` | Soft-delete (cascades to edges) |
+| DELETE | `/api/v1/tasks/{id}/` | Soft-delete the task, its subtasks and its links. From 0.5 returns `200` with a [delete receipt](#delete-receipt-and-undo) (`204` with no body up to 0.4) |
+| POST | `/api/v1/tasks/restore/` | Undo one delete, however many tasks it took — see [Delete receipt and undo](#delete-receipt-and-undo) (ships in 0.5) |
+| GET | `/api/v1/projects/{project_pk}/tasks/{task_pk}/classification/` | How the task is classified, what it rolls up from, and who last changed it. Add `delivery_mode` or `governance_class` to preview a change without saving it (ships in 0.5) |
 | POST | `/api/v1/projects/{id}/tasks/bulk/` | Apply many task writes, and optionally dependency edges, in one request — returns `207`, see [Batch task writes](/api/reference/templates/#batch-task-writes) |
 | PATCH | `/api/v1/projects/{id}/tasks/classification/` | Classify a subtree on the governance and delivery axes — see [Subtree classification](/api/reference/templates/#subtree-classification) |
 | POST | `/api/v1/projects/{id}/tasks/group/` | Wrap a selection of rows in a new phase, in one transaction — see [Grouping and ungrouping](/api/reference/templates/#grouping-and-ungrouping) |
@@ -257,6 +259,29 @@ project id to gate on.
 
 Task custom-field values are written per field with `PUT` and `DELETE` on `/api/v1/projects/{project_pk}/tasks/{task_pk}/field-values/{field_id}/`; the request and response shapes are in the [interactive schema](/api/reference/#interactive-schema).
 
+## Delete receipt and undo
+
+:::note[Ships in 0.5]
+The receipt, `undo_token` and `POST /tasks/restore/` ship in 0.5.
+:::
+
+`DELETE /tasks/{id}/` will answer with what the delete removed. `POST /projects/{id}/tasks/bulk/` will carry the same object as `delete_receipt`, one for all its `delete` operations, or `null` when it deleted nothing.
+
+| Field | Meaning |
+|---|---|
+| `deleted` | Every task removed: `id`, `name`, `type`, `wbs_path`, and `cascaded` (`true` when it went because a task above it was deleted) |
+| `links_removed` | The task links that went with them: `id`, `predecessor`, `successor`, `dep_type` |
+| `epic_children` | Ids of live tasks still linked to a deleted epic. They keep the link |
+| `sprint_impact` | What left an active sprint, with the sprint's points before and after |
+| `forecast_change` | Always `null`. The schedule is recalculated after the delete, and the recalculation event announces the result |
+| `actor` | Who made the delete: `id` and `name` |
+| `retention_days` | How long Trash keeps the tasks, or `null` for no limit |
+| `undo_token`, `expires_at` | Send the token back before `expires_at` (60 seconds) and the restore is an undo |
+
+Send `{"undo_token": "…"}` to `POST /tasks/restore/` to bring back everything that delete took. It is all or nothing: if one task cannot return, the answer is `409` with a `detail` and a `code`, and none is restored. `POST /tasks/{id}/restore/` takes the same token for a single task, and with no token restores one task from Trash.
+
+The difference matters inside a running sprint. An undo puts the task back as committed work. A restore from Trash, or a token used after `expires_at`, counts as a new addition and waits for acceptance. A token works only for the user who made the delete, and only while they may still delete those tasks.
+
 ## Task attachments
 
 Each attachment is **either** an uploaded file **or** an external URL — never both.
@@ -360,6 +385,11 @@ The full request and response tables, and how this differs from the Monte Carlo 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/projects/{id}/schedule/whatif/` | Ask what a set of proposed task moves would do, without writing anything. Body `{mode, moves: [{task_id, start, finish}]}`, `mode` being `evaluate` (the default; no scheduling pass, cheap enough for a held drag) or `recompute` (two scheduling passes; refused above the operator's task ceiling). Answers a verdict with its provenance |
+| GET | `/api/v1/projects/{id}/unscheduled/` | Tasks with no planned start, split by what each one is waiting for. Ships in 0.5 |
+| POST | `/api/v1/projects/{id}/unscheduled/accept/` | Commit the engine's start on the tasks you name, as one change. `409` `stale_schedule` when the dates moved since you read them. Ships in 0.5 |
+| POST | `/api/v1/projects/{id}/dependencies/dry-run/` | What linking tasks after one predecessor would do, without writing anything. Ships in 0.5 |
+
+The three unscheduled-work endpoints are described in the [Scheduling and forecast API](/api/reference/scheduling/#unscheduled-work-what-each-undated-task-is-waiting-for).
 
 :::note[Ships in 0.5]
 The what-if verdict ships in 0.5. Its two modes are throttled separately; see the

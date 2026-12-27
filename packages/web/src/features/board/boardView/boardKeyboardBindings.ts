@@ -22,14 +22,12 @@ export function isB3OverlayOpen(state: {
   riskTask: Task | null;
   showCheatsheet: boolean;
   popoverTask: Task | null;
-  editTaskId: string | null;
 }): boolean {
   return (
     state.depTask !== null ||
     state.riskTask !== null ||
     state.showCheatsheet ||
-    state.popoverTask !== null ||
-    state.editTaskId !== null
+    state.popoverTask !== null
   );
 }
 

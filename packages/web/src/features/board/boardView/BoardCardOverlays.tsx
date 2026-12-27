@@ -7,7 +7,6 @@ import { DepPopover } from '../DepPopover';
 import { RiskPopover } from '../RiskPopover';
 import { BoardCardPopover } from '../BoardCardPopover';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
-import { TaskFormModal } from '../TaskFormModal';
 
 interface BoardCardOverlaysProps {
   projectId: string;
@@ -34,13 +33,9 @@ interface BoardCardOverlaysProps {
   popoverAnchor: HTMLElement | null;
   onClosePopover: () => void;
   onOpenDetail: (taskId: string) => void;
-  onEditTask: (taskId: string) => void;
   selectedTaskId: string | null;
   onCloseDrawer: () => void;
   onDrawerSwapCanceled: (keptId: string) => void;
-  editTaskId: string | null;
-  onCloseEditModal: () => void;
-  onEditModalDeleted: () => void;
 }
 
 /**
@@ -73,13 +68,9 @@ export function BoardCardOverlays({
   popoverAnchor,
   onClosePopover,
   onOpenDetail,
-  onEditTask,
   selectedTaskId,
   onCloseDrawer,
   onDrawerSwapCanceled,
-  editTaskId,
-  onCloseEditModal,
-  onEditModalDeleted,
 }: BoardCardOverlaysProps) {
   return (
     <>
@@ -114,13 +105,9 @@ export function BoardCardOverlays({
         popoverAnchor={popoverAnchor}
         onClosePopover={onClosePopover}
         onOpenDetail={onOpenDetail}
-        onEditTask={onEditTask}
         selectedTaskId={selectedTaskId}
         onCloseDrawer={onCloseDrawer}
         onDrawerSwapCanceled={onDrawerSwapCanceled}
-        editTaskId={editTaskId}
-        onCloseEditModal={onCloseEditModal}
-        onEditModalDeleted={onEditModalDeleted}
       />
     </>
   );
@@ -140,13 +127,9 @@ type BoardTaskOverlaysProps = Pick<
   | 'popoverAnchor'
   | 'onClosePopover'
   | 'onOpenDetail'
-  | 'onEditTask'
   | 'selectedTaskId'
   | 'onCloseDrawer'
   | 'onDrawerSwapCanceled'
-  | 'editTaskId'
-  | 'onCloseEditModal'
-  | 'onEditModalDeleted'
 >;
 
 /**
@@ -168,13 +151,9 @@ function BoardTaskOverlays({
   popoverAnchor,
   onClosePopover,
   onOpenDetail,
-  onEditTask,
   selectedTaskId,
   onCloseDrawer,
   onDrawerSwapCanceled,
-  editTaskId,
-  onCloseEditModal,
-  onEditModalDeleted,
 }: BoardTaskOverlaysProps) {
   return (
     <>
@@ -191,8 +170,8 @@ function BoardTaskOverlays({
       )}
 
       {/* Card information popover (issue #304) — primary card-click target.
-          "Open detail" hands off to TaskDetailDrawer below; "Edit" routes
-          there in edit mode. */}
+          "Open detail" and "Edit" both hand off to TaskDetailDrawer below,
+          where every field commits as the user leaves it. */}
       {popoverTask && projectId && (
         <BoardCardPopover
           task={popoverTask}
@@ -201,7 +180,7 @@ function BoardTaskOverlays({
           isMobile={isMobile}
           onClose={onClosePopover}
           onOpenDetail={() => onOpenDetail(popoverTask.id)}
-          onEdit={() => onEditTask(popoverTask.id)}
+          onEdit={() => onOpenDetail(popoverTask.id)}
         />
       )}
 
@@ -219,18 +198,6 @@ function BoardTaskOverlays({
           // to the new task; restore it to the one the drawer is still showing so
           // selection and drawer stay in sync (#1978).
           onSwapCanceled={onDrawerSwapCanceled}
-        />
-      )}
-
-      {/* Task edit modal (issue #305) — opened by the popover's "Edit" action.
-          Same component handles create/edit; mode is inferred from `task`. */}
-      {projectId && editTaskId && (
-        <TaskFormModal
-          projectId={projectId}
-          task={taskIndex.get(editTaskId) ?? null}
-          isMobile={isMobile}
-          onClose={onCloseEditModal}
-          onDeleted={onEditModalDeleted}
         />
       )}
     </>

@@ -17,10 +17,8 @@ project deliberately holding tasks in different delivery modes/governance
 classes) is untouched. ``HYBRID`` keeps today's literal default (``flow`` /
 ``waterfall``) since it is the preset that already mixes both models.
 
-Mirrored client-side in ``packages/web/src/lib/taskClassificationDefaults.ts`` so
-the create dialog opens on the value this module would pick — the two are
-independently maintained (there is no "preview the server default" endpoint) and
-must be changed together. Keep them in sync.
+Clients read the result as ``Project.default_delivery_mode`` and
+``Project.default_governance_class``, so no client copies this rule.
 """
 
 from __future__ import annotations
@@ -29,6 +27,16 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Project
+
+#: How a row's percent complete is worked out. ``mixed`` is a phase only: its tasks use
+#: more than one basis and the server averages them (ADR-0108).
+ROLLUP_BASIS_CHOICES = (
+    ("entered_percent", "Percent complete you enter"),
+    ("burndown", "Burndown of points"),
+    ("throughput", "Done ÷ total items"),
+    ("gate", "Zero-duration gate"),
+    ("mixed", "Weighted average of its tasks"),
+)
 
 
 def resolve_default_governance_class(effective_methodology: str) -> str:

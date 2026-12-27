@@ -51,6 +51,12 @@ export type GovernanceClass = 'gated' | 'flow' | 'hybrid';
  *  percent, SCRUM = story-point burndown, KANBAN = item throughput, MILESTONE = gate. */
 export type DeliveryMode = 'waterfall' | 'scrum' | 'kanban' | 'milestone';
 
+/** A delivery mode a task of work can carry. A milestone is a gate, not a mode of work. */
+export type WorkMode = Exclude<DeliveryMode, 'milestone'>;
+
+/** How the server works out a row's percent complete. `mixed` is a phase only. */
+export type RollupBasis = 'entered_percent' | 'burndown' | 'throughput' | 'gate' | 'mixed';
+
 /** Definition-of-Ready signal for a backlog story (ADR-0105 / #731). Distinct from
  *  the computed board `readiness` chip — this is the PO's stored grooming intent. */
 export type DorState = 'idea' | 'refine' | 'ready';

@@ -1,7 +1,7 @@
 ---
 title: "Editing the schedule"
 documentedFor: "0.5"
-description: "The task detail drawer, dependency types, creating dependencies, and moving unscheduled tasks and backlog ideas onto the timeline."
+description: "The task detail drawer, dependency types, creating dependencies, and placing unscheduled tasks on the timeline."
 ---
 
 ## Task detail drawer
@@ -44,13 +44,47 @@ the drawer groups everything about the task into four tabs:
   system recalculations and schedule, risk, time and attachment events), and baseline.
 - **Files** — attachments and external links.
 
-Most fields autosave the moment you change them — picking a status, nudging
-progress, ticking a subtask, posting a comment, or attaching a file all take
-effect immediately. The one exception is the free-text **Description**: it edits
-locally and a save bar appears while you have unsaved changes, so a half-typed
-note is never committed by accident. That edit still flushes automatically when
-you blur the field, switch tabs, or close the drawer, and a notice warns you if
-someone else changed the description while you were typing.
+Picking a status, nudging progress, ticking a subtask, posting a comment, or
+attaching a file takes effect immediately.
+
+#### Saving
+
+:::note[Ships in 0.5]
+In 0.4 the name, the description, and the three estimates wait behind a **Save**
+bar in the drawer, and closing it with unsaved edits asks first.
+:::
+
+From 0.5 there will be no Save button for a task. Each field will save when you
+leave it: press **Enter** or **Tab**, or click somewhere else. This will work the
+same way in the drawer, on the task page, and in the outline and Grid cells.
+
+- **Planned start** will be under the Start, Finish and Duration figures. It is the start you
+  ask for; **Start** is where the schedule puts the task. On a milestone the field is **Set date**.
+- **Esc** will undo what you typed in that field. A second **Esc** will close the
+  drawer.
+- The **Description** will also save after five seconds without typing. Closing the
+  drawer in the middle of a sentence will keep the sentence.
+- A comment or note you have not sent is not a field. The drawer will still ask
+  before it throws one away.
+
+The header will show **Saved** with the time once the server has the change. If the
+server refuses it, the field will keep what you typed and show the server's reason
+with two choices:
+
+- **Retry** sends the same value again.
+- **Revert** puts back the last saved value.
+
+A refused change will stay counted in the top bar after you close the drawer. In the
+new shell, select **Review** there to see every refused change in one list, with
+**Retry all** and **Revert all**.
+
+If you are offline, the change will wait in the browser tab and be sent when the
+connection returns. It is lost if you close the tab first, so the browser will warn
+you.
+
+If someone else changes the same field while you are typing, the server will refuse
+your version rather than overwrite theirs. **Retry** will then keep yours, and
+**Revert** will take theirs.
 
 The Description supports lightweight **Markdown** — `**bold**`, bullet and
 numbered lists, and `` `inline code` `` — so acceptance criteria, checklists,
@@ -175,37 +209,52 @@ On a touch screen, tapping a task in the list, or its bar or milestone on the ti
 
 ## Put an unscheduled task on the timeline
 
-A task with no **committed start** draws no bar. It has dates — CPM calculates an earliest start for everything it schedules — but those are the scheduler's answer, not yours, and they move whenever a predecessor does. Until you commit a start, the task waits in the **To Do** section of the Unscheduled gutter beneath the timeline.
+A task with no **planned start** draws no bar. The engine still calculates a start for it, but that is the engine's answer, not yours, and it moves whenever a predecessor does.
 
-The gutter appears only while it is holding something. On a project where every task has a committed start there is no tray at all — an empty queue is not a status worth a permanent strip across the bottom of your timeline, so you get the canvas height back instead. It returns the moment a task loses its date or a new one is captured without one.
-
-Its count is a control, not a label: click the **(N)** beside "Unscheduled" to jump the outline to the next task the tray is counting, expanding a collapsed phase if the task is hidden inside one. Click it again for the next. This only moves you — it writes nothing. To commit dates to several tasks at once, use **Schedule N…** beside it, which selects them and opens the bulk editor.
-
-Three ways to commit one, from its `···` menu:
-
-- **Start at the earliest** — commits the date CPM already calculated: the soonest the task can begin given its predecessors and the project calendar. One click, nothing to type.
-- **Start today** — commits today's date. If a predecessor means the task cannot actually begin today, this still commits — the resulting gap between your committed date and the calculated one is a real conflict worth seeing, not one the menu should hide from you.
-- **Or pick a date** — the date field, pre-filled with the calculated earliest start so you are adjusting a real answer rather than starting from a blank.
-
-Each action names the date it will commit, because the first two are frequently *different* dates: on a task waiting behind unfinished work, "the earliest" is later than today; on a plan that has already slipped, it is in the past. When the two resolve to the same day the menu shows a single action instead of two identical ones.
-
-You can also **drag the chip from the gutter onto the timeline** to commit the date you drop it on. All four paths write the same field, and CPM cascades the rest of the plan in the same motion.
-
-:::tip
-Committing a start that has already arrived also moves the task to **In progress** — the same rule that applies to any committed date reaching today, wherever it is set from.
+:::note[Ships in 0.5]
+The two counts described here ship in 0.5. In 0.4, a single tray named **Unscheduled** lists To Do and Backlog tasks together, with a `···` menu on each row and a **Schedule N…** button.
 :::
 
-## Promote a backlog idea onto the schedule
+In 0.5, a strip under the Schedule will count unscheduled tasks by what each one is waiting for, because the two need different things from you:
 
-The **Unscheduled gutter** beneath the timeline now includes a **Backlog** section listing tasks that have been captured but not yet scheduled. From 0.5 that section will be named **Ideas · Unscheduled** (**Not started · Unscheduled** on a waterfall project, which has no ideas). Backlog cards are visually distinct — a dashed edge and a readiness label — so it's clear that placing one on the timeline does more than move it.
+| | What it means | What you can do |
+|---|---|---|
+| **◇ Can be placed** | The task is linked after work the engine schedules, so the engine already has a real start for it | **Accept** the engine's dates, one row at a time or for the rows you check |
+| **○ Not linked** | Nothing leads to the task, so the only start the engine can give it is the earliest one the project allows | **Link** it after another task, **set a date**, or assign it to a **sprint** |
 
-To pull a backlog item into your plan, **drag its card from the gutter up onto the timeline**. Dropping it adds the idea to the sprint at the drop date — a confirmation reads "Added '{name}' to the sprint, starting {date}" — and CPM cascades the rest of the plan automatically, so any successors re-forecast in the same motion. The drop dialog speaks in sprint terms ("Add to a sprint", a **Target date**) rather than CPM vocabulary, so you don't need to know about early start or float to commit an idea.
+Each half will have a button that opens its list. One list is open at a time. When a half has no tasks the other takes the full width, and when neither has any the strip goes away.
 
-If you'd rather not drag — or you're working from the keyboard — every backlog card has an **Add to a sprint** action (both in the gutter and on the [Board](/features/board/)). It opens a target-date picker and does exactly the same thing: add the idea to the sprint at the chosen date.
+### Can be placed
+
+Each row shows the link behind the date, such as "FS after 2.2 Elevator vendor install (+1)", the start and finish, and the time of the engine run they came from. While the schedule is being recalculated the dates read **recomputing…** and **Accept** waits for the new ones.
+
+If the links form a loop, the engine cannot date these tasks. The strip will name the loop, and **Show cycle** will select its tasks in the outline.
+
+### Not linked
+
+A task that other work follows, but that follows nothing itself, is marked **has successors only · still needs a start**. A task whose only predecessor is a Backlog item is here too, because the engine leaves Backlog items out.
+
+- **Link N after…** picks one task the checked rows follow. Finish-to-start with no lag is the default. Before you add the links, a line shows the result: the new start, what happens to the project finish, and anyone it would push over 100%. Linking needs the Admin role or above.
+- **Set start for N…** gives the checked rows one start date. A date in the past is allowed, with a note, and the tasks stay To do.
+- **Assign N to sprint…** moves them into a planned or active sprint. Work added to an active sprint waits to be accepted, as it does everywhere else.
+
+The list also says how many of these tasks have people assigned. Until you place them, their load is counted at the engine's earliest date, so the [resource views](/features/resources/) can show it in the wrong week.
+
+### One change, one Undo
+
+Every action on several rows will be one change: one recalculation, one message with **Undo**, and one entry in the session trail that `⌘Z` can take back.
+
+You can also **drag a row from either list onto the timeline** to commit the date you drop it on. If that date has already arrived, the task also moves to **In progress**.
+
+Press `F7` to walk these tasks in the outline, the ones that can be placed first and then the ones that are not linked. `Shift + F7` goes back.
+
+### What is not counted
+
+Backlog items will no longer be counted as a scheduling problem. A line under the strip says how many there are, with a link to the backlog, and how many are targeted to a sprint.
 
 ### Sprint-targeted rows are read-only
 
-Backlog items already targeted at a sprint are grouped under a **Targeted: {sprint}** header in the gutter and cannot be dragged onto the timeline. Their timing comes from the sprint, and the team commits to them at Sprint Planning. A date set from the timeline would look exactly like a team commitment afterwards, with nothing to tell the two apart.
+Backlog items already targeted at a sprint are grouped under a **Targeted: {sprint}** header and cannot be dragged onto the timeline. From 0.5, the sprint's name in the line under the strip opens the group. Their timing comes from the sprint, and the team commits to them at Sprint Planning. A date set from the timeline would look exactly like a team commitment afterwards, with nothing to tell the two apart.
 
 :::note[Ships in 0.5]
 The server will enforce this rule as well. In 0.4 only the gutter does: the same task can still be dated by selecting it in the task list and using bulk edit (`⌘⇧K`), or through the API. From 0.5, a write that sets a start or finish date on an undated **Backlog**-status task in a **planned** or **active** sprint will be refused for every role, including Owner and Admin. These are the rows the gutter shows as read-only. The API returns `sprint_committed_dates_locked`, and a bulk edit rejects just that row. Each task also reports `dates_locked_by_sprint`, so clients can show the lock before anyone tries. The rule closes the direct side door only: it applies to updates, not to creating a task, and a write that moves the task out of Backlog (as the Board's Schedule task dialog does) or into the sprint at the same time is still accepted.
@@ -218,5 +267,5 @@ To date one of these tasks directly, remove it from the sprint first. Some write
 - You can remove a task from its sprint, then add it back with a date.
 - You can move a task out of Backlog status and date it in the same edit.
 
-The Schedule reads `dates_locked_by_sprint` as well. A sprint row the server would accept a date for is listed under **To Do** or **Ideas** (**Not started** on a waterfall project) in the gutter, where it can be dragged onto the timeline, instead of under its **Targeted** header. Rows in a completed or canceled sprint stay read-only, under the existing freeze. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
+Every Backlog row that is in a sprint is listed read-only under its **Targeted** header, whether or not the server would accept a date for it. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
 :::

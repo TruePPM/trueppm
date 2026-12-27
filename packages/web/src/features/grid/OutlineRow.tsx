@@ -1,3 +1,5 @@
+import { CellWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import { ROW_VOCABULARY } from '../schedule/rowVocabulary';
 import { useRef, useEffect, type KeyboardEvent } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
@@ -17,7 +19,12 @@ import { ABBREVIATIONS } from '@/lib/abbreviations';
  */
 function outlineRowClassName(
   task: Task,
-  state: { isProject: boolean; isSelected: boolean; isDragging: boolean; isReparentTarget: boolean },
+  state: {
+    isProject: boolean;
+    isSelected: boolean;
+    isDragging: boolean;
+    isReparentTarget: boolean;
+  },
 ): string {
   const { isProject, isSelected, isDragging, isReparentTarget } = state;
   const rowHeight = isProject ? 'md:h-11' : 'md:h-9';
@@ -108,7 +115,10 @@ function OutlineRowControls({
         // Icon-only (+/−), so `Tooltip` surfaces the same `aria-label` string to
         // a sighted hover/focus/touch user (#2454, rule 287); `describe={false}`
         // since the tooltip would otherwise restate the label verbatim.
-        <Tooltip content={isExpanded ? `Collapse ${task.name}` : `Expand ${task.name}`} describe={false}>
+        <Tooltip
+          content={isExpanded ? `Collapse ${task.name}` : `Expand ${task.name}`}
+          describe={false}
+        >
           <button
             type="button"
             onClick={(e) => {
@@ -169,6 +179,8 @@ function OutlineRowName({
   onCancelRename: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const write = useFieldWrite(task.id, 'name');
+  const name = write?.value ?? task.name;
 
   useEffect(() => {
     if (isRenaming) {
@@ -185,7 +197,10 @@ function OutlineRowName({
   const nameWeight = isProject || task.isSummary ? 'font-semibold' : 'font-normal';
 
   return (
-    <span role="gridcell" className="flex-1 min-w-0 pr-2 flex items-center gap-1.5">
+    <span
+      role="gridcell"
+      className={`flex-1 min-w-0 pr-2 flex items-center gap-1.5 ${fieldWriteClass(write)}`}
+    >
       {task.isCritical && (
         // `title` was invisible to keyboard focus and unreachable on touch
         // (#2389, rule 287). `ABBREVIATIONS.CRITICAL` is the same shared
@@ -209,7 +224,7 @@ function OutlineRowName({
         <input
           ref={inputRef}
           type="text"
-          defaultValue={task.name}
+          defaultValue={name}
           onBlur={(e) => onRename(e.target.value)}
           onKeyDown={handleKeyDown}
           aria-label={ROW_VOCABULARY.rename.row}
@@ -220,7 +235,7 @@ function OutlineRowName({
         />
       ) : task.isSummary ? (
         <span className={`text-sm truncate block ${nameWeight} text-neutral-text-primary`}>
-          {task.name}
+          {name}
         </span>
       ) : (
         // `title` was invisible to keyboard focus and unreachable on touch
@@ -231,10 +246,11 @@ function OutlineRowName({
             className={`text-sm truncate block ${nameWeight} text-neutral-text-primary
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1`}
           >
-            {task.name}
+            {name}
           </span>
         </Tooltip>
       )}
+      {!isRenaming && <CellWriteStatus write={write} />}
     </span>
   );
 }

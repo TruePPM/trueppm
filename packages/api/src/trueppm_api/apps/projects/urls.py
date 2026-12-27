@@ -83,6 +83,11 @@ from trueppm_api.apps.projects.template_views import (
     ProjectTemplateViewSet,
     TemplateApplicationViewSet,
 )
+from trueppm_api.apps.projects.unscheduled_views import (
+    DependencyDryRunView,
+    UnscheduledAcceptView,
+    UnscheduledView,
+)
 from trueppm_api.apps.projects.views import (
     AcceptanceCriterionViewSet,
     AcceptanceResultIngestView,
@@ -132,6 +137,7 @@ from trueppm_api.apps.projects.views import (
     TaskAttachmentViewSet,
     TaskBaselineDetailView,
     TaskBulkView,
+    TaskClassificationStateView,
     TaskClassificationView,
     TaskCommentViewSet,
     TaskCustomFieldValueView,
@@ -225,6 +231,21 @@ urlpatterns = [
         "projects/<pk>/tasks/bulk/",
         TaskBulkView.as_view(),
         name="project-tasks-bulk",
+    ),
+    path(
+        "projects/<pk>/unscheduled/",
+        UnscheduledView.as_view(),
+        name="project-unscheduled",
+    ),
+    path(
+        "projects/<pk>/unscheduled/accept/",
+        UnscheduledAcceptView.as_view(),
+        name="project-unscheduled-accept",
+    ),
+    path(
+        "projects/<pk>/dependencies/dry-run/",
+        DependencyDryRunView.as_view(),
+        name="project-dependencies-dry-run",
     ),
     path(
         "projects/<pk>/tasks/classification/",
@@ -383,6 +404,11 @@ urlpatterns = [
         "projects/<project_pk>/tasks/<task_pk>/history/",
         TaskHistoryView.as_view(),
         name="project-task-history",
+    ),
+    path(
+        "projects/<project_pk>/tasks/<task_pk>/classification/",
+        TaskClassificationStateView.as_view(),
+        name="project-task-classification-state",
     ),
     path(
         "projects/<project_pk>/tasks/<task_pk>/baseline/",

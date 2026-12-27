@@ -140,7 +140,8 @@ The set is open-ended and grows as features land; current event types include:
   as `dependency_ids` — not one `dependency_created` per edge, #3770). The
   same batch also emits `dependencies_bulk_created`, the plural name this event
   shipped under in 0.4; it is a deprecated alias that will be removed in 0.6 (#5096), so
-  subscribe to `dependency_bulk_created`. A
+  subscribe to `dependency_bulk_created`. From 0.5 the links a batch deletes will be
+  announced by one `tasks_restructured`, not one `dependency_deleted` per link. A
   cross-project edge fans `dependency_created`, `dependency_updated` and
   `dependency_deleted` to both endpoint projects, pending proposals included. So does
   a task or project delete (bulk, offline sync and permanent delete included) or restore
@@ -499,7 +500,7 @@ adding it to that frozen set. Events with no webhook counterpart are marked
 | `task_deleted` | `task.deleted` |
 | `task_duration_changed` | **WS-only** |
 | `task_dates_updated` | **WS-only** |
-| `task_restored` | **WS-only** |
+| `task_restored` | `task.restored` (from 0.5) |
 | `dependency_created` | `dependency.created` |
 | `dependency_deleted` | `dependency.deleted` |
 | `dependency_updated` | **WS-only** |

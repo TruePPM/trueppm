@@ -41,6 +41,7 @@ _SLACK_EVENT_META: dict[str, tuple[str, str]] = {
     "task.created": ("Task created", _SLACK_COLOR),
     "task.updated": ("Task updated", _SLACK_COLOR_NEUTRAL),
     "task.deleted": ("Task deleted", _SLACK_COLOR_CRITICAL),
+    "task.restored": ("Task restored", _SLACK_COLOR),
     "task.assigned": ("Task assigned", _SLACK_COLOR),
     "task.assignee_changed": ("Task reassigned", _SLACK_COLOR_NEUTRAL),
     "task.mentioned": ("You were mentioned", _SLACK_COLOR),

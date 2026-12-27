@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils';
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import type { Task } from '@/types';
 import { StoryDetailDrawer } from './StoryDetailDrawer';
 import type { ProductBacklog } from '../types';
@@ -10,32 +11,25 @@ import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
 
-const patchMutate = vi.fn();
-// The real error object, not just `isError` — the drawer shapes the refusal
-// itself now, so a boolean-only mock would exercise the slot and not the wiring.
-let patchError: unknown = null;
+// The write goes through the real `useUpdateTask`, so what is asserted is the request.
+const api = vi.hoisted(() => ({ patch: vi.fn(), get: vi.fn(), delete: vi.fn(), post: vi.fn() }));
+vi.mock('@/api/client', () => ({ apiClient: api }));
 const dorMutate = vi.fn();
 const updateCriterionMutate = vi.fn();
 
-vi.mock('../hooks/useProductBacklog', () => ({
+vi.mock('../hooks/useProductBacklog', async (original) => ({
+  ...(await original<typeof import('../hooks/useProductBacklog')>()),
   useSetDor: () => ({ mutate: dorMutate, isPending: false }),
 }));
 
 vi.mock('../hooks/useStoryDetail', () => ({
-  usePatchStory: () => ({
-    mutate: patchMutate,
-    isPending: false,
-    isError: patchError !== null,
-    error: patchError,
-    // Models TanStack's `reset`: it CLEARS the error (web-rule 376).
-    reset: () => {
-      patchError = null;
-    },
-  }),
   useCreateCriterion: () => ({ mutate: vi.fn() }),
   useUpdateCriterion: () => ({ mutate: updateCriterionMutate }),
   useDeleteCriterion: () => ({ mutate: vi.fn() }),
 }));
+
+/** The body of the one PATCH sent. */
+const patched = () => api.patch.mock.calls.map((c) => (c as unknown[])[1]);
 
 function makeStory(overrides: Partial<Task> = {}): Task {
   return {
@@ -99,14 +93,16 @@ function renderDrawer(story: Task, canManageBacklog = true, onClose = vi.fn()) {
 }
 
 beforeEach(() => {
-  patchError = null;
-  patchMutate.mockReset();
+  useFieldWriteStore.setState({ writes: {} });
+  api.patch.mockReset().mockResolvedValue({ data: { server_version: 2 } });
+  // The project read never settles, so nothing re-renders behind a synchronous assert.
+  api.get.mockReset().mockReturnValue(new Promise(() => {}));
   dorMutate.mockReset();
   updateCriterionMutate.mockReset();
 });
 
 describe('StoryDetailDrawer (#1043)', () => {
-  it('renders the story fields and shows no Save bar until dirty', () => {
+  it('renders the story fields and never a Save button', () => {
     renderDrawer(makeStory());
     expect(screen.getByLabelText('Story title')).toHaveValue('Add SSO login');
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
@@ -118,48 +114,6 @@ describe('StoryDetailDrawer (#1043)', () => {
     expect(screen.queryByText('0000002A')).not.toBeInTheDocument();
   });
 
-  it('shows the deferred Save bar once a scalar field changes, and batches the PATCH', async () => {
-    const user = userEvent.setup();
-    renderDrawer(makeStory());
-    // The drawer's mount effect focuses the Close button ~50ms after render
-    // (StoryDetailDrawer.tsx). On a loaded CI shard userEvent's inter-event
-    // scheduling can stretch past that, so the timer fires mid-type and steals
-    // focus before the keystroke lands — the flake behind the #1751 web:test 3/6
-    // failures. Wait for that focus to settle so it can't race the type.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Close story detail' })).toHaveFocus(),
-    );
-    await user.type(screen.getByLabelText('Story title'), '!');
-    const save = await screen.findByRole('button', { name: 'Save' });
-    await user.click(save);
-    expect(patchMutate).toHaveBeenCalledTimes(1);
-    const arg = patchMutate.mock.calls[0][0] as { patch: Record<string, unknown> };
-    expect(arg.patch).toMatchObject({ name: 'Add SSO login!' });
-  });
-
-  it('an edit typed while the save is in flight stays dirty when the save lands (#3658)', async () => {
-    const user = userEvent.setup();
-    let landSave: (() => void) | undefined;
-    patchMutate.mockImplementation((_vars: unknown, opts?: { onSuccess?: () => void }) => {
-      landSave = opts?.onSuccess;
-    });
-    renderDrawer(makeStory());
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Close story detail' })).toHaveFocus(),
-    );
-
-    await user.type(screen.getByLabelText('Story title'), '!');
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
-    // Typed after Save, before the PATCH resolved.
-    await user.type(screen.getByLabelText('Story title'), '?');
-    act(() => landSave?.());
-
-    // The unsent edit keeps the bar up, and the next Save sends only it.
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    const second = patchMutate.mock.calls[1][0] as { patch: Record<string, unknown> };
-    expect(second.patch).toEqual({ name: 'Add SSO login!?' });
-  });
-
   it('recalculates the WSJF score preview live as an input changes', async () => {
     const user = userEvent.setup();
     renderDrawer(makeStory());
@@ -167,8 +121,7 @@ describe('StoryDetailDrawer (#1043)', () => {
     // (StoryDetailDrawer.tsx). On a loaded CI shard userEvent's inter-event
     // scheduling can stretch past that, so the timer fires mid-type and steals
     // focus before a keystroke lands in "Job size" — the same #1751 mount-focus
-    // race as the sibling Save-bar test, just manifesting as a wrong score
-    // instead of a missing Save button. Wait for that focus to settle first.
+    // race, manifesting as a wrong score. Wait for that focus to settle first.
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Close story detail' })).toHaveFocus(),
     );
@@ -179,6 +132,74 @@ describe('StoryDetailDrawer (#1043)', () => {
     await user.type(jobSize, '2');
     // (8 + 5 + 5) / 2 = 9.0
     expect(await screen.findByText('9.0')).toBeInTheDocument();
+    // The preview moved before anything was sent; leaving the field sends it once.
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.tab();
+    await waitFor(() => expect(patched()).toEqual([{ job_size: 2 }]));
+  });
+
+  it('saves the title when the user leaves it, and only the title', async () => {
+    renderDrawer(makeStory());
+    const title = screen.getByLabelText('Story title');
+    fireEvent.change(title, { target: { value: 'Add SSO' } });
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    fireEvent.blur(title);
+    await waitFor(() => expect(patched()).toEqual([{ name: 'Add SSO' }]));
+  });
+
+  it('saves points and epic on the choice itself', async () => {
+    renderDrawer(makeStory());
+    fireEvent.change(screen.getByRole('combobox', { name: 'Story points' }), {
+      target: { value: '8' },
+    });
+    await waitFor(() => expect(patched()).toEqual([{ story_points: 8 }]));
+    expect(screen.getByRole('combobox', { name: 'Story points' })).toHaveValue('8');
+  });
+
+  it('closing with typed text asks nothing and still saves it', async () => {
+    const onClose = vi.fn();
+    const { unmount } = renderDrawer(makeStory(), true, onClose);
+    fireEvent.change(screen.getByLabelText('Story description'), { target: { value: 'New' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close story detail' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    await waitFor(() => expect(patched()).toEqual([{ notes: 'New' }]));
+  });
+
+  it('Escape reverts the field first, and closes on the next press', () => {
+    const onClose = vi.fn();
+    renderDrawer(makeStory(), true, onClose);
+    const title = screen.getByLabelText('Story title');
+    fireEvent.change(title, { target: { value: 'Oops' } });
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(title).toHaveValue('Add SSO login');
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('keeps a refused value in its field with the server’s reason', async () => {
+    api.patch.mockRejectedValue(
+      axiosRefusal(403, { detail: 'Only the Product Owner can rescore a story.' }),
+    );
+    renderDrawer(makeStory());
+    const size = screen.getByLabelText('Job size');
+    fireEvent.change(size, { target: { value: '2' } });
+    fireEvent.blur(size);
+    expect(
+      await screen.findByText(/Only the Product Owner can rescore a story\./),
+    ).toBeInTheDocument();
+    expect(size).toHaveValue(2);
+  });
+
+  it('offers Delete only when the server allows it', () => {
+    renderDrawer(makeStory({ canDelete: true }));
+    expect(screen.getByRole('button', { name: 'Actions for Add SSO login' })).toBeInTheDocument();
+    cleanup();
+    renderDrawer(makeStory({ canDelete: false }));
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
   });
 
   it('disables Ready with a plain-English reason when an estimate is missing', () => {
@@ -199,7 +220,7 @@ describe('StoryDetailDrawer (#1043)', () => {
     expect(screen.getByText(/managed by the Product Owner/i)).toBeInTheDocument();
   });
 
-  it('ticking a criterion fires an immediate update (outside the Save batch)', async () => {
+  it('ticking a criterion fires an immediate update', async () => {
     const user = userEvent.setup();
     renderDrawer(makeStory());
     await user.click(screen.getByLabelText('Mark "Signs in with Google" met'));
@@ -207,80 +228,7 @@ describe('StoryDetailDrawer (#1043)', () => {
       expect.objectContaining({ criterionId: 'ac-1', patch: { met: false } }),
       expect.anything(),
     );
-    expect(patchMutate).not.toHaveBeenCalled();
-  });
-
-  it('closing while dirty opens the discard dialog; Keep editing keeps the drawer open (issue 1357)', async () => {
-    const onClose = vi.fn();
-    const user = userEvent.setup();
-    renderDrawer(makeStory(), true, onClose);
-
-    await user.type(screen.getByLabelText('Story title'), '!');
-    await user.click(screen.getByRole('button', { name: 'Close story detail' }));
-
-    // The focus-trapped ConfirmDiscardDialog intercepts the close — not window.confirm.
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Discard unsaved changes?');
-    expect(onClose).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('closing while dirty then Discard changes closes the drawer (issue 1357)', async () => {
-    const onClose = vi.fn();
-    const user = userEvent.setup();
-    renderDrawer(makeStory(), true, onClose);
-
-    await user.type(screen.getByLabelText('Story title'), '!');
-    await user.click(screen.getByRole('button', { name: 'Close story detail' }));
-    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
-
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('closing while clean closes immediately without a discard dialog (issue 1357)', async () => {
-    const onClose = vi.fn();
-    const user = userEvent.setup();
-    renderDrawer(makeStory(), true, onClose);
-
-    await user.click(screen.getByRole('button', { name: 'Close story detail' }));
-
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('StoryDetailDrawer — save refusal (#3332)', () => {
-  it("shows the server's own reason and no retry advice on a 403", async () => {
-    const user = userEvent.setup();
-    // Dirty FIRST, then the refusal lands — an edit retires it (web-rule 376).
-    const story = makeStory();
-    const { rerender } = renderDrawer(story);
-    await user.type(screen.getByLabelText('Story title'), '!');
-    patchError = axiosRefusal(403, { detail: 'Only the Product Owner can rescore a story.' });
-    rerender(
-      <StoryDetailDrawer
-        projectId="p1"
-        story={story}
-        backlog={backlog}
-        canManageBacklog
-        onClose={vi.fn()}
-      />,
-    );
-
-    const alert = await screen.findByTestId('dialog-footer-error');
-    expect(alert).toHaveAttribute('role', 'alert');
-    expect(alert).toHaveTextContent('Only the Product Owner can rescore a story.');
-    // The hardcoded "Save failed" this slot used to render.
-    expect(alert).not.toHaveTextContent('Save failed');
-  });
-
-  it('renders no alert when the patch has not failed', async () => {
-    const user = userEvent.setup();
-    renderDrawer(makeStory());
-    await user.type(screen.getByLabelText('Story title'), '!');
-    expect(screen.queryByTestId('dialog-footer-error')).toBeNull();
+    expect(api.patch).not.toHaveBeenCalled();
   });
 });
 

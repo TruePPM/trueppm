@@ -120,6 +120,7 @@ type FocusApi = import('./buildMode').UseScheduleFocusReturn;
 const widths: ColumnWidths['widths'] = {
   wbs: 48,
   task: 220,
+  mode: 96,
   links: 76,
   dur: 60,
   start: 80,
@@ -132,6 +133,7 @@ const widths: ColumnWidths['widths'] = {
 const visible: ColumnWidths['visible'] = {
   wbs: true,
   task: true,
+  mode: false,
   links: true,
   dur: true,
   start: true,
@@ -281,6 +283,7 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
     await user.type(input, 'Discovery{Enter}');
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Discovery',
@@ -344,6 +347,7 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
 
     // The edit still commits — that is the half the preference must not touch.
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Discovery',
@@ -392,6 +396,7 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
     fireEvent.keyDown(input, { key: 'Tab' });
     // Tab commits the pending draft (onCommit → PATCH) then tabs forward.
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Renamed',
@@ -412,6 +417,7 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
     const option = await screen.findByRole('option', { name: 'Design Review' });
     fireEvent.mouseDown(option);
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Design Review',
@@ -434,7 +440,7 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
     await user.clear(input);
     await user.type(input, '5{Enter}');
 
-    expect(mocks.updateMutate).toHaveBeenCalledWith({ id: 't1', projectId: 'p1', duration: 5 });
+    expect(mocks.updateMutate).toHaveBeenCalledWith({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', duration: 5 });
     // progress 50 over 10→5 days → prorated to 100%. Accepting re-PATCHes it.
     const chip = await screen.findByTestId('recalc-percent-chip');
     expect(chip).toBeInTheDocument();
@@ -613,7 +619,7 @@ describe('TaskListRow — Progress cell auto-status confirm (#2639)', () => {
     enterProgressCellAndType('100');
     fireEvent.click(screen.getByRole('button', { name: /Send to Review/i }));
     expect(mocks.updateMutate).toHaveBeenCalledWith(
-      { id: 't1', projectId: 'p1', percent_complete: 100 },
+      { fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', percent_complete: 100 },
       expect.any(Object),
     );
   });
@@ -623,7 +629,7 @@ describe('TaskListRow — Progress cell auto-status confirm (#2639)', () => {
     enterProgressCellAndType('100');
     fireEvent.click(screen.getByRole('button', { name: /Mark Complete/i }));
     expect(mocks.updateMutate).toHaveBeenCalledWith(
-      { id: 't1', projectId: 'p1', percent_complete: 100 },
+      { fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', percent_complete: 100 },
       expect.any(Object),
     );
   });
@@ -676,7 +682,7 @@ describe('TaskListRow — Progress cell auto-status confirm (#2639)', () => {
     enterProgressCellAndType('80');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mocks.updateMutate).toHaveBeenCalledWith(
-      { id: 't1', projectId: 'p1', percent_complete: 80 },
+      { fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', percent_complete: 80 },
       expect.any(Object),
     );
   });

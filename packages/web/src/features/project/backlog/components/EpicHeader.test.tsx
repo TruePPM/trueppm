@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Task } from '@/types';
 import type { EpicGroup } from '../types';
@@ -8,20 +8,9 @@ import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
 
-// EpicHeader owns its delete mutation; mock the hook module so the test controls the
-// outcome and asserts the call. Editing is delegated to the parent via `onOpen` (the
-// detail drawer), so the rename hook is gone.
-const h = vi.hoisted(() => {
-  const deleteMutate =
-    vi.fn<(vars: { epicId: string }, opts?: { onSuccess?: () => void }) => void>();
-  return {
-    deleteMutate,
-    del: { mutate: deleteMutate, isPending: false, isError: false, reset: vi.fn() },
-  };
-});
-
-vi.mock('../hooks/useProductBacklog', () => ({
-  useDeleteEpic: () => h.del,
+const deleteTasks = vi.hoisted(() => vi.fn());
+vi.mock('@/features/taskDelete/useTaskDelete', () => ({
+  useTaskDelete: () => ({ deleteTasks }),
 }));
 
 function makeGroup(
@@ -51,12 +40,6 @@ async function openMenu() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.del.isPending = false;
-  h.del.isError = false;
-  // Default: succeed immediately so the dialog closes on confirm.
-  h.deleteMutate.mockImplementation((_vars, opts?: { onSuccess?: () => void }) =>
-    opts?.onSuccess?.(),
-  );
 });
 
 describe('EpicHeader qualified id (#3888)', () => {
@@ -211,37 +194,30 @@ describe('EpicHeader kebab gating (#1346)', () => {
   });
 });
 
-describe('EpicHeader delete (#1339)', () => {
-  it('opens a confirmation naming the affected story count and deletes on confirm', async () => {
-    render(
-      <EpicHeader
-        group={makeGroup({}, { storyCount: 3, pointsTotal: 0, pointsDone: 0 })}
-        projectId="p1"
-        onOpen={vi.fn()}
-      />,
-    );
+describe('EpicHeader delete', () => {
+  it('deletes at once, with no confirmation', async () => {
+    const group = makeGroup({}, { storyCount: 3, pointsTotal: 0, pointsDone: 0 });
+    render(<EpicHeader group={group} projectId="p1" onOpen={vi.fn()} />);
     const user = await openMenu();
     await user.click(screen.getByRole('menuitem', { name: /delete epic/i }));
-
-    const dialog = screen.getByRole('alertdialog');
-    expect(
-      within(dialog).getByText(
-        /This epic has 3 stories\. They will move to Ungrouped — they are not deleted\./,
-      ),
-    ).toBeInTheDocument();
-
-    await user.click(within(dialog).getByRole('button', { name: 'Delete epic' }));
-    expect(h.deleteMutate).toHaveBeenCalledTimes(1);
-    expect(h.deleteMutate.mock.calls[0][0]).toEqual({ epicId: 'EP1' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(deleteTasks).toHaveBeenCalledWith([group.epic]);
   });
 
-  it('Cancel closes the confirmation without deleting', async () => {
-    render(<EpicHeader group={makeGroup()} projectId="p1" onOpen={vi.fn()} />);
-    const user = await openMenu();
-    await user.click(screen.getByRole('menuitem', { name: /delete epic/i }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(h.deleteMutate).not.toHaveBeenCalled();
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  it('moves focus to the next epic before this one is deleted (rule 368)', async () => {
+    const next = makeGroup();
+    render(
+      <>
+        <EpicHeader group={makeGroup()} projectId="p1" onOpen={vi.fn()} />
+        <EpicHeader
+          group={{ ...next, epic: { ...next.epic, id: 'e-next', name: 'Next' } }}
+          projectId="p1"
+          onOpen={vi.fn()}
+        />
+      </>,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: /^Epic actions/ })[0]);
+    await userEvent.click(screen.getByRole('menuitem', { name: /delete epic/i }));
+    expect(screen.getByRole('button', { name: 'Edit epic Next' })).toHaveFocus();
   });
 });

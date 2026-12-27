@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
+import { setupUnscheduled, unscheduledAnswer } from './fixtures/unscheduled';
 import type { Page } from '@playwright/test';
 
 /**
@@ -82,9 +83,6 @@ async function gotoMobileSchedule(
         version: 0,
       }),
     );
-    // Ensure the Unscheduled tray is expanded (auto-expand also fires on first
-    // appearance, but seed the persisted key so the test is deterministic).
-    localStorage.removeItem('trueppm.mobile.schedule.unscheduled.collapsed');
   });
 
   const json = (body: unknown) => ({
@@ -238,10 +236,13 @@ async function gotoMobileSchedule(
 }
 
 test.describe('Mobile Schedule surface (#1671)', () => {
-  test('renders the WBS list, the Unscheduled tray, and opens the drawer on tap', async ({
+  test('renders the WBS list and the Not linked card, and opens the drawer on tap', async ({
     page,
   }) => {
     await gotoMobileSchedule(page);
+    // After the shared setup, whose own default (nothing unscheduled) it replaces.
+    await setupUnscheduled(page, () => unscheduledAnswer({ unlinked_ids: ['m3'] }));
+    await page.reload();
 
     // Page-rendered signal: a scheduled row is present (the mobile list mounted).
     const backendRow = page.getByRole('button', { name: /Backend build, In progress/ });
@@ -250,11 +251,8 @@ test.describe('Mobile Schedule surface (#1671)', () => {
     // The desktop canvas + toolbar must NOT be present below md.
     await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toHaveCount(0);
 
-    // The Unscheduled tray shows the one backlog item with its count.
-    await expect(page.getByRole('button', { name: /Unscheduled/ })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: /Icebox research spike, unscheduled/ }),
-    ).toBeVisible();
+    // The one undated task is on its own card, with its count.
+    await expect(page.getByRole('button', { name: 'Not linked, 1 task' })).toBeVisible();
 
     // Tapping a row opens the shared TaskDetailDrawer as a mobile bottom sheet
     // (the desktop drawer shell is display:none below md, so :visible is unique).

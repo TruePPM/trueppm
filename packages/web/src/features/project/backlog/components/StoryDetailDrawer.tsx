@@ -5,74 +5,31 @@
  * bottom sheet on mobile (web-rule 89). Inline-edits a story's title, description,
  * acceptance criteria, scoring inputs (live preview), epic, points, and DoR.
  *
- * Save model (web-rule 164): the scalar fields (title/description/type/epic/points/
- * scoring) batch into ONE PATCH behind a deferred Save bar shown only while dirty.
- * Acceptance criteria and the DoR state mutate immediately (a different endpoint /
- * a server-gated semantic toggle), so the readiness gate re-evaluates live as the
- * team ticks criteria. Structural fields (type/epic/scoring) render read-only for
- * callers without backlog-manage rights — the server is the real gate.
+ * Every field saves when the user leaves it, and a choice saves when it is made
+ * (web-rule 501), so there is no Save bar and closing never asks. The readiness gate
+ * therefore follows a new estimate as soon as it lands. Structural fields (epic,
+ * scoring) render read-only for callers without backlog-manage rights; the server is
+ * the real gate, and its refusal shows on the field.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import {
-  DialogFooter,
-  UnsavedChangesDialog,
-  useDirtyDraft,
-  useUnsavedChangesGuard,
-} from '@/components/dialog';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { describeWriteRefusal } from '@/lib/writeRefusal';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useProject } from '@/hooks/useProject';
+import { FieldWriteStatus } from '@/components/FieldWrite/FieldWriteStatus';
+import { TaskSaveReadout } from '@/components/FieldWrite/TaskSaveReadout';
+import { CloseIcon } from '@/components/Icons';
 import { StoryPointField } from '@/features/backlog/StoryPointField';
-import type { DorState, Task, TaskType } from '@/types';
+import { TaskDeleteMenu } from '@/features/taskDelete/TaskActionsMenu';
+import { useProject } from '@/hooks/useProject';
+import { useUpdateTask, type UpdateTaskPayload } from '@/hooks/useTaskMutations';
+import { sendFieldWrite } from '@/lib/fieldWrites';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
+import type { DorState, Task } from '@/types';
 import { useSetDor } from '../hooks/useProductBacklog';
-import { usePatchStory } from '../hooks/useStoryDetail';
 import type { ProductBacklog } from '../types';
 import { AcceptanceCriteriaList } from './AcceptanceCriteriaList';
 import { DorControl } from './DorControl';
+import { IdentityFields } from './IdentityFields';
 import { ScoringInputs } from './ScoringInputs';
 import { TypeBadge } from './TypeBadge';
-import type { ScoringInputValues } from '../scorePreview';
-import { CloseIcon } from '@/components/Icons';
-
-interface ScalarDraft extends ScoringInputValues {
-  name: string;
-  notes: string;
-  type: TaskType;
-  parentEpic: string | null;
-  storyPoints: number | null;
-}
-
-function toDraft(s: Task): ScalarDraft {
-  return {
-    name: s.name,
-    notes: s.notes ?? '',
-    type: s.taskType ?? 'story',
-    parentEpic: s.parentEpic ?? null,
-    storyPoints: s.storyPoints ?? null,
-    businessValue: s.businessValue ?? null,
-    timeCriticality: s.timeCriticality ?? null,
-    riskReduction: s.riskReduction ?? null,
-    jobSize: s.jobSize ?? null,
-    reach: s.reach ?? null,
-    impact: s.impact ?? null,
-    confidence: s.confidence ?? null,
-    effort: s.effort ?? null,
-    value: s.value ?? null,
-    effortEstimate: s.effortEstimate ?? null,
-  };
-}
-
-/** Only the fields that changed vs. the last-saved snapshot — keeps a Member's
- *  title-only edit from posting Admin-gated structural fields it never touched. */
-function changedFields(draft: ScalarDraft, initial: ScalarDraft): Partial<ScalarDraft> {
-  const out: Partial<ScalarDraft> = {};
-  (Object.keys(draft) as (keyof ScalarDraft)[]).forEach((k) => {
-    if (draft[k] !== initial[k]) (out[k] as unknown) = draft[k];
-  });
-  return out;
-}
+import { useBacklogDrawer } from './useBacklogDrawer';
 
 interface StoryDetailDrawerProps {
   projectId: string;
@@ -92,87 +49,47 @@ export function StoryDetailDrawer({
   onClose,
   focusPoints = false,
 }: StoryDetailDrawerProps) {
-  const patchStory = usePatchStory(projectId);
-  // The server's own refusal, not a hardcoded "Save failed" (#3332). A 403 on
-  // a read-only backlog and a 400 on a rejected field are different answers, and
-  // only one of them is worth retrying — `DialogFooter` reads both off the record.
-  const saveRefusal = useMemo(
-    () => describeWriteRefusal(patchStory.error, "Couldn't save the story."),
-    [patchStory.error],
-  );
-  const { reset: resetSaveMutation } = patchStory;
+  const { mutate } = useUpdateTask();
   const setDor = useSetDor(projectId);
   // Effective estimation scale drives the points picker (ADR-0510, #2027). Falls
   // back to Fibonacci — the prior de-facto scale — on a stale/absent project cache.
   const { data: project } = useProject(projectId);
   const estimationScale = project?.effective_estimation_scale ?? 'fibonacci';
-  const closeRef = useRef<HTMLButtonElement>(null);
-  // Non-modal beside the list on desktop, true modal bottom-sheet on mobile —
-  // aria-modal and the Tab focus-trap track the viewport (issue 1357).
-  const isMobile = useBreakpoint() === 'sm';
-
-  // Draft/baseline/dirty + revert + post-save re-snapshot — the shared
-  // editable-surface contract (web-rule 217), replacing the hand-rolled copy.
-  const {
-    draft,
-    setField: setDraftField,
-    baseline,
-    dirty,
-    reset,
-    markSaved,
-  } = useDirtyDraft<ScalarDraft>(toDraft(story));
-
-  // Retire the refusal on the edit that could have fixed it (web-rule 376).
-  // A refusal describes the payload that WAS submitted; the moment the draft
-  // changes it is unowned, and a specific sentence left up after the user
-  // corrected the field is the product stating something false.
-  const setField = useCallback<typeof setDraftField>(
-    (key, value) => {
-      if (saveRefusal) resetSaveMutation();
-      setDraftField(key, value);
-    },
-    // `patchStory` itself is a FRESH object every render, so depending on it would
-    // rebuild this callback on every keystroke; `reset` is stable.
-    [saveRefusal, resetSaveMutation, setDraftField],
-  );
-
-  // Dismiss-guard: Esc / ✕ / mobile backdrop open the styled, focus-trapped
-  // discard prompt when dirty in place of the native window.confirm (issue 1357).
-  const { requestClose, guardOpen, keepEditing, discard } = useUnsavedChangesGuard({
-    dirty,
+  // A drawer opened off a create lands on points, so intake is one interaction (#2917).
+  const { isMobile, trapRef, closeRef } = useBacklogDrawer({
     onClose,
+    focusId: focusPoints ? 'story-detail-points' : undefined,
+    busy: setDor.isPending,
   });
 
-  // Suspend the drawer's own trap while the discard prompt is up so its trap
-  // (active on mobile) doesn't fight the dialog's trap for the same Tab cycle.
-  const trapRef = useFocusTrap<HTMLDivElement>(isMobile && !guardOpen, undefined, setDor.isPending);
+  const epics = backlog.epics.map((g) => g.epic);
+  const epicName = (id: string | null) => epics.find((e) => e.id === id)?.name ?? 'No epic';
+  const pointsWrite = useFieldWrite(story.id, 'story_points');
+  const epicWrite = useFieldWrite(story.id, 'parent_epic');
+  const points = pointsWrite
+    ? pointsWrite.value === ''
+      ? null
+      : Number(pointsWrite.value)
+    : (story.storyPoints ?? null);
+  const parentEpic = epicWrite ? epicWrite.value || null : (story.parentEpic ?? null);
 
-  // Focus the close button when the drawer mounts/swaps stories — or the points
-  // picker when this drawer opened off a create, so intake is one interaction (#2917).
-  const focusPointsRef = useRef(focusPoints);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const points = focusPointsRef.current ? document.getElementById('story-detail-points') : null;
-      (points ?? closeRef.current)?.focus();
-    }, 50);
-    return () => clearTimeout(t);
-  }, []);
-
-  function set<K extends keyof ScalarDraft>(key: K, val: ScalarDraft[K]) {
-    setField(key, val);
+  /** A picker is left the moment it is used, so the choice itself is the commit. */
+  function choose(
+    field: 'story_points' | 'parent_epic',
+    label: string,
+    value: string | number | null,
+    display: string,
+  ) {
+    sendFieldWrite(mutate, {
+      id: story.id,
+      projectId,
+      [field]: value,
+      fieldWrite: { field, label, taskName: story.name, value: String(value ?? ''), display },
+    } as UpdateTaskPayload & { fieldWrite: NonNullable<UpdateTaskPayload['fieldWrite']> });
   }
 
-  function handleSave() {
-    const patch = changedFields(draft, baseline);
-    if (Object.keys(patch).length === 0) return;
-    // Re-baseline to this render's `draft` — the snapshot just sent — so an edit
-    // typed while the PATCH is in flight stays dirty instead of reading as saved.
-    patchStory.mutate({ taskId: story.id, patch }, { onSuccess: () => markSaved(draft) });
-  }
-
-  // Readiness gate (server-authoritative, mirrored client-side from the live
-  // AC counts + the SAVED estimate). Points edits are deferred, so Ready reflects
-  // a new estimate only after Save; AC ticks are immediate, so they re-enable live.
+  // Readiness gate (server-authoritative, mirrored client-side from the live AC counts
+  // and the SAVED estimate, so a refused one never reads as ready).
   const acTotal = story.acTotal ?? story.acceptanceCriteria?.length ?? 0;
   const acMet = story.acMet ?? story.acceptanceCriteria?.filter((c) => c.met).length ?? 0;
   const readyReasons: string[] = [];
@@ -181,7 +98,6 @@ export function StoryDetailDrawer({
   else if (acMet < acTotal) readyReasons.push('all acceptance criteria must be met');
   const canBeReady = readyReasons.length === 0;
 
-  const epics = backlog.epics.map((g) => g.epic);
   const model = backlog.scoring.model;
 
   function changeDor(dor: DorState) {
@@ -191,11 +107,8 @@ export function StoryDetailDrawer({
   return (
     <>
       {/* Mobile backdrop only — desktop drawer is non-modal, the list stays usable. */}
-      <div
-        className="fixed inset-0 z-40 bg-black/30 md:hidden"
-        aria-hidden
-        onClick={requestClose}
-      />
+      <div className="fixed inset-0 z-40 bg-black/30 md:hidden" aria-hidden onClick={onClose} />
+      {/* focus-trap-ok: useBacklogDrawer runs useFocusTrap and returns trapRef. */}
       <div
         ref={trapRef}
         role="dialog"
@@ -219,10 +132,19 @@ export function StoryDetailDrawer({
             </span>
           )}
           <div className="flex-1" />
+          <TaskSaveReadout taskId={story.id} />
+          {story.canDelete === true && (
+            <TaskDeleteMenu
+              task={story}
+              projectId={projectId}
+              onLeave={onClose}
+              className="h-11 w-11"
+            />
+          )}
           <button
             ref={closeRef}
             type="button"
-            onClick={requestClose}
+            onClick={onClose}
             aria-label="Close story detail"
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-neutral-text-secondary hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
@@ -232,27 +154,14 @@ export function StoryDetailDrawer({
 
         {/* Body */}
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-neutral-text-secondary">Title</span>
-            <input
-              type="text"
-              value={draft.name}
-              onChange={(e) => set('name', e.target.value)}
-              aria-label="Story title"
-              className="h-9 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-neutral-text-secondary">Description</span>
-            <textarea
-              value={draft.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              rows={4}
-              aria-label="Story description"
-              className="resize-y rounded-control border border-neutral-border bg-neutral-surface px-2 py-1.5 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-            />
-          </label>
+          <IdentityFields
+            task={story}
+            projectId={projectId}
+            mutate={mutate}
+            nameLabel="Title"
+            noun="Story"
+            rows={4}
+          />
 
           <AcceptanceCriteriaList
             projectId={projectId}
@@ -278,20 +187,32 @@ export function StoryDetailDrawer({
             <StoryPointField
               id="story-detail-points"
               scale={estimationScale}
-              value={draft.storyPoints}
-              onChange={(next) => set('storyPoints', next)}
+              value={points}
+              onChange={(next) =>
+                choose('story_points', 'Story points', next, String(next ?? 'None'))
+              }
               ariaLabel="Story points"
               size="md"
               className="w-28"
             />
+            <FieldWriteStatus write={pointsWrite} inputId="story-detail-points" />
           </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-neutral-text-secondary">Epic</span>
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="story-detail-epic"
+              className="text-xs font-medium text-neutral-text-secondary"
+            >
+              Epic
+            </label>
             {canManageBacklog ? (
               <select
-                value={draft.parentEpic ?? ''}
-                onChange={(e) => set('parentEpic', e.target.value === '' ? null : e.target.value)}
+                id="story-detail-epic"
+                value={parentEpic ?? ''}
+                onChange={(e) => {
+                  const next = e.target.value || null;
+                  choose('parent_epic', 'Epic', next, epicName(next));
+                }}
                 aria-label="Parent epic"
                 className="h-9 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               >
@@ -307,31 +228,21 @@ export function StoryDetailDrawer({
               </select>
             ) : (
               <span className="px-2 py-1.5 text-sm text-neutral-text-primary">
-                {epics.find((e) => e.id === draft.parentEpic)?.name ?? 'No epic'}
+                {epicName(parentEpic)}
               </span>
             )}
-          </label>
+            <FieldWriteStatus write={epicWrite} inputId="story-detail-epic" />
+          </div>
 
           <ScoringInputs
             model={model}
-            values={draft}
-            onChange={(key, val) => set(key, val)}
+            story={story}
+            projectId={projectId}
+            mutate={mutate}
             readOnly={!canManageBacklog}
           />
         </div>
-
-        {/* Deferred save bar — only while the scalar form is dirty (web-rule 217). */}
-        {dirty && (
-          <DialogFooter
-            onSave={handleSave}
-            onCancel={reset}
-            saving={patchStory.isPending}
-            error={saveRefusal}
-          />
-        )}
       </div>
-
-      {guardOpen && <UnsavedChangesDialog onKeepEditing={keepEditing} onDiscard={discard} />}
     </>
   );
 }

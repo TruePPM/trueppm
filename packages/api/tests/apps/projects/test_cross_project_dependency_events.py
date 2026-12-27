@@ -278,7 +278,7 @@ class TestCascadeReachesFarSide:
             django_capture_on_commit_callbacks(execute=True),
         ):
             r = client.delete(f"/api/v1/tasks/{world['a1'].pk}/")
-        assert r.status_code == 204
+        assert r.status_code == 200
         assert Dependency.objects.get(pk=dep.pk).is_deleted
         assert str(world["b"].pk) in {c.args[0] for c in recalc.call_args_list}
         assert _events(bcast, "dependency_deleted") == [str(world["b"].pk)]

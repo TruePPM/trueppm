@@ -207,7 +207,7 @@ class TestTheLastLinkGoes:
 
     def test_link_end_deleted(self, client: APIClient, world: World) -> None:
         r = client.delete(f"/api/v1/tasks/{world['A1'].pk}/")
-        assert r.status_code == 204
+        assert r.status_code == 200
         assert _pending(world) == {"A", "B", "X"}
 
     def test_link_end_deleted_in_a_batch(self, client: APIClient, world: World) -> None:

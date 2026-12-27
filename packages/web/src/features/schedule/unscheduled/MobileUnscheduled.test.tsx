@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { Task } from '@/types';
+import { MobileUnscheduled } from './MobileUnscheduled';
+import type { Unscheduled } from './useUnscheduled';
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('@/api/client', () => ({ apiClient: { get, post, patch: vi.fn() } }));
+
+const tasks = [
+  { id: 'pred', wbs: '1', name: 'Vendor install', status: 'NOT_STARTED' },
+  { id: 'p1', wbs: '2', name: 'Commissioning', status: 'NOT_STARTED' },
+  { id: 'u1', wbs: '3', name: 'Signage order', status: 'NOT_STARTED' },
+] as Task[];
+
+function split(placeable: number, unlinked: number): Unscheduled {
+  return {
+    counts: { placeable, unlinked, unlinked_with_resources: 0, backlog: 0, targeted: 0 },
+    placeable: placeable
+      ? [
+          {
+            id: 'p1',
+            predecessor_id: 'pred',
+            dep_type: 'FS',
+            lag: 0,
+            predecessor_count: 1,
+            start: '2027-04-28',
+            finish: '2027-05-07',
+          },
+        ]
+      : [],
+    unlinked_ids: unlinked ? ['u1'] : [],
+    successor_only_ids: [],
+    targeted: {},
+    cycle: null,
+    _provenance: {
+      engine_version: '0.5.0',
+      plan_version: 7,
+      computed_at: '2027-01-04T09:38:00Z',
+      stale: false,
+      computable: true,
+    },
+  };
+}
+let answer: Unscheduled;
+
+const onOpenTask = vi.fn();
+function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter>
+        <MobileUnscheduled
+          projectId="p"
+          tasks={tasks}
+          sprints={[]}
+          canEdit
+          canLink
+          onOpenTask={onOpenTask}
+          {...over}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  answer = split(1, 1);
+  get.mockImplementation((url: string) =>
+    Promise.resolve({ data: url.endsWith('/unscheduled/') ? answer : { id: 'p' } }),
+  );
+});
+
+it('shows a card for each diagnosis that has tasks, and none at zero', async () => {
+  answer = split(0, 1);
+  mount();
+  expect(await screen.findByRole('button', { name: 'Not linked, 1 task' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Can be placed/ })).toBeNull();
+});
+
+it('accepts checked dates from the full-screen list, then closes it when it empties', async () => {
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Can be placed, 1 task' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('FS after 1 Vendor install');
+  // Every placeable row arrives chosen.
+  expect(screen.getByRole('checkbox', { name: 'Select Commissioning' })).toBeChecked();
+  post.mockImplementationOnce(() => {
+    answer = split(0, 1);
+    return Promise.resolve({
+      data: { accepted: [{ id: 'p1', planned_start: '2027-04-28' }], rejected: [] },
+    });
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Accept 1 engine date' }));
+  expect(post.mock.calls[0][1]).toMatchObject({ task_ids: ['p1'], plan_version: 7 });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('keeps Set start and Assign behind More, beside the primary Link', async () => {
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Not linked, 1 task' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Signage order' }));
+  expect(screen.queryByRole('button', { name: /^Set start/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  expect(screen.getByRole('button', { name: 'Set start for 1…' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Assign 1 to sprint…' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Link 1 after…' }));
+  expect(screen.getByLabelText('It will start after…')).toBeVisible();
+});
+
+it('opens a task from its row, and gives a viewer nothing else', async () => {
+  mount({ canEdit: false, canLink: false });
+  await userEvent.click(await screen.findByRole('button', { name: 'Not linked, 1 task' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /Signage order/ }));
+  expect(onOpenTask).toHaveBeenCalledWith('u1');
+  // The list would otherwise sit over the task's drawer.
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('says how many Backlog items the list leaves out, under the cards', async () => {
+  answer.counts.backlog = 3;
+  mount();
+  expect(await screen.findByText(/\+ 3 Backlog items aren't counted/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open Backlog' })).toBeVisible();
+});
+
+it('drops the Backlog line with the cards when both counts are zero', async () => {
+  answer = split(0, 0);
+  answer.counts.backlog = 3;
+  mount();
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  expect(screen.queryByText(/Backlog/)).toBeNull();
+});

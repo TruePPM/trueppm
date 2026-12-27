@@ -1,65 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import type { Task } from '@/types';
-import { countNeedsDates, findUndatedRow, needsDates } from './undatedNav';
+import { nextUndated } from './undatedNav';
+import type { PlaceableTask } from '../unscheduled/useUnscheduled';
 
-function task(id: string, plannedStart: string | null): Task {
-  return {
-    id,
-    name: id,
-    wbs: '1',
-    // `start` is the derived bar position — CPM fills it in for nearly every row.
-    // These fixtures give every task one precisely so the tests would fail if the
-    // predicate ever read `start` instead of `plannedStart`.
-    start: '2026-09-07',
-    finish: '2026-09-08',
-    plannedStart,
-  } as unknown as Task;
-}
+const row = (id: string): PlaceableTask => ({
+  id,
+  predecessor_id: 'p',
+  dep_type: 'FS',
+  lag: 0,
+  predecessor_count: 1,
+  start: '2027-01-06',
+  finish: '2027-01-07',
+});
+const data = { placeable: [row('a'), row('b')], unlinked_ids: ['x', 'y'] };
 
-describe('undatedNav (#2733)', () => {
-  it('reads plannedStart, not the CPM-derived start', () => {
-    // This is the assertion that matters most: `start` is populated by CPM on
-    // almost every row, so a predicate that read it would report "nothing needs
-    // dates" on a project where nobody has committed to anything.
-    expect(needsDates(task('a', null))).toBe(true);
-    expect(needsDates(task('b', '2026-09-07'))).toBe(false);
+describe('nextUndated (F7)', () => {
+  it('walks Can be placed first, then Not linked, and names the half', () => {
+    const seen: string[] = [];
+    let at: string | null = null;
+    for (let i = 0; i < 5; i += 1) {
+      const stop = nextUndated(data, at, 'forward');
+      seen.push(`${stop?.id}: ${stop?.status}`);
+      at = stop?.id ?? null;
+    }
+    expect(seen).toEqual([
+      'a: Can be placed, 1 of 2',
+      'b: Can be placed, 2 of 2',
+      'x: Not linked, 1 of 2',
+      'y: Not linked, 2 of 2',
+      'a: Can be placed, 1 of 2',
+    ]);
   });
 
-  it('counts only the rows that still need a committed date', () => {
-    expect(countNeedsDates([task('a', null), task('b', '2026-09-07'), task('c', null)])).toBe(2);
+  it('walks backward, wrapping from the first to the last', () => {
+    expect(nextUndated(data, 'x', 'backward')?.id).toBe('b');
+    expect(nextUndated(data, 'a', 'backward')?.id).toBe('y');
+    expect(nextUndated(data, null, 'backward')?.id).toBe('y');
   });
 
-  it('counts zero on a fully dated plan', () => {
-    expect(countNeedsDates([task('a', '2026-09-07')])).toBe(0);
+  it('starts at the first stop from a row neither half counts', () => {
+    expect(nextUndated(data, 'dated', 'forward')?.id).toBe('a');
   });
 
-  it('walks forward from the focused row', () => {
-    const rows = [task('a', null), task('b', '2026-09-07'), task('c', null)];
-    expect(findUndatedRow(rows, 'a', 'forward')?.id).toBe('c');
-  });
-
-  it('wraps around going forward', () => {
-    const rows = [task('a', null), task('b', '2026-09-07'), task('c', null)];
-    expect(findUndatedRow(rows, 'c', 'forward')?.id).toBe('a');
-  });
-
-  it('walks backward, wrapping', () => {
-    const rows = [task('a', null), task('b', '2026-09-07'), task('c', null)];
-    expect(findUndatedRow(rows, 'a', 'backward')?.id).toBe('c');
-  });
-
-  it('starts at the first row when nothing is focused', () => {
-    const rows = [task('a', '2026-09-07'), task('b', null)];
-    expect(findUndatedRow(rows, null, 'forward')?.id).toBe('b');
-  });
-
-  it('returns null when every row is dated, so the key is a no-op', () => {
-    const rows = [task('a', '2026-09-07'), task('b', '2026-09-08')];
-    expect(findUndatedRow(rows, null, 'forward')).toBeNull();
-    expect(findUndatedRow(rows, 'a', 'backward')).toBeNull();
-  });
-
-  it('returns null on an empty outline', () => {
-    expect(findUndatedRow([], null, 'forward')).toBeNull();
+  it('has nowhere to go with nothing to count, or before the answer', () => {
+    expect(nextUndated({ placeable: [], unlinked_ids: [] }, null, 'forward')).toBeNull();
+    expect(nextUndated(undefined, null, 'forward')).toBeNull();
   });
 });

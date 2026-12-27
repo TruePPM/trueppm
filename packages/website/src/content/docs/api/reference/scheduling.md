@@ -20,6 +20,9 @@ This page lists every route that computes, explains or reports on a schedule or 
 | GET | `/projects/{id}/schedule/feasibility/` | member | `200`, inline | `cpm_on_read` |
 | GET | `/projects/{id}/schedule/bug-report-export/` | Scheduler | `200`, inline file | `cpm_on_read` |
 | POST | `/projects/{id}/schedule/whatif/` | member | `200`, inline | `schedule_whatif_evaluate` or `schedule_whatif_recompute` |
+| GET | `/projects/{id}/unscheduled/` | member | `200`, inline | the general account limit |
+| POST | `/projects/{id}/unscheduled/accept/` | member, for tasks they may edit | `200`, inline | the general account limit |
+| POST | `/projects/{id}/dependencies/dry-run/` | member | `200`, inline | `schedule_whatif_recompute` |
 | POST | `/projects/{id}/monte-carlo/` | member | `202`, queued | `monte_carlo` |
 | GET | `/projects/{id}/monte-carlo/latest/` | member | `200`, inline | the general account limit |
 | GET | `/projects/{id}/monte-carlo/history/` | member | `200`, inline | the general account limit |
@@ -134,6 +137,45 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 | `sprint_commitment` | `object` | `{slips, accept_authority}`. Each slip is `{task_id, qualified_id, sprint_id, sprint_finish, current_finish, proposed_finish}`: a committed task the move would push past its sprint. `accept_authority` is whether the caller may apply the slip directly with a reason; always `false` for an API token, whose slip becomes a pending request |
 | `constraints_added` | `array` | `{task_id, qualified_id, type, date, previous_date}` for each start-no-earlier-than constraint applying the move would write. `previous_date` is `null` when there was none. `type` is `start_no_earlier_than` |
 | `recompute` | `object \| null` | Present for `recompute`, `null` for `evaluate`. `tasks_moved`, `moved_task_ids`, `moved_task_qualified_ids`, the `finish` shift and the `critical_path` change |
+
+## Unscheduled work: what each undated task is waiting for
+
+These three endpoints ship in 0.5.
+
+`GET /projects/{id}/unscheduled/` splits the project's tasks that have no planned start.
+
+| Field | What it holds |
+|---|---|
+| `counts.placeable`, `placeable[]` | To do tasks linked after work the engine schedules. Each row carries the `predecessor_id` behind its date, `dep_type`, `lag`, `predecessor_count`, and the engine's `start` and `finish` |
+| `counts.unlinked`, `unlinked_ids[]` | To do tasks with no such predecessor. The engine's start for these is only the project start, so do not offer it. A task linked only after a Backlog item is here, because the engine leaves Backlog items out |
+| `successor_only_ids[]` | The unlinked tasks that other work follows |
+| `counts.unlinked_with_resources` | How many of the unlinked tasks have a person assigned with units above 0 |
+| `counts.backlog` | Backlog items with no sprint. Unscheduled by design, and in neither count above |
+| `counts.targeted`, `targeted{}` | Backlog items targeted to a sprint, as task ids by sprint id |
+| `cycle` | When a dependency loop stops the engine: the tasks in it, in order, the first repeated at the end. Otherwise `null` |
+
+Summary tasks are in none of these, and neither is a To do task in a sprint, which the sprint dates.
+
+`_provenance` names the engine run: `engine_version`, `plan_version` and `computed_at`. `stale` is
+true while the plan has changed since that run and a recalculation is queued or running. An edit that
+cannot move a date, such as a rename, raises `plan_version` but queues no recalculation, so it does not
+make the dates stale. `computable` is false while the last recalculation failed.
+
+`POST /projects/{id}/unscheduled/accept/` commits the engine's start on the tasks you name:
+`{task_ids, plan_version, computed_at}`, at most 500 tasks. Send the last two as you read them. If
+either no longer matches, if the dates are `stale`, or if they are not `computable`, the answer is `409`
+`stale_schedule` and nothing is written. Otherwise the whole request is one change with one
+recalculation, and each task lands in `accepted[]` or `rejected[]` with a `code` and a `message`.
+`not_placeable` means the engine has no start to accept for that task. To undo it, send
+`planned_start: null` for the accepted ids to `tasks/bulk`.
+
+`POST /projects/{id}/dependencies/dry-run/` answers what linking tasks after one predecessor would do:
+`{predecessor_id, successor_ids, type, lag}`, with `type` `FS` and `lag` `0` by default. It writes
+nothing. `starts[]` holds each task's `current_start`, `start` and `finish`; `finish_change` the project
+finish before and after and the shift in working days; `over_allocated[]` the people the links would push
+over 100%, each with the first week it happens. Who may see names there follows the same rule as the
+what-if's `people_load`, and `over_allocated_count` is always sent. Above the operator's task ceiling
+`starts` is empty and `reason` says why.
 
 ## Monte Carlo
 

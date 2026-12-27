@@ -135,9 +135,8 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     const preview = page.getByTestId('classification-preview');
     await expect(preview).toContainText('1 milestone unchanged');
     await expect(preview).toContainText('a gate is not a delivery mode');
-    // Only governance can report an override count; delivery mode says why not.
-    await expect(preview).toContainText('governance overrides kept');
-    await expect(preview).toContainText('has no inherit bit');
+    await expect(preview).toContainText('1 governance override kept');
+    await expect(preview).toContainText('would roll up as: Burndown of points');
   });
 
   test('applying a preset makes the split visible in the outline', async ({ page }) => {
@@ -154,9 +153,9 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     // The result, not the request: 4.2 reads SCRUM and its parent reads MIXED
     // because 4.1/4.3 are still gated.
     const row42 = page.getByRole('row').filter({ hasText: 'Control software' });
-    await expect(row42.getByTestId('mode-chip')).toHaveText('SCRUM');
+    await expect(row42.getByTestId('mode-chip')).toHaveText('◷ Scrum');
     const phase = page.getByRole('row').filter({ hasText: 'Build & integration' });
-    await expect(phase.getByTestId('mode-chip')).toHaveText('MIXED');
+    await expect(phase.getByTestId('mode-chip')).toHaveText('◐ Mixed');
   });
 
   test('⌘Z on the toast undoes the cascade and restores the prior mode chip (#2756)', async ({
@@ -170,7 +169,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await page.getByTestId('classification-apply').click();
 
     const row42 = page.getByRole('row').filter({ hasText: 'Control software' });
-    await expect(row42.getByTestId('mode-chip')).toHaveText('SCRUM');
+    await expect(row42.getByTestId('mode-chip')).toHaveText('◷ Scrum');
 
     const toast = page.getByRole('status').filter({ hasText: 'Classified' });
     await expect(toast).toBeVisible();
@@ -194,7 +193,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     // Every non-milestone row is now scrum, so the phase reads SCRUM rather
     // than MIXED — the gate contributed nothing, which is the invariant.
     const phase = page.getByRole('row').filter({ hasText: 'Build & integration' });
-    await expect(phase.getByTestId('mode-chip')).toHaveText('SCRUM');
+    await expect(phase.getByTestId('mode-chip')).toHaveText('◷ Scrum');
     const gate = page.getByRole('row').filter({ hasText: 'Integration gate' });
     await expect(gate.getByTestId('mode-chip')).toHaveCount(0);
   });
@@ -215,7 +214,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await page.getByTestId('classification-apply').click();
 
     const phase = page.getByRole('row').filter({ hasText: 'Build & integration' });
-    await expect(phase.getByTestId('mode-chip')).toHaveText('MIXED');
+    await expect(phase.getByTestId('mode-chip')).toHaveText('◐ Mixed');
 
     const phaseBar = page.locator('[role="option"][data-task-id="t4"]');
     await expect(phaseBar).toHaveAttribute('aria-label', /Mixed delivery/);
@@ -228,13 +227,16 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await expect(leafBar).toHaveAttribute('aria-label', /Scrum delivery/);
   });
 
-  test('a waterfall plan carries no mode chips at all', async ({ page }) => {
+  test('a plan in the default mode carries no mode chips, and says what blank means', async ({ page }) => {
     // The baseline draws nothing, matching the canvas. A 400-row waterfall plan
     // must not carry 400 identical marks.
     await page.goto(BASE_URL);
     await expect(page.getByText('Build & integration')).toBeVisible();
     await expect(page.getByTestId('mode-chip')).toHaveCount(0);
     await expect(page.getByTestId('mode-gutter')).toHaveCount(0);
+    await expect(page.getByTestId('mode-foot-line')).toHaveText(
+      "A blank Mode cell means Waterfall, this project's default.",
+    );
   });
 
   /**
@@ -412,7 +414,7 @@ test.describe('Classification undo — withheld when the server says the role ca
     // The cascade still happened, and the receipt still says so — this withholds
     // the undo, it does not withhold the confirmation.
     const row42 = page.getByRole('row').filter({ hasText: 'Control software' });
-    await expect(row42.getByTestId('mode-chip')).toHaveText('SCRUM');
+    await expect(row42.getByTestId('mode-chip')).toHaveText('◷ Scrum');
 
     const toast = page.getByRole('status').filter({ hasText: 'Classified' });
     await expect(toast).toBeVisible();

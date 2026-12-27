@@ -13,17 +13,14 @@ import { useCallback, useRef } from 'react';
 import {
   createBacklogStory,
   createEpic,
-  deleteEpic,
   fetchProductBacklog,
   loadedStoryCount,
   mergeBacklogPage,
-  patchEpic,
   patchTaskDor,
   postAutoRank,
   postReorderBacklog,
   postSplitStory,
   reparentStory,
-  type EpicScalarPatch,
   type ReorderEntry,
 } from '../api';
 import type { QuickAddType } from '../quickAddTypes';
@@ -275,20 +272,3 @@ export function useCreateEpic(projectId: string | undefined) {
   });
 }
 
-/** Batch-save the {@link import('../components/EpicDetailDrawer')}'s name/description edits. */
-export function usePatchEpic(projectId: string | undefined) {
-  const invalidate = useInvalidate(projectId);
-  return useMutation({
-    mutationFn: ({ epicId, patch }: { epicId: string; patch: EpicScalarPatch }) =>
-      patchEpic(epicId, patch),
-    onSuccess: invalidate,
-  });
-}
-
-export function useDeleteEpic(projectId: string | undefined) {
-  const invalidate = useInvalidate(projectId, true);
-  return useMutation({
-    mutationFn: ({ epicId }: { epicId: string }) => deleteEpic(epicId),
-    onSuccess: invalidate,
-  });
-}

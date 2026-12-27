@@ -96,14 +96,14 @@ class TestSortedAcrossTheRequest:
         cm, order = _recorded()
         with cm:
             r = client.delete(f"/api/v1/tasks/{world['s1'].pk}/")
-        assert r.status_code == 204, r.data
+        assert r.status_code == 200, r.data
         assert order.seen == SORTED
 
     def test_task_restore_in_the_higher_project(
         self, client: APIClient, world: dict[str, Any]
     ) -> None:
         """Own project (sorts after) was enqueued first; the revived edge's far side last."""
-        assert client.delete(f"/api/v1/tasks/{world['p1'].pk}/").status_code == 204
+        assert client.delete(f"/api/v1/tasks/{world['p1'].pk}/").status_code == 200
         cm, order = _recorded()
         with cm:
             r = client.post(f"/api/v1/tasks/{world['p1'].pk}/restore/")

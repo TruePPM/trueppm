@@ -16,11 +16,13 @@ const VISIBILITY_KEY = 'trueppm.schedule.columnVisibility.v1';
 /**
  * Key order here is the Display menu's Columns order (`surfaceToggleableColumns`
  * filters `Object.keys`), so it is kept in the same order the header and the row
- * draw: WBS · Task · Links · Dur · Start · Finish · % · Owner.
+ * draw: WBS · Task · Mode · Links · Dur · Start · Finish · % · Owner.
  */
 export const MIN_COL_WIDTHS = {
   wbs: 40,
   task: 120,
+  // A chip ellipsized to its glyph and first letters.
+  mode: 48,
   // One flag (`←Mixed×4`, the widest the token can get) fits at 52 with its
   // padding; a row showing BOTH directions truncates below the 104 default, and
   // the chips carry `truncate` so it reads as clipped rather than as a shorter,
@@ -44,6 +46,7 @@ export type ColumnKey = keyof typeof MIN_COL_WIDTHS;
 const DEFAULTS: Record<ColumnKey, number> = {
   wbs: 48,
   task: 220,
+  mode: 96,
   links: 104,
   dur: 52,
   start: 74,
@@ -87,12 +90,13 @@ export function defaultVisibilityFor(
   methodology: Methodology | null | undefined,
   shellV2 = false,
 ): Record<ColumnKey, boolean> {
-  // Shell v2 (#5106): the grid opens as ID · Task · Owner · Finish · Float and
+  // Shell v2 (#5106): the grid opens as ID · Task · Mode · Owner · Finish · Float and
   // nothing else, so the timeline gets the width. Explicit user toggles still win.
   if (shellV2) {
     return {
       wbs: true,
       task: true,
+      mode: true,
       links: false,
       dur: false,
       start: false,
@@ -107,6 +111,8 @@ export function defaultVisibilityFor(
   return {
     wbs: true,
     task: true,
+    // v1 keeps its chip beside the task name, where it takes no width of its own.
+    mode: false,
     links: true,
     dur: true,
     start: true,

@@ -14,5 +14,4 @@ export { useDirtyDraft } from './useDirtyDraft';
 export { DialogFooter } from './DialogFooter';
 export { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 export { UnsavedChangesDialog } from './UnsavedChangesDialog';
-export { UnsavedDot } from './UnsavedDot';
 export { RefusalAlert } from './RefusalAlert';

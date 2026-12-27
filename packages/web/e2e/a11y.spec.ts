@@ -784,23 +784,6 @@ test.describe('accessibility @a11y — routes', () => {
     await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
 
-  test('task delete confirmation in dark mode has no critical/serious WCAG violations', async ({
-    page,
-  }, testInfo) => {
-    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(`/projects/${PROJECT_ID}/board`);
-    const card = page.getByRole('button', { name: /^Technical Design, \d/ });
-    await expect(card).toBeVisible({ timeout: 10_000 });
-    await card.focus();
-    await page.keyboard.press('e');
-    await page.getByRole('button', { name: 'Delete task' }).click();
-    await expect(page.getByRole('alertdialog', { name: 'Delete this task?' })).toBeVisible();
-    await expect(page.locator('html')).toHaveClass(/dark/);
-
-    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
-  });
-
   test('command palette (open) has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {

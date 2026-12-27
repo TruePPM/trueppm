@@ -1293,6 +1293,7 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "SprintViewSet.retro_board": "retrospective board cards",
     "SprintViewSet.retro_prior": "the prior sprint's retrospective",
     "SprintViewSet.scope_changes": "sprint scope change log",
+    "TaskClassificationStateView": "delivery mode, governance class and counts of tasks by each",
     "TaskViewSet.duration_events": "duration change log",
     "TaskViewSet.search": "id/name/status/short_id rows only",
     "TaskViewSet.trash": "restore-root rows without baseline or assignment fields",
@@ -2045,6 +2046,7 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
             f"/api/v1/projects/{pid}/monte-carlo/whatif/?task_id={w['task'].id}&duration_delta=1"
         ),
         "ScheduleWhatIfView": f"/api/v1/projects/{pid}/schedule/whatif/",
+        "UnscheduledView": f"/api/v1/projects/{pid}/unscheduled/",
     }
 
 

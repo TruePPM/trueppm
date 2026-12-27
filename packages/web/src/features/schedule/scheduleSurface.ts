@@ -29,11 +29,11 @@ import type { ScheduleViewMode } from '@/stores/scheduleStore';
  *
  * | Surface | Columns | The rest of the width |
  * |---|---|---|
- * | Grid | WBS · Task · Links · Dur · Start · Finish · % · Owner | canvas bar track |
- * | Timeline | WBS · Task | canvas bar track |
+ * | Grid | WBS · Task · Mode · Links · Dur · Start · Finish · % · Owner | canvas bar track |
+ * | Timeline | WBS · Task · Mode | canvas bar track |
  *
  * `Links` (#3023) is a Grid column and deliberately not a Timeline one: the
- * design has the Timeline swap "Mode / Links / Start / Finish / Est" for the
+ * design has the Timeline swap "Links / Start / Finish / Est" for the
  * bar, and on the Timeline the edges are *drawn* — a cell restating them beside
  * the arrows that already show them is the same fact twice, in the surface with
  * the least width to spare. This needed no change to the predicate below, which
@@ -59,14 +59,19 @@ import type { ScheduleViewMode } from '@/stores/scheduleStore';
  * travels with it. `wbs` is here because the WBS number *is* the row's identity
  * in a plan: it is what the outline announces, what the drop indicator's
  * "beside / inside" sentence names (#2954), and what the insert statement names
- * (#2957). A timeline whose rows cannot be named is back to being a picture.
+ * (#2957). A timeline whose rows cannot be named is back to being a picture. `mode`
+ * is here because a bar's texture is the only other place its mode shows (#3300).
  */
-const TIMELINE_SURFACE_COLUMNS: ReadonlySet<ColumnKey> = new Set<ColumnKey>(['wbs', 'task']);
+const TIMELINE_SURFACE_COLUMNS: ReadonlySet<ColumnKey> = new Set<ColumnKey>([
+  'wbs',
+  'task',
+  'mode',
+]);
 
 /**
  * Does `surface` render `col` at all?
  *
- * Grid renders every column; Timeline renders the identity pair. This is the
+ * Grid renders every column; Timeline renders the row's identity and its mode. This is the
  * single predicate the visibility profile, the total width and the Display
  * menu's Columns section all resolve through — rule 316 applied to a layout:
  * the menu that offers a column and the panel that draws it must not be able to
@@ -124,9 +129,9 @@ export function surfaceOutlineWidth(
  * Columns the Display menu may offer to toggle on `surface`.
  *
  * `task` is excluded because it cannot be hidden. On the Timeline that leaves
- * exactly `wbs`, which is honest: offering Start / Finish / Owner there would be
+ * `wbs` and `mode`, which is honest: offering Start / Finish / Owner there would be
  * three checkboxes that change nothing, and hiding the section entirely would
- * take away the one toggle that does. Absence for what the surface does not
+ * take away the toggles that do. Absence for what the surface does not
  * have, a live control for what it does (web rule 302).
  */
 export function surfaceToggleableColumns(

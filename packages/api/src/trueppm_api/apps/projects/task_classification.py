@@ -557,3 +557,172 @@ def cascade_task_classification(
     if delivery_block is not None:
         report["delivery_mode"] = delivery_block
     return report, written, before_after
+
+
+_BASIS_BY_MODE = {
+    "waterfall": "entered_percent",
+    "scrum": "burndown",
+    "kanban": "throughput",
+    "milestone": "gate",
+}
+
+#: The modes a task of work can carry. A milestone is a gate, not a mode of work.
+_WORK_MODES = ("waterfall", "scrum", "kanban")
+
+
+def _leaves(root: Task, rows: list[Task]) -> list[Task]:
+    """The tasks inside ``root`` that have nothing under them, or ``root`` itself.
+
+    Leaves and not every descendant, because that is what the percent rollup averages
+    (``program_rollup._PERCENT_ROLLUP_SQL``): a phase's own mode decides nothing.
+    """
+    parents = {str(r.wbs_path).rpartition(".")[0] for r in rows if r.wbs_path}
+    return [r for r in rows if r.pk != root.pk and str(r.wbs_path) not in parents] or [root]
+
+
+def _rolls_up_as(leaves: list[Task]) -> str:
+    """The one basis every leaf shares, ignoring gates, which weigh nothing."""
+    bases = {_BASIS_BY_MODE[r.delivery_mode] for r in leaves}
+    work = bases - {"gate"}
+    if len(work) > 1:
+        return "mixed"
+    return next(iter(work), "gate")
+
+
+def _velocity_sampled(leaves: list[Task]) -> int:
+    """Leaves the forecast samples from team velocity, mirroring the sampling gate."""
+    from trueppm_api.apps.projects.models import DeliveryMode, TaskStatus
+
+    return sum(
+        1
+        for r in leaves
+        if r.delivery_mode == DeliveryMode.SCRUM
+        and r.story_points is not None
+        and r.status != TaskStatus.COMPLETE
+    )
+
+
+def _dry_run(root: Task, rows: list[Task], spec: ClassificationSpec) -> dict[str, Any]:
+    """What :func:`cascade_task_classification` would do to ``rows``, without saving.
+
+    Runs the cascade's own per-row rule, so the preview cannot promise something Apply
+    does not do, then puts every value back.
+    """
+    governance, delivery = _AxisTally(), _AxisTally()
+    skipped: list[dict[str, Any]] = []
+    leaves = _leaves(root, rows)
+    before = [{f: getattr(r, f) for f in CLASSIFICATION_FIELDS} for r in rows]
+    basis, sampled = _rolls_up_as(leaves), _velocity_sampled(leaves)
+    rows_changed = 0
+    for row in rows if spec.cascade else [root]:
+        if _classify_row(
+            row,
+            is_root=row.pk == root.pk,
+            spec=spec,
+            governance=governance,
+            delivery=delivery,
+            skipped=skipped,
+        ):
+            rows_changed += 1
+    result = {
+        "rows_changed": rows_changed,
+        "milestones_skipped": len(skipped),
+        "overrides_kept": governance.overrides_kept,
+        "rolls_up_as": {"before": basis, "after": _rolls_up_as(leaves)},
+        "velocity_sampled_tasks": {"before": sampled, "after": _velocity_sampled(leaves)},
+    }
+    for row, values in zip(rows, before, strict=True):
+        for field, value in values.items():
+            setattr(row, field, value)
+    return result
+
+
+def _last_change(task: Task, field: str) -> tuple[str | None, Any]:
+    """Who last changed ``field`` on ``task`` and when, or ``(None, None)``.
+
+    Reads the task's history, so a value nobody has touched since creation, or whose
+    change predates the retained history, has no answer rather than a guessed one.
+    """
+    from django.db.models import F, Window
+    from django.db.models.functions import Lag
+
+    row = (
+        task.history.annotate(
+            previous=Window(Lag(field), order_by=[F("history_date").asc(), F("history_id").asc()])
+        )
+        .filter(previous__isnull=False)
+        .exclude(previous=F(field))
+        .select_related("history_user")
+        .order_by("-history_date", "-history_id")
+        .first()
+    )
+    if row is None:
+        return None, None
+    user = row.history_user
+    return (user.get_full_name() or user.username) if user else None, row.history_date
+
+
+def describe_task_classification(
+    project: Project, task: Task, spec: ClassificationSpec
+) -> dict[str, Any]:
+    """Explain ``task``'s two classification axes, and what ``spec`` would change.
+
+    Read-only and unlocked. ``preview`` is ``None`` when ``spec`` names no axis.
+
+    Raises:
+        SubtreeTooLarge: ``spec`` asks for a cascade that Apply would refuse. A plain read
+            has no cap, because the drawer has to describe a phase of any size.
+    """
+    from trueppm_api.apps.projects.models import DeliveryMode, GovernanceClass, Task
+    from trueppm_api.apps.projects.task_classification_defaults import (
+        resolve_default_classification,
+    )
+
+    scope = Q(pk=task.pk)
+    if task.wbs_path:
+        scope |= Q(wbs_path__descendant=str(task.wbs_path))
+    rows = list(
+        Task.objects.filter(scope, project=project, is_deleted=False)
+        .only("wbs_path", "is_milestone", "status", "story_points", *CLASSIFICATION_FIELDS)
+        .order_by("wbs_path", "pk")
+    )
+    root = next(r for r in rows if r.pk == task.pk)
+    names_axis = spec.governance_class is not None or spec.delivery_mode is not None
+    if names_axis and spec.cascade and len(rows) > TASK_CLASSIFY_MAX_SUBTREE:
+        raise SubtreeTooLarge(len(rows), TASK_CLASSIFY_MAX_SUBTREE)
+
+    leaves = _leaves(root, rows)
+    inside = [r for r in leaves if r.pk != root.pk]
+    counts = dict.fromkeys(_WORK_MODES, 0)
+    for leaf in inside:
+        if leaf.delivery_mode in counts:
+            counts[leaf.delivery_mode] += 1
+
+    def changes(*, governance: str | None = None, delivery: str | None = None) -> int:
+        choice = dataclasses.replace(spec, governance_class=governance, delivery_mode=delivery)
+        return int(_dry_run(root, rows, choice)["rows_changed"])
+
+    default_governance, default_delivery = resolve_default_classification(project)
+    mode_by, mode_at = _last_change(task, "delivery_mode")
+    governance_by, governance_at = _last_change(task, "governance_class")
+    return {
+        "task_id": str(task.pk),
+        "delivery_mode": root.delivery_mode,
+        "governance_class": root.governance_class,
+        "default_delivery_mode": default_delivery,
+        "default_governance_class": default_governance,
+        "rolls_up_as": _rolls_up_as(leaves),
+        "mode_counts": counts,
+        "milestones_not_counted": sum(
+            1 for r in inside if r.delivery_mode == DeliveryMode.MILESTONE
+        ),
+        "delivery_mode_changed_by": mode_by,
+        "delivery_mode_changed_at": mode_at,
+        "governance_class_changed_by": governance_by,
+        "governance_class_changed_at": governance_at,
+        "options": {
+            "delivery_mode": {m: changes(delivery=m) for m in _WORK_MODES},
+            "governance_class": {g: changes(governance=g) for g in GovernanceClass.values},
+        },
+        "preview": _dry_run(root, rows, spec) if names_axis else None,
+    }

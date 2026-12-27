@@ -10,19 +10,43 @@
  * backlog-manage rights (structural fields are Admin+/PO-gated server-side).
  */
 
-import type { PrioritizationModel } from '@/types';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { FieldWriteStatus, fieldWriteClass } from '@/components/FieldWrite/FieldWriteStatus';
+import type { UpdateTaskPayload } from '@/hooks/useTaskMutations';
+import { useTaskField } from '@/hooks/useTaskField';
+import type { PrioritizationModel, Task } from '@/types';
+import { STORY_FIELD_TO_WIRE } from '../api';
+import { fieldKeys } from './useBacklogDrawer';
 import { previewScore, SCORING_FIELDS, type ScoringInputValues } from '../scorePreview';
 
 interface ScoringInputsProps {
   model: PrioritizationModel;
-  values: ScoringInputValues;
-  onChange: (key: keyof ScoringInputValues, value: number | null) => void;
+  story: Task;
+  projectId: string;
+  mutate: (payload: UpdateTaskPayload) => void;
   readOnly: boolean;
 }
 
-export function ScoringInputs({ model, values, onChange, readOnly }: ScoringInputsProps) {
+type ScoreKey = keyof ScoringInputValues;
+
+const toNumber = (text: string) => (text === '' ? null : Number(text));
+
+export function ScoringInputs({ model, story, projectId, mutate, readOnly }: ScoringInputsProps) {
+  // What each input shows right now, so the score moves as the user types and before
+  // the field is committed.
+  const [shown, setShown] = useState<Partial<Record<ScoreKey, string>>>({});
+  const show = useCallback(
+    (key: ScoreKey, text: string) => setShown((s) => (s[key] === text ? s : { ...s, [key]: text })),
+    [],
+  );
   if (model === 'none') return null;
   const config = SCORING_FIELDS[model];
+  const values = Object.fromEntries(
+    config.fields.map(({ key }) => {
+      const text = shown[key];
+      return [key, text === undefined ? (story[key] ?? null) : toNumber(text)];
+    }),
+  ) as unknown as ScoringInputValues;
   const score = previewScore(model, values);
 
   return (
@@ -44,29 +68,27 @@ export function ScoringInputs({ model, values, onChange, readOnly }: ScoringInpu
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
-        {config.fields.map(({ key, label, step }) => (
-          <label key={key} className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-neutral-text-secondary">{label}</span>
-            {readOnly ? (
+        {config.fields.map(({ key, label, step }) =>
+          readOnly ? (
+            <div key={key} className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-neutral-text-secondary">{label}</span>
               <span className="tppm-mono px-2 py-1.5 text-sm text-neutral-text-primary">
-                {values[key] ?? '—'}
+                {story[key] ?? '—'}
               </span>
-            ) : (
-              <input
-                type="number"
-                inputMode="decimal"
-                step={step ?? 1}
-                min={0}
-                value={values[key] ?? ''}
-                onChange={(e) =>
-                  onChange(key, e.target.value === '' ? null : Number(e.target.value))
-                }
-                aria-label={label}
-                className="tppm-mono h-9 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-              />
-            )}
-          </label>
-        ))}
+            </div>
+          ) : (
+            <ScoreField
+              key={key}
+              scoreKey={key}
+              label={label}
+              step={step ?? 1}
+              story={story}
+              projectId={projectId}
+              mutate={mutate}
+              onShow={show}
+            />
+          ),
+        )}
       </div>
 
       <p className="tppm-mono text-xs text-neutral-text-secondary">{config.formula(values)}</p>
@@ -76,5 +98,58 @@ export function ScoringInputs({ model, values, onChange, readOnly }: ScoringInpu
         </p>
       )}
     </section>
+  );
+}
+
+/** One raw input. It saves when the user leaves it, like every other field. */
+function ScoreField({
+  scoreKey,
+  label,
+  step,
+  story,
+  projectId,
+  mutate,
+  onShow,
+}: {
+  scoreKey: ScoreKey;
+  label: string;
+  step: number;
+  story: Task;
+  projectId: string;
+  mutate: (payload: UpdateTaskPayload) => void;
+  onShow: (key: ScoreKey, text: string) => void;
+}) {
+  const id = useId();
+  const wire = STORY_FIELD_TO_WIRE[scoreKey];
+  const field = useTaskField({
+    task: story,
+    projectId,
+    field: wire,
+    label,
+    serverValue: story[scoreKey] == null ? '' : String(story[scoreKey]),
+    toPatch: (v) => ({ [wire]: toNumber(v) }),
+    mutate,
+  });
+  useEffect(() => onShow(scoreKey, field.value), [onShow, scoreKey, field.value]);
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-xs font-medium text-neutral-text-secondary">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="number"
+        inputMode="decimal"
+        step={step}
+        min={0}
+        value={field.value}
+        onChange={(e) => field.onChange(e.target.value)}
+        onBlur={field.commit}
+        onKeyDown={fieldKeys(field)}
+        aria-invalid={field.write?.status === 'failed' || undefined}
+        className={`tppm-mono h-9 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 ${fieldWriteClass(field.write)}`}
+      />
+      <FieldWriteStatus write={field.write} inputId={id} />
+    </div>
   );
 }

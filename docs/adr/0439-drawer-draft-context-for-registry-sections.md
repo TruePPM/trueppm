@@ -1,7 +1,8 @@
 # ADR-0439: Batched-edit draft for registry sections via TaskDraftContext
 
 ## Status
-Accepted
+Superseded by ADR-1716 (2026-12-26): task fields commit on leave, so there is no draft to
+bind a section into. `TaskDraftContext` is deleted.
 
 Extends ADR-0050 (task-detail section registry) and the web-rule 217 editable-
 surface contract. Complements ADR-0437 (#1978 non-modal drawer) — that ADR owns

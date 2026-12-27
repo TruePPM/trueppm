@@ -140,14 +140,12 @@ A task that was still **pending acceptance** when it was deleted or taken out
 never entered the commitment, so nothing is recorded as removed: its pending row
 is marked **Reverted** and drops out of the list of things to decide.
 
-**Undo** on the delete toast (within about 15 seconds of the delete) puts the task back as
+**Undo** within a minute of the delete puts the task back as
 committed work: its removal is marked **Reverted**, no new addition is created, and
 the leads get no second notice. A removal notice they have not opened is marked
 read, and one they already opened is relabeled "Reverted". Restoring a deleted task
-from the Trash after that window counts as a new addition, and waits for acceptance
-like any other. The same goes for an Undo pressed after the window, for example when
-the toast was held open by hovering or focusing it, or in the later part of a large
-multi-select Undo. Undoing an ungroup that took its wrapper task out of a running
+from the Trash counts as a new addition, and waits for acceptance
+like any other. The same goes for ⌘Z pressed more than a minute after the delete. Undoing an ungroup that took its wrapper task out of a running
 sprint reverts the removal the same way.
 
 *Screenshot TODO: Board sprint panel header showing the `⚠ 3 tasks added

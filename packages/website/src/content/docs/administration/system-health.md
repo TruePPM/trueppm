@@ -56,6 +56,7 @@ green (healthy), amber (needs attention), red (broken), or a **gray hollow ring
 | Dead-letter alerting | permanently-failed Celery tasks | no parked (`dead`) tasks |
 | Notification dispatcher | outbound email delivery | no permanent failures in the last hour, no aging queue, credential usable |
 | Retention purge | the most recent purge run | last run succeeded (`ok`) |
+| Trash purge (ships in 0.5) | the last nightly purge of deleted tasks and other tombstones | last run succeeded (`ok`); `warn` when it skipped a project, `crit` when it failed |
 
 :::note[Ships in 0.5]
 **A refused recalculation.** A recalculation the scheduler refuses because of stored data (a

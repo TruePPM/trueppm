@@ -508,11 +508,14 @@ Other changes you will notice with the flag on:
   only place the app states where you are.
 - **One status pill** in the top bar replaces the stacked status banners: it
   shows the highest-priority condition (offline, signed out,
-  rate limiting off, offline changes that were not saved, failed writes, paused
+  rate limiting off, offline changes that were not saved, changes not saved, paused
   live updates, syncing) and folds the rest behind a "+N" you can hover or focus.
   Changes made offline and still waiting to send count toward "Offline · n
   changes pending" and, once you reconnect, "Syncing n…". When nothing is wrong
-  it reads "Synced". The signed-out bar with its **Sign in again** button still
+  it will read "Synced" with the server's time of your last saved change, for
+  example "Synced · 09:41". If the server refuses a change the pill will turn red,
+  count it, and open a **Review** list with **Retry** and **Revert** for each one
+  and for all of them. The signed-out bar with its **Sign in again** button still
   appears when it applies, because it carries an action, not just status. A
   read-only demo is not a pill condition: a marker in the top bar
   [says so](/getting-started/try-it/#how-the-demo-says-it-is-read-only).

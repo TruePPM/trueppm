@@ -340,7 +340,7 @@ def test_unguarded_delete_of_the_last_child_breaks_recalculation(
     _recalculate(project)
     with patch("trueppm_api.apps.projects.views.task_delete_block", return_value=None):
         response, _ = _send(owner_client, "delete", f"/api/v1/tasks/{tasks['child'].pk}/")
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
     with pytest.raises(SchedulerError):
         _recalculate(project)
 
@@ -379,7 +379,7 @@ def test_delete_that_changes_nothing_the_engine_refuses_is_allowed(
 ) -> None:
     tasks = _parked_container(project, inbound_type, **kwargs)
     response, _ = _send(owner_client, "delete", f"/api/v1/tasks/{tasks['child'].pk}/")
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
     _recalculate(project)
 
 
@@ -390,7 +390,7 @@ def test_delete_is_allowed_while_the_container_keeps_another_child(
     tasks = _parked_container(project)
     _task(project, "Sibling", "1.1.2", status=TaskStatus.BACKLOG)
     response, _ = _send(owner_client, "delete", f"/api/v1/tasks/{tasks['child'].pk}/")
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
     _recalculate(project)
 
 
@@ -403,7 +403,7 @@ def test_delete_in_an_already_broken_project_is_not_refused(
     _link(a, b, "FS")
     _link(b, a, "FS")
     response, _ = _send(owner_client, "delete", f"/api/v1/tasks/{tasks['child'].pk}/")
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
 
 
 @pytest.mark.django_db
@@ -415,7 +415,7 @@ def test_an_ordinary_delete_reads_no_graph(project: Project, owner_client: APICl
     _link(_task(project, "X", "2"), phase, "FS")
     with patch("trueppm_api.apps.projects.summary_link_guard._load_feed") as load:
         response, _ = _send(owner_client, "delete", f"/api/v1/tasks/{child.pk}/")
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
     load.assert_not_called()
 
 
@@ -535,7 +535,7 @@ def test_unguarded_delete_under_a_stale_parent_breaks_recalculation(
     tasks = _stale_parent(project, auto=auto)
     with patch("trueppm_api.apps.projects.views.task_delete_block", return_value=None):
         response, _ = _send(owner_client, "delete", f"/api/v1/tasks/{tasks['child'].pk}/")
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
     with pytest.raises(SchedulerError):
         _recalculate(project)
 

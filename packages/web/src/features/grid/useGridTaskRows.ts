@@ -1,3 +1,4 @@
+import { commitTaskName } from '@/lib/fieldWrites';
 import {
   useCallback,
   useEffect,
@@ -106,8 +107,7 @@ export function useGridTaskRows({ match, sort }: UseGridTaskRowsOptions) {
   const handleRename = useCallback(
     (task: Task, newName: string) => {
       setRenamingId(null);
-      if (newName.trim() === '' || newName === task.name) return;
-      if (projectId) updateTask.mutate({ id: task.id, projectId, name: newName.trim() });
+      if (projectId) commitTaskName(updateTask.mutate, task, projectId, newName);
     },
     [projectId, updateTask],
   );

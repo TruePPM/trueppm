@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { Task } from '@/types';
-import { datableUnscheduledIds, ancestorIdsOf } from './unscheduledSelection';
+import { ancestorIdsOf } from './unscheduledSelection';
 
 function makeTask(overrides: Partial<Task> & { id: string }): Task {
   return {
@@ -28,32 +28,6 @@ function makeTask(overrides: Partial<Task> & { id: string }): Task {
     ...overrides,
   } as Task;
 }
-
-describe('datableUnscheduledIds', () => {
-  it('offers To Do and Backlog rows the tray renders as draggable', () => {
-    const ids = datableUnscheduledIds([
-      makeTask({ id: 'a', status: 'NOT_STARTED' }),
-      makeTask({ id: 'b', status: 'BACKLOG' }),
-    ]);
-    expect(ids).toEqual(['a', 'b']);
-  });
-
-  it('excludes sprint-targeted rows — their dates come from sprint planning', () => {
-    const ids = datableUnscheduledIds([
-      makeTask({ id: 'a', status: 'NOT_STARTED' }),
-      makeTask({ id: 'b', status: 'BACKLOG', sprintId: 's1' }),
-    ]);
-    expect(ids).toEqual(['a']);
-  });
-
-  it('returns an empty list when every row is sprint-targeted', () => {
-    const ids = datableUnscheduledIds([
-      makeTask({ id: 'a', status: 'BACKLOG', sprintId: 's1' }),
-      makeTask({ id: 'b', status: 'BACKLOG', sprintId: 's2' }),
-    ]);
-    expect(ids).toEqual([]);
-  });
-});
 
 describe('ancestorIdsOf', () => {
   const tree = [
@@ -82,10 +56,7 @@ describe('ancestorIdsOf', () => {
   });
 
   it('terminates on a parent loop, and never lists the target as its own ancestor', () => {
-    const cyclic = [
-      makeTask({ id: 'a', parentId: 'b' }),
-      makeTask({ id: 'b', parentId: 'a' }),
-    ];
+    const cyclic = [makeTask({ id: 'a', parentId: 'b' }), makeTask({ id: 'b', parentId: 'a' })];
     // Walks a → b, then sees 'a' already visited and stops. 'a' is the target,
     // so it must not appear in its own ancestor set even though the loop
     // reaches it.

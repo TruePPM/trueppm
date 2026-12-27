@@ -23,7 +23,6 @@ export const ACT_WARNING_BASELINE: Readonly<Record<string, number>> = {
   'src/features/project/ProjectOverviewPage.test.tsx': 1,
   'src/features/schedule/EstimatesTab.test.tsx': 9,
   'src/features/schedule/TaskScheduleStrip.test.tsx': 1,
-  'src/features/schedule/UnscheduledGutter.test.tsx': 2,
   'src/features/schedule/buildMode/BlankOutlineDraftRow.test.tsx': 1,
   'src/features/schedule/export/useScheduleExport.test.ts': 2,
   'src/features/schedule/sections/OverviewSection.test.tsx': 2,

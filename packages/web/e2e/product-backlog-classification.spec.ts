@@ -12,6 +12,7 @@
  * this spec asserts, end to end, including the PATCH body the server receives.
  */
 import { expect, test } from './fixtures/coverage';
+import { TASK_CLASSIFICATION_PATH, classificationAnswer } from './fixtures/classification';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-classify-0000-0000-0000-000000003035';
@@ -122,6 +123,15 @@ async function setup(
       }),
     );
   }
+
+  await page.route(TASK_CLASSIFICATION_PATH, (route) => {
+    const url = new URL(route.request().url());
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(classificationAnswer([EPIC, STORY], 'S1', url.searchParams)),
+    });
+  });
 
   const classified: Array<Record<string, unknown>> = [];
   await page.route('**/api/v1/projects/*/tasks/classification/', async (route) => {

@@ -367,6 +367,11 @@ array — is the correlation handle, **not** `id`. A row rejected because its id
 could not be parsed has no usable id to echo back, and a `create` may legitimately
 omit one.
 
+From 0.5, `dependencies` will also take `deleted`, a list of link ids between tasks of this
+project, and a request may carry only links and no `operations`. Send `created` or `deleted`, not
+both. The response will list what was removed under `dependencies.deleted`. This is how one act that
+linked many tasks is undone in one request.
+
 `skipped` is a documented no-op, never a failure: a `create` whose id matches a
 deleted row, or a classification that crossed a milestone gate.
 

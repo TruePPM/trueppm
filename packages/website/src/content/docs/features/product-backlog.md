@@ -29,7 +29,7 @@ backlog:
 | Board rail and toolbar | "N ideas in the inbox" | Tasks in Backlog status, including any already in a sprint; summary tasks are left out. |
 | Overview forecast | "the remaining sprint work (N pts)" | Points of unfinished, non-epic tasks in sprints that are not completed or canceled. |
 | Sprints health badge | "N tasks in no sprint and no phase" | Tasks in any status with neither; summary tasks and milestones are left out. |
-| Schedule tray | "Ideas · Unscheduled (N)" | Tasks in Backlog status with no dates that you can still schedule; tasks locked to a sprint are listed under their sprint. |
+| Line under the Schedule strip | "+ N Backlog items … aren't counted" | Tasks in Backlog status with no dates that are not in a sprint. Sprint-targeted tasks are counted separately in the same line. |
 | Board Queue layout | "Next up · ready to pull" | Tasks in Not started status; summary tasks are left out. |
 
 ## Landing here after creation
@@ -44,7 +44,7 @@ genuinely empty backlog and a not-yet-arrived one never read the same.
 A **Not [iteration]-assigned** strip (the label follows the project's configured
 iteration term — Sprint by default) summarizes stories with no sprint commitment yet
 and how many of those are still unestimated. It is the same "committed vs. not"
-concept the Schedule view's Unscheduled gutter shows for waterfall work, read here in
+concept the Schedule view's unscheduled counts show for waterfall work, read here in
 backlog terms.
 
 ## Where this lives in the story
@@ -158,12 +158,12 @@ stories underneath it.
   in later.
 - **Edit an epic** — clicking an epic's name opens an **epic detail drawer** (the same
   side panel a story opens into) where you can edit the epic's **name** and **description**.
-  Edits batch behind a **Save** bar that appears only once you have unsaved changes, exactly
-  like the story drawer.
+  In 0.5 neither drawer will have a **Save** button: each field saves when you leave it, and a
+  change the server refuses stays in its field with the reason.
 - **Delete an epic** — each epic group header carries an actions (**⋯**) menu with a
-  **Delete** action. Deleting an epic **never deletes its stories**: they move to the
-  **Ungrouped** group instead, and the confirmation states exactly how many stories are
-  affected before you commit.
+  **Delete** action. Deleting an epic **never deletes its stories**: they show in the
+  **Ungrouped** group. In 0.5 the delete will happen at once and offer **Undo**. The stories
+  keep their link while the epic is in Trash, so Undo or a restore puts them back under it.
 
 Assigning an *existing* story to an epic stays on the story drawer — set or change the
 story's parent epic there. This section is for creating and reorganizing the epics

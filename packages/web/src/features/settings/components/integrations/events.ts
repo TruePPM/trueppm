@@ -42,6 +42,7 @@ export const WEBHOOK_EVENT_CATALOG: WebhookEventGroup[] = [
       { id: 'task.created', label: 'Task created' },
       { id: 'task.updated', label: 'Task updated' },
       { id: 'task.deleted', label: 'Task deleted' },
+      { id: 'task.restored', label: 'Task restored' },
       { id: 'task.assigned', label: 'Task assigned' },
       { id: 'task.assignee_changed', label: 'Task reassigned' },
       { id: 'task.mentioned', label: 'Mentioned in a comment' },

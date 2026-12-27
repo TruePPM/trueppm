@@ -54,7 +54,7 @@ const TASKS = [
     baseline_start: null,
     baseline_finish: null,
     status: 'NOT_STARTED',
-    planned_start: null,
+    planned_start: '2026-03-02',
     sprint: null,
     assignments: [],
   },

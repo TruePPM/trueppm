@@ -13,11 +13,19 @@ export interface StatusSlotInput {
   waitingOnSiblingTab?: boolean;
   rateLimitDisabled: boolean;
   sync: SyncStatus;
+  /**
+   * Changes the server did not save, refused fields included. They wait for the user
+   * whether or not the browser is online, so they are counted apart from `sync`.
+   */
+  notSaved?: number;
+  /** The last server-acknowledged write, already formatted, e.g. "09:41". */
+  syncedAt?: string | null;
   /** Offline changes the server refused, that conflicted, or that expired unsent (ADR-1523 §6). */
   offlineUnsaved?: number;
 }
 
-type StatusSlotTone = 'quiet' | 'warn';
+/** `critical` is only for a write the server did not save: blocked work, not a notice. */
+type StatusSlotTone = 'quiet' | 'warn' | 'critical';
 
 export interface StatusSlotModel {
   /** Stable identifier of the winning condition — the thing tests and the "+N" count key on. */
@@ -70,7 +78,8 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
         pending > 0
           ? `Offline · ${pending} ${pending === 1 ? 'change' : 'changes'} pending`
           : 'Offline',
-      tone: 'warn',
+      // Neutral: nothing has failed, the changes are waiting.
+      tone: 'quiet',
     });
   }
   if (input.sessionExpired) {
@@ -99,15 +108,16 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
   // The sync machine already folds offline into its own `offline` kind; that
   // case is carried by the `offline` candidate above, so only the states that
   // add information past connectivity are candidates here.
+  const notSaved = input.notSaved ?? (input.sync.kind === 'error' ? input.sync.errorCount : 0);
+  if (notSaved > 0) {
+    active.push({
+      kind: 'sync-error',
+      label: `${notSaved} ${notSaved === 1 ? 'change' : 'changes'} not saved`,
+      tone: 'critical',
+    });
+  }
   if (input.online) {
-    if (input.sync.kind === 'error') {
-      const n = input.sync.errorCount;
-      active.push({
-        kind: 'sync-error',
-        label: `${n} ${n === 1 ? 'write' : 'writes'} failed`,
-        tone: 'warn',
-      });
-    } else if (input.sync.kind === 'stale') {
+    if (input.sync.kind === 'stale') {
       active.push({ kind: 'sync-stale', label: 'Live updates paused', tone: 'warn' });
     } else if (input.sync.kind === 'syncing') {
       active.push({ kind: 'syncing', label: `Syncing ${input.sync.count}…`, tone: 'quiet' });
@@ -115,7 +125,13 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
   }
 
   if (active.length === 0) {
-    return { kind: 'synced', label: 'Synced', tone: 'quiet', more: 0, folded: [] };
+    return {
+      kind: 'synced',
+      label: input.syncedAt ? `Synced · ${input.syncedAt}` : 'Synced',
+      tone: 'quiet',
+      more: 0,
+      folded: [],
+    };
   }
   const [head, ...rest] = active;
   return {

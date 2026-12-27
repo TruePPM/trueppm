@@ -136,7 +136,7 @@ def test_deleting_a_task_in_an_archived_project_is_refused(
 def test_deleting_a_task_in_a_live_project_still_works(client: APIClient, live: Project) -> None:
     task = _task(live, "doomed")
     resp = client.delete(f"/api/v1/tasks/{task.pk}/")
-    assert resp.status_code == 204, resp.data
+    assert resp.status_code == 200, resp.data
     task.refresh_from_db()
     assert task.is_deleted is True
 

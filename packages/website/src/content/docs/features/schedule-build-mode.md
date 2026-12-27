@@ -79,14 +79,14 @@ The Schedule list is in one of three focus states at any time. The same keys do 
 | ⌘ Z / Ctrl + Z | Undo the most recent structural change — a move, indent, outdent, reorder, or grouping. While a paste receipt strip is showing, undoes the paste instead. See [Undoing a structural change](#undoing-a-structural-change) |
 | F8 | Jump to the next row that needs attention — an unresolved `@owner` mention, a pasted row nobody has given a duration yet, or a row a recent paste couldn't infer an owner for |
 | Shift + F8 | Jump to the previous such row |
-| F7 | Jump to the next row that still **needs dates** — no committed start yet |
-| Shift + F7 | Jump to the previous such row |
+| F7 | Jump to the next unscheduled task. From 0.5 this walks the tasks that **can be placed** first, then the ones that are **not linked**, and says which |
+| Shift + F7 | Jump to the previous one |
 | Alt + A | Toggle **Author** / **Read** mode for the whole Schedule (see below) — persists per project, per browser |
 | Space | Mark the focused row complete / un-complete |
 | ⌘ D / Ctrl + D | Duplicate the row **and its subtree**, appended below with "(copy)" on the duplicated root only — neither **dependencies** (including those internal to the subtree) nor **assignees** are cloned, matching single-row duplicate's existing rule. A toast after the duplicate says so, and offers **Copy assignees** when a source row had any (when the duplicate also lands in an active sprint, the toast offers that sprint's **Undo** instead). With a multi-row selection, duplicates every top-level selected row as its own subtree |
 | Right-click | Open the row context menu (Edit / Indent / Outdent / Move to… / Convert to milestone / Delete) |
 | Hover a row | Reveal its row controls: **`+`** (insert below), **`⇤`** (outdent), **`⇥`** (indent) and **`◆`** (toggle milestone) — the same acts as the menu, one click each |
-| Delete / Backspace | Delete the focused row — or, with a multi-row selection active, every selected row (no confirm; undo via re-adding, or the delete toast's Undo action) |
+| Delete / Backspace | Delete the focused row — or, with a multi-row selection active, every selected row, with everything under it. There is no confirmation. **Undo** in the message that follows, or ⌘ Z, brings back the rows, their links and their places (one Undo for the whole selection, from 0.5) |
 | Esc | Clear the current selection or row focus |
 
 ### A blank project is a canvas
@@ -108,7 +108,7 @@ A project with no tasks opens as a working surface, not an empty card:
 ### Rows without dates are legal
 
 A row with no committed start is not an error. It renders with em-dashes and joins
-the **needs dates** count, which `F7` / `Shift + F7` walk. Getting the shape down
+the [unscheduled counts](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline), which `F7` / `Shift + F7` walk. Getting the shape down
 first and dating it afterwards is a normal way to plan, so the outline never refuses
 a row for want of a date.
 
@@ -322,7 +322,7 @@ press **Undo** on the entry.
 | Reordering rows within a level | Yes |
 | Grouping rows into a phase | Yes — the phase is removed again |
 | Ungrouping a phase | Yes — the phase comes back **with its original name, notes and links** |
-| Deleting a row | Yes, but through the delete toast's own **Undo**, not ⌘ Z |
+| Deleting rows | Yes. Up to 0.4 only through the delete message's own **Undo**; from 0.5 ⌘ Z works too |
 | Duplicating a row (`⌘ D`) | **No** — delete the copy instead |
 | Turning a row into a milestone | **Not through ⌘ Z** — press the row's **`◆`** again (or **Milestone** in the row menu) and it is an item again, at the estimate it had before |
 | Adding a single row | **No** — delete it |
@@ -624,10 +624,9 @@ reader; nothing on the Timeline is a decorative image.
 
 The mode named in that label is the **rolled-up** one — the same value the outline's mode
 chip shows, not the row's own stored field. A phase whose subtree mixes modes is announced
-as mixed and names what it is mixed from ("…, Mixed delivery — this branch contains gated
-and scrum work"). A waterfall row is announced without a mode suffix at all, matching the
-outline, where the baseline deliberately draws no chip and no gutter: on a 400-row gated
-plan the alternative is 400 identical announcements with nothing on screen to match them.
+as mixed and names what it is mixed from ("…, Mixed delivery — this branch contains waterfall
+and scrum work"). The outline leaves a row in the project's default mode blank.
+In 0.5 that row will be announced with its mode too.
 See [Task classification](/features/task-classification/#seeing-the-split-without-auditing-it).
 
 A task's delivery mode (Waterfall, Scrum, Kanban) is never shown by color alone on the

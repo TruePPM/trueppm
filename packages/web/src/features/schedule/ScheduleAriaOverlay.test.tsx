@@ -263,10 +263,10 @@ describe('buildTaskAriaLabel (rule 69 canonical format)', () => {
     );
   });
 
-  it('drops the suffix for a baseline row, matching the chip that draws nothing', () => {
+  it('names the mode of a row that draws no chip', () => {
     const t = makeTask('t1', 'Design', { deliveryMode: 'waterfall' });
     expect(buildTaskAriaLabel(t, undefined, { kind: 'waterfall', parts: ['waterfall'] })).toBe(
-      'Design, 5 days, starts Apr 6, finishes Apr 10',
+      'Design, 5 days, starts Apr 6, finishes Apr 10, Waterfall delivery',
     );
   });
 

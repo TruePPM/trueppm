@@ -29,6 +29,7 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { CreateDispatcher } from './CreateDispatcher';
 import { GlobalTaskDrawer } from './GlobalTaskDrawer';
 import { ToastHost } from '@/components/Toast';
+import { TaskTrashHost } from '@/features/taskDelete/TaskTrashHost';
 import { SlipReasonDialog } from '@/components/dialog/SlipReasonDialog';
 import { EmptyStateAnnouncer } from '@/components/EmptyStateAnnouncer';
 import { DisplayFormatSync } from './DisplayFormatSync';
@@ -239,6 +240,7 @@ export function AppShell() {
           for app-wide confirmations (create/complete/save/pin/theme). Board-local
           notices stay in BoardDropNotice (rule 170). */}
       <ToastHost />
+      <TaskTrashHost />
       <SlipReasonDialog />
 
       {/* The React Query devtools panel is opt-in: it occupies screen real estate,

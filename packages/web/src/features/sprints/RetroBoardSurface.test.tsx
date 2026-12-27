@@ -1,3 +1,4 @@
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { screen, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -408,7 +409,7 @@ describe('RetroBoardSurface — sticky edit / LWW reconcile', () => {
 
   it('never times out the reconcile toast while it holds focus (rule 378, WCAG 2.2.1)', async () => {
     // Undo here is the only route back to the local text a peer's write replaced,
-    // so the 8s dwell must stop while a keyboard user is on the button (#3356).
+    // so the dwell must stop while a keyboard user is on the button (#3356).
     mocks.updateItem.mutate.mockImplementation(
       (
         _vars: unknown,
@@ -433,7 +434,7 @@ describe('RetroBoardSurface — sticky edit / LWW reconcile', () => {
       // passing against a toast whose timer is simply broken.
       fireEvent.blur(undo);
       act(() => {
-        vi.advanceTimersByTime(8_000);
+        vi.advanceTimersByTime(UNDO_WINDOW_MS);
       });
       expect(screen.queryByText(/your version was replaced/i)).not.toBeInTheDocument();
     } finally {

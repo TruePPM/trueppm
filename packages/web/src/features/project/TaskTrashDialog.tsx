@@ -3,6 +3,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { CloseIcon, InboxIcon } from '@/components/Icons';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { toast } from '@/components/Toast';
+import { retentionSentence } from '@/features/taskDelete/deleteReceipt';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useRestoreTask, useTrashedTasks, type TrashedTask } from '@/hooks/useTaskMutations';
 import { LINK_REFUSAL_TOAST_MS, restoreRefusalMessage } from '@/hooks/restoreRefusal';
@@ -73,7 +74,8 @@ export function TaskTrashDialog({ projectId, onClose }: TaskTrashDialogProps) {
               Recently deleted
             </h2>
             <p className="mt-0.5 text-xs text-neutral-text-secondary">
-              Tasks deleted from this project, and how long each stays restorable.
+              Tasks deleted from this project.
+              {data ? ` ${retentionSentence(data.retention_days)}.` : ''}
             </p>
           </div>
           <button
@@ -106,7 +108,7 @@ export function TaskTrashDialog({ projectId, onClose }: TaskTrashDialogProps) {
             <EmptyState
               icon={InboxIcon}
               title="Nothing deleted recently"
-              description="Deleted tasks appear here and stay restorable until the retention window closes. Other item types — labels, risks, baselines — are not recoverable once deleted."
+              description="Deleted tasks appear here and can be restored. Other item types — labels, risks, baselines — are not recoverable once deleted."
             />
           ) : (
             <>

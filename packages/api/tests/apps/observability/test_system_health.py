@@ -35,6 +35,7 @@ _COMPONENT_ORDER = [
     "dead_letter",
     "notification_dispatcher",
     "retention_purge",
+    "trash_purge",
 ]
 
 
@@ -306,3 +307,46 @@ class TestBoardEventStorage:
         client = APIClient()
         client.force_authenticate(user=user)
         assert client.get(URL).status_code == 403
+
+
+@pytest.mark.django_db
+class TestTrashPurgeCard:
+    """System health states when Trash was last purged, and whether it failed."""
+
+    def _card(self) -> dict[str, str]:
+        return _components_by_key(_admin_client().get(URL).data)["trash_purge"]
+
+    def test_unknown_until_the_reaper_has_run(self) -> None:
+        assert self._card()["status"] == "unknown"
+
+    def test_a_run_is_recorded_and_healthy(self) -> None:
+        from trueppm_api.apps.sync.tasks import reap_domain_tombstones
+
+        reap_domain_tombstones.apply()
+        card = self._card()
+        assert card["status"] == "ok"
+        assert "0 rows" in card["meta"]
+
+    def test_a_run_that_raised_is_critical(self) -> None:
+        from unittest.mock import patch
+
+        from trueppm_api.apps.sync.tasks import reap_domain_tombstones
+
+        with patch("trueppm_api.apps.sync.tasks._do_reap", side_effect=RuntimeError("disk full")):
+            reap_domain_tombstones.apply()
+        assert self._card()["status"] == "crit"
+
+    def test_a_skipped_project_is_a_warning(self) -> None:
+        from unittest.mock import patch
+
+        from trueppm_api.apps.sync.tasks import reap_domain_tombstones
+
+        def _partial(*, failed_projects: list[str]) -> dict[str, int]:
+            failed_projects.append("p1")
+            return {"projects.task": 3}
+
+        with patch("trueppm_api.apps.sync.tasks._do_reap", side_effect=_partial):
+            reap_domain_tombstones.apply()
+        card = self._card()
+        assert card["status"] == "warn"
+        assert "1 projects skipped" in card["meta"]

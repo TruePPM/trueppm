@@ -202,7 +202,7 @@ def test_a_phase_reads_false_and_gets_its_answer_back(client: APIClient, project
 
     # A duration sent for a phase does not reach the parked estimate, so it is no answer.
     _patch(client, parent, duration=9)
-    assert client.delete(f"/api/v1/tasks/{child_id}/").status_code == 204
+    assert client.delete(f"/api/v1/tasks/{child_id}/").status_code == 200
     parent.refresh_from_db()
     assert parent.duration == 1
     assert _served(client, parent) is True

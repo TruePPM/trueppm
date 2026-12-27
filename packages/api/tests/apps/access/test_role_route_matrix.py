@@ -831,6 +831,7 @@ ROLE_GATE_EXEMPT_ENTRIES: frozenset[str] = frozenset(
 NON_MONOTONIC_ENTRIES: frozenset[str] = frozenset(
     {
         "POST api/v1/projects/<pk>/tasks/bulk/::post",
+        "POST api/v1/projects/<pk>/unscheduled/accept/::post",
         "PATCH api/v1/projects/<pk>/tasks/classification/::patch",
         "POST api/v1/projects/<pk>/tasks/group/::post",
         "POST api/v1/projects/<pk>/tasks/ungroup/::post",

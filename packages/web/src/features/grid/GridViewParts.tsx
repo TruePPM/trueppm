@@ -113,7 +113,6 @@ export function GridAddTaskModal({
   return (
     <TaskFormModal
       projectId={projectId}
-      task={null}
       parentId={parentId ?? undefined}
       isMobile={isMobile}
       onClose={onClose}

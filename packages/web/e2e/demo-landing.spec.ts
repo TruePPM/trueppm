@@ -22,6 +22,7 @@ import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 import { expectV2Mode } from './fixtures/schedule-mode';
+import { setupUnscheduled, unscheduledAnswer } from './fixtures/unscheduled';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004050';
 const SIBLING_ID = 'e2e-demo-00000000-0000-0000-0000-000000004051';
@@ -305,56 +306,15 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
 });
 
 test.describe('Demo landing — tray and framing (#4050 A3/A4)', () => {
-  test('the unscheduled tray starts collapsed and does not auto-expand', async ({ page }) => {
+  test('the unscheduled strip shows its counts and opens no tray', async ({ page }) => {
     await landing(page);
+    await setupUnscheduled(page, () => unscheduledAnswer({ unlinked_ids: ['demo-tk4'] }));
     await page.goto(URL);
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
-    const expand = page.getByRole('button', { name: 'Expand unscheduled tasks' });
-    await expect(expand).toBeVisible();
-    // The rows arrive with the first /tasks/ response; give the auto-expand
-    // effect every chance to fire before asserting it did not.
-    await page.waitForTimeout(1200);
-    await expect(expand).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Collapse unscheduled tasks' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Not linked, 1 task' })).toBeVisible();
+    await expect(page.getByRole('region', { name: /^Not linked/ })).toHaveCount(0);
   });
 
-  test('the tray collapses when /edition/ resolves late (#4089)', async ({ page }) => {
-    await landing(page);
-    // Registered after landing(), so it takes precedence over the default
-    // /edition/ mock: the demo flag arrives ~1s after the first task rows.
-    await page.route('**/api/v1/edition/', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          edition: 'community',
-          demo_read_only: true,
-          demo_login_hint: DEMO_HINT,
-          demo_reset_schedule: null,
-        }),
-      });
-    });
-    await page.goto(URL);
-    await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Expand unscheduled tasks' })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(page.getByRole('button', { name: 'Collapse unscheduled tasks' })).toHaveCount(0);
-  });
-
-  test('an expand inside the visit is session-only — nothing is written', async ({ page }) => {
-    await landing(page);
-    await page.goto(URL);
-    await page.getByRole('button', { name: 'Expand unscheduled tasks' }).click();
-    await expect(page.getByRole('button', { name: 'Collapse unscheduled tasks' })).toBeVisible();
-    // The demo login is shared, so a stored expand would be applied to the next
-    // visitor on this browser, who never asked for it.
-    const stored = await page.evaluate(() =>
-      window.localStorage.getItem('trueppm.gantt.unscheduledGutter.collapsed'),
-    );
-    expect(stored).toBeNull();
-  });
 });
 
 test.describe('Demo landing — negative control: a normal install is unchanged', () => {

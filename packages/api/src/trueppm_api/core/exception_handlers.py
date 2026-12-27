@@ -113,6 +113,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "signed_url_external",
         "signed_url_invalid_ttl",
         "signed_url_ttl_out_of_range",
+        "stale_schedule",
         "subtask_on_phase",
         "summary_rollup_locked",
         "summary_start_link",

@@ -8,7 +8,11 @@ import {
   parseGuardrailBlockedError,
   type GuardrailWarning,
   type GuardrailBlockedError,
+  type UpdateTaskPayload,
 } from '@/hooks/useTaskMutations';
+import { FieldWriteStatus } from '@/components/FieldWrite/FieldWriteStatus';
+import { sendFieldWrite } from '@/lib/fieldWrites';
+import { fieldWriteKey, useFieldWrite, useFieldWriteStore } from '@/stores/fieldWriteStore';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import type { ApiSprint, Task } from '@/types';
 import { canEditTask } from '@/lib/roles';
@@ -46,6 +50,7 @@ function SprintAssignmentControl({
   task,
   itl,
   isPending,
+  value,
   onChange,
   onRetry,
 }: {
@@ -57,6 +62,8 @@ function SprintAssignmentControl({
   task: Task;
   itl: ReturnType<typeof useIterationLabel>;
   isPending: boolean;
+  /** What the picker shows: a refused choice stays until it is retried or reverted. */
+  value: string;
   onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
   onRetry: () => void;
 }) {
@@ -100,7 +107,8 @@ function SprintAssignmentControl({
   return (
     <select
       aria-label={`${itl.singular} assignment`}
-      value={task.sprintId ?? ''}
+      id="sprint-assignment"
+      value={value}
       onChange={onChange}
       disabled={isPending}
       className={SELECT_CLASS}
@@ -134,6 +142,7 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
   const task = tasks?.find((t) => t.id === taskId);
   const { sprints, isLoading, error, refetch } = useSprints(projectId);
   const { mutate: updateTask, isPending } = useUpdateTask();
+  const write = useFieldWrite(taskId, 'sprint');
 
   // ADR-0133/1142: gate write controls off the server-derived verdict; fall back to the client role rule only when absent.
   const editable = canEdit ?? canEditTask(userRole);
@@ -175,9 +184,8 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
   function assignSprint(value: string | null, prior: string | null) {
     setBlock(null);
     setWarnings([]);
-    updateTask(
-      { id: taskId, projectId, sprint: value },
-      {
+    const send = (payload: UpdateTaskPayload) =>
+      updateTask(payload, {
         onSuccess: (data) => {
           // Warn path: the write succeeded; surface any guardrail warnings with
           // a one-tap override. Remember the prior value so Undo can revert.
@@ -191,10 +199,24 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
           // Block path: the Owner escalated this rule. Show the (non-overridable)
           // block notice; the FK was never changed server-side.
           const b = parseGuardrailBlockedError(err);
-          if (b) setBlock(b);
+          if (!b) return;
+          setBlock(b);
+          // The block notice says it in full, and nothing was left unsaved to retry.
+          useFieldWriteStore.getState().clear(fieldWriteKey(taskId, 'sprint'));
         },
+      });
+    sendFieldWrite(send, {
+      id: taskId,
+      projectId,
+      sprint: value,
+      fieldWrite: {
+        field: 'sprint',
+        label: itl.singular,
+        taskName: task?.name ?? '',
+        value: value ?? '',
+        display: sprints.find((s) => s.id === value)?.name ?? `No ${itl.lower}`,
       },
-    );
+    });
   }
 
   function handleChange(e: ChangeEvent<HTMLSelectElement>) {
@@ -229,9 +251,11 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
           task={task}
           itl={itl}
           isPending={isPending}
+          value={write?.value ?? task.sprintId ?? ''}
           onChange={handleChange}
           onRetry={() => refetch?.()}
         />
+        <FieldWriteStatus write={write} inputId="sprint-assignment" className="mt-1" />
       </div>
 
       {block && <GuardrailBlock detail={block.detail} onDismiss={() => setBlock(null)} />}

@@ -45,6 +45,7 @@ const MAX_COL_WIDTH = 400;
 const COLUMN_DISPLAY_NAME: Record<ColumnKey, string> = {
   wbs: 'Work breakdown structure',
   task: ROW_VOCABULARY.header.rowColumn,
+  mode: 'Delivery mode',
   links: 'Dependency links',
   dur: 'Duration',
   start: 'Start date',
@@ -225,6 +226,18 @@ export function TaskListHeader({
           maxWidth={maxTaskWidth}
         />
       </span>
+
+      {visible.mode && (
+        <span
+          className="relative shrink-0 px-1"
+          style={{ width: widths.mode }}
+          role="columnheader"
+          aria-label="Delivery mode"
+        >
+          Mode
+          <ResizeHandle colKey="mode" setWidth={setWidth} currentWidth={widths.mode} />
+        </span>
+      )}
 
       {/* Links column (#3023) — immediately right of the name, where the design
           puts it, so the flag and the name a planner is reading are adjacent. */}

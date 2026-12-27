@@ -151,9 +151,7 @@ describe('a dwell is not re-armable by an unrelated re-render (#3394)', () => {
       ),
     ).toBe(false);
     // …and a callback dep on an effect with NO timer is not this defect.
-    expect(
-      REARMABLE_TIMER.test('useEffect(() => {\n  onReady();\n}, [onReady]);'),
-    ).toBe(false);
+    expect(REARMABLE_TIMER.test('useEffect(() => {\n  onReady();\n}, [onReady]);')).toBe(false);
     // The narrowing that matters, pinned so it cannot silently come undone. A first
     // draft let the match run past the closing `}, [` and pick up the NEXT effect's
     // dep array, which reported 5 files — `RiskDrawer`, `MonteCarloDetailPanel`,
@@ -242,12 +240,6 @@ describe('pausable auto-dismiss has exactly one implementation (#3356)', () => {
       'components/Toast/ToastHost.tsx',
       'features/schedule/ScheduleView.tsx',
       'features/sprints/RetroBoardSurface.tsx',
-      // The fifth member, converted in #3394 on an opt-in that keeps its mount
-      // autofocus outside the pause. It was the one ALLOWLIST entry naming a
-      // *pending decision* rather than a permanent exemption, so landing the
-      // decision had to move it to this list — an allowlist nobody ever empties is
-      // a backlog with a guard's name on it.
-      'features/grid/ConfirmDeleteStrip.tsx',
       // Converted in #3447. Its ALLOWLIST reason ("has an equivalent inline pause")
       // was true of the pause and silent about the re-arm: both of its timer effects
       // depended on an `onDismiss` every call site passed as an inline arrow, so a

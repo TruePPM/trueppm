@@ -78,7 +78,7 @@ def admin_client(user: object, project: Project) -> APIClient:
 
 
 def test_event_type_cap() -> None:
-    """The OSS webhook event set is capped at 32 — a 33rd requires its own ADR.
+    """The OSS webhook event set is capped at 33 — a 34th requires its own ADR.
 
     If this fails because someone added a new WebhookEventType, do not just bump
     the number: the cap is the gate against per-customer event proliferation
@@ -89,10 +89,10 @@ def test_event_type_cap() -> None:
     added six more (change_undone, scope_change_requested, changeset.opened,
     changeset.entry_added, changeset.entry_reasoned, baseline.kept), 20→26;
     #5127 added sprint.commitment_at_risk, 26→27; ADR-1687 added five
-    record-keeping events, 27→32.
+    record-keeping events, 27→32; ADR-1719 added task.restored, 32→33.
     """
     assert len(ALL_WEBHOOK_EVENTS) == OSS_WEBHOOK_EVENT_CAP
-    assert OSS_WEBHOOK_EVENT_CAP == 32
+    assert OSS_WEBHOOK_EVENT_CAP == 33
     assert set(ALL_WEBHOOK_EVENTS) == {
         "sprint.commitment_at_risk",
         "time_entry.logged",
@@ -103,6 +103,7 @@ def test_event_type_cap() -> None:
         "task.created",
         "task.updated",
         "task.deleted",
+        "task.restored",
         "dependency.created",
         "dependency.deleted",
         "schedule.recalculated",

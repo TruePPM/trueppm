@@ -51,6 +51,8 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
     "get_sprint_scope_changes": frozenset({"sprint_id"}),
     "get_sprint_velocity": frozenset({"project_id"}),
     "get_task": frozenset({"task_id"}),
+    "get_task_classification": frozenset({"project_id", "task_id"}),
+    "get_unscheduled": frozenset({"project_id"}),
     "get_workspace_capabilities": frozenset(),
     "list_baseline_decisions": frozenset({"project_id"}),
     "list_baselines": frozenset({"project_id"}),

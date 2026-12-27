@@ -2,7 +2,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ApiChangeset, ApiChangesetEntry } from '@/hooks/useChangeset';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
-import { ChangesetSheet, KEEP_UNDO_MS, finishImpact, shortBaselineName } from './ChangesetSheet';
+import { ChangesetSheet, finishImpact, shortBaselineName } from './ChangesetSheet';
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import {
   ChangesetIndicator,
   ChangesetReasonLine,
@@ -225,7 +226,7 @@ describe('ChangesetSheet (phone, Pass 5 4A)', () => {
       expect(toastAction).toHaveBeenCalled();
       expect(decideMutate).not.toHaveBeenCalled();
       void act(() => {
-        vi.advanceTimersByTime(KEEP_UNDO_MS);
+        vi.advanceTimersByTime(UNDO_WINDOW_MS);
       });
       expect(decideMutate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'kept' }));
     } finally {
@@ -242,7 +243,7 @@ describe('ChangesetSheet (phone, Pass 5 4A)', () => {
       const action = toastAction.mock.calls[0][1] as { onClick: () => void };
       action.onClick();
       void act(() => {
-        vi.advanceTimersByTime(KEEP_UNDO_MS);
+        vi.advanceTimersByTime(UNDO_WINDOW_MS);
       });
       expect(decideMutate).not.toHaveBeenCalled();
     } finally {

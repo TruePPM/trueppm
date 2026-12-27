@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { DeliveryMode, GovernanceClass } from '@/types';
+import type { DeliveryMode, GovernanceClass, RollupBasis, WorkMode } from '@/types';
 
 /**
  * `PATCH /api/v1/projects/{id}/tasks/classification/` — the two-axis subtree
@@ -105,6 +105,82 @@ export function useClassifySubtree() {
       // rather than the subtree — `useScheduleTasks`' poll would pick it up
       // eventually, but "eventually" is not a receipt.
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['task-classification', variables.projectId],
+      });
     },
+  });
+}
+
+/** What the cascade described by the query would do. Nothing is written. */
+export interface ClassificationDryRun {
+  rows_changed: number;
+  milestones_skipped: number;
+  overrides_kept: number;
+  rolls_up_as: { before: RollupBasis; after: RollupBasis };
+  /** Open, pointed Scrum tasks, which the forecast samples from team velocity. */
+  velocity_sampled_tasks: { before: number; after: number };
+}
+
+/** `GET /projects/{id}/tasks/{task}/classification/` (#3300). */
+export interface TaskClassificationState {
+  task_id: string;
+  delivery_mode: DeliveryMode;
+  governance_class: GovernanceClass;
+  default_delivery_mode: DeliveryMode;
+  default_governance_class: GovernanceClass;
+  rolls_up_as: RollupBasis;
+  /** The tasks inside a phase, by mode. All zero on a task. */
+  mode_counts: Record<WorkMode, number>;
+  milestones_not_counted: number;
+  delivery_mode_changed_by: string | null;
+  delivery_mode_changed_at: string | null;
+  governance_class_changed_by: string | null;
+  governance_class_changed_at: string | null;
+  /** Rows each choice would change. */
+  options: {
+    delivery_mode: Record<WorkMode, number>;
+    governance_class: Record<GovernanceClass, number>;
+  };
+  preview: ClassificationDryRun | null;
+  _provenance: { computed_at: string };
+}
+
+export interface ClassificationQuery {
+  delivery_mode?: DeliveryMode;
+  governance_class?: GovernanceClass;
+  cascade?: boolean;
+  preserve_governance_overrides?: boolean;
+}
+
+/**
+ * One task's classification as the server explains it, with a dry run when `query` names
+ * an axis. The answer to the previous query stays in `data` while the next one loads, so
+ * check `isPlaceholderData` before treating `preview` as the answer to this one.
+ *
+ * `version` is the task's `serverVersion`: a saved edit moves it, which refetches.
+ */
+export function useTaskClassificationState(
+  projectId: string | null | undefined,
+  taskId: string | null | undefined,
+  {
+    query = {},
+    version,
+    enabled = true,
+  }: { query?: ClassificationQuery; version?: number; enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: ['task-classification', projectId, taskId, version ?? null, query],
+    queryFn: async ({ signal }) => {
+      const res = await apiClient.get<TaskClassificationState>(
+        `/projects/${projectId}/tasks/${taskId}/classification/`,
+        { params: query, signal },
+      );
+      return res.data;
+    },
+    enabled: enabled && Boolean(projectId) && Boolean(taskId),
+    placeholderData: (previous, previousQuery) =>
+      // Never one task's facts under another task's name.
+      previousQuery?.queryKey[2] === taskId ? keepPreviousData(previous) : undefined,
   });
 }

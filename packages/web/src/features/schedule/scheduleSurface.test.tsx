@@ -26,6 +26,7 @@ import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
 const WIDTHS: ColumnWidths['widths'] = {
   wbs: 48,
   task: 220,
+  mode: 96,
   links: 76,
   dur: 52,
   start: 74,
@@ -39,6 +40,7 @@ const WIDTHS: ColumnWidths['widths'] = {
 const ALL_VISIBLE: ColumnWidths['visible'] = {
   wbs: true,
   task: true,
+  mode: true,
   links: true,
   dur: true,
   start: true,
@@ -79,6 +81,7 @@ describe('scheduleSurface — column profile (#2960)', () => {
     expect(surfaceColumnVisibility('timeline', ALL_VISIBLE)).toEqual({
       wbs: true,
       task: true,
+      mode: true,
       links: false,
       dur: false,
       start: false,
@@ -96,18 +99,21 @@ describe('scheduleSurface — column profile (#2960)', () => {
     // neither may put back what the other took away.
     const wbsOff = { ...ALL_VISIBLE, wbs: false };
     expect(surfaceColumnVisibility('timeline', wbsOff).wbs).toBe(false);
-    expect(surfaceOutlineWidth('timeline', WIDTHS, wbsOff)).toBe(WIDTHS.task);
+    expect(surfaceOutlineWidth('timeline', WIDTHS, wbsOff)).toBe(WIDTHS.task + WIDTHS.mode);
   });
 
   it('sums the outline width over the surface profile', () => {
     const gridTotal = Object.values(WIDTHS).reduce((a, b) => a + b, 0);
     expect(surfaceOutlineWidth('grid', WIDTHS, ALL_VISIBLE)).toBe(gridTotal);
-    expect(surfaceOutlineWidth('timeline', WIDTHS, ALL_VISIBLE)).toBe(WIDTHS.wbs + WIDTHS.task);
+    expect(surfaceOutlineWidth('timeline', WIDTHS, ALL_VISIBLE)).toBe(
+      WIDTHS.wbs + WIDTHS.task + WIDTHS.mode,
+    );
   });
 
   it('offers only the toggles the surface can honour, and never the locked Task column', () => {
     expect(surfaceToggleableColumns('grid')).toEqual([
       'wbs',
+      'mode',
       'links',
       'dur',
       'start',
@@ -117,9 +123,8 @@ describe('scheduleSurface — column profile (#2960)', () => {
       'totalFloat',
       'freeFloat',
     ]);
-    // A one-item section, on purpose: three checkboxes that change nothing would
-    // be worse, and hiding the section takes away the one that works.
-    expect(surfaceToggleableColumns('timeline')).toEqual(['wbs']);
+    // Only the toggles that do something here.
+    expect(surfaceToggleableColumns('timeline')).toEqual(['wbs', 'mode']);
     expect(surfaceToggleableColumns('timeline')).not.toContain('task');
   });
 });
@@ -155,13 +160,13 @@ describe('scheduleSurface — geometry at both pointer classes (#2960/#2997)', (
     // The lanes are rendered inside the panel's fixed-width box and subtracted
     // from no column, so a box that omits one overruns by exactly that lane.
     // Stated against the shared resolver rather than as literals: #3026's nudge
-    // lane moved both numbers (268 → 302 fine, 312 → 402 coarse), and a test
+    // lane moved both numbers (268 → 302 fine, 312 → 402 coarse, before the Mode column), and a test
     // carrying the old constants would have gone on describing a geometry
     // nothing renders.
     const columns = surfaceOutlineWidth('timeline', WIDTHS, ALL_VISIBLE);
-    expect(columns).toBe(268);
+    expect(columns).toBe(364);
     // The reserve used to appear on both sides of this comparison, where it
-    // cancels — the assertion said only `columns === 268`, which the line above
+    // cancels — the assertion said only `columns === 364`, which the line above
     // already says. What is worth pinning is that the box is STRICTLY wider than
     // the columns, i.e. the lanes are added rather than taken out of a column.
     expect(columns + resolveOutlineLeftReserve(false, true)).toBeGreaterThan(columns);
@@ -405,12 +410,13 @@ describe('one row model, two surfaces (#2960)', () => {
     expect(phaseOf(timeline)?.expanded).toBe(phaseOf(grid)?.expanded);
   });
 
-  it('differs ONLY in the columns: ten on the Grid, two on the Timeline', () => {
+  it('differs ONLY in the columns: eleven on the Grid, three on the Timeline', () => {
     const grid = renderSurface('grid');
     const timeline = renderSurface('timeline');
     expect(grid.headers).toEqual([
       'WBS',
       'Item',
+      'Mode',
       'Links',
       'Dur',
       'Start',
@@ -420,7 +426,7 @@ describe('one row model, two surfaces (#2960)', () => {
       'Float',
       'Free',
     ]);
-    expect(timeline.headers).toEqual(['WBS', 'Item']);
+    expect(timeline.headers).toEqual(['WBS', 'Item', 'Mode']);
     // The name column is byte-identical, which is what makes a gate's name "two
     // cells to the left" true on the Timeline as well as the Grid.
     expect(timeline.headers).toContain('Item');
@@ -454,34 +460,34 @@ describe('one row model, two surfaces (#2960)', () => {
   });
 
   it('shrinks the panel box to the columns it actually draws', () => {
-    // 676 + the two 64px float columns (#3344).
-    expect(renderSurface('grid').panelWidth).toBe('804px');
-    expect(renderSurface('timeline').panelWidth).toBe('268px');
+    // 676 + the two 64px float columns (#3344) + the 96px Mode column.
+    expect(renderSurface('grid').panelWidth).toBe('900px');
+    expect(renderSurface('timeline').panelWidth).toBe('364px');
   });
 
   it('carries EVERY left-edge lane in the BOX, not only in the rows', () => {
     // The lanes are leading flex spacers inside the panel's fixed-width box and
     // are subtracted from no column, so a box that omits one lets the row
     // content overrun by exactly that lane — a large fraction of the Timeline's
-    // 268px outline, where on the Grid's 600px it was merely untidy. This is the
+    // 364px outline, where on the Grid's 600px it was merely untidy. This is the
     // assertion that the panel's box and the panel's rows resolve ONE rule
     // (#2960), and since #3026 that rule covers both lanes.
     const mq = stubCoarsePointer(true);
     try {
       const timeline = renderSurface('timeline', { authorable: true });
-      expect(timeline.panelWidth).toBe(`${268 + resolveOutlineLeftReserve(true, true)}px`);
+      expect(timeline.panelWidth).toBe(`${364 + resolveOutlineLeftReserve(true, true)}px`);
       expect(timeline.headerGripReserve).toContain('44px');
 
       // A viewer has neither lane, so gives up nothing — absence, not a hole.
-      expect(renderSurface('timeline').panelWidth).toBe('268px');
+      expect(renderSurface('timeline').panelWidth).toBe('364px');
 
       // …and on a fine pointer the box still carries the nudge lane, which is
       // the change #3026 made to the desktop geometry.
       mq.flip(false);
       expect(renderSurface('timeline', { authorable: true }).panelWidth).toBe(
-        `${268 + resolveOutlineLeftReserve(false, true)}px`,
+        `${364 + resolveOutlineLeftReserve(false, true)}px`,
       );
-      expect(renderSurface('timeline').panelWidth).toBe('268px');
+      expect(renderSurface('timeline').panelWidth).toBe('364px');
     } finally {
       restoreCoarsePointer();
     }

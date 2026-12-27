@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -11,8 +11,7 @@ import { TaskDetailDrawer, SectionList } from './TaskDetailDrawer';
 import { useReportComposerDirty } from './ComposerDirtyContext';
 import { NotesSection } from './sections/NotesSection';
 import { useToastStore } from '@/components/Toast';
-import { useTaskDraft } from './TaskDraftContext';
-import { axiosRefusal } from '@/test/axiosError';
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import { useLastTaskStore } from '@/stores/lastTaskStore';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
@@ -32,40 +31,21 @@ type SavePayload = {
   projectId: string;
   baseVersion?: number;
   name?: string;
+  notes?: string;
+  fieldWrite?: { field: string; value: string; token?: number };
 };
 const mutate = vi.fn<(payload: SavePayload, opts?: { onSuccess?: () => void }) => void>();
-// Mutable mutation state so individual tests can flip the in-flight / failed
-// branches (the save-bar spinner and the "Couldn't save" alert). `mock`-prefixed
-// so the vi.mock factory may close over them.
-let mockIsSaving = false;
-let mockIsError = false;
-// The REAL error object, not a boolean: the drawer now shapes the refusal itself
-// (`describeWriteRefusal`), so a mock that only carried `isError` would exercise
-// the slot and never the wiring (#3332).
-let mockSaveError: unknown = null;
-// `reset` is the mutation's own, NOT `useDirtyDraft`'s — the drawer calls it to
-// retire a refusal when the subject changes or the draft is edited (web-rule 376).
-// Clearing the module-level `mockSaveError` is what makes the mock model TanStack's
-// actual behavior: without it the spy records the call and the error never goes away,
-// which would pass a call-count assertion while the defect is still on screen.
-const resetSaveMutation = vi.fn(() => {
-  mockIsError = false;
-  mockSaveError = null;
-});
 // The view links read the project over TanStack Query; they have their own test.
 vi.mock('./TaskViewLinks', () => ({ TaskViewLinks: () => null }));
-vi.mock('@/hooks/useTaskMutations', () => ({
-  useUpdateTask: () => ({
-    mutate,
-    isPending: mockIsSaving,
-    isError: mockIsError,
-    error: mockSaveError,
-    reset: resetSaveMutation,
-  }),
-}));
+vi.mock('@/hooks/useTaskMutations', () => ({ useUpdateTask: () => ({ mutate }) }));
 
 // Spy on navigation so the Expand → full-page path is assertable while keeping
 // the real MemoryRouter (imported below) for the surrounding route context.
+const deleteTasks = vi.hoisted(() => vi.fn());
+vi.mock('@/features/taskDelete/useTaskDelete', () => ({
+  useTaskDelete: () => ({ deleteTasks }),
+}));
+
 const navigateSpy = vi.fn();
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
@@ -131,16 +111,18 @@ vi.mock('./whyCritical/WhyCriticalSection', () => ({
 vi.mock('./TaskScheduleStrip', () => ({ TaskScheduleStrip: () => <div /> }));
 // A minimal controlled stand-in for the real field (which owns a read/edit mode
 // plus scroll restoration, covered by its own suite). It keeps the ONE thing the
-// drawer contract depends on — value in / onChange out — so the notes half of the
-// deferred draft (patch key, conflict label, unsaved marker) is exercisable here.
+// drawer contract depends on — value in, change and blur out — so committing the
+// description is exercisable here.
 vi.mock('./TaskDescriptionField', () => ({
   TaskDescriptionField: ({
     value,
     onChange,
+    onBlur,
     readOnly,
   }: {
     value: string;
     onChange: (v: string) => void;
+    onBlur: () => void;
     readOnly?: boolean;
   }) => (
     <textarea
@@ -148,6 +130,7 @@ vi.mock('./TaskDescriptionField', () => ({
       value={value}
       readOnly={readOnly}
       onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
     />
   ),
 }));
@@ -193,17 +176,16 @@ function renderDrawer(
   );
 }
 
+beforeEach(() => {
+  // Not in afterEach: the unmount that follows it commits a field still being edited.
+  mutate.mockClear();
+  useFieldWriteStore.getState().reset();
+});
 afterEach(() => {
   TASKS = [];
-  mockIsSaving = false;
-  mockIsError = false;
-  mockSaveError = null;
-  resetSaveMutation.mockClear();
   mockBreakpoint = 'lg';
   // The section open/reveal store is module-global and session-scoped by design,
   // so clear it between cases or a reveal leaks into the next test.
-  // The drawer is still mounted here (RTL cleanup runs after this hook), so the
-  // store write must go through act() or React warns the subscribers update unwrapped (#3443).
   act(() => useDrawerSectionStore.setState({ overrides: {}, revealed: {} }));
   document.querySelectorAll('main').forEach((el) => el.remove());
   vi.clearAllMocks();
@@ -290,18 +272,6 @@ beforeAll(() => {
     canRender: onlyDisclosure,
     isPopulated: () => false,
   });
-  // Estimate-draft consumer (#1985) — the contract EstimatesTab opts into, so
-  // the drawer's staged estimate binding can be driven without the real tab.
-  registry.register('task_detail.section', {
-    id: 'test-estimates',
-    priority: 800,
-    title: 'Estimates',
-    tab: 'details',
-    component: () => <EstimateProbe />,
-    canRender: (ctx: unknown) =>
-      (ctx as DrawerSectionContext).task != null &&
-      ((ctx as DrawerSectionContext).task as Task).id === 'estimatetest',
-  });
   registry.register('task_detail.section', {
     id: 'test-notes',
     priority: 6,
@@ -324,38 +294,6 @@ beforeAll(() => {
   });
 });
 
-/**
- * Stands in for EstimatesTab: binds the three staged estimate fields through
- * TaskDraftContext (never through its own endpoint), so Save must carry them.
- */
-function EstimateProbe() {
-  const binding = useTaskDraft();
-  if (!binding) return <div>estimate-probe-unbound</div>;
-  return (
-    <div>
-      <input
-        aria-label="probe optimistic"
-        value={binding.values.optimistic}
-        onChange={(e) => binding.setField('optimistic', e.target.value)}
-      />
-      <input
-        aria-label="probe most likely"
-        value={binding.values.mostLikely}
-        onChange={(e) => binding.setField('mostLikely', e.target.value)}
-      />
-      <input
-        aria-label="probe pessimistic"
-        value={binding.values.pessimistic}
-        onChange={(e) => binding.setField('pessimistic', e.target.value)}
-      />
-      <button type="button" onClick={() => binding.commitField('mostLikely', '42')}>
-        probe-rebaseline
-      </button>
-      <span>{binding.changed.optimistic ? 'optimistic-changed' : 'optimistic-clean'}</span>
-    </div>
-  );
-}
-
 function ComposerProbe() {
   const [text, setText] = useState('');
   useReportComposerDirty(text.trim().length > 0);
@@ -366,77 +304,193 @@ function ComposerProbe() {
   );
 }
 
-describe('TaskDetailDrawer save concurrency (#2038)', () => {
-  it('passes baseVersion from the task serverVersion when saving a name edit', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ serverVersion: 7 });
-    TASKS = [task];
-    renderDrawer(task);
+/**
+ * Wait out the drawer's 50ms move-to-Close before typing. jsdom applies no CSS, so
+ * the hidden mobile sheet's Close takes focus and blurs a field being typed in; a
+ * slow runner reaches that timer mid-word, and a blur is a save (#3261).
+ */
+async function openFocusSettled() {
+  await waitFor(() =>
+    expect(document.activeElement).toHaveAttribute('aria-label', 'Close task detail'),
+  );
+}
 
-    // The drawer renders content in both a desktop and a mobile container (both
-    // present in the DOM, CSS-hidden); scope to the desktop dialog.
-    const dialog = within(screen.getAllByRole('dialog')[0]);
-    const name = dialog.getByLabelText('Task name');
+describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', () => {
+  const tasks = () => {
+    const a = makeTask({ notes: 'Old notes' });
+    const b = makeTask({ id: 't2', name: 'Framing', serverVersion: 3 });
+    TASKS = [a, b];
+    return { a, b };
+  };
+
+  it('renders no Save, Cancel or unsaved marker while a field is being edited', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderDrawer(tasks().a);
+    await openFocusSettled();
+    await user.type(desktop().getByLabelText('Task name'), ' edit');
+    expect(screen.queryByRole('button', { name: /^(Save|Cancel|Discard)/ })).toBeNull();
+    expect(screen.queryByText(/unsaved/i)).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('sends exactly one PATCH, carrying only that field and the version it was read at', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderDrawer(tasks().a);
+    await openFocusSettled();
+    const name = desktop().getByLabelText('Task name');
     await user.clear(name);
     await user.type(name, 'Foundation reworked');
-
-    await user.click(dialog.getByRole('button', { name: 'Save' }));
-
+    await user.tab();
     expect(mutate).toHaveBeenCalledTimes(1);
-    const [payload] = mutate.mock.calls[0];
-    expect(payload).toMatchObject({
+    const { fieldWrite, ...payload } = mutate.mock.calls[0][0];
+    expect(payload).toEqual({
       id: 't1',
       projectId: 'p1',
       baseVersion: 7,
       name: 'Foundation reworked',
     });
+    expect(fieldWrite).toMatchObject({ field: 'name', value: 'Foundation reworked' });
   });
 
-  it('carries baseVersion even when serverVersion is undefined (legacy rows)', async () => {
+  it('sends the name and the description as two writes', async () => {
     const user = userEvent.setup({ delay: null });
-    const task = makeTask({ serverVersion: undefined });
-    TASKS = [task];
-    renderDrawer(task);
-
-    const dialog = within(screen.getAllByRole('dialog')[0]);
-    const name = dialog.getByLabelText('Task name');
-    await user.type(name, ' edit');
-    await user.click(dialog.getByRole('button', { name: 'Save' }));
-
-    expect(mutate).toHaveBeenCalledTimes(1);
-    const [payload] = mutate.mock.calls[0];
-    // baseVersion is explicitly present (undefined) — useUpdateTask treats a
-    // missing header as legacy LWW, so this preserves prior behavior for
-    // pre-version rows while enabling merge for versioned ones.
-    expect('baseVersion' in payload).toBe(true);
-    expect(payload.baseVersion).toBeUndefined();
+    renderDrawer(tasks().a);
+    await openFocusSettled();
+    await user.type(desktop().getByLabelText('Task name'), '!');
+    await user.type(desktop().getByLabelText('Description'), '!');
+    await user.tab();
+    expect(mutate.mock.calls.map(([p]) => [p.name, p.notes])).toEqual([
+      ['Foundation!', undefined],
+      [undefined, 'Old notes!'],
+    ]);
   });
-});
 
-describe('TaskDetailDrawer Cancel during an in-flight save (#2062)', () => {
-  it('baselines exactly what was SENT: edit -> Save -> Cancel -> PATCH lands leaves the reverted draft dirty', async () => {
+  it('writes nothing when a field is entered and left untouched, or left blank', async () => {
     const user = userEvent.setup({ delay: null });
-    const task = makeTask({ name: 'Original' });
-    TASKS = [task];
-    renderDrawer(task);
-
+    renderDrawer(tasks().a);
+    await openFocusSettled();
     const name = desktop().getByLabelText('Task name');
+    await user.click(name);
+    await user.tab();
     await user.clear(name);
-    await user.type(name, 'Sent value');
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
+    await user.tab();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(name).toHaveValue('Foundation');
+  });
+
+  it('Escape reverts the field and keeps the drawer open; the next Escape closes it', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <TaskDetailDrawer task={tasks().a} projectId="p1" onClose={onClose} />
+      </MemoryRouter>,
+    );
+    await openFocusSettled();
+    const name = desktop().getByLabelText('Task name');
+    await user.type(name, ' edit');
+    await user.keyboard('{Escape}');
+    expect(name).toHaveValue('Foundation');
+    expect(onClose).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('commits half-typed text to the OLD task when the host swaps tasks without a blur', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { a, b } = tasks();
+    const view = (task: Task | null) => (
+      <MemoryRouter>
+        <TaskDetailDrawer task={task} projectId="p1" onClose={() => {}} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(a));
+    await openFocusSettled();
+    await user.type(desktop().getByLabelText('Task name'), ' v2');
+    rerender(view(b));
     expect(mutate).toHaveBeenCalledTimes(1);
-    const [, opts] = mutate.mock.calls[0];
+    expect(mutate.mock.calls[0][0]).toMatchObject({ id: 't1', name: 'Foundation v2' });
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Framing');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 
-    // Cancel while the PATCH is still in flight reverts the draft...
-    await user.click(desktop().getByRole('button', { name: 'Cancel' }));
-    expect(desktop().getByLabelText('Task name')).toHaveValue('Original');
+  it("keeps a refused value under its own field, and never on another task's", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { a, b } = tasks();
+    const view = (task: Task) => (
+      <MemoryRouter>
+        <TaskDetailDrawer task={task} projectId="p1" onClose={() => {}} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(a));
+    await openFocusSettled();
+    await user.type(desktop().getByLabelText('Task name'), ' v2');
+    await user.tab();
+    const token = mutate.mock.calls[0][0].fieldWrite?.token ?? -1;
+    const retry = vi.fn();
+    act(() =>
+      useFieldWriteStore
+        .getState()
+        .failed(
+          't1:name',
+          token,
+          { message: 'Name is taken.', detail: null, retryable: false },
+          retry,
+        ),
+    );
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation v2');
+    expect(desktop().getByText('Not saved. Name is taken.')).toBeInTheDocument();
+    expect(desktop().getByTestId('task-save-readout')).toHaveTextContent('1 not saved');
 
-    // ...then the PATCH resolves. The baseline becomes the SENT value, so the
-    // reverted draft now differs from it and the Save bar must come back rather
-    // than the drawer reading clean with the server holding 'Sent value'.
-    act(() => opts?.onSuccess?.());
-    expect(desktop().getByLabelText('Task name')).toHaveValue('Original');
-    expect(desktop().getByRole('button', { name: 'Save' })).toBeEnabled();
+    rerender(view(b));
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Framing');
+    expect(desktop().queryByText(/Name is taken/)).toBeNull();
+    expect(desktop().queryByTestId('task-save-readout')).toBeNull();
+
+    // Reopening the first task shows the value and the reason again.
+    rerender(view(a));
+    // A swap restarts the move-to-Close timer. Drop focus first, so the wait below sees
+    // that move and not a Close that was already focused.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await openFocusSettled();
+    await user.click(desktop().getByRole('button', { name: 'Retry Name of Foundation' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    await user.click(desktop().getByRole('button', { name: 'Revert Name of Foundation' }));
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation');
+    expect(desktop().getByLabelText('Task name')).toHaveFocus();
+  });
+
+  it('refuses the write in Read mode, says so, and keeps the text', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onReadOnlyRefusal = vi.fn();
+    renderDrawer(tasks().a, { readOnly: true, onReadOnlyRefusal });
+    await openFocusSettled();
+    await user.type(desktop().getByLabelText('Task name'), ' edit');
+    await user.tab();
+    expect(onReadOnlyRefusal).toHaveBeenCalledTimes(1);
+    expect(mutate).not.toHaveBeenCalled();
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation edit');
+  });
+
+  it('still asks before an unsent comment is thrown away by a swap', async () => {
+    const user = userEvent.setup({ delay: null });
+    const composer = makeTask({ id: 'composertest', name: 'Composer' });
+    const { b } = tasks();
+    TASKS = [composer, b];
+    const view = (task: Task) => (
+      <MemoryRouter>
+        <TaskDetailDrawer task={task} projectId="p1" onClose={() => {}} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(composer));
+    await user.click(desktop().getByText('Discussion'));
+    await user.click(desktop().getByText('type-comment'));
+    rerender(view(b));
+    const guard = screen.getByRole('alertdialog');
+    expect(within(guard).queryByRole('button', { name: /Save/ })).toBeNull();
+    await user.click(within(guard).getByRole('button', { name: 'Discard & open' }));
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Framing');
   });
 });
 
@@ -450,6 +504,7 @@ describe('TaskDetailDrawer changed-elsewhere signal across all staged fields (#2
     const first = makeTask({ notes: '' });
     TASKS = [first];
     const { rerender } = renderDrawer(first);
+    await openFocusSettled();
     const dialog = within(screen.getAllByRole('dialog')[0]);
     expect(dialog.getByLabelText('Description')).toHaveValue('');
 
@@ -473,67 +528,6 @@ describe('TaskDetailDrawer changed-elsewhere signal across all staged fields (#2
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(dialog.getByLabelText('Description')).toHaveValue('Pour footings before the frost');
   });
-
-  it('warns and names Estimates when the server estimate changes under a dirty draft', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({
-      optimisticDuration: 1,
-      mostLikelyDuration: 2,
-      pessimisticDuration: 3,
-    });
-    TASKS = [task];
-    const { rerender } = renderDrawer(task);
-
-    const dialog = within(screen.getAllByRole('dialog')[0]);
-    // Dirty the draft (edit name), leaving estimates untouched.
-    await user.type(dialog.getByLabelText('Task name'), ' reworked');
-    await waitFor(() =>
-      expect(dialog.getByLabelText('Task name')).toHaveValue('Foundation reworked'),
-    );
-    // No conflict yet.
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-
-    // Someone else changes the estimate on the server (same task identity).
-    const serverEdit = makeTask({
-      optimisticDuration: 9,
-      mostLikelyDuration: 2,
-      pessimisticDuration: 3,
-    });
-    TASKS = [serverEdit];
-    rerender(
-      <MemoryRouter>
-        <TaskDetailDrawer task={serverEdit} projectId="p1" onClose={() => {}} />
-      </MemoryRouter>,
-    );
-
-    // Old code watched only notes → nothing. Now the save bar warns and names it.
-    const alert = screen.getAllByRole('alert')[0];
-    expect(alert).toHaveTextContent(/Estimates changed elsewhere/i);
-    expect(alert).toHaveTextContent(/overwrite that change/i);
-  });
-
-  it('names the Name field when the server renames the task under a dirty draft', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ name: 'Foundation' });
-    TASKS = [task];
-    const { rerender } = renderDrawer(task);
-
-    const dialog = within(screen.getAllByRole('dialog')[0]);
-    await user.type(dialog.getByLabelText('Task name'), ' reworked');
-    await waitFor(() =>
-      expect(dialog.getByLabelText('Task name')).toHaveValue('Foundation reworked'),
-    );
-
-    const serverEdit = makeTask({ name: 'Renamed On Server' });
-    TASKS = [serverEdit];
-    rerender(
-      <MemoryRouter>
-        <TaskDetailDrawer task={serverEdit} projectId="p1" onClose={() => {}} />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(/Name changed elsewhere/i);
-  });
 });
 
 describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
@@ -545,6 +539,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     const dialog = within(screen.getAllByRole('dialog')[0]);
     await user.type(dialog.getByLabelText('Task name'), ' reworked'); // draft is now dirty
@@ -565,7 +560,6 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent(bannerText);
     // The edited value is still on screen — nothing was discarded.
     expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Foundation reworked');
-    // The (now futile) Save bar is suppressed in favor of the banner actions.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Copy my text' })[0]).toBeInTheDocument();
   });
@@ -592,6 +586,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const task = makeTask({ id: 't1', name: 'Foundation' });
     TASKS = [task];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     await user.type(within(screen.getAllByRole('dialog')[0]).getByLabelText('Task name'), ' x');
 
@@ -615,6 +610,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     await user.clear(within(screen.getAllByRole('dialog')[0]).getByLabelText('Task name'));
     await user.type(
@@ -653,6 +649,7 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     // Dirty the draft (name) so the delete path arms the rescue banner.
     await user.type(within(screen.getAllByRole('dialog')[0]).getByLabelText('Task name'), '!');
@@ -748,7 +745,7 @@ describe('TaskDetailDrawer header chips and permission gate', () => {
     expect(desktop().queryByText('CP')).not.toBeInTheDocument();
   });
 
-  it('shows the Esc-to-close hint (not the save bar) while clean', () => {
+  it('shows the Esc-to-close hint and says how edits save', () => {
     const task = makeTask();
     TASKS = [task];
     renderDrawer(task);
@@ -786,209 +783,12 @@ describe('TaskDetailDrawer read mode (#3812, ADR-0776 §5, web rule 302)', () =>
     const task = makeTask({ canEdit: true });
     TASKS = [task];
     renderDrawer(task, { readOnly: true });
+    await openFocusSettled();
 
     const name = desktop().getByLabelText('Task name');
     expect(name).not.toHaveAttribute('readonly');
     await user.type(name, ' edited');
     await waitFor(() => expect(name).toHaveValue('Foundation edited'));
-  });
-
-  it('refuses Save in Read mode without committing, and reports the refusal to the host', async () => {
-    const user = userEvent.setup({ delay: null });
-    const onReadOnlyRefusal = vi.fn();
-    const task = makeTask({ canEdit: true });
-    TASKS = [task];
-    renderDrawer(task, { readOnly: true, onReadOnlyRefusal });
-
-    await user.type(desktop().getByLabelText('Task name'), ' edited');
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-
-    expect(mutate).not.toHaveBeenCalled();
-    expect(onReadOnlyRefusal).toHaveBeenCalledTimes(1);
-    // The draft is not discarded on refusal — the typed edit stays on screen.
-    expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation edited');
-  });
-
-  it('refuses Cmd/Ctrl+S in Read mode the same way, without committing', async () => {
-    const user = userEvent.setup({ delay: null });
-    const onReadOnlyRefusal = vi.fn();
-    const task = makeTask({ canEdit: true, serverVersion: 4 });
-    TASKS = [task];
-    renderDrawer(task, { readOnly: true, onReadOnlyRefusal });
-
-    await user.type(desktop().getByLabelText('Task name'), ' edited');
-    await user.keyboard('{Meta>}s{/Meta}');
-
-    expect(mutate).not.toHaveBeenCalled();
-    expect(onReadOnlyRefusal).toHaveBeenCalledTimes(1);
-  });
-
-  it('commits normally once readOnly is false again, unchanged from pre-#3812 behavior', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ canEdit: true });
-    TASKS = [task];
-    renderDrawer(task, { readOnly: false });
-
-    await user.type(desktop().getByLabelText('Task name'), ' edited');
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-
-    expect(mutate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('TaskDetailDrawer save bar branches', () => {
-  it('raises the save bar naming the changed field once the name is edited', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' X');
-    expect(desktop().getByRole('button', { name: 'Save' })).toBeEnabled();
-    // The polite status region names the changed scope.
-    expect(screen.getAllByText('Unsaved changes: Name')[0]).toBeInTheDocument();
-  });
-
-  it('re-snapshots the baseline on save success so the bar clears', async () => {
-    const user = userEvent.setup({ delay: null });
-    mutate.mockImplementation((_payload, opts) => opts?.onSuccess?.());
-    const task = makeTask();
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' done');
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-
-    // Baseline re-committed → no longer dirty → bar gives way to the Esc hint.
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument(),
-    );
-    expect(desktop().getByText(/to close/i)).toBeInTheDocument();
-  });
-
-  it('keeps a name edit typed while the save is in flight dirty when the save lands (#3658)', async () => {
-    const user = userEvent.setup({ delay: null });
-    let landSave: (() => void) | undefined;
-    mutate.mockImplementation((_payload, opts) => {
-      landSave = opts?.onSuccess;
-    });
-    const task = makeTask();
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' done');
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-    // Typed after Save, before the PATCH resolved.
-    await user.type(desktop().getByLabelText('Task name'), '!');
-    act(() => landSave?.());
-
-    expect(desktop().getByRole('button', { name: 'Save' })).toBeInTheDocument();
-    expect(screen.getAllByText('Unsaved changes: Name')[0]).toBeInTheDocument();
-  });
-
-  it("surfaces the SERVER's refusal in the save bar, with no retry advice on a 400 (#3332)", async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    // Dirty FIRST, then the refusal lands — the real order, and the only one that
-    // survives web-rule 376's "an edit retires the refusal" guard.
-    await user.type(desktop().getByLabelText('Task name'), ' oops');
-    mockIsError = true;
-    mockSaveError = axiosRefusal(400, { name: ['This field may not be blank.'] });
-    rerenderTask(task);
-    const alert = screen.getAllByTestId('dialog-footer-error')[0];
-    expect(alert).toHaveTextContent('This field may not be blank.');
-    // The hardcoded sentence this slot used to render, which discarded the field
-    // error above and then advised the one act a 400 has already ruled out.
-    expect(alert).not.toHaveTextContent(/try again/i);
-  });
-
-  it('falls back to a plain sentence when the failure carries no readable body', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' oops');
-    mockIsError = true;
-    mockSaveError = new Error('Network Error');
-    rerenderTask(task);
-    expect(screen.getAllByTestId('dialog-footer-error')[0]).toHaveTextContent(
-      "Couldn't save the task.",
-    );
-  });
-
-  it('shows the Saving… label and disables Save while the mutation is in flight', async () => {
-    const user = userEvent.setup({ delay: null });
-    mockIsSaving = true;
-    const task = makeTask();
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' wip');
-    const saving = desktop().getByRole('button', { name: 'Saving…' });
-    expect(saving).toBeDisabled();
-    // Cancel stays enabled during a save so the user can always back out.
-    expect(desktop().getByRole('button', { name: 'Cancel' })).toBeEnabled();
-  });
-
-  it('reverts the draft and clears the bar when Cancel is clicked', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ name: 'Foundation' });
-    TASKS = [task];
-    renderDrawer(task);
-
-    const name = desktop().getByLabelText('Task name');
-    await user.type(name, ' edited');
-    await waitFor(() => expect(name).toHaveValue('Foundation edited'));
-    await user.click(desktop().getByRole('button', { name: 'Cancel' }));
-
-    await waitFor(() => expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation'));
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-  });
-
-  it('blocks Save on an out-of-order estimate triple with a validation message', async () => {
-    const user = userEvent.setup({ delay: null });
-    // Complete but out-of-order triple (10 ≤ 5 ≤ 1 is false) → server would 400.
-    const task = makeTask({
-      optimisticDuration: 10,
-      mostLikelyDuration: 5,
-      pessimisticDuration: 1,
-    } as Partial<Task>);
-    TASKS = [task];
-    renderDrawer(task);
-
-    // Dirty via the name so the bar appears while the estimate triple stays invalid.
-    await user.type(desktop().getByLabelText('Task name'), ' x');
-    expect(desktop().getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getAllByText(/Optimistic ≤ Most Likely ≤ Pessimistic/)[0]).toBeInTheDocument();
-  });
-});
-
-describe('TaskDetailDrawer Cmd/Ctrl+S', () => {
-  it('saves the dirty draft on Cmd+S', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ serverVersion: 4 });
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' keyboard');
-    await user.keyboard('{Meta>}s{/Meta}');
-
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toMatchObject({ id: 't1', baseVersion: 4 });
-  });
-
-  it('does not intercept Cmd+S while the draft is clean', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.keyboard('{Meta>}s{/Meta}');
-    expect(mutate).not.toHaveBeenCalled();
   });
 });
 
@@ -1004,54 +804,21 @@ describe('TaskDetailDrawer close guard', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
-  it('raises the unsaved-changes guard when dirty and keeps the drawer on Keep editing', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    const { onClose } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' z');
-    await user.click(screen.getAllByRole('button', { name: 'Close task detail' })[0]);
-
-    const guard = screen.getByRole('alertdialog');
-    expect(within(guard).getByText('Discard unsaved changes?')).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-
-    await user.click(within(guard).getByRole('button', { name: 'Keep editing' }));
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('discards and closes when Discard is chosen from the guard', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    const { onClose } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' z');
-    await user.click(screen.getAllByRole('button', { name: 'Close task detail' })[0]);
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }),
-    );
-
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   // #2153: unstaged composer text must raise the same guard on close, without
-  // masquerading as a scalar edit (no Save bar).
+  // masquerading as a field edit.
   it('raises the guard on close when only a composer has unstaged text', async () => {
     const user = userEvent.setup({ delay: null });
     const task = makeTask({ id: 'composertest' });
     TASKS = [task];
     const { onClose } = renderDrawerHarness(task);
 
-    // Clean start: no Save bar, close is unguarded.
+    // Clean start: close is unguarded.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     // Details-tab registry sections start collapsed — expand the probe's section.
     await user.click(desktop().getByRole('button', { name: /Discussion/i }));
     await user.click(desktop().getByRole('button', { name: 'type-comment' }));
-    // Composer text is NOT a scalar edit — the Save bar stays hidden.
+    // Composer text is not a field edit, so nothing offers to save it.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     // Closing now prompts the guard instead of silently destroying the text.
@@ -1064,6 +831,36 @@ describe('TaskDetailDrawer close guard', () => {
     await user.click(within(guard).getByRole('button', { name: 'Keep editing' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('TaskDetailDrawer delete with unsent text', () => {
+  it('asks before deleting, and Keep editing keeps the task', async () => {
+    const user = userEvent.setup({ delay: null });
+    deleteTasks.mockClear();
+    const task = makeTask({ id: 'notestest', canDelete: true });
+    TASKS = [task];
+    const { onClose } = renderDrawerHarness(task);
+    await user.click(desktop().getByRole('button', { name: /^Notes/ }));
+    await user.type(desktop().getByRole('textbox', { name: /Note body/ }), 'half a note');
+    const chooseDelete = async () => {
+      await user.click(desktop().getByRole('button', { name: /^Actions for/ }));
+      await user.click(screen.getByRole('menuitem', { name: /Delete/ }));
+    };
+
+    await chooseDelete();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }),
+    );
+    expect(deleteTasks).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await chooseDelete();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /Discard/ }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(deleteTasks).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1135,137 +932,6 @@ describe('TaskDetailDrawer expand', () => {
     await user.click(screen.getAllByRole('button', { name: 'Expand to full page' })[0]);
     expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/tasks/t1');
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('guards the expand when dirty and navigates only after Discard', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1' });
-    TASKS = [task];
-    renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' q');
-    await user.click(screen.getAllByRole('button', { name: 'Expand to full page' })[0]);
-    // Guard intercepts — no navigation yet.
-    expect(navigateSpy).not.toHaveBeenCalled();
-
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }),
-    );
-    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/tasks/t1');
-  });
-
-  it('keeps editing (no navigation) when the expand guard is dismissed', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1' });
-    TASKS = [task];
-    renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' q');
-    await user.click(screen.getAllByRole('button', { name: 'Expand to full page' })[0]);
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }),
-    );
-
-    expect(navigateSpy).not.toHaveBeenCalled();
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-  });
-});
-
-describe('TaskDetailDrawer swap-while-dirty', () => {
-  it('reseeds instantly with no guard on a clean swap', () => {
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    rerenderTask(next);
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Framing');
-  });
-
-  it('raises the three-verb guard on a dirty swap and stays put on Keep editing', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask, onSwapCanceled } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    rerenderTask(next);
-
-    const guard = screen.getByRole('alertdialog');
-    expect(guard).toHaveTextContent('Foundation');
-    expect(guard).toHaveTextContent('Framing');
-    expect(within(guard).getByRole('button', { name: 'Save & open' })).toBeInTheDocument();
-
-    await user.click(within(guard).getByRole('button', { name: 'Keep editing' }));
-    // Host asked to restore its prior selection; the current (edited) task stays.
-    expect(onSwapCanceled).toHaveBeenCalledWith('t1');
-    expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Foundation edit');
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-  });
-
-  it('discards the draft and adopts the pending task on Discard & open', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    rerenderTask(next);
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard & open' }),
-    );
-
-    expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Framing');
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-  });
-
-  it('saves the current task then adopts the pending one on Save & open', async () => {
-    const user = userEvent.setup({ delay: null });
-    mutate.mockImplementation((_payload, opts) => opts?.onSuccess?.());
-    const task = makeTask({ id: 't1', name: 'Foundation', serverVersion: 9 });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    rerenderTask(next);
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Save & open' }),
-    );
-
-    // The current task is PATCHed (with its baseVersion) before the swap resolves…
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toMatchObject({ id: 't1', baseVersion: 9 });
-    // …then the drawer adopts the pending task.
-    await waitFor(() => expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Framing'));
-  });
-
-  it('does not save or swap on Save & open when the estimate triple is invalid', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({
-      id: 't1',
-      name: 'Foundation',
-      optimisticDuration: 10,
-      mostLikelyDuration: 5,
-      pessimisticDuration: 1,
-    } as Partial<Task>);
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    rerenderTask(next);
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Save & open' }),
-    );
-
-    // Guard stays open, nothing persisted, pending task never adopted.
-    expect(mutate).not.toHaveBeenCalled();
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Foundation edit');
   });
 });
 
@@ -1401,179 +1067,11 @@ function makeVisible(el: HTMLElement): HTMLElement {
 }
 
 describe('TaskDetailDrawer description (deferred notes draft)', () => {
-  it('batches a description edit into the same PATCH as the name', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ notes: 'pour the slab' } as Partial<Task>);
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.clear(desktop().getByLabelText('Description'));
-    await user.type(desktop().getByLabelText('Description'), 'pour and cure');
-    await user.type(desktop().getByLabelText('Task name'), '!');
-    await waitFor(() =>
-      expect(desktop().getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
-        'pour and cure',
-      ),
-    );
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toMatchObject({
-      name: 'Foundation!',
-      notes: 'pour and cure',
-    });
-  });
-
-  it('names Description (not Name) in the unsaved-scope announcement', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ notes: '' } as Partial<Task>);
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Description'), 'a note');
-    expect(screen.getAllByText('Unsaved changes: Description')[0]).toBeInTheDocument();
-  });
-
   it('renders the description read-only for a non-editable task', () => {
     const task = makeTask({ canEdit: false });
     TASKS = [task];
     renderDrawer(task);
     expect(desktop().getByLabelText('Description')).toHaveAttribute('readonly');
-  });
-});
-
-describe('TaskDetailDrawer staged estimates (#1985)', () => {
-  async function openEstimates(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(desktop().getByRole('button', { name: /^Estimates$/i }));
-  }
-
-  it('carries all three estimate columns in the batched PATCH', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 'estimatetest' });
-    TASKS = [task];
-    renderDrawer(task);
-
-    await openEstimates(user);
-    await user.type(desktop().getByLabelText('probe optimistic'), '2');
-    await user.type(desktop().getByLabelText('probe most likely'), '4');
-    await user.type(desktop().getByLabelText('probe pessimistic'), '6');
-    await waitFor(() =>
-      expect(desktop().getByLabelText<HTMLInputElement>('probe pessimistic').value).toBe('6'),
-    );
-    // The per-field dirty flag the section renders its "•" marker from.
-    expect(desktop().getByText('optimistic-changed')).toBeInTheDocument();
-
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-    expect(mutate.mock.calls[0][0]).toMatchObject({
-      optimistic_duration: 2,
-      most_likely_duration: 4,
-      pessimistic_duration: 6,
-    });
-  });
-
-  it('stages a non-numeric estimate as null rather than NaN', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 'estimatetest' });
-    TASKS = [task];
-    renderDrawer(task);
-
-    await openEstimates(user);
-    await user.type(desktop().getByLabelText('probe optimistic'), 'abc');
-    await waitFor(() =>
-      expect(desktop().getByLabelText<HTMLInputElement>('probe optimistic').value).toBe('abc'),
-    );
-    await user.click(desktop().getByRole('button', { name: 'Save' }));
-
-    expect(mutate.mock.calls[0][0]).toMatchObject({ optimistic_duration: null });
-  });
-
-  it('re-baselines a single field via commitField without raising the save bar', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 'estimatetest' });
-    TASKS = [task];
-    renderDrawer(task);
-
-    await openEstimates(user);
-    await user.click(desktop().getByRole('button', { name: 'probe-rebaseline' }));
-
-    await waitFor(() =>
-      expect(desktop().getByLabelText<HTMLInputElement>('probe most likely').value).toBe('42'),
-    );
-    // A side-write that the server already applied is not a pending edit.
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-  });
-});
-
-describe('TaskDetailDrawer conflict wording (#2172)', () => {
-  const dirtyTask = () =>
-    makeTask({
-      name: 'Foundation',
-      notes: 'orig',
-      optimisticDuration: 1,
-      mostLikelyDuration: 2,
-      pessimisticDuration: 3,
-    } as Partial<Task>);
-
-  it('joins two drifted fields with "and" and pluralizes the overwrite warning', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = dirtyTask();
-    TASKS = [task];
-    const { rerender } = renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' mine');
-    await user.type(desktop().getByLabelText('Description'), ' mine');
-    await waitFor(() =>
-      expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation mine'),
-    );
-
-    const serverEdit = makeTask({
-      name: 'Server rename',
-      notes: 'server note',
-      optimisticDuration: 1,
-      mostLikelyDuration: 2,
-      pessimisticDuration: 3,
-    } as Partial<Task>);
-    TASKS = [serverEdit];
-    rerender(
-      <MemoryRouter>
-        <TaskDetailDrawer task={serverEdit} projectId="p1" onClose={() => {}} />
-      </MemoryRouter>,
-    );
-
-    const alert = screen.getAllByRole('alert')[0];
-    expect(alert).toHaveTextContent(/Name and Description changed elsewhere/i);
-    expect(alert).toHaveTextContent(/overwrite those changes/i);
-  });
-
-  it('uses a serial join for three drifted fields', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = dirtyTask();
-    TASKS = [task];
-    const { rerender } = renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' mine');
-    await user.type(desktop().getByLabelText('Description'), ' mine');
-    await waitFor(() =>
-      expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation mine'),
-    );
-
-    const serverEdit = makeTask({
-      name: 'Server rename',
-      notes: 'server note',
-      optimisticDuration: 5,
-      mostLikelyDuration: 6,
-      pessimisticDuration: 7,
-    } as Partial<Task>);
-    TASKS = [serverEdit];
-    rerender(
-      <MemoryRouter>
-        <TaskDetailDrawer task={serverEdit} projectId="p1" onClose={() => {}} />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(
-      /Name, Description and Estimates changed elsewhere/i,
-    );
   });
 });
 
@@ -1695,45 +1193,6 @@ describe('TaskDetailDrawer keyboard details', () => {
   });
 });
 
-describe('TaskDetailDrawer Cmd+S guards', () => {
-  it('does not save on Cmd+S while the estimate triple is out of order', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({
-      optimisticDuration: 10,
-      mostLikelyDuration: 5,
-      pessimisticDuration: 1,
-    } as Partial<Task>);
-    TASKS = [task];
-    renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' x');
-    await user.keyboard('{Control>}s{/Control}');
-    expect(mutate).not.toHaveBeenCalled();
-  });
-
-  it('does not save on Cmd+S once the task was deleted out from under the draft', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1' });
-    const sibling = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, sibling];
-    const { rerender } = renderDrawer(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' x');
-    await waitFor(() => expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation x'));
-
-    TASKS = [sibling];
-    rerender(
-      <MemoryRouter>
-        <TaskDetailDrawer task={null} projectId="p1" onClose={() => {}} />
-      </MemoryRouter>,
-    );
-    await screen.findAllByRole('alert');
-
-    await user.keyboard('{Meta>}s{/Meta}');
-    expect(mutate).not.toHaveBeenCalled();
-  });
-});
-
 describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
   async function deleteUnderDirtyDraft(
     user: ReturnType<typeof userEvent.setup>,
@@ -1839,40 +1298,6 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
 });
 
 describe('TaskDetailDrawer swap guard edges (#1978)', () => {
-  it('ignores Escape while a Save & open is in flight', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask, onSwapCanceled } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    mockIsSaving = true;
-    rerenderTask(next);
-
-    await user.keyboard('{Escape}');
-    // Canceling now would race the in-flight onSuccess and desync the host.
-    expect(onSwapCanceled).not.toHaveBeenCalled();
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-  });
-
-  it('shows the save error inside the swap dialog and keeps the pending task', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    mockIsError = true;
-    mockSaveError = axiosRefusal(403, { detail: 'You cannot edit this task.' });
-    rerenderTask(next);
-
-    const guard = within(screen.getByRole('alertdialog'));
-    expect(guard.getByRole('alert')).toHaveTextContent('You cannot edit this task.');
-    expect(guard.getByRole('button', { name: 'Save & open' })).toBeInTheDocument();
-  });
-
   it('reseeds without a PATCH when only composer text was dirty', async () => {
     const user = userEvent.setup({ delay: null });
     const task = makeTask({ id: 'composertest', name: 'Foundation' });
@@ -1885,7 +1310,7 @@ describe('TaskDetailDrawer swap guard edges (#1978)', () => {
     rerenderTask(next);
 
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Save & open' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard & open' }),
     );
     // Nothing scalar changed, so there is nothing to persist — just adopt the task.
     expect(mutate).not.toHaveBeenCalled();
@@ -1983,6 +1408,7 @@ describe('TaskDetailDrawer open / cache edges', () => {
     const task = makeTask({ id: 't1' });
     TASKS = [task];
     const { rerender } = renderDrawer(task);
+    await openFocusSettled();
 
     await user.type(desktop().getByLabelText('Task name'), ' x');
     await waitFor(() => expect(desktop().getByLabelText('Task name')).toHaveValue('Foundation x'));
@@ -2027,78 +1453,6 @@ describe('TaskDetailDrawer open / cache edges', () => {
     renderDrawer(task);
     // The mocked role is below MEMBER, so the client rule denies the edit.
     expect(desktop().getByText('View only')).toBeInTheDocument();
-  });
-});
-
-/**
- * A refusal is a statement about the payload that was submitted (web-rule 376).
- *
- * These three all passed silently before #3332 and all became defects the moment
- * the sentence got specific: `"Couldn't save — try again"` going stale is noise,
- * `"You do not have permission to edit this task."` on a row the user never
- * submitted is the product stating something false.
- */
-describe('TaskDetailDrawer — retiring a stale refusal (#3332, web-rule 376)', () => {
-  it('does NOT carry task A’s refusal onto task B after a discard-and-open swap', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    // Dirty A, refuse A's save, then point the drawer at B — the guard is raised.
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    mockIsError = true;
-    mockSaveError = axiosRefusal(403, { detail: 'You cannot edit this task.' });
-    rerenderTask(next);
-    await user.click(screen.getByRole('button', { name: 'Discard & open' }));
-
-    // B is now the subject. Its first edit remounts the save bar — with nothing
-    // in it, because the refusal belonged to A and A is gone.
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    expect(screen.queryByTestId('dialog-footer-error')).toBeNull();
-    expect(screen.queryByText('You cannot edit this task.')).toBeNull();
-  });
-
-  it('retires the refusal on the very edit that could have fixed it', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask();
-    TASKS = [task];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' oops');
-    mockIsError = true;
-    mockSaveError = axiosRefusal(400, { name: ['This field may not be blank.'] });
-    rerenderTask(task);
-    expect(screen.getAllByTestId('dialog-footer-error')[0]).toHaveTextContent(
-      'This field may not be blank.',
-    );
-
-    // The next keystroke is the user doing the thing the sentence asked for.
-    await user.type(desktop().getByLabelText('Task name'), 'a');
-    expect(resetSaveMutation).toHaveBeenCalled();
-    expect(screen.queryByText('This field may not be blank.')).toBeNull();
-  });
-
-  it('shows the refusal in the swap guard ONLY — never in both live regions at once', async () => {
-    const user = userEvent.setup({ delay: null });
-    const task = makeTask({ id: 't1', name: 'Foundation' });
-    const next = makeTask({ id: 't2', name: 'Framing' });
-    TASKS = [task, next];
-    const { rerenderTask } = renderDrawerHarness(task);
-
-    await user.type(desktop().getByLabelText('Task name'), ' edit');
-    mockIsError = true;
-    mockSaveError = axiosRefusal(403, { detail: 'You cannot edit this task.' });
-    rerenderTask(next);
-
-    // Both surfaces are mounted (the guard only fires while dirty, which is
-    // exactly when the save bar is up), so two copies would be announced twice.
-    expect(screen.getAllByText('You cannot edit this task.')).toHaveLength(1);
-    expect(within(screen.getByRole('alertdialog')).getByRole('alert')).toHaveTextContent(
-      'You cannot edit this task.',
-    );
-    expect(screen.queryByTestId('dialog-footer-error')).toBeNull();
   });
 });
 

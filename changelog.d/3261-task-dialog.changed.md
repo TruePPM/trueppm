@@ -1,0 +1,1 @@
+**The task dialog only creates tasks now.** Editing a task from the Board opens the task panel, where each field saves as you leave it. The panel gains the task's Type and planned start, and a blocker's reason, type and related task save the same way, so its Save button is gone. (#3261)

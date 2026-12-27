@@ -4,8 +4,8 @@
  * The desktop task detail drawer (src/features/schedule/TaskDetailDrawer.tsx) is
  * now a TRUE non-modal inspector: aria-modal="false", no focus trap, and the
  * host surface behind it stays live so clicking another task SWAPS the drawer to
- * it. A clean swap is instant; a swap while the name/notes draft is DIRTY raises
- * a 3-verb guard (Keep editing · Discard & open · Save & open). Mobile stays a
+ * it. A swap is instant; a field being edited commits to the task it was typed
+ * for (#3261). Mobile stays a
  * modal bottom sheet (aria-modal="true").
  *
  * Host: the Sprints backlog (SprintsView). It is the simplest deterministic host
@@ -348,45 +348,22 @@ test.describe('#1978 — task drawer non-modal inspector + click-to-swap', () =>
     await expect(page.getByRole('dialog', { name: /Calibrate sensors/i })).toHaveCount(0);
   });
 
-  test('swap while dirty raises the 3-verb guard; Keep editing stays on A', async ({ page }) => {
+  test('swapping mid-edit commits the edit to A and opens B, with no prompt', async ({ page }) => {
     await setup(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(BASE_URL);
 
+    await page.route(/\/api\/v1\/tasks\/[^/?]+\/$/, (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ id: 'task-a', name: 'Calibrate sensors EDITED' }),
+          })
+        : route.fallback(),
+    );
     const drawerA = await openTask(page, 'Calibrate sensors');
-
-    // Dirty the draft by editing the task name.
-    await drawerA.getByLabel('Task name').fill('Calibrate sensors EDITED');
-
-    // Attempt to swap to B.
-    await page
-      .getByRole('region', { name: /Sprint Backlog/i })
-      .getByRole('button', { name: /Open Wire telemetry channel/i })
-      .click();
-
-    // The 3-verb swap guard appears with all three verbs.
-    const guard = page.getByRole('alertdialog');
-    await expect(guard).toBeVisible();
-    await expect(guard.getByRole('button', { name: 'Keep editing' })).toBeVisible();
-    await expect(guard.getByRole('button', { name: 'Discard & open' })).toBeVisible();
-    await expect(guard.getByRole('button', { name: 'Save & open' })).toBeVisible();
-
-    // Keep editing → guard dismisses, drawer still shows A with the edit intact.
-    await guard.getByRole('button', { name: 'Keep editing' }).click();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    const stillA = page.getByRole('dialog', { name: /Calibrate sensors/i });
-    await expect(stillA).toBeVisible();
-    await expect(stillA.getByLabel('Task name')).toHaveValue('Calibrate sensors EDITED');
-    // B was never opened.
-    await expect(page.getByRole('dialog', { name: /Wire telemetry channel/i })).toHaveCount(0);
-  });
-
-  test('swap while dirty — Discard & open drops the edit and opens B', async ({ page }) => {
-    await setup(page);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(BASE_URL);
-
-    const drawerA = await openTask(page, 'Calibrate sensors');
+    const patch = page.waitForRequest((r) => r.method() === 'PATCH' && /\/tasks\//.test(r.url()));
     await drawerA.getByLabel('Task name').fill('Calibrate sensors EDITED');
 
     await page
@@ -394,16 +371,11 @@ test.describe('#1978 — task drawer non-modal inspector + click-to-swap', () =>
       .getByRole('button', { name: /Open Wire telemetry channel/i })
       .click();
 
-    const guard = page.getByRole('alertdialog');
-    await expect(guard).toBeVisible();
-    await guard.getByRole('button', { name: 'Discard & open' }).click();
-
-    // Guard closes; drawer now shows B seeded from B's server value (not A's edit).
+    expect((await patch).postDataJSON()).toEqual({ name: 'Calibrate sensors EDITED' });
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     const drawerB = page.getByRole('dialog', { name: /Wire telemetry channel/i });
     await expect(drawerB).toBeVisible();
     await expect(drawerB.getByLabel('Task name')).toHaveValue('Wire telemetry channel');
-    await expect(page.getByRole('dialog', { name: /Calibrate sensors/i })).toHaveCount(0);
   });
 
   test('mobile stays modal (aria-modal="true")', async ({ page }) => {

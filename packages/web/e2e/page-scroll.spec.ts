@@ -13,6 +13,7 @@ import { DEFAULT_USER } from './fixtures/api-mocks';
 import { findClippedContent, formatFindings } from './fixtures/clipped-content';
 import { pinShellV1 } from './fixtures/shell-pin';
 import { pinFixtureClock } from './fixtures/fixture-clock';
+import { setupUnscheduled, unscheduledAnswer } from './fixtures/unscheduled';
 
 const PID = 'e2e-scroll-00000000-0000-0000-0000-000000005545';
 const GID = 'e2e-scroll-program-0000-0000-000000005545';
@@ -1172,7 +1173,7 @@ for (const shell of ['v2', 'v1'] as const) {
       await expect(last).toBeInViewport();
     });
 
-    test('a docked Unscheduled tray leaves the Schedule rows on screen', async ({ page }) => {
+    test('an open Unscheduled tray leaves the Schedule rows on screen', async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 480 });
       const tasks = [...TASKS, ...UNSCHEDULED];
       await setupApiMocks(page, {
@@ -1181,8 +1182,12 @@ for (const shell of ['v2', 'v1'] as const) {
         tasks,
         statusSummary: { task_count: tasks.length },
       });
+      await setupUnscheduled(page, () =>
+        unscheduledAnswer({ unlinked_ids: UNSCHEDULED.map((t) => String(t.id)) }),
+      );
       await page.goto(`${BASE}/schedule`);
-      await expect(page.getByRole('region', { name: 'Unscheduled tasks' })).toBeVisible();
+      await page.getByRole('button', { name: /^Link or date/ }).click();
+      await expect(page.getByRole('region', { name: /^Not linked/ })).toBeVisible();
       await expect
         .poll(async () => (await page.getByTestId('schedule-canvas-scroll').boundingBox())?.height)
         .toBeGreaterThanOrEqual(128);

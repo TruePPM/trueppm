@@ -1,5 +1,5 @@
 /**
- * Shell v2 Schedule opening state (#5106), behind `shell_v2`: the 560px grid, today's
+ * Shell v2 Schedule opening state (#5106), behind `shell_v2`: the 632px grid, today's
  * phase open and the others folded, children capped at ten with "N more", the per-row
  * "no committed start" chips rolled up into one footer count with a filter.
  */
@@ -222,24 +222,24 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     await expect(name).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('mode-chip').first()).toBeVisible();
     const box = await name.boundingBox();
-    // Measured with this fixture at 1520px: 132px at V2_GRID_WIDTH 560, 20px at 448 (the
-    // negative control). 120 sits above the 448 failure by a wide margin and keeps ~12px of
-    // headroom for font-metric drift on the passing side.
+    // Measured with this fixture at 1520px: 136px at V2_GRID_WIDTH 632 and 104px at 600 (the
+    // negative control). 120 keeps 16px of headroom on each side for font-metric drift.
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(MIN_NAME_WIDTH);
   });
 
-  test('the grid opens at 560px', async ({ page }) => {
+  test('the grid opens at 632px', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
     await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
     const box = await page.getByTestId('task-list-panel').boundingBox();
-    expect(Math.round(box?.width ?? 0)).toBe(560);
-    // Exactly the five default columns: ID (WBS), task, owner, finish, total float.
+    expect(Math.round(box?.width ?? 0)).toBe(632);
+    // Exactly the six default columns: ID (WBS), task, mode, owner, finish, total float.
     const headers = page.getByRole('columnheader');
-    await expect(headers).toHaveCount(5);
+    await expect(headers).toHaveCount(6);
     for (const name of [
       'Work breakdown structure',
       'Item',
+      'Delivery mode',
       'Owner',
       'Finish date',
       'Total float',

@@ -113,13 +113,14 @@ Point a `slack`-format webhook at a Slack/Discord/Mattermost incoming-webhook UR
 
 ## Event types
 
-OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add thirteen more: `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`, for 32:
+OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fourteen more: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`, for 33:
 
 | Event | When fired |
 |-------|-----------|
 | `task.created` | A task is created |
 | `task.updated` | A task field is changed |
-| `task.deleted` | A task is deleted |
+| `task.deleted` | A task is deleted. From 0.5 this includes tasks deleted together in the Grid or the Schedule, one event for each, a phase removed on the Workflow page, and tasks deleted offline once they sync |
+| `task.restored` | A deleted task comes back, through Undo or from Trash (ships in 0.5, see note) |
 | `task.assigned` | A task's assignee transitions from nobody to a user |
 | `task.assignee_changed` | A task is reassigned from one user to another |
 | `task.mentioned` | A new comment mentions a user |
@@ -166,6 +167,11 @@ These payloads carry ids, enums, counts and dates, with no names beyond the acto
 - `sprint.scope_changed` and `sprint.scope_change_requested` carry `id` (the scope-change row), `sprint`, `project`, `task`, `status` (`pending`, `accepted` or `rejected`; from 0.5 also `recorded`, a removal, which needs no decision, and `reverted`, a row that no longer applies), `kind` (`injection`, an item added to an active sprint, `slip`, a date change that would move committed work past the sprint's end, or, from 0.5, `removal`, a committed task deleted, taken out of, or moved out of an active sprint), `goal_impact`, `requested_by` and `decided_by` (user ids; `decided_by` is `null` until someone decides), `added_at` and `source`. A slip also carries `batch_id`, `proposed_start`, `proposed_finish` and `proposed_duration`. `sprint.scope_changed` adds `closed_by`: `"person"` when someone accepted or rejected the request, `"system"` when TruePPM closed a pending slip itself (superseded by the same requester's newer proposal, found stale when someone accepted it, closed because another slip on the task was accepted, or closed with the sprint). A system closure has `status` `rejected` and `decided_by` `null`, so every slip that sent `sprint.scope_change_requested` also sends a closing `sprint.scope_changed`. A pending *injection* that the sprint close rejects or carries over sends no closing event yet (#5153): a rejected one stays `rejected` on the closed sprint, and a carried one stays `pending` on the closed sprint while a new pending request opens on the next sprint under a new `id` with its own `sprint.scope_change_requested`. A consumer mirroring requests should treat any request still open on a closed sprint as ended when it sees `sprint.closed`. A `removal` has `requested_by` set to whoever removed the task, `closed_by` `"person"` (or `"system"` when no user made the change), and `decided_by` `null`.
 - `sprint.commitment_at_risk` carries `project`, `sprint`, `sprint_finish_date`, `task_count` and a `tasks` list of `{task, finish, working_days_after_sprint_end}`. It carries no task names. One event covers every task a single check newly found at risk.
 - `sprint.scope_change_requested` carries no item name. `sprint.scope_changed` keeps its `item_name` field, which it has carried since 0.3, so existing subscribers keep working.
+::::
+
+::::note[Ships in 0.5: delete and restore payloads]
+- `task.deleted` will carry, besides `id` and `project`, `actor` (the user id), `subtree_count` (how many tasks went with it) and `links_removed` (the ids of the task links that went too). A subtask deleted with its parent is counted there and sends no event of its own.
+- `task.restored` will carry `id`, `project`, `actor` and `restored_from`, an object with `via` (`undo` or `trash`) and `deleted_at`. It has the same `id` as the `task.deleted` before it, so treat it as the same task coming back, not as a new one.
 ::::
 
 ::::note[Ships in 0.5: time, assignment, decision and backlog payloads]

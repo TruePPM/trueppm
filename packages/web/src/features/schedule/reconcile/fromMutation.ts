@@ -82,6 +82,12 @@ export function rejectSchedulePreview(
   }
 }
 
+/** Drop every open preview for a write whose refusal another surface shows. */
+export function withdrawSchedulePreview(taskId: string, optimistic: OptimisticDates): void {
+  const { acknowledge } = useReconcileStore.getState();
+  for (const [field] of presentFields(optimistic)) acknowledge(taskId, field);
+}
+
 /**
  * Translate a `useUpdateTask` payload into the date fields this feature tracks.
  *

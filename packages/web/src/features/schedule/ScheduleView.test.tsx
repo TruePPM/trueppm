@@ -1,4 +1,6 @@
-import { AxiosError, type AxiosResponse } from 'axios';
+import { deleteTrailHandle } from '@/features/taskDelete/deleteSession';
+import { makeReceipt } from '@/features/taskDelete/testReceipt';
+import type { DeleteHandlers } from '@/features/taskDelete/useTaskDelete';
 import { useEffect, type ReactNode, type RefObject } from 'react';
 import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
@@ -407,8 +409,6 @@ vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
       isPending: false,
       variables: undefined,
     }),
-    useDeleteTask: () => ({ mutate: deleteTaskMutate, isPending: false, variables: undefined }),
-    useRestoreTask: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
     useCreateTask: () => ({
       mutate: createTaskMutate,
       mutateAsync: createTaskMutateAsync,
@@ -857,7 +857,9 @@ vi.mock('@/components/import/ImportModal', () => ({
 vi.mock('@/features/share/ShareViewDialog', () => ({ ShareViewDialog: () => null }));
 vi.mock('./BaselineManagerModal', () => ({ BaselineManagerModal: () => null }));
 vi.mock('./CaptureBaselineConfirmDialog', () => ({ CaptureBaselineConfirmDialog: () => null }));
-vi.mock('./SubtreeDeleteConfirmDialog', () => ({ SubtreeDeleteConfirmDialog: () => null }));
+vi.mock('@/features/taskDelete/useTaskDelete', () => ({
+  useTaskDelete: () => ({ deleteTasks: deleteTaskMutate, undo: vi.fn(), isPending: false }),
+}));
 
 // Import AFTER mocks so the mocked modules resolve.
 import {
@@ -3591,18 +3593,25 @@ describe('ScheduleView — Read mode refuses structural acts and renames, not si
     expect(deleteTaskMutate).toHaveBeenCalled();
   });
 
-  it('shows the server reason when a delete is refused (#5046)', () => {
+  it('deletes a subtree at once, as one change that the trail can undo', () => {
     renderSchedule();
-    act(() => capturedBuildMode!.deleteTask('t2'));
-    const options = deleteTaskMutate.mock.calls[0][1] as { onError: (e: Error) => void };
-    const refusal = new AxiosError('Request failed', undefined, undefined, undefined, {
-      status: 400,
-      data: { code: 'unschedulable_change', detail: 'The schedule cannot be recalculated.' },
-    } as AxiosResponse);
-    act(() => options.onError(refusal));
-    expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(
-      'The schedule cannot be recalculated.',
-    );
+    act(() => capturedBuildMode!.deleteTask(['t2', 't3']));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(deleteTaskMutate).toHaveBeenCalledTimes(1);
+    const [targets, handlers] = deleteTaskMutate.mock.calls[0] as [
+      { id: string }[],
+      DeleteHandlers,
+    ];
+    expect(targets.map((x) => x.id)).toEqual(['t2', 't3']);
+
+    const receipt = makeReceipt([{ name: 'Build' }, { name: 'Frame', cascaded: true }]);
+    act(() => handlers.onDeleted!(receipt));
+    const entry = newestUndoableEntry(useTrailStore.getState().entries)!;
+    expect(entry.text).toContain('Build');
+    expect(entry.operationId).toBe(deleteTrailHandle(receipt));
+
+    act(() => handlers.onUndone!(receipt));
+    expect(newestUndoableEntry(useTrailStore.getState().entries)).toBeNull();
   });
 });
 

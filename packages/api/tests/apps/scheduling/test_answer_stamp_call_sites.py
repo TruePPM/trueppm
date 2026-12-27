@@ -35,6 +35,15 @@ CLASSIFIED: dict[tuple[str, str], tuple[int, str]] = {
         1,
         "Hashes the response body itself. Not readable by agent tokens.",
     ),
+    ("apps/projects/views.py", "TaskClassificationStateView.get"): (
+        1,
+        "Hashes the response body and the caller's own query.",
+    ),
+    ("apps/projects/unscheduled_views.py", "DependencyDryRunView.post"): (
+        1,
+        "Hashes the whole network, which any member may read. An `mcp:read` token is "
+        "refused (`test_dry_run_is_not_for_agent_tokens`).",
+    ),
     ("apps/projects/views.py", "ProjectVelocityView.get"): (
         1,
         "Hashes the response body after the velocity audience gate.",

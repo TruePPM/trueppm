@@ -22,7 +22,7 @@ them.
 ## In this section
 
 - [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
-- [Editing the schedule](/features/schedule/editing/) — the task detail drawer, dependency types, creating dependencies, and moving unscheduled tasks and backlog ideas onto the timeline.
+- [Editing the schedule](/features/schedule/editing/) — the task detail drawer, dependency types, creating dependencies, and placing unscheduled tasks on the timeline.
 - [Sprint windows on the schedule](/features/schedule/sprint-windows/) — how sprint windows are drawn on the Schedule, and what they tell a PM and a Scrum Master.
 
 ## Where this lives in the story
@@ -166,8 +166,9 @@ carries the task name, its planned dates, `% complete`, and a compact timeline
 strip. Every strip is drawn against one shared project window, so the rows read
 top-to-bottom as a cascade you can scan for sequence and slack. The critical
 path shows as a border cue plus a warning glyph (never colour alone), milestones
-render as an amber diamond, and tasks with no dates collect in a collapsible
-**Unscheduled** tray at the top. Tap any row to open its detail sheet; leaf
+render as an amber diamond, and tasks with no dates collect at the top: in 0.4 in an
+**Unscheduled** tray, and from 0.5 on two cards, **Can be placed** and **Not linked**. Each
+card will open a full-screen list you can act on ([how they differ](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline)). Tap any row to open its detail sheet; leaf
 tasks you can edit get a one-tap complete. The Monte Carlo forecast card stays
 pinned at the bottom. Rescheduling and drag-to-plan stay on the desktop canvas.
 
@@ -177,7 +178,7 @@ pinned at the bottom. Rescheduling and drag-to-plan stay on the desktop canvas.
 The phone quick-add ships in 0.5. In the current release, add items on a phone with the **+ Task** button, which opens the full form.
 :::
 
-In 0.5, people who can edit the plan will see a quick-add row above the phone's list. Type a name, optionally a duration (`3`, `3d` or `2w`; blank means one day), and press Enter or tap **Add**. The fields will clear and the cursor will return to the name, ready for the next one. New rows are created at the top level with no start date, so they will collect in the **Unscheduled** tray. The row will not queue work offline: without a connection it will keep your text and say so.
+In 0.5, people who can edit the plan will see a quick-add row above the phone's list. Type a name, optionally a duration (`3`, `3d` or `2w`; blank means one day), and press Enter or tap **Add**. The fields will clear and the cursor will return to the name, ready for the next one. New rows are created at the top level with no start date, so they will collect under **Not linked**. The row will not queue work offline: without a connection it will keep your text and say so.
 
 ## Redesigned toolbar and legend
 
@@ -503,8 +504,8 @@ mid-session:
   toolbar's mode control or with `⌥A`; the choice lasts for the page
   and is never written down.
 - **The whole plan in view.** The opening framing is **Fit** rather than
-  today-at-25%, the unscheduled tray starts collapsed to a single line with its
-  count, and phases that are already 100% complete open collapsed.
+  today-at-25%, the unscheduled strip is a single line with its
+  counts, and phases that are already 100% complete open collapsed.
 - **Nothing is saved.** Every write is refused server-side; a drag shows you what
   would happen and says so.
 

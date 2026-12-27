@@ -1882,7 +1882,6 @@ function SprintModals({
       {addTaskForSprintId !== null && projectId && (
         <TaskFormModal
           projectId={projectId}
-          task={null}
           defaultSprintId={addTaskForSprintId}
           isMobile={false}
           onClose={onCloseAddTask}

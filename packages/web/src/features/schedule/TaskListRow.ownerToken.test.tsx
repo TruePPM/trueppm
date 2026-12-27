@@ -57,10 +57,10 @@ type BuildModeApi = import('./buildMode').BuildModeApi;
 type FocusApi = import('./buildMode').UseScheduleFocusReturn;
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 220, links: 76, dur: 60, start: 80, finish: 80, progress: 50, owner: 72, totalFloat: 64, freeFloat: 64,
+  wbs: 48, task: 220, mode: 96, links: 76, dur: 60, start: 80, finish: 80, progress: 50, owner: 72, totalFloat: 64, freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, links: true, dur: true, start: true, finish: true, progress: true, owner: true, totalFloat: true, freeFloat: true,
+  wbs: true, task: true, mode: false, links: true, dur: true, start: true, finish: true, progress: true, owner: true, totalFloat: true, freeFloat: true,
 };
 
 const base: Task = {
@@ -175,6 +175,7 @@ describe('@owner token — commit', () => {
     await user.type(input, 'Draft migration plan @ana{Enter}');
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Draft migration plan',
@@ -205,6 +206,7 @@ describe('@owner token — commit', () => {
 
     // The row still commits — dropping it to punish a typo is the worse failure.
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Draft plan @nobody',
@@ -220,6 +222,7 @@ describe('@owner token — commit', () => {
     await user.type(input, 'Discovery{Enter}');
 
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Discovery',
@@ -236,6 +239,7 @@ describe('@owner token — commit', () => {
     // Without the roster there is no membership index to resolve against, so the text
     // is committed verbatim rather than guessed at.
     expect(mocks.updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'p1',
       name: 'Draft @ana',

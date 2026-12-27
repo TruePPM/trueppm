@@ -126,7 +126,7 @@ async function setup(
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ results, truncated: false }),
+      body: JSON.stringify({ results, truncated: false, retention_days: 90 }),
     });
   });
 }

@@ -53,6 +53,7 @@ vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
 const widths: ColumnWidths['widths'] = {
   wbs: 48,
   task: 220,
+  mode: 96,
   links: 76,
   dur: 60,
   start: 80,
@@ -65,6 +66,7 @@ const widths: ColumnWidths['widths'] = {
 const visible: ColumnWidths['visible'] = {
   wbs: true,
   task: true,
+  mode: false,
   links: true,
   dur: true,
   start: true,

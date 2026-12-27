@@ -573,6 +573,7 @@ describe('OutlineMode — handleRename branches', () => {
     fireEvent.change(input, { target: { value: '  Renamed Discovery  ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(updateMutate).toHaveBeenCalledWith({
+      fieldWrite: expect.anything() as unknown,
       id: 't1',
       projectId: 'proj-1',
       name: 'Renamed Discovery',

@@ -1943,9 +1943,6 @@ export function BoardView() {
     },
     [focusedLanePhaseId, exitFocusLane, setFocusLane],
   );
-  // editTaskId opens the unified TaskFormModal in edit mode (issue #305).
-  // The popover's "Edit" footer action sets this; the modal owns the rest.
-  const [editTaskId, setEditTaskId] = useState<string | null>(null);
   // Dim non-connected cards (#182) — null means no highlight active.
   const [highlightedTaskIds, setHighlightedTaskIds] = useState<Set<string> | null>(null);
   const [chainHoverTaskId, setChainHoverTaskId] = useState<string | null>(null);
@@ -3261,13 +3258,13 @@ export function BoardView() {
   // task name would drive card navigation (#2952, same contract the modal had).
   useBoardKeyboard(
     boardKeyboardBindings({
-      overlayOpen: isB3OverlayOpen({ depTask, riskTask, showCheatsheet, popoverTask, editTaskId }),
+      overlayOpen: isB3OverlayOpen({ depTask, riskTask, showCheatsheet, popoverTask }),
       focusedTask,
       focusedCardId,
       focusedColumn,
       moveFocusInColumn,
       moveFocusInPhase,
-      onEditTask: setEditTaskId,
+      onEditTask: setSelectedTaskId,
       onShowDeps: handleShowDeps,
       onShowCheatsheet: openCheatsheet,
       onFocusSearch: focusSearchInput,
@@ -3733,19 +3730,9 @@ export function BoardView() {
           closeCardPopover();
           setSelectedTaskId(id);
         }}
-        onEditTask={(id) => {
-          closeCardPopover();
-          setEditTaskId(id);
-        }}
         selectedTaskId={selectedTaskId}
         onCloseDrawer={() => setSelectedTaskId(null)}
         onDrawerSwapCanceled={(keptId) => setSelectedTaskId(keptId)}
-        editTaskId={editTaskId}
-        onCloseEditModal={() => setEditTaskId(null)}
-        onEditModalDeleted={() => {
-          setEditTaskId(null);
-          setSelectedTaskId(null);
-        }}
       />
 
       <BoardSidePanels

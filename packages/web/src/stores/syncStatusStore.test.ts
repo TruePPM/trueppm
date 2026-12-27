@@ -1,15 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSyncStatusStore } from './syncStatusStore';
+import { lastServerAckAt, recordServerAck, useSyncStatusStore } from './syncStatusStore';
 
 describe('syncStatusStore', () => {
   beforeEach(() => {
     useSyncStatusStore.setState({ lastSyncAt: null, pendingPeak: 0 });
   });
 
-  it('stamps lastSyncAt on markSynced', () => {
+  it('moves lastSyncAt forward only', () => {
+    useSyncStatusStore.getState().markSynced(2000);
+    useSyncStatusStore.getState().markSynced(1000);
+    expect(useSyncStatusStore.getState().lastSyncAt).toBe(2000);
+  });
+
+  it("reads the acknowledgment time from the server's Date header", () => {
+    recordServerAck('Sun, 06 Dec 2026 09:41:00 GMT');
+    expect(lastServerAckAt()).toBe(Date.UTC(2026, 11, 6, 9, 41));
+  });
+
+  it('falls back to the client clock only when the header is missing or unreadable', () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
-    useSyncStatusStore.getState().markSynced();
-    expect(useSyncStatusStore.getState().lastSyncAt).toBe(1_700_000_000_000);
+    for (const header of [undefined, 'not a date']) {
+      recordServerAck('Sun, 06 Dec 2026 09:41:00 GMT');
+      recordServerAck(header);
+      expect(lastServerAckAt()).toBe(1_700_000_000_000);
+    }
     vi.restoreAllMocks();
   });
 

@@ -982,13 +982,12 @@ class IsProjectMemberWriteOrOwn(BasePermission):
         # facet, Scheduler-read-only, Member-own-only, and Admin+ branches all
         # live in can_user_edit_task now.
         #
-        # The task-restore action (#2078) is a POST but must gate exactly like
+        # The task-restore actions (#2078, single and batch) are POSTs but must gate like
         # DELETE — un-deleting is a delete-class act, so the PO grooming facet
         # (which may edit but not delete an EPIC/STORY) must NOT grant restore.
         # Pass DELETE semantics so restore parity with destroy is exact.
-        method = (
-            "DELETE" if getattr(view, "action", None) == "restore" else (request.method or "PATCH")
-        )
+        restoring = getattr(view, "action", None) in ("restore", "restore_batch")
+        method = "DELETE" if restoring else (request.method or "PATCH")
         return can_user_edit_task(request, obj, method=method)
 
 

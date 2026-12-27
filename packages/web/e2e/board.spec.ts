@@ -4,7 +4,7 @@
  * Reference migration to the shared `e2e/fixtures/` helpers — see #348.
  */
 import { test, expect } from './fixtures/coverage';
-import { mockAssignmentCheck, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-board-00000000-0000-0000-0000-000000000010';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -427,7 +427,7 @@ test.describe('Board view', () => {
     await expect(dialog).not.toBeVisible();
   });
 
-  test('keyboard nav moves real DOM focus onto a card and E opens its edit modal (#2194)', async ({
+  test('keyboard nav moves real DOM focus onto a card and E opens it in the drawer (#2194)', async ({
     page,
   }) => {
     // Cold-enter the board keyboard model: `l` bootstraps focus to the first
@@ -438,83 +438,11 @@ test.describe('Board view', () => {
     const focusedCard = page.locator('[aria-roledescription="draggable"]:focus');
     await expect(focusedCard).toHaveCount(1);
 
-    // `E` on the focused card opens it in the edit modal (was a dead binding —
-    // onEditCard was never wired into useBoardKeyboard).
+    // `E` on the focused card opens the drawer, where each field saves as it is left.
     await page.keyboard.press('e');
-    const editDialog = page.getByRole('dialog');
-    await expect(editDialog).toBeVisible();
-    await expect(editDialog.getByText('EDIT TASK')).toBeVisible();
-  });
-
-  test('the edit form holds an over-ceiling assignee until the overage is accepted', async ({
-    page,
-  }) => {
-    await page.route('**/api/v1/project-resources/**', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          count: 1,
-          next: null,
-          previous: null,
-          results: [
-            {
-              id: 'pr-dana',
-              project: FIXTURE_PROJECT_ID,
-              resource: 'res-dana',
-              resource_detail: {
-                id: 'res-dana', name: 'Dana Osei', email: 'dana@example.com', job_role: '',
-                max_units: '1.00', calendar: null, skills: [],
-              },
-              role_title: '',
-              units_override: null,
-              effective_max_units: '1.00',
-              notes: '',
-            },
-          ],
-        }),
-      }),
-    );
-    await mockAssignmentCheck(page, { loadFor: (pct) => pct + 30 });
-    await page.route('**/api/v1/tasks/b*/', (route) =>
-      route.request().method() === 'PATCH'
-        ? route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(FIXTURE_TASKS.find((t) => route.request().url().includes(t.id))),
-          })
-        : route.fallback(),
-    );
-    let posted: Record<string, unknown> | null = null;
-    await page.route('**/api/v1/task-resources/**', (route) => {
-      if (route.request().method() !== 'POST') return route.fallback();
-      posted = route.request().postDataJSON() as Record<string, unknown>;
-      return route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          id: 'tr-1', task: posted.task, resource: 'res-dana', resource_name: 'Dana Osei',
-          units: '1.00', warnings: [],
-        }),
-      });
-    });
-    await page.reload();
-    await expect(page.getByText('Alpha Phase')).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press('l');
-    await expect(page.locator('[aria-roledescription="draggable"]:focus')).toHaveCount(1);
-    await page.keyboard.press('e');
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Search people to assign').fill('dana');
-    await dialog.getByRole('button', { name: 'Dana Osei' }).click();
-
-    await expect(dialog.getByRole('alert')).toContainText('takes Dana Osei to 130%');
-    const save = dialog.getByRole('button', { name: 'Save changes' });
-    await expect(save).toBeDisabled();
-    await dialog.getByLabel(/why is this OK/).fill('Launch week');
-    await dialog.getByRole('button', { name: 'Accept the overage' }).click();
-    await save.click();
-    await expect(dialog).toHaveCount(0);
-    expect(posted).toMatchObject({ accept_overage: true, reason: 'Launch week' });
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('tab', { name: 'Details' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /^Save/ })).toHaveCount(0);
   });
 
   test('Risk-linked-only filter pill toggles aria-pressed (issue #188)', async ({ page }) => {

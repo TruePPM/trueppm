@@ -10,6 +10,7 @@ import type { ColumnWidths } from '@/hooks/useColumnWidths';
 const defaultWidths: ColumnWidths['widths'] = {
   wbs: 48,
   task: 180,
+  mode: 96,
   links: 76,
   dur: 52,
   start: 74,
@@ -23,6 +24,7 @@ const defaultWidths: ColumnWidths['widths'] = {
 const defaultVisible: ColumnWidths['visible'] = {
   wbs: true,
   task: true,
+  mode: false,
   links: true,
   dur: true,
   start: true,

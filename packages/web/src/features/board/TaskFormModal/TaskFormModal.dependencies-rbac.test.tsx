@@ -74,7 +74,6 @@ vi.mock('@/hooks/useTaskMutations', async (orig) => {
     ...actual,
     useCreateTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
     useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
-    useDeleteTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
     useAddDependency: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
     useRemoveDependency: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   };
@@ -85,33 +84,12 @@ vi.mock('@/hooks/useAssignmentMutations', () => ({
   useRemoveAssignment: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));
 
-function editTask(over: Partial<Task> = {}): Task {
-  return {
-    id: 'edit-task-id',
-    wbs: '2',
-    name: 'Validate',
-    start: '2026-05-04',
-    finish: '2026-05-08',
-    duration: 5,
-    progress: 0,
-    parentId: null,
-    isCritical: false,
-    isComplete: false,
-    isSummary: false,
-    isMilestone: false,
-    status: 'NOT_STARTED',
-    assignees: [],
-    notes: '',
-    ...over,
-  };
-}
-
-function renderModal(task: Task) {
+function renderModal() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <TaskFormModal projectId="project-1" task={task} isMobile={false} onClose={vi.fn()} />
+        <TaskFormModal projectId="project-1" isMobile={false} onClose={vi.fn()} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -126,16 +104,6 @@ function linkButton() {
   return screen.queryByRole('button', { name: /link predecessor/i });
 }
 
-/**
- * An assignee array that is NON-empty. This is the input that made the old
- * predicate return `false` (i.e. "not read-only") for a Member — so every
- * refusal case below is driven with it, and a regression to the old predicate
- * fails rather than passing by luck.
- */
-const ASSIGNED: Partial<Task> = {
-  assignees: [{ resourceId: 'r1', name: 'Alice Ng', units: 100 }],
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   roleState.role = ROLE_SCHEDULER;
@@ -148,40 +116,34 @@ describe('TaskFormModal — dependency editor band (#3143)', () => {
     ['Admin', ROLE_ADMIN],
   ])('enables the predecessor editor for a %s', (_l, role) => {
     roleState.role = role;
-    renderModal(editTask(ASSIGNED));
+    renderModal();
     expect(linkButton()).toBeEnabled();
   });
 
-  it('keeps the predecessor chips readable for a refused reader — gated, not hidden', () => {
+  it('offers a refused reader neither the entry point nor a per-chip remove', () => {
     roleState.role = ROLE_VIEWER;
-    renderModal(editTask(ASSIGNED));
+    renderModal();
     // No entry point and no per-chip remove…
     expect(linkButton()).toBeNull();
     expect(screen.queryByRole('button', { name: /Remove predecessor/i })).toBeNull();
   });
 
-  it('disables it for a Member on an ASSIGNED task — the case the old predicate let through', () => {
+  it('disables it for a Member', () => {
     roleState.role = ROLE_MEMBER;
-    renderModal(editTask(ASSIGNED));
-    expect(linkButton()).toBeNull();
-  });
-
-  it('disables it for a Member on an unassigned task too', () => {
-    roleState.role = ROLE_MEMBER;
-    renderModal(editTask({ assignees: [] }));
+    renderModal();
     expect(linkButton()).toBeNull();
   });
 
   it('disables it for a Viewer', () => {
     roleState.role = ROLE_VIEWER;
-    renderModal(editTask(ASSIGNED));
+    renderModal();
     expect(linkButton()).toBeNull();
   });
 
   it('enables it when the role read FAILED — unsettled is not denial (#2961)', () => {
     roleState.role = null;
     roleState.isError = true;
-    renderModal(editTask(ASSIGNED));
+    renderModal();
     expect(linkButton()).toBeEnabled();
   });
 });

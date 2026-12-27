@@ -1,3 +1,6 @@
+import { CellWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
+import { commitTaskName, sendFieldWrite } from '@/lib/fieldWrites';
+import { fieldWriteKey, useFieldWrite, useFieldWriteStore } from '@/stores/fieldWriteStore';
 import type { RowFilterState } from './scheduleRowFilter';
 import { renameRowLabel } from './rowVocabulary';
 import type { DependencyDirection } from './deps/linkTypes';
@@ -32,7 +35,7 @@ import { formatContainmentCount } from './containmentCount';
 import { useRowMetrics } from '@/hooks/useRowHeight';
 import { Tooltip } from '@/components/Tooltip';
 import type { RowMode } from './deliveryModePresentation';
-import { ModeChip, ModeGutter } from './RowModeIndicators';
+import { ModeCell, ModeChip, ModeGutter } from './RowModeIndicators';
 import { ScopeChangedChip } from '@/features/sprints/ScopeChangedChip';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
@@ -90,7 +93,7 @@ import {
   PHASE_BAND_NAME_CLASS,
   PHASE_BAND_ROW_CLASS,
 } from './RowContainmentChrome';
-import { isModeVisible } from './deliveryModePresentation';
+import { isModeVisible, rowModeSpeech } from './deliveryModePresentation';
 import { MissingCommittedStartChip } from './MissingCommittedStartChip';
 import { isMissingCommittedStart } from './missingCommittedStart';
 import { LINK_STATUS_TEXT_CLASS } from '@/lib/linkStatus';
@@ -566,7 +569,8 @@ function isUnmodifiedAlphanumericKey(e: React.KeyboardEvent): boolean {
 function deleteSelectedOrFocusedRows(authoring: BuildMode, focusedTaskId: string): void {
   const selectedIds = authoring.focus.state.selectedIds;
   if (selectedIds && selectedIds.size > 1) {
-    selectedIds.forEach((id) => authoring.deleteTask(id));
+    // One call, so the server sees one change with one Undo.
+    authoring.deleteTask([...selectedIds]);
   } else {
     authoring.deleteTask(focusedTaskId);
   }
@@ -1444,9 +1448,11 @@ function useRowInlineEdit(ctx: {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const startEdit = useCallback(() => {
-    setEditValue(task.name);
+    // A refused name is still the user's: edit it, not the one the server kept.
+    const open = useFieldWriteStore.getState().writes[fieldWriteKey(task.id, 'name')];
+    setEditValue(open?.value ?? task.name);
     setIsEditing(true);
-  }, [task.name]);
+  }, [task.id, task.name]);
 
   // "+ Phase" auto-edit (issue #1754): a freshly created phase (or its first
   // structural child) drops straight into the same inline rename input a
@@ -1474,18 +1480,20 @@ function useRowInlineEdit(ctx: {
 
   const commitEdit = useCallback(() => {
     const trimmed = editValue.trim();
-    if (trimmed && trimmed !== task.name) {
+    if (trimmed && trimmed === task.name)
+      commitTaskName(updateTask.mutate, task, projectId, trimmed);
+    else if (trimmed) {
       // Read mode (ADR-0776 §5, web rule 302): the input stays present and
       // typeable — only the commit refuses, with a reason, rather than the
       // cell being disabled up front with no explanation to offer.
       if (readOnly) {
         setScheduleActionToast({ message: READ_ONLY_REFUSAL });
       } else {
-        updateTask.mutate({ id: task.id, projectId, name: trimmed });
+        commitTaskName(updateTask.mutate, task, projectId, trimmed);
       }
     }
     setIsEditing(false);
-  }, [editValue, task.id, task.name, projectId, updateTask, readOnly, setScheduleActionToast]);
+  }, [editValue, task, projectId, updateTask, readOnly, setScheduleActionToast]);
 
   const cancelEdit = useCallback(() => {
     setIsEditing(false);
@@ -3201,6 +3209,7 @@ function TaskListRowInner({
           isSummaryStyle={isSummaryStyle}
           taskNameWidth={taskNameWidth}
           rowMode={rowMode}
+          modeColumnShown={visible.mode}
           plannedBadge={plannedBadge}
           requestRevealGutterSprint={requestRevealGutterSprint}
           itl={itl}
@@ -3228,6 +3237,14 @@ function TaskListRowInner({
           setSelectedTaskId={setSelectedTaskId}
         />
       </div>
+
+      {!isEditing && visible.mode && (
+        <ModeCell
+          mode={rowMode}
+          selected={buildMode ? isBuildSelected : isSelected}
+          widthPx={widths.mode}
+        />
+      )}
 
       <TaskDataCells
         childCount={childCount}
@@ -3493,6 +3510,7 @@ interface TaskNameContentProps {
   isSummaryStyle: string;
   taskNameWidth: number;
   rowMode: Props['rowMode'];
+  modeColumnShown: boolean;
   plannedBadge: Props['plannedBadge'];
   requestRevealGutterSprint: (sprintId: string | null) => void;
   itl: IterationLabel;
@@ -3603,6 +3621,7 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
     width: 280,
     estimatedHeight: 220,
   });
+  const nameWrite = useFieldWrite(task.id, 'name');
   if (!buildMode) return null;
   // A row `insertBelow` just created carries a non-blank placeholder name
   // (the API rejects blank on create), but renders blank here until the user
@@ -3617,7 +3636,7 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
     <div ref={nameCellRef} className="flex-1 min-w-0">
       <EditableCell
         column="name"
-        value={isPristine ? '' : task.name}
+        value={isPristine ? '' : (nameWrite?.value ?? task.name)}
         isEditing={true}
         inputType="text"
         ariaLabel={renameRowLabel(task.name)}
@@ -3641,11 +3660,19 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
             // the alternative, silently dropping it, is the zero-capacity failure this
             // whole contract exists to prevent.
             const parse = resolveAuthoringDraft(parsed, suggestionContext);
-            updateTask.mutate({
+            const name = parse.name || parsed;
+            sendFieldWrite(updateTask.mutate, {
               id: task.id,
               projectId,
-              name: parse.name || parsed,
+              name,
               ...authoringDraftPatch(parse),
+              fieldWrite: {
+                field: 'name',
+                label: 'Name',
+                taskName: task.name,
+                value: name,
+                fromCell: true,
+              },
             });
             // `parent` and `predecessors` are NOT writable on the task serializer —
             // `parent_id` is explicitly read-only and the only dependency field is a
@@ -3790,7 +3817,7 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
             if (readOnly) {
               setScheduleActionToast({ message: READ_ONLY_REFUSAL });
             } else {
-              updateTask.mutate({ id: task.id, projectId, name });
+              commitTaskName(updateTask.mutate, task, projectId, name);
             }
             setAutocompleteQuery('');
             buildMode.focus.commitToRow();
@@ -3845,6 +3872,7 @@ const MODE_CHIP_FLOOR_PX = 28;
  */
 function TaskNameLabel(props: TaskNameContentProps) {
   const { task, isCriticalStyle, isSummaryStyle, resourcePool, authoringCandidates } = props;
+  const nameWrite = useFieldWrite(task.id, 'name');
   return (
     <>
       {/* No min-width (#5355): a floor pushes the controls after it out of the
@@ -3866,7 +3894,7 @@ function TaskNameLabel(props: TaskNameContentProps) {
             underlined rather than hidden so the author can see and correct it
             (ADR-0774 §6). */}
         <UnresolvedTokenName
-          name={task.name}
+          name={nameWrite?.value ?? task.name}
           pool={resourcePool ?? []}
           tasks={authoringCandidates?.tasks}
           phases={authoringCandidates?.phases}
@@ -3878,6 +3906,7 @@ function TaskNameLabel(props: TaskNameContentProps) {
       <span className="sr-only">
         {`${task.isCritical ? ' (critical path)' : ''}${task.assignees.length > 0 ? ` — assigned to ${task.assignees.map((a) => a.name).join(', ')}` : ''}${task.latestNoteAt ? `, last note ${formatRelative(new Date(task.latestNoteAt))}` : ''}`}
       </span>
+      <CellWriteStatus write={nameWrite} />
       {task.latestNoteAt && (
         <span
           className="inline-flex shrink-0 items-center text-xs text-neutral-text-secondary"
@@ -4034,6 +4063,18 @@ function TaskNameRowControls(props: TaskNameContentProps) {
 }
 
 /**
+ * Whether the name cell draws the mode chip. The Mode column has it where that column is
+ * on, and shell v2 respects a reader who turned the column off. A gate's diamond already
+ * marks it here.
+ */
+function useNameCellMode({ rowMode, modeColumnShown }: TaskNameContentProps): boolean {
+  const shellV2Row = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
+  return (
+    !modeColumnShown && !shellV2Row && isModeVisible(rowMode) && rowMode.kind !== 'milestone'
+  );
+}
+
+/**
  * The yielding badges of the name cell: delivery mode and external links.
  * Split from TaskNameContent (#2245).
  */
@@ -4044,7 +4085,7 @@ function TaskNameBadges(props: TaskNameContentProps) {
       {/* Delivery-mode chip (#2737) — first badge, because it classifies the
           row while the badges after it describe its state. Passive text; the
           gutter carries the same fact non-textually. */}
-      <ModeChip mode={rowMode} />
+      {useNameCellMode(props) && <ModeChip mode={rowMode} />}
       <ExternalLinkChip task={task} />
     </>
   );
@@ -4190,7 +4231,9 @@ function OpenTaskButton({ task }: { task: Task }) {
  * within budget; every branch's markup and behavior is verbatim.
  */
 function TaskNameContent(props: TaskNameContentProps) {
-  const { buildMode, editingColumnName, isEditing, taskNameWidth } = props;
+  const { buildMode, editingColumnName, isEditing, taskNameWidth, rowMode, modeColumnShown } =
+    props;
+  const chipInName = useNameCellMode(props);
   if (buildMode && editingColumnName) return <TaskNameBuildEditCell {...props} />;
   if (isEditing) return <TaskNameEditInput {...props} />;
   // A pending "Recalc %?" prompt needs most of a default-width cell, so the
@@ -4204,6 +4247,9 @@ function TaskNameContent(props: TaskNameContentProps) {
       style={{ width: taskNameWidth }}
     >
       <TaskNameLabel {...props} />
+      {!modeColumnShown && !chipInName && rowMode && (
+        <span className="sr-only">{rowModeSpeech(rowMode)}</span>
+      )}
       {!prompting && (
         <>
           {/* Everything that describes the row yields to its name (#5355): this group
@@ -4213,7 +4259,7 @@ function TaskNameContent(props: TaskNameContentProps) {
             className="flex min-w-0 shrink-[999] items-center gap-1 overflow-x-clip empty:hidden"
             // A mode chip never clips to nothing: its initial stays beside the gutter
             // color, which must not be the only visible cue (WCAG 1.4.1).
-            style={isModeVisible(props.rowMode) ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
+            style={chipInName ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
             data-testid="row-badges"
           >
             {props.filterHint && (
@@ -4276,6 +4322,8 @@ function TaskDurationCell({
   readOnly,
   setScheduleActionToast,
 }: TaskDurationCellProps) {
+  const write = useFieldWrite(task.id, 'duration');
+  const shown = write?.value ?? String(task.duration);
   // Σ — the value is computed, not yours (#2951, ADR-0844).
   //
   // A container's estimate rolls up from its children and is server-enforced
@@ -4310,11 +4358,12 @@ function TaskDurationCell({
   return buildMode && !task.isMilestone ? (
     <EditableCell
       column="duration"
-      value={String(task.duration)}
-      display={`${task.duration}d`}
+      value={shown}
+      display={`${shown}d`}
+      write={write}
       isEditing={editingColumnDuration}
       inputType="duration"
-      ariaLabel={`Duration: ${task.duration} days. Press Enter to edit.`}
+      ariaLabel={`Duration: ${shown} days. Press Enter to edit.`}
       className="justify-end shrink-0 border-r border-neutral-border/20 text-right text-neutral-text-secondary tabular-nums pr-2"
       style={{ width: widthPx }}
       onStartEdit={() => {
@@ -4327,7 +4376,18 @@ function TaskDurationCell({
         } else if (typeof parsed === 'number' && projectId) {
           const oldDuration = task.duration;
           const oldPercent = task.progress;
-          updateTask.mutate({ id: task.id, projectId, duration: parsed });
+          sendFieldWrite(updateTask.mutate, {
+            id: task.id,
+            projectId,
+            duration: parsed,
+            fieldWrite: {
+              field: 'duration',
+              label: 'Duration',
+              taskName: task.name,
+              value: String(parsed),
+              fromCell: true,
+            },
+          });
           // Under the effective `confirm` policy this raises the inline
           // opt-in; keep/prorate are handled server-side and raise nothing
           // (ADR-0151, issue 1254).
@@ -4407,6 +4467,7 @@ function TaskStartCell({
   setScheduleActionToast,
 }: TaskStartCellProps) {
   const startEntry = useReconcileEntry(task.id, 'start');
+  const write = useFieldWrite(task.id, 'planned_start');
   const workingDaysMask = useWorkingDaysMask();
   // A build-mode milestone's Start cell is the click/keyboard target for the
   // date popover; every other row renders a static, non-interactive cell.
@@ -4434,6 +4495,7 @@ function TaskStartCell({
         'flex items-center justify-end shrink-0 border-r border-neutral-border/20',
         'text-right text-neutral-text-secondary tabular-nums pr-2',
         isMilestoneEditable ? 'cursor-pointer hover:text-neutral-text-primary' : '',
+        fieldWriteClass(write),
       ].join(' ')}
       style={{ width: widthPx }}
       role="gridcell"
@@ -4470,7 +4532,12 @@ function TaskStartCell({
           : undefined
       }
     >
-      <DateCellValue value={task.start} entry={startEntry} widthPx={widthPx} />
+      <DateCellValue
+        value={write?.status === 'failed' ? write.value : task.start}
+        entry={startEntry}
+        widthPx={widthPx}
+      />
+      <CellWriteStatus write={write} compact />
       {isMilestoneEditable && (
         <MilestoneDatePopover
           open={showMilestonePicker}
@@ -4479,7 +4546,18 @@ function TaskStartCell({
             if (readOnly) {
               setScheduleActionToast({ message: READ_ONLY_REFUSAL });
             } else if (projectId) {
-              updateTask.mutate({ id: task.id, projectId, planned_start: iso });
+              sendFieldWrite(updateTask.mutate, {
+                id: task.id,
+                projectId,
+                planned_start: iso,
+                fieldWrite: {
+                  field: 'planned_start',
+                  label: 'Start',
+                  taskName: task.name,
+                  value: iso,
+                  fromCell: true,
+                },
+              });
             }
             setShowMilestonePicker(false);
           }}
@@ -4664,14 +4742,17 @@ function TaskProgressCell({
   readOnly,
   setScheduleActionToast,
 }: TaskProgressCellProps) {
+  const write = useFieldWrite(task.id, 'percent_complete');
+  const shown = write ? Number(write.value) : task.progress;
   return buildMode && !task.isMilestone ? (
     <EditableCell
       column="progress"
-      value={String(task.progress)}
-      display={`${Math.round(task.progress)}%`}
+      value={String(shown)}
+      display={`${Math.round(shown)}%`}
+      write={write}
       isEditing={editingColumnProgress}
       inputType="number"
-      ariaLabel={`Progress: ${Math.round(task.progress)}%. Press Enter to edit.`}
+      ariaLabel={`Progress: ${Math.round(shown)}%. Press Enter to edit.`}
       className="justify-end shrink-0 text-right text-neutral-text-secondary tabular-nums pr-2"
       style={{ width: widthPx }}
       onStartEdit={() => {
@@ -4683,19 +4764,33 @@ function TaskProgressCell({
           setScheduleActionToast({ message: READ_ONLY_REFUSAL });
         } else if (typeof parsed === 'number' && projectId) {
           requestProgressCommit(task.status, parsed, () => {
-            updateTask.mutate(
-              { id: task.id, projectId, percent_complete: parsed },
+            sendFieldWrite(
+              (payload) =>
+                updateTask.mutate(payload, {
+                  onError: (err) => {
+                    if (parseProgressAnchorError(err)) {
+                      setScheduleError(
+                        `Set a Planned Start date (or assign a ${itl.lower}) before recording progress.`,
+                      );
+                      setTimeout(() => setScheduleError(null), 5000);
+                    } else if (parseMilestoneRollupLockedError(err)) {
+                      setScheduleError(
+                        `Progress rolls up from sprint(s) — close or unlink to edit.`,
+                      );
+                      setTimeout(() => setScheduleError(null), 5000);
+                    }
+                  },
+                }),
               {
-                onError: (err) => {
-                  if (parseProgressAnchorError(err)) {
-                    setScheduleError(
-                      `Set a Planned Start date (or assign a ${itl.lower}) before recording progress.`,
-                    );
-                    setTimeout(() => setScheduleError(null), 5000);
-                  } else if (parseMilestoneRollupLockedError(err)) {
-                    setScheduleError(`Progress rolls up from sprint(s) — close or unlink to edit.`);
-                    setTimeout(() => setScheduleError(null), 5000);
-                  }
+                id: task.id,
+                projectId,
+                percent_complete: parsed,
+                fieldWrite: {
+                  field: 'percent_complete',
+                  label: 'Progress',
+                  taskName: task.name,
+                  value: String(parsed),
+                  fromCell: true,
                 },
               },
             );

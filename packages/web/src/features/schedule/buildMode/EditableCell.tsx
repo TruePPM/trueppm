@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { CellWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
+import type { FieldWrite } from '@/stores/fieldWriteStore';
 import type { EditableColumn } from './useScheduleFocus';
 
 export type EditableCellInputType = 'text' | 'number' | 'duration';
@@ -10,6 +12,8 @@ export interface EditableCellProps {
   isEditing: boolean;
   /** Which input parser to apply on commit. */
   inputType: EditableCellInputType;
+  /** Outcome of this cell's last write. The caller passes a refused value as `value`. */
+  write?: FieldWrite;
   /** Visible static label when not editing (e.g. "5d", "70%"). Falls back to value. */
   display?: string;
   /** ARIA label for the static (non-editing) cell. */
@@ -131,6 +135,7 @@ export function EditableCell({
   isEditing,
   inputType,
   display,
+  write,
   ariaLabel,
   className,
   style,
@@ -255,6 +260,7 @@ export function EditableCell({
         className={[
           'flex items-center cursor-text transition-colors duration-150',
           flashClass,
+          fieldWriteClass(write),
           className ?? '',
         ].join(' ')}
         style={style}
@@ -276,6 +282,7 @@ export function EditableCell({
         // -> enterCellEdit); a cell-level Enter/Space handler here was unreachable.
       >
         {display ?? value}
+        <CellWriteStatus write={write} compact />
       </div>
     );
   }

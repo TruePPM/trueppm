@@ -9,7 +9,7 @@ import type {
   ProjectVisibility,
   SchedulingCalendar,
 } from '@/api/types';
-import type { BoardCadence, Methodology } from '@/types';
+import type { BoardCadence, DeliveryMode, GovernanceClass, Methodology } from '@/types';
 import type {
   DurationChangePercentPolicy,
   EstimationScale,
@@ -114,6 +114,12 @@ export interface ApiProjectDetail {
    * Enterprise ENFORCE) this is the workspace default regardless of the override.
    */
   effective_methodology: Methodology;
+  /**
+   * What a new task here starts as (#3300). Server facts: do not work them out from the
+   * methodology. Optional because a payload cached before 0.5 lacks them.
+   */
+  default_delivery_mode?: DeliveryMode;
+  default_governance_class?: GovernanceClass;
   /**
    * Methodology this project would show if its own override were ignored
    * (program ?? workspace). Drives the settings "Inherited from the

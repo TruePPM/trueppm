@@ -605,7 +605,8 @@ export function setRendererRowModes(modes: ReadonlyMap<string, RowMode>): void {
 function resolveBarMode(task: Task): RowMode | 'milestone' {
   if (task.deliveryMode === 'milestone') return 'milestone';
   const rolled = _rowModes.get(task.id);
-  if (rolled) return rolled;
+  // A gate or a value this client does not know has no work mode to draw.
+  if (rolled && rolled.parts.length > 0) return rolled;
   if (task.deliveryMode === 'scrum') return { kind: 'scrum', parts: ['scrum'] };
   if (task.deliveryMode === 'kanban') return { kind: 'kanban', parts: ['kanban'] };
   return { kind: 'waterfall', parts: ['waterfall'] };

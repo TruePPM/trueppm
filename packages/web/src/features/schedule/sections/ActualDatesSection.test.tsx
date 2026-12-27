@@ -1,3 +1,6 @@
+import { axiosRefusal } from '@/test/axiosError';
+import { landFieldWrite, refuseFieldWrite } from '@/test/fieldWrites';
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 
@@ -52,7 +55,7 @@ const finishInput = () => screen.getByLabelText<HTMLInputElement>('Actual finish
 
 /** A DRF 400 as the api client surfaces it, for the `onError` path. */
 function drfError(field: string, message: string) {
-  return { response: { data: { [field]: [message] } } };
+  return axiosRefusal(400, { [field]: [message] });
 }
 
 beforeEach(() => {
@@ -116,8 +119,7 @@ describe('ActualDatesSection', () => {
     // the write goes out and the server's own sentence comes back.
     expect(mutate).toHaveBeenCalledTimes(1);
     act(() => {
-      lastMutate().options?.onError?.(
-        drfError('actual_finish', 'Actual finish cannot be in the future (after 2026-09-11).'),
+      refuseFieldWrite(lastMutate().vars, drfError('actual_finish', 'Actual finish cannot be in the future (after 2026-09-11).'),
       );
     });
 
@@ -132,18 +134,20 @@ describe('ActualDatesSection', () => {
     setTask({ actualFinish: '2026-04-10' });
     renderSection();
     fireEvent.change(finishInput(), { target: { value: '2026-04-12' } });
-    act(() => lastMutate().options?.onError?.(new Error('Network down')));
+    act(() => refuseFieldWrite(lastMutate().vars, new Error('Network down')));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not save that date');
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save actual finish.");
   });
 
   it('drops the draft on success so the server value governs', () => {
     setTask({ actualStart: '2026-04-01', actualFinish: '2026-04-10' });
     renderSection();
     fireEvent.change(finishInput(), { target: { value: '2026-04-12' } });
-    act(() => lastMutate().options?.onSuccess?.());
+    act(() => landFieldWrite(lastMutate().vars));
+    expect(finishInput().value).toBe('2026-04-12');
+    act(() => useFieldWriteStore.getState().reset());
 
-    // TASKS still holds the pre-write value; with the draft dropped, that is what shows.
+    // TASKS still holds the pre-write value; once the write is settled, that is what shows.
     expect(finishInput().value).toBe('2026-04-10');
   });
 
@@ -151,7 +155,7 @@ describe('ActualDatesSection', () => {
     setTask({ actualStart: '2026-04-01', actualFinish: '2026-04-10' });
     renderSection();
     fireEvent.change(finishInput(), { target: { value: '2026-04-12' } });
-    act(() => lastMutate().options?.onError?.(drfError('actual_finish', 'Nope.')));
+    act(() => refuseFieldWrite(lastMutate().vars, drfError('actual_finish', 'Nope.')));
 
     // Both inputs share one useUpdateTask instance — the error must stay keyed to the
     // field that produced it, or the section states task A's refusal about field B.

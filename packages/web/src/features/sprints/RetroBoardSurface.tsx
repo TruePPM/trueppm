@@ -19,6 +19,7 @@ import {
   type RetroBoardColumnKey,
 } from '@/hooks/useRetroBoard';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { usePausableAutoDismiss } from '@/components/Toast/usePausableAutoDismiss';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { PriorRetroSection } from './PriorRetroSection';
@@ -152,7 +153,7 @@ export function RetroBoardSurface({
   // Schedule's action toast — one implementation, not three (#3356).
   const { pauseHandlers: reconcileToastPause } = usePausableAutoDismiss({
     active: toast !== null,
-    durationMs: 8000,
+    durationMs: UNDO_WINDOW_MS,
     restartKey: toast,
     onDismiss: () => setToast(null),
   });

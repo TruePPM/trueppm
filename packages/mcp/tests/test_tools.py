@@ -52,6 +52,8 @@ from trueppm_mcp.tools import (
     _get_sprint_scope_changes,
     _get_sprint_velocity,
     _get_task,
+    _get_task_classification,
+    _get_unscheduled,
     _get_workspace_capabilities,
     _list_baseline_decisions,
     _list_baselines,
@@ -956,6 +958,57 @@ async def test_get_schedule_derivation_returns_why(settings: Settings) -> None:
     assert result["qualified_id"] == "PLAT-T-2"
     assert result["binding"]["source_qualified_id"] == "PLAT-T-1"
     assert result["pass"] == "forward"
+
+
+async def test_get_task_classification_keeps_zero_counts_and_provenance(
+    settings: Settings,
+) -> None:
+    routes: Routes = {
+        "projects/p-1/tasks/t-2/classification/": _json(
+            {
+                "task_id": "t-2",
+                "delivery_mode": "waterfall",
+                "default_delivery_mode": "scrum",
+                "governance_class": "gated",
+                "rolls_up_as": "mixed",
+                "mode_counts": {"waterfall": 2, "scrum": 4, "kanban": 0},
+                "preview": None,
+                "_provenance": {"computed_at": "2026-12-26T09:40:00Z"},
+            }
+        )
+    }
+    async with _client(settings, routes) as client:
+        result = await _get_task_classification(client, "p-1", "t-2")
+    assert result["mode_counts"] == {"waterfall": 2, "scrum": 4, "kanban": 0}
+    assert result["default_delivery_mode"] == "scrum"
+    assert result["_provenance"]["computed_at"] == "2026-12-26T09:40:00Z"
+    assert "preview" not in result
+
+
+async def test_get_unscheduled_keeps_zero_counts_nulls_and_provenance(settings: Settings) -> None:
+    body = {
+        "counts": {
+            "placeable": 1,
+            "unlinked": 0,
+            "unlinked_with_resources": 0,
+            "backlog": 36,
+            "targeted": 0,
+        },
+        "placeable": [{"id": "t-1", "predecessor_id": "t-0", "start": None, "finish": None}],
+        "unlinked_ids": [],
+        "successor_only_ids": [],
+        "targeted": {},
+        "cycle": None,
+        "_provenance": {
+            "engine_version": "0.5.0",
+            "plan_version": 12,
+            "computed_at": "2027-01-04T09:38:00Z",
+            "stale": True,
+            "computable": True,
+        },
+    }
+    async with _client(settings, {"projects/p-1/unscheduled/": _json(body)}) as client:
+        assert await _get_unscheduled(client, "p-1") == body
 
 
 async def test_get_schedule_derivation_omits_task_id_for_percentile(settings: Settings) -> None:

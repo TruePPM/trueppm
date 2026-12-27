@@ -27,7 +27,6 @@ CostKpiReasonEnum
 DateFormatEnum
 DefaultLandingEnum
 DefaultViewEnum
-DepTypeEnum
 DeploymentEnum
 DerivationRefQuantityEnum
 DigestWeekdayEnum
@@ -110,7 +109,6 @@ ScheduleFeasibilityCodeEnum
 ScheduleHealthEnum
 ScheduleMonteCarloDerivationPassEnum
 ScheduleMonteCarloDerivationQuantityEnum
-ScheduleWhatIfResponseReasonEnum
 ScopeEnum
 ScopesEnum
 SecurityEnum

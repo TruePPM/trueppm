@@ -1,3 +1,4 @@
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { useCallback, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useClassifySubtree, type ClassificationApply } from '@/hooks/useTaskClassification';
@@ -243,7 +244,7 @@ export function useClassificationPopover({
             const operationId = report.can_undo ? report.operation_id : null;
             announce({
               message: `Classified: ${parts.join(', ')} — ${detail}.`,
-              durationMs: 8000,
+              durationMs: operationId ? UNDO_WINDOW_MS : 8000,
               action: operationId
                 ? { label: 'Undo', onClick: () => undoClassify(operationId) }
                 : undefined,

@@ -192,7 +192,7 @@ class TestStructuralWritesJoinTheChangeset:
         self, client: APIClient, committed: Project
     ) -> None:
         t3 = Task.objects.get(project=committed, name="Pour")
-        assert client.delete(f"{API}/tasks/{t3.pk}/").status_code == 204
+        assert client.delete(f"{API}/tasks/{t3.pk}/").status_code == 200
         [entry] = _entries(committed)
         assert entry.kind == "delete" and entry.task_names == ["Pour"]
         r = client.post(f"{API}/tasks/{t3.pk}/restore/")
@@ -661,7 +661,7 @@ class TestUndoRetractsOnlyTheUndoneAct:
         r = client.post(f"{API}/tasks/", body, format="json")
         assert r.status_code == 201, r.content
         tid = r.json()["id"]
-        assert client.delete(f"{API}/tasks/{tid}/").status_code == 204
+        assert client.delete(f"{API}/tasks/{tid}/").status_code == 200
         assert sorted(e.kind for e in _entries(committed)) == ["add", "delete"]
         assert client.post(f"{API}/tasks/{tid}/restore/").status_code == 200
         assert Task.objects.filter(pk=tid, is_deleted=False).exists()
@@ -675,7 +675,7 @@ class TestUndoRetractsOnlyTheUndoneAct:
         assert (
             client.post(f"{API}/projects/{committed.pk}/tasks/{t2.pk}/indent/").status_code == 200
         )
-        assert client.delete(f"{API}/tasks/{t2.pk}/").status_code == 204
+        assert client.delete(f"{API}/tasks/{t2.pk}/").status_code == 200
         assert client.post(f"{API}/tasks/{t2.pk}/restore/").status_code == 200
         [entry] = _entries(committed)
         assert entry.kind == "move" and entry.task_ids == [str(t2.pk)]

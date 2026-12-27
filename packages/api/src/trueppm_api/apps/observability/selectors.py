@@ -38,6 +38,7 @@ from trueppm_api.apps.scheduling.models import (
     ScheduleRequest,
     ScheduleRequestStatus,
 )
+from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
 from trueppm_api.apps.workflow_engine.models import WorkflowOutboxRow, WorkflowOutboxStatus
 from trueppm_api.core.throttling import describe_client_address
 
@@ -537,6 +538,37 @@ def _retention() -> tuple[list[dict[str, Any]], dict[str, str]]:
     return rows, card
 
 
+def _trash_purge() -> dict[str, str]:
+    """Return the Trash-purge component card, from the reaper's last ``TaskRun``.
+
+    The nightly tombstone reap is what empties Trash. It is not one of the
+    ``PurgeRun`` tables, so without this card a reaper that had stopped looked the
+    same as one that had nothing to do (ADR-1719).
+    """
+    last = (
+        # The reaper is a workspace-wide run; naming that lets the project index serve this.
+        TaskRun.objects.filter(task_name="sync.reap_domain_tombstones", project__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
+    key, label = "trash_purge", "Trash purge"
+    if last is None:
+        return _component(key, label, STATUS_UNKNOWN, "No telemetry", "no purge run recorded yet")
+    age = _format_age(int((timezone.now() - last.created_at).total_seconds()))
+    summary = last.result_summary or {}
+    skipped = summary.get("failed_projects", 0)
+    if last.status == TaskRunStatus.FAILED:
+        return _component(key, label, STATUS_CRIT, "Last run failed", f"last run {age} ago")
+    if last.status != TaskRunStatus.SUCCESS:
+        return _component(key, label, STATUS_OK, "Running", f"started {age} ago")
+    meta = f"last purge {age} ago · {summary.get('rows_deleted', 0):,} rows"
+    if skipped:
+        return _component(
+            key, label, STATUS_WARN, "Last run partial", f"{meta} · {skipped} projects skipped"
+        )
+    return _component(key, label, STATUS_OK, "Healthy", meta)
+
+
 def _format_age(seconds: int | None) -> str:
     """Compact relative-age string, e.g. '2h20m' or '45s'."""
     if seconds is None:
@@ -1022,6 +1054,7 @@ def get_system_health(request: HttpRequest | Request | None = None) -> dict[str,
             dead_letter_card,
             _notification_card(),
             retention_card,
+            _trash_purge(),
         ],
         "beat": beat_panel,
         "scheduled_tasks": _scheduled_tasks(),

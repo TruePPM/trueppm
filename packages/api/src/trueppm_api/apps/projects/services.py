@@ -3957,9 +3957,10 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
     back pending (see :func:`undo_sprint_scope_removals`).
 
     Returns the delete's ``sprint_impact``: one entry per row written or reverted,
-    ``{scope_change_id, kind, sprint, task, points, points_before, points_after}``,
+    ``{scope_change_id, kind, sprint, sprint_name, task, points, points_before,
+    points_after}``,
     where the two ``points_*`` are the sprint's ``current_points`` before and after
-    this delete. #1779's delete receipt carries it, and its Undo hands the
+    this delete. The delete receipt carries it, and its Undo hands the
     ``scope_change_id`` values back to :func:`undo_sprint_scope_removals`.
     """
     from django.db.models import Q
@@ -4019,6 +4020,7 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
                             else ScopeChangeKind.INJECTION
                         ).value,
                         "sprint": str(sprint.pk),
+                        "sprint_name": sprint.name,
                         "task": str(t.pk),
                         "points": t.story_points,
                         "points_before": before,
@@ -4029,7 +4031,7 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
 
 
 def undo_sprint_scope_removals(scope_change_ids: Any) -> int:
-    """Reverse what a delete did to sprint scope, for #1779's Undo (#5282).
+    """Reverse what a delete did to sprint scope, for its Undo (#5282).
 
     Takes the ``scope_change_id`` values of the delete's ``sprint_impact``. Call it in
     the same transaction that restores the task:
@@ -4043,7 +4045,7 @@ def undo_sprint_scope_removals(scope_change_ids: Any) -> int:
 
     Anything else (an id the delete did not produce, a row already reverted or
     decided) is left alone, so a repeated undo is a no-op. Returns the number of rows
-    changed. The HTTP undo itself (the ``undo_token`` and its window) is #1779's.
+    changed. The delete's ``undo_token`` (``task_delete.UndoToken``) carries the ids.
     """
     from django.db.models import Value
     from django.db.models.functions import Concat
@@ -4096,26 +4098,15 @@ def undo_sprint_scope_removals(scope_change_ids: Any) -> int:
     return len(changed)
 
 
-# The web's delete toasts offer Undo for 6 s (schedule) or 8 s (grid bulk delete); the
-# extra seconds absorb the round trip, so an Undo clicked at the last moment still reads
-# as an undo rather than a re-add. A wall clock is the wrong discriminator: both toasts
-# pause while hovered or focused, and a bulk Undo sends one restore per task, so a late
-# Undo is treated as a Trash restore and re-enters the accept gate (#5337 replaces the
-# clock with an explicit signal).
-SCOPE_REMOVAL_UNDO_WINDOW = timedelta(seconds=15)
-
-
-def revert_recorded_removals_for_restore(
-    tasks: Any, *, within: timedelta | None = None
-) -> set[Any]:
+def revert_recorded_removals_for_restore(tasks: Any) -> set[Any]:
     """Revert the RECORDED removal of each restored task that sits in an ACTIVE sprint.
 
     Undoing a delete is not a re-add: the task never really left the commitment, so
     it goes back as committed through :func:`undo_sprint_scope_removals`, with no
-    injection and no second notice. ``within`` limits it to removals recorded that
-    recently; ``None`` accepts any RECORDED removal (the structural undo, whose own
-    token is the window). Returns the ids of the tasks whose removal was reverted,
-    so the caller can skip the injection gate for exactly those.
+    injection and no second notice. For the structural undo, whose own ledger row says
+    which act it reverses; a delete's Undo names its rows through the ``undo_token``
+    instead. Returns the ids of the tasks whose removal was reverted, so the caller
+    can skip the injection gate for exactly those.
     """
     from django.db.models import F
 
@@ -4133,8 +4124,6 @@ def revert_recorded_removals_for_restore(
         sprint_id=F("task__sprint_id"),
         sprint__state=SprintState.ACTIVE,
     )
-    if within is not None:
-        rows = rows.filter(added_at__gte=timezone.now() - within)
     found = list(rows.values_list("pk", "task_id"))
     if not found:
         return set()
@@ -4142,42 +4131,36 @@ def revert_recorded_removals_for_restore(
     return {task_id for _, task_id in found}
 
 
-def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
+def record_scope_injections_for_restore(
+    tasks: Any, by: Any, *, undone_task_ids: Any = frozenset()
+) -> list[Any]:
     """Gate a Trash restore back into an ACTIVE sprint like any other addition (#5282).
 
-    Call after the task and its subtree are restored, inside the restore's
-    transaction. A task whose REMOVAL was recorded within
-    :data:`SCOPE_REMOVAL_UNDO_WINDOW` is the delete's Undo, not a re-add: the removal
-    is reverted and the task stays committed (see
-    :func:`revert_recorded_removals_for_restore`). Every other restored non-subtask
-    task whose sprint is ACTIVE gets a new PENDING ``INJECTION`` through
-    :func:`record_sprint_scope_change`, which also sets ``sprint_pending`` and
-    notifies the accept authority; its earlier REMOVAL stays, since a restore from
-    Trash after the window is a later re-add.
+    Call once after all of ``tasks`` (one project) and their subtrees are restored,
+    inside the restore's transaction. ``undone_task_ids`` names the tasks whose removal
+    the delete's Undo has just reverted: they never left the commitment, so they are
+    not additions.
+    Every other restored non-subtask task whose sprint is ACTIVE gets a new PENDING
+    ``INJECTION`` through :func:`record_sprint_scope_change`, which also sets
+    ``sprint_pending`` and notifies the accept authority; its earlier REMOVAL stays,
+    since a restore from Trash is a later re-add.
     """
-    from django.db.models import Q
+    from trueppm_api.apps.projects.models import SprintState, TaskType, task_subtrees
 
-    from trueppm_api.apps.projects.models import SprintState, Task, TaskType
-
-    match = Q(pk=task.pk)
-    if task.wbs_path:
-        match |= Q(wbs_path__descendant=str(task.wbs_path))
     restored = list(
-        Task.objects.filter(match)
+        task_subtrees(tasks)
         .filter(
-            project_id=task.project_id,
             is_deleted=False,
             is_subtask=False,
             sprint__state=SprintState.ACTIVE,
         )
         .select_related("sprint")
     )
-    undone = revert_recorded_removals_for_restore(restored, within=SCOPE_REMOVAL_UNDO_WINDOW)
     return [
         record_sprint_scope_change(task=t, sprint=t.sprint, by=by)
         for t in restored
         # An epic never enters the ADR-0102 gate (#1781, maybe_record_scope_injection).
-        if t.pk not in undone and t.type != TaskType.EPIC
+        if t.pk not in undone_task_ids and t.type != TaskType.EPIC
     ]
 
 

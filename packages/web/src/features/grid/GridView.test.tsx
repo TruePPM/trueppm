@@ -195,32 +195,16 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: currentRoleMock, roleLabel: null, isLoading: false }),
 }));
 
-import { BulkRestoreError, BulkRowRejectedError } from '@/hooks/useTaskMutations';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
-const bulkDeleteMutate = vi.fn();
-const bulkRestoreMutate = vi.fn();
+const deleteTasks = vi.fn();
+vi.mock('@/features/taskDelete/useTaskDelete', () => ({
+  useTaskDelete: () => ({ deleteTasks, undo: vi.fn(), isPending: false }),
+  useDeleteUndoKey: vi.fn(),
+}));
 vi.mock('@/hooks/useTaskMutations', () => ({
-  BulkRowRejectedError: class BulkRowRejectedError extends Error {
-    rejected: { index: number; id: string | null; code: string; message: string }[];
-    constructor(rejected: { index: number; id: string | null; code: string; message: string }[]) {
-      super(rejected[0]?.message ?? 'rejected');
-      this.rejected = rejected;
-    }
-  },
-  BulkRestoreError: class BulkRestoreError extends Error {
-    restored: string[];
-    failed: string[];
-    constructor(restored: string[], failed: string[]) {
-      super('partial');
-      this.restored = restored;
-      this.failed = failed;
-    }
-  },
   useUpdateTask: () => ({ mutate: vi.fn(), isPending: false }),
-  useBulkDeleteTasks: () => ({ mutate: bulkDeleteMutate, isPending: false }),
-  useBulkRestoreTasks: () => ({ mutate: bulkRestoreMutate, isPending: false }),
   useReorderTasks: () => ({ mutate: vi.fn(), isPending: false }),
   useIndentTask: () => ({ mutate: vi.fn(), isPending: false }),
   useOutdentTask: () => ({ mutate: vi.fn(), isPending: false }),
@@ -585,18 +569,6 @@ describe('GridView — bulk delete', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE'; // flat
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockClear();
-  });
-
-  it('shows the confirm strip after Delete is clicked with rows selected', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    // Select one row.
-    const checkboxes = screen.getAllByLabelText(/^Select /);
-    await user.click(checkboxes[0]);
-    // Toolbar "Delete" appears.
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    expect(screen.getByRole('alertdialog', { name: /confirm deletion/i })).toBeInTheDocument();
   });
 
   it('bulk-select chrome is suppressed in outline mode', async () => {
@@ -656,66 +628,7 @@ describe('GridView — extra coverage', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockReset();
-    bulkRestoreMutate.mockReset();
   });
-
-  it('confirms bulk delete and dispatches the mutation on success', async () => {
-    bulkDeleteMutate.mockImplementation((_ids: string[], opts?: { onSuccess?: () => void }) => {
-      opts?.onSuccess?.();
-    });
-    const user = userEvent.setup();
-    await renderGrid();
-    const checkboxes = screen.getAllByLabelText(/^Select /);
-    await user.click(checkboxes[0]);
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    await user.click(await screen.findByRole('button', { name: /confirm delete/i }));
-    expect(bulkDeleteMutate).toHaveBeenCalled();
-    expect(await screen.findByText(/task.* deleted/i)).toBeInTheDocument();
-  });
-
-  it('offers Undo on the delete toast and restores via bulkRestore (#2078)', async () => {
-    let deletedIds: string[] = [];
-    bulkDeleteMutate.mockImplementation((ids: string[], opts?: { onSuccess?: () => void }) => {
-      deletedIds = ids;
-      opts?.onSuccess?.();
-    });
-    const user = userEvent.setup();
-    await renderGrid();
-    const checkboxes = screen.getAllByLabelText(/^Select /);
-    await user.click(checkboxes[0]);
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    await user.click(await screen.findByRole('button', { name: /confirm delete/i }));
-
-    // The success toast offers Undo; clicking it restores the same ids.
-    const undo = await screen.findByRole('button', { name: /^undo$/i });
-    await user.click(undo);
-    expect(bulkRestoreMutate).toHaveBeenCalledWith(deletedIds, expect.anything());
-  });
-
-  it('shows the error toast when bulk delete fails', async () => {
-    bulkDeleteMutate.mockImplementation((_ids: string[], opts?: { onError?: () => void }) => {
-      opts?.onError?.();
-    });
-    const user = userEvent.setup();
-    await renderGrid();
-    const checkboxes = screen.getAllByLabelText(/^Select /);
-    await user.click(checkboxes[0]);
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    await user.click(await screen.findByRole('button', { name: /confirm delete/i }));
-    expect(await screen.findByText(/couldn't delete tasks/i)).toBeInTheDocument();
-  });
-
-  it('cancelling the bulk-delete confirm strip restores the toolbar', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    const checkboxes = screen.getAllByLabelText(/^Select /);
-    await user.click(checkboxes[0]);
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    await user.click(await screen.findByRole('button', { name: /^cancel$/i }));
-    expect(await screen.findByRole('button', { name: 'Filter' })).toBeInTheDocument();
-  });
-
 
   it('renders the empty-state CTA when project has zero tasks', async () => {
     scheduleTasksMockReturn = { tasks: [], links: [], isLoading: false, error: null };
@@ -885,61 +798,6 @@ describe('GridView — outline + Child parenting (#2078)', () => {
   });
 });
 
-describe('GridView — bulk restore result toasts (#2078)', () => {
-  beforeEach(() => {
-    projectMethodology = 'AGILE'; // flat
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockReset();
-    bulkRestoreMutate.mockReset();
-    // Delete always succeeds so the Undo affordance is offered.
-    bulkDeleteMutate.mockImplementation((_ids: string[], opts?: { onSuccess?: () => void }) => {
-      opts?.onSuccess?.();
-    });
-  });
-
-  async function deleteThenUndo(user: ReturnType<typeof userEvent.setup>) {
-    const checkboxes = screen.getAllByLabelText(/^Select /);
-    await user.click(checkboxes[0]);
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    await user.click(await screen.findByRole('button', { name: /confirm delete/i }));
-    await user.click(await screen.findByRole('button', { name: /^undo$/i }));
-  }
-
-  it('shows a "restored" toast when the undo restore succeeds', async () => {
-    bulkRestoreMutate.mockImplementation((_ids: string[], opts?: { onSuccess?: () => void }) => {
-      opts?.onSuccess?.();
-    });
-    const user = userEvent.setup();
-    await renderGrid();
-    await deleteThenUndo(user);
-    expect(await screen.findByText(/task.* restored/i)).toBeInTheDocument();
-  });
-
-  it('shows a "couldn\'t restore" toast when the undo restore fails', async () => {
-    bulkRestoreMutate.mockImplementation((_ids: string[], opts?: { onError?: () => void }) => {
-      opts?.onError?.();
-    });
-    const user = userEvent.setup();
-    await renderGrid();
-    await deleteThenUndo(user);
-    expect(await screen.findByText(/couldn't restore tasks/i)).toBeInTheDocument();
-  });
-
-  it('reports restored vs failed counts on a partial undo failure (#3121)', async () => {
-    bulkRestoreMutate.mockImplementation(
-      (_ids: string[], opts?: { onError?: (e: unknown) => void }) => {
-        opts?.onError?.(new BulkRestoreError(['a'], ['b']));
-      },
-    );
-    const user = userEvent.setup();
-    await renderGrid();
-    await deleteThenUndo(user);
-    expect(
-      await screen.findByText(/restored 1 of \d+ tasks — 1 couldn't be restored/i),
-    ).toBeInTheDocument();
-  });
-});
-
 describe('GridView — authoring gate (#2145, rewired to can_author in #3034)', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE'; // flat — where select-all/Delete/+Task live
@@ -1046,17 +904,6 @@ describe('GridView — no project in scope', () => {
   });
 
 
-  it('never enters the delete confirm flow without a project', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByLabelText('Select Design'));
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    // handleDeleteClick bails on the missing project, so the confirm strip that
-    // would 404 on submit never replaces the toolbar.
-    expect(
-      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe('GridView — project not yet loaded', () => {
@@ -1079,166 +926,54 @@ describe('GridView — project not yet loaded', () => {
   });
 });
 
-describe('GridView — confirm strip focus handoff (#3445, web rule 368)', () => {
-  /**
-   * `ConfirmDeleteStrip` takes focus on mount and then removes itself on three
-   * exits — the 5s dwell expiring, Cancel, and Escape — and before #3445 all three
-   * dropped focus to `<body>` (WCAG 2.4.3). The destination is the bulk **Delete**
-   * button, which does not exist until the commit that unmounts the strip, so the
-   * handoff runs in an effect on the following commit rather than synchronously in
-   * the handler the way rule 368(b) normally asks.
-   *
-   * **Every assertion below is `toHaveFocus()` on the destination with no
-   * intervening `Tab` and no `.focus()` call** — rule 368(d). A round-trip test
-   * that focuses the Delete button itself and then checks the strip reopens passes
-   * against the whole defect: it asserts the door opens, never where the user was
-   * standing when it did.
-   */
-  beforeEach(() => {
-    projectMethodology = 'AGILE'; // flat — where bulk delete lives
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const deleteButton = () => screen.getByRole('button', { name: /^delete$/i });
-
-  async function armTheStrip() {
-    await renderGrid();
-    const box = await screen.findByLabelText('Select Design');
-    // Fake timers go in AFTER the render settles and BEFORE the click that arms the
-    // strip — the dwell's `setTimeout` has to be scheduled on the fake clock or
-    // `advanceTimersByTime` moves a clock nothing is waiting on. Same order as the
-    // toast-dwell block below.
-    vi.useFakeTimers();
-    fireEvent.click(box);
-    fireEvent.click(deleteButton());
-    const strip = screen.getByRole('alertdialog', { name: /confirm deletion/i });
-    // The precondition the whole defect rests on: the strip really is holding focus
-    // when it goes away, so there really is something to orphan.
-    expect(screen.getByRole('button', { name: /^confirm delete$/i })).toHaveFocus();
-    return strip;
-  }
-
-  it('hands focus to the bulk Delete button when the dwell expires', async () => {
-    await armTheStrip();
-    act(() => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(
-      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
-    ).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
-  });
-
-  it('hands focus to the bulk Delete button when Cancel is clicked', async () => {
-    await armTheStrip();
-    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
-    expect(
-      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
-    ).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
-  });
-
-  it('hands focus to the bulk Delete button when Escape closes the strip', async () => {
-    const strip = await armTheStrip();
-    fireEvent.keyDown(strip, { key: 'Escape' });
-    expect(
-      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
-    ).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
-  });
-
-  it('does NOT pull focus back when the user has moved it out of the strip (WCAG 3.2)', async () => {
-    // The dwell pauses on focus-WITHIN, so focus parked outside the strip lets the
-    // countdown run to expiry — and at that moment the user is somewhere else
-    // entirely. Yanking them to the toolbar would be an unrequested context change,
-    // which is why the handoff is armed only when the focus being orphaned is the
-    // strip's own. Without this the fix trades one WCAG failure for another.
-    //
-    // The parking spot has to be OUTSIDE the toolbar: while the strip is armed it
-    // replaces the whole toolbar row, so the search field and every other toolbar
-    // control is unmounted and a column header is the nearest focusable thing left.
-    await armTheStrip();
-    const elsewhere = screen.getByRole('button', { name: 'Finish' });
-    act(() => {
-      elsewhere.focus();
-    });
-    act(() => {
-      vi.advanceTimersByTime(6_000);
-    });
-    expect(
-      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
-    ).not.toBeInTheDocument();
-    expect(elsewhere).toHaveFocus();
-    expect(deleteButton()).not.toHaveFocus();
-  });
-});
-
-describe('GridView — delete toast goes through the global host (#2063)', () => {
-  beforeEach(() => {
-    projectMethodology = 'AGILE'; // flat — where bulk delete lives
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockReset();
-    bulkRestoreMutate.mockReset();
-  });
-
-  it('announces the undoable delete via the shared ToastHost, with an Undo action', async () => {
-    bulkDeleteMutate.mockImplementation((_ids: string[], opts?: { onSuccess?: () => void }) => {
-      opts?.onSuccess?.();
-    });
-    await renderGrid();
-    fireEvent.click(await screen.findByLabelText('Select Design'));
-    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
-    // Exactly one row selected => singular copy. The dwell and the hover/focus
-    // pause are ToastHost's contract (ToastHost.test.tsx), not re-tested here.
-    expect(screen.getByText(/^1 task deleted\.$/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^undo$/i })).toBeInTheDocument();
-  });
-
-  it('reports a failed delete as an error toast with no Undo', async () => {
-    bulkDeleteMutate.mockImplementation((_ids: string[], opts?: { onError?: () => void }) => {
-      opts?.onError?.();
-    });
-    await renderGrid();
-    fireEvent.click(await screen.findByLabelText('Select Design'));
-    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
-    expect(screen.getByText("Couldn't delete tasks — try again.")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^undo$/i })).not.toBeInTheDocument();
-  });
-});
-
-describe('GridView — a partial bulk delete (#5046)', () => {
+describe('GridView — bulk delete (ADR-1719)', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockReset();
+    deleteTasks.mockReset();
   });
 
-  it('toasts the refusal reason, keeps only the refused row selected and refetches', async () => {
-    const message = 'Deleting this task cannot be recalculated — the schedule would break.';
-    bulkDeleteMutate.mockImplementation(
-      (ids: string[], opts?: { onError?: (e: Error) => void }) => {
-        opts?.onError?.(
-          new BulkRowRejectedError([{ index: 0, id: ids[0], code: 'invalid', message }]),
-        );
-      },
-    );
-    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+  it('deletes the selection at once, as one change, and keeps focus in the toolbar', async () => {
     await renderGrid();
     fireEvent.click(await screen.findByLabelText('Select Design'));
-    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
-    expect(screen.getByText(message)).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't delete tasks — try again.")).not.toBeInTheDocument();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', expect.anything()] });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(deleteTasks).toHaveBeenCalledTimes(1);
+    const [targets] = deleteTasks.mock.calls[0] as [{ id: string; name: string }[]];
+    expect(targets.map((x) => x.name)).toEqual(['Design']);
+    // The Delete button left with the selection, so focus must not fall to the page.
+    expect(screen.getByLabelText('Select all tasks')).toHaveFocus();
+  });
+
+  it('Del deletes the selected rows, but not from a text field', async () => {
+    await renderGrid();
+    fireEvent.click(await screen.findByLabelText('Select Design'));
+    const field = document.body.appendChild(document.createElement('input'));
+    fireEvent.keyDown(field, { key: 'Delete' });
+    expect(deleteTasks).not.toHaveBeenCalled();
+    field.remove();
+    fireEvent.keyDown(screen.getByLabelText('Select Design'), { key: 'Delete' });
+    expect(deleteTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it('Del does nothing with no row selected', async () => {
+    await renderGrid();
+    await screen.findByLabelText('Select Design');
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(deleteTasks).not.toHaveBeenCalled();
+  });
+
+  it('selects again just the rows the server kept', async () => {
+    await renderGrid();
+    fireEvent.click(await screen.findByLabelText('Select Design'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByLabelText('Select Design')).not.toBeChecked();
+    const [targets, { onRefused }] = deleteTasks.mock.calls[0] as [
+      { id: string }[],
+      { onRefused: (ids: string[]) => void },
+    ];
+    act(() => onRefused([targets[0].id]));
     expect(screen.getByLabelText('Select Design')).toBeChecked();
-    invalidate.mockRestore();
   });
 });
 
@@ -1382,32 +1117,6 @@ describe('GridView — row click-through to the drawer', () => {
       expect(open.task?.id).toBe('t3');
       expect(open.projectId).toBe('proj-1');
     });
-  });
-});
-
-describe('GridView — singular undo copy (#2078)', () => {
-  beforeEach(() => {
-    projectMethodology = 'AGILE'; // flat
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    bulkDeleteMutate.mockReset();
-    bulkRestoreMutate.mockReset();
-    bulkDeleteMutate.mockImplementation((_ids: string[], opts?: { onSuccess?: () => void }) => {
-      opts?.onSuccess?.();
-    });
-    bulkRestoreMutate.mockImplementation((_ids: string[], opts?: { onSuccess?: () => void }) => {
-      opts?.onSuccess?.();
-    });
-  });
-
-  it('says "1 task restored" — not "1 tasks" — when a single row is undone', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByLabelText('Select Design'));
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }));
-    await user.click(await screen.findByRole('button', { name: /confirm delete/i }));
-    await user.click(await screen.findByRole('button', { name: /^undo$/i }));
-    expect(await screen.findByText('1 task restored.')).toBeInTheDocument();
-    expect(bulkRestoreMutate).toHaveBeenCalledWith(['t3'], expect.anything());
   });
 });
 

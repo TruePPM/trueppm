@@ -109,6 +109,7 @@ VIEWER_UNSAFE = {
     "POST api/v1/^projects/(?P<pk>[^/.]+)/visit/$::visit": "own recent-projects list",
     "PATCH api/v1/projects/<uuid:pk>/notification-preferences/::patch": "own preferences",
     "PATCH api/v1/projects/<pk>/views/::patch": "own view settings",
+    "POST api/v1/projects/<pk>/dependencies/dry-run/::post": "a read whose input is a body",
     "POST api/v1/projects/<pk>/views/apply-seed/::post": "own view settings",
     "POST api/v1/projects/<pk>/views/reset/::post": "own view settings",
     "POST api/v1/projects/<str:pk>/monte-carlo/::post": "a simulation, throttled per member",

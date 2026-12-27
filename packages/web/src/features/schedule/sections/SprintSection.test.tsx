@@ -1,3 +1,4 @@
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
@@ -132,6 +133,7 @@ function callbacksOf(callIndex: number): MutateCallbacks {
 }
 
 beforeEach(() => {
+  useFieldWriteStore.setState({ writes: {} });
   setTasks();
   mockSprints = [];
   mockSprintsLoading = false;
@@ -360,7 +362,7 @@ describe('SprintSection', () => {
     });
 
     expect(mockMutate).toHaveBeenCalledTimes(1);
-    expect(mockMutate.mock.calls[0][0]).toEqual({
+    expect(mockMutate.mock.calls[0][0]).toMatchObject({
       id: 't1',
       projectId: 'p1',
       sprint: 'sprint-2',
@@ -376,7 +378,7 @@ describe('SprintSection', () => {
       target: { value: '' },
     });
 
-    expect(mockMutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', sprint: null });
+    expect(mockMutate.mock.calls[0][0]).toMatchObject({ id: 't1', projectId: 'p1', sprint: null });
   });
 
   it('clears the assignment from the Remove control', () => {
@@ -386,7 +388,7 @@ describe('SprintSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Remove from sprint/i }));
 
-    expect(mockMutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', sprint: null });
+    expect(mockMutate.mock.calls[0][0]).toMatchObject({ id: 't1', projectId: 'p1', sprint: null });
   });
 
   // ----- Guardrail warn path (ADR-0101 Tier 1) -------------------------------
@@ -436,7 +438,7 @@ describe('SprintSection', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     // Second write restores exactly what was assigned before the change.
     expect(mockMutate).toHaveBeenCalledTimes(2);
-    expect(mockMutate.mock.calls[1][0]).toEqual({
+    expect(mockMutate.mock.calls[1][0]).toMatchObject({
       id: 't1',
       projectId: 'p1',
       sprint: 'sprint-1',
@@ -456,7 +458,7 @@ describe('SprintSection', () => {
       });
     });
     fireEvent.click(screen.getByRole('button', { name: /^Undo$/i }));
-    expect(mockMutate.mock.calls[1][0]).toEqual({ id: 't1', projectId: 'p1', sprint: null });
+    expect(mockMutate.mock.calls[1][0]).toMatchObject({ id: 't1', projectId: 'p1', sprint: null });
   });
 
   // ----- Guardrail block path (ADR-0101 Tier 2) ------------------------------
@@ -495,7 +497,7 @@ describe('SprintSection', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('ignores a non-guardrail write failure', () => {
+  it('shows no block notice for a non-guardrail failure (the field shows that one)', () => {
     setTasks(baseTask);
     mockSprints = [activeSprint, plannedSprint];
     renderWithProviders(<SprintSection taskId="t1" projectId="p1" canEdit />);

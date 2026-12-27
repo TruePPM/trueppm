@@ -14,6 +14,12 @@ half of ADR-0790, which shipped the cascade endpoint and explicitly named the tw
 this record closes: that the cascade is invisible without #2737, and that
 `parent_governance_inherited = False` is a new fact in old data that nothing yet renders.
 
+**Amended 2026-12-27 (#3300).** The silent mode is the project's default
+(`Project.default_delivery_mode`), not Waterfall, and the outline and legend say what a
+blank means. The popover's preview comes from the server's dry run
+(`GET /projects/{id}/tasks/{task}/classification/`), which replaces the client mirror this
+ADR describes. The drawer shows both fields. Governance still stays off the outline.
+
 ## Context
 
 ADR-0790 made declaring a hybrid split one API call. It did not make it an act a planner

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import type { Task } from '@/types';
 import { ROLE_MEMBER, ROLE_VIEWER } from '@/lib/roles';
 import { BlockerSection } from './BlockerSection';
@@ -76,6 +77,7 @@ afterEach(() => {
   });
   act(() => {
     useDrawerSectionStore.setState({ overrides: {}, revealed: {} });
+    useFieldWriteStore.setState({ writes: {} });
   });
 });
 
@@ -400,90 +402,41 @@ describe('BlockerSection — read-only view', () => {
   });
 });
 
-describe('BlockerSection — saving changes to an existing flag', () => {
-  it('enables Save only once a draft differs, then patches the type', () => {
-    setFlaggedTask();
-    renderWith({ canEdit: true });
-    const save = screen.getByRole('button', { name: 'Save changes' });
-    expect(save).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText(/Type/), { target: { value: 'resource' } });
-    expect(save).toBeEnabled();
-    fireEvent.click(save);
-
-    expect(lastMutate().vars).toMatchObject({
-      id: 'task-1',
-      projectId: 'proj-1',
-      blocked_reason: 'stuck',
-      blocker_type: 'resource',
-      blocking_task: null,
-    });
-  });
-
-  it('treats a flag with no type and no link as clean until something changes', () => {
-    // Neither field is stamped at all (absent, not empty string) — the drafts must
-    // fall back to "" so Save stays disabled instead of reading as dirty on mount.
-    setTask({ blockedAgeSeconds: 3600, blockedReason: 'stuck' });
-    TASKS = [...TASKS, { id: 't9', name: 'Permit approval' }];
-    renderWith({ canEdit: true });
-    expect(screen.getByLabelText<HTMLSelectElement>(/Type/).value).toBe('');
-    expect(screen.getByLabelText<HTMLSelectElement>(/Related task/).value).toBe('');
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText(/Related task/), { target: { value: 't9' } });
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
-  });
-
-  it('treats a reason edit as dirty and sends the new text', () => {
-    setFlaggedTask();
-    renderWith({ canEdit: true });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'still stuck' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(lastMutate().vars).toMatchObject({ blocked_reason: 'still stuck' });
-  });
-
-  it('treats picking a soft link as dirty and sends the linked task id', () => {
+describe('BlockerSection — editing an existing flag', () => {
+  it('saves the type and the link on the choice itself, with no Save button', () => {
     TASKS = [
-      {
-        id: 'task-1',
-        name: 'Build login',
-        blockedAgeSeconds: 3600,
-        blockedReason: 'stuck',
-        blockerType: 'vendor',
-      },
+      { id: 'task-1', name: 'Build login', blockedAgeSeconds: 60, blockedReason: 'stuck' },
       { id: 't9', name: 'Permit approval' },
     ];
     renderWith({ canEdit: true });
-    fireEvent.change(screen.getByLabelText(/Related task/), { target: { value: 't9' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(lastMutate().vars).toMatchObject({ blocking_task: 't9' });
-  });
-
-  it('omits the private reason from the payload when the viewer cannot read it', () => {
-    setFlaggedTask({ blockedReason: undefined });
-    renderWith({ canEdit: true });
-    // Server gated the reason out — the editor still gets the triage controls.
-    expect(screen.queryByLabelText('Reason')).toBeNull();
-    expect(screen.getByText(/private to the assignee/i)).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/Type/), { target: { value: 'other' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Type/), { target: { value: 'resource' } });
+    expect(lastMutate().vars).toMatchObject({ id: 'task-1', blocker_type: 'resource' });
     expect(lastMutate().vars).not.toHaveProperty('blocked_reason');
-    expect(lastMutate().vars).toMatchObject({ blocker_type: 'other' });
+    fireEvent.change(screen.getByLabelText(/Related task/), { target: { value: 't9' } });
+    expect(lastMutate().vars).toMatchObject({ id: 'task-1', blocking_task: 't9' });
   });
 
-  it('drops local drafts once the save succeeds', () => {
+  it('saves the reason when the user leaves it', () => {
     setFlaggedTask();
     renderWith({ canEdit: true });
-    const typeSelect = screen.getByLabelText<HTMLSelectElement>(/Type/);
-    fireEvent.change(typeSelect, { target: { value: 'resource' } });
-    expect(typeSelect.value).toBe('resource');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const reason = screen.getByLabelText('Reason');
+    fireEvent.change(reason, { target: { value: 'still stuck' } });
+    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.blur(reason);
+    expect(lastMutate().vars).toMatchObject({ blocked_reason: 'still stuck' });
+    expect(lastMutate().vars).not.toHaveProperty('blocker_type');
+  });
 
-    act(() => lastMutate().options?.onSuccess?.());
-    // Draft cleared → the control falls back to the persisted value and Save re-disables.
-    expect(screen.getByLabelText<HTMLSelectElement>(/Type/).value).toBe('vendor');
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  it('never clears the flag because the reason was left empty', () => {
+    setFlaggedTask();
+    renderWith({ canEdit: true });
+    const reason = screen.getByLabelText('Reason');
+    fireEvent.change(reason, { target: { value: '  ' } });
+    expect(screen.getByText(/To clear the blocker, use Unblock/)).toBeInTheDocument();
+    fireEvent.blur(reason);
+    expect(mutate).not.toHaveBeenCalled();
+    expect(reason).toHaveValue('stuck');
   });
 });
 
@@ -546,13 +499,12 @@ describe('BlockerSection — flag form lifecycle', () => {
   });
 });
 
-describe('BlockerSection — offline save + sync announcements', () => {
+describe('BlockerSection — offline edits + sync announcements', () => {
   it('queues a type edit instead of a live PATCH and keeps the section revealed', () => {
     onlineState.value = false;
     setFlaggedTask();
     renderWith({ canEdit: true });
     fireEvent.change(screen.getByLabelText(/Type/), { target: { value: 'resource' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(mutate).not.toHaveBeenCalled();
     expect(useBlockerOutboxStore.getState().opsByTask['task-1']).toMatchObject({
@@ -570,7 +522,6 @@ describe('BlockerSection — offline save + sync announcements', () => {
     setFlaggedTask({ blockedReason: undefined });
     renderWith({ canEdit: true });
     fireEvent.change(screen.getByLabelText(/Type/), { target: { value: 'decision' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(useBlockerOutboxStore.getState().opsByTask['task-1']?.reason).toBeNull();
   });
 

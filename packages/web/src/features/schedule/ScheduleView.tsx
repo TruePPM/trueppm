@@ -6,7 +6,7 @@ import {
 import { ROW_VOCABULARY, countRows, outlineWidthValueText } from './rowVocabulary';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { ScheduleToolbarV2, type V2ActionItem, type V2ActionSection } from './v2/ScheduleToolbarV2';
-import { ScheduleLegendV2 } from './v2/ScheduleLegendV2';
+import { ScheduleLegendV2, type ScheduleLegendV2Props } from './v2/ScheduleLegendV2';
 import { ScheduleFeasibilityBanner } from './v2/ScheduleFeasibilityBanner';
 import { useCapExemptIds } from './v2/useCapExemptIds';
 import { isMissingCommittedStart } from './missingCommittedStart';
@@ -46,7 +46,7 @@ import {
   parseAuthorIntent,
   type AuthorIntent,
 } from './authorParam';
-import { findUndatedRow } from './buildMode/undatedNav';
+import { nextUndated } from './buildMode/undatedNav';
 import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_STEP_FACTOR } from './engine';
@@ -61,9 +61,7 @@ import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
 import {
   LINK_REFUSAL_TOAST_MS,
   linkRefusalMessage,
-  restoreRefusalMessage,
 } from '@/hooks/restoreRefusal';
-import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
@@ -137,7 +135,13 @@ import { TaskTrashDialog } from '@/features/project/TaskTrashDialog';
 import { BaselinedAuthorConfirmDialog } from './BaselinedAuthorConfirmDialog';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
 import { useBaselinedAuthorGate } from './useBaselinedAuthorGate';
-import { SubtreeDeleteConfirmDialog } from './SubtreeDeleteConfirmDialog';
+import { useTaskDelete } from '@/features/taskDelete/useTaskDelete';
+import {
+  deleteForTrailHandle,
+  deleteTrailHandle,
+  isDeleteTrailHandle,
+  useDeleteSession,
+} from '@/features/taskDelete/deleteSession';
 import { MoveToDialog } from './MoveToDialog';
 import type { OutlineDragRow, OutlineMovePlan } from './outlineDrag';
 import { ScheduleForecastBar } from './ScheduleForecastBar';
@@ -157,11 +161,13 @@ import { TaskFormModal } from '@/features/board/TaskFormModal';
 import { RecalculatingBadge } from '@/features/project/RecalculatingBadge';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { UnscheduledGutter } from './UnscheduledGutter';
+import { useUnscheduled } from './unscheduled/useUnscheduled';
+import { isUnscheduledActHandle, undoUnscheduledAct } from './unscheduled/unscheduledActs';
 import { MobileSchedule } from './mobile/MobileSchedule';
 import { ScheduleSearchButton } from './ScheduleSearchButton';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
 import { computePlannedByPhase, type PhasePlannedBadge } from './plannedByPhase';
-import { computeRowModes, type RowMode } from './deliveryModePresentation';
+import { computeRowModes, modesPresent, type RowMode } from './deliveryModePresentation';
 import { ClassificationPopover } from './classification/ClassificationPopover';
 import { BulkEditSheet } from './buildMode/bulkEdit/BulkEditSheet';
 import { PlaceByDependenciesSection } from './buildMode/bulkEdit/PlaceByDependenciesSection';
@@ -202,7 +208,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { GanttIcon, FilePdfIcon } from '@/components/Icons';
 import { useExportMsProject } from '@/hooks/useMsProjectImportExport';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
-import type { Methodology, Task } from '@/types';
+import type { DeliveryMode, Methodology, Task } from '@/types';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useDependencyHover } from './useDependencyHover';
 import { useTapPin } from './useTapPin';
@@ -224,7 +230,7 @@ import { NextStrip } from './NextStrip';
 import { ScheduleCommitPopover } from './ScheduleCommitPopover';
 import { BeforeProjectStartDialog } from './BeforeProjectStartDialog';
 import { useScheduleCommit } from './useScheduleCommit';
-import { useProject } from '@/hooks/useProject';
+import { useProject, type ApiProjectDetail } from '@/hooks/useProject';
 import { useLiveSprints, useSprints } from '@/hooks/useSprints';
 import { computeCadenceSegments, computeSprintBands, emptySprintWindows } from './sprintBands';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -267,8 +273,6 @@ import {
   useIndentTask,
   useOutdentTask,
   useUpdateTask,
-  useDeleteTask,
-  useRestoreTask,
   useCreateTask,
   useReorderTasks,
   useReparentTask,
@@ -280,6 +284,7 @@ import {
   type TaskBulkResponse,
 } from '@/hooks/useTaskMutations';
 import { toast } from '@/components/Toast';
+import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { wbsParentPath, siblingIdsOf } from './buildMode/insertBelow';
 import { isPhaseTask } from '@/lib/isPhaseTask';
 import {
@@ -385,7 +390,7 @@ export function ScheduleEmptyState({
 // ---------------------------------------------------------------------------
 // ScheduleActionToastRenderer — action toast surface for the Duplicate Undo
 // affordance (#477) and any future mutation that needs a follow-up button.
-// Auto-dismisses on the toast's `durationMs` (default 6000); explicit
+// Auto-dismisses on the toast's `durationMs` (default 6000, or the shared Undo window); explicit
 // dismissal on Esc and on Undo click.
 //
 // The dwell is PAUSABLE (#3356). This surface is not the global `ToastHost` — the
@@ -408,7 +413,7 @@ function ScheduleActionToastRenderer() {
   // everything else — and focus falls to `<body>` (rule 368, WCAG 2.4.3).
   const { pauseHandlers } = usePausableAutoDismiss({
     active: toast !== null,
-    durationMs: toast?.durationMs ?? 6000,
+    durationMs: toast?.durationMs ?? (toast?.action?.label === 'Undo' ? UNDO_WINDOW_MS : 6000),
     restartKey: toast,
     onDismiss: () => setToast(null),
   });
@@ -703,6 +708,7 @@ function PanelSplitter({ currentTaskWidth, setWidth, maxTaskWidth }: PanelSplitt
 // label, which is an `undefined` menu row rather than a compile error (#3344).
 const COLUMN_MENU_LABELS: Record<Exclude<ColumnKey, 'task'>, string> = {
   wbs: 'WBS',
+  mode: 'Mode',
   links: 'Links',
   dur: 'Duration',
   start: 'Start',
@@ -718,6 +724,17 @@ const COLUMN_MENU_LABELS: Record<Exclude<ColumnKey, 'task'>, string> = {
 // effect/handler logic to module scope keeps ScheduleView's own cognitive
 // complexity in budget; behavior is verbatim.
 // ---------------------------------------------------------------------------
+
+/** Each row's delivery mode, the mode a blank stands for, and the legend's key to both. */
+function useScheduleModes(tasks: Task[], project: ApiProjectDetail | undefined) {
+  const defaultMode = project?.default_delivery_mode;
+  const rowModes = useMemo(() => computeRowModes(tasks, defaultMode), [tasks, defaultMode]);
+  const legendModes = useMemo(
+    () => defaultMode && { defaultMode, present: modesPresent(rowModes) },
+    [defaultMode, rowModes],
+  );
+  return { defaultMode, rowModes, legendModes };
+}
 
 type DomRef = { current: HTMLDivElement | null };
 type AddDependencyMutation = ReturnType<typeof useAddDependency>;
@@ -1750,6 +1767,7 @@ export function ScheduleView() {
   }, [hashTaskId, allTasks.length, isDemoReadOnly]);
 
   const unscheduledTasks = useUnscheduledTasks(allTasks);
+  const { data: unscheduled } = useUnscheduled(projectId);
 
   // "N planned" phase badges (#1798). Attribute the sprint-assigned backlog
   // subset of the unscheduled set to its ancestor phase rows, then resolve
@@ -1773,11 +1791,6 @@ export function ScheduleView() {
     return out;
   }, [unscheduledTasks, allTasks, sprints, sprintsById]);
 
-  // Delivery-mode gutters and chips (#2737). Computed over `allTasks`, not the
-  // visible slice: a phase's mode is the union of its descendants' modes, so a
-  // collapsed subtree still has to be walked or the parent would read as the
-  // mode of whatever happens to be expanded.
-  const rowModes = useMemo(() => computeRowModes(allTasks), [allTasks]);
 
   const zoomLevel = useScheduleStore((s) => s.zoomLevel);
   const selectedTaskId = useScheduleStore((s) => s.selectedTaskId);
@@ -1897,6 +1910,13 @@ export function ScheduleView() {
   // longer draws a name column of its own (#2960) — the outline renders on both
   // surfaces, so the name is always two cells to the left of the track.
   const { data: projectDetail } = useProject(projectIdUndef);
+
+  // Delivery-mode gutters and chips (#2737). Computed over `allTasks`, not the
+  // visible slice: a phase's mode is the union of its descendants' modes, so a
+  // collapsed subtree still has to be walked or the parent would read as the
+  // mode of whatever happens to be expanded.
+  const { defaultMode, rowModes, legendModes } = useScheduleModes(allTasks, projectDetail);
+
   // Shell v2 Schedule (#4796): a different toolbar, a persistent legend and no
   // docked forecast strip. Off, v1's Schedule is untouched.
   const [legendV2Placement, setLegendV2Placement] = useState<'bar' | 'timeline-header'>('bar');
@@ -2734,8 +2754,10 @@ export function ScheduleView() {
   const indentTask = useIndentTask(projectId);
   const outdentTask = useOutdentTask(projectId);
   const updateTaskMut = useUpdateTask();
-  const deleteTaskMut = useDeleteTask(projectId);
-  const restoreTaskMut = useRestoreTask(projectId);
+  const {
+    deleteTasks: sendTaskDelete,
+    undo: undoTaskDelete,
+  } = useTaskDelete(projectId);
   const createTaskMut = useCreateTask(projectId);
   const reorderTaskMut = useReorderTasks(projectId);
   const reparentTaskMut = useReparentTask(projectId);
@@ -3020,47 +3042,6 @@ export function ScheduleView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [breakpoint, canExportSchedule, openExportDialog]);
 
-  // Subtree-delete confirm (#2029). Deleting a summary/phase row takes its whole
-  // WBS subtree with it, and the Undo below can only recover the row itself —
-  // never its descendants — so a one-key Backspace on a phase is unrecoverable.
-  // Gate that specific case behind a confirm that names the descendant count.
-  const [pendingSubtreeDelete, setPendingSubtreeDelete] = useState<{
-    id: string;
-    name: string;
-    count: number;
-  } | null>(null);
-
-  // The Undo handler for a build-mode delete, extracted so the delete toast's
-  // onClick is a single call rather than a mutate-inside-onClick-inside-onSuccess
-  // stack (keeps the callback nesting shallow).
-  //
-  // Faithful restore (#2078, ADR-0494): the server un-tombstones the whole graph
-  // — the task under its original id, its whole wbs_path subtree, its dependency
-  // edges, and its assignments — so Undo is truthful and the copy is a plain
-  // "Restored" regardless of subtree size (no more create-a-new-row approximation
-  // or the "subtasks were not recovered" caveat). The subtree half of that only
-  // became true in #3173; before it, the delete cascade reached is_subtask rows
-  // only and structural children were never tombstoned to restore.
-  const undoBuildModeDelete = useCallback(
-    (taskId: string) => {
-      restoreTaskMut.mutate(taskId, {
-        onSuccess: () => {
-          focus.focusRow(taskId);
-          setScheduleActionToast({ message: 'Restored', durationMs: 2000 });
-        },
-        onError: (error) => {
-          // A 409 refusal is permanent until the occupying task moves, so it must not
-          // wear the generic retryable copy (#3071).
-          setScheduleActionToast({
-            message: restoreRefusalMessage(error) ?? 'Couldn’t restore the task.',
-            durationMs: LINK_REFUSAL_TOAST_MS,
-          });
-        },
-      });
-    },
-    [restoreTaskMut, focus, setScheduleActionToast],
-  );
-
   /**
    * Say what a structural act did — once, to both audiences (#2948).
    *
@@ -3121,6 +3102,18 @@ export function ScheduleView() {
    */
   const undoStructuralAct = useCallback(
     (entryId: number, operationId: string) => {
+      if (isDeleteTrailHandle(operationId)) {
+        const deletion = deleteForTrailHandle(operationId);
+        if (deletion) undoTaskDelete(deletion);
+        // The undo was tried and refused; Trash is where that task can be dealt with.
+        else if (projectId) useDeleteSession.getState().openTrash(projectId);
+        return;
+      }
+      if (isUnscheduledActHandle(operationId)) {
+        const gone = undoUnscheduledAct(operationId);
+        if (gone) setScheduleActionToast({ message: gone });
+        return;
+      }
       undoStructuralMut.mutate(operationId, {
         onSuccess: (data) => {
           markTrailUndone(entryId);
@@ -3136,7 +3129,7 @@ export function ScheduleView() {
         },
       });
     },
-    [undoStructuralMut, markTrailUndone, setScheduleActionToast],
+    [undoStructuralMut, undoTaskDelete, projectId, markTrailUndone, setScheduleActionToast],
   );
 
   /** A row reduced to what a sentence needs: its name and what travels with it. */
@@ -3303,52 +3296,39 @@ export function ScheduleView() {
     [allTasks],
   );
 
-  // The actual build-mode delete + Undo toast, factored out so both the fast
-  // path (leaf rows, no confirm) and the confirmed subtree path share it.
-  // `descendantCount` only sizes the "Deleted X and its N subtasks" message; the
-  // Undo itself is a faithful server restore (#2078), so the recovery copy is a
-  // plain "Restored" whether or not a subtree was involved.
+  // Delete rows at once, subtree or not. The toast and its Undo are the shared ones
+  // (ADR-1719); the trail entry carries the same undo, so ⌘Z reaches it later.
   const performBuildModeDelete = useCallback(
-    (taskId: string, descendantCount: number, onDeleted?: () => void) => {
-      if (!projectId) {
-        deleteTaskMut.mutate(taskId);
-        return;
-      }
-      const snapshot = allTasks.find((t) => t.id === taskId);
-      deleteTaskMut.mutate(taskId, {
-        onSuccess: () => {
+    (taskIds: readonly string[], onDeleted?: () => void) => {
+      if (!projectId) return;
+      const rows = taskIds.flatMap((id) => allTasks.find((t) => t.id === id) ?? []);
+      sendTaskDelete(rows, {
+        onDeleted: (receipt) => {
           onDeleted?.();
-          if (!snapshot) return;
-          // The trail entry is written on SUCCESS, not on the click: a delete
-          // that the server refused must not leave a record claiming it
-          // happened (#2948).
-          recordAct(deleteSentence({ name: snapshot.name, descendantCount: descendantCount }));
-          // Neutral noun (#3031): this toast reports the deletion of whatever
-          // row was focused — a phase and a milestone reach it too — so a
-          // blank-named one must not be announced as a task.
-          const label = snapshot.name || ROW_VOCABULARY.minted.untitledRow;
-          const subtaskSuffix =
-            descendantCount > 0
-              ? ` and its ${descendantCount} subtask${descendantCount === 1 ? '' : 's'}`
-              : '';
-          setScheduleActionToast({
-            message: `Deleted “${label}”${subtaskSuffix}`,
-            action: {
-              label: 'Undo',
-              onClick: () => undoBuildModeDelete(taskId),
-            },
-          });
+          const roots = receipt.deleted.filter((t) => !t.cascaded);
+          // Written on success, not on the click: a refused delete must not leave a
+          // record claiming it happened (#2948). `recordTrailAct` and not `recordAct`,
+          // because the toast already speaks and a second live region would repeat it.
+          recordTrailAct(
+            projectId,
+            roots.length === 1
+              ? deleteSentence({
+                  name: roots[0].name,
+                  descendantCount: receipt.deleted.length - 1,
+                })
+              : `${countRows(receipt.deleted.length)} deleted.`,
+            deleteTrailHandle(receipt),
+          );
         },
-        // The row is still there, so say why: a delete the recalculation could not
-        // survive answers 400 with the reason in `detail` (#5046).
-        onError: (error) => {
-          setScheduleActionToast({
-            message: formatDrfErrorSummary(error, 'Couldn’t delete the task.'),
-          });
+        onUndone: (receipt) => {
+          const handle = deleteTrailHandle(receipt);
+          const entry = useTrailStore.getState().entries.find((e) => e.operationId === handle);
+          if (entry) markTrailUndone(entry.id);
+          if (rows[0]) focus.focusRow(rows[0].id);
         },
       });
     },
-    [projectId, allTasks, deleteTaskMut, undoBuildModeDelete, setScheduleActionToast, recordAct],
+    [projectId, allTasks, sendTaskDelete, recordTrailAct, markTrailUndone, focus],
   );
 
   // The one task, if any, that `insertBelow`/`insertAbove`/`insertChild` just
@@ -3677,31 +3657,7 @@ export function ScheduleView() {
           setScheduleActionToast({ message: READ_ONLY_REFUSAL });
           return;
         }
-        // Leaf rows delete immediately with the Undo safety net (#1762) — the
-        // fast daily build path. A summary/phase row takes its whole WBS subtree
-        // with it, so gate that case behind a confirm that names the descendant
-        // count (#2029). `childCountById` only holds summaries, so a plain leaf
-        // never trips the guard.
-        //
-        // The confirm is about SIZE, not recoverability: since #3173 the server
-        // cascades the subtree and `cascade_task_children_restore` brings all of
-        // it back, so Undo is a faithful inverse here too. Deleting 37 rows on one
-        // keypress still deserves to be announced before it happens.
-        const summary = childCountById.get(taskId);
-        if (summary && summary.count > 0) {
-          setPendingSubtreeDelete({
-            id: taskId,
-            // Neutral noun, not "Untitled task" (#3031). This branch is reached
-            // only when the row HAS children, so calling it a task is the one
-            // claim we positively know may be wrong — and it is made on a
-            // destructive confirm, the worst place to misdescribe what is about
-            // to be deleted.
-            name: summary.name || ROW_VOCABULARY.minted.untitledRow,
-            count: summary.count,
-          });
-          return;
-        }
-        performBuildModeDelete(taskId, 0);
+        performBuildModeDelete(typeof taskId === 'string' ? [taskId] : taskId);
       },
       mergeIntoPreviousRow: (taskId) => {
         if (readOnly) {
@@ -3711,23 +3667,11 @@ export function ScheduleView() {
         // Backspace on an empty row (#2727): delete it and land the caret at
         // the end of the previous VISIBLE row's Name cell — the outliner
         // "backspace merges into the line above" convention. No-op if this is
-        // already the first visible row (nothing above to merge into). A
-        // blank-named row that still carries a subtree falls back to the
-        // ordinary subtree-confirm gate (the merge is skipped, not the
-        // delete) — the same safe default `deleteTask` already uses.
+        // already the first visible row (nothing above to merge into).
         const idx = visibleTasks.findIndex((t) => t.id === taskId);
         if (idx <= 0) return;
         const prevTask = visibleTasks[idx - 1];
-        const summary = childCountById.get(taskId);
-        if (summary && summary.count > 0) {
-          setPendingSubtreeDelete({
-            id: taskId,
-            name: summary.name || ROW_VOCABULARY.minted.untitledRow,
-            count: summary.count,
-          });
-          return;
-        }
-        performBuildModeDelete(taskId, 0, () => {
+        performBuildModeDelete([taskId], () => {
           focus.focusRow(prevTask.id);
           focus.enterCellEdit(prevTask.id, 'name');
           setCaretAtEndRowId(prevTask.id);
@@ -3735,16 +3679,9 @@ export function ScheduleView() {
       },
       isCaretAtEndRow: (taskId) => taskId === caretAtEndRowId,
       clearCaretAtEndRow: (taskId) => setCaretAtEndRowId((cur) => (cur === taskId ? null : cur)),
-      // #806: include deleteTask so the row gets the "in-flight" treatment during
-      // delete and downstream guards (context-menu suppression, auto-close of an
-      // already-open menu) fire. Without delete here, the row unmounts on cache
-      // invalidation while its BuildModeRowMenu portal still has a live menuAnchor,
-      // which orphans the menu's global Escape/click-outside listeners and blocks
-      // subsequent right-clicks until a full page refresh.
       isMutationPending: (taskId) =>
         (indentTask.isPending && indentTask.variables === taskId) ||
-        (outdentTask.isPending && outdentTask.variables === taskId) ||
-        (deleteTaskMut.isPending && deleteTaskMut.variables === taskId),
+        (outdentTask.isPending && outdentTask.variables === taskId),
     }),
     [
       focus,
@@ -3752,13 +3689,11 @@ export function ScheduleView() {
       outdentTask,
       attachTrailOperation,
       updateTaskMut,
-      deleteTaskMut,
       createNewTask,
       reorderTaskMut,
       projectId,
       allTasks,
       visibleTasks,
-      childCountById,
       performBuildModeDelete,
       pristineNewRowId,
       caretAtEndRowId,
@@ -4597,68 +4532,10 @@ export function ScheduleView() {
   });
 
   /**
-   * Schedule many unscheduled rows at once — the gutter's "Schedule N…" button
-   * (#2987). The tray names the problem with a count; this is the route from
-   * that count to the sheet that already knows how to write dates in one batch.
-   *
-   * The three steps before the selection are not optional. `selectedTasks`
-   * resolves against `visibleTasks`, which is the WBS tree flattened through
-   * `expandedIds` and then narrowed by the render filters — so a target row in a
-   * collapsed phase, or one hidden by an active critical/milestone/review
-   * filter, is absent from that array and would be dropped from the batch
-   * silently. "Selected 18, edited 4" is the failure this prevents.
-   *
-   * Clearing a filter the user switched on is a state change they did not ask
-   * for, so it is announced rather than done quietly.
-   */
-  const handleScheduleMany = useCallback(
-    (taskIds: string[]) => {
-      if (readOnly || !projectId || taskIds.length === 0) return;
-
-      const ancestors = ancestorIdsOf(allTasks, taskIds);
-      if (ancestors.length > 0) expand(ancestors);
-
-      const filtersWereActive = rowsAreHidden;
-      if (filtersWereActive) showHiddenRows();
-
-      // Order is load-bearing, in both directions.
-      //
-      // `focusRow` FIRST: `SELECT_IDS` returns the state untouched when the mode
-      // is `NoSelection` or no row is focused, and it anchors the selection on
-      // `state.rowId`. Clicking the tray's button from an idle Schedule is
-      // exactly that state, so selecting before focusing is a silent no-op.
-      //
-      // `selectIds` SECOND: `FOCUS_ROW` sets `selectedIds: null` by design — a
-      // plain focus collapses a multi-row selection, which is how a planner
-      // escapes one. Focusing after selecting would throw the batch away and
-      // open the sheet over a single row.
-      //
-      // Deliberately NOT `focusRowByIdSoon`: that helper retries `el.focus()`
-      // across ~10 animation frames, so on the branch this handler exists to
-      // serve (a row inside a collapsed phase, mounting a frame or two after the
-      // expand) it lands *after* the sheet's focus trap has seated focus and
-      // drags focus out of an open modal.
-      focus.focusRow(taskIds[0]);
-      focus.selectIds(taskIds);
-      // `openForIds`, not `open`: `open` guards on the selection captured in this
-      // render's closure, which predates the `selectIds` dispatch above.
-      bulkEdit.openForIds(taskIds);
-
-      if (ariaLiveRef.current) {
-        const n = taskIds.length;
-        const selected = `${n} unscheduled ${n === 1 ? 'row' : 'rows'} selected.`;
-        ariaLiveRef.current.textContent = filtersWereActive
-          ? `Render filters cleared so all ${n} rows are selectable. ${selected}`
-          : selected;
-      }
-    },
-    [readOnly, projectId, allTasks, expand, rowsAreHidden, showHiddenRows, focus, bulkEdit],
-  );
-
-  /**
-   * A Next-strip chip selects the rows it counts (#3086). Same ordering rules as
-   * `handleScheduleMany` (expand, clear render filters, focus then select), but
-   * it opens no editor, so read-only viewers can use it too.
+   * A Next-strip chip selects the rows it counts (#3086). The order is
+   * load-bearing: a row in a collapsed phase or behind a filter is not in the outline, and
+   * `focusRow` clears a selection while `selectIds` needs a focused row. It opens no
+   * editor, so read-only viewers can use it too.
    */
   const handleSelectFlagged = useCallback(
     (taskIds: string[]) => {
@@ -4680,76 +4557,29 @@ export function ScheduleView() {
   );
 
   /**
-   * Walk the outline to the next row the Unscheduled tray is counting (#3131).
-   *
-   * The tray's count used to be a caption — it named N rows and offered no way
-   * to reach one. This is the route from the number to its members, and it is
-   * navigation only: it moves focus and scrolls, writes nothing, and is
-   * therefore offered to a read-only viewer as well (unlike
-   * `handleScheduleMany`, which opens a batch-write sheet).
-   *
-   * The predicate is tray MEMBERSHIP, not `needsDates`. F7's `findUndatedRow`
-   * is right there and is the wrong set: `!plannedStart` over `visibleTasks`
-   * also catches summaries, IN_PROGRESS rows and sprint-committed work that
-   * `useUnscheduledTasks` filters out, so walking from "(3)" could land on a
-   * row that is not one of those 3. Redefining what the count means is #2986's
-   * job, and that issue is grounded in a real user report; this one only makes
-   * the existing count's members reachable.
-   *
-   * Two-step target resolution, for the same reason `handleScheduleMany`
-   * expands ancestors: a tray row inside a collapsed phase is absent from
-   * `visibleTasks` entirely. Prefer a row already on screen — that keeps the
-   * common click a pure move with no layout change — and only when none is
-   * visible fall back to the first tray row in WBS order and disclose it by
-   * expanding its ancestors.
-   *
-   * The render filters are the case that has to be handled separately, and it
-   * is not hypothetical: everything behind `rowsAreHidden` narrows
-   * `visibleTasks`, and an undated leaf is exactly
-   * what they drop — so with one of them on, EVERY tray row can be missing
-   * from `visibleTasks` for a reason no amount of expanding fixes. Expanding
-   * ancestors there would change the outline's shape and still land nowhere:
-   * `FOCUS_ROW` validates nothing (it would also null any multi-row
-   * selection), and `focusRowByIdSoon` would burn its retries against a row
-   * that has no DOM node, leaving the store's focus and the real focus
-   * disagreeing. So this refuses before acting, and says so — a navigation
-   * that cannot land must not silently rearrange the view on its way to not
-   * landing. It does NOT clear the filters the way `handleScheduleMany` does;
-   * that one clears them because dropping a row from a *batch write* is silent
-   * data loss, which is a different stake from a walk that can just decline.
+   * F7 / ⇧F7: walk to the next task the Unscheduled strip counts, and say which half it
+   * is in. Moves focus only, so a viewer has it too. A task inside a collapsed phase is
+   * disclosed first; one hidden by a filter cannot be, so the walk says why it stayed put.
    */
-  const handleWalkToUnscheduled = useCallback(() => {
-    if (unscheduledTasks.length === 0) return;
-    const trayIds = new Set(unscheduledTasks.map((t) => t.id));
-    const onScreen = findRowByPredicate(visibleTasks, focus.state.rowId, 'forward', (task) =>
-      trayIds.has(task.id),
-    );
-
-    let target = onScreen;
-    if (!target) {
-      // Nothing on screen. If a render filter is active it is the reason, and
-      // expanding cannot help — refuse and explain rather than half-acting.
-      if (rowsAreHidden) {
-        if (ariaLiveRef.current) {
-          const n = unscheduledTasks.length;
-          ariaLiveRef.current.textContent =
-            `${n} unscheduled ${n === 1 ? 'row is' : 'rows are'} hidden by the active render filters. ` +
-            'Clear a filter to walk to them.';
-        }
+  const walkUndated = useCallback(
+    (direction: 'forward' | 'backward') => {
+      const stop = nextUndated(unscheduled, focus.state.rowId, direction);
+      if (!stop) return;
+      if (rowsAreHidden && !visibleTasks.some((t) => t.id === stop.id)) {
+        setScheduleActionToast({
+          message: `${stop.status}. A filter hides this task; clear it to go there.`,
+        });
         return;
       }
-      // Otherwise the rows are simply inside collapsed phases — disclose them.
-      target = unscheduledTasks[0] ?? null;
-      if (!target) return;
-      const ancestors = ancestorIdsOf(allTasks, [target.id]);
+      const ancestors = ancestorIdsOf(allTasks, [stop.id]);
       if (ancestors.length > 0) expand(ancestors);
-    }
-
-    focus.focusRow(target.id);
-    useScheduleStore.getState().scrollToTask(target.id);
-    focusRowByIdSoon(target.id);
-    // `focusRowByIdSoon` is a module-scope helper, not a dependency.
-  }, [unscheduledTasks, visibleTasks, focus, allTasks, expand, rowsAreHidden]);
+      focus.focusRow(stop.id);
+      useScheduleStore.getState().scrollToTask(stop.id);
+      focusRowByIdSoon(stop.id);
+      setScheduleActionToast({ message: stop.status });
+    },
+    [unscheduled, focus, rowsAreHidden, visibleTasks, allTasks, expand, setScheduleActionToast],
+  );
 
   const keyBindings = useMemo<Record<string, (e: KeyboardEvent) => void>>(() => {
     const out: Record<string, (e: KeyboardEvent) => void> = {};
@@ -4890,29 +4720,14 @@ export function ScheduleView() {
         useScheduleStore.getState().scrollToTask(target.id);
         focusRowByIdSoon(target.id);
       };
-      // F7 / Shift+F7 (#2733): jump to the next/previous visible row that still
-      // needs a committed date, wrapping around. Rows without dates are legal, so
-      // this is navigation, not error triage — it just makes the "needs dates"
-      // count actionable instead of decorative.
-      //
-      // F7 rather than the F8 the design handoff names: F8 is already "next
-      // unresolved @owner" (#2727, ADR-0776 §3), shipped and in the cheatsheet.
-      // The handoff predates it. See undatedNav.ts.
+      // F7 / Shift+F7 (#2733): walk the tasks the Unscheduled strip counts.
       out['f7'] = (e) => {
         e.preventDefault();
-        const target = findUndatedRow(visibleTasks, focus.state.rowId, 'forward');
-        if (!target) return;
-        focus.focusRow(target.id);
-        useScheduleStore.getState().scrollToTask(target.id);
-        focusRowByIdSoon(target.id);
+        walkUndated('forward');
       };
       out['shift+f7'] = (e) => {
         e.preventDefault();
-        const target = findUndatedRow(visibleTasks, focus.state.rowId, 'backward');
-        if (!target) return;
-        focus.focusRow(target.id);
-        useScheduleStore.getState().scrollToTask(target.id);
-        focusRowByIdSoon(target.id);
+        walkUndated('backward');
       };
       // ⌘Z / Ctrl+Z (#2724): undo the most recent paste-many batch while its
       // receipt strip is still up. Claimed only while a receipt is showing —
@@ -4991,6 +4806,7 @@ export function ScheduleView() {
     projectId,
     readOnly,
     undoStructuralAct,
+    walkUndated,
     handleAddMilestone,
     handleAddPhase,
     handleGroupRows,
@@ -5391,6 +5207,7 @@ export function ScheduleView() {
               placement={placement}
               baselineShown={chartOptions.showBaselineBars === true}
               baselineSlipShown={baselineSlipShown}
+              modes={legendModes}
             />
           )}
           onLegendPlacementChange={setLegendV2Placement}
@@ -5559,7 +5376,6 @@ export function ScheduleView() {
       {showAddForm && projectId && (
         <TaskFormModal
           projectId={projectId}
-          task={null}
           parentId={inferredParentId}
           phaseName={inferredParentName ?? undefined}
           isMobile={isMobile}
@@ -5573,7 +5389,6 @@ export function ScheduleView() {
       {showAddMilestone && projectId && (
         <TaskFormModal
           projectId={projectId}
-          task={null}
           parentId={inferredParentId}
           phaseName={inferredParentName ?? undefined}
           isMilestone
@@ -5607,6 +5422,7 @@ export function ScheduleView() {
                     placement="timeline-header"
                     baselineShown={false}
                     baselineSlipShown={false}
+                    modes={legendModes}
                   />
                 ),
               }
@@ -5672,18 +5488,19 @@ export function ScheduleView() {
         mcResult={mcResult}
         scheduleScales={scheduleScales}
         panelWidth={panelWidth}
-        unscheduledTasks={unscheduledTasks}
         sprints={sprints}
         effectiveMethodology={effectiveMethodology}
         rowModes={rowModes}
+        defaultMode={defaultMode}
+        legendModes={legendModes}
         onClassifyRequest={readOnly ? undefined : handleClassifyRequest}
         onMoveRow={readOnly ? undefined : moveRow}
         onMoveToRequest={readOnly ? undefined : setMoveToTaskId}
         onAnnounce={(sentence) => {
           if (ariaLiveRef.current) ariaLiveRef.current.textContent = sentence;
         }}
-        onScheduleMany={readOnly ? undefined : handleScheduleMany}
-        onWalkToUnscheduled={handleWalkToUnscheduled}
+        canLink={!readOnly && canAuthorDependencies(currentRole)}
+        onShowTasks={handleSelectFlagged}
         // Absent for a viewer, present-and-inert for an editor in Read (#2949,
         // web rule 302) — the two states the `readOnly ? undefined` idiom above
         // deliberately collapses, and which this affordance must keep apart.
@@ -5873,9 +5690,6 @@ export function ScheduleView() {
         activeBaselineName={activeBaselineName}
         createBaselineMut={createBaselineMut}
         onCaptureBaseline={handleCaptureBaseline}
-        pendingSubtreeDelete={pendingSubtreeDelete}
-        setPendingSubtreeDelete={setPendingSubtreeDelete}
-        performBuildModeDelete={performBuildModeDelete}
         isExporting={isExporting}
         exportError={exportError}
         depPickerState={depPickerState}
@@ -6020,11 +5834,6 @@ interface ScheduleOverlayLayerProps {
   activeBaselineName: string | undefined;
   createBaselineMut: ReturnType<typeof useCreateBaseline>;
   onCaptureBaseline: () => void;
-  pendingSubtreeDelete: { id: string; name: string; count: number } | null;
-  setPendingSubtreeDelete: Dispatch<
-    SetStateAction<{ id: string; name: string; count: number } | null>
-  >;
-  performBuildModeDelete: (taskId: string, descendantCount: number) => void;
   isExporting: boolean;
   exportError: string | null;
   depPickerState: { task: Task; direction?: DependencyDirection } | null;
@@ -6099,9 +5908,6 @@ function ScheduleOverlayLayer({
   activeBaselineName,
   createBaselineMut,
   onCaptureBaseline,
-  pendingSubtreeDelete,
-  setPendingSubtreeDelete,
-  performBuildModeDelete,
   isExporting,
   exportError,
   depPickerState,
@@ -6224,6 +6030,7 @@ function ScheduleOverlayLayer({
           exactly what the cascade will and will not touch. */}
       {classifyState && classifyTarget && (
         <ClassificationPopover
+          projectId={projectId ?? ''}
           anchor={classifyState.anchor}
           target={classifyTarget}
           tasks={allTasks}
@@ -6359,20 +6166,6 @@ function ScheduleOverlayLayer({
             const said = 'Author mode. Edits are allowed.';
             if (ariaLiveRef.current) ariaLiveRef.current.textContent = said;
             baselinedAuthorGate.confirm();
-          }}
-        />
-      )}
-
-      {/* Subtree-delete confirm (#2029) — only raised for summary rows with
-          descendants; leaf deletes stay confirm-free. */}
-      {pendingSubtreeDelete && (
-        <SubtreeDeleteConfirmDialog
-          name={pendingSubtreeDelete.name}
-          count={pendingSubtreeDelete.count}
-          onCancel={() => setPendingSubtreeDelete(null)}
-          onConfirm={() => {
-            performBuildModeDelete(pendingSubtreeDelete.id, pendingSubtreeDelete.count);
-            setPendingSubtreeDelete(null);
           }}
         />
       )}
@@ -7710,11 +7503,12 @@ interface ScheduleMainAreaProps {
   mcResult: ReturnType<typeof useMonteCarloResult>['data'];
   scheduleScales: GanttScaleData | null;
   panelWidth: number;
-  unscheduledTasks: Task[];
   sprints: ComponentProps<typeof UnscheduledGutter>['sprints'];
   effectiveMethodology: Methodology;
   /** Resolved delivery mode per task id (#2737). */
   rowModes: Map<string, RowMode>;
+  defaultMode: DeliveryMode | undefined;
+  legendModes: ScheduleLegendV2Props['modes'];
   /** Opens the classification popover on a row (#2736); omitted when read-only. */
   onClassifyRequest?: (taskId: string) => void;
   /** Commit a pointer-drag rearrangement of the outline (#2954). */
@@ -7723,12 +7517,10 @@ interface ScheduleMainAreaProps {
   onMoveToRequest?: (taskId: string) => void;
   /** Sink for the drag's running "what this drop would do" sentence (#2954). */
   onAnnounce?: (sentence: string) => void;
-  /** Selects the tray's rows in the outline and opens the bulk-edit sheet
-   *  (#2987); omitted when read-only, so the button is absent not disabled. */
-  onScheduleMany?: (taskIds: string[]) => void;
-  /** Walks the outline to the next row the tray is counting (#3131). Navigation
-   *  only, so it is passed for a read-only viewer too. */
-  onWalkToUnscheduled?: () => void;
+  /** Whether this role may link tasks, which needs more than editing them does. */
+  canLink: boolean;
+  /** Selects tasks in the outline; navigation only, so a viewer has it too. */
+  onShowTasks: (taskIds: string[]) => void;
   /** Footer append-at-the-end (#2957) — undefined for a reader with no rights. */
   onAppendTaskAtEnd?: () => void;
   /** Read mode: the footer stays present and inert. */
@@ -8009,16 +7801,16 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     mcResult,
     scheduleScales,
     panelWidth,
-    unscheduledTasks,
     sprints,
     effectiveMethodology,
     rowModes,
+    defaultMode,
     onClassifyRequest,
     onMoveRow,
     onMoveToRequest,
     onAnnounce,
-    onScheduleMany,
-    onWalkToUnscheduled,
+    canLink,
+    onShowTasks,
     onAppendTaskAtEnd,
     appendAtEndReadOnly,
   } = props;
@@ -8080,6 +7872,10 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         effectiveMethodology={effectiveMethodology}
         seeding={scheduleSeeding}
         v2={props.mobileV2 ?? undefined}
+        rowModes={rowModes}
+        defaultMode={defaultMode}
+        sprints={sprints}
+        canLink={canLink}
       />
     );
   }
@@ -8167,6 +7963,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               onCommitDraftRow={readOnly ? undefined : handleCommitDraftRow}
               seeding={scheduleSeeding}
               rowModes={rowModes}
+              defaultMode={defaultMode}
               onClassifyRequest={onClassifyRequest}
               onMoveRow={onMoveRow}
               onMoveToRequest={onMoveToRequest}
@@ -8341,6 +8138,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                   placement="timeline-header"
                   baselineShown={props.chartOptions?.showBaselineBars === true}
                   baselineSlipShown={props.baselineSlipShown}
+                  modes={props.legendModes}
                 />
               </div>
             </div>
@@ -8348,25 +8146,19 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         )}
       </div>
 
-      {/* Unscheduled gutter — tasks with no planned/CPM dates (#213). Desktop
-          only; the mobile surface carries its own Unscheduled tray (#1671).
-
-          The "nothing unscheduled → no tray" gate (#3131) is deliberately NOT
-          here: the component owns an `aria-live` region that must outlive the
-          count reaching zero, because `usePromoteTask` is optimistic and the
-          last row leaves the tray before its success announcement is written.
-          Gating the mount here instead would eat that announcement. See the
-          long note at the top of `UnscheduledGutter`'s return. */}
+      {/* Unscheduled strip and trays (#213, #2986). Desktop only; the phone has its own two
+          cards. Whether the strip shows is the component's call: its live region has to
+          outlive the act that empties it (#3131). */}
       {projectId && (
         <UnscheduledGutter
-          tasks={unscheduledTasks}
+          tasks={allTasks}
           projectId={projectId}
           scaleData={scheduleScales}
           canvasScrollRef={canvasScrollRef}
-          taskListWidth={overlayAnchorWidth}
           sprints={sprints}
-          onScheduleMany={onScheduleMany}
-          onWalkToUnscheduled={onWalkToUnscheduled}
+          canEdit={!readOnly}
+          canLink={canLink}
+          onShowTasks={onShowTasks}
         />
       )}
     </>

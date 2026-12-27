@@ -1,7 +1,8 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query';
 import { purgePwaUserData } from '@/lib/pwa/pwaStore';
 import axios from 'axios';
-import { useSyncStatusStore } from '@/stores/syncStatusStore';
+import { lastServerAckAt, useSyncStatusStore } from '@/stores/syncStatusStore';
+import { useFieldWriteStore } from '@/stores/fieldWriteStore';
 import { registerSessionBridge, useAuthStore } from '@/stores/authStore';
 import { toast } from '@/components/Toast/toast';
 
@@ -11,7 +12,10 @@ export const queryClient = new QueryClient({
   // module free of React and avoids a hook dependency at client-construction time.
   mutationCache: new MutationCache({
     onSuccess: () => {
-      useSyncStatusStore.getState().markSynced();
+      // A mutation that only queued locally (the PWA outbox) also resolves, so the time
+      // comes from the server's last answer, never from the fact of resolving.
+      const at = lastServerAckAt();
+      if (at !== null) useSyncStatusStore.getState().markSynced(at);
     },
     // A mutation attempted while the user is in the read-only escape hatch
     // (#1922) is always doomed: the apiClient request interceptor rejects it
@@ -69,6 +73,8 @@ export function onUserDataCleared(listener: () => void): void {
  */
 export function clearUserData(): void {
   queryClient.clear();
+  // Refused values are the previous user's text.
+  useFieldWriteStore.getState().reset();
   for (const listener of clearListeners) listener();
   // Keep the outbox: its entries are bound to their user, and the replayer deletes
   // any not belonging to whoever this sign-in confirms (ADR-1523 §6).

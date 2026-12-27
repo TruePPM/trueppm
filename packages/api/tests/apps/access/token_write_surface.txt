@@ -78,6 +78,12 @@
 # both paths. It is also the one POST an `mcp:read` token may send
 # (`token_read_only_post`).
 #
+# `projects/<pk>/dependencies/dry-run/` (#2986) is listed for the same reason: a POST that
+# runs the engine and writes nothing. An `mcp:read` token may not send it.
+#
+# `projects/<pk>/unscheduled/accept/` (#2986) does write: `planned_start` on the named
+# tasks, behind the same plan-author gate and row checks as `tasks/bulk/`.
+#
 # `project-templates/<pk>/preview/` is listed for the same reason: a POST that computes a
 # schedule and writes no domain row and no outbox entry. An `mcp:read` token may not send
 # it; a full-scope token may.
@@ -175,6 +181,7 @@ api/v1/^tasks/(?P<pk>[^/.]+)/reorder/$
 api/v1/^tasks/(?P<pk>[^/.]+)/restore/$
 api/v1/^tasks/(?P<pk>[^/.]+)/split/$
 api/v1/^tasks/delete-untouched-seeded/$
+api/v1/^tasks/restore/$
 api/v1/^template-applications/(?P<pk>[^/.]+)/undo/$
 api/v1/^velocity-suggestions/(?P<pk>[^/.]+)/accept/$
 api/v1/^velocity-suggestions/(?P<pk>[^/.]+)/dismiss/$
@@ -231,6 +238,8 @@ api/v1/projects/<pk>/tasks/<task_id>/indent/
 api/v1/projects/<pk>/tasks/<task_id>/outdent/
 api/v1/projects/<pk>/tasks/<task_id>/reparent/
 api/v1/projects/<pk>/tasks/bulk/
+api/v1/projects/<pk>/unscheduled/accept/
+api/v1/projects/<pk>/dependencies/dry-run/
 api/v1/projects/<pk>/tasks/classification/
 api/v1/projects/<pk>/tasks/group/
 api/v1/projects/<pk>/tasks/reorder/
