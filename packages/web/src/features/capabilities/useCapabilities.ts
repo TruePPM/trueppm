@@ -13,7 +13,7 @@ export interface Capabilities {
   isPathOff: (path: string) => boolean;
   workspaceName: string | undefined;
   /** True until the first read settles. A redirect waits on this; hiding does not. */
-  isLoading: boolean;
+  isSettling: boolean;
 }
 
 /**
@@ -35,5 +35,5 @@ export function useCapabilities(): Capabilities {
     },
     [off],
   );
-  return { capabilities, off, isPathOff, workspaceName: data?.name, isLoading };
+  return { capabilities, off, isPathOff, workspaceName: data?.name, isSettling: isLoading };
 }

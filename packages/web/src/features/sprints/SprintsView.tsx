@@ -584,7 +584,11 @@ export function SprintsView() {
     projectId ?? undefined,
   );
   // SCHEDULER+ can pull retro action items into a PLANNED sprint.
-  const { role: currentRole, isLoading: roleLoading } = useCurrentUserRole(projectId ?? undefined);
+  const {
+    role: currentRole,
+    isLoading: roleLoading,
+    isError: roleError,
+  } = useCurrentUserRole(projectId ?? undefined);
   const canPullCarryover = (currentRole ?? -1) >= ROLE_SCHEDULER;
   // Sprint lifecycle (plan / activate / edit-planned / close / scope-membership)
   // is a SCHEDULER+ write per the server gates (#2146). Pessimistic while the
@@ -728,7 +732,7 @@ export function SprintsView() {
   const [linkParams, setLinkParams] = usePageSearchParams();
   const wants = linkParams.get('plan') ? 'plan' : linkParams.get('close') ? 'close' : null;
   const linkSprint = linkParams.get('sprint');
-  const linkReady = !isLoading && !error && !roleLoading;
+  const linkReady = !isLoading && !error && !roleLoading && !roleError;
   useEffect(() => {
     if (!wants || !linkReady) return;
     if (canManageLifecycle) {

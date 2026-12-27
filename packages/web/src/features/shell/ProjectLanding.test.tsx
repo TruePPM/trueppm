@@ -14,7 +14,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { hidden_views: [] } }),
 }));
 vi.mock('@/features/capabilities/useCapabilities', () => ({
-  useCapabilities: () => ({ isPathOff: () => false, isLoading: false }),
+  useCapabilities: () => ({ isPathOff: () => false, isSettling: false }),
 }));
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
 vi.mock('@/hooks/useProject', () => ({ useProject: () => project() as unknown }));

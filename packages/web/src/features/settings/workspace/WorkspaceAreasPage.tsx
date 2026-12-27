@@ -56,7 +56,7 @@ export function WorkspaceAreasPage() {
   // that opened it rather than letting it fall to <body>.
   const focusAgileSwitch = () =>
     listRef.current
-      ?.querySelector<HTMLElement>(`[role="switch"][aria-label="${AREA_LABEL.agile} area"]`)
+      ?.querySelector<HTMLElement>(`[aria-label="${AREA_LABEL.agile} area"]`)
       ?.focus();
   // The admin just asked for this; seat them on the one thing left to do.
   useEffect(() => {

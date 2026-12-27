@@ -15,11 +15,11 @@ import { useVisibleProjectViews } from './useVisibleProjectViews';
 export function ProjectLanding({ user }: { user: CurrentUser }) {
   const projectId = useProjectId();
   const { visibleViews, isPending, isError, roleLoading } = useVisibleProjectViews(projectId);
-  const { isPathOff, isLoading: areasLoading } = useCapabilities();
+  const { isPathOff, isSettling: areasSettling } = useCapabilities();
   const lastView = projectId ? readLastProjectView(user.id, projectId) : null;
 
   if (isError) return <Navigate to="overview" replace />;
-  if (isPending || areasLoading) return null;
+  if (isPending || areasSettling) return null;
   // Team is the one role-gated view; it reads as hidden while the role loads.
   if (lastView === 'resources' && roleLoading) return null;
 

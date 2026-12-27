@@ -3,13 +3,13 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ProjectIndexRedirect } from './router';
 
-const areas = vi.hoisted(() => ({ off: new Set<string>(), isLoading: false }));
+const areas = vi.hoisted(() => ({ off: new Set<string>(), isSettling: false }));
 vi.mock('@/features/capabilities/useCapabilities', async () => {
   const { areaForPath } = await import('@/lib/capabilities');
   return {
     useCapabilities: () => ({
       isPathOff: (path: string) => areas.off.has(areaForPath(path) ?? ''),
-      isLoading: areas.isLoading,
+      isSettling: areas.isSettling,
     }),
   };
 });
@@ -58,9 +58,9 @@ describe('ProjectIndexRedirect with a workspace area off (ADR-1460)', () => {
 
   it('holds until the switches have been read', () => {
     areas.off = new Set();
-    areas.isLoading = true;
+    areas.isSettling = true;
     open();
     expect(screen.queryByText(/^at /)).not.toBeInTheDocument();
-    areas.isLoading = false;
+    areas.isSettling = false;
   });
 });
