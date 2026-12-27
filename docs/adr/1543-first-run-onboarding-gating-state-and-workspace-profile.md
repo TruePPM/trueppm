@@ -470,8 +470,10 @@ Checked against the code on acceptance.
 
 ### On Acceptance
 
-- [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count
-      (#1407, #1408, #1409, #1410, #1411 and #4816 at least).
+- [x] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count
+      (#1407, #1408, #1409, #1410, #1411 and #4816 at least). Run 2026-12-27: 837 open
+      issues scanned, 0 flagged for review. The sweep reads open issues only, and #1408,
+      #1409, #1410, #1411 and #732 are closed.
 - [ ] Rewrite #1409 (Q1, and the hint copy), #1411 (Q3) and #4816 (Q2) with a dated
       correction note.
 - [ ] Update #732's closing comment pointer from `seed_demo_project` to

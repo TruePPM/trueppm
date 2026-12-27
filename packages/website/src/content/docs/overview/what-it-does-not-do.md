@@ -320,14 +320,17 @@ There is no i18n framework wired into the web app — no i18next, react-intl, or
 equivalent — and UI strings are hardcoded English throughout. There is no locale
 switcher, no translated string catalog, and no RTL support.
 
-- **0.5:** the i18n framework decision itself
-  ([#728](https://gitlab.com/trueppm/trueppm/-/issues/728)) — whether to commit to
-  string externalization now or defer, made while the UI surface is still small
-  because retrofitting extraction gets more expensive every release.
-- **0.9:** i18n/l10n execution against whatever framework decision is made in 0.5, as part
-  of GA hardening.
+Translation is **deferred until after 1.0** ([ADR-1655](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1655-defer-i18n-l10n-to-post-1-0.md),
+[#728](https://gitlab.com/trueppm/trueppm/-/issues/728)). No i18n framework, locale
+switcher, or translated catalogs are planned before then. The decision is revisited at
+1.0 planning, or earlier if a real user report or contributor offer shows that missing
+translations block adoption.
 
-A framework decision is not a commitment to any particular translated language.
+Renaming record types (the nouns for project, task, resource, baseline, and program) is
+deferred with it. The vocabulary that already follows your configuration, such as the
+[iteration label](/features/methodology-preset/#iteration-terminology) a team can rename from "Sprint", is not
+affected.
+
 **If you need TruePPM in a language other than English, there is no workaround today**
 beyond running a browser translation extension over the UI.
 
