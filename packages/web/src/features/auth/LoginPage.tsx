@@ -480,7 +480,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={!canSubmit}
-            // not a placeholder (rule 122 scope): disabled until the required input is provided
+            // not a placeholder (rule 122 scope): disabled until the required input is provided, while the request is pending, or during a cooldown (boundary)
             className={
               demoHint
                 ? `h-11 w-full rounded border border-neutral-border

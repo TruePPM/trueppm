@@ -34,7 +34,7 @@ import {
 } from './useStatusUpdates';
 
 const BUTTON = `inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 text-sm font-medium ${FOCUS_RING}`;
-// not a placeholder (rule 122 scope): disabled while pending, offline (permission) or incomplete
+// not a placeholder (rule 122 scope): disabled while pending, offline or incomplete
 const PRIMARY = `${BUTTON} bg-p1-brand text-p1-on-brand disabled:cursor-not-allowed disabled:opacity-50`;
 const SECONDARY = `${BUTTON} border border-p1-hairline bg-p1-surface-1 text-p1-text-1`;
 

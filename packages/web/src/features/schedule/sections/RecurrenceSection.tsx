@@ -219,7 +219,7 @@ function OccurrencePreview({
   );
 }
 
-// not a placeholder (rule 122 scope): disabled while the request is pending or without permission
+// not a placeholder (rule 122 scope): no disabled prop is set on these pills, so the disabled: class never applies
 const PILL_BASE =
   'rounded-control px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50';
 
@@ -511,7 +511,7 @@ function RecurrenceForm({ taskId, rule, onClose }: FormProps) {
           type="button"
           onClick={handleSave}
           disabled={saving || clientError !== null}
-          // not a placeholder (rule 122 scope): disabled while the request is pending
+          // not a placeholder (rule 122 scope): disabled while the request is pending, or while the rule is invalid (validation)
           className="rounded-control bg-sage-500 text-navy-900 dark:bg-sage-400 dark:text-navy-900 px-3 h-9 text-sm font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50"
         >
           {saving ? 'Saving…' : rule ? 'Save recurrence' : 'Add recurrence'}

@@ -88,7 +88,7 @@ function TaskTimerControl({ task }: Props) {
         onClick={() => stopTimer()}
         disabled={isStopping}
         aria-label={`Stop timer on ${task.name} and log time`}
-        // not a placeholder (rule 122 scope): disabled while the request is pending
+        // not a placeholder (rule 122 scope): disabled while the request is pending, or on a complete task (boundary)
         className="inline-flex h-11 items-center gap-1.5 rounded-control px-2 md:h-7
           border border-semantic-on-track/40 bg-semantic-on-track-bg text-semantic-on-track
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1

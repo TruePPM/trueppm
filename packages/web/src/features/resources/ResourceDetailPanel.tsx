@@ -346,7 +346,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                 type="button"
                 onClick={handleSave}
                 disabled={isSaving || !hasChanges}
-                // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
+                // not a placeholder (rule 122 scope): disabled while the request is pending, or while there are no changes
                 className="min-h-11 md:min-h-7 px-3 rounded text-xs bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary/90
                   disabled:opacity-40 disabled:cursor-not-allowed
                   focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
@@ -364,7 +364,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
             type="button"
             onClick={handleRestore}
             disabled={restoreMutation.isPending}
-            // not a placeholder (rule 122 scope): disabled while the request is pending
+            // not a placeholder (rule 122 scope): no disabled prop is set, so these disabled: classes never apply
             className="min-h-11 md:min-h-7 px-3 rounded text-xs border border-neutral-border text-neutral-text-secondary hover:border-brand-primary hover:text-neutral-text-primary
               disabled:opacity-40
               focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
@@ -559,7 +559,7 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Maria Chen"
-            // not a placeholder (rule 122 scope): disabled while the request is pending
+            // not a placeholder (rule 122 scope): no disabled prop is set, so these disabled: classes never apply
             className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </Field>
@@ -571,7 +571,7 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="e.g. maria@company.com"
-            // not a placeholder (rule 122 scope): disabled while the request is pending
+            // not a placeholder (rule 122 scope): no disabled prop is set, so these disabled: classes never apply
             className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </Field>

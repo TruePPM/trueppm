@@ -161,7 +161,7 @@ function OfflineLogTimeSheet({ tasks, onClose }: { tasks: MyWorkTask[]; onClose:
           <button
             type="submit"
             disabled={!canLog}
-            // not a placeholder (rule 122 scope): disabled until the required input is provided
+            // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
             className="h-11 rounded-control bg-brand-primary px-4 text-sm font-semibold
               text-neutral-text-inverse disabled:opacity-50 focus:outline-none
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2"

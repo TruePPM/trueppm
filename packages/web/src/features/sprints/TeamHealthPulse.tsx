@@ -287,7 +287,7 @@ function PulseRadioGroup({
               // Roving tabindex: only the focused option is in the tab order.
               tabIndex={i === focusIdx ? 0 : -1}
               onClick={() => onPick(o.value)}
-              // not a placeholder (rule 122 scope): disabled without permission to respond or while the request is pending
+              // not a placeholder (rule 122 scope): disabled on a cancelled sprint (boundary)
               className={[
                 'inline-flex h-12 w-12 items-center justify-center rounded-full border',
                 'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',

@@ -170,7 +170,7 @@ export function UpdateStatusDialog({
               type="button"
               disabled={!canSave}
               onClick={() => void handleSave()}
-              // not a placeholder (rule 122 scope): disabled until the required input is provided
+              // not a placeholder (rule 122 scope): disabled until a different health is selected, or while the request is pending
               className={[
                 'h-8 rounded border-none px-3 text-[13px] font-medium text-white dark:text-navy-900 transition-opacity',
                 'bg-brand-primary hover:bg-brand-primary-dark',

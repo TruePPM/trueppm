@@ -213,7 +213,7 @@ function OpenVotingBody({
             type="button"
             onClick={onReveal}
             disabled={revealDisabled}
-            // not a placeholder (rule 122 scope): disabled while a reveal is not yet possible (boundary)
+            // not a placeholder (rule 122 scope): disabled until there is a vote to reveal (boundary), or while the request is pending
             className="rounded border border-brand-primary/40 text-brand-primary bg-brand-primary/10 px-3 h-7 text-xs font-medium
               focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
               disabled:opacity-50"

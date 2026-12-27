@@ -239,7 +239,7 @@ function SlipRow({ event, decision }: { event: ScopeChangeEvent; decision?: Slip
   );
 }
 
-// not a placeholder (rule 122 scope): disabled while offline or while the request is pending
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const DECIDE_BTN =
   'h-8 px-3 rounded text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed ' +
   'focus:outline-none focus:ring-2 focus:ring-offset-1';

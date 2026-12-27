@@ -6,8 +6,34 @@ const SOURCES = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], {
   eager: true,
 });
 
-/** A `<button>` opening tag: everything up to the `>` that is not part of `=>`. */
-const BUTTON_TAG = /<button\b(?:=>|[^>])*>/g;
+/** A JSX opening tag in element position (not a `useState<string>` generic). */
+const OPENING_TAG = /(?:^|\(|&&|\?|:|return)\s*<([A-Za-z][\w.]*)/;
+/** A constant holding class names: `const X =` followed by a string, array or line break. */
+const CLASS_CONST = /^\s*(?:export )?const (\w+)\s*=\s*(?:$|['"`[])/;
+
+/**
+ * Who may keep `focus-visible:ring`: text entry and links (web-rule 4). Everything
+ * else (button, summary, a new class constant) is flagged until it is listed here.
+ */
+const KEEPS_FOCUS_VISIBLE = new Set([
+  '<input',
+  '<textarea',
+  '<a',
+  '<Link',
+  'const inputClass',
+  'const WARMUP_LINK_CLASS',
+]);
+
+/** The element or class constant that a source line belongs to. */
+function ownerOf(lines: string[], index: number): string {
+  for (let i = index; i >= 0; i -= 1) {
+    const constant = CLASS_CONST.exec(lines[i]);
+    if (constant) return `const ${constant[1]}`;
+    const tag = OPENING_TAG.exec(lines[i]);
+    if (tag) return `<${tag[1]}`;
+  }
+  return 'unknown';
+}
 
 describe('sprints focus rings and disabled styles (#5391)', () => {
   const files = Object.entries(SOURCES);
@@ -16,11 +42,16 @@ describe('sprints focus rings and disabled styles (#5391)', () => {
     expect(files.length).toBeGreaterThan(20);
   });
 
-  it('uses focus:, not focus-visible:, on buttons (web-rule 4)', () => {
-    const offenders = files.filter(([, src]) =>
-      (src.match(BUTTON_TAG) ?? []).some((tag) => tag.includes('focus-visible:ring')),
-    );
-    expect(offenders.map(([path]) => path)).toEqual([]);
+  it('uses focus:, not focus-visible:, outside inputs and links (web-rule 4)', () => {
+    const offenders = files.flatMap(([path, src]) => {
+      const lines = src.split('\n');
+      return lines.flatMap((line, i) => {
+        if (!line.includes('focus-visible:ring') || /^\s*(\/\/|\/?\*)/.test(line)) return [];
+        const owner = ownerOf(lines, i);
+        return KEEPS_FOCUS_VISIBLE.has(owner) ? [] : [`${path}:${i + 1} ${owner}`];
+      });
+    });
+    expect(offenders).toEqual([]);
   });
 
   it('states a reason on every disabled:opacity control (web-rule 122)', () => {
