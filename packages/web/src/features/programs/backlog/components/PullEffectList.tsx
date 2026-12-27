@@ -89,7 +89,7 @@ export function PullEffectList({
         <li>
           <span aria-hidden="true">• </span>
           {many ? `${count} new undated tasks` : 'New undated task'} in {target}: on Schedule, in
-          the item list as Backlog
+          the item list
         </li>
       ) : (
         <li>
