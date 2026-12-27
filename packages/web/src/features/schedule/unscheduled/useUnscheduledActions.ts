@@ -52,7 +52,10 @@ export function useUnscheduledActions(projectId: string | null) {
       if (done > 0 && projectId) {
         const trail = useTrailStore.getState();
         let entryId: number | null = null;
+        let toastId = '';
         const handle = useUnscheduledActs.getState().remember(() => {
+          // Undone from the trail or ⌘Z, the toast's Undo would do nothing.
+          toast.dismiss(toastId);
           bulk(inverse).then(
             (res) => {
               const kept = res.rejected[0] ?? res.dependencies.rejected[0];
@@ -71,7 +74,7 @@ export function useUnscheduledActions(projectId: string | null) {
           );
         });
         entryId = trail.record(projectId, message, handle);
-        toast.action(
+        toastId = toast.action(
           message,
           { label: 'Undo', onClick: () => useUnscheduledActs.getState().take(handle)?.() },
           { variant: 'success', trailBacked: true },

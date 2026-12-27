@@ -285,6 +285,21 @@ describe('Can be placed', () => {
     );
   });
 
+  it('takes the Undo toast down when the act is undone from the trail', async () => {
+    post.mockResolvedValueOnce({
+      data: { accepted: [{ id: 'p1', planned_start: '2027-04-28' }], rejected: [] },
+    });
+    mount();
+    await openPlaceable();
+    await userEvent.click(screen.getByRole('button', { name: 'Accept Fire alarm tie-in' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    post.mockResolvedValueOnce(bulkResponse());
+    const handle = useUnscheduledActs.getState().acts.at(-1)!.handle;
+    act(() => useUnscheduledActs.getState().take(handle)?.());
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(await screen.findByText('Undone.')).toBeVisible();
+  });
+
   it('accepts one row from the row', async () => {
     post.mockResolvedValueOnce({ data: { accepted: [], rejected: [] } });
     mount();
