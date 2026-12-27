@@ -21514,8 +21514,8 @@ _OMNI_SEARCH_TYPE_RANK: dict[str, int] = {"epic": 0, "story": 1, "milestone": 2,
 # name and read as "the tool doesn't have my data" (#2442). The dump it guarded against is
 # still prevented by three bounds that all remain: the 2-char ``_OMNI_SEARCH_MIN_Q``
 # floor, the ``_OMNI_SEARCH_SCAN_CAP`` per-source bound, and prefix-first ranking. The
-# server default matches the palette's so an MCP agent calling ``/me/search/?q=`` gets the
-# same search the UI does rather than a narrower one.
+# server default matches the palette's so an MCP agent calling ``/me/search/?search=``
+# gets the same search the UI does rather than a narrower one.
 _OMNI_SEARCH_DEFAULT_TYPES = ("epic", "story", "task", "milestone")
 # Minimum query length. A one-character search is not selective enough to be useful
 # and would scan a large fraction of the trigram index; mirror the user_search /

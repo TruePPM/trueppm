@@ -26,7 +26,7 @@ export interface BoardCardSearch {
 /**
  * Board card full-text search (issue 323, ADR-0145).
  *
- * Debounces `query` (200 ms) and hits `GET /tasks/search/?project=&q=`, returning
+ * Debounces `query` (200 ms) and hits `GET /tasks/search/?project=&search=`, returning
  * the set of matching task IDs so the board can dim non-matching cards in place.
  * An empty or whitespace-only query is inert: no request fires and `matchIds` is
  * empty, so the board renders undimmed.

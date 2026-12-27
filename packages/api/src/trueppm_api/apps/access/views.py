@@ -1538,7 +1538,7 @@ class ExternalStakeholderViewSet(IdempotencyMixin, viewsets.ModelViewSet[Externa
 
 
 class UserSearchView(APIView):
-    """GET /api/v1/users/search/?q=<term> — workspace user typeahead for member invite.
+    """GET /api/v1/users/search/?search=<term> — workspace user typeahead for member invite.
 
     Returns up to 10 active users matching username or email (case-insensitive).
     The email is matched but never returned (#815, ADR-0061 amended): the previous

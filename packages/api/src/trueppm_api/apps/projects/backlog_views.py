@@ -158,7 +158,7 @@ class BacklogItemViewSet(
     def get_queryset(self) -> QuerySet[BacklogItem]:
         """Program-scoped backlog.
 
-        The list view layers on item_type / status / tags / ``?q=`` filters and
+        The list view layers on item_type / status / tags / ``?search=`` filters and
         defaults ``status`` to PROPOSED (the active pool). Those filters are
         **list-only** — detail operations (retrieve / update / destroy) must be
         able to reach an item in *any* status (e.g. PATCH an item to ARCHIVED,

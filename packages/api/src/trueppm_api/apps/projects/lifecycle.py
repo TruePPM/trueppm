@@ -85,7 +85,7 @@ sentence becomes wrong, and must gain the gap, only if this decision flips.
 ``GET /programs/{pk}/assets/`` and ``GET /assets/``) are the member's own browse
 list, which this module exempts, at two scopes — the workspace view is literally
 the program view with the ``project__program=`` clause dropped, and both narrow to
-the caller's own ``ProjectMembership``. ``?q=`` makes them look like the
+the caller's own ``ProjectMembership``. ``?search=`` makes them look like the
 omni-search palette this list does name, but the line under omni-search and the
 dependency picker is that a returned row is *acted on across a boundary*: the
 palette navigates into a project, the picker mints an edge that moves a real
