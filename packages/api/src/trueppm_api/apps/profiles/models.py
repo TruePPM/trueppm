@@ -392,6 +392,16 @@ class ProjectViewState(models.Model):
     hides = models.JSONField(
         default=list, blank=True, help_text="Source-tagged view entries (ADR-1478 §1)."
     )
+    board_prefs = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="How this person left the Board: group, density, backlog_open, collapsed_lanes.",
+    )
+    sprint_cards_seen = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Sprint ids whose card already opened itself once for this person.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

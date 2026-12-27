@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -275,9 +276,47 @@ def test_seed_line_dismissal_and_last_layouts_persist(cal: Calendar) -> None:
     assert data["seed_line"] is None and data["last_layouts"] == {"plan": "grid"}
 
 
+def test_board_prefs_merge_by_key_and_are_the_callers_own(cal: Calendar) -> None:
+    p = _project(cal)
+    c = _client(_member(p, name="a"))
+    fresh = c.get(_url(p)).json()
+    # Nothing stored: the Board applies its own defaults (backlog closed, Phase if any).
+    assert fresh["board_prefs"] == {} and fresh["sprint_cards_seen"] == []
+    c.patch(_url(p), {"board_prefs": {"group": "person", "backlog_open": True}}, format="json")
+    body = {"board_prefs": {"density": "compact", "collapsed_lanes": ["l1"]}}
+    data = c.patch(_url(p), body, format="json").json()
+    assert data["board_prefs"] == {
+        "group": "person",
+        "backlog_open": True,
+        "density": "compact",
+        "collapsed_lanes": ["l1"],
+    }
+    assert c.get(_url(p)).json()["board_prefs"] == data["board_prefs"]
+    other = _client(_member(p, name="b"))
+    assert other.get(_url(p)).json()["board_prefs"] == {}
+
+
+def test_sprint_card_seen_is_recorded_once_and_stays_bounded(cal: Calendar) -> None:
+    p = _project(cal)
+    c = _client(_member(p))
+    ids = [str(uuid.uuid4()) for _ in range(51)]
+    for sid in [ids[0], *ids]:
+        data = c.patch(_url(p), {"sprint_card_seen": sid}, format="json").json()
+    assert data["sprint_cards_seen"] == ids[1:]
+
+
 @pytest.mark.parametrize(
     "body",
-    [{"key": "overview", "hidden": True}, {"key": "board"}, {}, {"last_layouts": {"x" * 40: "y"}}],
+    [
+        {"key": "overview", "hidden": True},
+        {"key": "board"},
+        {},
+        {"last_layouts": {"x" * 40: "y"}},
+        {"board_prefs": {"group": "epic"}},
+        {"board_prefs": {"density": "tiny"}},
+        {"board_prefs": {"collapsed_lanes": ["x"] * 201}},
+        {"sprint_card_seen": "not-a-uuid"},
+    ],
 )
 def test_invalid_patch_is_400(cal: Calendar, body: dict[str, Any]) -> None:
     p = _project(cal)

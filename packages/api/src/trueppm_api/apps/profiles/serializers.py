@@ -301,6 +301,24 @@ class SeedLineSerializer(serializers.Serializer[Any]):
     hidden_count = serializers.IntegerField()
 
 
+class BoardPrefsSerializer(serializers.Serializer[Any]):
+    """How the caller left the Board. Every key is optional; an absent one is the default.
+
+    ``group`` has no server default on purpose: the Board opens on ``phase`` when the
+    project has phases and on ``none`` otherwise, which a stored value would freeze.
+    """
+
+    group = serializers.ChoiceField(choices=["phase", "person", "none"], required=False)
+    density = serializers.ChoiceField(choices=["comfortable", "compact"], required=False)
+    backlog_open = serializers.BooleanField(required=False)
+    collapsed_lanes = serializers.ListField(
+        child=serializers.CharField(max_length=64),
+        max_length=200,
+        required=False,
+        help_text="Ids of the collapsed lanes. Replaces the stored list.",
+    )
+
+
 class ProjectViewSetSerializer(serializers.Serializer[Any]):
     """``GET /projects/{id}/views/``: the caller's own resolved view set.
 
@@ -319,6 +337,11 @@ class ProjectViewSetSerializer(serializers.Serializer[Any]):
     lens_offer = serializers.CharField(allow_null=True)
     landing = serializers.CharField(allow_null=True)
     last_layouts = serializers.DictField(child=serializers.CharField())
+    board_prefs = BoardPrefsSerializer()
+    sprint_cards_seen = serializers.ListField(
+        child=serializers.CharField(),
+        help_text="Sprints whose card has already opened itself on the Board for the caller.",
+    )
 
 
 class ProjectViewsPatchSerializer(serializers.Serializer[Any]):
@@ -334,6 +357,12 @@ class ProjectViewsPatchSerializer(serializers.Serializer[Any]):
     lens_offer_dismissed = serializers.ChoiceField(choices=RoleContext.choices, required=False)
     clear_seed = serializers.BooleanField(required=False)
     last_layouts = serializers.DictField(child=serializers.CharField(max_length=32), required=False)
+    board_prefs = BoardPrefsSerializer(
+        required=False, help_text="Merged into the stored preferences key by key."
+    )
+    sprint_card_seen = serializers.UUIDField(
+        required=False, help_text="Record that this sprint's card has opened itself once."
+    )
 
     def validate_last_layouts(self, value: dict[str, str]) -> dict[str, str]:
         if len(value) > 8 or any(len(k) > 32 for k in value):

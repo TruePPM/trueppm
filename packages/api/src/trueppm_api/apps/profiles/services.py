@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from django.conf import settings
@@ -754,6 +754,8 @@ class ResolvedViewSet:
     lens_offer: str | None
     landing: str | None
     last_layouts: dict[str, str]
+    board_prefs: dict[str, Any] = field(default_factory=dict)
+    sprint_cards_seen: list[str] = field(default_factory=list)
 
 
 def is_allocation_manager(user: Any, workspace: Any = None) -> bool:
@@ -914,6 +916,8 @@ def _build(state: ProjectViewState, lens: str, project: Any) -> ResolvedViewSet:
         lens_offer=lens_offer,
         landing=_landing(lens, project.methodology, views),
         last_layouts=dict(state.last_layouts or {}),
+        board_prefs=dict(state.board_prefs or {}),
+        sprint_cards_seen=list(state.sprint_cards_seen or []),
     )
 
 
@@ -1093,8 +1097,13 @@ def update_view_state_flags(
     lens_offer_dismissed: str | None = None,
     last_layouts: dict[str, str] | None = None,
     clear_seed: bool = False,
+    board_prefs: dict[str, Any] | None = None,
+    sprint_card_seen: Any = None,
 ) -> None:
-    """Persist the explainer/offer dismissals, remembered layouts, or "Show all".
+    """Persist dismissals, remembered layouts, Board preferences, or "Show all".
+
+    ``board_prefs`` merges key by key under the row lock, and ``sprint_card_seen`` adds
+    one id, so two tabs changing different things cannot overwrite each other.
 
     ``clear_seed`` is the row-3 "Show all": it drops only ``seed`` entries for this
     project and dismisses the seed line. ``user`` entries are untouched, and because
@@ -1119,6 +1128,14 @@ def update_view_state_flags(
             merged = {**(state.last_layouts or {}), **last_layouts}
             state.last_layouts = dict(list(merged.items())[-16:])
             fields.append("last_layouts")
+        if board_prefs is not None:
+            state.board_prefs = {**(state.board_prefs or {}), **board_prefs}
+            fields.append("board_prefs")
+        if sprint_card_seen is not None:
+            # Bounded like ``last_layouts``; the oldest sprints are long closed.
+            seen = [s for s in (state.sprint_cards_seen or []) if s != str(sprint_card_seen)]
+            state.sprint_cards_seen = [*seen, str(sprint_card_seen)][-50:]
+            fields.append("sprint_cards_seen")
         state.save(update_fields=fields)
 
 
