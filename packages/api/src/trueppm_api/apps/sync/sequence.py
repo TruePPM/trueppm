@@ -75,9 +75,11 @@ from typing import Any
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
-from django.db import OperationalError, connection, models, transaction
+from django.db import connection, models, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Greatest
+
+from trueppm_api.core.db import bound_transaction_waits, is_deadlock_abort
 
 #: A resolver maps a synced instance to the project ids whose sequence it draws
 #: from. Direct FKs read the id off the instance (no query). Indirect ones return
@@ -414,6 +416,15 @@ def stamp_rows_with_sync_seq(
 #: Tries at a deferred restamp before it is logged as lost (:class:`_Restamp`).
 _DEFERRED_RESTAMP_ATTEMPTS = 3
 
+#: Bounds on one attempt. It runs in the request thread after the response's transaction
+#: has committed, and TruePPM configures no database-wide ``lock_timeout`` or
+#: ``statement_timeout``, so without these a long-held row lock would keep a web worker.
+_DEFERRED_RESTAMP_LOCK_TIMEOUT_MS = 5_000
+_DEFERRED_RESTAMP_STATEMENT_TIMEOUT_MS = 15_000
+
+#: Row ids named in the failure log; the rest are counted.
+_DEFERRED_RESTAMP_LOGGED_PKS = 20
+
 
 class _Restamp:
     """One :func:`restamp_rows` call, kept in the transaction's own commit hooks.
@@ -438,14 +449,20 @@ class _Restamp:
         The wait is safe here: nothing is held yet, and the rows are locked (in pk
         order) before the draw locks the project, as ``save()`` does. A writer that
         saves several rows can still form a cycle with it, so a lost deadlock is
-        retried. The write that asked for the restamp has committed, so a failure is
-        logged and never raised into its request.
+        retried. Nothing else is: a lock timeout means the holder is slow, and waiting
+        again would hold the request thread once per attempt. The write
+        that asked for the restamp has committed, so a failure is logged and never
+        raised into its request.
         """
         if not self.deferred:
             return
         for attempt in range(1, _DEFERRED_RESTAMP_ATTEMPTS + 1):
             try:
                 with transaction.atomic():
+                    bound_transaction_waits(
+                        lock_ms=_DEFERRED_RESTAMP_LOCK_TIMEOUT_MS,
+                        statement_ms=_DEFERRED_RESTAMP_STATEMENT_TIMEOUT_MS,
+                    )
                     rows = list(
                         self.model._base_manager.select_for_update(no_key=True)
                         .filter(pk__in=self.deferred)
@@ -457,13 +474,15 @@ class _Restamp:
             except SoftTimeLimitExceeded:
                 raise
             except Exception as exc:
-                if isinstance(exc, OperationalError) and attempt < _DEFERRED_RESTAMP_ATTEMPTS:
+                if is_deadlock_abort(exc) and attempt < _DEFERRED_RESTAMP_ATTEMPTS:
                     continue
                 logger.exception(
-                    "deferred sync restamp failed for %s %s: offline clients keep the old "
-                    "rollup until the row or its subtree next changes",
+                    "deferred sync restamp failed for %d %s rows (first %d: %s): offline "
+                    "clients keep the old rollup until the row or its subtree next changes",
+                    len(self.deferred),
                     self.model.__name__,
-                    sorted(self.deferred),
+                    _DEFERRED_RESTAMP_LOGGED_PKS,
+                    sorted(self.deferred)[:_DEFERRED_RESTAMP_LOGGED_PKS],
                 )
                 return
 

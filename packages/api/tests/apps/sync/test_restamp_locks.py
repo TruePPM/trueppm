@@ -20,6 +20,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import OperationalError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
+from psycopg.errors import DeadlockDetected
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -340,6 +341,14 @@ def deferred_stamp(project: Project) -> Iterator[tuple[Sprint, Callable[[], None
     yield sprint, sequence._Restamp(Sprint, None, {str(sprint.pk)}, {str(sprint.pk)})
 
 
+def _deadlock() -> OperationalError:
+    """The error Django raises for a lost deadlock: the SQLSTATE is on the cause."""
+    try:
+        raise OperationalError("deadlock detected") from DeadlockDetected("deadlock detected")
+    except OperationalError as exc:
+        return exc
+
+
 @pytest.mark.django_db
 def test_the_deferred_stamp_retries_a_lost_deadlock(
     project: Project, deferred_stamp: tuple[Sprint, Callable[[], None]]
@@ -350,7 +359,7 @@ def test_the_deferred_stamp_retries_a_lost_deadlock(
     before = _seq(sprint)
     real = sequence.stamp_rows_with_sync_seq
     with patch.object(
-        sequence, "stamp_rows_with_sync_seq", side_effect=[OperationalError("deadlock"), None]
+        sequence, "stamp_rows_with_sync_seq", side_effect=[_deadlock(), None]
     ) as stamp:
         run()
     assert stamp.call_count == 2
@@ -368,8 +377,79 @@ def test_a_deferred_stamp_that_keeps_failing_is_logged_not_raised(
     from trueppm_api.apps.sync import sequence
 
     sprint, run = deferred_stamp
-    with patch.object(
-        sequence, "stamp_rows_with_sync_seq", side_effect=OperationalError("deadlock")
-    ):
+    with patch.object(sequence, "stamp_rows_with_sync_seq", side_effect=_deadlock()) as stamp:
         run()
+    assert stamp.call_count == sequence._DEFERRED_RESTAMP_ATTEMPTS
     assert str(sprint.pk) in caplog.text
+
+
+@pytest.mark.django_db
+def test_the_deferred_stamp_does_not_retry_a_lost_connection(
+    deferred_stamp: tuple[Sprint, Callable[[], None]], caplog: pytest.LogCaptureFixture
+) -> None:
+    from trueppm_api.apps.sync import sequence
+
+    sprint, run = deferred_stamp
+    lost = OperationalError("server closed the connection unexpectedly")
+    with patch.object(sequence, "stamp_rows_with_sync_seq", side_effect=lost) as stamp:
+        run()
+    assert stamp.call_count == 1
+    assert str(sprint.pk) in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_deferred_stamp_gives_up_on_a_lock_timeout_without_retrying(
+    project: Project,
+    deferred_stamp: tuple[Sprint, Callable[[], None]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A real lock timeout: another connection keeps the row for the whole call."""
+    from trueppm_api.apps.sync import sequence
+
+    sprint, run = deferred_stamp
+    before = _seq(sprint)
+    locked, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with transaction.atomic():
+            Sprint.objects.select_for_update().get(pk=sprint.pk)
+            locked.set()
+            release.wait(_TIMEOUT)
+
+    holder = _Thread(hold)
+    holder.start()
+    assert locked.wait(_TIMEOUT)
+    try:
+        with (
+            patch.object(sequence, "_DEFERRED_RESTAMP_LOCK_TIMEOUT_MS", 200),
+            CaptureQueriesContext(connection) as ctx,
+        ):
+            run()
+    finally:
+        release.set()
+        holder.join(_TIMEOUT)
+
+    waits = [q["sql"] for q in ctx if "FOR NO KEY UPDATE" in q["sql"]]
+    assert len(waits) == 1, waits
+    assert "LockNotAvailable" in caplog.text
+    assert str(sprint.pk) in caplog.text
+    assert _seq(sprint) == before
+    # Transaction-local: the connection goes back to its own settings.
+    with connection.cursor() as cur:
+        cur.execute("SHOW lock_timeout")
+        assert cur.fetchone()[0] == "0"
+        cur.execute("SHOW statement_timeout")
+        assert cur.fetchone()[0] == "0"
+
+
+@pytest.mark.django_db
+def test_a_failed_deferred_stamp_logs_a_capped_id_list(caplog: pytest.LogCaptureFixture) -> None:
+    from trueppm_api.apps.sync import sequence
+
+    pks = {f"pk-{n:04d}" for n in range(500)}
+    with patch.object(sequence, "bound_transaction_waits", side_effect=RuntimeError("boom")):
+        sequence._Restamp(Sprint, None, pks, pks)()
+    message = caplog.records[-1].getMessage()
+    assert "500 Sprint rows" in message
+    assert "pk-0019" in message
+    assert "pk-0020" not in message
