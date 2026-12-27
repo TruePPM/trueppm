@@ -997,7 +997,8 @@ function consumeTaskParam(ctx: {
   taskParam: string | null;
   selectedTaskId: string | null;
   allTasks: Task[];
-  lastConsumedTaskParamRef: { current: string | null };
+  /** `undefined` until the first run after mount, which is what tells an arrival apart. */
+  lastConsumedTaskParamRef: { current: string | null | undefined };
   setSelectedTaskId: (id: string | null) => void;
   scrollToTask: (id: string) => void;
 }) {
@@ -1012,6 +1013,9 @@ function consumeTaskParam(ctx: {
     // Drawer already reflects the param (mount consume, or our own mirror
     // after an in-app selection). Record it so the close→null transition
     // below doesn't reopen it.
+    // The selection outlives this view, so a second arrival on the same link finds
+    // it already set. The list is new and at its top, so it still has to scroll.
+    if (ctx.lastConsumedTaskParamRef.current === undefined) ctx.scrollToTask(taskParam);
     ctx.lastConsumedTaskParamRef.current = taskParam;
     return;
   }
@@ -2078,12 +2082,23 @@ export function ScheduleView() {
 
   // Sync vertical scroll between task list and canvas container
   const isSyncingRef = useRef(false);
+  // The canvas offset the task list was last put in step with. A sideways scroll fires
+  // the same event with `scrollTop` unchanged: the opening move to today does, in the
+  // frame where a deep link has just scrolled the list, and copying the canvas's old
+  // offset then would send the list back to the top. The canvas follows the list
+  // instead: it may not have been tall enough to when the list first moved.
+  const syncedCanvasTopRef = useRef(0);
 
   const handleCanvasScroll = useCallback(() => {
     if (isSyncingRef.current) return;
     const canvasContainer = canvasScrollRef.current;
     const taskList = taskListScrollRef.current;
     if (!canvasContainer || !taskList) return;
+    if (canvasContainer.scrollTop === syncedCanvasTopRef.current) {
+      canvasContainer.scrollTop = taskList.scrollTop;
+      return;
+    }
+    syncedCanvasTopRef.current = canvasContainer.scrollTop;
     isSyncingRef.current = true;
     taskList.scrollTop = canvasContainer.scrollTop;
     isSyncingRef.current = false;
@@ -2093,6 +2108,8 @@ export function ScheduleView() {
   useEffect(() => {
     const taskList = taskListScrollRef.current;
     if (!taskList) return;
+    // A new list starts at its top, wherever the canvas is.
+    syncedCanvasTopRef.current = 0;
     const handler = () => {
       if (isSyncingRef.current) return;
       const canvasContainer = canvasScrollRef.current;
@@ -4484,7 +4501,7 @@ export function ScheduleView() {
   // task the user just closed: on close, `selectedTaskId` drops to null while
   // the URL param still reads `<id>` for one commit, so a bare disagreement
   // check would re-open it (#2232 regression the direct-mount test caught).
-  const lastConsumedTaskParamRef = useRef<string | null>(null);
+  const lastConsumedTaskParamRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     consumeTaskParam({
       taskParam,

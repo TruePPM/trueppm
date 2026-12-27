@@ -403,7 +403,9 @@ test.describe('A project the viewer cannot open (#5529)', () => {
     });
     const programUrl = `/programs/${PROGRAM_ID}/schedule`;
     await page.goto(programUrl);
-    const lane = page.getByRole('option', { name: /^Helios Platform, .*, a project you cannot open$/ });
+    const lane = page.getByRole('option', {
+      name: /^Helios Platform, .*, a project you cannot open$/,
+    });
     await expect(lane).toBeAttached();
     // First row, on the lane's March bar (viewport coordinates from the default 1280x720).
     await expect(async () => {
@@ -521,6 +523,13 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
     await expect(page.getByRole('heading', { name: 'Program Schedule' })).toBeVisible();
     await expect(target).toBeFocused();
     await expect.poll(() => chart.evaluate((el) => [el.scrollLeft, el.scrollTop])).toEqual(before);
+
+    // Opening the same bar again scrolls to its row again: the project's schedule is a
+    // new view with its list at the top, though the task is still the selected one.
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) }).first(),
+    ).toBeInViewport();
   });
 
   test('Back after a double-click restores the zoom, the scroll and the selection', async ({

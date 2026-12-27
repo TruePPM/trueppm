@@ -1,9 +1,9 @@
 import { AxiosError, type AxiosResponse } from 'axios';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode, type RefObject } from 'react';
 import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FIXTURE_TASKS, FIXTURE_LINKS } from '@/fixtures/tasks';
@@ -580,7 +580,9 @@ vi.mock('./TaskListPanel', () => ({
     appendAtEndReadOnly,
     phaseInWaitingIds,
     readOnly,
+    scrollRef,
   }: {
+    scrollRef: RefObject<HTMLDivElement | null>;
     tasks: Task[];
     onCommitDraftRow?: (name: string, opts?: { onError?: () => void }) => void;
     onAppendTaskAtEnd?: () => void;
@@ -590,6 +592,7 @@ vi.mock('./TaskListPanel', () => ({
     readOnly?: boolean;
   }) => (
     <div
+      ref={scrollRef}
       data-testid="task-list-panel"
       data-phase-in-waiting={[...(phaseInWaitingIds ?? [])].sort().join(',')}
       // #3809: the panel-level flag the row uses to keep rename/menu items
@@ -1790,6 +1793,49 @@ describe('ScheduleView — ?task deep-link', () => {
     expect(
       screen.getByRole('dialog', { name: 'Task drawer Discovery & Design' }),
     ).toBeInTheDocument();
+  });
+
+  it('scrolls to the task on a second arrival, when it is still the selection (#3896)', async () => {
+    // Opened from the program schedule, Back, opened again: the store kept the selection.
+    const scrollToTask = vi.fn();
+    const realScrollToTask = useScheduleStore.getState().scrollToTask;
+    onTestFinished(() => useScheduleStore.setState({ scrollToTask: realScrollToTask }));
+    useScheduleStore.setState({ selectedTaskId: 't2', scrollToTask });
+    renderSchedule(['/?task=t2']);
+    await screen.findByRole('dialog', { name: 'Task drawer Discovery & Design' });
+    expect(scrollToTask).toHaveBeenCalledWith('t2');
+  });
+
+  it('does not scroll the list when the selection was made in this view', async () => {
+    const scrollToTask = vi.fn();
+    const realScrollToTask = useScheduleStore.getState().scrollToTask;
+    onTestFinished(() => useScheduleStore.setState({ scrollToTask: realScrollToTask }));
+    useScheduleStore.setState({ scrollToTask });
+    renderSchedule();
+    await screen.findByTestId('canvas-timeline');
+    act(() => useScheduleStore.getState().setSelectedTaskId('t2'));
+    await screen.findByRole('dialog', { name: 'Task drawer Discovery & Design' });
+    expect(scrollToTask).not.toHaveBeenCalledWith('t2');
+  });
+
+  it('keeps the list where the link scrolled it when the canvas scrolls sideways (#3896)', async () => {
+    renderSchedule();
+    const canvas = await screen.findByTestId('schedule-canvas-scroll');
+    const list = screen.getByTestId('task-list-panel');
+    // The opening move to today, dispatched before the list's own scroll event.
+    list.scrollTop = 317;
+    canvas.scrollLeft = 500;
+    fireEvent.scroll(canvas);
+    expect(list.scrollTop).toBe(317);
+    expect(canvas.scrollTop).toBe(317);
+    fireEvent.scroll(canvas);
+    // A vertical canvas scroll still moves the list, including back to the top.
+    canvas.scrollTop = 100;
+    fireEvent.scroll(canvas);
+    expect(list.scrollTop).toBe(100);
+    canvas.scrollTop = 0;
+    fireEvent.scroll(canvas);
+    expect(list.scrollTop).toBe(0);
   });
 
   it('keeps the drawer closed on a slim bootstrap row and opens it once the full row lands (#3382)', async () => {
