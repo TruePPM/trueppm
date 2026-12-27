@@ -450,6 +450,10 @@ describe('TaskDetailDrawer commits each field when the user leaves it (#3261)', 
 
     // Reopening the first task shows the value and the reason again.
     rerender(view(a));
+    // A swap restarts the move-to-Close timer. Drop focus first, so the wait below sees
+    // that move and not a Close that was already focused.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await openFocusSettled();
     await user.click(desktop().getByRole('button', { name: 'Retry Name of Foundation' }));
     expect(retry).toHaveBeenCalledTimes(1);
     await user.click(desktop().getByRole('button', { name: 'Revert Name of Foundation' }));
