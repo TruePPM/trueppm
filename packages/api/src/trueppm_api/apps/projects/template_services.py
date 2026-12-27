@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import APIException
 
 from trueppm_api.apps.projects.restructure_hooks import (
     broadcast_tasks_restructured_and_recalc,
@@ -27,6 +28,111 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+#: ``code`` on the ``409`` when a retired template is applied or previewed.
+TEMPLATE_RETIRED_CODE = "template_retired"
+
+
+class TemplateRetired(APIException):
+    """A retired template was applied or previewed (ADR-1720).
+
+    ``409`` and not ``404``: the row is still readable by id, and the caller, often
+    retrying a failed apply, needs to know that trying again cannot help.
+    """
+
+    status_code = 409
+    default_code = TEMPLATE_RETIRED_CODE
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            detail={
+                "code": TEMPLATE_RETIRED_CODE,
+                "detail": f"“{name}” has been retired and can no longer be applied.",
+            }
+        )
+
+
+def refuse_retired_template(template: ProjectTemplate) -> None:
+    """Raise :class:`TemplateRetired` when ``template`` is closed to new applications."""
+    if template.retired_at is not None:
+        raise TemplateRetired(template.name)
+
+
+def template_versions(template: ProjectTemplate) -> list[ProjectTemplate]:
+    """Every version in ``template``'s supersede chain, newest first, itself included.
+
+    One query for any chain length. A successor always keeps its predecessor's name and
+    pool (``_name_collision`` and ``_supersede_refusal``), so the candidates are the rows
+    sharing both; ``supersedes`` then decides which of them are this chain. Two rows that
+    share a name without a link between them are different templates.
+    """
+    from trueppm_api.apps.projects.models import ProjectTemplate
+
+    rows = {
+        row.pk: row
+        for row in ProjectTemplate.objects.filter(
+            name=template.name, program_id=template.program_id, is_published=True
+        ).defer("structure")
+    }
+    chain = {template.pk}
+    # Both directions until nothing is added: a row joins by superseding a member, or by
+    # being superseded by one.
+    grew = True
+    while grew:
+        grew = False
+        for row in rows.values():
+            linked = row.supersedes_id in chain or any(
+                rows[pk].supersedes_id == row.pk for pk in chain if pk in rows
+            )
+            if row.pk not in chain and linked:
+                chain.add(row.pk)
+                grew = True
+    return sorted(
+        (rows[pk] for pk in chain if pk in rows), key=lambda row: row.version, reverse=True
+    )
+
+
+def retire_template(template: ProjectTemplate, *, retired_by: Any) -> None:
+    """Withdraw ``template`` and every earlier version of it from the gallery (ADR-1720).
+
+    The earlier versions go with it because the gallery offers the newest version that is
+    not retired: stamping only this row would put the version it replaced back in front of
+    every PM, which is the opposite of what retiring asks for. A *later* version is left
+    alone, so retiring an old row never takes down its replacement.
+
+    Idempotent. The rows are locked first, so two concurrent calls write one audit event.
+    An application already accepted still runs: it was admitted before the retirement, and
+    failing it would strand the project it was meant to fill.
+    """
+    from trueppm_api.apps.projects.models import ProjectTemplate
+    from trueppm_api.apps.workspace.models import AuditEventType
+    from trueppm_api.apps.workspace.services import record_audit_event
+
+    with transaction.atomic():
+        ids = [row.pk for row in template_versions(template) if row.version <= template.version]
+        locked = list(
+            ProjectTemplate.objects.select_for_update()
+            .filter(pk__in=ids, retired_at__isnull=True)
+            .order_by("pk")
+            .values_list("pk", "version")
+        )
+        if not locked:
+            return
+        now = timezone.now()
+        ProjectTemplate.objects.filter(pk__in=[pk for pk, _ in locked]).update(
+            retired_at=now, updated_at=now
+        )
+        record_audit_event(
+            event_type=AuditEventType.TEMPLATE_RETIRED,
+            actor=retired_by,
+            target_type="project_template",
+            target_id=template.pk,
+            target_label=f"{template.name} v{template.version}",
+            metadata={
+                "version": template.version,
+                "retired_versions": sorted(version for _, version in locked),
+            },
+        )
 
 
 def enqueue_template_apply(
@@ -75,7 +181,12 @@ def enqueue_template_apply(
     # concurrent apply of the same template blocks here until this one's row is
     # visible. Not the Project row: that one is drawn on by every synced write in the
     # project (the sync_seq allocator), and a template row is cold.
-    list(ProjectTemplate.objects.select_for_update().filter(pk=template.pk).values_list("pk"))
+    # Read back under the lock: a retirement that committed first is seen here.
+    refuse_retired_template(
+        ProjectTemplate.objects.select_for_update()
+        .only("pk", "name", "retired_at")
+        .get(pk=template.pk)
+    )
     live = (
         TemplateApplication.objects.filter(
             template=template,

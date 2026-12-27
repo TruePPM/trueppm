@@ -8,11 +8,12 @@ documentedFor: "0.5"
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/project-templates/` | Gallery (filters: `?program=`, `?source_project=`) |
+| GET | `/api/v1/project-templates/` | Gallery (filters: `?program=`, `?source_project=`, `?all_versions=`) |
 | GET | `/api/v1/project-templates/{id}/` | One template, plus `outline` — the row names it writes |
 | POST | `/api/v1/project-templates/{id}/preview/` | Schedule and forecast it without creating anything (ships in 0.5) |
 | POST | `/api/v1/project-templates/publish/` | Freeze a project's shape as a template |
 | POST | `/api/v1/project-templates/{id}/apply/` | Apply to a project — returns `202` |
+| POST | `/api/v1/project-templates/{id}/retire/` | Withdraw it from the gallery (ships in 0.5) |
 | GET | `/api/v1/template-applications/` | Adoption records (filter: `?project=`) |
 | POST | `/api/v1/template-applications/{id}/undo/` | Reverse one application |
 
@@ -31,6 +32,32 @@ row. It is read off the same frozen document `apply` writes from. The list endpo
 leaves it out, so the gallery stays small however large its templates are, and
 neither endpoint returns the document itself.
 :::
+
+### Versions and retiring
+
+:::note[Ships in 0.5]
+In the current release the gallery lists every version, `?all_versions=`, `versions`,
+`retired_at` and `can_retire` do not exist, and a template cannot be retired. All of this
+ships in 0.5.
+
+- **The gallery lists one version of each template**: the newest one that is not retired.
+  `?all_versions=true` adds superseded and retired rows. With `?source_project=` that is one
+  project's publishing history.
+- **The detail read reaches every version.** `versions` lists the chain, newest first, as
+  `{id, version, published_at, retired_at}`. `is_superseded` is `true` when a later version
+  replaced this one. A superseded version can still be applied by id.
+- **`POST /project-templates/{id}/retire/`** takes no body and returns the template with
+  `retired_at` set. It also retires every earlier version, and never a later one. Retiring
+  twice changes nothing. It returns `403` unless you published the template or are a
+  workspace admin; `can_retire` on each row says which, for you.
+- **Nothing is deleted.** Applications of a retired template can still be read and undone,
+  and one that was already queued still runs. A new `apply` or `preview` returns `409` with
+  `code: template_retired`.
+- **The name stays taken.** `publish` with `new_version: true` continues the chain, which
+  puts the template back in the gallery.
+:::
+
+### Publish and apply
 
 Both writes take a JSON body. `publish` requires `project` and `name`; `apply`
 requires `project`:

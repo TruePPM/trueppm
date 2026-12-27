@@ -133,6 +133,7 @@ api/v1/^programs/load-sample/$
 api/v1/^project-resources/$
 api/v1/^project-resources/(?P<pk>[^/.]+)/$
 api/v1/^project-templates/(?P<pk>[^/.]+)/apply/$
+api/v1/^project-templates/(?P<pk>[^/.]+)/retire/$
 api/v1/^project-templates/publish/$
 api/v1/^projects/$
 api/v1/^projects/(?P<pk>[^/.]+)/$

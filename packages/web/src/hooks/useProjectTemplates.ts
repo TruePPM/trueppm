@@ -67,9 +67,13 @@ export interface ProjectTemplate {
   /** '' once the source project is deleted — the provenance line drops, the template works. */
   source_project_name?: string;
   supersedes?: string | null;
-  /** A later version replaced this. It stays selectable: projects already
-   *  created from it are why it must remain legible. */
+  /** A later version replaced this, so the gallery no longer lists it. It stays
+   *  readable by id: projects already created from it are why it must remain legible. */
   is_superseded?: boolean;
+  /** Set once withdrawn (ADR-1720): out of the gallery, and closed to new applications. */
+  retired_at?: string | null;
+  /** May THIS reader retire it now? The server's own rule for the action. */
+  can_retire?: boolean;
 }
 
 /**
@@ -368,7 +372,7 @@ export interface TemplateNameTaken {
  * `POST /project-templates/publish/` — freeze a project's shape.
  *
  * A taken name comes back as a **409**, not a silent overwrite: republishing
- * writes a new row and leaves the old one selectable, because the projects
+ * writes a new row and leaves the old one readable, because the projects
  * already created from v1 are the only audit trail a PMO has for why they look
  * the way they do. Pass `newVersion` to take that branch deliberately.
  */
@@ -454,6 +458,28 @@ export function useTemplateDivergence(
   });
 }
 
+/**
+ * `POST /project-templates/{id}/retire/` — withdraw a template from the gallery.
+ *
+ * Every earlier version goes with it, so no older one takes its place. Nothing is
+ * deleted: a project created from it keeps its record, its divergence summary and undo.
+ */
+export function useRetireTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (templateId: string) => {
+      const res = await apiClient.post<ProjectTemplate>(
+        `/project-templates/${templateId}/retire/`,
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['project-templates'] });
+      void queryClient.invalidateQueries({ queryKey: ['project-templates-from'] });
+    },
+  });
+}
+
 /** Templates published from one project — the Settings page's version list. */
 export function useTemplatesFromProject(
   projectId: string | null,
@@ -465,9 +491,11 @@ export function useTemplatesFromProject(
       // Filtered by the server (#3316). The old client-side filter ran over page 1
       // of the whole workspace gallery, so once that passed one page a project's own
       // published versions silently dropped off its own Settings page.
+      // `all_versions`: this is the publishing history, so it shows the superseded and
+      // retired rows the gallery leaves out.
       const res = await apiClient.get<PaginatedResponse<ProjectTemplate> | ProjectTemplate[]>(
         '/project-templates/',
-        { params: { source_project: projectId } },
+        { params: { source_project: projectId, all_versions: true } },
       );
       const data = res.data;
       return Array.isArray(data) ? data : data.results;

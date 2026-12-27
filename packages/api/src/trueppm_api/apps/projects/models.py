@@ -11182,6 +11182,11 @@ class ProjectTemplate(models.Model):
     # "which templates contain a task named X" (ADR-0789 Alternatives).
     structure = models.JSONField(default=dict, blank=True)
     is_published = models.BooleanField(default=True, db_index=True)
+    # Withdrawn from the gallery and closed to new applications (ADR-1720). Not a
+    # delete and not ``is_published=False``: the row stays readable by id, because the
+    # projects already seeded from it are why it has to stay legible. Set on the whole
+    # chain up to the retired version, so an older version never comes back in its place.
+    retired_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(auto_now_add=True)
     published_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

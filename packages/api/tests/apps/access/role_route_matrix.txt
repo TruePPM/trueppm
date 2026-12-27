@@ -494,6 +494,7 @@
 -++++++  POST api/v1/^programs/load-sample/$::load_sample
 -++++++  POST api/v1/^project-resources/$::create
 -++++++  POST api/v1/^project-templates/(?P<pk>[^/.]+)/apply/$::apply
+-++++++  POST api/v1/^project-templates/(?P<pk>[^/.]+)/retire/$::retire
 -++++++  POST api/v1/^project-templates/publish/$::publish
 -++++++  POST api/v1/^projects/$::create
 -++++++  POST api/v1/^projects/(?P<pk>[^/.]+)/archive/$::archive

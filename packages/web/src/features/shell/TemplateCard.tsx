@@ -151,8 +151,8 @@ export function TemplateCardBody({
           </span>
         )}
         {superseded && (
-          // Still selectable on purpose — projects already created from it are
-          // why it has to stay legible.
+          // The gallery lists only the newest version, so this shows only where a
+          // caller asked for a template's history.
           <span className="text-xs text-neutral-text-secondary">superseded</span>
         )}
         {typeof taskCount === 'number' && (

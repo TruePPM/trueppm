@@ -26964,8 +26964,16 @@
         "/api/v1/project-templates/": {
             "get": {
                 "operationId": "v1_project_templates_list",
-                "description": "Templates available to the caller, plus publish and apply.\n\n**ReadOnly** on purpose, not for lack of ambition. A ``ModelViewSet`` here would\ninherit create / update / destroy under this class's ``IsAuthenticated``, which\nis the wrong gate for all three: any authenticated user could mint an empty\ntemplate, or rename and delete somebody else's. Publishing has exactly one door\n(``publish``, Admin+ on the source project) and it is the door that runs the\nextraction. Editing and unpublishing are deliberately not in this issue —\nabsent is safer than present-and-ungated.\n\nApply is throttled on the existing ``seed_import`` scope rather than a new one\n(ADR-0789 §Context 3). Template apply is a third background seeding path\nalongside seed import and CSV/MS Project import; #2615 remains the issue that\nbounds per-user concurrency for all three. Reusing the scope inherits exactly\nthe bound the other paths have today and keeps that fix in one place, instead\nof adding a fourth unbounded path.",
+                "description": "Templates available to the caller, plus publish, apply and retire.\n\n**ReadOnly** on purpose, not for lack of ambition. A ``ModelViewSet`` here would\ninherit create / update / destroy under this class's ``IsAuthenticated``, which\nis the wrong gate for all three: any authenticated user could mint an empty\ntemplate, or rename and delete somebody else's. Publishing has exactly one door\n(``publish``, Admin+ on the source project) and it is the door that runs the\nextraction. A published row is never edited: a correction is a new version, and\n``retire`` (its publisher, or a workspace admin) withdraws one (ADR-1720).\n\nApply is throttled on the existing ``seed_import`` scope rather than a new one\n(ADR-0789 §Context 3). Template apply is a third background seeding path\nalongside seed import and CSV/MS Project import; #2615 remains the issue that\nbounds per-user concurrency for all three. Reusing the scope inherits exactly\nthe bound the other paths have today and keeps that fix in one place, instead\nof adding a fourth unbounded path.",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "all_versions",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Also list superseded and retired versions. By default only the newest version of each template that is not retired is listed. Combine with `source_project` for one project's publishing history."
+                    },
                     {
                         "name": "ordering",
                         "required": false,
@@ -27094,7 +27102,7 @@
         "/api/v1/project-templates/{id}/": {
             "get": {
                 "operationId": "v1_project_templates_retrieve",
-                "description": "One template, plus `outline`: the names of the rows applying it would write, in WBS order.",
+                "description": "One template, plus `outline`: the names of the rows applying it would write, in WBS order, and `versions`: its other versions, newest first. Superseded and retired versions stay readable here.",
                 "parameters": [
                     {
                         "in": "path",
@@ -27244,6 +27252,9 @@
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below Project Manager (Admin) on the project, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
+                    },
+                    "409": {
+                        "description": "The template is retired: ``code: template_retired``. Nothing was queued. Pick a template the gallery still lists."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -27412,6 +27423,9 @@
                     "404": {
                         "description": "No such template, or the caller cannot see it."
                     },
+                    "409": {
+                        "description": "The template is retired (`code: template_retired`), as `apply` answers."
+                    },
                     "503": {
                         "content": {
                             "application/json": {
@@ -27450,6 +27464,105 @@
                         }
                     }
                 }
+            }
+        },
+        "/api/v1/project-templates/{id}/retire/": {
+            "post": {
+                "operationId": "v1_project_templates_retire_create",
+                "description": "Withdraw a template from the gallery, with every earlier version of it. Nothing is deleted: it stays readable by id, and projects already created from it keep their record, their divergence summary and their undo. New applications are refused. Retiring it again changes nothing. To bring the name back, publish a new version.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this project template.",
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectTemplate"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is neither this template's publisher nor a workspace admin."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retire project template"
             }
         },
         "/api/v1/project-templates/publish/": {
@@ -74251,6 +74364,7 @@
                                 "sso_provider_updated",
                                 "sso_secret_rotated",
                                 "template_published",
+                                "template_retired",
                                 "workspace_capability_changed",
                                 "workspace_export_triggered",
                                 "workspace_settings_changed"
@@ -106083,7 +106197,18 @@
                     },
                     "is_superseded": {
                         "type": "boolean",
-                        "description": "A later version replaced this one. It stays selectable on purpose —\nprojects already created from it are why it must remain legible.",
+                        "description": "A later version replaced this one, so the gallery no longer offers it.\n\nIt stays readable by id: projects already created from it are why it must\nremain legible.",
+                        "readOnly": true
+                    },
+                    "retired_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "can_retire": {
+                        "type": "boolean",
+                        "description": "Whether this caller may retire it now: the ``retire`` action's own rule.\n\nFalse once retired, and for a caller who is neither its publisher nor a\nworkspace admin. The admin lookup is memoized per response, so a gallery page\ncosts one query for it and not one per row.",
                         "readOnly": true
                     },
                     "counts": {
@@ -106101,6 +106226,7 @@
                     }
                 },
                 "required": [
+                    "can_retire",
                     "carries",
                     "counts",
                     "id",
@@ -106112,6 +106238,7 @@
                     "published_at",
                     "published_by",
                     "published_by_name",
+                    "retired_at",
                     "source_kind",
                     "source_project",
                     "source_project_name",
@@ -106275,7 +106402,18 @@
                     },
                     "is_superseded": {
                         "type": "boolean",
-                        "description": "A later version replaced this one. It stays selectable on purpose —\nprojects already created from it are why it must remain legible.",
+                        "description": "A later version replaced this one, so the gallery no longer offers it.\n\nIt stays readable by id: projects already created from it are why it must\nremain legible.",
+                        "readOnly": true
+                    },
+                    "retired_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "can_retire": {
+                        "type": "boolean",
+                        "description": "Whether this caller may retire it now: the ``retire`` action's own rule.\n\nFalse once retired, and for a caller who is neither its publisher nor a\nworkspace admin. The admin lookup is memoized per response, so a gallery page\ncosts one query for it and not one per row.",
                         "readOnly": true
                     },
                     "counts": {
@@ -106297,9 +106435,17 @@
                             "$ref": "#/components/schemas/ProjectTemplateOutlineItem"
                         },
                         "readOnly": true
+                    },
+                    "versions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectTemplateVersion"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "can_retire",
                     "carries",
                     "counts",
                     "id",
@@ -106312,13 +106458,15 @@
                     "published_at",
                     "published_by",
                     "published_by_name",
+                    "retired_at",
                     "source_kind",
                     "source_project",
                     "source_project_name",
                     "supersedes",
                     "task_count",
                     "usage_count",
-                    "version"
+                    "version",
+                    "versions"
                 ]
             },
             "ProjectTemplateOutlineItem": {
@@ -106660,6 +106808,33 @@
                 "required": [
                     "name",
                     "project"
+                ]
+            },
+            "ProjectTemplateVersion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "published_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "retired_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "published_at",
+                    "retired_at",
+                    "version"
                 ]
             },
             "ProjectUtilization": {

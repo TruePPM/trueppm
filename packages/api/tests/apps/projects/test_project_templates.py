@@ -1050,7 +1050,7 @@ class TestRepublishVersioning:
         assert second["version"] == 2
         assert str(second["supersedes"]) == str(first["id"])
         assert second["id"] != first["id"]
-        # v1 is still there and still selectable — that is the point.
+        # v1 is still there and still readable: that is the point.
         assert ProjectTemplate.objects.filter(pk=first["id"], is_published=True).exists()
 
     def test_the_superseded_version_says_so(
@@ -1061,7 +1061,10 @@ class TestRepublishVersioning:
         self._publish(admin_client, source_project, new_version=True)
 
         rows = {
-            str(r["id"]): r for r in admin_client.get("/api/v1/project-templates/").data["results"]
+            str(r["id"]): r
+            for r in admin_client.get("/api/v1/project-templates/?all_versions=true").data[
+                "results"
+            ]
         }
         assert rows[str(first["id"])]["is_superseded"] is True
 

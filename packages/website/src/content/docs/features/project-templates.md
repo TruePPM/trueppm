@@ -269,8 +269,8 @@ field asks who the template is *for* rather than what it contains.
 ### Republishing writes a new version
 
 A name that is already taken comes back as a conflict, not a silent overwrite,
-and offers to publish the next version instead. The earlier version stays
-published and selectable, marked **superseded**.
+and offers to publish the next version instead. In 0.4 the earlier version stays
+in the gallery beside the new one, marked **superseded**.
 
 :::note[Ships in 0.5]
 The current release does not check who published the earlier version: anyone with
@@ -311,6 +311,32 @@ working.
 
 A project can carry at most 2,000 rows into a template.
 
+### Correcting and retiring a template
+
+:::note[Ships in 0.5]
+The gallery behavior and **Retire** below ship in 0.5. In 0.4 the gallery lists every
+version, and there is no way to take a template out of it.
+:::
+
+A published template is never edited. When the process it describes changes, publish the
+corrected shape under the **same name**. The gallery will list only the newest version, so
+nobody has to be told which one is current. Earlier versions will stay on **Project →
+Settings → Templates** of the project they came from, marked **superseded**, and projects
+created from them will not change.
+
+When a template should no longer be used at all, choose **Retire** next to its newest
+version on that page. The template will leave the gallery together with its earlier
+versions, so no older edition takes its place. Nothing is deleted: a project created from it
+will keep its rows, its [divergence summary](#template-divergence) and its undo. An apply
+that is already running will finish.
+
+Retiring will take the same standing as publishing a new version: you published it, or you
+are a workspace admin. A retired name stays taken. Publish the name again and the template
+returns to the gallery as its next version. There is no other way to bring one back.
+
+See [Correct a template after the process changes](/administration/project-settings/#correct-a-template-after-the-process-changes)
+for the steps.
+
 ## Template divergence
 
 Once a template has been applied, **Project → Settings → Template divergence**
@@ -329,8 +355,8 @@ applied it and when. That line does not depend on the template still being
 available: the name and version are recorded on the project's adoption record, so
 "this came from Delivery Skeleton v3" outlives v3. If the template row itself is
 ever missing, the page says the template is no longer available and reports the
-counts as usual. TruePPM has no way to delete or unpublish a template, so in
-practice this happens only after direct changes to the database.
+counts as usual. TruePPM has no way to delete a template (retiring one keeps it), so
+in practice this happens only after direct changes to the database.
 
 A project that was never created from a template says so, and reports nothing else.
 

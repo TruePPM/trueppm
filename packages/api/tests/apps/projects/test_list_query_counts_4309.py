@@ -27,7 +27,8 @@ from trueppm_api.apps.projects.models import (
 User = get_user_model()
 
 OPS_URL = "/api/v1/structural-operations/"
-TEMPLATES_URL = "/api/v1/project-templates/"
+# With superseded rows: the default list hides them, and the flag under test reads them.
+TEMPLATES_URL = "/api/v1/project-templates/?all_versions=true"
 
 
 def _count_queries(client: APIClient, url: str) -> tuple[int, Any]:

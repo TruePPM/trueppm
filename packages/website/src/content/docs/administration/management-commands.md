@@ -427,8 +427,13 @@ There is no command that re-seeds the bundled rows.
 
 ### Removing the starters
 
-The API exposes templates read-only, and there is no UI to delete one, so removal is a
-database operation. Delete only starters that no project was created from. A template
+:::note[Ships in 0.5]
+A workspace admin will be able to take a starter out of the gallery without touching the
+database: `POST /api/v1/project-templates/{id}/retire/`. The row stays, so projects created
+from it keep their record. Prefer that to deleting the row.
+:::
+
+No API or screen deletes a template, so removal is a database operation. Delete only starters that no project was created from. A template
 that seeded a project is the target of a `TemplateApplication` adoption record, and
 deleting it would leave that record with a null template pointer (the record keeps the
 template name). On a production install, add `-f docker-compose.prod.yml` after `docker compose`.

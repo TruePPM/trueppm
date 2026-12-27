@@ -99,7 +99,7 @@ describe('useTemplatesFromProject', () => {
     const { result } = renderHook(() => useTemplatesFromProject('p1'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/project-templates/', {
-      params: { source_project: 'p1' },
+      params: { source_project: 'p1', all_versions: true },
     });
     expect(result.current.data?.map((t) => t.id)).toEqual(['tpl1']);
   });

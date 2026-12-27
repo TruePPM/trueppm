@@ -44,6 +44,7 @@ those edits are recorded from 0.5. `resource_rate_changed`,
 | `project_deleted` | A project is deleted (soft or hard) | The project | `mode` (`soft`/`hard`) |
 | `project_restored` | A soft-deleted project is restored from Trash | The project | — |
 | `template_published` | A project is published as a workspace template | The template | — |
+| `template_retired` *(0.5)* | A template is [retired](/features/project-templates/#correcting-and-retiring-a-template) from the gallery | The template | `version`, `retired_versions` (every version withdrawn with it) |
 | `workspace_settings_changed` | Workspace General settings are saved | The workspace | `fields` (the names of the fields that changed) |
 | `workspace_capability_changed` *(0.5)* | An Owner/Admin turns a [workspace area](/administration/workspace-areas/) on or off | The workspace | `key` (the area), `enabled` (the new value), `reason` (empty when none was given) |
 | `workspace_export_triggered` | A workspace export is started | The export job | — |
