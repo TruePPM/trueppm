@@ -3,8 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSchedulerStore } from '@/stores/schedulerStore';
 import { RECALCULATION_DEBOUNCE_MS, useAfterRecalculation } from './useAfterRecalculation';
 
-const recalculate = () => act(() => useSchedulerStore.getState().setCpmComplete());
-const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const recalculate = () =>
+  act(() => {
+    useSchedulerStore.getState().setCpmComplete();
+  });
+const wait = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 
 describe('useAfterRecalculation', () => {
   beforeEach(() => {
