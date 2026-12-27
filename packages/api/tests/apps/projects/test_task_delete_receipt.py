@@ -26,6 +26,7 @@ from trueppm_api.apps.projects.models import (
     TaskType,
 )
 from trueppm_api.apps.projects.task_delete import UNDO_WINDOW, UndoToken
+from trueppm_api.apps.webhooks.models import Webhook
 
 User = get_user_model()
 
@@ -330,6 +331,13 @@ def test_delete_and_restore_reach_history_and_webhooks(
 ) -> None:
     t = _tree(project)
     client = _client(owner)
+    Webhook.objects.create(
+        project=project,
+        url="https://hooks.example.com/t",
+        events=["task.deleted", "task.restored"],
+        secret="s3cret",
+        created_by=owner,
+    )
     with patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch:
         with django_capture_on_commit_callbacks(execute=True):
             token = client.delete(f"/api/v1/tasks/{t['build'].pk}/").json()["undo_token"]
@@ -359,6 +367,18 @@ def test_delete_and_restore_reach_history_and_webhooks(
 
     rows = list(Task.history.filter(id=t["move"].pk).order_by("history_date", "history_id"))
     assert [r.is_deleted for r in rows[-2:]] == [True, False]
+
+
+def test_a_batch_nobody_listens_to_dispatches_nothing(
+    owner: Any, project: Project, django_capture_on_commit_callbacks: Any
+) -> None:
+    t = _tree(project)
+    with (
+        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert _bulk_delete(_client(owner), project, t["frame"], t["move"]).status_code == 207
+    assert [c for c in dispatch.call_args_list if c.args[1] == "task.deleted"] == []
 
 
 def test_an_empty_trash_still_states_the_retention_period(

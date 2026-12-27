@@ -205,6 +205,26 @@ def _drop_program_webhooks_without_live_program_admin_owner(
     return [w for w in webhooks if w.program_id is None or w.created_by_id in live_program_admins]
 
 
+def project_event_has_subscribers(project_id: str, event_type: str) -> bool:
+    """Whether any active webhook could receive ``event_type`` from this project.
+
+    For a caller about to dispatch one event per row of a batch: most projects have no
+    webhook, and this answers for the whole batch in one query. It ignores the role
+    checks :func:`dispatch_webhooks` makes, so ``True`` is not a promise of a delivery.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.projects.models import Project
+    from trueppm_api.apps.webhooks.models import Webhook
+
+    program = Project.objects.filter(pk=project_id).values("program_id")
+    return Webhook.objects.filter(
+        Q(project_id=project_id) | Q(program_id__in=program),
+        is_active=True,
+        events__contains=[event_type],
+    ).exists()
+
+
 def dispatch_webhooks(
     project_id: str | None,
     event_type: str,

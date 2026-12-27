@@ -7733,9 +7733,20 @@ _TASK_LIST_RESPONSE = PolymorphicProxySerializer(
 
 def _announce_deleted_tasks(receipt: dict[str, Any], project_id: str) -> None:
     """Send one ``task.deleted`` webhook per deleted root, once the delete commits."""
-    for payload in webhook_payloads(receipt, project_id):
+    _dispatch_webhook_batch(project_id, "task.deleted", webhook_payloads(receipt, project_id))
+
+
+def _dispatch_webhook_batch(
+    project_id: str, event_type: str, payloads: list[dict[str, Any]]
+) -> None:
+    """Send one webhook per payload after commit, at one query when nobody listens."""
+    if len(payloads) > 1 and not _webhook_dispatch().project_event_has_subscribers(
+        project_id, event_type
+    ):
+        return
+    for payload in payloads:
         transaction.on_commit(
-            functools.partial(_dispatch_webhooks, project_id, "task.deleted", payload)
+            functools.partial(_dispatch_webhooks, project_id, event_type, payload)
         )
 
 
@@ -9239,10 +9250,7 @@ class TaskViewSet(
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id, "tasks_restructured", {})
             )
-        for payload in payloads:
-            transaction.on_commit(
-                functools.partial(_dispatch_webhooks, project_id, "task.restored", payload)
-            )
+        _dispatch_webhook_batch(project_id, "task.restored", payloads)
         return None
 
     @extend_schema(
@@ -14898,6 +14906,13 @@ class ProjectPresenceView(APIView):
 # ---------------------------------------------------------------------------
 
 
+def _webhook_dispatch() -> Any:
+    """The webhook dispatcher, imported on use: this app sits below ``webhooks``."""
+    from trueppm_api.apps.webhooks import dispatch
+
+    return dispatch
+
+
 def _dispatch_webhooks(
     project_id: str | None,
     event_type: str,
@@ -14907,9 +14922,7 @@ def _dispatch_webhooks(
     program_id: uuid.UUID | None = None,
 ) -> None:
     """Enqueue webhook deliveries for matching subscriptions."""
-    from trueppm_api.apps.webhooks.dispatch import dispatch_webhooks
-
-    dispatch_webhooks(
+    _webhook_dispatch().dispatch_webhooks(
         project_id,
         event_type,
         payload,
