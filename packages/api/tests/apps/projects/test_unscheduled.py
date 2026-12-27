@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -12,7 +13,9 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
+    ApiToken,
     Calendar,
     Dependency,
     Project,
@@ -466,6 +469,24 @@ def test_dry_run_above_the_ceiling_says_so(
 def test_dry_run_needs_membership(project: Project) -> None:
     body = {"predecessor_id": str(project.pk), "successor_ids": [str(START_ID)]}
     assert _dry_run(_client(project, None), project, **body).status_code == 403
+
+
+def test_dry_run_is_not_for_agent_tokens(project: Project, admin: APIClient) -> None:
+    """Its input hash covers the dependency list, which an agent's scope can withhold."""
+    pred, row = _task(project, "1"), _task(project, "2")
+    raw = TOKEN_PREFIX + secrets.token_hex(32)
+    ApiToken.objects.create(
+        owner=User.objects.get(username=f"u{Role.ADMIN}"),
+        name="agent",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        scopes=["mcp:read"],
+    )
+    agent = APIClient()
+    agent.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    assert agent.get(f"/api/v1/projects/{project.pk}/unscheduled/").status_code == 200
+    body = {"predecessor_id": str(pred.pk), "successor_ids": [str(row.pk)]}
+    assert _dry_run(agent, project, **body).status_code == 401
 
 
 START_ID = "00000000-0000-4000-8000-000000000001"

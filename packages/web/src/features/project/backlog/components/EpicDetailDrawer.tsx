@@ -33,6 +33,7 @@ export function EpicDetailDrawer({ projectId, epic, onClose }: EpicDetailDrawerP
     <>
       {/* Mobile backdrop only — desktop drawer is non-modal, the list stays usable. */}
       <div className="fixed inset-0 z-40 bg-black/30 md:hidden" aria-hidden onClick={onClose} />
+      {/* focus-trap-ok: useBacklogDrawer runs useFocusTrap and returns trapRef. */}
       <div
         ref={trapRef}
         role="dialog"
