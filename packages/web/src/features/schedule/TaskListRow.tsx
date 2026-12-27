@@ -4191,10 +4191,7 @@ function OpenTaskButton({ task }: { task: Task }) {
           setSelectedTaskId(task.id);
         }}
         className={[
-          // Above the row's ⋯ button, which is positioned over the end of this cell: a long
-          // name slides this one underneath it, where it could not be clicked. Both open the
-          // same drawer, so covering ⋯ takes nothing away, and the name keeps its width.
-          'relative z-10 inline-flex shrink-0 items-center justify-center rounded-control p-0.5',
+          'relative inline-flex shrink-0 items-center justify-center rounded-control p-0.5',
           'text-neutral-text-secondary transition-opacity hover:text-brand-primary',
           // A `group-hover` reveal never fires on a touch device (rule 287a), so
           // on a coarse pointer the resting state IS the state — same treatment
@@ -4246,7 +4243,9 @@ function TaskNameContent(props: TaskNameContentProps) {
   const prompting = props.recalcPrompt?.taskId === props.task.id;
   return (
     <div
-      className="flex shrink-0 min-w-0 items-center gap-1 overflow-hidden"
+      // The end of the cell is left to the row's ⋯ button, which is positioned over it: a
+      // control that reaches there covers ⋯, or is covered by it.
+      className="flex shrink-0 min-w-0 items-center gap-1 overflow-hidden pr-6"
       style={{ width: taskNameWidth }}
     >
       <TaskNameLabel {...props} />
