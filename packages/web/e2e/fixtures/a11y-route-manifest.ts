@@ -54,7 +54,7 @@ export const A11Y_ROUTE_MANIFEST: readonly ManifestEntry[] = [
   { route: '/projects/:projectId/grid', scan: 'project Grid has' },
   { route: '/projects/:projectId/board', scan: 'project Board has' },
   { route: '/projects/:projectId/sprints', scan: 'project Sprints (active)' },
-  { route: '/projects/:projectId/calendar', scan: 'project Calendar has' },
+  { route: '/projects/:projectId/calendar', scan: 'project Calendar' },
   { route: '/projects/:projectId/resources/roster', scan: 'project Resources (Roster)' },
   { route: '/projects/:projectId/risk', scan: 'project Risk Register' },
   { route: '/projects/:projectId/reports', scan: 'project Reports has' },
