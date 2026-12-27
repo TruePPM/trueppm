@@ -1,1 +1,1 @@
-- **Row menus keep your place while the page refreshes.** When a background refresh arrived with a row or card menu open, the highlight jumped back to the first item, so pressing Enter could run a different action from the one you had moved to. The menu now stays on the item you chose.
+**Row menus keep your place while the page refreshes.** When a background refresh arrived with a row or card menu open, the highlight jumped back to the first item, so pressing Enter could run a different action from the one you had moved to. The menu now stays on the item you chose.
