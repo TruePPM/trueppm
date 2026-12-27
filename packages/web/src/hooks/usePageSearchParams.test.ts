@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { BrowserRouter, MemoryRouter, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { usePageSearchParams } from './usePageSearchParams';
@@ -30,5 +30,17 @@ describe('usePageSearchParams', () => {
     window.history.replaceState(null, '', '/projects/p1/schedule#task-t1');
     act(() => result.current[1]({}));
     expect(result.current[0].toString()).toBe('task=t1');
+  });
+
+  it('keeps writing when it stays mounted across a page change', () => {
+    const { result } = renderHook(
+      () => ({ page: usePageSearchParams(), navigate: useNavigate() }),
+      { wrapper: BrowserRouter },
+    );
+    act(() => void result.current.navigate('/projects/p2/board'));
+    act(() => result.current.page[1]({ task: 't2' }));
+    expect(window.location.pathname + window.location.search).toBe(
+      '/projects/p2/board?task=t2',
+    );
   });
 });

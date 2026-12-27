@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTemplateApplication } from '@/hooks/useProjectTemplates';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -85,7 +85,7 @@ export function resolveBacklogSeeding(
  */
 export function useBacklogSeed(projectId: string | undefined): BacklogSeedState {
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const [applicationId, setApplicationId] = useState<string | null>(null);
   const paramConsumedRef = useRef(false);
   useEffect(() => {

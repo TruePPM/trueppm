@@ -6,7 +6,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
 import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
@@ -43,7 +43,7 @@ export function useLocalGridSort(): GridSortState {
  * incoming `?sort=` is honored on the first render rather than after a flash.
  */
 export function useUrlSyncedGridSort(): GridSortState {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
   const [sortCol, setSortCol] = useState<SortCol>(
     () => (searchParams.get('sort') as SortCol | null) ?? 'wbs',
   );
