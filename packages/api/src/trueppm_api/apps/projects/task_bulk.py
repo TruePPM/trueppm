@@ -183,6 +183,8 @@ class BulkOutcome:
     created_ids: list[uuid.UUID] = dataclasses.field(default_factory=list)
     updated_ids: list[uuid.UUID] = dataclasses.field(default_factory=list)
     deleted_ids: list[str] = dataclasses.field(default_factory=list)
+    #: What the batch's deletes took out of ACTIVE sprints, for the delete receipt.
+    sprint_impact: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     project_start_shifted: bool = False
     #: ``(wbs_path, rejected entry)`` for each delete refused as unschedulable (#5046),
     #: so a later delete of an ancestor in the same batch can report the row it takes
@@ -816,8 +818,9 @@ def _apply_delete(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     # #5282: what the delete takes out of an ACTIVE sprint, read before the cascade.
     from trueppm_api.apps.projects.services import record_scope_removals_for_delete
 
-    record_scope_removals_for_delete(task, ctx.request.user)
+    impact = record_scope_removals_for_delete(task, ctx.request.user)
     task.soft_delete()
+    out.sprint_impact.extend(impact)
     out.deleted_ids.append(str(task.pk))
     out.applied.append({"index": index, "id": str(task.pk), "op": "delete", "outcome": "deleted"})
     # Last, after every write of this op: nothing below can roll the savepoint back.
@@ -1081,6 +1084,7 @@ def _outcome_lengths(out: BulkOutcome) -> tuple[int, ...]:
         len(out.created_ids),
         len(out.updated_ids),
         len(out.deleted_ids),
+        len(out.sprint_impact),
     )
 
 
@@ -1098,6 +1102,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
         created,
         updated,
         deleted,
+        sprint_impact,
     ) = before
     del out.applied[applied:]
     del out.rejected[rejected:]
@@ -1105,6 +1110,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
     del out.created_ids[created:]
     del out.updated_ids[updated:]
     del out.deleted_ids[deleted:]
+    del out.sprint_impact[sprint_impact:]
 
 
 class InvalidGraphInput(Exception):

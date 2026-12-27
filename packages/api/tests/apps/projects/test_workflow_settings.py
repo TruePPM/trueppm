@@ -284,7 +284,7 @@ def test_task_endpoint_cascades_the_same_phase_this_one_refuses(admin_client, pr
     assert refused.status_code == 400
 
     cascaded = admin_client.delete(f"/api/v1/tasks/{phase.pk}/")
-    assert cascaded.status_code == 204
+    assert cascaded.status_code == 200
     for row in (phase, child):
         row.refresh_from_db()
         assert row.is_deleted is True

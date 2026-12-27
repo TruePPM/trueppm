@@ -184,7 +184,7 @@ def test_move_and_split_are_refused_while_an_endpoint_task_is_in_trash(
 ) -> None:
     edge = _edge(world)
     r = client.delete(f"/api/v1/tasks/{world['a1'].pk}/")
-    assert r.status_code == 204, r.data
+    assert r.status_code == 200, r.data
     edge.refresh_from_db()
     assert edge.is_deleted
 
@@ -222,7 +222,7 @@ def test_task_restore_does_not_revive_a_user_deleted_edge_across_programs(
     """``None``: one end standalone, the NULL case a bare ``~Q(F())`` would revive."""
     edge = _user_deletes_edge_then_separates(client, world, target)
 
-    assert client.delete(f"/api/v1/tasks/{world['a1'].pk}/").status_code == 204
+    assert client.delete(f"/api/v1/tasks/{world['a1'].pk}/").status_code == 200
     r = client.post(f"/api/v1/tasks/{world['a1'].pk}/restore/")
 
     assert r.status_code == 200, r.data
@@ -253,7 +253,7 @@ def test_task_restore_still_revives_a_same_program_edge(
 ) -> None:
     """Control for the two above: the cascade tombstone of a same-program edge comes back."""
     edge = _edge(world)
-    assert client.delete(f"/api/v1/tasks/{world['a1'].pk}/").status_code == 204
+    assert client.delete(f"/api/v1/tasks/{world['a1'].pk}/").status_code == 200
     assert client.post(f"/api/v1/tasks/{world['a1'].pk}/restore/").status_code == 200
     edge.refresh_from_db()
     assert not edge.is_deleted

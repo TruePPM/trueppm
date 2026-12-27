@@ -9513,6 +9513,92 @@ class TaskBulkPlacementSerializer(serializers.Serializer[Any]):
         return ids
 
 
+class DeletedTaskSerializer(serializers.Serializer[Any]):
+    """One row a delete removed. ``cascaded`` rows went with a deleted ancestor."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    type = serializers.CharField()
+    wbs_path = serializers.CharField(allow_blank=True)
+    cascaded = serializers.BooleanField(
+        help_text="True when the row was removed because a row above it was deleted."
+    )
+
+
+class RemovedLinkSerializer(serializers.Serializer[Any]):
+    """One dependency a delete removed. Undo brings it back."""
+
+    id = serializers.UUIDField()
+    predecessor = serializers.UUIDField()
+    successor = serializers.UUIDField()
+    dep_type = serializers.CharField()
+
+
+class DeleteSprintImpactSerializer(serializers.Serializer[Any]):
+    """What a delete took out of an active sprint (#5282)."""
+
+    scope_change_id = serializers.UUIDField()
+    kind = serializers.ChoiceField(
+        choices=["injection", "removal"],
+        help_text=(
+            "`removal`: a committed task left the sprint and the leads are notified. "
+            "`injection`: a task still awaiting acceptance was withdrawn, silently."
+        ),
+    )
+    sprint = serializers.UUIDField()
+    sprint_name = serializers.CharField()
+    task = serializers.UUIDField()
+    points = serializers.IntegerField(allow_null=True)
+    points_before = serializers.IntegerField()
+    points_after = serializers.IntegerField()
+
+
+class DeleteActorSerializer(serializers.Serializer[Any]):
+    """Who made the delete."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class TaskDeleteReceiptSerializer(serializers.Serializer[Any]):
+    """What one delete removed, and the token that undoes it (ADR-1779)."""
+
+    deleted = DeletedTaskSerializer(many=True)
+    links_removed = RemovedLinkSerializer(many=True)
+    epic_children = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text="Live tasks still linked to a deleted epic. They keep the link.",
+    )
+    sprint_impact = DeleteSprintImpactSerializer(many=True)
+    forecast_change = serializers.JSONField(
+        allow_null=True,
+        help_text=(
+            "Always null: the schedule is recalculated after the delete commits, and the "
+            "recalculation event announces the result."
+        ),
+    )
+    actor = DeleteActorSerializer()
+    undo_token = serializers.CharField()
+    expires_at = serializers.DateTimeField(
+        help_text="Until then `undo_token` means Undo. After it, a restore is from Trash."
+    )
+
+
+class TaskRestoreSerializer(serializers.Serializer[Any]):
+    """Optional body for ``POST /tasks/{id}/restore/``."""
+
+    undo_token = serializers.CharField(
+        required=False,
+        help_text="The delete receipt's token. Omit it to restore from Trash.",
+    )
+
+
+class TaskBatchRestoreSerializer(serializers.Serializer[Any]):
+    """Body for ``POST /tasks/restore/``."""
+
+    undo_token = serializers.CharField(help_text="The delete receipt's token.")
+
+
 class TaskBulkSerializer(serializers.Serializer[Any]):
     """Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.
 

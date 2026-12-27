@@ -93,7 +93,7 @@ def test_task_delete_triggers_schedule(user: object, project: Project, task: Tas
         mock_result.id = "mock-celery-id"
         mock_task.delay = MagicMock(return_value=mock_result)
         resp = c.delete(f"/api/v1/tasks/{task.pk}/")
-        assert resp.status_code == 204
+        assert resp.status_code == 200
         mock_task.delay.assert_called_once_with(str(project.pk))
 
 

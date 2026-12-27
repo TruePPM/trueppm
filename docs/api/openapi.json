@@ -71694,7 +71694,8 @@
             },
             "delete": {
                 "operationId": "v1_tasks_destroy",
-                "description": "CRUD for tasks within a project.\n\nCPM output fields (early_start, early_finish, late_start, late_finish,\ntotal_float, free_float, is_critical) are read-only and populated by\nthe auto-scheduling Celery task.\n\nPermission matrix (issue #11):\n  list/retrieve    — any member (IsProjectMember)\n  create           — plan authors (IsProjectMemberWrite + IsProjectPlanAuthor);\n                     Member+ minus the 200-299 resource-management band, #3034\n  update/destroy   — Project Manager+ or assignee (IsProjectMemberWriteOrOwn)",
+                "description": "Returns a receipt of what the delete removed. `undo_token` goes to `POST /tasks/{id}/restore/` (or `POST /tasks/restore/`) and means Undo until `expires_at`; after that the task is still restorable from Trash.",
+                "summary": "Soft-delete a task, its subtree and its links",
                 "parameters": [
                     {
                         "in": "path",
@@ -71819,8 +71820,7 @@
                             }
                         }
                     }
-                },
-                "summary": "Delete task"
+                }
             }
         },
         "/api/v1/tasks/{id}/approve-estimates/": {
@@ -72177,8 +72177,8 @@
         },
         "/api/v1/tasks/{id}/restore/": {
             "post": {
-                "operationId": "v1_tasks_restore_create",
-                "description": "Un-tombstone a soft-deleted task and its cascade, atomically (#2078, ADR-0494).\n\nThe faithful inverse of ``perform_destroy``: restores the task, its ``is_subtask``\nsubtree, and every dependency edge that both-endpoints-live allows — the real\nrecovery the create-a-new-row Undo only approximated. Resource assignments were\nnever tombstoned, so they return with the row.\n\nSame gate as delete (``IsProjectMemberWriteOrOwn`` — Admin+ or the assignee). A\nsecond restore of an already-live task returns **404**: it is no longer in the\ncaller's trash, so the lookup fails closed rather than re-applying. The whole\nrestore runs in one ``transaction.atomic()`` block — a mid-way failure rolls back\nrather than leaving a half-restored subtree. ``server_version`` is bumped on every\nrestored row so offline clients re-materialize them (ADR-0202).",
+                "operationId": "v1_tasks_restore_create_2",
+                "description": "Un-tombstone a soft-deleted task and its cascade, atomically (#2078, ADR-0494).\n\nThe faithful inverse of ``perform_destroy``: restores the task, its ``is_subtask``\nsubtree, and every dependency edge that both-endpoints-live allows — the real\nrecovery the create-a-new-row Undo only approximated. Resource assignments were\nnever tombstoned, so they return with the row.\n\nSame gate as delete (``IsProjectMemberWriteOrOwn`` — Admin+ or the assignee). A\nsecond restore of an already-live task returns **404**: it is no longer in the\ncaller's trash, so the lookup fails closed rather than re-applying. The whole\nrestore runs in one ``transaction.atomic()`` block — a mid-way failure rolls back\nrather than leaving a half-restored subtree. ``server_version`` is bumped on every\nrestored row so offline clients re-materialize them (ADR-0202).\n\n``undo_token`` from the delete receipt makes it an Undo until the token expires:\nthe sprint removal is reverted instead of the task being gated as an addition.\nWithout one, or with an expired one, it is a restore from Trash (ADR-1779).",
                 "summary": "Restore a soft-deleted task, its subtree, and its dependency edges",
                 "parameters": [
                     {
@@ -72205,6 +72205,25 @@
                 "tags": [
                     "tasks"
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskRestoreRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskRestoreRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskRestoreRequest"
+                            }
+                        }
+                    }
+                },
                 "security": [
                     {
                         "personalApiTokenAuth": []
@@ -72250,6 +72269,7 @@
                                                 "code": {
                                                     "type": "string",
                                                     "enum": [
+                                                        "invalid_undo_token",
                                                         "summary_start_link",
                                                         "cyclic_dependency",
                                                         "self_reference",
@@ -72313,7 +72333,7 @@
                                 }
                             }
                         },
-                        "description": "The task's parent has no other live child and drives a Start-to-Start or Start-to-Finish link: restoring the task would make that parent a summary, which ADR-0370 forbids to drive one (#4830). Also returned (code ``cyclic_dependency`` or ``self_reference``, with ``offending``) when restoring would leave the dependency graph unschedulable, e.g. the row's old WBS position is now under a live task it is linked to (#4858). Code ``unschedulable_change`` when the restored task would be the first scheduled subtask of a parent whose other children are all backlog, epic or recurring, and that parent has a Finish-to-Finish or Start-to-Finish link into it, or the restore otherwise leaves a graph the recalculation refuses (#5046). Nothing is restored."
+                        "description": "The task's parent has no other live child and drives a Start-to-Start or Start-to-Finish link: restoring the task would make that parent a summary, which ADR-0370 forbids to drive one (#4830). Also returned (code ``cyclic_dependency`` or ``self_reference``, with ``offending``) when restoring would leave the dependency graph unschedulable, e.g. the row's old WBS position is now under a live task it is linked to (#4858). Code ``unschedulable_change`` when the restored task would be the first scheduled subtask of a parent whose other children are all backlog, epic or recurring, and that parent has a Finish-to-Finish or Start-to-Finish link into it, or the restore otherwise leaves a graph the recalculation refuses (#5046). Code ``invalid_undo_token`` when ``undo_token`` was altered or was issued to someone else. Nothing is restored."
                     },
                     "409": {
                         "description": "The task's WBS position was allocated to another live task while it was deleted. The body names the occupant (#3071)."
@@ -73177,6 +73197,158 @@
                     },
                     "400": {
                         "description": "`project` is missing or not a UUID. Also `{code, detail}` with code `unschedulable_change` when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is deleted."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ]
+            }
+        },
+        "/api/v1/tasks/restore/": {
+            "post": {
+                "operationId": "v1_tasks_restore_create",
+                "description": "Restore every task one delete removed, all or none (ADR-1779).\n\nThe batch is named by the token the server signed for that delete, never by a\nlist of ids from the client. Each task passes the same object check the single\nrestore runs, so a token cannot outlive a lost membership or role.",
+                "summary": "Undo one delete, however many tasks it removed",
+                "tags": [
+                    "tasks"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskBatchRestoreRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskBatchRestoreRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskBatchRestoreRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TaskBatchRestoreResult"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "invalid_undo_token"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "``undo_token`` is missing, was altered, or was issued to someone else."
+                    },
+                    "409": {
+                        "description": "At least one of the tasks cannot be restored, so none was. The body carries `detail` and `code`: `restore_unavailable` when a task is no longer in Trash, otherwise the code the single restore uses."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -86412,6 +86584,80 @@
                 "description": "* `SCHEDULE` - Schedule\n* `BOARD` - Board\n* `TABLE` - Table\n* `OVERVIEW` - Overview",
                 "x-trueppm-enum": "open"
             },
+            "DeleteActor": {
+                "type": "object",
+                "description": "Who made the delete.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "DeleteSprintImpact": {
+                "type": "object",
+                "description": "What a delete took out of an active sprint (#5282).",
+                "properties": {
+                    "scope_change_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DeleteSprintImpactKindEnum"
+                            }
+                        ],
+                        "description": "`removal`: a committed task left the sprint and the leads are notified. `injection`: a task still awaiting acceptance was withdrawn, silently.\n\n* `injection` - injection\n* `removal` - removal"
+                    },
+                    "sprint": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sprint_name": {
+                        "type": "string"
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "points_before": {
+                        "type": "integer"
+                    },
+                    "points_after": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "points",
+                    "points_after",
+                    "points_before",
+                    "scope_change_id",
+                    "sprint",
+                    "sprint_name",
+                    "task"
+                ]
+            },
+            "DeleteSprintImpactKindEnum": {
+                "enum": [
+                    "injection",
+                    "removal"
+                ],
+                "type": "string",
+                "description": "* `injection` - injection\n* `removal` - removal",
+                "x-trueppm-enum": "open"
+            },
             "DeleteUntouchedSeededRequestRequest": {
                 "type": "object",
                 "properties": {
@@ -86422,6 +86668,36 @@
                 },
                 "required": [
                     "project"
+                ]
+            },
+            "DeletedTask": {
+                "type": "object",
+                "description": "One row a delete removed. ``cascaded`` rows went with a deleted ancestor.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "wbs_path": {
+                        "type": "string"
+                    },
+                    "cascaded": {
+                        "type": "boolean",
+                        "description": "True when the row was removed because a row above it was deleted."
+                    }
+                },
+                "required": [
+                    "cascaded",
+                    "id",
+                    "name",
+                    "type",
+                    "wbs_path"
                 ]
             },
             "DeliveryModeEnum": {
@@ -87102,6 +87378,7 @@
                     "task.created",
                     "task.updated",
                     "task.deleted",
+                    "task.restored",
                     "dependency.created",
                     "dependency.deleted",
                     "schedule.recalculated",
@@ -87134,7 +87411,7 @@
                     "ping"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `ping` - Test Ping",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `ping` - Test Ping",
                 "x-trueppm-enum": "open"
             },
             "EventsEnum": {
@@ -87142,6 +87419,7 @@
                     "task.created",
                     "task.updated",
                     "task.deleted",
+                    "task.restored",
                     "dependency.created",
                     "dependency.deleted",
                     "schedule.recalculated",
@@ -87173,7 +87451,7 @@
                     "backlog_item.status_changed"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed",
                 "x-trueppm-enum": "open"
             },
             "ExcludedPhase": {
@@ -109447,6 +109725,33 @@
                 "description": "* `relates_to` - Relates to\n* `blocks` - Blocks\n* `duplicates` - Duplicates",
                 "x-trueppm-enum": "open"
             },
+            "RemovedLink": {
+                "type": "object",
+                "description": "One dependency a delete removed. Undo brings it back.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "predecessor": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "successor": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "dep_type": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dep_type",
+                    "id",
+                    "predecessor",
+                    "successor"
+                ]
+            },
             "ReorderEntryRequest": {
                 "type": "object",
                 "description": "One ``{id, server_version}`` row of a reorder body (optimistic lock per row).",
@@ -120687,6 +120992,35 @@
                     "finish_delta_days"
                 ]
             },
+            "TaskBatchRestoreRequest": {
+                "type": "object",
+                "description": "Body for ``POST /tasks/restore/``.",
+                "properties": {
+                    "undo_token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The delete receipt's token."
+                    }
+                },
+                "required": [
+                    "undo_token"
+                ]
+            },
+            "TaskBatchRestoreResult": {
+                "type": "object",
+                "properties": {
+                    "restored": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                },
+                "required": [
+                    "restored"
+                ]
+            },
             "TaskBulkAppliedEntry": {
                 "type": "object",
                 "description": "One row the batch applied.",
@@ -121144,6 +121478,15 @@
                         "nullable": true,
                         "description": "Set only when the request was a `place_by_dependencies` action, whose results are reported here rather than in `applied`/`rejected`/`skipped`. Dependencies a chain created appear in `dependencies.applied`."
                     },
+                    "delete_receipt": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskDeleteReceipt"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "What the batch's `delete` operations removed, with one `undo_token` for `POST /tasks/restore/`. Null when the batch deleted nothing."
+                    },
                     "can_undo": {
                         "type": "boolean",
                         "description": "May THIS caller reverse this batch? (#3353) This endpoint is Member+ minus the resource band, while POST /paste-many-operations/{operation_id}/undo/ is Admin+ — so a `207` here says the caller cleared the write's gate and nothing about the undo's. Independent of `operation_id`, which answers whether there is anything to undo rather than whether you may; a client offering an Undo needs both. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived and the ledger row to still be inside the batch-operation retention window (`TRUEPPM_BATCH_OPERATION_RETENTION_DAYS`, a deployment setting), after which the undo is a `404`. This endpoint also carries the idempotency mixin, whose request hash does not cover the caller's role — so a repeated `Idempotency-Key` replays the stored body, and a caller demoted since can be served a stale `true`. Harmless: the undo endpoint re-derives the role and still refuses. Treat this field as advisory, never as the gate."
@@ -121153,6 +121496,7 @@
                     "applied",
                     "can_undo",
                     "capabilities_denied",
+                    "delete_receipt",
                     "dependencies",
                     "operation_id",
                     "placement",
@@ -121913,6 +122257,63 @@
                 },
                 "required": [
                     "value"
+                ]
+            },
+            "TaskDeleteReceipt": {
+                "type": "object",
+                "description": "What one delete removed, and the token that undoes it (ADR-1779).",
+                "properties": {
+                    "deleted": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DeletedTask"
+                        }
+                    },
+                    "links_removed": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RemovedLink"
+                        }
+                    },
+                    "epic_children": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Live tasks still linked to a deleted epic. They keep the link."
+                    },
+                    "sprint_impact": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DeleteSprintImpact"
+                        }
+                    },
+                    "forecast_change": {
+                        "nullable": true,
+                        "description": "Always null: the schedule is recalculated after the delete commits, and the recalculation event announces the result."
+                    },
+                    "actor": {
+                        "$ref": "#/components/schemas/DeleteActor"
+                    },
+                    "undo_token": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Until then `undo_token` means Undo. After it, a restore is from Trash."
+                    }
+                },
+                "required": [
+                    "actor",
+                    "deleted",
+                    "epic_children",
+                    "expires_at",
+                    "forecast_change",
+                    "links_removed",
+                    "sprint_impact",
+                    "undo_token"
                 ]
             },
             "TaskDurationChangeEvent": {
@@ -123506,6 +123907,17 @@
                     "task"
                 ]
             },
+            "TaskRestoreRequest": {
+                "type": "object",
+                "description": "Optional body for ``POST /tasks/{id}/restore/``.",
+                "properties": {
+                    "undo_token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The delete receipt's token. Omit it to restore from Trash."
+                    }
+                }
+            },
             "TaskRestructureResponse": {
                 "type": "object",
                 "description": "Response for indent / outdent / reparent — moved rows plus an optional warning.",
@@ -124242,10 +124654,16 @@
                     },
                     "truncated": {
                         "type": "boolean"
+                    },
+                    "retention_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How long a deleted task is kept before it is purged, stated even when `results` is empty. Null when nothing is purged."
                     }
                 },
                 "required": [
                     "results",
+                    "retention_days",
                     "truncated"
                 ]
             },

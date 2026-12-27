@@ -534,6 +534,7 @@
 -++++++  POST api/v1/^tasks/(?P<pk>[^/.]+)/restore/$::restore
 -++++++  POST api/v1/^tasks/(?P<pk>[^/.]+)/split/$::split
 -++++++  POST api/v1/^tasks/delete-untouched-seeded/$::delete_untouched_seeded
+-++++++  POST api/v1/^tasks/restore/$::restore_batch
 -++++++  POST api/v1/^template-applications/(?P<pk>[^/.]+)/undo/$::undo
 -++++++  POST api/v1/^velocity-suggestions/(?P<pk>[^/.]+)/accept/$::accept
 -++++++  POST api/v1/^velocity-suggestions/(?P<pk>[^/.]+)/dismiss/$::dismiss

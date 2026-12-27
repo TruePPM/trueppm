@@ -279,11 +279,15 @@ def _build_registry() -> list[tuple[Any, dict[str, Any], str | None]]:
     ]
 
 
+#: Also the ``TaskRun.task_name`` System health looks its last run up by.
+REAP_TASK_NAME = "sync.reap_domain_tombstones"
+
+
 @idempotent_task(
     lock_key_template="reap_domain_tombstones",
     lock_ttl=600,
     on_contention="skip",
-    name="sync.reap_domain_tombstones",
+    name=REAP_TASK_NAME,
 )
 def reap_domain_tombstones(self: object) -> dict[str, int]:
     """Hard-delete per-row soft-deleted tombstones from live projects.
@@ -299,17 +303,50 @@ def reap_domain_tombstones(self: object) -> dict[str, int]:
     model — useful for monitoring and log-based alerting.
 
     Idempotent and contention-skipping — a concurrent run is a no-op.
+
+    Each run leaves a ``TaskRun`` row, which System health reads to show when Trash was
+    last purged and whether it failed (ADR-1779).
     """
-    return _do_reap()
+    from django.utils import timezone
+
+    from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
+
+    run = TaskRun.objects.create(
+        task_name=REAP_TASK_NAME,
+        celery_task_id=str(getattr(getattr(self, "request", None), "id", None) or ""),
+        status=TaskRunStatus.RUNNING,
+        started_at=timezone.now(),
+    )
+    failed_projects: list[str] = []
+    try:
+        counts = _do_reap(failed_projects=failed_projects)
+    except Exception as exc:
+        run.status = TaskRunStatus.FAILED
+        run.error_detail = str(exc)
+        run.completed_at = timezone.now()
+        run.save(update_fields=["status", "error_detail", "completed_at"])
+        raise
+    run.status = TaskRunStatus.SUCCESS
+    run.result_summary = {
+        "rows_deleted": sum(counts.values()),
+        "failed_projects": len(failed_projects),
+    }
+    run.completed_at = timezone.now()
+    run.save(update_fields=["status", "result_summary", "completed_at"])
+    return counts
 
 
-def _do_reap(*, override_days: int | None = None) -> dict[str, int]:
+def _do_reap(
+    *, override_days: int | None = None, failed_projects: list[str] | None = None
+) -> dict[str, int]:
     """Business logic for reap_domain_tombstones — extracted for testability.
 
     Args:
         override_days: Force a specific retention window (days) instead of
             reading ``TRUEPPM_TOMBSTONE_RETENTION_DAYS`` from settings. Useful
             in tests to avoid manipulating global settings.
+        failed_projects: Collects the id of each project whose reap rolled back,
+            so the caller can report a run that finished but skipped some.
 
     Returns:
         Dict mapping ``{app_label.model_name: rows_deleted}`` for every
@@ -358,6 +395,8 @@ def _do_reap(*, override_days: int | None = None) -> dict[str, int]:
                 "it will be retried on the next run",
                 project_id,
             )
+            if failed_projects is not None:
+                failed_projects.append(str(project_id))
 
     for label, deleted in counts.items():
         if deleted:

@@ -10,7 +10,7 @@ Trash restore that re-enters the accept gate, and the read and webhook surfaces.
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 from unittest.mock import patch
 
@@ -131,7 +131,7 @@ def test_rest_delete_records_removal_signal_and_notice(
         resp = client.delete(f"/api/v1/tasks/{task.pk}/")
     finally:
         sprint_scope_changed.disconnect(_receiver)
-    assert resp.status_code == 204, resp.content
+    assert resp.status_code == 200, resp.content
 
     (row,) = _removals(sprint)
     assert row.status == ScopeChangeStatus.RECORDED
@@ -155,7 +155,7 @@ def test_scrum_master_facet_holder_is_told_of_a_removal(
     team = Team.objects.get(project=project, is_default=True)
     TeamMembership.objects.create(team=team, user=sm, role=TeamRole.MEMBER, is_scrum_master=True)
     task = _task(project, "Committed", sprint=sprint, story_points=5)
-    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 200
     (notice,) = _removal_notices(sm)
     assert "Committed" in notice.body
     assert _removal_notices(owner) == []
@@ -247,7 +247,7 @@ def _leave_planned_or_closed(client: APIClient, project: Project, state: str) ->
     assert (
         client.patch(f"/api/v1/tasks/{a.pk}/", {"sprint": None}, format="json").status_code == 200
     )
-    assert client.delete(f"/api/v1/tasks/{b.pk}/").status_code == 204
+    assert client.delete(f"/api/v1/tasks/{b.pk}/").status_code == 200
     return s
 
 
@@ -354,7 +354,6 @@ def test_undo_csv_import_reverts_pending_injection_without_removal(
 def test_delete_untouched_seeded_records_removal_for_committed_row(
     client: APIClient, project: Project, sprint: Sprint, po: Any
 ) -> None:
-    from django.utils import timezone
 
     from trueppm_api.apps.projects.models import TaskSource
 
@@ -382,7 +381,7 @@ def test_deleting_pending_injection_reverts_it_without_removal_or_notice(
     task = _task(project, "Late", sprint=sprint, story_points=3)
     injection = record_sprint_scope_change(task=task, sprint=sprint, by=owner)
     resp = client.delete(f"/api/v1/tasks/{task.pk}/")
-    assert resp.status_code == 204, resp.content
+    assert resp.status_code == 200, resp.content
     injection.refresh_from_db()
     assert injection.status == ScopeChangeStatus.REVERTED
     assert _removals(sprint) == []
@@ -494,20 +493,12 @@ def test_removal_and_reverted_injection_stay_off_the_task_chip(
 # --------------------------------------------------------------------------- #
 
 
-def _age_removals(sprint: Sprint, seconds: int) -> None:
-    """Move the recorded removals back in time, as if the delete happened earlier."""
-    SprintScopeChange.objects.filter(sprint=sprint, kind=ScopeChangeKind.REMOVAL).update(
-        added_at=timezone.now() - timedelta(seconds=seconds)
-    )
-
-
 def test_restore_into_active_sprint_records_pending_injection(
     client: APIClient, project: Project, sprint: Sprint
 ) -> None:
-    """Outside the undo window a Trash restore is a re-add and re-enters the accept gate."""
+    """A restore with no undo token is a re-add and re-enters the accept gate."""
     task = _task(project, "Committed", sprint=sprint, story_points=5)
-    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
-    _age_removals(sprint, 3600)
+    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 200
     resp = client.post(f"/api/v1/tasks/{task.pk}/restore/")
     assert resp.status_code == 200, resp.content
     injection = SprintScopeChange.objects.get(sprint=sprint, kind=ScopeChangeKind.INJECTION)
@@ -518,16 +509,21 @@ def test_restore_into_active_sprint_records_pending_injection(
     assert _removals(sprint)[0].status == ScopeChangeStatus.RECORDED
 
 
-def test_restore_inside_undo_window_reverts_the_removal_without_an_injection(
+def test_undo_token_reverts_the_removal_without_an_injection(
     client: APIClient, project: Project, sprint: Sprint
 ) -> None:
     """The delete toast's Undo calls restore: the task is committed again, nothing re-added."""
     task = _task(project, "Committed", sprint=sprint, story_points=5)
-    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    deleted = client.delete(f"/api/v1/tasks/{task.pk}/")
+    assert deleted.status_code == 200
     notices_after_delete = Notification.objects.count()
     assert current_committed_points(sprint.pk) == 0
 
-    resp = client.post(f"/api/v1/tasks/{task.pk}/restore/")
+    resp = client.post(
+        f"/api/v1/tasks/{task.pk}/restore/",
+        {"undo_token": deleted.data["undo_token"]},
+        format="json",
+    )
     assert resp.status_code == 200, resp.content
 
     assert _removals(sprint)[0].status == ScopeChangeStatus.REVERTED
@@ -547,7 +543,7 @@ def test_restore_after_the_removal_was_already_reverted_is_a_plain_readd(
     client: APIClient, project: Project, sprint: Sprint, owner: Any
 ) -> None:
     task = _task(project, "Committed", sprint=sprint, story_points=5)
-    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 200
     undo_sprint_scope_removals([r.pk for r in _removals(sprint)])
     resp = client.post(f"/api/v1/tasks/{task.pk}/restore/")
     assert resp.status_code == 200, resp.content

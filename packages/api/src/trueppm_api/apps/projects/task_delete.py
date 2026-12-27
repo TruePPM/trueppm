@@ -1,0 +1,240 @@
+"""The delete receipt, its undo token, and the restore both of them lead to (ADR-1779).
+
+Every task delete a person makes (``DELETE /tasks/{id}/``, the delete ops of
+``POST /projects/{pk}/tasks/bulk/``) answers with a receipt built here, so no client
+has to work out what a delete took with it. The receipt's ``undo_token`` is a signed
+statement of what that delete did, not a database row: it expires after a minute, it
+is worth nothing without the same permission the delete needed, and the Trash is the
+durable way back.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime
+from collections.abc import Iterable
+from typing import Any
+
+from django.core import signing
+from django.db.models import Q
+from django.utils import timezone
+
+from trueppm_api.apps.projects.models import (
+    Dependency,
+    Task,
+    TaskType,
+    task_subtrees,
+)
+
+#: How long an ``undo_token`` still means "undo". The toast shows for 10 s but stays
+#: while hovered, and Ctrl/Cmd+Z works after it leaves, so the server's window is wider.
+UNDO_WINDOW = datetime.timedelta(seconds=60)
+
+_TOKEN_SALT = "trueppm.projects.task-delete-undo"
+
+INVALID_UNDO_TOKEN = "invalid_undo_token"
+RESTORE_UNAVAILABLE = "restore_unavailable"
+
+
+class InvalidUndoToken(Exception):
+    """The token was not issued by this server, was altered, or belongs to someone else."""
+
+
+@dataclasses.dataclass(frozen=True)
+class UndoToken:
+    """What one delete did, as its signed token states it."""
+
+    project_id: str
+    user_id: str
+    #: ``(task id, deleted_version)`` per restore root. The version ties the token to
+    #: one delete: a row restored and deleted again since is no longer that delete's.
+    roots: list[tuple[str, int]]
+    scope_change_ids: list[str]
+    expires_at: datetime.datetime
+
+    @property
+    def expired(self) -> bool:
+        return timezone.now() >= self.expires_at
+
+    def dumps(self) -> str:
+        return signing.dumps(
+            {
+                "p": self.project_id,
+                "u": self.user_id,
+                "r": self.roots,
+                "s": self.scope_change_ids,
+                "x": self.expires_at.timestamp(),
+            },
+            salt=_TOKEN_SALT,
+            compress=True,
+        )
+
+    @classmethod
+    def loads(cls, raw: Any, *, user: Any) -> UndoToken:
+        if not isinstance(raw, str) or not raw:
+            raise InvalidUndoToken
+        try:
+            data = signing.loads(raw, salt=_TOKEN_SALT)
+        except signing.BadSignature as exc:
+            raise InvalidUndoToken from exc
+        token = cls(
+            project_id=data["p"],
+            user_id=data["u"],
+            roots=[(pk, version) for pk, version in data["r"]],
+            scope_change_ids=data["s"],
+            expires_at=datetime.datetime.fromtimestamp(data["x"], tz=datetime.UTC),
+        )
+        if token.user_id != str(user.pk):
+            raise InvalidUndoToken
+        return token
+
+    def undoes(self, tasks: Iterable[Task]) -> bool:
+        """Whether restoring ``tasks`` now is this delete's Undo rather than a re-add."""
+        versions = dict(self.roots)
+        return not self.expired and all(versions.get(str(t.pk)) == t.deleted_version for t in tasks)
+
+
+@dataclasses.dataclass(frozen=True)
+class DeleteSnapshot:
+    """The live rows a delete is about to take, read before it runs."""
+
+    project_id: str
+    task_ids: list[Any]
+    links: list[dict[str, Any]]
+
+
+def snapshot_before_delete(project_id: Any, tasks: list[Task]) -> DeleteSnapshot | None:
+    """Read what deleting ``tasks`` would take: their subtrees and every live link.
+
+    Two queries whatever the size of the batch. Call before the first delete: the
+    cascade leaves no marker that separates its rows from ones deleted earlier.
+    """
+    if not tasks:
+        return None
+    ids = list(task_subtrees(tasks).filter(is_deleted=False).values_list("pk", flat=True))
+    links = [
+        {
+            "id": str(pk),
+            "predecessor": str(pred),
+            "successor": str(succ),
+            "dep_type": dep_type,
+        }
+        for pk, pred, succ, dep_type in Dependency.objects.filter(
+            Q(predecessor__in=ids) | Q(successor__in=ids), is_deleted=False
+        )
+        .order_by("pk")
+        .values_list("pk", "predecessor_id", "successor_id", "dep_type")
+    ]
+    return DeleteSnapshot(project_id=str(project_id), task_ids=ids, links=links)
+
+
+def build_receipt(
+    snapshot: DeleteSnapshot | None, sprint_impact: list[dict[str, Any]], actor: Any
+) -> dict[str, Any] | None:
+    """Describe what the delete actually removed, or ``None`` when it removed nothing.
+
+    Re-read rather than assumed: a batch op can be refused after the snapshot, and a
+    refused row must not be reported as deleted.
+    """
+    if snapshot is None:
+        return None
+    rows = list(
+        Task.objects.filter(pk__in=snapshot.task_ids, is_deleted=True)
+        .only("id", "name", "type", "wbs_path", "deleted_version")
+        .order_by("wbs_path", "pk")
+    )
+    if not rows:
+        return None
+    # In path order a parent always precedes its descendants, so one pass over the set
+    # of paths already seen decides which rows went with something above them.
+    paths = {str(r.wbs_path) for r in rows if r.wbs_path}
+
+    def cascaded(row: Task) -> bool:
+        labels = str(row.wbs_path).split(".") if row.wbs_path else []
+        return any(".".join(labels[:depth]) in paths for depth in range(1, len(labels)))
+
+    deleted = [
+        {
+            "id": str(r.pk),
+            "name": r.name,
+            "type": r.type,
+            "wbs_path": str(r.wbs_path) if r.wbs_path else "",
+            "cascaded": cascaded(r),
+        }
+        for r in rows
+    ]
+    roots = [r for r, entry in zip(rows, deleted, strict=True) if not entry["cascaded"]]
+    epic_ids = [r.pk for r in rows if r.type == TaskType.EPIC]
+    epic_children = (
+        [
+            str(pk)
+            for pk in Task.objects.filter(parent_epic__in=epic_ids, is_deleted=False)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        ]
+        if epic_ids
+        else []
+    )
+    gone_links = (
+        {
+            str(pk)
+            for pk in Dependency.objects.filter(
+                pk__in=[link["id"] for link in snapshot.links], is_deleted=True
+            ).values_list("pk", flat=True)
+        }
+        if snapshot.links
+        else set()
+    )
+    expires_at = timezone.now() + UNDO_WINDOW
+    token = UndoToken(
+        project_id=snapshot.project_id,
+        user_id=str(actor.pk),
+        roots=[(str(r.pk), r.deleted_version or 0) for r in roots],
+        scope_change_ids=[entry["scope_change_id"] for entry in sprint_impact],
+        expires_at=expires_at,
+    )
+    return {
+        "deleted": deleted,
+        "links_removed": [link for link in snapshot.links if link["id"] in gone_links],
+        "epic_children": epic_children,
+        "sprint_impact": sprint_impact,
+        # The engine reruns after commit; the recalculation broadcast carries the result.
+        "forecast_change": None,
+        "actor": {
+            "id": actor.pk,
+            "name": actor.get_full_name() or actor.get_username(),
+        },
+        "undo_token": token.dumps(),
+        "expires_at": expires_at.isoformat(),
+    }
+
+
+def webhook_payloads(receipt: dict[str, Any], project_id: str) -> list[dict[str, Any]]:
+    """One ``task.deleted`` payload per restore root, from the receipt.
+
+    Ids and counts only, like every other task event: names stay behind the REST read.
+    A cascaded row is counted on its root and gets no event of its own.
+    """
+    roots = [d for d in receipt["deleted"] if not d["cascaded"]]
+    payloads = []
+    for root in roots:
+        prefix = f"{root['wbs_path']}." if root["wbs_path"] else None
+        subtree = {root["id"]} | {
+            d["id"]
+            for d in receipt["deleted"]
+            if d["cascaded"] and prefix is not None and d["wbs_path"].startswith(prefix)
+        }
+        payloads.append(
+            {
+                "id": root["id"],
+                "project": project_id,
+                "actor": receipt["actor"]["id"],
+                "subtree_count": len(subtree) - 1,
+                "links_removed": [
+                    link["id"]
+                    for link in receipt["links_removed"]
+                    if link["predecessor"] in subtree or link["successor"] in subtree
+                ],
+            }
+        )
+    return payloads

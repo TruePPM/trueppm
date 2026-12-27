@@ -92,7 +92,7 @@ def task_tree(project: Project) -> dict[str, Task]:
 def _delete_task(client: APIClient, task: Task) -> None:
     """Soft-delete via the endpoint — cascades subtree + edges synchronously."""
     resp = client.delete(f"/api/v1/tasks/{task.pk}/")
-    assert resp.status_code == 204, resp.content
+    assert resp.status_code == 200, resp.content
 
 
 # ---------------------------------------------------------------------------

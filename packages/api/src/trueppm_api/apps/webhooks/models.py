@@ -19,6 +19,9 @@ class WebhookEventType(models.TextChoices):
     TASK_CREATED = "task.created", "Task Created"
     TASK_UPDATED = "task.updated", "Task Updated"
     TASK_DELETED = "task.deleted", "Task Deleted"
+    # ADR-1779: a deleted task came back. Carries ``restored_from`` so a consumer that
+    # dropped the task on task.deleted does not read it as a new one.
+    TASK_RESTORED = "task.restored", "Task Restored"
     DEPENDENCY_CREATED = "dependency.created", "Dependency Created"
     DEPENDENCY_DELETED = "dependency.deleted", "Dependency Deleted"
     SCHEDULE_RECALCULATED = "schedule.recalculated", "Schedule Recalculated"
@@ -93,13 +96,14 @@ ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
 # ADR-1485 D6 (schedule.change_undone, sprint.scope_change_requested) and ADR-1477 /
 # #5121 (changeset.opened, changeset.entry_added, changeset.entry_reasoned,
 # baseline.kept), then 26→27 by sprint.commitment_at_risk (ADR-1485 D6, #5127),
-# then 27→32 by ADR-1687 (time entry, resource assignment, decision, backlog item).
-# Adding a 33rd event requires its own ADR — this is the gate
+# then 27→32 by ADR-1687 (time entry, resource assignment, decision, backlog item),
+# then 32→33 by ADR-1779 (task.restored).
+# Adding a 34th event requires its own ADR — this is the gate
 # against the per-customer event proliferation that is the explicit Enterprise
 # upsell. These are all first-party domain events, not custom/user-defined events,
 # so the upsell line is unaffected. ``test_event_type_cap`` fails loudly if
 # WebhookEventType drifts from this number.
-OSS_WEBHOOK_EVENT_CAP = 32
+OSS_WEBHOOK_EVENT_CAP = 33
 
 # Events whose object belongs to a program and no project (ADR-1687): only a
 # program-scoped webhook can ever receive them, so a project webhook may not

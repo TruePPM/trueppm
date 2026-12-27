@@ -221,7 +221,6 @@ from trueppm_api.apps.projects.models import (
     structural_parent,
     sync_structure_shadow_values,
     task_is_phase,
-    task_subtree,
     task_subtrees,
 )
 from trueppm_api.apps.projects.program_rollup import (
@@ -362,6 +361,7 @@ from trueppm_api.apps.projects.serializers import (
     SyncConflictSerializer,
     TaskAnchorReorderBodySerializer,
     TaskAttachmentSerializer,
+    TaskBatchRestoreSerializer,
     TaskBulkSerializer,
     TaskClassificationQuerySerializer,
     TaskClassificationResponseSerializer,
@@ -369,12 +369,14 @@ from trueppm_api.apps.projects.serializers import (
     TaskClassificationStateSerializer,
     TaskCommentSerializer,
     TaskCreateSerializer,
+    TaskDeleteReceiptSerializer,
     TaskDurationChangeEventSerializer,
     TaskLabelChipSerializer,
     TaskNoteSerializer,
     TaskRecurrenceRuleSerializer,
     TaskRelationSerializer,
     TaskReorderSerializer,
+    TaskRestoreSerializer,
     TaskScheduleBootstrapSerializer,
     TaskSerializer,
     TaskWriteRefusal,
@@ -413,6 +415,15 @@ from trueppm_api.apps.projects.summary_link_guard import (
 )
 from trueppm_api.apps.projects.task_bulk import (
     BulkOutcome,
+)
+from trueppm_api.apps.projects.task_delete import (
+    INVALID_UNDO_TOKEN,
+    RESTORE_UNAVAILABLE,
+    InvalidUndoToken,
+    UndoToken,
+    build_receipt,
+    snapshot_before_delete,
+    webhook_payloads,
 )
 from trueppm_api.apps.projects.task_filters import (
     INVALID_FILTER_VALUE_CODE,
@@ -1151,6 +1162,13 @@ class TaskBulkResponseSerializer(serializers.Serializer[Any]):
             "Set only when the request was a `place_by_dependencies` action, whose "
             "results are reported here rather than in `applied`/`rejected`/`skipped`. "
             "Dependencies a chain created appear in `dependencies.applied`."
+        ),
+    )
+    delete_receipt = TaskDeleteReceiptSerializer(
+        allow_null=True,
+        help_text=(
+            "What the batch's `delete` operations removed, with one `undo_token` for "
+            "`POST /tasks/restore/`. Null when the batch deleted nothing."
         ),
     )
     can_undo = serializers.BooleanField(
@@ -7712,6 +7730,25 @@ _TASK_LIST_RESPONSE = PolymorphicProxySerializer(
 )
 
 
+def _announce_deleted_tasks(receipt: dict[str, Any], project_id: str) -> None:
+    """Send one ``task.deleted`` webhook per deleted root, once the delete commits."""
+    for payload in webhook_payloads(receipt, project_id):
+        transaction.on_commit(
+            functools.partial(_dispatch_webhooks, project_id, "task.deleted", payload)
+        )
+
+
+def _invalid_undo_token_response() -> Response:
+    """One answer for a missing, altered or borrowed token: it says nothing about why."""
+    return Response(
+        {
+            "detail": "This undo is not valid. Restore the task from Trash instead.",
+            "code": INVALID_UNDO_TOKEN,
+        },
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
 @extend_schema_view(
     update=extend_schema(
         # TaskWriteResponse, not Task: a successful write can carry a ``warnings`` array
@@ -7968,6 +8005,11 @@ class TaskViewSet(
             "Admin+ with `_membership_role` and calls `assert_project_not_archived` "
             "itself rather than trusting the declared classes (#3767)."
         ),
+        "restore_batch": (
+            "Flat route, `detail=False`: the tasks are named by the signed `undo_token` in "
+            "the body. The action calls `check_object_permissions` on every task the token "
+            "names before it restores any of them (ADR-1779)."
+        ),
     }
 
     def get_permissions(self) -> list[BasePermission]:
@@ -7979,7 +8021,7 @@ class TaskViewSet(
     def _rbac_permissions(self) -> list[BasePermission]:
         # restore (#2078) mirrors destroy exactly — whoever could delete a task can
         # un-delete it (Admin+ or the task's assignee via IsProjectMemberWriteOrOwn).
-        if self.action in ("update", "partial_update", "destroy", "restore"):
+        if self.action in ("update", "partial_update", "destroy", "restore", "restore_batch"):
             return [IsAuthenticated(), IsProjectMemberWriteOrOwn(), IsProjectNotArchived()]
         # ADR-0773 §(d) / #3034: create carries IsProjectPlanAuthor *alongside*
         # IsProjectMemberWrite, per ADR-0184's additive doctrine. Without it this
@@ -8694,7 +8736,25 @@ class TaskViewSet(
         transaction.on_commit(lambda: broadcast_board_event(project_id, "tasks_reordered", {}))
         return Response(result, status=status.HTTP_200_OK)
 
-    def perform_destroy(self, instance: Task) -> None:
+    @extend_schema(
+        summary="Soft-delete a task, its subtree and its links",
+        description=(
+            "Returns a receipt of what the delete removed. `undo_token` goes to "
+            "`POST /tasks/{id}/restore/` (or `POST /tasks/restore/`) and means Undo until "
+            "`expires_at`; after that the task is still restorable from Trash."
+        ),
+        responses={200: TaskDeleteReceiptSerializer},
+    )
+    def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Delete one task and answer with its receipt (ADR-1779)."""
+        return Response(self._delete_with_receipt(self.get_object()))
+
+    def _delete_with_receipt(self, instance: Task) -> dict[str, Any]:
+        """Soft-delete ``instance`` and describe what went with it.
+
+        The receipt feeds the response and the ``task.deleted`` webhook alike, so the
+        two cannot disagree about what one delete removed.
+        """
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         project_id = str(instance.project_id)
@@ -8707,15 +8767,16 @@ class TaskViewSet(
         block = task_delete_block(instance, parent)
         if block is not None:
             raise UnschedulableChange(block)
+        snapshot = snapshot_before_delete(project_id, [instance])
         # The cascade enqueues the far side of each cross-project edge and this view
         # its own project: one sorted enqueue for all of them, after the parent repair,
         # which is the last write here that locks a task row.
         with collect_recalculates():
             # #5282: record what this delete takes out of an ACTIVE sprint while the
-            # subtree is still live. The receipt carrying ``sprint_impact`` is #1779's.
+            # subtree is still live.
             from trueppm_api.apps.projects.services import record_scope_removals_for_delete
 
-            record_scope_removals_for_delete(instance, self.request.user)
+            sprint_impact = record_scope_removals_for_delete(instance, self.request.user)
             # Collect BEFORE the cascade tombstones the edges: afterwards a live-edge
             # query finds nothing (#4592).
             soft_delete_task_with_cross_fanout(instance)
@@ -8731,14 +8792,14 @@ class TaskViewSet(
         from trueppm_api.apps.projects import amend
 
         amend.record_from_request(self.request, instance.project, "delete", [instance.pk])
+        receipt = build_receipt(snapshot, sprint_impact, self.request.user)
+        # The snapshot holds at least ``instance``, which is tombstoned by now.
+        assert receipt is not None
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "task_deleted", {"id": task_id})
         )
-        transaction.on_commit(
-            lambda: _dispatch_webhooks(
-                project_id, "task.deleted", {"id": task_id, "project": project_id}
-            )
-        )
+        _announce_deleted_tasks(receipt, project_id)
+        return receipt
 
     def _trashed_task_queryset(self) -> QuerySet[Task]:
         """Membership-scoped queryset of the caller's soft-deleted tasks (#2078).
@@ -8791,6 +8852,13 @@ class TaskViewSet(
                         },
                     ),
                     "truncated": serializers.BooleanField(),
+                    "retention_days": serializers.IntegerField(
+                        allow_null=True,
+                        help_text=(
+                            "How long a deleted task is kept before it is purged, stated "
+                            "even when `results` is empty. Null when nothing is purged."
+                        ),
+                    ),
                 },
             ),
             400: OpenApiResponse(description="`project` query parameter is required."),
@@ -8895,11 +8963,14 @@ class TaskViewSet(
                     "can_restore": can_user_edit_task(request, task, method="DELETE"),
                 }
             )
-        return Response({"results": payload, "truncated": truncated}, status=status.HTTP_200_OK)
+        return Response(
+            {"results": payload, "truncated": truncated, "retention_days": retention_days},
+            status=status.HTTP_200_OK,
+        )
 
     @extend_schema(
         summary="Restore a soft-deleted task, its subtree, and its dependency edges",
-        request=None,
+        request=TaskRestoreSerializer,
         responses={
             200: TaskSerializer,
             400: state_refusal_400(
@@ -8913,8 +8984,11 @@ class TaskViewSet(
                 "the first scheduled subtask of a parent whose other children are all "
                 "backlog, epic or recurring, and that parent has a Finish-to-Finish or "
                 "Start-to-Finish link into it, or the restore otherwise leaves a graph "
-                "the recalculation refuses (#5046). Nothing is restored.",
+                "the recalculation refuses (#5046). Code ``invalid_undo_token`` when "
+                "``undo_token`` was altered or was issued to someone else. Nothing is "
+                "restored.",
                 codes=(
+                    INVALID_UNDO_TOKEN,
                     SUMMARY_START_LINK_CODE,
                     "cyclic_dependency",
                     "self_reference",
@@ -8955,10 +9029,109 @@ class TaskViewSet(
         restore runs in one ``transaction.atomic()`` block — a mid-way failure rolls back
         rather than leaving a half-restored subtree. ``server_version`` is bumped on every
         restored row so offline clients re-materialize them (ADR-0202).
+
+        ``undo_token`` from the delete receipt makes it an Undo until the token expires:
+        the sprint removal is reverted instead of the task being gated as an addition.
+        Without one, or with an expired one, it is a restore from Trash (ADR-1779).
         """
+        # Look up the tombstoned row directly — get_queryset() filters is_deleted=False.
+        # check_object_permissions still runs the delete-parity gate against it.
+        task = get_object_or_404(self._trashed_task_queryset(), pk=pk)
+        self.check_object_permissions(request, task)
+        raw_token = object_body(request).get("undo_token")
+        try:
+            token = UndoToken.loads(raw_token, user=request.user) if raw_token else None
+        except InvalidUndoToken:
+            return _invalid_undo_token_response()
+
+        refused = self._restore_trashed(request, [task], token)
+        if refused is not None:
+            return refused
+
+        # Re-fetch through the annotated read path so the response carries the same shape
+        # as retrieve (labels, rollups) rather than the bare trashed row.
+        restored = annotate_tasks_queryset(
+            Task.objects.filter(pk=task.pk), request, str(task.project_id)
+        ).get(pk=task.pk)
+        serializer = self.get_serializer(restored)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary="Undo one delete, however many tasks it removed",
+        request=TaskBatchRestoreSerializer,
+        responses={
+            200: inline_serializer(
+                name="TaskBatchRestoreResult",
+                fields={"restored": serializers.ListField(child=serializers.UUIDField())},
+            ),
+            400: state_refusal_400(
+                "``undo_token`` is missing, was altered, or was issued to someone else.",
+                codes=(INVALID_UNDO_TOKEN,),
+            ),
+            409: OpenApiResponse(
+                description=(
+                    "At least one of the tasks cannot be restored, so none was. The body "
+                    "carries `detail` and `code`: `restore_unavailable` when a task is no "
+                    "longer in Trash, otherwise the code the single restore uses."
+                )
+            ),
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="restore")
+    def restore_batch(self, request: Request) -> Response:
+        """Restore every task one delete removed, all or none (ADR-1779).
+
+        The batch is named by the token the server signed for that delete, never by a
+        list of ids from the client. Each task passes the same object check the single
+        restore runs, so a token cannot outlive a lost membership or role.
+        """
+        try:
+            token = UndoToken.loads(object_body(request).get("undo_token"), user=request.user)
+        except InvalidUndoToken:
+            return _invalid_undo_token_response()
+
+        ids = [pk for pk, _ in token.roots]
+        # Parents first: a parent's restore brings back a child the same batch deleted.
+        tasks = list(self._trashed_task_queryset().filter(pk__in=ids).order_by("wbs_path", "pk"))
+        for task in tasks:
+            self.check_object_permissions(request, task)
+        if len(tasks) < len(ids):
+            missing = len(ids) - len(tasks)
+            return Response(
+                {
+                    "detail": (
+                        f"{missing} of {len(ids)} tasks "
+                        f"{'is' if missing == 1 else 'are'} no longer in Trash, so "
+                        "nothing was restored. Restore the others from Trash."
+                    ),
+                    "code": RESTORE_UNAVAILABLE,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        refused = self._restore_trashed(request, tasks, token)
+        if refused is not None:
+            # One status for the batch: the caller asked for one act, and it did not happen.
+            refused.status_code = status.HTTP_409_CONFLICT
+            return refused
+        return Response({"restored": ids}, status=status.HTTP_200_OK)
+
+    def _restore_trashed(
+        self, request: Request, tasks: Sequence[Task], token: UndoToken | None
+    ) -> Response | None:
+        """Restore ``tasks`` (one project, permission already checked) in one transaction.
+
+        Returns the refusal to send, with nothing written, or ``None`` on success.
+        """
+        from trueppm_api.apps.projects import amend
         from trueppm_api.apps.projects.models import (
+            SprintScopeChange,
             WbsPathOccupied,
             cascade_task_children_restore,
+            task_subtrees,
+        )
+        from trueppm_api.apps.projects.services import (
+            record_scope_injections_for_restore,
+            undo_sprint_scope_removals,
         )
         from trueppm_api.apps.projects.task_grouping import (
             GroupingRejected,
@@ -8967,35 +9140,44 @@ class TaskViewSet(
         )
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        # Look up the tombstoned row directly — get_queryset() filters is_deleted=False.
-        # check_object_permissions still runs the delete-parity gate against it.
-        task = get_object_or_404(self._trashed_task_queryset(), pk=pk)
-        self.check_object_permissions(request, task)
-
-        project_id = str(task.project_id)
-        task_id = str(task.pk)
+        project_id = str(tasks[0].project_id)
+        is_undo = token is not None and token.undoes(tasks)
+        payloads = [
+            {
+                "id": str(t.pk),
+                "project": project_id,
+                "actor": cast(Any, request.user).pk,
+                # Says the task existed before, so a consumer that dropped it on
+                # task.deleted does not count it as new work.
+                "restored_from": {
+                    "via": "undo" if is_undo else "trash",
+                    "deleted_at": t.deleted_at.isoformat() if t.deleted_at else None,
+                },
+            }
+            for t in tasks
+        ]
+        task = tasks[0]
         try:
             with transaction.atomic():
-                # ADR-0370 (#4830): the parent may have lost its last child when this
-                # row was deleted and gained an SS/SF link since. Restoring the row
-                # would make it a summary again with that link — refuse, unwritten.
-                block = _restore_parent_summary_start_link_block(task)
-                if block is not None:
-                    return Response(block.body(), status=status.HTTP_400_BAD_REQUEST)
                 before = capture_graph_state(project_id)
                 # #5046: a parent whose live children are all backlog, epic or
-                # recurring is a leaf to the CPM, so the check above (no live child at
+                # recurring is a leaf to the CPM, so the check below (no live child at
                 # all) misses the restore that makes it a summary. The revived subtree
                 # and links are too broad to state up front; compare the recalculation
                 # graph after the restore against this snapshot instead.
                 recalc_before = capture_recalc_state(project_id)
-                task.restore()
-                cascade_task_children_restore(task)
+                for task in tasks:
+                    # ADR-0370 (#4830): the parent may have lost its last child when this
+                    # row was deleted and gained an SS/SF link since. Restoring the row
+                    # would make it a summary again with that link — refuse, unwritten.
+                    block = _restore_parent_summary_start_link_block(task)
+                    if block is not None:
+                        raise GroupingRejected(block.code, block.detail, extra=block.body())
+                    task.restore()
+                    cascade_task_children_restore(task)
                 # ADR-1477 §3: undoing a delete retracts the `delete` it recorded,
                 # and only that: an earlier `add` of this task still stands.
-                from trueppm_api.apps.projects import amend
-
-                amend.retract(task.project_id, [task.pk], kind="delete")
+                amend.retract(tasks[0].project_id, [t.pk for t in tasks], kind="delete")
                 # #4858: a trashed row keeps its old wbs_path, so a live task that has
                 # since taken the parent path adopts the row (and its revived subtree)
                 # as a descendant. A link between the two then runs summary-to-own-
@@ -9007,14 +9189,21 @@ class TaskViewSet(
                 recalc_block = recalc_state_block(project_id, recalc_before)
                 if recalc_block is not None:
                     raise GroupingRejected(recalc_block.code, recalc_block.detail)
+                undone: set[Any] = set()
+                if is_undo and token is not None and token.scope_change_ids:
+                    undone = set(
+                        SprintScopeChange.objects.filter(pk__in=token.scope_change_ids).values_list(
+                            "task_id", flat=True
+                        )
+                    )
+                    undo_sprint_scope_removals(token.scope_change_ids)
                 # #5282: back into an ACTIVE sprint is an addition, gated like any
                 # other injection. Last in the block, after every refusal above.
-                from trueppm_api.apps.projects.services import (
-                    record_scope_injections_for_restore,
-                )
-
-                record_scope_injections_for_restore(task, request.user)
-                cross_edges = cross_project_edge_rows(tasks=task_subtree(task))
+                for restored in tasks:
+                    record_scope_injections_for_restore(
+                        restored, request.user, undone_task_ids=undone
+                    )
+                cross_edges = cross_project_edge_rows(tasks=task_subtrees(tasks))
         except GroupingRejected as rejected:
             # Raised inside the atomic block, so the restore is already rolled back.
             return Response(rejected.body, status=rejected.status_code)
@@ -9042,17 +9231,22 @@ class TaskViewSet(
         with collect_recalculates():
             _enqueue_recalculate(project_id)
             fan_out_cross_project_edges(cross_edges, created=True, skip_project_ids={project_id})
-        transaction.on_commit(
-            lambda: broadcast_board_event(project_id, "task_restored", {"id": task_id})
-        )
 
-        # Re-fetch through the annotated read path so the response carries the same shape
-        # as retrieve (labels, rollups) rather than the bare trashed row.
-        restored = annotate_tasks_queryset(
-            Task.objects.filter(pk=task.pk), request, project_id
-        ).get(pk=task.pk)
-        serializer = self.get_serializer(restored)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        if len(tasks) == 1:
+            task_id = str(tasks[0].pk)
+            transaction.on_commit(
+                lambda: broadcast_board_event(project_id, "task_restored", {"id": task_id})
+            )
+        else:
+            # One event for the batch; clients refetch tasks and links on it.
+            transaction.on_commit(
+                lambda: broadcast_board_event(project_id, "tasks_restructured", {})
+            )
+        for payload in payloads:
+            transaction.on_commit(
+                functools.partial(_dispatch_webhooks, project_id, "task.restored", payload)
+            )
+        return None
 
     @extend_schema(
         summary="Bulk soft-delete every untouched-seeded task in a project",
@@ -13170,6 +13364,14 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                     ]
                 )
             )
+            delete_snapshot = snapshot_before_delete(
+                project_id,
+                [
+                    locked_by_id[str(op["id"])]
+                    for op in operations
+                    if op.get("op") == "delete" and str(op.get("id")) in locked_by_id
+                ],
+            )
             placement: dict[str, Any] | None = None
             chain_denied = False
             if placement_spec is not None:
@@ -13215,6 +13417,9 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             # still mutated 35 rows; skipping the recompute would leave every
             # collaborator on a silently stale schedule.
             _register_bulk_commit_hooks(out, project_id, dep_recalc_ids)
+            receipt = build_receipt(delete_snapshot, out.sprint_impact, _caller)
+            if receipt is not None:
+                _announce_deleted_tasks(receipt, project_id)
 
         # #998: one annotated batch fetch for every applied task, rather than
         # serializing bare instances inside the loop — a bare locked Task degrades
@@ -13266,6 +13471,8 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                     else []
                 ),
                 "placement": placement,
+                # One receipt for the batch's deletes, with one ``undo_token`` (ADR-1779).
+                "delete_receipt": receipt,
                 # #3353: same asymmetry #3304 fixed on the classification cascade.
                 # This endpoint is `IsProjectPlanAuthor` (Member+ minus the resource
                 # band) and `/paste-many-operations/{id}/undo/` is Admin+, so a

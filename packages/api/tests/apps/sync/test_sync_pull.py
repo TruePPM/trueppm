@@ -1557,7 +1557,7 @@ def test_delta_pull_after_a_child_delete_re_serves_its_parent(
     phase, (_done, gone) = _phase_with_children(project, "1", [100, 0])
     since, _ = _full(authed_client, project)
 
-    assert owner_client.delete(f"/api/v1/tasks/{gone.pk}/").status_code == 204
+    assert owner_client.delete(f"/api/v1/tasks/{gone.pk}/").status_code == 200
 
     served = _delta_tasks(authed_client, project, since)
     assert served[str(phase.pk)]["percent_complete"] == 100
