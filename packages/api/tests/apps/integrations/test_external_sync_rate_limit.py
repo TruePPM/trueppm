@@ -339,7 +339,7 @@ def test_poll_does_not_redispatch_a_pull_still_inside_its_retry_after(
     )
 
     dispatched: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(services, "dispatch_on_commit", lambda *a: dispatched.append(a))
+    monkeypatch.setattr(services, "dispatch_on_commit", lambda *a, **k: dispatched.append(a))
 
     _do_poll()
 
@@ -372,7 +372,7 @@ def test_an_elapsed_retry_clock_is_dispatched_again(
     )
 
     dispatched: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(services, "dispatch_on_commit", lambda *a: dispatched.append(a))
+    monkeypatch.setattr(services, "dispatch_on_commit", lambda *a, **k: dispatched.append(a))
 
     _do_poll()
 

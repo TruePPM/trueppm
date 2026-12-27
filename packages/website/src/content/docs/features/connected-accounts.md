@@ -220,7 +220,8 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
 - **Changes while a sync is running** — from 0.5, if you disconnect, or save a new
   token, host or filter, before a running sync finishes, TruePPM will discard that
   sync's result. After a disconnect nothing will come back into My Work. After a change,
-  TruePPM will sync again with the new settings.
+  TruePPM will sync again with the new settings. If Jira had just rate-limited you, that
+  sync will first wait as long as Jira asked for, unless you changed the host.
 - **Check for new items automatically** — a switch on the connected card. From
   0.5 it will be **on** for a source you newly connect, and the connect wizard will say
   so; in 0.4 it starts off. An upgrade changes no existing connection. Off, the source refreshes only when you press **Sync now** (or when

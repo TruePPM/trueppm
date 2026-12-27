@@ -221,6 +221,44 @@ def test_a_duplicate_message_does_not_run_a_waiting_pull(
     assert fetched == []
 
 
+def _old_release_marks_it_sent(row: ExternalSyncRequest) -> None:
+    """What a pod of the previous release does after its ``delay()`` returned."""
+    ExternalSyncRequest.objects.filter(pk=row.pk, status=PENDING).update(
+        status=DISPATCHED, celery_task_id="old", dispatched_at=timezone.now()
+    )
+
+
+def test_a_message_from_the_previous_release_runs_before_its_row_is_marked(
+    user: AbstractBaseUser, cred: IntegrationCredential, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rolling deploy: the old code sends first and marks the row afterwards."""
+    row = _row(user, PENDING)
+    seen: list[str] = []
+
+    def during() -> None:
+        _old_release_marks_it_sent(row)
+        row.refresh_from_db()
+        seen.append(row.celery_task_id)
+
+    _run(monkeypatch, row, during=during)
+    _old_release_marks_it_sent(row)
+    _run(monkeypatch, row, during=during)
+    row.refresh_from_db()
+    assert row.status == DONE
+    assert seen == [""], "fetched once, on the worker's own claim"
+
+
+def test_a_message_for_a_ready_pull_does_not_overtake_the_running_one(
+    user: AbstractBaseUser, cred: IntegrationCredential, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _row(user, DISPATCHED)
+    waiting = _row(user, PENDING)
+    fetched: list[bool] = []
+    _run(monkeypatch, waiting, during=lambda: fetched.append(True))
+    assert fetched == []
+    assert _statuses() == [DISPATCHED, PENDING]
+
+
 # --- Returning a running pull to the queue ----------------------------------------------
 
 
@@ -368,6 +406,81 @@ def test_two_dispatchers_racing_send_the_pull_once(
     assert sent == [str(waiting.pk)]
     waiting.refresh_from_db()
     assert waiting.status == DISPATCHED
+
+
+def test_a_send_does_not_touch_the_result_store() -> None:
+    """Subscribing to it retries for about 20 s when Valkey is down (#2707)."""
+    assert tasks.external_sync.ignore_result is True
+
+
+@pytest.mark.django_db(transaction=True)
+def test_opening_my_work_does_not_wait_for_a_send_in_progress(
+    user: AbstractBaseUser,
+    client: APIClient,
+    cred: IntegrationCredential,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[str],
+) -> None:
+    """One request is stuck on a broker that does not answer; the next ones must load."""
+    record = tasks.external_sync.delay
+    sending, release = threading.Event(), threading.Event()
+
+    def delay(request_id: str) -> Any:
+        sending.set()
+        assert release.wait(_TIMEOUT)
+        return record(request_id)
+
+    def open_page() -> int:
+        own = APIClient()
+        own.force_authenticate(user=user)
+        return own.get("/api/v1/me/work/").status_code
+
+    monkeypatch.setattr(tasks.external_sync, "delay", delay)
+    first, second = _Racer(open_page), _Racer(open_page)
+    try:
+        first.start()
+        assert sending.wait(_TIMEOUT)
+        second.start()
+        assert second.settle() == "finished"
+        assert second.result == 200
+    finally:
+        release.set()
+        first.join()
+        second.join()
+    assert first.result == 200
+    assert _statuses() == [DISPATCHED]
+    assert len(sent) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_finishing_pull_waits_for_a_trigger_that_looked_too_early(
+    user: AbstractBaseUser,
+    cred: IntegrationCredential,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[str],
+) -> None:
+    """A trigger saw the running pull and is about to give up. The one that ends must not
+    skip the row the trigger still holds, or nothing starts it until the next drain."""
+    running = _row(user, DISPATCHED)
+    waiting = _row(user, PENDING)
+    worker = _Racer(lambda: _run(monkeypatch, running))
+    states: list[str] = []
+    claim = services.claim
+
+    def slow_claim(req: ExternalSyncRequest, now: Any) -> bool:
+        claimed = claim(req, now)
+        if not states:
+            assert claimed is False
+            states.append("looked")
+            worker.start()
+            states.append(worker.settle())
+        return claimed
+
+    monkeypatch.setattr(services, "claim", slow_claim)
+    assert services.dispatch_external_sync(user.pk, "jira", wait=False) is False
+    assert worker.join() is None
+    assert states == ["looked", "blocked"]
+    assert sent == [str(waiting.pk)]
 
 
 @pytest.mark.django_db(transaction=True)

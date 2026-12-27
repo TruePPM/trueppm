@@ -11,12 +11,14 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
 from django.db import connection, connections
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.integrations import http, tasks
@@ -203,9 +205,15 @@ def test_a_token_rotated_during_the_fetch_is_not_judged_by_the_old_one(
     assert used["secret"] == "old-token"
     replacement = _assert_dropped_and_replaced(client, req)
 
-    # The replacement is ready to run and uses the new token.
+    # The replacement uses the new token. A 429 came from the host, not from the token, so
+    # its wait still applies; any other outcome says nothing about the replacement.
     assert replacement.status == ExternalSyncRequestStatus.PENDING
-    assert replacement.next_attempt_at is None
+    if isinstance(outcome, ExternalSourceRateLimited):
+        assert replacement.next_attempt_at is not None
+        assert dispatch_external_sync(user.pk, "jira") is False
+        ExternalSyncRequest.objects.filter(pk=replacement.pk).update(next_attempt_at=None)
+    else:
+        assert replacement.next_attempt_at is None
     assert dispatch_external_sync(user.pk, "jira") is True
     used = _pull(monkeypatch, replacement, _OUTCOMES["success"])
     assert used["secret"] == "new-token"
@@ -226,6 +234,79 @@ def test_any_setting_the_fetch_used_makes_its_outcome_stale(
     _assert_dropped_and_replaced(client, req)
 
 
+@pytest.mark.parametrize(
+    ("retry_after", "wait"), [(600.0, 600), (None, 60), (86400.0, 900)], ids=str
+)
+@pytest.mark.parametrize("queued", [False, True], ids=["alone", "one_queued"])
+@pytest.mark.parametrize("change", _CHANGES.values(), ids=_CHANGES.keys())
+def test_a_rate_limit_outlives_a_change_of_settings_on_the_same_host(
+    user: AbstractBaseUser,
+    client: APIClient,
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: Any,
+    change: Callable[[APIClient], None],
+    queued: bool,
+    retry_after: float | None,
+    wait: int,
+) -> None:
+    """The host asked for a pause. Only a different host is free of it."""
+    sent: list[str] = []
+    result = type("_FakeResult", (), {"id": "fake-task-id"})()
+    monkeypatch.setattr(tasks.external_sync, "delay", lambda i: (sent.append(i), result)[1])
+    _connect(user)
+    req = _request(user)
+
+    def change_and_queue() -> None:
+        change(client)
+        if queued:
+            ExternalSyncRequest.objects.create(
+                user=user, source="jira", reason=ExternalSyncRequestReason.ON_OPEN
+            )
+
+    since = timezone.now()
+    with django_capture_on_commit_callbacks(execute=True):
+        _pull(
+            monkeypatch,
+            req,
+            ExternalSourceRateLimited("429", retry_after=retry_after),
+            change_and_queue,
+        )
+    replacement = _assert_dropped_and_replaced(client, req)
+
+    if IntegrationCredential.objects.get(user=user).base_url != _BASE:
+        assert replacement.next_attempt_at is None
+        assert sent == [str(replacement.pk)]
+        return
+    assert sent == [], "sent before the source said it could be"
+    assert replacement.status == ExternalSyncRequestStatus.PENDING
+    assert replacement.next_attempt_at is not None
+    waited = replacement.next_attempt_at - since
+    assert timedelta(seconds=wait) <= waited < timedelta(seconds=wait + 30)
+
+
+def test_a_source_that_edits_its_config_argument_is_pulled_once(
+    user: AbstractBaseUser, client: APIClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worker compares the connection with what it passed, not with what came back."""
+    _connect(user, project_keys=["RIV"])
+    req = _request(user)
+
+    def fetch(self: object, *, config: dict[str, Any], **kwargs: Any) -> ExternalFetchResult:
+        config["page_size"] = 50
+        config["project_keys"].append("OPS")
+        return ExternalFetchResult(items=[_ITEM], total_available=1, page_size=100)
+
+    monkeypatch.setattr(EXTERNAL_TASK_SOURCES.get("jira"), "fetch_assigned_items_result", fetch)
+    tasks._do_sync(str(req.id))
+
+    req.refresh_from_db()
+    assert req.status == ExternalSyncRequestStatus.DONE
+    assert ExternalSyncRequest.objects.count() == 1
+    config = IntegrationCredential.objects.get(user=user).config
+    assert config["project_keys"] == ["RIV"]
+    assert "page_size" not in config
+
+
 def test_the_replacement_joins_a_pull_already_queued(
     user: AbstractBaseUser, client: APIClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -244,19 +325,20 @@ def test_the_replacement_joins_a_pull_already_queued(
     assert queued.reason == ExternalSyncRequestReason.ON_OPEN
 
 
-@pytest.mark.parametrize(("reason", "replaced"), [("poll", False), ("manual", True)])
-def test_a_dropped_poll_is_not_replaced_once_automatic_checks_are_off(
+@pytest.mark.parametrize("reason", ["poll", "manual"])
+def test_a_dropped_pull_is_replaced_even_when_automatic_checks_are_now_off(
     user: AbstractBaseUser,
     client: APIClient,
     monkeypatch: pytest.MonkeyPatch,
     reason: str,
-    replaced: bool,
 ) -> None:
+    """The replacement answers the owner's edit; without it the new settings may never run."""
     _connect(user)
     req = _request(user, reason)
     change = {"secret": "new-token", "poll_enabled": False}
     _pull(monkeypatch, req, _OUTCOMES["success"], lambda: _put(client, **change))
-    assert ExternalSyncRequest.objects.exclude(pk=req.pk).exists() is replaced
+    replacement = _assert_dropped_and_replaced(client, req)
+    assert replacement.status == ExternalSyncRequestStatus.PENDING
 
 
 @each_outcome

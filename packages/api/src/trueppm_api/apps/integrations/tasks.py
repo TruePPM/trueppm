@@ -23,6 +23,7 @@ recorded. The pull can **never** mint a ``Task`` (the §2 read-only invariant).
 
 from __future__ import annotations
 
+import copy
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -64,6 +65,7 @@ from .models import (
     IntegrationCredential,
 )
 from .services import (
+    claim,
     dispatch_external_sync,
     dispatch_on_commit,
     enqueue_external_sync,
@@ -137,6 +139,10 @@ _STALE_ITEM_RETENTION = timedelta(days=7)
     time_limit=30,
     acks_late=True,
     reject_on_worker_lost=True,
+    # The outcome is on the outbox row; nothing reads the Celery result. Keeping one would
+    # also make every send subscribe to the result store first, which retries for about
+    # 20 s when Valkey is down, and the send can be in a web request.
+    ignore_result=True,
     name="integrations.external_sync",
 )
 def external_sync(self: object, request_id: str) -> None:
@@ -206,8 +212,9 @@ def _do_sync(request_id: str) -> None:
     Rate limiting also locks the connection's waiting outbox row, last. Nothing that holds
     a waiting row asks for another lock, so that cannot deadlock.
 
-    Only a ``DISPATCHED`` row runs. A finished one is a no-op so a re-dispatch is safe, and
-    a ``PENDING`` one may be sitting out a rate limit when a duplicate message arrives.
+    A finished row is a no-op, so a re-dispatch is safe. A ``PENDING`` one is claimed and run
+    only when it is ready and no other pull of the connection is running: a duplicate
+    message must not end a rate-limit wait.
     """
     now = timezone.now()
     with transaction.atomic():
@@ -220,7 +227,11 @@ def _do_sync(request_id: str) -> None:
     outcome: ExternalFetchResult | ExternalSourceError
     try:
         outcome = source_cls().fetch_assigned_items_result(
-            base_url=inputs.base_url, secret=inputs.secret, config=inputs.config
+            base_url=inputs.base_url,
+            secret=inputs.secret,
+            # A copy, because ``inputs`` is what the connection is compared with below. A
+            # source that edits its argument would make every pull look out of date.
+            config=copy.deepcopy(inputs.config),
         )
     except ExternalSourceError as exc:
         outcome = exc
@@ -231,7 +242,7 @@ def _do_sync(request_id: str) -> None:
             return
         req, cred = locked
         if not inputs.still_match(cred):
-            _supersede(req, cred)
+            _supersede(req, cred, inputs, outcome, now)
         elif isinstance(outcome, ExternalSourceError):
             _record_fetch_error(req, cred, outcome, now)
         else:
@@ -248,21 +259,30 @@ def _do_sync(request_id: str) -> None:
 
 
 def _lock_live_pull(
-    request_id: str,
+    request_id: str, *, claim_at: datetime | None = None
 ) -> tuple[ExternalSyncRequest, IntegrationCredential] | None:
     """Lock the outbox row and its connection, or retire the row and return ``None``.
 
     The caller must be in a transaction. ``of=("self",)`` keeps the lock off the joined
     user row, which every write of the account needs.
+
+    ``claim_at`` is set when the pull starts. A pod of the previous release sends the
+    message first and marks the row ``DISPATCHED`` afterwards, so during a rolling deploy
+    the message can arrive while the row is still ``PENDING``. Ignoring it would leave the
+    row ``DISPATCHED`` with no message until the drain recovers it 10 minutes later.
     """
     req = ExternalSyncRequest.objects.select_for_update().filter(id=request_id).first()
     if req is None:
         # Purged between dispatch and execution — nothing to do.
         return None
     if req.status != ExternalSyncRequestStatus.DISPATCHED:
-        # Already processed by the winning dispatch, or back in the queue: whoever claims
-        # it there sends its own message.
-        return None
+        # Already processed by the winning dispatch, or back in the queue. A queued row
+        # that may not start yet stays there: whoever claims it later sends its own message.
+        if claim_at is None:
+            return None
+        ready = ExternalSyncRequest.objects.filter(ready_to_run(claim_at), pk=req.pk)
+        if not (ready.exists() and claim(req, claim_at)):
+            return None
 
     cred = (
         IntegrationCredential.objects.select_for_update(of=("self",))
@@ -286,7 +306,7 @@ def _lock_live_pull(
 
 def _open_pull(request_id: str, now: datetime) -> _PullInputs | None:
     """Read what the fetch needs, or retire the row and return ``None``."""
-    locked = _lock_live_pull(request_id)
+    locked = _lock_live_pull(request_id, claim_at=now)
     if locked is None:
         return None
     req, cred = locked
@@ -313,15 +333,24 @@ def _open_pull(request_id: str, now: datetime) -> _PullInputs | None:
     )
 
 
-def _supersede(req: ExternalSyncRequest, cred: IntegrationCredential) -> None:
+def _supersede(
+    req: ExternalSyncRequest,
+    cred: IntegrationCredential,
+    inputs: _PullInputs,
+    outcome: ExternalFetchResult | ExternalSourceError,
+    now: datetime,
+) -> None:
     """Drop the outcome of a pull whose connection changed under it, and pull again.
 
     Nothing is written to the connection. The replacement is queued here because no one
     else reliably does: the sync the connect wizard asks for after saving is refused by
     the manual cooldown, which counts from the pull being dropped. Each replacement needs
-    another edit by the owner during a fetch, so this cannot loop by itself.
+    another edit by the owner during a fetch, so this cannot loop by itself. That holds for
+    a poll whose owner has since turned the automatic check off too: the replacement answers
+    the edit, it is not an automatic check.
 
-    A poll whose owner has since turned the automatic check off is not replaced.
+    The one part of the outcome that still counts is a 429. The host asked for a pause, and
+    new settings on the same host do not end it. A different host never asked for one.
     """
     _mark_dead(req, "superseded: the connection changed during the pull")
     logger.info(
@@ -329,17 +358,16 @@ def _supersede(req: ExternalSyncRequest, cred: IntegrationCredential) -> None:
         req.user_id,
         req.source,
     )
-    if (
-        req.reason == ExternalSyncRequestReason.POLL
-        and (cred.config or {}).get("poll_enabled") is not True
-    ):
-        return
     enqueue_external_sync(
         req.user_id,
         req.source,
         reason=ExternalSyncRequestReason(req.reason),
         ignore_cooldown=True,
     )
+    if isinstance(outcome, ExternalSourceRateLimited) and cred.base_url == inputs.base_url:
+        # Set before the commit, so the dispatch queued above finds a pull that is not ready.
+        req.next_attempt_at = now + _rate_limit_backoff(outcome.retry_after)
+        _hold_waiting_pull(req, attempt_count=0)
 
 
 def _record_fetch_error(
@@ -589,6 +617,18 @@ def _set_connection_status(
     _merge_config(cred, updates, extra_save_fields=extra_save_fields)
 
 
+def _rate_limit_backoff(retry_after: float | None) -> timedelta:
+    """How long to leave a source alone after a 429.
+
+    ``Retry-After`` wins when the source sent a usable one; otherwise a default applies.
+    Either way the value is clamped to :data:`_RATE_LIMIT_MAX_BACKOFF` so a hostile or
+    clock-skewed header cannot park the pull indefinitely.
+    """
+    if retry_after is None:
+        return _RATE_LIMIT_DEFAULT_BACKOFF
+    return min(timedelta(seconds=retry_after), _RATE_LIMIT_MAX_BACKOFF)
+
+
 def _requeue_rate_limited(
     req: ExternalSyncRequest,
     retry_after: float | None,
@@ -598,10 +638,7 @@ def _requeue_rate_limited(
 ) -> None:
     """Put a rate-limited pull back in the PENDING pool behind a retry clock.
 
-    ``Retry-After`` wins when the source sent a usable one; otherwise a default
-    backoff applies. Either way the value is clamped to
-    :data:`_RATE_LIMIT_MAX_BACKOFF` so a hostile or clock-skewed header cannot park
-    the pull indefinitely.
+    The clock comes from :func:`_rate_limit_backoff`.
 
     Another pull may have been queued while this one ran (opening My Work does that). A
     connection keeps one waiting row, so that one inherits the wait and the attempt count,
@@ -618,10 +655,7 @@ def _requeue_rate_limited(
     writing "last pull: rate limited" for a request that succeeds forty seconds
     later would show the owner a failure that did not happen.
     """
-    backoff = _RATE_LIMIT_DEFAULT_BACKOFF
-    if retry_after is not None:
-        backoff = timedelta(seconds=retry_after)
-    backoff = min(backoff, _RATE_LIMIT_MAX_BACKOFF)
+    backoff = _rate_limit_backoff(retry_after)
     req.next_attempt_at = now + backoff
     req.attempt_count += 1
 
