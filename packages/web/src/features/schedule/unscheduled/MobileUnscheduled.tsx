@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Button } from '@/components/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -15,6 +16,7 @@ import {
   dateSpan,
   drivenBy,
   engineRunLabel,
+  leftOut,
   notComputable,
   taskCount,
 } from './wording';
@@ -88,7 +90,10 @@ export function MobileUnscheduled(props: MobileUnscheduledProps) {
       text: `No dependencies. Link, date or assign to a ${itl.lower}.`,
     },
   ].filter((card) => data.counts[card.bucket] > 0);
-  if (cards.length === 0) return null;
+  const named = props.sprints.filter((s) => s.id in data.targeted);
+  // Said here even with no card: this list leaves those rows out, so nothing else would.
+  const line = leftOut(data.counts, named, itl);
+  if (cards.length === 0 && line === null) return null;
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-border p-3">
@@ -114,6 +119,17 @@ export function MobileUnscheduled(props: MobileUnscheduledProps) {
           </span>
         </button>
       ))}
+      {line && (
+        <p className="text-xs text-neutral-text-secondary">
+          {line}{' '}
+          <Link
+            className={`inline-flex min-h-11 items-center rounded-control text-brand-primary underline underline-offset-2 ${RING}`}
+            to={`/projects/${projectId}/product-backlog`}
+          >
+            Open Backlog
+          </Link>
+        </p>
+      )}
       {open && remaining > 0 && (
         <UnscheduledSheet
           {...props}

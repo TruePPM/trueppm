@@ -584,7 +584,7 @@ test.describe('Program backlog — methodology vocabulary (#3644)', () => {
     await expect(picker.getByRole('radio', { name: /Pad 39B Refit.*Waterfall/s })).toBeVisible();
 
     await picker.getByRole('radio', { name: /Pad 39B Refit/ }).click();
-    await expect(page.getByText(/on Schedule, under Unscheduled/)).toBeVisible();
+    await expect(page.getByText(/on Schedule, in the item list as Backlog/)).toBeVisible();
     await expect(page.getByText(/New undated task in Pad 39B Refit/)).toBeVisible();
     // The pane's own standing paragraph used to end "…in the target project's
     // backlog" — the same claim, in larger prose, six lines above the corrected
@@ -598,7 +598,7 @@ test.describe('Program backlog — methodology vocabulary (#3644)', () => {
     // Switching to the agile sibling switches the destination back.
     await picker.getByRole('radio', { name: /Avionics/ }).click();
     await expect(page.getByText(/New task in Avionics's backlog/)).toBeVisible();
-    await expect(page.getByText(/on Schedule, under Unscheduled/)).toHaveCount(0);
+    await expect(page.getByText(/on Schedule, in the item list as Backlog/)).toHaveCount(0);
   });
 
   test('the pull preview says tags are converted to labels, never copied', async ({ page }) => {

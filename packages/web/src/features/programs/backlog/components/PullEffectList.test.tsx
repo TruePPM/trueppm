@@ -48,7 +48,7 @@ describe('PullEffectList', () => {
     it('names the surface that actually lists the task, not the hidden Backlog tab', () => {
       render(<PullEffectList projectName="Runway 24L" projectMethodology="WATERFALL" />);
 
-      expect(screen.getByText(/on Schedule, under Unscheduled/)).toBeInTheDocument();
+      expect(screen.getByText(/on Schedule, in the item list as Backlog/)).toBeInTheDocument();
       expect(screen.getByText(/New undated task in Runway 24L/)).toBeInTheDocument();
       expect(screen.queryByText(/backlog/i)).not.toBeInTheDocument();
     });

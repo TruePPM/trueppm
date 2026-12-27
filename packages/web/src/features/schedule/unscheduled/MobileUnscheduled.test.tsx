@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Task } from '@/types';
 import { MobileUnscheduled } from './MobileUnscheduled';
@@ -53,15 +54,17 @@ function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MobileUnscheduled
-        projectId="p"
-        tasks={tasks}
-        sprints={[]}
-        canEdit
-        canLink
-        onOpenTask={onOpenTask}
-        {...over}
-      />
+      <MemoryRouter>
+        <MobileUnscheduled
+          projectId="p"
+          tasks={tasks}
+          sprints={[]}
+          canEdit
+          canLink
+          onOpenTask={onOpenTask}
+          {...over}
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -119,4 +122,12 @@ it('opens a task from its row, and gives a viewer nothing else', async () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: /Signage order/ }));
   expect(onOpenTask).toHaveBeenCalledWith('u1');
+});
+
+it('says how many Backlog items the list leaves out, even with no card to show', async () => {
+  answer = split(0, 0);
+  answer.counts.backlog = 3;
+  mount();
+  expect(await screen.findByText(/\+ 3 Backlog items aren't counted/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open Backlog' })).toBeVisible();
 });

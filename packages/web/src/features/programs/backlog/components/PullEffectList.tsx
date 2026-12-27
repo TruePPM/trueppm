@@ -31,9 +31,8 @@
  * 2. **"New task in X's backlog" named a tab WATERFALL does not render.**
  *    `methodologyTabs` hides `product-backlog` *and* `sprints` on WATERFALL, so
  *    on a schedule-first project the promise pointed at nothing. The task lands
- *    at `status=BACKLOG` with no planned start, which is exactly the Schedule's
- *    Unscheduled tray predicate (`useUnscheduledTasks`) — so that is where it
- *    actually shows up, and that is what this now says.
+ *    at `status=BACKLOG` with no planned start. The Schedule lists it in the outline
+ *    and leaves it out of the two unscheduled counts (#2986), so that is what this says.
  *
  * The methodology term is the **target project's**, never the program's: a
  * HYBRID program can hold a WATERFALL project, and keying this copy on the
@@ -89,8 +88,8 @@ export function PullEffectList({
       {projectMethodology === 'WATERFALL' ? (
         <li>
           <span aria-hidden="true">• </span>
-          {many ? `${count} new undated tasks` : 'New undated task'} in {target} — on Schedule,
-          under Unscheduled
+          {many ? `${count} new undated tasks` : 'New undated task'} in {target}: on Schedule, in
+          the item list as Backlog
         </li>
       ) : (
         <li>

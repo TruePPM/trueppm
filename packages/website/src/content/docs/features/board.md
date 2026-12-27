@@ -504,7 +504,7 @@ When a column exceeds its configured WIP limit, the column header turns amber an
 
 ## Sprint integration
 
-When a sprint is active, committed tasks appear in the **To Do → In Progress → Review → Done** columns as normal. Sprint-committed tasks are never shown in the Unscheduled gutter on the Schedule view, regardless of whether they have a planned start date.
+When a sprint is active, committed tasks appear in the **To Do → In Progress → Review → Done** columns as normal. Sprint-committed tasks are never counted as unscheduled on the Schedule view, regardless of whether they have a planned start date.
 
 ### Sprint view
 
