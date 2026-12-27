@@ -351,6 +351,18 @@ test.describe('Shell v2 status slot carries the offline states (#5244)', () => {
     await expect(slot(page)).toHaveAttribute('data-kind', 'synced');
   });
 
+  test('a phone user sees the offline state in the pill (#5246)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await useShellV2(page);
+    await setup(page);
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+
+    await setConnectivity(page, false);
+    await expect(slot(page)).toBeInViewport({ ratio: 1 });
+    await expect(slot(page)).toContainText('Offline');
+  });
+
   test('a refused offline change is named in the pill once back online', async ({ page }) => {
     await useShellV2(page);
     await setup(page, { refuse: true });
