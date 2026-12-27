@@ -5923,6 +5923,7 @@ def annotate_tasks_queryset(
         has_recurrence=Exists(
             TaskRecurrenceRule.objects.filter(task=OuterRef("pk"), is_deleted=False)
         ),
+        recurrence_template_id=F("recurrence_rule__task_id"),
     )
 
     # ADR-0124 reason-privacy gate, priming half (#2855). ``can_read_blocker_reason``
@@ -8354,6 +8355,7 @@ class TaskViewSet(
             .select_related("sprint")
             .prefetch_related(None)
             .only(*_SCHEDULE_ROW_LOAD_FIELDS)
+            .annotate(recurrence_template_id=F("recurrence_rule__task_id"))
             .prefetch_related(
                 ordered_assignments_prefetch(),
                 db_models.Prefetch("labels", queryset=Label.objects.filter(is_deleted=False)),

@@ -13,6 +13,7 @@ import { setFeatureFlag } from '@/lib/featureFlags';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { Task, TaskLink } from '@/types';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_SCHEDULER, ROLE_ADMIN } from '@/lib/roles';
+import { useRecurringRowsStore } from './recurringRowsStore';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useTrailStore, newestUndoableEntry } from './trail/trailStore';
 import { READ_ONLY_REFUSAL } from './trail/structuralActs';
@@ -1668,6 +1669,57 @@ describe('ScheduleView — shared filter keys on shell v1', () => {
     await screen.findByText('Frontend Build');
     expect(screen.getByTestId('canvas-timeline')).toHaveAttribute('data-dimmed', '');
     expect(matchAsked).toEqual([]);
+  });
+});
+
+describe.each([false, true])('ScheduleView — recurring series (#4503), shell v2 %s', (v2) => {
+  const root = (id: string, wbs: string, over: Partial<Task> = {}): Task => ({
+    ...FIXTURE_TASKS.find((t) => t.id === 't2')!,
+    id,
+    name: id,
+    wbs,
+    parentId: null,
+    ...over,
+  });
+  const occurrences = Array.from({ length: 12 }, (_, i) =>
+    root(`o${i + 1}`, `${i + 3}`, { recurrenceTemplateId: 'standup' }),
+  );
+  const listed = () => panelRenders[panelRenders.length - 1];
+
+  beforeEach(() => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    useScheduleStore.setState({ scrollToTaskId: null });
+    mockTasks = [root('work', '1'), root('standup', '2'), ...occurrences];
+    mockLinks = [];
+  });
+  afterEach(() => {
+    act(() => setFeatureFlag('shell_v2', false));
+  });
+
+  it('opens on one row for the series, and lists all of it on request', async () => {
+    renderSchedule();
+    await screen.findByText('standup');
+    expect(listed()).toEqual(['work', 'standup']);
+    expect(useRecurringRowsStore.getState().groupByRowId.get('standup')?.count).toBe(12);
+    act(() => useRecurringRowsStore.getState().toggle('standup'));
+    expect(listed()).toHaveLength(14);
+    act(() => useRecurringRowsStore.getState().toggle('standup'));
+    expect(listed()).toEqual(['work', 'standup']);
+  });
+
+  it('opens the series for a jump, in the render that carries it, and keeps it open', async () => {
+    renderSchedule();
+    await screen.findByText('standup');
+    const before = panelRenders.length;
+    act(() => useScheduleStore.getState().scrollToTask('o7'));
+    expect(panelRenders[before]).toContain('o7');
+    act(() => useScheduleStore.getState().scrollToTask(null));
+    expect(listed()).toContain('o7');
+  });
+
+  it('lists the series for a link to one of its rows', async () => {
+    renderSchedule(['/#task-o7']);
+    expect(await screen.findByText('o7')).toBeInTheDocument();
   });
 });
 

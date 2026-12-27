@@ -17,6 +17,7 @@ import { useFeatureFlag } from '@/lib/featureFlags';
 import { isNearCriticalByFloat } from './nearCritical';
 import { SCHEDULE_SHELL_V2_FLAG } from './v2/scheduleV2Columns';
 import { useScheduleV2OpeningStore } from './v2/scheduleV2OpeningStore';
+import { RecurringSeriesToggle } from './RecurringSeriesToggle';
 import { RecalcPercentChip } from './RecalcPercentChip';
 import { buildRecalcPrompt, type RecalcPromptState } from './recalcPercentPrompt';
 import {
@@ -3994,7 +3995,16 @@ function TaskNameRowControls(props: TaskNameContentProps) {
   const capHidden = useScheduleV2OpeningStore((s) => s.hiddenByParent.get(task.id) ?? 0);
   const revealAllChildren = useScheduleV2OpeningStore((s) => s.revealAll);
   return (
-    <>
+    // The row acts on Enter and Space and cancels them, which would leave these buttons
+    // dead to the keyboard (web rule 487). Here rather than on each button: the shared
+    // `Tooltip` replaces its trigger's own `onKeyDown`.
+    <span
+      role="presentation"
+      className="contents"
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.altKey) e.stopPropagation();
+      }}
+    >
       {/* `4 inside` / `4 hidden` (#3025) classifies the row, so it leads the
           controls. */}
       <RowContainmentCount childCount={childCount} isExpanded={isExpanded} />
@@ -4038,6 +4048,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
           {capHidden} more
         </button>
       )}
+      <RecurringSeriesToggle taskId={task.id} name={task.name} />
       {/* Shell v2 (#5106): the per-row amber chip rolls up into the grid footer's one
           count; a row only wears a pill for being blocked. */}
       {hasMissingDatesWarning && !shellV2Row && (
@@ -4058,7 +4069,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
           Blocked
         </span>
       )}
-    </>
+    </span>
   );
 }
 
@@ -4069,9 +4080,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
  */
 function useNameCellMode({ rowMode, modeColumnShown }: TaskNameContentProps): boolean {
   const shellV2Row = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
-  return (
-    !modeColumnShown && !shellV2Row && isModeVisible(rowMode) && rowMode.kind !== 'milestone'
-  );
+  return !modeColumnShown && !shellV2Row && isModeVisible(rowMode) && rowMode.kind !== 'milestone';
 }
 
 /**

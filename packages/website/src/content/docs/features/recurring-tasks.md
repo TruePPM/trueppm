@@ -42,6 +42,8 @@ Per-occurrence inheritance is controlled by toggles on the rule:
 
 Occurrences are generated **lazily**, not all at once. An hourly job materializes only the occurrences due within a look-ahead window (`TRUEPPM_RECURRENCE_HORIZON_DAYS`, default 14 days) — a never-ending daily rule never creates an unbounded backlog of rows. Each generated occurrence is an ordinary task (status _Not started_), flagged as recurring so it stays out of the schedule, and is not placed in the WBS.
 
+From 0.5 the Schedule outline will show a recurring task and its occurrences as [one row with a count](/features/schedule/view/#recurring-tasks-take-one-row) that opens to list them.
+
 ## Permissions
 
 Reading a task's recurrence is open to any project member. **Creating, editing, or stopping** a recurrence requires **Resource Manager or above** — the same gate as editing dependencies, because attaching or detaching a rule changes what the scheduler computes. Members see a read-only summary of the rule.

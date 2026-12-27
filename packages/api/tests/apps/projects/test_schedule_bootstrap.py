@@ -46,6 +46,7 @@ EXPECTED_FIELDS = {
     "is_summary",
     "is_phase",
     "parent_id",
+    "recurrence_template_id",
     "duration",
     "duration_is_placeholder",
     "remaining_duration",

@@ -121060,6 +121060,13 @@
                         "readOnly": true,
                         "default": false
                     },
+                    "recurrence_template_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The recurring task that generated this row, or null for a row no recurrence generated. Occurrences of one series share it, so a client can group them. Null on the recurring task itself (see `has_recurrence`)."
+                    },
                     "external_link_summary": {
                         "type": "object",
                         "properties": {
@@ -121520,6 +121527,7 @@
                     "project",
                     "qualified_id",
                     "readiness",
+                    "recurrence_template_id",
                     "remaining_duration",
                     "schedule_variance_days",
                     "scheduled_finish",
@@ -125276,6 +125284,13 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "recurrence_template_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The recurring task that generated this row, or null for a row no recurrence generated. Occurrences of one series share it, so a client can group them. Null on the recurring task itself (see `has_recurrence`)."
+                    },
                     "status_source": {
                         "type": "string",
                         "description": "'derived' | 'none' | 'committed' — the same rule as the full list (#3531).",
@@ -125342,6 +125357,7 @@
                     "percent_complete",
                     "pessimistic_duration",
                     "planned_start",
+                    "recurrence_template_id",
                     "remaining_duration",
                     "remaining_points",
                     "scheduled_start",
@@ -126135,6 +126151,13 @@
                         "readOnly": true,
                         "default": false
                     },
+                    "recurrence_template_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The recurring task that generated this row, or null for a row no recurrence generated. Occurrences of one series share it, so a client can group them. Null on the recurring task itself (see `has_recurrence`)."
+                    },
                     "external_link_summary": {
                         "type": "object",
                         "properties": {
@@ -126602,6 +126625,7 @@
                     "project",
                     "qualified_id",
                     "readiness",
+                    "recurrence_template_id",
                     "remaining_duration",
                     "schedule_variance_days",
                     "scheduled_finish",

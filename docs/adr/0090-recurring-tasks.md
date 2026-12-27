@@ -148,3 +148,11 @@ entry runs `projects.generate_recurring_occurrences` hourly. The task:
    the `FailedTask` dead-letter table. Per-rule try/except logs and continues so one
    bad rule does not fail the whole sweep; a permanently failing task lands in
    `FailedTask` for operator follow-up.
+
+## Amendment (2026-12-27, #4503): occurrences name their template
+
+Task rows carry a read-only `recurrence_template_id` (`recurrence_rule.task_id`), null on
+every row no rule generated. Section 2 kept the occurrence-to-template link inside the
+API, so a client could only group a series by matching names, which merges two series that
+share one. The Schedule outline uses it to draw a series as one row with a count. That is
+presentation: occurrences are still tasks, still outside the WBS and still outside CPM.
