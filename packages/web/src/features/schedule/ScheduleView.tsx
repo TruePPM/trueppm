@@ -903,6 +903,21 @@ function taskIdFromHash(hash: string): string | null {
 }
 
 /**
+ * The row a `#task-<id>` link names, which is exempt from the child-row cap for as long
+ * as this page is open. The store's scroll target cannot carry that: the list clears it on
+ * its next pass, often before the canvas is ready to scroll, and the row would be capped
+ * again. `linkedRowId` is kept after the hash goes, so opening a drawer does not take the
+ * row away; `hashTaskId` is only what the URL names now.
+ */
+function useHashLinkedRow() {
+  const { hash } = useLocation();
+  const hashTaskId = taskIdFromHash(hash);
+  const [linkedRowId, setLinkedRowId] = useState(hashTaskId);
+  if (hashTaskId !== null && hashTaskId !== linkedRowId) setLinkedRowId(hashTaskId);
+  return { hash, hashTaskId, linkedRowId };
+}
+
+/**
  * Deep-link scroll + pulse (issue 734). Scrolls the `#task-<id>` target into view
  * (horizontally to its date, vertically to its row) and fires the milestone pulse.
  * Guarded by a ref so it fires once per hash, only after tree + scales are ready.
@@ -1185,14 +1200,7 @@ export function ScheduleView() {
   const capHiddenIdsRef = useRef<ReadonlySet<string>>(new Set());
   const { selectedForCap: selectedTaskIdForCap, scrollTargetForCap: scrollTargetIdForCap } =
     useCapExemptIds(shellV2 && !noStartOnly, capHiddenIdsRef);
-  // The row a `#task-<id>` link names is exempt from the cap too, for as long as this
-  // page is open. The store's scroll target cannot carry that: the list clears it on its
-  // next pass, often before the canvas is ready to scroll, and the row would be capped
-  // again. Kept after the hash goes, so opening a drawer does not take the row away.
-  const { hash } = useLocation();
-  const hashTaskId = taskIdFromHash(hash);
-  const [linkedRowId, setLinkedRowId] = useState(hashTaskId);
-  if (hashTaskId !== null && hashTaskId !== linkedRowId) setLinkedRowId(hashTaskId);
+  const { hash, hashTaskId, linkedRowId } = useHashLinkedRow();
 
   // Sprint lookup for the Duplicate Undo affordance (#477) and the blast-radius
   // hint (#480). The first page holds the oldest sprints, so the live ones are
