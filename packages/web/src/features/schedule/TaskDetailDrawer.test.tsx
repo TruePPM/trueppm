@@ -527,7 +527,6 @@ describe('TaskDetailDrawer deleted-while-dirty guard (#2054)', () => {
     expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent(bannerText);
     // The edited value is still on screen — nothing was discarded.
     expect(screen.getAllByLabelText('Task name')[0]).toHaveValue('Foundation reworked');
-    // The (now futile) Save bar is suppressed in favor of the banner actions.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Copy my text' })[0]).toBeInTheDocument();
   });
@@ -710,7 +709,7 @@ describe('TaskDetailDrawer header chips and permission gate', () => {
     expect(desktop().queryByText('CP')).not.toBeInTheDocument();
   });
 
-  it('shows the Esc-to-close hint (not the save bar) while clean', () => {
+  it('shows the Esc-to-close hint and says how edits save', () => {
     const task = makeTask();
     TASKS = [task];
     renderDrawer(task);
@@ -774,20 +773,20 @@ describe('TaskDetailDrawer close guard', () => {
 
 
   // #2153: unstaged composer text must raise the same guard on close, without
-  // masquerading as a scalar edit (no Save bar).
+  // masquerading as a field edit.
   it('raises the guard on close when only a composer has unstaged text', async () => {
     const user = userEvent.setup({ delay: null });
     const task = makeTask({ id: 'composertest' });
     TASKS = [task];
     const { onClose } = renderDrawerHarness(task);
 
-    // Clean start: no Save bar, close is unguarded.
+    // Clean start: close is unguarded.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     // Details-tab registry sections start collapsed — expand the probe's section.
     await user.click(desktop().getByRole('button', { name: /Discussion/i }));
     await user.click(desktop().getByRole('button', { name: 'type-comment' }));
-    // Composer text is NOT a scalar edit — the Save bar stays hidden.
+    // Composer text is not a field edit, so nothing offers to save it.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     // Closing now prompts the guard instead of silently destroying the text.

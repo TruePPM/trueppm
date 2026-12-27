@@ -423,7 +423,7 @@ test.describe('#690 — the drawer shows the soft deadline and how late the fini
     await expect(deadlineRow.getByLabel('Deadline')).toHaveValue('');
     await deadlineRow.getByLabel('Deadline').fill('2026-04-30');
     await expect(
-      drawer.getByRole('alert').filter({ hasText: 'Could not update the deadline.' }),
+      drawer.getByRole('alert').filter({ hasText: 'Not saved.' }),
     ).toBeVisible();
   });
 });

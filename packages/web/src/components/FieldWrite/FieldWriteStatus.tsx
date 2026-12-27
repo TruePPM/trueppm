@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefusalAlert } from '@/components/dialog';
 import { CheckIcon, XMarkIcon } from '@/components/Icons';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -91,8 +91,13 @@ export function FieldWriteActions({ write, onDone }: FieldWriteActionsProps) {
 
 export interface FieldWriteStatusProps {
   write: FieldWrite | undefined;
-  /** Id of the input, which takes focus back when Retry or Revert removes itself. */
+  /**
+   * Id of the input, which takes focus back when Retry or Revert removes itself. Without
+   * one, focus stays here, so render this component unconditionally.
+   */
   inputId?: string;
+  /** For the input's `aria-describedby`. */
+  id?: string;
   className?: string;
 }
 
@@ -100,13 +105,19 @@ export interface FieldWriteStatusProps {
  * What happened to a field's last write, shown under the field. Silent while the user is
  * typing and for saves that land at once; a refusal stays until it is retried or reverted.
  */
-export function FieldWriteStatus({ write, inputId, className = '' }: FieldWriteStatusProps) {
+export function FieldWriteStatus({ write, inputId, id, className = '' }: FieldWriteStatusProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const online = useOnlineStatus();
   const pending = write?.status === 'pending';
   const slow = useSlow(pending && online);
   const failed = write?.status === 'failed';
   return (
-    <div className={`text-xs ${className}`.trim()}>
+    <div
+      ref={rootRef}
+      id={id}
+      tabIndex={-1}
+      className={`text-xs focus:outline-none ${className}`.trim()}
+    >
       {slow && <span className="text-neutral-text-secondary">◌ saving…</span>}
       {pending && !online && (
         <span className="text-neutral-text-secondary">◌ waiting for a connection</span>
@@ -136,7 +147,8 @@ export function FieldWriteStatus({ write, inputId, className = '' }: FieldWriteS
             <FieldWriteActions
               write={write}
               onDone={() => {
-                if (inputId) document.getElementById(inputId)?.focus();
+                const input = inputId ? document.getElementById(inputId) : null;
+                (input ?? rootRef.current)?.focus();
               }}
             />
           )}

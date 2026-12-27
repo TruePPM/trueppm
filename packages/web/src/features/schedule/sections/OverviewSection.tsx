@@ -2,7 +2,14 @@ import { LockIcon } from '@/components/Icons';
 import { type ChangeEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
-import { useUpdateTask, parseProgressAnchorError } from '@/hooks/useTaskMutations';
+import {
+  useUpdateTask,
+  parseProgressAnchorError,
+  type UpdateTaskPayload,
+} from '@/hooks/useTaskMutations';
+import { FieldWriteStatus } from '@/components/FieldWrite';
+import { sendFieldWrite } from '@/lib/fieldWrites';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask, canCreateLabel } from '@/lib/roles';
 import type { TaskStatus } from '@/types';
@@ -48,6 +55,8 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
   const { tasks } = useScheduleTasks();
   const task = tasks?.find((t) => t.id === taskId);
   const { mutate: updateTask, isPending } = useUpdateTask();
+  const statusWrite = useFieldWrite(taskId, 'status');
+  const progressWrite = useFieldWrite(taskId, 'percent_complete');
 
   // ADR-0133/1142: gate every write control off the server-derived verdict the
   // drawer threads down; fall back to the client role rule only when it is absent.
@@ -82,7 +91,8 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
 
   if (!task) return null;
 
-  const progressDisplay = localProgress ?? String(Math.round(task.progress));
+  const progressDisplay =
+    localProgress ?? progressWrite?.value ?? String(Math.round(task.progress));
 
   // Milestone with a live sprint rollup (ADR-0074): show locked, rolled-up
   // value instead of the editable input. Distinct from `task.isSummary` —
@@ -94,18 +104,33 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
     task.milestoneRollup.percent_complete != null,
   );
 
+  function commitStatus(status: TaskStatus) {
+    sendFieldWrite(updateTask, {
+      id: taskId,
+      projectId,
+      status,
+      fieldWrite: {
+        field: 'status',
+        label: 'Status',
+        taskName: task!.name,
+        value: status,
+        display: STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status,
+      },
+    });
+  }
+
   function handleStatusChange(e: ChangeEvent<HTMLSelectElement>) {
     const next = e.target.value as TaskStatus;
     if (next === 'BACKLOG' && DEMOTION_GUARD.has(task!.status)) {
       setPendingBacklog(true);
       return;
     }
-    updateTask({ id: taskId, projectId, status: next });
+    commitStatus(next);
   }
 
   function handleDemoteConfirm() {
     setPendingBacklog(false);
-    updateTask({ id: taskId, projectId, status: 'BACKLOG' });
+    commitStatus('BACKLOG');
   }
 
   function handleDemoteCancel() {
@@ -136,9 +161,8 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
       clamped,
       () => {
         setLocalProgress(null);
-        updateTask(
-          { id: taskId, projectId, percent_complete: clamped },
-          {
+        const send = (payload: UpdateTaskPayload) =>
+          updateTask(payload, {
             onError: (err) => {
               if (parseProgressAnchorError(err)) {
                 setProgressError(
@@ -146,8 +170,18 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
                 );
               }
             },
+          });
+        sendFieldWrite(send, {
+          id: taskId,
+          projectId,
+          percent_complete: clamped,
+          fieldWrite: {
+            field: 'percent_complete',
+            label: 'Progress',
+            taskName: task!.name,
+            value: String(clamped),
           },
-        );
+        });
       },
       () => setLocalProgress(null),
     );
@@ -181,9 +215,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
       )}
       {progressAutoStatusDialog}
 
-      {/* Description moved to the drawer-level Details tab as a deferred-save
-          field (#962) — it is the one free-text field that stages edits behind
-          the save bar; the rest of this section autosaves immediately. */}
+      {/* Description lives in the drawer-level Details tab (#962). */}
 
       {/* Status + Progress — the work state, side by side per the #962 redesign.
           Both autosave immediately (status on change, progress on drag-release). */}
@@ -213,7 +245,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
           ) : (
             <select
               aria-label="Task status"
-              value={task.status}
+              value={statusWrite?.value ?? task.status}
               onChange={handleStatusChange}
               disabled={isPending}
               className={SELECT_CLASS}
@@ -225,6 +257,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
               ))}
             </select>
           )}
+          <FieldWriteStatus write={statusWrite} className="mt-1" />
         </div>
 
         {/* Progress — slider for leaf tasks, read-only for summary (#406)
@@ -314,10 +347,10 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
           {task.status === 'COMPLETE' && !task.isSummary && !milestoneRollupActive && (
             <p className="mt-1 text-xs text-neutral-text-secondary">Set to 100% on Complete</p>
           )}
+          <FieldWriteStatus write={progressWrite} className="mt-1" />
+          {/* The remedy, beside the server's reason above, which is the alert. */}
           {progressError && (
-            <p role="alert" className="mt-1.5 text-xs text-semantic-critical">
-              {progressError}
-            </p>
+            <p className="mt-1.5 text-xs text-semantic-critical">{progressError}</p>
           )}
         </div>
       </div>

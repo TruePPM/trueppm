@@ -79,7 +79,7 @@ export function ReviewChangesDialog({ others, onClose }: ReviewChangesDialogProp
                 <span className="font-semibold">{w.label}</span> · {w.taskName}
               </p>
               <p className="truncate text-xs text-neutral-text-secondary">
-                Your value: {w.value === '' ? '(empty)' : w.value}
+                Your value: {w.display === '' ? '(empty)' : w.display}
               </p>
               {w.status === 'failed' ? (
                 <>

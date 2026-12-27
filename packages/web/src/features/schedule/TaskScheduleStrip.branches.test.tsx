@@ -1,3 +1,5 @@
+import { axiosRefusal } from '@/test/axiosError';
+import { refuseFieldWrite } from '@/test/fieldWrites';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -225,7 +227,7 @@ describe('TaskScheduleStrip — DurationCell edit affordances', () => {
     await user.type(durationInput(), '7');
     await user.click(screen.getByRole('group', { name: 'Finish' }));
 
-    expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', duration: 7 });
+    expect(mutate.mock.calls[0][0]).toEqual({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', duration: 7 });
   });
 
   it('reverts to the committed value on a blur with unparseable input', async () => {
@@ -340,8 +342,8 @@ describe('TaskScheduleStrip — duration commit guards and errors', () => {
 
   it('surfaces a bare string duration error from the server', async () => {
     const user = userEvent.setup();
-    mutate.mockImplementation((_vars, opts) =>
-      opts?.onError?.({ response: { data: { duration: 'Duration must be at least 1 day.' } } }),
+    mutate.mockImplementation((vars) =>
+      refuseFieldWrite(vars, axiosRefusal(400, { duration: 'Duration must be at least 1 day.' })),
     );
     render(<TaskScheduleStrip task={makeTask()} {...editableProps} />);
 
@@ -354,28 +356,14 @@ describe('TaskScheduleStrip — duration commit guards and errors', () => {
 
   it('falls back to a generic message when the error carries no duration detail', async () => {
     const user = userEvent.setup();
-    mutate.mockImplementation((_vars, opts) => opts?.onError?.(new Error('Network Error')));
+    mutate.mockImplementation((vars) => refuseFieldWrite(vars, new Error('Network Error')));
     render(<TaskScheduleStrip task={makeTask()} {...editableProps} />);
 
     await user.click(durationButton());
     await user.clear(durationInput());
     await user.type(durationInput(), '20{Enter}');
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not update the duration.');
-  });
-
-  it('falls back when the duration detail is a non-string array entry', async () => {
-    const user = userEvent.setup();
-    mutate.mockImplementation((_vars, opts) =>
-      opts?.onError?.({ response: { data: { duration: [{ code: 'invalid' }] } } }),
-    );
-    render(<TaskScheduleStrip task={makeTask()} {...editableProps} />);
-
-    await user.click(durationButton());
-    await user.clear(durationInput());
-    await user.type(durationInput(), '20{Enter}');
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not update the duration.');
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save duration.");
   });
 
   it('announces a one-day commit in the singular', async () => {
@@ -460,7 +448,7 @@ describe('TaskScheduleStrip — recalc-% prompt lifecycle', () => {
   it('does not prompt when the PATCH is rejected', async () => {
     const user = userEvent.setup();
     policy = 'confirm';
-    mutate.mockImplementation((_vars, opts) => opts?.onError?.(new Error('nope')));
+    mutate.mockImplementation((vars) => refuseFieldWrite(vars, axiosRefusal(500, {})));
     render(<TaskScheduleStrip task={makeTask({ progress: 50 })} {...editableProps} />);
 
     await commitUnderConfirmPolicy(user);

@@ -1,3 +1,5 @@
+import { axiosRefusal } from '@/test/axiosError';
+import { refuseFieldWrite } from '@/test/fieldWrites';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -136,7 +138,7 @@ describe('TaskScheduleStrip', () => {
       expect(input).toHaveValue('');
       fireEvent.change(input, { target: { value: '2026-02-06' } });
       expect(mutate).toHaveBeenCalledWith(
-        { id: 't1', projectId: 'p1', deadline: '2026-02-06' },
+        { fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', deadline: '2026-02-06' },
         expect.anything(),
       );
     });
@@ -148,16 +150,16 @@ describe('TaskScheduleStrip', () => {
       fireEvent.change(screen.getByLabelText('Deadline', { selector: 'input' }), {
         target: { value: '' },
       });
-      expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', deadline: null });
+      expect(mutate.mock.calls[0][0]).toEqual({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', deadline: null });
     });
 
     it('a failed write surfaces an inline alert', () => {
-      mutate.mockImplementation((_vars, opts) => opts?.onError?.(new Error('nope')));
+      mutate.mockImplementation((vars) => refuseFieldWrite(vars, axiosRefusal(500, {})));
       render(<TaskScheduleStrip task={makeTask({ deadline: null })} projectId="p1" canEdit />);
       fireEvent.change(screen.getByLabelText('Deadline', { selector: 'input' }), {
         target: { value: '2026-02-06' },
       });
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not update the deadline.');
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save deadline.");
     });
   });
 
@@ -319,7 +321,7 @@ describe('TaskScheduleStrip', () => {
       await user.keyboard('{Enter}');
 
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', duration: 20 });
+      expect(mutate.mock.calls[0][0]).toEqual({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', duration: 20 });
       // Commit announced on the live region.
       expect(screen.getByRole('status')).toHaveTextContent('Duration set to 20 days');
     });
@@ -344,7 +346,7 @@ describe('TaskScheduleStrip', () => {
       await user.keyboard('{Enter}');
 
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', duration: 2 });
+      expect(mutate.mock.calls[0][0]).toEqual({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', duration: 2 });
     });
 
     it('names the duration input for the unit it is read in, not always days', async () => {
@@ -374,7 +376,7 @@ describe('TaskScheduleStrip', () => {
       await user.clear(input);
       await user.type(input, '2w{Enter}');
 
-      expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', duration: 10 });
+      expect(mutate.mock.calls[0][0]).toEqual({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', duration: 10 });
     });
 
     it('rejects invalid input inline without committing (rule 225)', async () => {
@@ -408,8 +410,8 @@ describe('TaskScheduleStrip', () => {
 
     it('surfaces the server span-cap message inline on a rejected PATCH (#1862)', async () => {
       const user = userEvent.setup();
-      mutate.mockImplementation((_vars, opts) =>
-        opts?.onError?.({ response: { data: { duration: ['Exceeds the project span.'] } } }),
+      mutate.mockImplementation((vars) =>
+      refuseFieldWrite(vars, axiosRefusal(400, { duration: ['Exceeds the project span.'] })),
       );
       render(<TaskScheduleStrip task={makeTask()} {...editableProps} />);
 
@@ -850,7 +852,7 @@ describe('TaskScheduleStrip — retyped duration (#2760)', () => {
     fireEvent.input(input, { target: { value: '1' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', duration: 1 });
+    expect(mutate.mock.calls[0][0]).toEqual({ fieldWrite: expect.anything() as unknown, id: 't1', projectId: 'p1', duration: 1 });
   });
 
   it('sends nothing when the value was not touched', async () => {

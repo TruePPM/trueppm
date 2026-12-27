@@ -177,8 +177,8 @@ export interface UpdateTaskPayload {
   story_points?: number | null;
   /** Live remaining-effort for burndown (issue #366). Auto-zeroed on COMPLETE by the API. */
   remaining_points?: number | null;
-  /** Three-point (PERT) estimate columns in working days (#1985). Batched behind
-   *  the drawer Save bar; the server enforces optimistic ≤ most_likely ≤
+  /** Three-point (PERT) estimate columns in working days (#1985), each committed on
+   *  its own (#3261); the server enforces optimistic ≤ most_likely ≤
    *  pessimistic when the triple is complete (#1982). */
   optimistic_duration?: number | null;
   most_likely_duration?: number | null;

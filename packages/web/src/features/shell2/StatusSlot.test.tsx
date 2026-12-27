@@ -113,7 +113,7 @@ describe('StatusSlot saved time and Review (#3261)', () => {
       sendFieldWrite(mutate, {
         id: 't1',
         projectId: 'p1',
-        fieldWrite: { field, label, taskName: 'Pour slab', value: 'typed' },
+        fieldWrite: { field, label, taskName: 'Pour slab', value: 'typed', display: 'As shown' },
       });
       answer();
     });
@@ -138,6 +138,7 @@ describe('StatusSlot saved time and Review (#3261)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Review changes not saved/ }));
     const dialog = within(screen.getByRole('dialog', { name: 'Changes not saved' }));
     expect(dialog.getAllByRole('listitem')).toHaveLength(2);
+    expect(dialog.getAllByText('Your value: As shown')).toHaveLength(2);
     expect(dialog.getByText('Name is taken.')).toBeInTheDocument();
     expect(dialog.getByText('Mar 1 is before Permit submission finishes.')).toBeInTheDocument();
   });

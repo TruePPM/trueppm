@@ -470,6 +470,7 @@ describe('EditableCell write state (#3261)', () => {
     field: 'duration',
     label: 'Duration',
     value: '9',
+    display: '9',
     status: 'failed',
     token: 1,
     retrying: false,

@@ -57,8 +57,8 @@ function useShortcutGroups(): ShortcutGroup[] {
       ],
     },
     {
-      // ⌘S / Ctrl+S saves a dirty form on the surfaces that own a save bar: the
-      // settings shell (rule 115) and the task detail drawer (rule 217).
+      // ⌘S / Ctrl+S saves a dirty form on the settings shell, which owns a save bar
+      // (rule 115). Task fields have none: each saves when you leave it (rule 501).
       heading: 'Editing',
       shortcuts: [{ keys: [`${mod}S`], label: 'Save your changes' }],
     },

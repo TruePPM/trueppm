@@ -17,6 +17,8 @@ export interface FieldWriteRef {
   taskName: string;
   /** The value as typed, kept on screen if the write is refused. */
   value: string;
+  /** How to write `value` for a reader when it is a code, e.g. "In progress". */
+  display?: string;
   /** Set by `sendFieldWrite`. */
   token?: number;
   idempotencyKey?: string;
@@ -62,6 +64,7 @@ export function sendFieldWrite(
     field: ref.field,
     label: ref.label,
     value: ref.value,
+    display: ref.display ?? ref.value,
     retrying,
   });
   // Our own earlier write of this field moved the row version. Declaring the older base

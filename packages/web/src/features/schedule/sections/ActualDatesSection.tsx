@@ -1,3 +1,6 @@
+import { FieldWriteStatus } from '@/components/FieldWrite';
+import { sendFieldWrite } from '@/lib/fieldWrites';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import { LockIcon } from '@/components/Icons';
 import { useState } from 'react';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
@@ -35,24 +38,6 @@ function todayIso(): string {
     String(now.getMonth() + 1).padStart(2, '0'),
     String(now.getDate()).padStart(2, '0'),
   ].join('-');
-}
-
-/**
- * Read a DRF field error for `field` out of an unknown thrown value.
- *
- * The server owns the copy for every rule it alone can evaluate (the future bound
- * needs the project's data date; the sign-off gate needs the stored status), so the
- * component displays the server's sentence verbatim rather than paraphrasing a rule
- * it cannot compute. Returns null when the shape is anything else — a network drop
- * must not be reported as a validation failure on this field.
- */
-function fieldErrorFrom(error: unknown, field: 'actual_start' | 'actual_finish'): string | null {
-  const data: unknown = (error as { response?: { data?: unknown } } | null)?.response?.data;
-  if (typeof data !== 'object' || data === null) return null;
-  const detail: unknown = (data as Record<string, unknown>)[field];
-  if (Array.isArray(detail) && typeof detail[0] === 'string') return detail[0];
-  if (typeof detail === 'string') return detail;
-  return null;
 }
 
 /** An em-dash stands in for an unrecorded date in the read-only rendering. */
@@ -99,10 +84,12 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
   const task = tasks?.find((t) => t.id === taskId);
   const { mutate: updateTask } = useUpdateTask();
 
-  // Per-field state, keyed by field. A single shared `useMutation` would report task
-  // A's refusal against field B: `useUpdateTask` is one instance for both inputs, so
-  // its `error` cannot say which write failed. `drafts` holds the typed value across a
-  // rejection so a 400 never makes the user retype what they entered.
+  // `errors` and `drafts` cover only the ordering pre-check, which sends nothing. The
+  // server's refusals live in the field's own write entry, with the value it refused.
+  const writes = {
+    actualStart: useFieldWrite(taskId, 'actual_start'),
+    actualFinish: useFieldWrite(taskId, 'actual_finish'),
+  };
   const [errors, setErrors] = useState<Partial<Record<ActualField, string>>>({});
   const [drafts, setDrafts] = useState<Partial<Record<ActualField, string>>>({});
 
@@ -113,8 +100,9 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
   if (!task) return null;
 
   const inSignoff = SIGNOFF_STATUSES.has(task.status);
-  const startValue = drafts.actualStart ?? task.actualStart ?? '';
-  const finishValue = drafts.actualFinish ?? task.actualFinish ?? '';
+  const taskName = task.name;
+  const startValue = drafts.actualStart ?? writes.actualStart?.value ?? task.actualStart ?? '';
+  const finishValue = drafts.actualFinish ?? writes.actualFinish?.value ?? task.actualFinish ?? '';
 
   function commit(field: ActualField, raw: string) {
     const value = raw === '' ? null : raw;
@@ -135,23 +123,18 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
     }
 
     setErrors((e) => ({ ...e, [field]: undefined }));
-    updateTask(
-      { id: taskId, projectId, [API_FIELD[field]]: value },
-      {
-        onSuccess: () => {
-          // Drop the draft so the server value governs from here on.
-          setDrafts((d) => ({ ...d, [field]: undefined }));
-        },
-        onError: (err: unknown) => {
-          setErrors((e) => ({
-            ...e,
-            [field]:
-              fieldErrorFrom(err, API_FIELD[field]) ??
-              'Could not save that date. Check your connection and try again.',
-          }));
-        },
+    setDrafts((d) => ({ ...d, [field]: undefined }));
+    sendFieldWrite(updateTask, {
+      id: taskId,
+      projectId,
+      [API_FIELD[field]]: value,
+      fieldWrite: {
+        field: API_FIELD[field],
+        label: field === 'actualStart' ? 'Actual start' : 'Actual finish',
+        taskName,
+        value: raw,
       },
-    );
+    });
   }
 
   const startId = `actual-start-${taskId}`;
@@ -196,12 +179,26 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
           <input
             id={startId}
             type="date"
-            aria-invalid={errors.actualStart ? true : undefined}
-            aria-describedby={errors.actualStart ? startErrorId : undefined}
+            aria-invalid={
+              errors.actualStart || writes.actualStart?.status === 'failed' ? true : undefined
+            }
+            aria-describedby={
+              errors.actualStart
+                ? startErrorId
+                : writes.actualStart?.status === 'failed'
+                  ? `${startErrorId}-write`
+                  : undefined
+            }
             value={startValue}
             max={todayIso()}
             onChange={(e) => commit('actualStart', e.target.value)}
             className={DATE_INPUT_CLASS}
+          />
+          <FieldWriteStatus
+            write={writes.actualStart}
+            inputId={startId}
+            id={`${startErrorId}-write`}
+            className="mt-1"
           />
           {errors.actualStart && (
             <p id={startErrorId} role="alert" className="mt-1.5 text-xs text-semantic-critical">
@@ -217,9 +214,15 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
           <input
             id={finishId}
             type="date"
-            aria-invalid={errors.actualFinish ? true : undefined}
+            aria-invalid={
+              errors.actualFinish || writes.actualFinish?.status === 'failed' ? true : undefined
+            }
             aria-describedby={
-              [errors.actualFinish ? finishErrorId : null, !inSignoff ? finishHelpId : null]
+              [
+                errors.actualFinish ? finishErrorId : null,
+                writes.actualFinish?.status === 'failed' ? `${finishErrorId}-write` : null,
+                !inSignoff ? finishHelpId : null,
+              ]
                 .filter(Boolean)
                 .join(' ') || undefined
             }
@@ -240,6 +243,12 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
               Set when the task moves to In review or Complete.
             </p>
           )}
+          <FieldWriteStatus
+            write={writes.actualFinish}
+            inputId={finishId}
+            id={`${finishErrorId}-write`}
+            className="mt-1"
+          />
           {errors.actualFinish && (
             <p id={finishErrorId} role="alert" className="mt-1.5 text-xs text-semantic-critical">
               {errors.actualFinish}

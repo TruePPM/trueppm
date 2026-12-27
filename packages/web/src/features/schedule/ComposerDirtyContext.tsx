@@ -1,14 +1,13 @@
 /**
  * ComposerDirtyContext — lets the free-text composers inside the task drawer
  * (comment, reply, decision-log note) register "I have unstaged text" with the
- * drawer, so its unsaved-changes guard covers them (#2153).
+ * drawer, so closing it asks first (#2153).
  *
  * Before this, `dirty` derived solely from the scalar draft (name/notes/O/M/P),
  * so a half-written comment was invisible to the guard: an Escape or a swap to
- * another task silently destroyed it. Composer text is deliberately kept OUT of
- * the scalar `dirty` (which drives the Save bar — the bar saves scalar fields,
- * not composer text); it feeds only the *dismiss/swap* decision via the drawer's
- * combined `guardDirty`.
+ * another task silently destroyed it. A task field needs no guard: it commits when
+ * the user leaves it (rule 501). Composer text has no write to land in, so it is the
+ * only thing that can still raise one.
  */
 import {
   createContext,

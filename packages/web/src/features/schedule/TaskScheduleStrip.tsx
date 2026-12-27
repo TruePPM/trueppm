@@ -1,7 +1,10 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { Task } from '@/types';
-import { useUpdateTask } from '@/hooks/useTaskMutations';
+import { useUpdateTask, type UpdateTaskPayload } from '@/hooks/useTaskMutations';
+import { FieldWriteStatus } from '@/components/FieldWrite';
+import { sendFieldWrite } from '@/lib/fieldWrites';
+import { useFieldWrite } from '@/stores/fieldWriteStore';
 import { useEffectiveDurationPolicy, useProject, useProjectHoursPerDay } from '@/hooks/useProject';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { PencilIcon, WarningIcon } from '@/components/Icons';
@@ -115,15 +118,6 @@ function shouldShowRemainingChip(task: Task): boolean {
     typeof task.remainingDuration === 'number' &&
     task.remainingDuration !== task.duration
   );
-}
-
-/** Pull the server's `{duration: [...]}` validation message off a failed PATCH. */
-function extractDurationError(err: unknown): string | null {
-  const data = (err as { response?: { data?: { duration?: unknown } } })?.response?.data;
-  const d = data?.duration;
-  if (Array.isArray(d) && typeof d[0] === 'string') return d[0];
-  if (typeof d === 'string') return d;
-  return null;
 }
 
 interface DurationCellProps {
@@ -990,6 +984,8 @@ function EditableStrip({
     updateTask.mutate({ id: task.id, projectId, duration_unit: unit });
   };
 
+  const durationWrite = useFieldWrite(task.id, 'duration');
+  const deadlineWrite = useFieldWrite(task.id, 'deadline');
   const [recalcPrompt, setRecalcPrompt] = useState<RecalcPromptState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState('');
@@ -1004,9 +1000,8 @@ function EditableStrip({
     const oldDuration = task.duration;
     const oldPercent = task.progress;
     setError(null);
-    updateTask.mutate(
-      { id: task.id, projectId, duration: newDays },
-      {
+    const send = (payload: UpdateTaskPayload) =>
+      updateTask.mutate(payload, {
         onSuccess: () => {
           setLive(
             `Duration set to ${newDays} ${newDays === 1 ? 'day' : 'days'}. Schedule updated.`,
@@ -1024,25 +1019,39 @@ function EditableStrip({
             }),
           );
         },
-        onError: (err) => {
-          // The optimistic patch is already rolled back by the hook; surface the
-          // server span-cap message (#1862) inline rather than a silent failure.
-          setError(extractDurationError(err) ?? 'Could not update the duration.');
-        },
+      });
+    // A refusal (the server's span cap, #1862) shows under the strip and keeps the value.
+    sendFieldWrite(send, {
+      id: task.id,
+      projectId,
+      duration: newDays,
+      fieldWrite: {
+        field: 'duration',
+        label: 'Duration',
+        taskName: task.name,
+        value: String(newDays),
       },
-    );
+    });
   };
 
   const commitDeadline = (iso: string | null) => {
     setError(null);
-    updateTask.mutate(
-      { id: task.id, projectId, deadline: iso },
-      {
+    const send = (payload: UpdateTaskPayload) =>
+      updateTask.mutate(payload, {
         onSuccess: () =>
           setLive(iso ? `Deadline set to ${fmtUtcShort(iso)}.` : 'Deadline cleared.'),
-        onError: () => setError('Could not update the deadline.'),
+      });
+    sendFieldWrite(send, {
+      id: task.id,
+      projectId,
+      deadline: iso,
+      fieldWrite: {
+        field: 'deadline',
+        label: 'Deadline',
+        taskName: task.name,
+        value: iso ?? '',
       },
-    );
+    });
   };
 
   const belowGrid = (
@@ -1066,6 +1075,9 @@ function EditableStrip({
         </div>
       )}
 
+      <FieldWriteStatus write={durationWrite} className={durationWrite ? 'px-3.5 py-2' : ''} />
+      <FieldWriteStatus write={deadlineWrite} className={deadlineWrite ? 'px-3.5 py-2' : ''} />
+
       {recalcPrompt && recalcPrompt.taskId === task.id && (
         <div className="px-3.5 py-2 border-t border-neutral-border">
           <RecalcPercentChip
@@ -1083,11 +1095,11 @@ function EditableStrip({
   return (
     <div aria-label="Schedule" role="group">
       <StripFrame
-        task={task}
+        task={deadlineWrite ? { ...task, deadline: deadlineWrite.value || null } : task}
         startComputed={isStartComputed(task)}
         durationCell={
           <DurationCell
-            days={task.duration}
+            days={durationWrite ? Number(durationWrite.value) : task.duration}
             remainingDays={
               shouldShowRemainingChip(task) ? (task.remainingDuration as number) : null
             }

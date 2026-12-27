@@ -25,6 +25,8 @@ export interface FieldWrite {
   label: string;
   /** The value as typed. A refused write keeps showing this. */
   value: string;
+  /** `value` as a reader would write it; Review lists this one. */
+  display: string;
   status: 'pending' | 'saved' | 'failed';
   /** Identifies one attempt, so a late answer to an older one is ignored. */
   token: number;
@@ -38,7 +40,7 @@ export interface FieldWrite {
 
 export type FieldWriteStart = Pick<
   FieldWrite,
-  'taskId' | 'projectId' | 'taskName' | 'field' | 'label' | 'value' | 'retrying'
+  'taskId' | 'projectId' | 'taskName' | 'field' | 'label' | 'value' | 'display' | 'retrying'
 >;
 
 interface FieldWriteStoreState {

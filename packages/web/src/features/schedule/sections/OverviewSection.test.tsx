@@ -1,5 +1,7 @@
+import { axiosRefusal } from '@/test/axiosError';
+import { refuseFieldWrite } from '@/test/fieldWrites';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { act, screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { OverviewSection } from './OverviewSection';
 import type { Task } from '@/types';
@@ -247,7 +249,9 @@ describe('OverviewSection — progress field', () => {
       expect(updateMock).not.toHaveBeenCalled();
       expect(input).toHaveValue('43');
 
-      vi.advanceTimersByTime(500);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
       expect(updateMock).toHaveBeenCalledTimes(1);
       expect(updateMock).toHaveBeenCalledWith(
         expect.objectContaining({ id: 't1', percent_complete: 43 }),
@@ -271,7 +275,9 @@ describe('OverviewSection — progress field', () => {
         expect.any(Object),
       );
       // A trailing debounce must not double-commit.
-      vi.advanceTimersByTime(500);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
       expect(updateMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
@@ -287,7 +293,9 @@ describe('OverviewSection — progress field', () => {
       fireEvent.keyUp(input, { key: 'ArrowUp' });
       fireEvent.blur(input); // commits immediately and cancels the pending debounce
       expect(updateMock).toHaveBeenCalledTimes(1);
-      vi.advanceTimersByTime(500);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
       expect(updateMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
@@ -308,6 +316,28 @@ describe('OverviewSection — progress field', () => {
     expect(screen.getByText(/rolled up/i)).toBeInTheDocument();
   });
 
+  it('keeps a refused status and progress in their controls, each with its own reason (#3261)', () => {
+    renderWithProviders(<OverviewSection taskId="t1" projectId="p1" canEdit />);
+    const status = screen.getByRole('combobox', { name: 'Task status' });
+    fireEvent.change(status, { target: { value: 'REVIEW' } });
+    act(() =>
+      refuseFieldWrite(updateMock.mock.calls[0][0], axiosRefusal(400, { detail: 'Not yet.' })),
+    );
+    expect(status).toHaveValue('REVIEW');
+    expect(screen.getByRole('alert')).toHaveTextContent('Not saved. Not yet.');
+    fireEvent.click(screen.getByRole('button', { name: /^Revert Status of/ }));
+    expect(status).not.toHaveValue('REVIEW');
+
+    const slider = screen.getByRole('slider', { name: /Task progress/i });
+    fireEvent.change(slider, { target: { value: '60' } });
+    fireEvent.blur(slider);
+    act(() =>
+      refuseFieldWrite(updateMock.mock.calls[1][0], axiosRefusal(400, { detail: 'Locked.' })),
+    );
+    expect(slider).toHaveValue('60');
+    expect(screen.getByRole('alert')).toHaveTextContent('Not saved. Locked.');
+  });
+
   // ----- Pass 3: edge cases — anchor error, no-op blur, non-numeric reset ----
 
   it('shows the progress anchor error message when the API rejects with progress_requires_anchor', async () => {
@@ -326,7 +356,7 @@ describe('OverviewSection — progress field', () => {
     const input = screen.getByRole('slider', { name: /Task progress/i });
     fireEvent.change(input, { target: { value: '75' } });
     fireEvent.blur(input);
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByText(/Set a Planned Start/)).toHaveTextContent(
       'Set a Planned Start date (or assign a sprint) before recording progress.',
     );
   });
