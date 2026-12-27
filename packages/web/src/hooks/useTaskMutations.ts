@@ -1005,7 +1005,8 @@ export interface BulkAppliedEntry {
  * The distinction this union exists to let a caller make: retrying the identical row
  * is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`;
  * it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and
- * `tombstoned` / `milestone_gate` are documented no-ops rather than failures.
+ * `tombstoned`, `milestone_gate` and `nothing_to_shift` are documented no-ops rather
+ * than failures.
  */
 export type BulkRefusalCode =
   | 'malformed_id'
@@ -1018,7 +1019,9 @@ export type BulkRefusalCode =
   | 'self_reference'
   | 'unresolved_endpoint'
   | 'tombstoned'
-  | 'milestone_gate';
+  | 'milestone_gate'
+  | 'nothing_to_shift'
+  | 'commitment_slip_requires_acceptance';
 
 /**
  * A capability the caller's role could not exercise on this request (#3037).

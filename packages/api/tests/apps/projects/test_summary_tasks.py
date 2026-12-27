@@ -628,4 +628,7 @@ class TestRestructurePermission:
         )
         assert r.status_code == 200
         t.refresh_from_db()
-        assert t.wbs_path == "2.1"
+        phase_b.refresh_from_db()
+        # Closing the root level moves Phase B from 2 to 1, and the task goes with it.
+        assert phase_b.wbs_path == "1"
+        assert t.wbs_path == "1.1"

@@ -9454,12 +9454,14 @@ class TaskReorderSerializer(serializers.Serializer[Any]):
 class TaskBulkItemSerializer(serializers.Serializer[Any]):
     """A single operation within a bulk task request.
 
-    op: "create" | "update" | "delete"
-    id: required for update/delete; omitted (or null) for create.
-    data: task fields — all optional for update, required fields apply for create.
+    op: "create" | "update" | "delete" | "reparent"
+    id: required for update/delete/reparent; omitted (or null) for create.
+    data: task fields — all optional for update, required fields apply for create. An
+        update may send ``planned_start`` as ``{"shift_days": N}``. A reparent takes
+        ``parent_id`` alone (ADR-1732).
     """
 
-    OP_CHOICES = ("create", "update", "delete")
+    OP_CHOICES = ("create", "update", "delete", "reparent")
 
     op = serializers.ChoiceField(choices=OP_CHOICES)
     # Deliberately NOT a UUIDField, and deliberately not required on `create`.
@@ -9742,13 +9744,27 @@ class TaskBulkSerializer(serializers.Serializer[Any]):
         # deletes the same row has no defensible per-row answer — the ordering of
         # concurrent operations on one row is undefined, so the request itself is the
         # thing that is malformed, not either row.
-        ids_seen: set[str] = set()
+        #
+        # A move and an update of one row are the exception: they write different columns,
+        # so they apply in the order sent ("put these under Phase 2 and assign them").
+        ids_seen: set[tuple[str, bool]] = set()
         for op in ops:
             task_id = op.get("id")
             if task_id:
-                if task_id in ids_seen:
+                key = (task_id, op["op"] == "reparent")
+                if key in ids_seen:
                     raise serializers.ValidationError(f"Duplicate id {task_id} in operations list.")
-                ids_seen.add(task_id)
+                ids_seen.add(key)
+
+        # A batch's moves are one act with one Undo, recorded as the outline before and
+        # after them (ADR-0880). A create or a delete in between would be part of that
+        # difference, and the Undo would put back paths around a row it does not know.
+        kinds = {op["op"] for op in ops}
+        if "reparent" in kinds and kinds & {"create", "delete"}:
+            raise serializers.ValidationError(
+                "A batch that moves tasks can also update tasks, but not create or delete "
+                "them. Send the creates and deletes in a separate request."
+            )
 
         # Batch-wide ``owners`` budget (#3643). ``MAX_TASK_OWNERS_PER_WRITE`` bounds a
         # single row at 100, but this endpoint builds one ``TaskSerializer`` per

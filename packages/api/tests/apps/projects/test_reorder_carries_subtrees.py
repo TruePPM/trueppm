@@ -337,3 +337,67 @@ def test_nested_indent_renumbers_following_siblings_with_their_subtrees(
         "Q": "2",
         "Q1": "2.1",
     }
+
+
+# A move can also shift the row it lands under. The moved row is then that sibling's child
+# and has to follow it; it used to stay on the old label, under the next task (#2791).
+
+
+def test_reparent_under_a_later_sibling_follows_the_sibling(
+    project: Project, client: APIClient
+) -> None:
+    a = _t(project, "A", "1")
+    a1 = _t(project, "A1", "1.1")
+    b = _t(project, "B", "2")
+    _t(project, "B1", "2.1")
+    _t(project, "C", "3")
+
+    response = _post(client, project, f"{a.pk}/reparent/", {"new_parent_id": str(b.pk)})
+
+    assert response.status_code == 200, response.data
+    assert _outline(project) == {"B": "1", "B1": "1.1", "A": "1.2", "A1": "1.2.1", "C": "2"}
+    entries = response.json()["updated"]
+    assert len({u["id"] for u in entries}) == len(entries), "one entry per task"
+    updated = {u["id"]: u["wbs_path"] for u in entries}
+    assert updated[str(a.pk)] == "1.2"
+    assert updated[str(a1.pk)] == "1.2.1"
+
+
+def test_indent_after_a_gap_follows_the_previous_sibling(
+    project: Project, client: APIClient
+) -> None:
+    """A delete leaves a gap, so the previous sibling itself moves when the level closes."""
+    _t(project, "A", "1")
+    _t(project, "B", "3")
+    c = _t(project, "C", "4")
+    _t(project, "D", "5")
+
+    response = _post(client, project, f"{c.pk}/indent/")
+
+    assert response.status_code == 200, response.data
+    assert _outline(project) == {"A": "1", "B": "2", "C": "2.1", "D": "3"}
+
+
+def test_outdent_after_a_gap_leaves_the_former_siblings_with_their_parent(
+    project: Project, client: APIClient
+) -> None:
+    _t(project, "A", "1")
+    _t(project, "P", "3")
+    _t(project, "X", "3.1")
+    y = _t(project, "Y", "3.2")
+    _t(project, "Z", "3.3")
+    _t(project, "Q", "4")
+    _t(project, "Q1", "4.1")
+
+    response = _post(client, project, f"{y.pk}/outdent/")
+
+    assert response.status_code == 200, response.data
+    assert _outline(project) == {
+        "A": "1",
+        "P": "2",
+        "X": "2.1",
+        "Y": "3",
+        "Z": "3.1",
+        "Q": "4",
+        "Q1": "4.1",
+    }

@@ -44,10 +44,10 @@ class BulkRefusalCode(models.TextChoices):
     :attr:`SELF_REFERENCE`, :attr:`CYCLIC_DEPENDENCY` and :attr:`INVALID` — the row
     itself is wrong and will be wrong again. It may succeed later for
     :attr:`UNRESOLVED_ENDPOINT` (the endpoint may exist by then), :attr:`CONFLICT`
-    (a lost race) and :attr:`FORBIDDEN` (a role can be granted). :attr:`TOMBSTONED`
-    and :attr:`MILESTONE_GATE` are documented no-ops rather than failures, and a
-    caller that retries them is asking the same question and getting the same
-    non-answer.
+    (a lost race) and :attr:`FORBIDDEN` (a role can be granted). :attr:`TOMBSTONED`,
+    :attr:`MILESTONE_GATE` and :attr:`NOTHING_TO_SHIFT` are documented no-ops rather
+    than failures, and a caller that retries them is asking the same question and getting
+    the same non-answer.
     """
 
     #: The id was not a parseable UUID (guard 1). Reported before any ORM query runs.
@@ -90,6 +90,10 @@ class BulkRefusalCode(models.TextChoices):
 
     #: A cascade crossed a milestone, which is a gate rather than a failure (#2723 §4).
     MILESTONE_GATE = "milestone_gate", "Milestone gate"
+
+    #: A relative date shift on a task with no stored ``planned_start`` (ADR-1732). A
+    #: documented no-op: such a task follows its predecessors, so it moves when they do.
+    NOTHING_TO_SHIFT = "nothing_to_shift", "Nothing to shift"
 
     #: The row's date write would move sprint-committed work past the ACTIVE sprint's
     #: end and the caller is not the accept authority (ADR-1485 D1). Not applied: it

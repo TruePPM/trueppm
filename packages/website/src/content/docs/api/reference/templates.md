@@ -378,6 +378,63 @@ linked many tasks is undone in one request.
 `skipped` is a documented no-op, never a failure: a `create` whose id matches a
 deleted row, or a classification that crossed a milestone gate.
 
+#### Moving tasks to another parent
+
+:::note[Ships in 0.5]
+On the current release `op` is `create`, `update` or `delete`. Move one task per request
+with `POST /api/v1/projects/{id}/tasks/{task_id}/reparent/`.
+:::
+
+```json
+{ "op": "reparent", "id": "…", "data": { "parent_id": "…" } }
+```
+
+From 0.5, a `reparent` operation will move a task and its subtasks to the end of another
+parent's level. `parent_id: null` will move it to the top level. The checks will be the ones
+the single-task endpoint makes, reported per row: `not_found` when the parent is not a task
+in this project, and `invalid` with the reason when the task cannot go there, for example
+under a milestone or under its own subtask. A task already under that parent will be
+`applied` with `outcome: "unchanged"`.
+
+A request that moves tasks will also accept `update` operations, including for the tasks it
+moves, but not `create` or `delete`. To create a phase around existing tasks, use
+`tasks/group/`.
+
+All the moves in one request will be one change with one Undo. The response will carry its
+id in `structural_operation_id` (`null` when nothing moved), and
+`POST /api/v1/structural-operations/{structural_operation_id}/undo/` will reverse all of
+them. The person who made the moves will be able to undo them whatever `can_undo` says:
+that field is about `operation_id`.
+
+#### Shifting a start date
+
+:::note[Ships in 0.5]
+On the current release `planned_start` takes a date or `null`.
+:::
+
+```json
+{ "op": "update", "id": "…", "data": { "planned_start": { "shift_days": 7 } } }
+```
+
+From 0.5, an `update` will be able to move a start by a number of calendar days, forward or
+back, from the date stored on the server. A change someone else made since you loaded the
+plan will be shifted, not overwritten. The duration will stay as it is, so the finish will
+move too.
+
+- **Days will be calendar days, as in a dependency lag.** The date will be stored as
+  computed. If it is not a working day, the schedule will start the task on the next one.
+- **A task with no `planned_start` will be `skipped`** with `nothing_to_shift`. It follows
+  its predecessors, so it will move when they do.
+- Only `planned_start` will take a shift, and only on an `update`. `shift_days` will be a
+  whole number from -36525 to 36525, not 0.
+- The result will be treated like a date you sent. A start on or before today will mark a
+  task that has not started as in progress.
+
+**Send an `Idempotency-Key` with a shift.** Resending any other operation gives the same
+result. Resending a shift will move the task again.
+
+#### Reading the result
+
 A `create` without a `duration` is legal and stores 1 day. From 0.5, such a row will
 be marked with [`duration_is_placeholder`](/api/reference/tasks/) until a later write
 supplies a duration.
@@ -403,6 +460,7 @@ retryable: report the row as failed and do not resend it unchanged.
 | `unresolved_endpoint` | An edge endpoint is not a live task in scope | Yes — the endpoint may exist later |
 | `tombstoned` | A `create` whose id matches a deleted row here. A `skipped` no-op, not a failure | No — same request, same non-answer |
 | `milestone_gate` | A cascade crossed a milestone, which is a gate rather than a failure. Also a `skipped` no-op | No |
+| `nothing_to_shift` | Ships in 0.5. A `shift_days` on a task that has no `planned_start`. Also a `skipped` no-op | No |
 
 The structural-undo surface publishes its own separate set as
 `StructuralUndoBlockedReasonEnum` (`undo_blocked_reason` on a

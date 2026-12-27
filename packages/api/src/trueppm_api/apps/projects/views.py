@@ -982,12 +982,13 @@ class TaskBulkAppliedEntrySerializer(serializers.Serializer[Any]):
         help_text="Zero-based position of this op in the request's `operations` array."
     )
     id = serializers.UUIDField()
-    op = serializers.ChoiceField(choices=("create", "update", "delete"))
+    op = serializers.ChoiceField(choices=("create", "update", "delete", "reparent"))
     outcome = serializers.ChoiceField(
         choices=("created", "updated", "unchanged", "deleted"),
         help_text=(
             "`updated` on a create means the client-minted id already existed here, so "
-            "the row was applied as an in-place edit rather than a second task."
+            "the row was applied as an in-place edit rather than a second task. "
+            "`unchanged` on a reparent means the task was already under that parent."
         ),
     )
     task = TaskSerializer(
@@ -1015,9 +1016,10 @@ class TaskBulkProblemEntrySerializer(serializers.Serializer[Any]):
             "Stable machine code, from a closed set (#3037). Retrying the identical row "
             "is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and "
             "`invalid`; it may succeed later for `unresolved_endpoint`, `conflict` and "
-            "`forbidden`; and `tombstoned` / `milestone_gate` are documented no-ops "
-            "rather than failures. `id_unavailable` is deliberately non-asserting — it "
-            "does not reveal whether the id exists in a project the caller cannot see. "
+            "`forbidden`; and `tombstoned`, `milestone_gate` and `nothing_to_shift` are "
+            "documented no-ops rather than failures. `id_unavailable` is deliberately "
+            "non-asserting — it does not reveal whether the id exists in a project the "
+            "caller cannot see. "
             "`commitment_slip_requires_acceptance` means the row was recorded as a "
             "PENDING commitment slip (ADR-1485 D1) instead of applied; the four slip "
             "fields below are set only on that code."
@@ -1136,8 +1138,9 @@ class TaskBulkResponseSerializer(serializers.Serializer[Any]):
     skipped = TaskBulkProblemEntrySerializer(
         many=True,
         help_text=(
-            "Documented no-ops, never failures — a create against a tombstoned id, or a "
-            "classification that crossed a milestone gate."
+            "Documented no-ops, never failures — a create against a tombstoned id, a "
+            "classification that crossed a milestone gate, or a relative date shift on a "
+            "task that has no `planned_start`."
         ),
     )
     dependencies = TaskBulkDependencyResultSerializer()
@@ -1167,6 +1170,15 @@ class TaskBulkResponseSerializer(serializers.Serializer[Any]):
             "Set only when the request was a `place_by_dependencies` action, whose "
             "results are reported here rather than in `applied`/`rejected`/`skipped`. "
             "Dependencies a chain created appear in `dependencies.applied`."
+        ),
+    )
+    structural_operation_id = serializers.UUIDField(
+        allow_null=True,
+        help_text=(
+            "The undo ledger row for this batch's `reparent` operations: one for all of "
+            "them, reversed by `POST /structural-operations/{structural_operation_id}/undo/`. "
+            "Null when the batch moved nothing. `can_undo` does not describe it: the person "
+            "who made the moves may undo them."
         ),
     )
     delete_receipt = TaskDeleteReceiptSerializer(
@@ -12118,9 +12130,11 @@ def _renumber_siblings(
     under — reading per sibling would let a sibling shifting down onto a label that
     was just vacated pick up the subtree that already moved there.
 
-    ``skip_ids`` are tasks the caller has already placed (a moved task and its
-    subtree). They can carry the same top label as a not-yet-renumbered sibling, so
-    they must not be mistaken for that sibling's children.
+    ``skip_ids`` are rows that hold a slot in this level a later sibling has not left
+    yet: an outdented task's new subtree. They carry that sibling's label, so they must
+    not be mistaken for its children. A row moved *under* one of ``siblings`` is that
+    sibling's child and must not be skipped. Its parent can change position here, and a
+    skipped child would stay behind, under whichever task takes the old label.
 
     Returns list of {"id": ..., "wbs_path": ...} for all siblings, plus every
     descendant whose path moved.
@@ -12163,6 +12177,15 @@ def _renumber_siblings(
             )
         updated.append({"id": str(task.pk), "wbs_path": new_path})
     return updated
+
+
+def _latest_paths(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per task, holding the last path the write gave it.
+
+    A moved row is reported when it is placed, and again if its new parent then changes
+    position.
+    """
+    return list({entry["id"]: entry for entry in entries}.values())
 
 
 def _rewrite_descendants(
@@ -12340,7 +12363,6 @@ class TaskIndentView(IdempotencyMixin, APIView):
                 _renumber_siblings(
                     remaining_siblings,
                     parent_path,
-                    skip_ids=frozenset(u["id"] for u in all_updated),
                 )
             )
 
@@ -12381,7 +12403,7 @@ class TaskIndentView(IdempotencyMixin, APIView):
 
         return Response(
             {
-                "updated": all_updated,
+                "updated": _latest_paths(all_updated),
                 "warning": warning,
                 "operation_id": str(operation.pk),
             },
@@ -12587,12 +12609,16 @@ class TaskOutdentView(IdempotencyMixin, APIView):
                 )
                 next_child_pos += 1
 
+            # Read before the old level is renumbered: those rows stay under the former
+            # parent and have to follow it if it changes position in Step 4.
+            placed_ids = frozenset(u["id"] for u in all_updated)
+
             # Step 3: Renumber remaining siblings at the old level.
             all_updated.extend(
                 _renumber_siblings(
                     remaining_old,
                     parent_path,
-                    skip_ids=frozenset(u["id"] for u in all_updated),
+                    skip_ids=placed_ids,
                 )
             )
 
@@ -12609,7 +12635,7 @@ class TaskOutdentView(IdempotencyMixin, APIView):
                 _renumber_siblings(
                     new_level_order,
                     grandparent_path,
-                    skip_ids=frozenset(u["id"] for u in all_updated),
+                    skip_ids=placed_ids,
                 )
             )
 
@@ -12650,7 +12676,7 @@ class TaskOutdentView(IdempotencyMixin, APIView):
 
         return Response(
             {
-                "updated": all_updated,
+                "updated": _latest_paths(all_updated),
                 "warning": warning,
                 "operation_id": str(operation.pk),
             },
@@ -12750,6 +12776,173 @@ def _new_reparent_ancestors(
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class _ReparentResult:
+    """What :func:`_reparent_task` did. ``changed`` is False for a move to the same parent.
+
+    ``vacated`` names the level the task left: its parent's id, ``""`` for the root, or
+    ``None`` when no live row holds that path. It is not ``structural_parent``, which
+    skips subtasks.
+    """
+
+    updated: list[dict[str, Any]]
+    warning: str | None = None
+    changed: bool = False
+    vacated: uuid.UUID | str | None = None
+    operation: Any = None
+
+
+def _reparent_task(
+    request: Request,
+    project: Project,
+    task: Task,
+    new_parent_id: Any,
+    *,
+    batch: bool = False,
+    check_graph: bool = True,
+) -> _ReparentResult:
+    """Move one locked task, with its subtree, to the end of another parent's level.
+
+    The one implementation behind ``tasks/{id}/reparent/`` and the bulk endpoint's
+    ``reparent`` op, so the two cannot disagree about who may move a row or where it may
+    land (ADR-1732). Every guard runs before the first write, so a refusal leaves
+    nothing to unwind.
+
+    Args:
+        request: The caller, for the per-row restructure bar.
+        project: The project both ends live in.
+        task: The row to move, freshly read and row-locked by the caller.
+        new_parent_id: Destination task id, or ``None`` for the root level.
+        batch: The caller moves many rows as one act. It then closes the gaps in the
+            levels the rows left once, at the end, and records one ledger row for all of
+            them. Renumbering per row would rewrite every remaining sibling per move.
+        check_graph: Ask the engine about this one move. A batch that asks it once about
+            all its moves passes ``False`` and owns that check.
+
+    Raises:
+        PermissionDenied: The caller may not restructure this row.
+        _ReparentRejected: A placement guard refused the move.
+    """
+    _require_wbs_restructure_permission(request, task)
+    if not task.wbs_path:
+        raise _ReparentRejected(
+            Response({"detail": _TASK_NO_WBS_PATH_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+        )
+
+    old_path = task.wbs_path
+    old_parent_path = _get_parent_path(old_path)
+    new_parent, new_parent_path = _resolve_reparent_target(
+        new_parent_id, task, str(project.pk), old_path
+    )
+
+    # No-op when the task is already a child of the target parent. No ledger row: nothing
+    # changed, so there is nothing to reverse and offering an Undo would be a control
+    # that does nothing.
+    if old_parent_path == new_parent_path:
+        return _ReparentResult(updated=[])
+
+    # Parent before children — `_resolve_reparent_target` above already locked
+    # `new_parent`, so claiming the former parent here keeps both levels held before any
+    # descendant lock is taken (#3010).
+    former_parent = structural_parent(task, lock=True)
+
+    vacated: uuid.UUID | str | None = ""
+    if former_parent is not None:
+        vacated = former_parent.pk
+    elif old_parent_path:
+        vacated = (
+            Task.objects.filter(project=project, wbs_path=old_parent_path, is_deleted=False)
+            .values_list("pk", flat=True)
+            .first()
+        )
+
+    descendants = _get_descendants(str(project.pk), old_path, lock=True)
+    old_siblings = [] if batch else _get_siblings(str(project.pk), old_parent_path, lock=True)
+    new_children = _get_siblings(str(project.pk), new_parent_path, lock=True)
+
+    def refuse(block: SummaryStartLinkBlock | None) -> None:
+        if block is not None:
+            raise _ReparentRejected(Response(block.body(), status=status.HTTP_400_BAD_REQUEST))
+
+    # ADR-0370 guard (#4830): a leaf target gaining its first child becomes a summary,
+    # which may not drive an SS/SF link. Checked before any row moves.
+    if new_parent is not None and not new_children:
+        refuse(summary_start_link_block(new_parent))
+    # #4705: the target and its ancestors that are not already ancestors of the task
+    # become new ancestors of its subtree.
+    refuse(
+        summary_descendant_link_block(
+            _new_reparent_ancestors(str(project.pk), old_parent_path, new_parent_path),
+            [task, *descendants],
+        )
+    )
+    # #4828: the engine's own verdict on the moved graph — a mixed-type leaf-pair
+    # collision or a cycle through the new summary, which neither check above names.
+    if check_graph:
+        refuse(recalc_transition_block(project.pk, reparent={task.pk: new_parent_path}))
+
+    # Unlike indent/outdent the two levels can be anywhere in the tree, so both bound the
+    # region; reduce_region_roots collapses them when one contains the other (and to the
+    # project root when either is root level).
+    capture = (
+        None if batch else StructuralCapture.begin(project.pk, {old_parent_path, new_parent_path})
+    )
+
+    # Past the highest position rather than the child count: a level an earlier move of
+    # the same batch left has a gap until the batch closes it, and the count would then
+    # name a position a sibling still holds.
+    new_position = max((_last_label_ordinal(c) for c in new_children), default=0) + 1
+    new_path = _build_wbs_path(new_parent_path, new_position)
+
+    task.wbs_path = new_path
+    task.save(update_fields=["wbs_path"])
+
+    all_updated: list[dict[str, Any]] = [{"id": str(task.pk), "wbs_path": new_path}]
+    all_updated.extend(_rewrite_descendants(descendants, old_path, new_path))
+    if not batch:
+        all_updated.extend(
+            _renumber_siblings(
+                [s for s in old_siblings if s.pk != task.pk],
+                old_parent_path,
+            )
+        )
+
+    # Both sides move (#3010): `new_parent` may have gained its first child and
+    # `former_parent` may have lost its last. A move to root has no new parent and a move
+    # out of root has no former one — the helper skips the None.
+    resync_container_declarations(new_parent, former_parent)
+    # The former parent's subtree lost the task; a delta pull reads only the changed
+    # rows' new paths, so re-serve the old lineage explicitly (#5400).
+    if former_parent is not None:
+        restamp_wbs_lineage([former_parent.pk])
+
+    # Warning: new parent just became a summary and has resource assignments.
+    warning: str | None = None
+    if new_parent is not None and not new_children:
+        from trueppm_api.apps.resources.models import TaskResource
+
+        if TaskResource.objects.filter(task=new_parent).exists():
+            warning = "has_assignments"
+
+    operation = (
+        capture.record(
+            project=project,
+            applied_by=request.user,
+            kind=StructuralOperationKind.REPARENT,
+            anchors=[task.pk],
+        )
+        if capture is not None
+        else None
+    )
+    return _ReparentResult(
+        updated=_latest_paths(all_updated),
+        warning=warning,
+        changed=True,
+        vacated=vacated,
+        operation=operation,
+    )
+
+
 @extend_schema_view(
     post=extend_schema(
         summary="Reparent a task under an arbitrary summary (or to root)",
@@ -12828,121 +13021,27 @@ class TaskReparentView(IdempotencyMixin, APIView):
                 project_id=pk,
                 is_deleted=False,
             )
-            _require_wbs_restructure_permission(request, task)
-            if not task.wbs_path:
-                return Response(
-                    {"detail": _TASK_NO_WBS_PATH_DETAIL},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            old_path = task.wbs_path
-            old_parent_path = _get_parent_path(old_path)
-
             try:
-                new_parent, new_parent_path = _resolve_reparent_target(
-                    new_parent_id, task, pk, old_path
-                )
+                result = _reparent_task(request, project, task, new_parent_id)
             except _ReparentRejected as rejected:
                 return rejected.response
 
-            # No-op when the task is already a child of the target parent. No ledger
-            # row: nothing changed, so there is nothing to reverse and offering an
-            # Undo would be a control that does nothing.
-            if old_parent_path == new_parent_path:
-                return Response(
-                    {"updated": [], "warning": None, "operation_id": None},
-                    status=status.HTTP_200_OK,
+            if result.changed:
+                from trueppm_api.apps.projects import amend
+
+                amend.record_from_request(request, project, "move", [task.pk])
+
+                project_id = str(project.pk)
+                _enqueue_recalculate(project_id)
+                transaction.on_commit(
+                    lambda: broadcast_board_event(project_id, "tasks_restructured", {})
                 )
-
-            # Parent before children — `_resolve_reparent_target` above already locked
-            # `new_parent`, so claiming the former parent here keeps both levels held
-            # before any descendant lock is taken (#3010).
-            former_parent = structural_parent(task, lock=True)
-
-            descendants = _get_descendants(str(project.pk), old_path, lock=True)
-            old_siblings = _get_siblings(str(project.pk), old_parent_path, lock=True)
-            new_children = _get_siblings(str(project.pk), new_parent_path, lock=True)
-            # ADR-0370 guard (#4830): a leaf target gaining its first child becomes a
-            # summary, which may not drive an SS/SF link. Checked before any row moves.
-            if new_parent is not None and not new_children:
-                block = summary_start_link_block(new_parent)
-                if block is not None:
-                    return Response(block.body(), status=status.HTTP_400_BAD_REQUEST)
-            # #4705: the target and its ancestors that are not already ancestors of the
-            # task become new ancestors of its subtree.
-            block = summary_descendant_link_block(
-                _new_reparent_ancestors(str(project.pk), old_parent_path, new_parent_path),
-                [task, *descendants],
-            )
-            if block is not None:
-                return Response(block.body(), status=status.HTTP_400_BAD_REQUEST)
-            # #4828: the engine's own verdict on the moved graph — a mixed-type leaf-pair
-            # collision or a cycle through the new summary, which neither check above names.
-            block = recalc_transition_block(project.pk, reparent={task.pk: new_parent_path})
-            if block is not None:
-                return Response(block.body(), status=status.HTTP_400_BAD_REQUEST)
-
-            # Unlike indent/outdent the two levels can be anywhere in the tree, so both
-            # bound the region; reduce_region_roots collapses them when one contains
-            # the other (and to the project root when either is root level).
-            capture = StructuralCapture.begin(project.pk, {old_parent_path, new_parent_path})
-
-            new_position = len(new_children) + 1
-            new_path = _build_wbs_path(new_parent_path, new_position)
-
-            task.wbs_path = new_path
-            task.save(update_fields=["wbs_path"])
-
-            all_updated: list[dict[str, Any]] = [{"id": str(task.pk), "wbs_path": new_path}]
-            all_updated.extend(_rewrite_descendants(descendants, old_path, new_path))
-
-            remaining_old = [s for s in old_siblings if s.pk != task.pk]
-            all_updated.extend(
-                _renumber_siblings(
-                    remaining_old,
-                    old_parent_path,
-                    skip_ids=frozenset(u["id"] for u in all_updated),
-                )
-            )
-
-            # Both sides move (#3010): `new_parent` may have gained its first child and
-            # `former_parent` may have lost its last. A move to root has no new parent
-            # and a move out of root has no former one — the helper skips the None.
-            resync_container_declarations(new_parent, former_parent)
-            # The former parent's subtree lost the task; a delta pull reads only the
-            # changed rows' new paths, so re-serve the old lineage explicitly (#5400).
-            if former_parent is not None:
-                restamp_wbs_lineage([former_parent.pk])
-
-            # Warning: new parent just became a summary and has resource assignments.
-            warning: str | None = None
-            if new_parent is not None and not new_children:
-                from trueppm_api.apps.resources.models import TaskResource
-
-                if TaskResource.objects.filter(task=new_parent).exists():
-                    warning = "has_assignments"
-
-            operation = capture.record(
-                project=project,
-                applied_by=request.user,
-                kind=StructuralOperationKind.REPARENT,
-                anchors=[task.pk],
-            )
-            from trueppm_api.apps.projects import amend
-
-            amend.record_from_request(request, project, "move", [task.pk])
-
-            project_id = str(project.pk)
-            _enqueue_recalculate(project_id)
-            transaction.on_commit(
-                lambda: broadcast_board_event(project_id, "tasks_restructured", {})
-            )
 
         return Response(
             {
-                "updated": all_updated,
-                "warning": warning,
-                "operation_id": str(operation.pk),
+                "updated": result.updated,
+                "warning": result.warning,
+                "operation_id": str(result.operation.pk) if result.operation else None,
             },
             status=status.HTTP_200_OK,
         )
@@ -13190,10 +13289,13 @@ def _register_bulk_commit_hooks(
 
         transaction.on_commit(_broadcast_dependencies_bulk_created)
 
-    if out.dep_deleted_ids:
+    if out.dep_deleted_ids or out.moved_ids:
         # One frame for the batch: clients refetch tasks and links on it, and up to 500
-        # `dependency_deleted` frames would each cost every open client a refetch.
+        # `dependency_deleted` frames would each cost every open client a refetch. A move
+        # needs it too, because it renumbers siblings that no op named, so the ids
+        # in `tasks_bulk_mutated` do not cover every row whose path changed.
         transaction.on_commit(lambda: broadcast_board_event(project_id, "tasks_restructured", {}))
+    if out.dep_deleted_ids:
         _dispatch_webhook_batch(
             project_id, "dependency.deleted", [{"id": dep_id} for dep_id in out.dep_deleted_ids]
         )
@@ -13207,11 +13309,24 @@ def _register_bulk_commit_hooks(
 
 @extend_schema_view(
     post=extend_schema(
-        summary="Create, update, and delete tasks per row in one request",
+        summary="Create, update, move, and delete tasks per row in one request",
         description=(
             "Rows apply independently and are reported in `applied`, `rejected` or "
             "`skipped`, correlated by their zero-based `index` in `operations`. Every "
             "`code` comes from a closed, published set — see `TaskBulkProblemEntry.code`."
+            "\n\n"
+            "**`reparent`** moves a task and its subtree to the end of another parent's "
+            "level: `data.parent_id` names the parent, `null` the root. It takes the same "
+            "guards as `POST /projects/{id}/tasks/{task_id}/reparent/`. A batch that moves "
+            "tasks may also update tasks, the moved ones included, but not create or "
+            "delete any. Its moves are one act, undone through "
+            "`structural_operation_id`."
+            "\n\n"
+            "**A relative date**, on an `update` only: "
+            '`{"planned_start": {"shift_days": 7}}` moves the stored `planned_start` by '
+            "that many calendar days, as a dependency lag is counted. The date is stored "
+            "as computed; the schedule starts the task on the next working day. "
+            "**Resending a shift applies it again**, so send an `Idempotency-Key`."
             "\n\n"
             "**This request has two permission floors, not one.** Task rows require "
             "write access plus plan-authoring rights, enforced by this endpoint's "
@@ -13238,7 +13353,7 @@ def _register_bulk_commit_hooks(
     )
 )
 class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
-    """Create, update, and delete tasks per row in a single request (ADR-0772, #2723).
+    """Create, update, move, and delete tasks per row in one request (ADR-0772, #2723).
 
     POST /api/v1/projects/{pk}/tasks/bulk/
 
@@ -13248,6 +13363,8 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             "operations": [
                 { "op": "create", "id": "<client-uuid>", "data": { "name": "Survey" } },
                 { "op": "update", "id": "<uuid>", "data": { "percent_complete": 0.5 } },
+                { "op": "update", "id": "<uuid>",
+                  "data": { "planned_start": { "shift_days": 7 } } },
                 { "op": "delete", "id": "<uuid>" }
             ],
             "dependencies": {
@@ -13281,6 +13398,9 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
     edge may forward-reference a task created later in the same batch). The ADR-0259
     graph guard runs in phase 2 over existing ∪ batch edges, before any edge is
     written.
+
+    ``{ "op": "reparent", "id": "<uuid>", "data": { "parent_id": "<uuid>" | null } }``
+    moves a row (ADR-1732). It shares a batch with ``update`` only.
     """
 
     # Route is `projects/<pk>/…`, so `pk` names the PROJECT here (#2745). Without
@@ -13429,6 +13549,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
 
             amend.record_from_request(request, project, "add", list(out.created_ids))
             amend.record_from_request(request, project, "delete", list(out.deleted_ids))
+            amend.record_from_request(request, project, "move", list(out.moved_ids))
 
             # Recalculation and the broadcast fire for WHATEVER COMMITTED, not only
             # for a fully-clean batch (#2746). Under 207, 35 applied rows out of 38
@@ -13525,6 +13646,9 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 "operation_id": (
                     str(paste_many_operation.pk) if paste_many_operation is not None else None
                 ),
+                # ADR-1732: the ADR-0880 ledger row for this batch's moves. A field of its
+                # own because it is undone at a different endpoint, at a different floor.
+                "structural_operation_id": out.structural_operation_id,
             },
             status=status.HTTP_207_MULTI_STATUS,
         )
