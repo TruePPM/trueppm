@@ -77,6 +77,20 @@ def _expected_order(nodes: list[str], edges: list[tuple[str, str]]) -> list[str]
     return out
 
 
+def test_re_adding_an_edge_keeps_its_dependency_unless_a_new_one_is_given() -> None:
+    first = Dependency(predecessor_id="a", successor_id="b")
+    second = Dependency(predecessor_id="a", successor_id="b", dep_type=DependencyType.SS)
+    g = _DiGraph()
+    g.add_edge("a", "b", first)
+    g.add_edge("a", "b")
+    assert g["a"]["b"]["dep"] is first
+    g.add_edge("a", "b", second)
+    assert g["a"]["b"]["dep"] is second
+    assert list(g.predecessors("b")) == ["a"]
+    # Both directions hold the one edge mapping.
+    assert g._pred["b"]["a"] is g["a"]["b"]
+
+
 @pytest.mark.fuzz
 @given(nodes=_nodes, edges=_edges)
 @settings(deadline=None)
