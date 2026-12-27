@@ -63,10 +63,12 @@ from trueppm_mcp.tools import (
     _list_my_work,
     _list_phases,
     _list_program_backlog,
+    _list_program_status_updates,
     _list_programs,
     _list_projects,
     _list_risks,
     _list_sprints,
+    _list_status_updates,
     _list_tasks,
     _resolve_reference,
     _whatif,
@@ -2474,3 +2476,134 @@ async def test_omitted_and_null_filters_are_still_not_sent(settings: Settings) -
         await server.call_tool("list_tasks", {"project_id": _BLANK_UUID})
         await server.call_tool("list_tasks", {"project_id": _BLANK_UUID, "q": None, "status": None})
     assert seen == [{"project": _BLANK_UUID}] * 2
+
+
+# ---------------------------------------------------------------------------
+# Status updates (#5405)
+# ---------------------------------------------------------------------------
+
+
+def _status_update(seq: int, **extra: object) -> dict[str, object]:
+    return {
+        "id": f"su-{seq}",
+        "seq": seq,
+        "rag": "amber",
+        "narrative": "Vendor slipped.",
+        "author": 7,
+        "author_name": "Pat",
+        "computed_health": "on_track",
+        "snapshot": {
+            "as_of": "2026-12-01T09:00:00+00:00",
+            "forecast": {"p80": {"value": None, "as_of": None, "reason": "no_forecast"}},
+            "decisions": [],
+            "decisions_withheld": True,
+        },
+        "snapshot_verified": False,
+        "live_diff": {},
+        **extra,
+    }
+
+
+async def test_list_status_updates_returns_the_latest_n_with_the_whole_narrative(
+    settings: Settings,
+) -> None:
+    long_narrative = "x" * 600
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params["page_size"])
+        return httpx.Response(
+            200,
+            json={
+                "count": 9,
+                "next": "http://x/?page=2",
+                "previous": None,
+                "results": [_status_update(9, narrative=long_narrative), _status_update(8)],
+            },
+        )
+
+    async with _client(settings, {"projects/p-1/status-updates/": handler}) as client:
+        result = await _list_status_updates(client, "p-1", 2)
+    assert seen == ["2"]  # one request: the history is never paged through
+    assert result["total_count"] == 9
+    assert result["truncated"] is True
+    first = result["items"][0]
+    assert first["rag"] == "amber" and first["computed_health"] == "on_track"
+    # Never cut at the generic 200-character limit, and still marked as user text.
+    assert first["narrative"] == f"<untrusted-content>{long_narrative}</untrusted-content>"
+    # Facts whose absence would mislead survive compaction.
+    assert first["snapshot"]["decisions_withheld"] is True
+    assert first["snapshot"]["forecast"]["p80"]["reason"] == "no_forecast"
+    assert first["snapshot_verified"] is False
+
+
+async def test_list_status_updates_empty_history(settings: Settings) -> None:
+    routes: Routes = {
+        "projects/p-1/status-updates/": _json(
+            {"count": 0, "next": None, "previous": None, "results": []}
+        )
+    }
+    async with _client(settings, routes) as client:
+        assert await _list_status_updates(client, "p-1") == {"items": [], "total_count": 0}
+
+
+async def test_list_status_updates_refusal_stays_an_error(settings: Settings) -> None:
+    routes: Routes = {"projects/p-1/status-updates/": httpx.Response(403, json={"detail": "No."})}
+    async with _client(settings, routes) as client:
+        with pytest.raises(ApiError):
+            await _list_status_updates(client, "p-1")
+
+
+async def test_program_status_updates_never_read_no_access_as_no_update(
+    settings: Settings,
+) -> None:
+    update = {
+        "id": "su-3",
+        "seq": 3,
+        "rag": "red",
+        "computed_health": "critical",
+        "first_line": "Blocked on permits.",
+        "author_name": None,
+        "posted_at": "2026-12-01T09:00:00+00:00",
+    }
+    routes: Routes = {
+        "programs/pr-1/rollup/": _json(
+            {
+                "projects": [
+                    {"id": "a", "name": "A", "accessible": True, "latest_update": update},
+                    {"id": "b", "name": "B", "accessible": True, "latest_update": None},
+                    {"id": "c", "name": "C", "accessible": False, "latest_update": None},
+                ]
+            }
+        )
+    }
+    async with _client(settings, routes) as client:
+        result = await _list_program_status_updates(client, "pr-1")
+    a, b, c = result["items"]
+    assert result["total_count"] == 3
+    assert a["latest_update"]["rag"] == "red"
+    assert a["latest_update"]["first_line"] == (
+        "<untrusted-content>Blocked on permits.</untrusted-content>"
+    )
+    assert b == {
+        "project_id": "b",
+        "project_name": "B",
+        "accessible": True,
+        "latest_update": None,
+    }
+    assert c == {"project_id": "c", "project_name": "C", "accessible": False}
+
+
+@pytest.mark.parametrize("limit", [0, 21, -1])
+async def test_list_status_updates_refuses_a_limit_out_of_range(
+    settings: Settings, limit: int
+) -> None:
+    client = TruePPMClient(settings)
+    try:
+        with pytest.raises(ToolError, match="limit must be from 1 to 20"):
+            await build_server(client).call_tool(
+                "list_status_updates",
+                {"project_id": "123e4567-e89b-12d3-a456-426614174000", "limit": limit},
+            )
+    finally:
+        await client.aclose()

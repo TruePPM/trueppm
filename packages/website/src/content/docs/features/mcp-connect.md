@@ -153,12 +153,13 @@ clear message rather than letting every later query fail.
 
 ## What you can ask
 
-The server exposes **19 read-only tools** (twenty-five more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_task_classification`, `get_unscheduled`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, and `list_my_assets`), each mapping to one existing REST
+The server exposes **19 read-only tools** (twenty-seven more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_task_classification`, `get_unscheduled`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, `list_my_assets`, `list_status_updates`, and `list_program_status_updates`), each mapping to one existing REST
 endpoint and returning only what your role permits:
 
 - **Projects & programs** — `list_projects`, `get_project`, `list_programs`,
   `get_program_health` (single-program only; cross-program rollups are Enterprise),
-  `list_program_backlog`.
+  `list_program_backlog`. Planned for 0.5: `list_status_updates` and
+  `list_program_status_updates` (the project manager's posted status reports).
 - **Tasks & work** — `list_tasks` (filterable by status, sprint,
   criticality, and type; from 0.5 also by text, owner, label, overdue, epic, and blocked), `get_task`, `get_board_state`,
   `list_my_work`. Planned for 0.5: `list_my_assets` (the files and links on your

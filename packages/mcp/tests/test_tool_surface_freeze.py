@@ -64,10 +64,12 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
     "list_my_work": frozenset(),
     "list_phases": frozenset({"project_id"}),
     "list_program_backlog": frozenset({"program_id"}),
+    "list_program_status_updates": frozenset({"program_id"}),
     "list_programs": frozenset(),
     "list_projects": frozenset(),
     "list_risks": frozenset({"project_id"}),
     "list_sprints": frozenset({"project_id"}),
+    "list_status_updates": frozenset({"limit=", "project_id"}),
     "list_tasks": frozenset(
         {
             "blocked=",

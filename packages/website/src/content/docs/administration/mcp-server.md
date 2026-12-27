@@ -18,6 +18,20 @@ AI governance (cross-program agents, audited automation, approval workflows) is
 an Enterprise overlay and is not part of this server.
 :::
 
+## Tools for status reports
+
+Two read-only tools return the project manager's posted
+[status updates](/features/status-updates/). Both ship in 0.5. The full list of tools is in
+[MCP server (read-only)](/features/mcp-server/).
+
+| Tool | Returns | Who it answers |
+|---|---|---|
+| `list_status_updates` | One project's latest updates (5 by default, 20 at most): the call, the narrative and the frozen snapshot | A token whose owner is a member of the project |
+| `list_program_status_updates` | The latest update of each project in a program | A token whose owner is a member of the program. A project they are not a member of is listed as `accessible: false`, with no update |
+
+The narrative is text a person typed, so both tools mark it as untrusted content for the
+model. No tool can post an update.
+
 ## Where it runs
 
 `trueppm-mcp` is a thin protocol adapter. It is **not** part of the API

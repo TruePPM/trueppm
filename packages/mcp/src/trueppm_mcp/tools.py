@@ -87,6 +87,11 @@ _UNTRUSTED_OPEN = "<untrusted-content>"
 _UNTRUSTED_CLOSE = "</untrusted-content>"
 
 
+#: How many status updates ``list_status_updates`` returns by default and at most. Each
+#: carries a whole frozen snapshot, so the ceiling is far below the API's own page cap.
+_STATUS_UPDATE_DEFAULT = 5
+_STATUS_UPDATE_MAX = 20
+
 #: The only id shape a tool argument may take (#4302). Every TruePPM primary key is a
 #: UUID, and the arguments are chosen by the calling *model*, which may have read a
 #: prompt-injected task or comment. An unvalidated id is interpolated into a REST
@@ -1331,6 +1336,70 @@ async def _get_program_health(client: TruePPMClient, program_id: str) -> dict[st
     return _compact_mapping(payload if isinstance(payload, Mapping) else {})
 
 
+def _status_update_result(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact one posted status update, keeping its narrative whole.
+
+    The narrative is what this tool is asked for and the API caps it at 600 characters,
+    so it is not cut to the generic free-text limit, where a reader would act on half of
+    the Project Manager's reasoning. It is still marked as untrusted user text (#2763).
+    """
+    out = _compact_mapping({k: v for k, v in row.items() if k != "narrative"})
+    narrative = row.get("narrative")
+    if isinstance(narrative, str) and narrative:
+        out["narrative"] = f"{_UNTRUSTED_OPEN}{narrative}{_UNTRUSTED_CLOSE}"
+    return out
+
+
+async def _list_status_updates(
+    client: TruePPMClient, project_id: str, limit: int = _STATUS_UPDATE_DEFAULT
+) -> dict[str, Any]:
+    """A project's posted status updates, newest first, at most ``limit``.
+
+    One request: the API lists newest first and accepts ``page_size``, so the latest
+    ``limit`` updates are its first page. Each row carries a frozen snapshot, so the
+    whole history is never pulled into a model's context.
+    """
+    payload = await client.get(
+        f"projects/{project_id}/status-updates/", params={"page_size": limit}
+    )
+    rows = _items(payload)[:limit]
+    total = _count(payload)
+    return _list_result(rows, total, total > len(rows), compact=_status_update_result)
+
+
+async def _list_program_status_updates(client: TruePPMClient, program_id: str) -> dict[str, Any]:
+    """The latest status update of each project in a program, from the program rollup.
+
+    The rollup withholds the update of a project the caller is not a member of, because a
+    narrative is readable by project members only. Those rows are kept and marked
+    ``accessible: false``, so the model cannot report "no update" for a project whose
+    update it was not allowed to see. ``latest_update`` is null, not absent, when an
+    accessible project has never posted.
+    """
+    payload = await client.get(f"programs/{program_id}/rollup/")
+    projects = payload.get("projects") if isinstance(payload, Mapping) else None
+    rows = [p for p in projects or [] if isinstance(p, Mapping)]
+
+    def compact(project: Mapping[str, Any]) -> dict[str, Any]:
+        accessible = project.get("accessible") is True
+        out: dict[str, Any] = {
+            "project_id": project.get("id"),
+            "project_name": project.get("name"),
+            "accessible": accessible,
+        }
+        if not accessible:
+            return out
+        update = project.get("latest_update")
+        if not isinstance(update, Mapping):
+            return {**out, "latest_update": None}
+        latest = _compact_mapping({k: v for k, v in update.items() if k != "first_line"})
+        if update.get("first_line"):
+            latest["first_line"] = f"{_UNTRUSTED_OPEN}{update['first_line']}{_UNTRUSTED_CLOSE}"
+        return {**out, "latest_update": latest}
+
+    return _list_result(rows, len(rows), False, compact=compact)
+
+
 async def _list_program_backlog(client: TruePPMClient, program_id: str) -> dict[str, Any]:
     """The program's backlog — its intake pool of items, ranked by priority."""
     rows, total, truncated = await client.get_paginated(f"programs/{program_id}/backlog-items/")
@@ -2486,6 +2555,58 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("program_id", program_id)
         return await _get_program_health(client, program_id)
+
+    @tool()
+    async def list_status_updates(
+        project_id: str, limit: int = _STATUS_UPDATE_DEFAULT
+    ) -> dict[str, Any]:
+        """A project's posted status updates, newest first: the PM's own reports.
+
+        Each update has the project manager's call (``rag``: green, amber or red), their
+        ``narrative``, ``author_name`` and ``posted_at``, and ``computed_health``, the
+        plan's own band when it was posted. The call is a person's opinion and may
+        disagree with ``computed_health``: report both, and attribute the call to its
+        author rather than to TruePPM.
+
+        ``snapshot`` holds the facts the server froze at posting (P50, P80, CPM finish,
+        milestones, risks, decisions), each figure with its ``as_of`` and ``definition``.
+        They describe the plan then, not now; ``live_diff`` lists only the figures that
+        have moved since, with today's value. A figure with no ``value`` has a ``reason``.
+        ``decisions_withheld: true`` means decisions exist that you may not read, not that
+        there are none. ``snapshot_verified: false`` means the stored record was altered
+        after posting: say so and do not rely on it.
+
+        Returns an ``{items, total_count}`` envelope; ``truncated: true`` is added when
+        older updates exist. Read-only: an agent can never post an update.
+
+        Args:
+            project_id: The project's UUID.
+            limit: How many of the latest updates to return, 1 to 20 (default 5).
+        """
+        _require_uuid("project_id", project_id)
+        if not 1 <= limit <= _STATUS_UPDATE_MAX:
+            raise ToolError(f"limit must be from 1 to {_STATUS_UPDATE_MAX}.")
+        return await _list_status_updates(client, project_id, limit)
+
+    @tool()
+    async def list_program_status_updates(program_id: str) -> dict[str, Any]:
+        """The latest status update of every project in one program.
+
+        One row per project: ``project_id``, ``project_name``, ``accessible`` and
+        ``latest_update`` with the project manager's call (``rag``), the narrative's
+        ``first_line``, ``computed_health``, ``author_name`` and ``posted_at``. For the
+        full narrative and the frozen facts, call ``list_status_updates`` with the
+        project's id.
+
+        ``latest_update: null`` means the project has never posted one. ``accessible:
+        false`` means you are not a member of that project, so whether it has an update
+        is not shown: do not report it as having none.
+
+        Args:
+            program_id: The program's UUID.
+        """
+        _require_uuid("program_id", program_id)
+        return await _list_program_status_updates(client, program_id)
 
     @tool()
     async def list_program_backlog(program_id: str) -> dict[str, Any]:

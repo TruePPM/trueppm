@@ -191,6 +191,8 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "list_programs",
         "get_program_health",
         "list_program_backlog",
+        "list_status_updates",
+        "list_program_status_updates",
         "resolve_reference",
         "whoami",
     }

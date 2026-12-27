@@ -43,6 +43,7 @@ _ARG_VALUES: dict[str, Any] = {
     "baseline_id": "123e4567-e89b-12d3-a456-426614174005",
     "min_days": 1,
     "page": 1,
+    "limit": 3,
     "status": "IN_PROGRESS",
     "sprint": "s-1",
     "is_critical": True,
