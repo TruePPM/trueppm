@@ -234,7 +234,7 @@ If the links form a loop, the engine cannot date these tasks. The strip will nam
 
 A task that other work follows, but that follows nothing itself, is marked **has successors only · still needs a start**. A task whose only predecessor is a Backlog item is here too, because the engine leaves Backlog items out.
 
-- **Link N after…** picks one task the checked rows follow. Finish-to-start with no lag is the default. Before you add the links, a line shows the result: the new start, what happens to the project finish, and anyone it would push over 100%. Linking needs the Admin role or above.
+- **Link N after…** picks one task the checked rows follow. Finish-to-start with no lag is the default. Before you add the links, a line shows the result: the new start, what happens to the project finish, and anyone it would push over 100%. Linking needs the Scheduler role or above.
 - **Set start for N…** gives the checked rows one start date. A date in the past is allowed, with a note, and the tasks stay To do.
 - **Assign N to sprint…** moves them into a planned or active sprint. Work added to an active sprint waits to be accepted, as it does everywhere else.
 
