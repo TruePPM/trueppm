@@ -654,10 +654,10 @@ class ApiReadTokenAuthentication(OwnerScopedApiTokenAuthentication):
 
     def _refuse_write(self, request: Request) -> NoReturn:
         """Refuse an unsafe method with the ``capability_scope`` envelope."""
-        from trueppm_api.apps.agents.models import AgentActionRefusalReason, RefusalConstraint
-        from trueppm_api.apps.agents.refusal import mark_refusal
+        from trueppm_api.apps.access.permissions import _mark_policy_refusal
 
-        mark_refusal(request, AgentActionRefusalReason.POLICY, RefusalConstraint.CAPABILITY_SCOPE)
+        # ``RefusalConstraint.CAPABILITY_SCOPE``, spelled out: the core may not import agents.
+        _mark_policy_refusal(request, "capability_scope")
         raise exceptions.PermissionDenied
 
 

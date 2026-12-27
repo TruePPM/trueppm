@@ -95,8 +95,9 @@ them. A view that does not use a token authenticator at all cannot admit the tok
 - **Tampering.** No unsafe method authenticates. GETs that write are excluded.
 - **Information disclosure.** The main risk. Contained by the opt-in list, the binding, the
   required expiry and live membership. A wrong project and an unknown one are the same 401.
-- **Repudiation.** Mint and revoke are audited; refusals are recorded like those of other
-  tokens. Successful reads are not logged one by one, beyond `last_used_at`.
+- **Repudiation.** Mint and revoke are audited, and a rejected dead token (revoked, expired,
+  minter gone) leaves the same row as any other token. Successful reads and refusals of a
+  live token are not logged one by one; `last_used_at` shows the token is in use.
 - **Denial of service.** Each token has its own rate limit (`mcp_read`), on top of the
   view's throttles, which key on the minter.
 
