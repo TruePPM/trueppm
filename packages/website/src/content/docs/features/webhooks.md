@@ -113,13 +113,13 @@ Point a `slack`-format webhook at a Slack/Discord/Mattermost incoming-webhook UR
 
 ## Event types
 
-OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add thirteen more: `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`, for 32:
+OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fourteen more: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`, for 33:
 
 | Event | When fired |
 |-------|-----------|
 | `task.created` | A task is created |
 | `task.updated` | A task field is changed |
-| `task.deleted` | A task is deleted. From 0.5 this includes tasks deleted together in the Grid or the Schedule, one event for each |
+| `task.deleted` | A task is deleted. From 0.5 this includes tasks deleted together in the Grid or the Schedule, one event for each, a phase removed on the Workflow page, and tasks deleted offline once they sync |
 | `task.restored` | A deleted task comes back, through Undo or from Trash (ships in 0.5, see note) |
 | `task.assigned` | A task's assignee transitions from nobody to a user |
 | `task.assignee_changed` | A task is reassigned from one user to another |

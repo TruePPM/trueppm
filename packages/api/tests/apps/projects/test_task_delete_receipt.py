@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
@@ -500,6 +501,56 @@ def test_delete_and_restore_reach_history_and_webhooks(
 
     rows = list(Task.history.filter(id=t["move"].pk).order_by("history_date", "history_id"))
     assert [r.is_deleted for r in rows[-2:]] == [True, False]
+
+
+@pytest.mark.parametrize("path", ["phase", "sync"])
+def test_every_way_to_delete_a_task_tells_webhooks(
+    owner: Any, project: Project, path: str, django_capture_on_commit_callbacks: Any
+) -> None:
+    """A phase removed on the Workflow page and an offline delete are deletes too."""
+    t = _tree(project)
+    client = _client(owner)
+    Webhook.objects.create(
+        project=project,
+        url="https://hooks.example.com/t",
+        events=["task.deleted"],
+        secret="s3cret",
+        created_by=owner,
+    )
+    with (
+        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        if path == "phase":
+            resp = client.delete(f"/api/v1/projects/{project.pk}/phases/{t['move'].pk}/")
+        else:
+            # The child is named before its parent, and one id is unknown here.
+            ids = [str(t["frame"].pk), str(t["build"].pk), str(project.pk)]
+            resp = client.post(
+                f"/api/v1/projects/{project.pk}/sync/",
+                {
+                    "client_batch_id": str(uuid.uuid4()),
+                    "last_pulled_at": 0,
+                    "changes": {"tasks": {"created": [], "updated": [], "deleted": ids}},
+                },
+                format="json",
+            )
+    assert resp.status_code in (200, 204), resp.content
+    root = t["move"] if path == "phase" else t["build"]
+    links = {
+        str(pk) for pk in Dependency.objects.filter(is_deleted=True).values_list("pk", flat=True)
+    }
+    ((project_id, _, payload),) = [
+        c.args for c in dispatch.call_args_list if c.args[1] == "task.deleted"
+    ]
+    assert project_id == str(project.pk)
+    assert (payload["id"], payload["project"], payload["actor"]) == (
+        str(root.pk),
+        str(project.pk),
+        owner.pk,
+    )
+    assert payload["subtree_count"] == (0 if path == "phase" else 2)
+    assert set(payload["links_removed"]) == links and links
 
 
 def test_a_batch_nobody_listens_to_dispatches_nothing(

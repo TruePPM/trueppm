@@ -7727,6 +7727,11 @@ def _announce_deleted_tasks(receipt: dict[str, Any], project_id: str) -> None:
     _dispatch_webhook_batch(project_id, "task.deleted", webhook_payloads(receipt, project_id))
 
 
+def task_deletes_have_webhooks(project_id: str) -> bool:
+    """Whether a caller that shows nobody a receipt needs to build one at all."""
+    return bool(_webhook_dispatch().project_event_has_subscribers(project_id, "task.deleted"))
+
+
 def _dispatch_webhook_batch(
     project_id: str, event_type: str, payloads: list[dict[str, Any]]
 ) -> None:
@@ -13184,14 +13189,12 @@ def _register_bulk_commit_hooks(
         transaction.on_commit(_broadcast_dependencies_bulk_created)
 
     if out.dep_deleted_ids:
-        deleted_links = list(out.dep_deleted_ids)
-
-        def _announce_deleted_links(ids: list[str] = deleted_links) -> None:
-            for dep_id in ids:
-                broadcast_board_event(project_id, "dependency_deleted", {"id": dep_id})
-                _dispatch_webhooks(project_id, "dependency.deleted", {"id": dep_id})
-
-        transaction.on_commit(_announce_deleted_links)
+        # One frame for the batch: clients refetch tasks and links on it, and up to 500
+        # `dependency_deleted` frames would each cost every open client a refetch.
+        transaction.on_commit(lambda: broadcast_board_event(project_id, "tasks_restructured", {}))
+        _dispatch_webhook_batch(
+            project_id, "dependency.deleted", [{"id": dep_id} for dep_id in out.dep_deleted_ids]
+        )
     # #867: a row pulled the project start earlier — collaborators must
     # re-fetch the boundary, which tasks_bulk_mutated does not carry.
     if out.project_start_shifted:
@@ -19198,10 +19201,18 @@ class PhaseViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVie
             )
         project_id_str = str(instance.project_id)
         task_id_str = str(instance.pk)
+        snapshot = (
+            snapshot_before_delete(project_id_str, [instance])
+            if task_deletes_have_webhooks(project_id_str)
+            else None
+        )
         instance.soft_delete()
         from trueppm_api.apps.projects import amend
 
         amend.record_from_request(self.request, instance.project, "delete", [instance.pk])
+        receipt = build_receipt(snapshot, [], self.request.user)
+        if receipt is not None:
+            _announce_deleted_tasks(receipt, project_id_str)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id_str, "task_deleted", {"id": task_id_str})
         )
