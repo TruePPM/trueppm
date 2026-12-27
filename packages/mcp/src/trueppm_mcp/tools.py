@@ -108,6 +108,20 @@ def _require_uuid(name: str, value: object) -> None:
         raise ToolError(f"{name} must be a UUID, for example 123e4567-e89b-12d3-a456-426614174000.")
 
 
+def _refuse_blank(**filters: str | None) -> None:
+    """Reject a blank filter value before any request is built.
+
+    The server reads a blank query parameter as "not given", so forwarding one would
+    answer with the unfiltered set and nothing to say so (#5573).
+
+    Raises:
+        ToolError: a supplied value is empty or only whitespace.
+    """
+    for name, value in filters.items():
+        if value is not None and not value.strip():
+            raise ToolError(f"{name} must not be blank. Omit it instead.")
+
+
 # ---------------------------------------------------------------------------
 # Compaction helpers
 # ---------------------------------------------------------------------------
@@ -973,7 +987,8 @@ def _window_params(
     """Validate and build the date-window and resource query params.
 
     Raises:
-        ToolError: a date is not ``YYYY-MM-DD`` or a resource id is not a UUID.
+        ToolError: a date is not ``YYYY-MM-DD``, a resource id is not a UUID, or
+            ``resource_ids`` is an empty list.
     """
     params: dict[str, Any] = {}
     for name, value in (("start", start), ("end", end)):
@@ -984,7 +999,10 @@ def _window_params(
         except (TypeError, ValueError):
             raise ToolError(f"{name} must be a date written YYYY-MM-DD.") from None
         params[name] = value
-    if resource_ids:
+    if resource_ids is not None:
+        # An empty list would drop the filter and return every resource.
+        if not resource_ids:
+            raise ToolError("resource_ids must not be empty. Omit it instead.")
         for resource_id in resource_ids:
             _require_uuid("resource_ids", resource_id)
         params["resource"] = resource_ids
@@ -1487,6 +1505,16 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
                 it). Needs Dependencies read.
         """
         _require_uuid("project_id", project_id)
+        _refuse_blank(
+            status=status,
+            sprint=sprint,
+            type=type,
+            q=q,
+            owner=owner,
+            label=label,
+            due=due,
+            epic=epic,
+        )
         return await _list_tasks(
             client,
             project_id,
@@ -2339,9 +2367,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         # The server reads a blank value as "not given", which would widen the
         # answer (a blank label or provider would bring files back) or, for
         # cursor, restart at the first page. Omitting the argument says that.
-        for name, value in (("q", q), ("label", label), ("provider", provider), ("cursor", cursor)):
-            if value is not None and not value.strip():
-                raise ToolError(f"{name} must not be blank. Omit it instead.")
+        _refuse_blank(q=q, label=label, provider=provider, cursor=cursor)
         if q is not None and len(q.strip()) > _ASSET_MAX_Q_LEN:
             raise ToolError(f"q must be {_ASSET_MAX_Q_LEN} characters or fewer.")
         return await _list_my_assets(

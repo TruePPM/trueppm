@@ -311,7 +311,11 @@ def _add_attachments(
 
     metadata: list[dict[str, Any]] = []
     copied = 0
-    qs = TaskAttachment.objects.filter(task__project_id=project_id, is_deleted=False)
+    # Files on a deleted task are left out (#5570): the task is in neither
+    # seed.json nor the MS Project file, so they would belong to nothing.
+    qs = TaskAttachment.objects.filter(
+        task__project_id=project_id, task__is_deleted=False, is_deleted=False
+    )
     for att in qs.iterator():
         # External-link attachments have no binary — record the link, no tar member.
         if not att.file:

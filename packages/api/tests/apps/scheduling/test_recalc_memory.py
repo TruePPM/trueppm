@@ -349,3 +349,31 @@ def test_first_pass_recalc_peak_per_task_is_bounded() -> None:
         f"bound is {_PEAK_KIB_PER_TASK}. Something on the recalc path now holds O(N) "
         "memory it did not before — see #3831 for how to profile it."
     )
+
+
+_N_TASKS_LARGE = 10_000
+
+_PEAK_KIB_PER_TASK_LARGE = 6.9
+"""Traced peak of a first-ever pass, per task, at 10,000 tasks (#3831). Measured: 7.04
+KiB while the engine's input and output instances lived through the write-back, 5.96
+after releasing them, and 7.82 with the released instances but the whole task row
+loaded. The bound sits between the last two (about 16% above the current figure), so
+unlike the 2,000-task bound it does fail when a loader goes back to whole rows."""
+
+
+@pytest.mark.django_db
+@pytest.mark.timeout(600)  # tracemalloc plus coverage slows a 10k pass several-fold
+def test_first_pass_recalc_peak_per_task_is_bounded_at_10k() -> None:
+    """The bound tight enough to catch a whole-row load or retained engine instances."""
+    project = _flat_chain_project(_N_TASKS_LARGE)
+
+    peak = _traced_peak_bytes(str(project.pk))
+
+    written = Task.objects.filter(project=project, early_start__isnull=False).count()
+    assert written == _N_TASKS_LARGE, "fixture premise: the pass writes every row"
+    per_task_kib = peak / _N_TASKS_LARGE / 1024
+    assert per_task_kib < _PEAK_KIB_PER_TASK_LARGE, (
+        f"full recalc traced peak is {per_task_kib:.2f} KiB/task at {_N_TASKS_LARGE} tasks; "
+        f"bound is {_PEAK_KIB_PER_TASK_LARGE}. Check the task load (recalc_tasks_prefetch) "
+        "and what stays referenced after the engine call (#3831)."
+    )
