@@ -1445,6 +1445,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         infer one from ``health`` or ``schedule_health``.
 
         Cite ``overview.next_milestone`` by its ``qualified_id`` (``PLAT-T-10``).
+        A milestone ``forecast`` is a P50 to P80 band: give both dates with ``confidence``
+        (not a probability), say when ``is_stale``, and give ``reason`` when not computed.
 
         Args:
             project_id: The project's UUID.
@@ -2227,6 +2229,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Cite the target milestone and its predecessors by the ``qualified_id`` fields
         on ``target_milestone_detail``.
+        A milestone ``forecast`` is a P50 to P80 band: give both dates with ``confidence``
+        (not a probability), say when ``is_stale``, and give ``reason`` when not computed.
 
         Args:
             project_id: The project's UUID.
@@ -2240,6 +2244,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Cite the target milestone and its predecessors by the ``qualified_id`` fields
         on ``target_milestone_detail``.
+        A milestone ``forecast`` is a P50 to P80 band: give both dates with ``confidence``
+        (not a probability), say when ``is_stale``, and give ``reason`` when not computed.
 
         Args:
             sprint_id: The sprint's UUID.
@@ -2282,6 +2288,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         verdict as given rather than re-deriving it from the series.
 
         Cite the sprint's target milestone by ``sprint.target_milestone_detail.qualified_id``.
+        A milestone ``forecast`` is a P50 to P80 band: give both dates with ``confidence``
+        (not a probability), say when ``is_stale``, and give ``reason`` when not computed.
 
         Args:
             sprint_id: The sprint's UUID.
