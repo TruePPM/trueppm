@@ -278,7 +278,7 @@ A new endpoint is covered as soon as it is routed. It asserts that:
 
 Exceptions are written in the file with a reason, and an exception that no longer applies
 fails the test. The space is finite, so all of it is checked rather than a random sample.
-It takes under a minute and runs in the normal `api:test` job.
+It takes about a minute on an idle machine and runs in the normal `api:test` job.
 
 Two limits: ids of other objects (a sprint, a risk) are random, so a route that looks one of
 those up first answers 404 before its own role check runs. And the harness does not judge
