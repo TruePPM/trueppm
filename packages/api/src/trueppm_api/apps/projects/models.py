@@ -2152,6 +2152,12 @@ class Project(MethodologyStampedModel):
     # engine's message stays in the Admin-only ``FailedTask.error_detail``. Bulk
     # ``.update()`` bookkeeping like ``recalculated_at``, excluded from history.
     schedule_failed_at = models.DateTimeField(null=True, blank=True)
+    # ``last_sync_version`` as the last successful recalculation left it, its own
+    # write-back stamps included, so those never read as edits. Held back while a newer
+    # recalculation is already queued: the write that queued it was not in this run
+    # (``scheduling.services.recalculated_version_expr``). Null until the first pass
+    # after upgrade. Bulk ``.update()`` bookkeeping like ``recalculated_at``.
+    recalculated_version = models.BigIntegerField(null=True, blank=True, editable=False)
 
     # The project's sync sequence (ADR-0686, #2491). Every synced row in this
     # project draws its `sync_seq` from here via
@@ -2239,6 +2245,7 @@ class Project(MethodologyStampedModel):
             "created_at",
             "recalculated_at",
             "schedule_failed_at",
+            "recalculated_version",
             "last_sync_version",
             "tombstone_floor",
             "deleted_at",

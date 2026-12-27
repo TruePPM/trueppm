@@ -669,6 +669,12 @@ async def _get_task_classification(
     return _compact_mapping(payload if isinstance(payload, Mapping) else {})
 
 
+async def _get_unscheduled(client: TruePPMClient, project_id: str) -> dict[str, Any]:
+    """A project's unscheduled work by bucket, as the server splits it."""
+    payload = await client.get(f"projects/{project_id}/unscheduled/")
+    return dict(payload) if isinstance(payload, Mapping) else {}
+
+
 async def _get_board_state(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """Board columns composed with the project's task cards (two endpoints)."""
     board_config = await client.get(f"projects/{project_id}/board-config/")
@@ -1585,6 +1591,28 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         _require_uuid("task_id", task_id)
         return await _get_task_classification(client, project_id, task_id)
+
+    @tool()
+    async def get_unscheduled(project_id: str) -> dict[str, Any]:
+        """Tasks with no planned start, split by what each one is waiting for. Read-only.
+
+        ``counts.placeable``: linked after work the engine schedules, so the engine already
+        has a start for a person to accept; ``placeable`` lists each with its ``start``,
+        ``finish`` and the ``predecessor_id`` behind them. ``counts.unlinked``: nothing
+        links the task to the plan, so its computed start is only the project start. Do not
+        offer that date; suggest a link, a start or a sprint. ``backlog`` and ``targeted``
+        rows are unscheduled by design: do not add them to the other two.
+
+        ``_provenance`` says which engine run the dates came from. ``stale: true`` means a
+        recalculation is outstanding and the dates are about to change; ``computable:
+        false`` means the last one failed, and ``cycle`` names the tasks in the loop when a
+        loop is why.
+
+        Args:
+            project_id: The project's UUID.
+        """
+        _require_uuid("project_id", project_id)
+        return await _get_unscheduled(client, project_id)
 
     @tool()
     async def get_board_state(project_id: str) -> dict[str, Any]:

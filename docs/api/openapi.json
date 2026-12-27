@@ -31123,6 +31123,103 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/dependencies/dry-run/": {
+            "post": {
+                "operationId": "project_dependency_dry_run",
+                "description": "What linking tasks after one predecessor would do, without linking them.\n\nRuns the engine on the stored network and on the network with the links added. Any\nproject member may ask; per-person load is gated inside, as on the schedule what-if.",
+                "summary": "Preview linking tasks after one predecessor (read-only)",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LinkDryRunRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LinkDryRunRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LinkDryRunRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LinkDryRunResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Invalid body, a task the engine does not schedule in this project, a summary task as a successor, or links the engine refuses (a loop)."
+                    },
+                    "404": {
+                        "description": "Unknown project."
+                    },
+                    "429": {
+                        "description": "Throttled; see Retry-After."
+                    },
+                    "503": {
+                        "description": "`schedule_busy`: every CPM slot is in use. See Retry-After."
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/export/": {
             "get": {
                 "operationId": "v1_projects_export_retrieve",
@@ -37862,6 +37959,255 @@
                     },
                     "400": {
                         "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{id}/unscheduled/": {
+            "get": {
+                "operationId": "project_unscheduled",
+                "description": "A project's unscheduled work, split by what each task is waiting for.\n\nAny project member may read it: every id in it is a task they can already list.",
+                "summary": "Unscheduled work, split by what it is waiting for",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unscheduled"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "description": "Unknown project."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{id}/unscheduled/accept/": {
+            "post": {
+                "operationId": "project_unscheduled_accept",
+                "description": "Commit the engine's start on the named tasks, as one change.\n\nEach task takes the start stored now, through the same row checks as a bulk edit, with\none recalculation and one broadcast. If the plan or its dates moved since the caller\nread them the request is refused whole: the dates would not be the ones they agreed to.",
+                "summary": "Accept the engine's start on unscheduled tasks",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UnscheduledAcceptRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UnscheduledAcceptRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UnscheduledAcceptRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnscheduledAcceptResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown project."
+                    },
+                    "409": {
+                        "description": "`stale_schedule`: `plan_version` or `computed_at` no longer matches, a recalculation is outstanding, or the last one failed. Nothing was written."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -72177,7 +72523,7 @@
         },
         "/api/v1/tasks/{id}/restore/": {
             "post": {
-                "operationId": "v1_tasks_restore_create_2",
+                "operationId": "v1_tasks_restore_create",
                 "description": "Un-tombstone a soft-deleted task and its cascade, atomically (#2078, ADR-0494).\n\nThe faithful inverse of ``perform_destroy``: restores the task, its ``is_subtask``\nsubtree, and every dependency edge that both-endpoints-live allows — the real\nrecovery the create-a-new-row Undo only approximated. Resource assignments were\nnever tombstoned, so they return with the row.\n\nSame gate as delete (``IsProjectMemberWriteOrOwn`` — Admin+ or the assignee). A\nsecond restore of an already-live task returns **404**: it is no longer in the\ncaller's trash, so the lookup fails closed rather than re-applying. The whole\nrestore runs in one ``transaction.atomic()`` block — a mid-way failure rolls back\nrather than leaving a half-restored subtree. ``server_version`` is bumped on every\nrestored row so offline clients re-materialize them (ADR-0202).\n\n``undo_token`` from the delete receipt makes it an Undo until the token expires:\nthe sprint removal is reverted instead of the task being gated as an addition.\nWithout one, or with an expired one, it is a restore from Trash (ADR-1719).",
                 "summary": "Restore a soft-deleted task, its subtree, and its dependency edges",
                 "parameters": [
@@ -73254,7 +73600,7 @@
         },
         "/api/v1/tasks/restore/": {
             "post": {
-                "operationId": "v1_tasks_restore_create",
+                "operationId": "v1_tasks_restore_batch",
                 "description": "Restore every task one delete removed, all or none (ADR-1719).\n\nThe batch is named by the token the server signed for that delete, never by a\nlist of ids from the client. Each task passes the same object check the single\nrestore runs, so a token cannot outlive a lost membership or role.",
                 "summary": "Undo one delete, however many tasks it removed",
                 "tags": [
@@ -80888,6 +81234,27 @@
     },
     "components": {
         "schemas": {
+            "AcceptRefusal": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "`not_placeable`, or a row code of `POST /projects/{id}/tasks/bulk/`."
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "id",
+                    "message"
+                ]
+            },
             "AcceptanceCriterion": {
                 "type": "object",
                 "description": "Read/write serializer for a story's acceptance criteria (ADR-0105 §2).\n\nThe review trail (``met_by``/``met_at``) is read-only and exposed as the criterion's\nstatus with attribution; it is never aggregated to a PMO surface and never rendered as\na per-person column (the VoC privacy guard). ``met`` is set by ticking the criterion;\nthe service layer stamps ``met_by``/``met_at`` when that happens.",
@@ -81074,6 +81441,23 @@
                     "criteria_total",
                     "dor_ready",
                     "task"
+                ]
+            },
+            "AcceptedStart": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "planned_start": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "id",
+                    "planned_start"
                 ]
             },
             "ActionEnum": {
@@ -90034,6 +90418,128 @@
                 "description": "* `draft` - Draft\n* `active` - Active",
                 "x-trueppm-enum": "open"
             },
+            "LinkDryRunRequest": {
+                "type": "object",
+                "properties": {
+                    "predecessor_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "successor_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 500,
+                        "minItems": 1
+                    },
+                    "type": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DepTypeEnum"
+                            }
+                        ],
+                        "default": "FS"
+                    },
+                    "lag": {
+                        "type": "integer",
+                        "maximum": 3650,
+                        "minimum": -3650,
+                        "default": 0,
+                        "description": "Calendar days."
+                    }
+                },
+                "required": [
+                    "predecessor_id",
+                    "successor_ids"
+                ]
+            },
+            "LinkDryRunResponse": {
+                "type": "object",
+                "properties": {
+                    "starts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LinkedStart"
+                        }
+                    },
+                    "finish_change": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/WhatIfFinish"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "over_allocated": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhatIfLoadItem"
+                        },
+                        "description": "People the links would push over 100%, each with the first week it happens. Empty when the caller may only see the count (see the schedule what-if's `people_load`)."
+                    },
+                    "over_allocated_count": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "description": "Why there is no answer: the project is above the recompute ceiling.\n\n* `project_above_live_preview_ceiling` - project_above_live_preview_ceiling",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ScheduleWhatIfResponseReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "_provenance": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AnswerProvenance"
+                            }
+                        ],
+                        "title": " provenance"
+                    }
+                },
+                "required": [
+                    "_provenance",
+                    "finish_change",
+                    "over_allocated",
+                    "over_allocated_count",
+                    "reason",
+                    "starts"
+                ]
+            },
+            "LinkedStart": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "current_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "finish": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "current_start",
+                    "finish",
+                    "start",
+                    "task_id"
+                ]
+            },
             "LoadBandEnum": {
                 "enum": [
                     "on-track",
@@ -98652,6 +99158,50 @@
                     "pinned_at",
                     "program_id",
                     "program_name"
+                ]
+            },
+            "PlaceableTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "predecessor_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The predecessor that drives the start, or the latest-finishing one. It can be a task in another project, linked by an accepted cross-project dependency."
+                    },
+                    "dep_type": {
+                        "$ref": "#/components/schemas/DepTypeEnum"
+                    },
+                    "lag": {
+                        "type": "integer",
+                        "description": "Calendar days."
+                    },
+                    "predecessor_count": {
+                        "type": "integer"
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "The engine's start. Null until the first recalculation."
+                    },
+                    "finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "dep_type",
+                    "finish",
+                    "id",
+                    "lag",
+                    "predecessor_count",
+                    "predecessor_id",
+                    "start"
                 ]
             },
             "PointsEnum": {
@@ -121104,13 +121654,22 @@
             },
             "TaskBulkDependencyBucketRequest": {
                 "type": "object",
-                "description": "The ``dependencies`` bucket. Only ``created`` is accepted in 0.4.",
+                "description": "The ``dependencies`` bucket: links to create, or links of this project to delete.\n\nOne or the other per request, so a rejected entry's ``index`` names one list.",
                 "properties": {
                     "created": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/TaskBulkDependencyRequest"
                         },
+                        "maxItems": 500
+                    },
+                    "deleted": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "Ids of links between two tasks of this project. A cross-project link is `not_found` here; delete it with `DELETE /dependencies/{id}/`.",
                         "maxItems": 500
                     }
                 }
@@ -121162,10 +121721,19 @@
                         "items": {
                             "$ref": "#/components/schemas/TaskBulkProblemEntry"
                         }
+                    },
+                    "deleted": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Links this request deleted."
                     }
                 },
                 "required": [
                     "applied",
+                    "deleted",
                     "rejected"
                 ]
             },
@@ -126990,6 +127558,188 @@
                 "type": "string",
                 "description": "* `leave` - leave\n* `chain_in_list_order` - chain_in_list_order\n* `start_on_floor` - start_on_floor",
                 "x-trueppm-enum": "open"
+            },
+            "Unscheduled": {
+                "type": "object",
+                "properties": {
+                    "counts": {
+                        "$ref": "#/components/schemas/UnscheduledCounts"
+                    },
+                    "placeable": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlaceableTask"
+                        }
+                    },
+                    "unlinked_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    "successor_only_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The `unlinked_ids` that other work follows. They still need a start."
+                    },
+                    "targeted": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "uuid"
+                            }
+                        },
+                        "description": "Task ids by the id of the sprint they are targeted to."
+                    },
+                    "cycle": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "nullable": true,
+                        "description": "When a dependency loop is why the dates are not computable: the tasks in it, in order, the first repeated at the end."
+                    },
+                    "_provenance": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/UnscheduledProvenance"
+                            }
+                        ],
+                        "title": " provenance"
+                    }
+                },
+                "required": [
+                    "_provenance",
+                    "counts",
+                    "cycle",
+                    "placeable",
+                    "successor_only_ids",
+                    "targeted",
+                    "unlinked_ids"
+                ]
+            },
+            "UnscheduledAcceptRequest": {
+                "type": "object",
+                "properties": {
+                    "task_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 500,
+                        "minItems": 1
+                    },
+                    "plan_version": {
+                        "type": "integer",
+                        "description": "`_provenance.plan_version` as read."
+                    },
+                    "computed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "`_provenance.computed_at` as read."
+                    }
+                },
+                "required": [
+                    "computed_at",
+                    "plan_version",
+                    "task_ids"
+                ]
+            },
+            "UnscheduledAcceptResponse": {
+                "type": "object",
+                "properties": {
+                    "accepted": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AcceptedStart"
+                        }
+                    },
+                    "rejected": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AcceptRefusal"
+                        }
+                    }
+                },
+                "required": [
+                    "accepted",
+                    "rejected"
+                ]
+            },
+            "UnscheduledCounts": {
+                "type": "object",
+                "properties": {
+                    "placeable": {
+                        "type": "integer",
+                        "description": "To do tasks linked after work the engine schedules, waiting to be accepted."
+                    },
+                    "unlinked": {
+                        "type": "integer",
+                        "description": "To do tasks with no predecessor the engine schedules."
+                    },
+                    "unlinked_with_resources": {
+                        "type": "integer",
+                        "description": "How many of `unlinked` have a person assigned with units above 0."
+                    },
+                    "backlog": {
+                        "type": "integer",
+                        "description": "Backlog items with no sprint. Unscheduled by design; in neither count above."
+                    },
+                    "targeted": {
+                        "type": "integer",
+                        "description": "Backlog items targeted to a sprint, which dates them."
+                    }
+                },
+                "required": [
+                    "backlog",
+                    "placeable",
+                    "targeted",
+                    "unlinked",
+                    "unlinked_with_resources"
+                ]
+            },
+            "UnscheduledProvenance": {
+                "type": "object",
+                "description": "Which engine run the dates came from, and whether they still stand.",
+                "properties": {
+                    "engine_version": {
+                        "type": "string"
+                    },
+                    "plan_version": {
+                        "type": "integer",
+                        "description": "Send this back to accept the dates."
+                    },
+                    "computed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the last recalculation finished. Send this back to accept the dates."
+                    },
+                    "stale": {
+                        "type": "boolean",
+                        "description": "The plan changed after `computed_at` and a recalculation is queued or running, so the dates are about to be replaced."
+                    },
+                    "computable": {
+                        "type": "boolean",
+                        "description": "False while the last recalculation failed; the dates are then the previous ones."
+                    }
+                },
+                "required": [
+                    "computable",
+                    "computed_at",
+                    "engine_version",
+                    "plan_version",
+                    "stale"
+                ]
             },
             "UserDefinedMentionGroupRead": {
                 "type": "object",

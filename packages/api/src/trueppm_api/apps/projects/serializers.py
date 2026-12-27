@@ -9446,7 +9446,10 @@ class TaskBulkDependencySerializer(serializers.Serializer[Any]):
 
 
 class TaskBulkDependencyBucketSerializer(serializers.Serializer[Any]):
-    """The ``dependencies`` bucket. Only ``created`` is accepted in 0.4."""
+    """The ``dependencies`` bucket: links to create, or links of this project to delete.
+
+    One or the other per request, so a rejected entry's ``index`` names one list.
+    """
 
     created = serializers.ListField(
         child=TaskBulkDependencySerializer(),
@@ -9454,6 +9457,21 @@ class TaskBulkDependencyBucketSerializer(serializers.Serializer[Any]):
         default=list,
         max_length=TASK_BULK_MAX_DEPENDENCIES,
     )
+    deleted = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        default=list,
+        max_length=TASK_BULK_MAX_DEPENDENCIES,
+        help_text=(
+            "Ids of links between two tasks of this project. A cross-project link is "
+            "`not_found` here; delete it with `DELETE /dependencies/{id}/`."
+        ),
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("created") and attrs.get("deleted"):
+            raise serializers.ValidationError("Send created or deleted links, not both.")
+        return attrs
 
 
 #: Caller-declared provenance for rows this batch *creates* (#3038, ADR-0786).
@@ -9643,9 +9661,15 @@ class TaskBulkSerializer(serializers.Serializer[Any]):
         # A placement is a whole request on its own: mixing it with hand-written rows
         # would leave two answers to "what is this task's start" in one batch.
         placement = attrs.get("place_by_dependencies")
-        if placement is None and not attrs.get("operations"):
+        links = attrs.get("dependencies") or {}
+        has_links = bool(links.get("created") or links.get("deleted"))
+        if placement is None and not attrs.get("operations") and not has_links:
             raise serializers.ValidationError(
-                {"operations": ["Send operations, or a place_by_dependencies action."]}
+                {
+                    "operations": [
+                        "Send operations, dependencies, or a place_by_dependencies action."
+                    ]
+                }
             )
         if placement is not None and (attrs.get("operations") or attrs.get("dependencies")):
             raise serializers.ValidationError(

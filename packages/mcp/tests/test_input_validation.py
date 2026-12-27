@@ -28,6 +28,7 @@ _ID_TOOLS: list[tuple[str, dict[str, Any]]] = [
     ("list_tasks", {"project_id": _UUID}),
     ("get_task", {"task_id": _UUID}),
     ("get_task_classification", {"project_id": _UUID, "task_id": _UUID}),
+    ("get_unscheduled", {"project_id": _UUID}),
     ("get_board_state", {"project_id": _UUID}),
     ("get_schedule_summary", {"project_id": _UUID}),
     ("list_risks", {"project_id": _UUID}),

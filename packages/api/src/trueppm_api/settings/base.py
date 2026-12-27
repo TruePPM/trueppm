@@ -2830,6 +2830,12 @@ SPECTACULAR_SETTINGS = {
         ),
         "VisibilityEnum": "trueppm_api.apps.projects.models.Visibility.choices",
         "ScheduleWhatIfModeEnum": "trueppm_api.apps.projects.schedule_whatif.MODES",
+        # #2986: the link dry run reads the same reason and link types under its own field
+        # names; pinned so the published names stay.
+        "ScheduleWhatIfResponseReasonEnum": ["project_above_live_preview_ceiling"],
+        "DepTypeEnum": "trueppm_api.apps.projects.models.DEPENDENCY_TYPE_CHOICES",
+        # #1779: what a delete did to a sprint's scope; two of the kinds above.
+        "DeleteSprintImpactKindEnum": ["injection", "removal"],
         # #1410: bulk invite per-row result; `outcome` is generic enough to collide.
         "BulkInviteOutcomeEnum": ["invited", "already_pending", "already_member"],
         # First-run onboarding: `state` and `stage` are generic field names; pinned so a

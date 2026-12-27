@@ -279,6 +279,7 @@
 -++++++  GET api/v1/projects/<pk>/retrospective/carryover/::retro_carryover
 --+++++  GET api/v1/projects/<pk>/sprint-forecast/::get
 --+++++  GET api/v1/projects/<pk>/sprint-health/::get
+--+++++  GET api/v1/projects/<pk>/unscheduled/::get
 --+++++  GET api/v1/projects/<pk>/velocity/::get
 --+++++  GET api/v1/projects/<pk>/views/::get
 --+++++  GET api/v1/projects/<project_pk>/api-token-audit/::get
@@ -584,6 +585,7 @@
 -------  POST api/v1/projects/<pk>/acceptance-results/::post
 ---++++  POST api/v1/projects/<pk>/board-views/::post
 -++++++  POST api/v1/projects/<pk>/commit/::post
+--+++++  POST api/v1/projects/<pk>/dependencies/dry-run/::post
 -------  POST api/v1/projects/<pk>/task-sync/::post
 ---++++  POST api/v1/projects/<pk>/tasks/<task_id>/indent/::post
 ---++++  POST api/v1/projects/<pk>/tasks/<task_id>/outdent/::post
@@ -592,6 +594,7 @@
 ---+-++  POST api/v1/projects/<pk>/tasks/group/::post
 ---++++  POST api/v1/projects/<pk>/tasks/reorder/::post
 ---+-++  POST api/v1/projects/<pk>/tasks/ungroup/::post
+---+-++  POST api/v1/projects/<pk>/unscheduled/accept/::post
 --+++++  POST api/v1/projects/<pk>/views/apply-seed/::post
 --+++++  POST api/v1/projects/<pk>/views/reset/::post
 -----++  POST api/v1/projects/<project_pk>/api-tokens/::create

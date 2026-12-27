@@ -2045,6 +2045,7 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
             f"/api/v1/projects/{pid}/monte-carlo/whatif/?task_id={w['task'].id}&duration_delta=1"
         ),
         "ScheduleWhatIfView": f"/api/v1/projects/{pid}/schedule/whatif/",
+        "UnscheduledView": f"/api/v1/projects/{pid}/unscheduled/",
     }
 
 

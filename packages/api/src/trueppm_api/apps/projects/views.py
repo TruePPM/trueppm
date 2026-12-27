@@ -228,6 +228,7 @@ from trueppm_api.apps.projects.program_rollup import (
     spi_health_band,
     task_is_cpm_rollup_expr,
     task_is_phase_expr,
+    task_is_summary_expr,
     task_percent_complete_rollup_expr,
 )
 from trueppm_api.apps.projects.program_schedule import (
@@ -1052,6 +1053,9 @@ class TaskBulkDependencyResultSerializer(serializers.Serializer[Any]):
 
     applied = TaskBulkDependencyAppliedSerializer(many=True)
     rejected = TaskBulkProblemEntrySerializer(many=True)
+    deleted = serializers.ListField(
+        child=serializers.UUIDField(), help_text="Links this request deleted."
+    )
 
 
 class TaskBulkPlacedSerializer(serializers.Serializer[Any]):
@@ -5698,20 +5702,7 @@ def annotate_tasks_queryset(
     # literals with empty params lists (no user input interpolated); the ltree/CTE
     # expressions can't be expressed in the ORM.
     qs = qs.annotate(
-        # nosemgrep: avoid-raw-sql
-        is_summary=RawSQL(
-            "EXISTS("
-            "  SELECT 1 FROM projects_task c"
-            "  WHERE c.project_id = projects_task.project_id"
-            "    AND c.is_deleted = false"
-            "    AND c.id != projects_task.id"
-            "    AND c.wbs_path IS NOT NULL"
-            "    AND projects_task.wbs_path IS NOT NULL"
-            "    AND c.wbs_path ~ (projects_task.wbs_path::text || '.*{1}')::lquery"
-            ")",
-            [],
-            output_field=BooleanField(),
-        ),
+        is_summary=task_is_summary_expr(),
         # is_phase = has at least one direct child that is NOT a subtask, i.e.
         # a structural (WBS) child. A phase's status, percent, and time roll up from
         # its children; its three-point estimate and assignee have no rollup (#5211). None of
@@ -9065,6 +9056,7 @@ class TaskViewSet(
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(
+        operation_id="v1_tasks_restore_batch",
         summary="Undo one delete, however many tasks it removed",
         request=TaskBatchRestoreSerializer,
         responses={
@@ -13186,6 +13178,16 @@ def _register_bulk_commit_hooks(
             broadcast_board_event(project_id, "dependencies_bulk_created", {"dependency_ids": ids})
 
         transaction.on_commit(_broadcast_dependencies_bulk_created)
+
+    if out.dep_deleted_ids:
+        deleted_links = list(out.dep_deleted_ids)
+
+        def _announce_deleted_links(ids: list[str] = deleted_links) -> None:
+            for dep_id in ids:
+                broadcast_board_event(project_id, "dependency_deleted", {"id": dep_id})
+                _dispatch_webhooks(project_id, "dependency.deleted", {"id": dep_id})
+
+        transaction.on_commit(_announce_deleted_links)
     # #867: a row pulled the project start earlier — collaborators must
     # re-fetch the boundary, which tasks_bulk_mutated does not carry.
     if out.project_start_shifted:
@@ -13296,6 +13298,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             InvalidGraphInput,
             apply_dependency_edges,
             apply_task_operations,
+            delete_dependency_edges,
         )
 
         project = get_object_or_404(Project, pk=pk, is_deleted=False)
@@ -13309,9 +13312,9 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         serializer.is_valid(raise_exception=True)
 
         operations: list[dict[str, Any]] = serializer.validated_data["operations"]
-        edge_rows: list[dict[str, Any]] = (serializer.validated_data.get("dependencies") or {}).get(
-            "created"
-        ) or []
+        links = serializer.validated_data.get("dependencies") or {}
+        edge_rows: list[dict[str, Any]] = links.get("created") or []
+        deleted_links: list[str] = links.get("deleted") or []
         # #3038: a caller-declared origin (validated against TASK_BULK_ORIGIN_SOURCE_KINDS
         # by the serializer) maps to the source_kind stamped on every row this batch
         # creates. No origin declared → TaskSource.HAND, the BulkContext field default —
@@ -13391,6 +13394,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             try:
                 if placement_spec is None:
                     dep_recalc_ids = apply_dependency_edges(edge_rows, ctx, out)
+                    dep_recalc_ids |= delete_dependency_edges(deleted_links, ctx, out)
             except InvalidGraphInput as exc:
                 # Malformed graph input is not a cycle: there is no identified cycle
                 # path, so there is no principled subset of edges to reject. 400 on
@@ -13453,7 +13457,11 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 "applied": out.applied,
                 "rejected": out.rejected,
                 "skipped": out.skipped,
-                "dependencies": {"applied": out.dep_applied, "rejected": out.dep_rejected},
+                "dependencies": {
+                    "applied": out.dep_applied,
+                    "rejected": out.dep_rejected,
+                    "deleted": out.dep_deleted_ids,
+                },
                 # #3037 facet B: one credential, two permission floors. Task rows are
                 # gated at this view (IsProjectMemberWrite + IsProjectPlanAuthor);
                 # dependency edges are gated per-edge at IsProjectScheduler inside
@@ -13472,7 +13480,8 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # that cannot use the endpoint.
                 "capabilities_denied": (
                     [CAPABILITY_DEPENDENCIES]
-                    if (edge_rows and caller_role < Role.SCHEDULER) or chain_denied
+                    if ((edge_rows or deleted_links) and caller_role < Role.SCHEDULER)
+                    or chain_denied
                     else []
                 ),
                 "placement": placement,

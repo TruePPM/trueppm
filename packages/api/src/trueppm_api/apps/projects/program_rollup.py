@@ -1050,6 +1050,24 @@ def _committed_task_counts(project_ids: list[Any]) -> dict[Any, int]:
     return {r["project_id"]: r["c"] for r in rows}
 
 
+def task_is_summary_expr() -> RawSQL:
+    """Boolean expression: this task row has any live direct child, subtasks included."""
+    # nosemgrep: avoid-raw-sql — static SQL literal, no params interpolated.
+    return RawSQL(
+        "EXISTS("
+        "  SELECT 1 FROM projects_task c"
+        "  WHERE c.project_id = projects_task.project_id"
+        "    AND c.is_deleted = false"
+        "    AND c.id != projects_task.id"
+        "    AND c.wbs_path IS NOT NULL"
+        "    AND projects_task.wbs_path IS NOT NULL"
+        "    AND c.wbs_path ~ (projects_task.wbs_path::text || '.*{1}')::lquery"
+        ")",
+        [],
+        output_field=BooleanField(),
+    )
+
+
 def task_is_phase_expr() -> RawSQL:
     """Boolean expression: this task row is a phase (has a structural child).
 

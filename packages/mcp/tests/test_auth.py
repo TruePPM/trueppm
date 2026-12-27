@@ -154,6 +154,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "list_tasks",
         "get_task",
         "get_task_classification",
+        "get_unscheduled",
         "get_board_state",
         "get_schedule_summary",
         "list_risks",

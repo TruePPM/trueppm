@@ -129,19 +129,24 @@ def recalculate_schedule(
             task_name="scheduling.recalculate",
         ) as tracker:
             escalated = _run_schedule(project_id, tracker, claimed_ids)
+            if not escalated:
+                # Stamp the successful CPM completion so the web Schedule view can show
+                # the "recalculating" badge until the first post-import pass lands
+                # (#1053). A bulk update avoids a save() + history row + server_version
+                # bump for a non-domain timestamp. Inside the tracker, so a client that
+                # refetches on ``task_run_completed`` reads the new run's identity.
+                from django.utils import timezone
+
+                from trueppm_api.apps.projects.models import Project
+                from trueppm_api.apps.scheduling.services import recalculated_version_expr
+
+                Project.objects.filter(pk=project_id).update(
+                    recalculated_at=timezone.now(),
+                    schedule_failed_at=None,
+                    recalculated_version=recalculated_version_expr(),
+                )
         if escalated:
             return
-        # Stamp the successful CPM completion so the web Schedule view can show
-        # the "recalculating" badge until the first post-import pass lands
-        # (#1053). A bulk update avoids a save() + history row + server_version
-        # bump for a non-domain timestamp.
-        from django.utils import timezone
-
-        from trueppm_api.apps.projects.models import Project
-
-        Project.objects.filter(pk=project_id).update(
-            recalculated_at=timezone.now(), schedule_failed_at=None
-        )
         results_saved = True
 
         from trueppm_api.apps.scheduling.forecast_recompute import notify_if_forecast_stale
@@ -3658,6 +3663,12 @@ def _run_program_schedule(
         # Last, after every task-row write above, one draw per member project: the
         # draw holds that project's row lock until commit (see _stamp_recomputed_rows).
         _stamp_recomputed_rows(Task, moved_tasks, cleared_rows)
+        # After the draw, so the pass's own stamps are part of the version it leaves.
+        from trueppm_api.apps.scheduling.services import recalculated_version_expr
+
+        Project.objects.filter(pk__in=member_ids).update(
+            recalculated_version=recalculated_version_expr()
+        )
 
     run.results_saved = True
 

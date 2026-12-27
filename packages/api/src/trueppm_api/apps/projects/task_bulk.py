@@ -171,6 +171,7 @@ class BulkOutcome:
     skipped: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     dep_applied: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     dep_rejected: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    dep_deleted_ids: list[str] = dataclasses.field(default_factory=list)
     #: Ids of task rows rejected only because a slip their caller may accept carried
     #: no reason. Their ``rejected`` entry says ``invalid``, the published bulk code;
     #: placement reads this to name the cause (``slip_reason_required``) without
@@ -233,7 +234,13 @@ class BulkOutcome:
     @property
     def touched_anything(self) -> bool:
         """Whether any write committed — the condition for recalculating and broadcasting."""
-        return bool(self.created_ids or self.updated_ids or self.deleted_ids or self.dep_applied)
+        return bool(
+            self.created_ids
+            or self.updated_ids
+            or self.deleted_ids
+            or self.dep_applied
+            or self.dep_deleted_ids
+        )
 
 
 @dataclasses.dataclass
@@ -1464,6 +1471,43 @@ def apply_dependency_edges(
         del out.dep_rejected[before[1] :]
         recalc_project_ids = _write_edges(survivors, ctx, out, None)
     return recalc_project_ids
+
+
+def delete_dependency_edges(ids: list[str], ctx: BulkContext, out: BulkOutcome) -> set[str]:
+    """Delete links between two of this project's tasks; return the projects to recalculate.
+
+    The inverse of :func:`apply_dependency_edges`, so an act that linked many tasks at once
+    can be undone at once. It takes the role a single link delete takes. A link with an end
+    in another project reads as ``not_found``: its delete recalculates and notifies both
+    sides, which is the single endpoint's job.
+    """
+    from trueppm_api.apps.projects.models import Dependency
+
+    if not ids:
+        return set()
+    parsed = [parse_row_uuid(raw) for raw in ids]
+    live = {
+        d.pk: d
+        for d in Dependency.live.select_for_update(of=("self",))
+        .filter(
+            pk__in=[pk for pk in parsed if pk is not None],
+            predecessor__project=ctx.project,
+            successor__project=ctx.project,
+        )
+        .order_by("pk")
+    }
+    for index, pk in enumerate(parsed):
+        if ctx.caller_role < Role.SCHEDULER:
+            message = "Your role cannot delete dependencies on this project."
+            out.dep_reject(index, CODE_FORBIDDEN, message)
+        elif pk is None:
+            out.dep_reject(index, CODE_MALFORMED_ID, "The link id is not a UUID.")
+        elif (link := live.pop(pk, None)) is None:
+            out.dep_reject(index, CODE_NOT_FOUND, "No such link between tasks of this project.")
+        else:
+            link.soft_delete()
+            out.dep_deleted_ids.append(str(pk))
+    return {str(ctx.project.pk)} if out.dep_deleted_ids else set()
 
 
 class _GraphNotConfirmed(Exception):

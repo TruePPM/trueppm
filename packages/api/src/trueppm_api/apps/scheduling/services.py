@@ -1000,6 +1000,46 @@ def compute_velocity_suggestions(sprint_id: str | uuid.UUID) -> int:
     return touched
 
 
+def recalculated_version_expr() -> Any:
+    """The value a finished recalculation stores in ``Project.recalculated_version``.
+
+    The project's current ``last_sync_version``, unless a newer request is PENDING. That
+    request was queued by a write this run did not read, so advancing past the write
+    would call the old dates current until the next run lands.
+    """
+    from django.db.models import BigIntegerField, Case, Exists, F, OuterRef, When
+
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    newer = ScheduleRequest.objects.filter(
+        project_id=OuterRef("pk"), status=ScheduleRequestStatus.PENDING
+    )
+    return Case(
+        When(Exists(newer), then=F("recalculated_version")),
+        default=F("last_sync_version"),
+        output_field=BigIntegerField(),
+    )
+
+
+def schedule_is_stale(project: Any) -> bool:
+    """Whether the stored engine dates are waiting on a recalculation.
+
+    Two facts, both required. The plan version moved past the one the last run left, and
+    a recalculation is queued or running. The version alone is not enough: a rename or a
+    note also draws a ``sync_seq`` but queues no run (#965), so on its own it would read
+    "recomputing" for a run that is never coming.
+    """
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    version = project.recalculated_version
+    if version is not None and project.last_sync_version <= version:
+        return False
+    return ScheduleRequest.objects.filter(
+        project_id=project.pk,
+        status__in=(ScheduleRequestStatus.PENDING, ScheduleRequestStatus.DISPATCHED),
+    ).exists()
+
+
 def is_committed_row(task: Any) -> bool:
     """Whether a loaded or unsaved ``Task`` belongs in the CPM network.
 
