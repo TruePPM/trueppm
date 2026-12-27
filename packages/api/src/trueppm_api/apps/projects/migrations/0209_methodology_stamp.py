@@ -31,6 +31,14 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="project",
             name="created_at",
+            field=models.DateTimeField(editable=False, null=True),
+        ),
+        # Two steps on purpose. Adding the column with ``auto_now_add`` fills every existing
+        # row with the time of this migration, which would then read as a creation date. This
+        # step changes no SQL, and the backfill below dates only the rows it can prove.
+        migrations.AlterField(
+            model_name="project",
+            name="created_at",
             field=models.DateTimeField(auto_now_add=True, null=True),
         ),
         migrations.AddField(

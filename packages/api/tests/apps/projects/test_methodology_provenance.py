@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from django.apps import apps as live_apps
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -399,3 +401,48 @@ def test_an_unknown_creation_date_is_left_out(owner: Any, project: Project) -> N
 def test_backfill_does_not_trust_a_value_history_never_saw(obj: Any) -> None:
     type(obj).objects.filter(pk=obj.pk).update(methodology="AGILE")
     assert _backfilled(obj).methodology_origin_unknown is True
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_upgrade_dates_no_project_it_cannot_prove() -> None:
+    """The real migration, on rows that predate it (ADR-1721).
+
+    ``AddField`` with ``auto_now_add`` fills existing rows with the time of the migration.
+    Calling the backfill on its own cannot see that, so this runs the schema change too.
+    """
+    calendar = Calendar.objects.create(name="Std")
+    proven, purged = (
+        Project.objects.create(name=name, start_date=date(2026, 4, 1), calendar=calendar)
+        for name in ("Proven", "Purged")
+    )
+    program = Program.objects.create(name="Purged program")
+    long_ago = timezone.now() - timedelta(days=40)
+    Project.history.filter(id=proven.pk).update(history_date=long_ago)
+    Project.history.filter(id=purged.pk).delete()
+    Program.history.filter(id=program.pk).delete()
+
+    try:
+        executor = MigrationExecutor(connection)
+        targets = [("projects", "0204_task_milestone_link_at_day_end")]
+        for migration, backwards in executor.migration_plan(targets):
+            assert backwards
+            state = executor.loader.project_state(
+                (migration.app_label, migration.name), at_end=False
+            )
+            executor.unapply_migration(state, migration)
+    finally:
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    for obj in (proven, purged, program):
+        obj.refresh_from_db()
+        assert obj.methodology_set_at is None
+    assert proven.created_at == long_ago
+    assert proven.methodology_origin_unknown is False
+    assert purged.created_at is None
+    assert purged.methodology_origin_unknown is True
+    assert program.methodology_origin_unknown is True
+    # New rows are still dated on insert.
+    assert Project.objects.create(
+        name="New", start_date=date(2026, 4, 1), calendar=calendar
+    ).created_at

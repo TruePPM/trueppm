@@ -36,6 +36,9 @@ A third column, `methodology_origin_unknown`, is storage only. The migration set
 row whose records cannot prove either answer. It never reaches a payload.
 
 `Project` had no creation date, so it gains a nullable `created_at`.
+The migration adds the column empty and only then turns on `auto_now_add`. Adding it in one
+step would date every existing project to the day of the upgrade. The backfill then dates only
+the projects whose creation record still exists. The line omits a date it does not have.
 
 ### 2. Workspace: the existing settings record, corrected
 
