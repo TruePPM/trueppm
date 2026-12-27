@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DrivingChainNode, ScheduleDrivingChain } from '@/api/types';
 import { axiosNetworkError, axiosRefusal } from '@/test/axiosError';
 import { useSchedulerStore } from '@/stores/schedulerStore';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { WhyCriticalSection } from './WhyCriticalSection';
 
 const { getMock } = vi.hoisted(() => ({ getMock: vi.fn() }));
@@ -105,6 +106,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => useWsConnectionStore.getState().markConnecting());
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -226,6 +228,19 @@ describe('WhyCriticalSection states (#4892)', () => {
       await vi.advanceTimersByTimeAsync(50);
     });
     expect(screen.queryByText('Schedule changed · updating…')).not.toBeInTheDocument();
+  });
+
+  it('refetches every five minutes for a viewer the live socket refuses, and only then', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    getMock.mockImplementation(() => ok(chain()));
+    renderSection();
+    expect(await screen.findByText(/Can't start until/)).toBeInTheDocument();
+    const wait = () => act(async () => void (await vi.advanceTimersByTimeAsync(301_000)));
+    await wait();
+    expect(getMock).toHaveBeenCalledTimes(1);
+    act(() => useWsConnectionStore.getState().markRefused());
+    await wait();
+    expect(getMock).toHaveBeenCalledTimes(2);
   });
 
   it('R6: a recompute that drops the band changes the section in place', async () => {

@@ -23,6 +23,7 @@ import type { SnapshotRow } from '@/components/page2/SnapshotPanel';
 import { StatusUpdatesSection } from '@/features/project/statusUpdates/StatusUpdatesSection';
 import { useAfterRecalculation } from '@/hooks/useAfterRecalculation';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { refusedPollInterval, useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { CostGapLine, leadCostGap, type CostGapReason } from '@/features/project/cost/CostGapLine';
 import { CostLead } from '@/features/project/cost/CostLead';
 import { CostToDate } from '@/features/project/cost/CostToDate';
@@ -181,6 +182,7 @@ export function leadSpokenLabel(p80Long: string, asOf: string | null, caveats: s
  * call is a full CPM pass on the server.
  */
 export function useDriverChain(projectId: string, taskId: string | undefined, open: boolean) {
+  const pollInterval = useWsConnectionStore((s) => refusedPollInterval(s.state));
   const query = useQuery<ScheduleDrivingChain>({
     queryKey: ['driving-chain', projectId, taskId],
     enabled: open && !!taskId,
@@ -193,6 +195,7 @@ export function useDriverChain(projectId: string, taskId: string | undefined, op
       if (!isDrivingChain(data)) throw new Error('Unexpected driving-chain payload');
       return data;
     },
+    refetchInterval: (q) => (q.state.error ? false : pollInterval),
   });
   // `refetch` ignores `enabled`, so the gate is repeated here.
   useAfterRecalculation(() => {

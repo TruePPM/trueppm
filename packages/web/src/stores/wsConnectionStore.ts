@@ -75,6 +75,16 @@ export function fallbackPollInterval(state: WsConnectionState): number | false {
 }
 
 /**
+ * The `refetchInterval` for a read too costly to poll while events can arrive (the
+ * driving chain is a full CPM pass). It polls only for a caller the socket refuses,
+ * who is never told of a recalculation. A dropped socket needs no poll: the events it
+ * missed are replayed on reconnect, or the project's queries are refetched.
+ */
+export function refusedPollInterval(state: WsConnectionState): number | false {
+  return state === 'refused' ? REFUSED_POLL_INTERVAL_MS : false;
+}
+
+/**
  * Consecutive retryable disconnects after which the connection is treated as
  * `stale` rather than merely `reconnecting`. At the hook's 1s→2s→4s… backoff,
  * the third attempt means the socket has been down for ~7s — long enough that

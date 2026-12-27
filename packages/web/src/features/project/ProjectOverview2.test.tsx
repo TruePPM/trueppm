@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { useSchedulerStore } from '@/stores/schedulerStore';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import type { MonteCarloResult } from '@/types';
 import {
   ProjectOverview2,
@@ -625,7 +626,12 @@ describe('ProjectOverview2 — #5103 facts', () => {
       expect(chainReads()).toBe(1);
       await recalculate();
       expect(chainReads()).toBe(2);
+      // A viewer gets no live events, so an open chain polls instead.
+      act(() => useWsConnectionStore.getState().markRefused());
+      await act(() => vi.advanceTimersByTimeAsync(301_000));
+      expect(chainReads()).toBe(3);
     } finally {
+      act(() => useWsConnectionStore.getState().markConnecting());
       vi.useRealTimers();
     }
   });
