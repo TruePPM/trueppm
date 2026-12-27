@@ -47,6 +47,40 @@ const ATRISK_OVERVIEW = {
   next_milestone: { id: 'm1', name: 'Beta', date: '2026-07-01', percent_complete: 40 },
 };
 
+const FORECAST = {
+  status: 'computed',
+  reason: null,
+  p50: '2026-07-01',
+  p80: '2026-07-08',
+  confidence: 'medium',
+  basis: 'velocity_band',
+  as_of: '2026-06-12T17:00:00Z',
+  as_of_sprint_name: 'Sprint 13',
+  age_days: 3,
+  is_stale: false,
+  stale_reason: null,
+  definition: 'How steady the forecast is.',
+};
+const NO_FORECAST = {
+  ...FORECAST,
+  status: 'not_computed',
+  reason: 'no_forecast_yet',
+  p50: null,
+  p80: null,
+  confidence: null,
+  basis: null,
+  as_of: null,
+  as_of_sprint_name: null,
+  age_days: null,
+};
+
+function withForecast(forecast: typeof FORECAST | typeof NO_FORECAST) {
+  return {
+    ...ATRISK_OVERVIEW,
+    next_milestone: { ...ATRISK_OVERVIEW.next_milestone, forecast },
+  };
+}
+
 type Methodology = 'WATERFALL' | 'AGILE' | 'HYBRID';
 
 function json(body: unknown, status = 200) {
@@ -199,6 +233,51 @@ test.describe('Unified Today view (ADR-0180)', () => {
     await expect(page.getByTestId('pulse-sprint').getByRole('progressbar')).toBeVisible();
     // The board is embedded below in its own landmark.
     await expect(page.getByRole('region', { name: 'Sprint board' })).toBeVisible();
+  });
+
+  test('the pulse counts open the tasks they counted, and the health pill the Schedule (#1298)', async ({
+    page,
+  }) => {
+    await base(page, { overview: ATRISK_OVERVIEW });
+    await page.goto(`/projects/${PROJECT_ID}/today`);
+
+    await expect(page.getByTestId('pulse-health')).toHaveAttribute(
+      'href',
+      `/projects/${PROJECT_ID}/schedule`,
+    );
+    await expect(page.getByRole('link', { name: 'Late: 2. View late tasks.' })).toHaveAttribute(
+      'href',
+      `/projects/${PROJECT_ID}/grid?due=overdue&leaf=1`,
+    );
+
+    // The list's own match read must carry the filters the count is made with.
+    const match = page.waitForRequest((req) => {
+      const url = new URL(req.url());
+      return url.pathname.endsWith('/tasks/') && url.searchParams.get('critical') === '1';
+    });
+    await page.getByRole('link', { name: 'Critical: 5. View critical tasks.' }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/grid\\?critical=1&leaf=1$`));
+    const params = new URL((await match).url()).searchParams;
+    expect(params.get('is_cpm_rollup')).toBe('false');
+    expect(params.get('is_subtask')).toBe('false');
+  });
+
+  test('the next milestone shows its tier with both dates and its age (#1298)', async ({
+    page,
+  }) => {
+    await base(page, { overview: withForecast(FORECAST) });
+    await page.goto(`/projects/${PROJECT_ID}/today`);
+    await expect(page.getByTestId('pulse-milestone-confidence')).toContainText(
+      'Medium est. Jul 1 – Jul 8 (velocity estimate) · as of Sprint 13, 3 days ago',
+    );
+  });
+
+  test('a milestone with no forecast run says so and why (#1298)', async ({ page }) => {
+    await base(page, { overview: withForecast(NO_FORECAST) });
+    await page.goto(`/projects/${PROJECT_ID}/today`);
+    await expect(page.getByTestId('pulse-milestone-confidence')).toContainText(
+      'Not computed: no bound sprint has closed yet',
+    );
   });
 
   test('active sprint — the board itself paints: a column heading, never the route placeholder (#4144)', async ({

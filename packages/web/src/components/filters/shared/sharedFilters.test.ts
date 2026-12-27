@@ -20,7 +20,7 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const parse = (qs: string) => parseSharedFilters(new URLSearchParams(qs));
 
-const FULL = `q=beam&owner=me,${A}&status=IN_PROGRESS,REVIEW&label=${B}&due=overdue&sprint=${A}&epic=${B}&critical=1&blocked=1`;
+const FULL = `q=beam&owner=me,${A}&status=IN_PROGRESS,REVIEW&label=${B}&due=overdue&sprint=${A}&epic=${B}&critical=1&blocked=1&leaf=1`;
 const FULL_FILTERS: SharedFilters = {
   q: 'beam',
   owner: ['me', A],
@@ -31,6 +31,7 @@ const FULL_FILTERS: SharedFilters = {
   epic: B,
   critical: true,
   blocked: true,
+  leaf: true,
 };
 
 describe('parseSharedFilters', () => {
@@ -63,6 +64,7 @@ describe('parseSharedFilters', () => {
     ['epic', 'epic=nope'],
     ['critical', 'critical=yes'],
     ['blocked', 'blocked=0'],
+    ['leaf', 'leaf=no'],
   ] as const)('drops an invalid %s and reports it', (key, qs) => {
     const r = parse(qs);
     expect(r.filters).toEqual(NO_FILTERS);
@@ -145,6 +147,16 @@ describe('what a view can apply', () => {
   it('loses Backlog on the Board only while it is scoped to a sprint', () => {
     expect(boardFilters(true).cannotApply('status', 'BACKLOG')).toBe('not in a sprint');
     expect(boardFilters(false).cannotApply('status', 'BACKLOG')).toBeNull();
+  });
+
+  it('sends leaf=1 to the API as its two row-kind filters, never as `leaf`', () => {
+    const late = { ...NO_FILTERS, overdue: true, leaf: true };
+    expect(appliedFilterParams(late, GRID_FILTERS)).toEqual({
+      due: 'overdue',
+      is_cpm_rollup: 'false',
+      is_subtask: 'false',
+    });
+    expect(appliedFilterParams({ ...late, leaf: false }, GRID_FILTERS)).toEqual({ due: 'overdue' });
   });
 
   it("treats a sprint id as the Board's scope, but sprint=none as a filter", () => {

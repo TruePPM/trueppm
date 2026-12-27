@@ -1302,6 +1302,11 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
     void queryClient.invalidateQueries({
       queryKey: ['project-milestones', projectIdRef.current],
     });
+    // Today reads the band from the overview, and the story picker from the sprint.
+    void queryClient.invalidateQueries({
+      queryKey: ['project-overview', projectIdRef.current],
+    });
+    void queryClient.invalidateQueries({ queryKey: ['sprints', projectIdRef.current] });
     void queryClient.invalidateQueries({
       predicate: (q) => q.queryKey[0] === 'reforecast-preview',
     });

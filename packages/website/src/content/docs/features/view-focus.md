@@ -128,6 +128,26 @@ so anyone can open it — Unified Today focus just makes it your starting point.
 project with no active sprint, the pulse simply reads "No active sprint" and the board
 shows its own empty state.
 
+:::note[Ships in 0.5]
+The links and the milestone confidence in this section ship in 0.5. In 0.4 the pulse shows
+the figures as plain text.
+:::
+
+The figures on the pulse will open what they count:
+
+- **Critical** and **Late** will open the Grid with exactly the tasks they counted. Phases
+  and subtasks are left out of both the count and the list. A count of zero is not a link.
+- The schedule health pill will open the Schedule.
+- **Next milestone** will open that milestone's page.
+
+**Milestone confidence** will appear beside the next milestone: High, Medium or Low, with
+both ends of the date range and the sprint the forecast was made after. Read the dates
+together with the word. The word says how steady the forecast is, not how likely the date
+is. The pulse will say when the forecast is out of date, and when there is no forecast it
+will give the reason. [Metric vocabulary](/features/metric-vocabulary/) defines the levels.
+
+An agile project hides its schedule figures, so its pulse will have none of these links.
+
 ### How the pulse measures schedule health
 
 Schedule health is a count-based SPI: the tasks due by today that are done, divided by

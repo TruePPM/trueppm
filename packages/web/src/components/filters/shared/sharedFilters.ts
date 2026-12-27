@@ -23,6 +23,7 @@ export const SHARED_FILTER_KEYS = [
   'epic',
   'critical',
   'blocked',
+  'leaf',
 ] as const;
 
 export type SharedFilterKey = (typeof SHARED_FILTER_KEYS)[number];
@@ -46,6 +47,11 @@ export interface SharedFilters {
   epic: string | null;
   critical: boolean;
   blocked: boolean;
+  /**
+   * Leaf work only: no phases and no drawer subtasks. The Overview and Today counts
+   * leave both out, so a link from a count carries this to list exactly what it counted.
+   */
+  leaf: boolean;
 }
 
 export const NO_FILTERS: SharedFilters = {
@@ -58,6 +64,7 @@ export const NO_FILTERS: SharedFilters = {
   epic: null,
   critical: false,
   blocked: false,
+  leaf: false,
 };
 
 export interface ParsedSharedFilters {
@@ -153,7 +160,7 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
   const sprint = single('sprint', SPRINT_NONE);
   const epic = single('epic');
 
-  const flag = (key: 'critical' | 'blocked'): boolean => {
+  const flag = (key: 'critical' | 'blocked' | 'leaf'): boolean => {
     let on = false;
     for (const value of tokens(params, key)) {
       if (value === '1' || value.toLowerCase() === 'true') on = true;
@@ -164,6 +171,7 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
   const legacyCritical = params.get(LEGACY_CRITICAL) === '1';
   const critical = flag('critical') || legacyCritical;
   const blocked = flag('blocked');
+  const leaf = flag('leaf');
 
   const filters: SharedFilters = {
     q,
@@ -175,6 +183,7 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
     epic,
     critical,
     blocked,
+    leaf,
   };
   const canonical = serializeSharedFilters(filters);
   const needsRewrite =
@@ -207,6 +216,7 @@ export function serializeSharedFilters(
   if (filters.epic) out.epic = filters.epic;
   if (filters.critical) out.critical = '1';
   if (filters.blocked) out.blocked = '1';
+  if (filters.leaf) out.leaf = '1';
   return out;
 }
 
@@ -309,16 +319,19 @@ function isSprintScope(filters: SharedFilters, capability: FilterViewCapability)
 /**
  * The query parameters for the match read: the shared keys minus what this view
  * cannot apply. An empty object means nothing is filtering here.
+ *
+ * `leaf` is the one key the API spells differently: it is two row-kind filters there.
  */
 export function appliedFilterParams(
   filters: SharedFilters,
   capability: FilterViewCapability,
-): Partial<Record<SharedFilterKey, string>> {
-  return serializeSharedFilters({
+): Record<string, string> {
+  const { leaf, ...applied } = serializeSharedFilters({
     ...filters,
     status: filters.status.filter((s) => capability.cannotApply('status', s) === null),
     sprint: isSprintScope(filters, capability) ? null : filters.sprint,
   });
+  return leaf ? { ...applied, is_cpm_rollup: 'false', is_subtask: 'false' } : applied;
 }
 
 /** One active filter value. The chip row and the popover's Active section both render these. */
@@ -374,6 +387,8 @@ export function withoutEntry(
       return { ...filters, critical: false };
     case 'blocked':
       return { ...filters, blocked: false };
+    case 'leaf':
+      return { ...filters, leaf: false };
   }
 }
 
