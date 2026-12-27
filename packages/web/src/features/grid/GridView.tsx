@@ -221,9 +221,11 @@ export function GridView() {
     capability: GRID_FILTERS,
     rows: tasks ?? undefined,
   });
-  const { overdue } = view.filters;
+  const { overdue, leaf } = view.filters;
+  // `leaf` is what a count's drill-down carries, and an outline has no rows without phases.
+  const drillDown = overdue || leaf;
 
-  // Arriving via the overdue drill-down shows the late tasks as a single clean,
+  // Arriving via a count's drill-down shows the counted tasks as a single clean,
   // clickable flat list rather than scattered through the outline/grouped
   // hierarchy. This is a DERIVED display override, not a persisted mode change:
   // it never touches localStorage (so it can't clobber the user's saved
@@ -233,8 +235,8 @@ export function GridView() {
   useEffect(() => {
     // Reset the manual-override flag whenever the drill-down param toggles.
     setManualModeSinceDrill(false);
-  }, [overdue]);
-  const effectiveMode: GridMode = overdue && !manualModeSinceDrill ? 'flat' : mode;
+  }, [drillDown]);
+  const effectiveMode: GridMode = drillDown && !manualModeSinceDrill ? 'flat' : mode;
   // The changeset's grouping key (ADR-1477 §3): Outline is its own surface, and
   // any mode change closes the open group.
   useEffect(() => {

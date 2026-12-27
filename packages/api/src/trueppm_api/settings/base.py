@@ -2786,6 +2786,15 @@ SPECTACULAR_SETTINGS = {
     # stable `FrequencyEnum` component (a regression). Pin the retention enum back
     # to `FrequencyEnum` and the recurrence enum to `RecurrenceFrequencyEnum`.
     "ENUM_NAME_OVERRIDES": {
+        "MilestoneForecastReasonEnum": (
+            "trueppm_api.apps.projects.milestone_confidence.MilestoneForecastReason.choices"
+        ),
+        "MilestoneForecastStatusEnum": (
+            "trueppm_api.apps.projects.milestone_confidence.MilestoneForecastStatus.choices"
+        ),
+        "MilestoneForecastStaleReasonEnum": (
+            "trueppm_api.apps.projects.milestone_confidence.MilestoneForecastStaleReason.choices"
+        ),
         # The CSV import and the workflow step both read the shared outbox lifecycle; pinned
         # so the existing ImportRequestProvenanceStatusEnum keeps its name rather than the
         # pair being named by a hash of their choices.

@@ -911,6 +911,30 @@ export interface SprintTargetMilestone {
   targeting_sprint_count?: number;
   /** Those sprints, worst variance first. Server-ordered; do not re-sort. */
   targeting_sprints?: MilestoneTargetingSprint[];
+  /** The milestone's P50 to P80 band. Optional: an API one release older omits it. */
+  forecast?: MilestoneForecast;
+}
+
+/**
+ * A milestone's forecast band (`milestone_confidence.py`, ADR-1724): one shape on the
+ * overview, the project forecast and a sprint's target milestone. Every value is the
+ * server's. Render it through `lib/milestoneForecast`, never one date or the tier alone.
+ */
+export interface MilestoneForecast {
+  status: 'computed' | 'not_computed';
+  /** Why there is no band; null when there is one. The server may add values. */
+  reason: string | null;
+  p50: string | null;
+  p80: string | null;
+  confidence: 'high' | 'medium' | 'low' | null;
+  basis: 'velocity_band' | 'monte_carlo' | null;
+  as_of: string | null;
+  as_of_sprint_name: string | null;
+  age_days: number | null;
+  is_stale: boolean;
+  stale_reason: string | null;
+  /** What `confidence` measures, in words. */
+  definition: string;
 }
 
 /** One sprint feeding a milestone. Dates only: team points stay private (ADR-0104). */

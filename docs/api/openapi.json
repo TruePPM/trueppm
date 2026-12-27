@@ -90358,6 +90358,143 @@
                 "description": "* `tasks` - tasks\n* `points` - points",
                 "x-trueppm-enum": "open"
             },
+            "MilestoneForecast": {
+                "type": "object",
+                "description": "A milestone's P50 to P80 band and confidence tier (``milestone_confidence``, #1103).\n\nRender ``p50`` and ``p80`` together. Neither date, nor the tier alone, is the\nforecast. Below the velocity audience (ADR-0104) every field is still served: it\ncarries dates and the coarse tier, never a velocity figure.",
+                "properties": {
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecastStatusEnum"
+                            }
+                        ],
+                        "description": "`not_computed` means there is no band; `reason` says why.\n\n* `computed` - Computed\n* `not_computed` - Not computed"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecastReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "p50": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "confidence": {
+                        "nullable": true,
+                        "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, or when a bound sprint's scope changed after it was bound. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ForecastConfidenceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "basis": {
+                        "nullable": true,
+                        "description": "Label `velocity_band` dates as an estimate, not as simulated percentiles.\n\n* `monte_carlo` - Monte Carlo\n* `velocity_band` - Velocity band",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ForecastBasisEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the forecast was taken."
+                    },
+                    "as_of_sprint_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The project's last sprint to close before the forecast was taken."
+                    },
+                    "age_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Whole days since `as_of`, on the project's own clock."
+                    },
+                    "is_stale": {
+                        "type": "boolean",
+                        "description": "Say so wherever the dates are shown when this is true."
+                    },
+                    "stale_reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecastStaleReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "definition": {
+                        "type": "string",
+                        "description": "What `confidence` measures, in words."
+                    }
+                },
+                "required": [
+                    "age_days",
+                    "as_of",
+                    "as_of_sprint_name",
+                    "basis",
+                    "confidence",
+                    "definition",
+                    "is_stale",
+                    "p50",
+                    "p80",
+                    "reason",
+                    "stale_reason",
+                    "status"
+                ]
+            },
+            "MilestoneForecastReasonEnum": {
+                "enum": [
+                    "no_sprint_bound",
+                    "no_forecast_yet",
+                    "no_computed_finish",
+                    "no_range"
+                ],
+                "type": "string",
+                "description": "* `no_sprint_bound` - No open or completed sprint is bound to the milestone\n* `no_forecast_yet` - No forecast has been made since a sprint was bound\n* `no_computed_finish` - The milestone had no computed finish date\n* `no_range` - Too little history, no points left, or recent sprint results too low or too uneven to give a range",
+                "x-trueppm-enum": "open"
+            },
+            "MilestoneForecastStaleReasonEnum": {
+                "enum": [
+                    "finish_moved",
+                    "aged"
+                ],
+                "type": "string",
+                "description": "* `finish_moved` - The computed finish has moved since the forecast\n* `aged` - The forecast is older than its sprint is long, and more than a week old",
+                "x-trueppm-enum": "open"
+            },
+            "MilestoneForecastStatusEnum": {
+                "enum": [
+                    "computed",
+                    "not_computed"
+                ],
+                "type": "string",
+                "description": "* `computed` - Computed\n* `not_computed` - Not computed",
+                "x-trueppm-enum": "open"
+            },
             "MilestoneListItem": {
                 "type": "object",
                 "description": "Slim milestone row for the bind-existing picker (§E1.3, #928).\n\n``is_bound`` is annotated on the queryset (an ``Exists`` over targeting\nsprints) — read off the model instance, not the DB column.",
@@ -102843,6 +102980,13 @@
                         },
                         "readOnly": true
                     },
+                    "milestone_confidence": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMilestoneConfidence"
+                        },
+                        "description": "Every milestone a sprint is bound to, with its forecast in the shape the overview and the sprint reads use. A milestone without a band is listed with the reason."
+                    },
                     "headline_forecast_kind": {
                         "$ref": "#/components/schemas/HeadlineForecastKindEnum"
                     },
@@ -102858,6 +103002,7 @@
                 "required": [
                     "headline_forecast_kind",
                     "headline_forecast_reason",
+                    "milestone_confidence",
                     "milestones",
                     "remaining_committed_points",
                     "sprints_to_complete_high",
@@ -103383,6 +103528,32 @@
                 },
                 "required": [
                     "user"
+                ]
+            },
+            "ProjectMilestoneConfidence": {
+                "type": "object",
+                "description": "One row of ``milestone_confidence`` on ``GET /projects/{id}/forecast/`` (#1103).",
+                "properties": {
+                    "milestone_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "milestone_qualified_id": {
+                        "type": "string",
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
+                    "milestone_name": {
+                        "type": "string"
+                    },
+                    "forecast": {
+                        "$ref": "#/components/schemas/MilestoneForecast"
+                    }
+                },
+                "required": [
+                    "forecast",
+                    "milestone_id",
+                    "milestone_name",
+                    "milestone_qualified_id"
                 ]
             },
             "ProjectMyTasks": {
@@ -104104,11 +104275,20 @@
                         "readOnly": true,
                         "nullable": true,
                         "description": "Working days the next milestone can slip before it moves the project finish, from the last schedule calculation."
+                    },
+                    "forecast": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneForecast"
+                            }
+                        ],
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "baseline_date",
                     "date",
+                    "forecast",
                     "id",
                     "name",
                     "percent_complete",
@@ -116450,10 +116630,14 @@
                         "items": {
                             "$ref": "#/components/schemas/MilestoneTargetingSprint"
                         }
+                    },
+                    "forecast": {
+                        "$ref": "#/components/schemas/MilestoneForecast"
                     }
                 },
                 "required": [
                     "finish",
+                    "forecast",
                     "id",
                     "name",
                     "predecessor_ids",

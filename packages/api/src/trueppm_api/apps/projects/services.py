@@ -6448,7 +6448,8 @@ def _velocity_band_percentiles(
     remaining committed work from the team's average to its slow-tail velocity:
     ``penalty = remaining × (sprint_days/velocity_low − sprint_days/avg)``. ``p80``
     takes 0.6 of it, ``p95`` the whole tail. Below the 2-closed-sprint floor (band
-    null) or with no remaining work the spread collapses to ``cpm_finish``.
+    null), with a low end of 0 (results too low or too uneven to re-pace against) or with no
+    remaining work the spread collapses to ``cpm_finish``.
 
     Returns ``(p50, p80, p95, usable)`` where ``usable`` is True only when a real
     band was applied — the caller nulls ``velocity_low``/``velocity_high`` when
@@ -6628,7 +6629,8 @@ def _forecast_confidence(
 
     if not usable_band or unmodeled or drifted:
         return ForecastConfidence.LOW
-    cv = (stdev / avg) if (stdev and avg) else 1.0
+    # A standard deviation of 0 is a perfectly steady team, not a missing figure.
+    cv = (stdev / avg) if (stdev is not None and avg) else 1.0
     if cv <= 0.2:
         return ForecastConfidence.HIGH
     if cv <= 0.5:

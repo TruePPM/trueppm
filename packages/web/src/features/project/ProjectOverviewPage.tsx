@@ -1119,8 +1119,9 @@ function buildTasksLateMetric(
     sub: overview?.total_tasks != null ? `of ${overview.total_tasks} tasks` : undefined,
     variant: hasLate ? 'at-risk' : overview ? 'on-track' : 'neutral',
     // Deep-link into the grid pre-filtered to the same "late" set the count
-    // summarizes (`?due=overdue`). Real-zero stays static (rule 172).
-    to: base && hasLate ? `${base}/grid?due=overdue` : undefined,
+    // counted: `leaf=1` leaves out phases and subtasks, as the count does. Real-zero
+    // stays static (rule 172).
+    to: base && hasLate ? `${base}/grid?due=overdue&leaf=1` : undefined,
     toLabel: 'overdue tasks',
   };
 }

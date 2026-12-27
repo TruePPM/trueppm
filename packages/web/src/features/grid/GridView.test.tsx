@@ -431,6 +431,15 @@ describe('GridView — mode toggle', () => {
     expect(window.localStorage.getItem('trueppm.grid.mode.proj-1.v1')).toBeNull();
   });
 
+  it('a critical-count drill-down (leaf=1) is flat too, and plain critical=1 is not (#1298)', async () => {
+    projectMethodology = 'HYBRID';
+    const { unmount } = await renderGrid(['/?critical=1&leaf=1']);
+    expect(await screen.findByRole('grid', { name: /item list/i })).toBeInTheDocument();
+    unmount();
+    await renderGrid(['/?critical=1']);
+    expect(await screen.findByRole('treegrid')).toBeInTheDocument();
+  });
+
   it('a deliberate mode change while overdue wins over the derived flat view', async () => {
     const user = userEvent.setup();
     projectMethodology = 'HYBRID';

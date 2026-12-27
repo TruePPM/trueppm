@@ -1,5 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import type { MilestoneForecast } from '@/types';
 
 /**
  * Subset of `GET /projects/{id}/overview/` the Unified Today schedule strip reads
@@ -15,7 +16,14 @@ export interface ProjectScheduleSummary {
   critical_task_count: number;
   total_tasks: number;
   complete_tasks: number;
-  next_milestone: { id: string; name: string; date: string; percent_complete: number } | null;
+  next_milestone: {
+    id: string;
+    name: string;
+    date: string;
+    percent_complete: number;
+    /** Optional: an API one release older omits it. */
+    forecast?: MilestoneForecast;
+  } | null;
 }
 
 export function useProjectScheduleSummary(

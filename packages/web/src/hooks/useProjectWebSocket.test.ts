@@ -592,6 +592,9 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1', 'forecast'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-milestones', 'proj-1'] });
+    // Today reads the band from the overview, and the story picker from the sprint.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-overview', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['sprints', 'proj-1'] });
     // The open promote dialog's live preview is keyed by sprint id, so it is
     // matched by a predicate that targets the 'reforecast-preview' query family.
     const predicateCall = invalidateSpy.mock.calls.find(

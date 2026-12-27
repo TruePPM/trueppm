@@ -21,7 +21,8 @@ import {
   type CommittedStoryRef,
   type StoryCommitOutcome,
 } from './storyCommitReconcile';
-import type { Task } from '@/types';
+import { StoryPickerMilestone } from './StoryPickerMilestone';
+import type { SprintTargetMilestone, Task } from '@/types';
 
 /** Minimal PLANNED sprint reference the picker needs (issue #2670). */
 export interface StoryPickerSprint {
@@ -30,6 +31,7 @@ export interface StoryPickerSprint {
   /** What the picker names the sprint by: `PLAT-SP-3` (ADR-1237). */
   qualified_id: string;
   capacity_points: number | null;
+  target_milestone_detail?: SprintTargetMilestone | null;
 }
 
 interface Props {
@@ -783,6 +785,14 @@ export function StoryPickerModal({
                   />
                 ) : null
               }
+            />
+          )}
+
+          {!outcome && (
+            <StoryPickerMilestone
+              milestone={sprint.target_milestone_detail}
+              selectedIds={selected}
+              iterationLower={itl.lower}
             />
           )}
 
