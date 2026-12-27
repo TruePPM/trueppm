@@ -56,9 +56,11 @@ export function useUnscheduledActions(projectId: string | null) {
         const handle = useUnscheduledActs.getState().remember(() => {
           // Undone from the trail or ⌘Z, the toast's Undo would do nothing.
           toast.dismiss(toastId);
+          const { settle } = useUnscheduledActs.getState();
           bulk(inverse).then(
             (res) => {
               const kept = res.rejected[0] ?? res.dependencies.rejected[0];
+              settle(handle, !kept);
               if (kept) {
                 toast.error(`Not all of it could be undone. ${String(kept.message)}`, REFUSAL_MS);
                 return;
@@ -66,11 +68,13 @@ export function useUnscheduledActions(projectId: string | null) {
               if (entryId !== null) trail.markUndone(entryId);
               toast.success('Undone.');
             },
-            (error: unknown) =>
+            (error: unknown) => {
+              settle(handle, false);
               toast.error(
                 `Couldn’t undo that. ${describeWriteRefusal(error, '')?.message ?? ''}`.trim(),
                 REFUSAL_MS,
-              ),
+              );
+            },
           );
         });
         entryId = trail.record(projectId, message, handle);
@@ -96,7 +100,8 @@ export function useUnscheduledActions(projectId: string | null) {
           return {
             done: ids.length,
             message: `Accepted the engine’s dates for ${tasks(ids.length)}.`,
-            inverse: updates(ids, { planned_start: null, status: NOT_STARTED }),
+            // No status: progress recorded since the act must survive its undo.
+            inverse: updates(ids, { planned_start: null }),
             refusals: res.rejected,
           };
         }),
@@ -112,7 +117,8 @@ export function useUnscheduledActions(projectId: string | null) {
           return {
             done: ids.length,
             message: `${tasks(ids.length)} set to start ${fmtUtcShort(date)}.`,
-            inverse: updates(ids, { planned_start: null, status: NOT_STARTED }),
+            // No status: progress recorded since the act must survive its undo.
+            inverse: updates(ids, { planned_start: null }),
             refusals: res.rejected,
           };
         }),

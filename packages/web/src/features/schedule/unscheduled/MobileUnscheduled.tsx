@@ -91,9 +91,9 @@ export function MobileUnscheduled(props: MobileUnscheduledProps) {
     },
   ].filter((card) => data.counts[card.bucket] > 0);
   const named = props.sprints.filter((s) => s.id in data.targeted);
-  // Said here even with no card: this list leaves those rows out, so nothing else would.
+  // As on the desktop strip, the left-out line goes with the two counts (#2986).
+  if (cards.length === 0) return null;
   const line = leftOut(data.counts, named, itl);
-  if (cards.length === 0 && line === null) return null;
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-border p-3">

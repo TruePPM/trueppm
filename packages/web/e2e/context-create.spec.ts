@@ -322,18 +322,16 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
         body: pj({ count: 1, next: null, previous: null, results: [toListProject(PROJECT_DETAIL)] }),
       });
     });
-    await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/**`, (r) =>
+    // The detail URL only: a `**` here served the project object to every
+    // sub-path whose fetch happened to land before the test ended (#3440).
+    await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/`, (r) =>
       r.fulfill({
         status: 200,
         contentType: 'application/json',
         body: pj({ ...PROJECT_DETAIL, id: NEW_PROJECT_ID, name: 'Now Standalone', program_detail: null }),
       }),
     );
-    // More specific than the broad `**` route above (Playwright: last-registered
-    // wins), same as the overview override below it: the project-detail shape
-    // that route serves for every sub-path is an unknown-property violation of
-    // monte-carlo/latest's now-declared response schema (#3680). 404 is the
-    // genuine "no run yet" state (see useMonteCarloResult).
+    // 404 is the genuine "no run yet" state (see useMonteCarloResult).
     await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/monte-carlo/latest/**`, (r) =>
       r.fulfill({
         status: 404,
@@ -348,15 +346,12 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
         body: pj({ schedule_health: 'unknown', spi: null, tasks_late_count: 0, critical_task_count: 0, total_tasks: 0, complete_tasks: 0, next_milestone: null, team_utilization_pct: null, owner_name: null, start_date: '2026-01-01' }),
       }),
     );
-    // Registered so a background /velocity/ fetch for the new project (if any
-    // view prefetches it) doesn't fall through to the project-detail catch-all
-    // above and get served project fields under a velocity operationKey (#3679).
+    // A background /velocity/ fetch for the new project, if any view prefetches it.
     await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/velocity/`, (r) =>
       r.fulfill({ status: 200, contentType: 'application/json', body: pj({ sprints: [] }) }),
     );
-    // /members/ is a bare array; the project-detail catch-all would serve an
-    // object under that operation key (#3440 schema guard).
-    await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/members/`, (r) =>
+    // A bare array. `**` so `?self=true` matches too.
+    await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/members/**`, (r) =>
       r.fulfill({ status: 200, contentType: 'application/json', body: pj([]) }),
     );
 

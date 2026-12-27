@@ -162,7 +162,7 @@ import { RecalculatingBadge } from '@/features/project/RecalculatingBadge';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { UnscheduledGutter } from './UnscheduledGutter';
 import { useUnscheduled } from './unscheduled/useUnscheduled';
-import { isUnscheduledActHandle, useUnscheduledActs } from './unscheduled/unscheduledActs';
+import { isUnscheduledActHandle, undoUnscheduledAct } from './unscheduled/unscheduledActs';
 import { MobileSchedule } from './mobile/MobileSchedule';
 import { ScheduleSearchButton } from './ScheduleSearchButton';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
@@ -3110,7 +3110,8 @@ export function ScheduleView() {
         return;
       }
       if (isUnscheduledActHandle(operationId)) {
-        useUnscheduledActs.getState().take(operationId)?.();
+        const gone = undoUnscheduledAct(operationId);
+        if (gone) setScheduleActionToast({ message: gone });
         return;
       }
       undoStructuralMut.mutate(operationId, {

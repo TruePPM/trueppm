@@ -8,9 +8,9 @@ import { ToastHost } from '@/components/Toast/ToastHost';
 import { useToastStore } from '@/components/Toast/toastStore';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import type { ApiSprint, Task } from '@/types';
-import { useTrailStore } from './trail/trailStore';
+import { newestUndoableEntry, useTrailStore } from './trail/trailStore';
 import { UnscheduledGutter } from './UnscheduledGutter';
-import { useUnscheduledActs } from './unscheduled/unscheduledActs';
+import { undoUnscheduledAct, useUnscheduledActs } from './unscheduled/unscheduledActs';
 import type { Unscheduled } from './unscheduled/useUnscheduled';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -263,7 +263,7 @@ describe('Can be placed', () => {
       operations: ['p1', 'p2'].map((id) => ({
         op: 'update',
         id,
-        data: { planned_start: null, status: 'NOT_STARTED' },
+        data: { planned_start: null },
       })),
     });
     await waitFor(() => expect(useTrailStore.getState().entries[0].undone).toBe(true));
@@ -298,6 +298,40 @@ describe('Can be placed', () => {
     act(() => useUnscheduledActs.getState().take(handle)?.());
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(await screen.findByText('Undone.')).toBeVisible();
+  });
+
+  it('keeps a failed undo on the stack, so the next ⌘Z sends it again', async () => {
+    post.mockResolvedValueOnce({
+      data: { accepted: [{ id: 'p1', planned_start: '2027-04-28' }], rejected: [] },
+    });
+    mount();
+    await openPlaceable();
+    await userEvent.click(screen.getByRole('button', { name: 'Accept Fire alarm tie-in' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    // What ⌘Z does: undo the newest reversible trail entry.
+    const commandZ = () => {
+      const target = newestUndoableEntry(useTrailStore.getState().entries);
+      act(() => {
+        expect(undoUnscheduledAct(target!.operationId!)).toBeNull();
+      });
+    };
+
+    post.mockRejectedValueOnce(new Error('offline'));
+    commandZ();
+    expect(await screen.findByText(/Couldn’t undo that/)).toBeVisible();
+    expect(useTrailStore.getState().entries[0].undone).toBeUndefined();
+
+    post.mockResolvedValueOnce(bulkResponse());
+    commandZ();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(useTrailStore.getState().entries[0].undone).toBe(true));
+    expect(useUnscheduledActs.getState().acts).toHaveLength(0);
+  });
+
+  it('says so when an act is no longer held', () => {
+    expect(undoUnscheduledAct('unscheduled-act:999')).toBe(
+      'That change can’t be undone from here.',
+    );
   });
 
   it('accepts one row from the row', async () => {

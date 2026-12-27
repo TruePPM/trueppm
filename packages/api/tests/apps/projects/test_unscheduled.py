@@ -277,16 +277,33 @@ def test_one_bulk_call_undoes_an_accept(project: Project, admin: APIClient) -> N
     _accept(admin, project, ids, _get(admin, project)["_provenance"])
     res = admin.post(
         f"/api/v1/projects/{project.pk}/tasks/bulk/",
-        {
-            "operations": [
-                {"op": "update", "id": i, "data": {"planned_start": None, "status": "NOT_STARTED"}}
-                for i in ids
-            ]
-        },
+        {"operations": [{"op": "update", "id": i, "data": {"planned_start": None}} for i in ids]},
         format="json",
     )
     assert res.status_code == 207
     assert not Task.objects.filter(pk__in=ids, planned_start__isnull=False).exists()
+
+
+def test_undoing_an_accept_after_progress_keeps_the_task_started(
+    project: Project, admin: APIClient
+) -> None:
+    ids = [str(r.pk) for r in _placeable_plan(project)]
+    _accept(admin, project, ids, _get(admin, project)["_provenance"])
+    assert admin.patch(f"/api/v1/tasks/{ids[0]}/", {"percent_complete": 40}).status_code == 200
+    started = Task.objects.get(pk=ids[0])
+    assert started.status == TaskStatus.IN_PROGRESS
+
+    res = admin.post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {"operations": [{"op": "update", "id": ids[0], "data": {"planned_start": None}}]},
+        format="json",
+    )
+
+    assert res.status_code == 207
+    row = Task.objects.get(pk=ids[0])
+    assert row.planned_start is None
+    assert (row.status, row.percent_complete) == (TaskStatus.IN_PROGRESS, 40)
+    assert row.actual_start == started.actual_start is not None
 
 
 @pytest.mark.parametrize("field", ["plan_version", "computed_at"])

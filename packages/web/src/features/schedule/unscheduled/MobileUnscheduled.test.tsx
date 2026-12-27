@@ -123,10 +123,17 @@ it('opens a task from its row, and gives a viewer nothing else', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('says how many Backlog items the list leaves out, even with no card to show', async () => {
-  answer = split(0, 0);
+it('says how many Backlog items the list leaves out, under the cards', async () => {
   answer.counts.backlog = 3;
   mount();
   expect(await screen.findByText(/\+ 3 Backlog items aren't counted/)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Open Backlog' })).toBeVisible();
+});
+
+it('drops the Backlog line with the cards when both counts are zero', async () => {
+  answer = split(0, 0);
+  answer.counts.backlog = 3;
+  mount();
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  expect(screen.queryByText(/Backlog/)).toBeNull();
 });

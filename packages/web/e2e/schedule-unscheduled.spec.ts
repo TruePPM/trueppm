@@ -183,7 +183,7 @@ test.describe('Unscheduled strip on the desktop (#2986)', () => {
       ['p1', 'p2'].map((id) => ({
         op: 'update',
         id,
-        data: { planned_start: null, status: 'NOT_STARTED' },
+        data: { planned_start: null },
       })),
     );
   });
