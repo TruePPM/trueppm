@@ -1,0 +1,31 @@
+{
+  "id": "pert-out-of-range",
+  "name": "Durations outside the three-point estimate (#3765)",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 864000,
+      "optimistic_duration": 86400,
+      "most_likely_duration": 172800,
+      "pessimistic_duration": 259200
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 172800,
+      "optimistic_duration": 345600,
+      "most_likely_duration": 345600,
+      "pessimistic_duration": 345600
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "FS",
+      "lag": 0
+    }
+  ]
+}

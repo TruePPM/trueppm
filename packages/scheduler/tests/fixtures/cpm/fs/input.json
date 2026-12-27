@@ -1,0 +1,53 @@
+{
+  "id": "fs",
+  "name": "Finish-to-start diamond",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 259200
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 345600
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 172800
+    },
+    {
+      "id": "D",
+      "name": "D",
+      "duration": 86400
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "C",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "B",
+      "successor_id": "D",
+      "dep_type": "FS",
+      "lag": 0
+    },
+    {
+      "predecessor_id": "C",
+      "successor_id": "D",
+      "dep_type": "FS",
+      "lag": 0
+    }
+  ]
+}

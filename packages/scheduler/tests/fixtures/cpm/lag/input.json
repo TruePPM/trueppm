@@ -1,0 +1,56 @@
+{
+  "id": "lag",
+  "name": "Calendar-day lag across a weekend and a holiday",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 432000
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 86400
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 86400
+    },
+    {
+      "id": "D",
+      "name": "D",
+      "duration": 172800
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "FS",
+      "lag": 172800
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "C",
+      "dep_type": "FS",
+      "lag": 259200
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "D",
+      "dep_type": "FS",
+      "lag": -86400
+    }
+  ],
+  "calendar": {
+    "working_days": 31,
+    "exceptions": [
+      {
+        "start": "2026-03-10",
+        "end": "2026-03-10"
+      }
+    ]
+  }
+}

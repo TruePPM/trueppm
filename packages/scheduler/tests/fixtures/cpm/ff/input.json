@@ -1,0 +1,36 @@
+{
+  "id": "ff",
+  "name": "Finish-to-finish, lagged and zero-lag",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "A",
+      "name": "A",
+      "duration": 432000
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "duration": 172800
+    },
+    {
+      "id": "C",
+      "name": "C",
+      "duration": 86400
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "A",
+      "successor_id": "B",
+      "dep_type": "FF",
+      "lag": 259200
+    },
+    {
+      "predecessor_id": "A",
+      "successor_id": "C",
+      "dep_type": "FF",
+      "lag": 0
+    }
+  ]
+}
