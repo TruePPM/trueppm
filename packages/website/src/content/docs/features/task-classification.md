@@ -44,8 +44,9 @@ including one that is still on the project's default. On a phone they are the sa
 Under each field a line will say who last changed it and when, with a link to the task's
 history. A field nobody has changed since the task was created has no such line.
 
-Project Schedulers and above will edit the fields there. Viewers and Members will find them
-in a collapsed **Planning details** group, as plain text.
+Project Managers and Project Admins will edit the fields there. Viewers and Members will find
+them in a collapsed **Planning details** group, as plain text. A Resource Manager (the Scheduler
+role) plans people, not task content, so the server refuses a change from that role.
 
 ## Type — what kind of work this is
 
