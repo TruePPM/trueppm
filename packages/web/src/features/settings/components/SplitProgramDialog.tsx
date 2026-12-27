@@ -19,9 +19,9 @@
  *
  * The split has no undo, so the form never submits. "Review split" swaps the
  * form for a read-only summary built from the same state as the payload, and
- * only that summary carries the "Split program" button. The dialog never mutates directly — the caller
- * passes `onConfirm` so the page owns cache invalidation, navigation, and the
- * error surface (mirrors `TransferOwnershipDialog`).
+ * only that summary carries the "Split program" button. The dialog never mutates
+ * directly — the caller passes `onConfirm` so the page owns cache invalidation,
+ * navigation, and the error surface (mirrors `TransferOwnershipDialog`).
  */
 
 import { Button } from '@/components/Button';

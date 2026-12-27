@@ -211,6 +211,47 @@ test.describe('Workspace methodology defaults', () => {
     });
   }
 
+  // #3297: the workspace line. Its reach clause stays, it describes the control, and its
+  // muted text is readable in both themes.
+  for (const theme of THEMES) {
+    test(`${theme} mode, the workspace line says who set the default`, async ({ page }) => {
+      await applyTheme(page, theme);
+      await baseSetup(page);
+      await page.route('**/api/v1/workspace/', (r) => r.fulfill(json(workspace())));
+      await page.route('**/api/v1/workspace/methodology-provenance/', (r) =>
+        r.fulfill(json({ set_at: '2026-08-12T12:00:00Z', set_by: 'K. Hair' })),
+      );
+      await page.goto('/settings/methodology');
+
+      const sentence =
+        /^Set to Waterfall by K\. Hair on .*2026 · applies to new programs and projects$/;
+      const section = page.locator('[data-settings-section="methodology"]');
+      await expect(section.getByText(sentence)).toBeVisible();
+      await expect(
+        section.getByRole('radiogroup').filter({ has: page.getByTestId('method-chip') }),
+      ).toHaveAccessibleDescription(sentence);
+      const { violations, passes } = await new AxeBuilder({ page })
+        .include('#workspace-methodology-provenance')
+        .withRules(['color-contrast'])
+        .analyze();
+      expect(violations).toEqual([]);
+      expect(passes.length, 'axe must have measured something').toBeGreaterThan(0);
+    });
+  }
+
+  test('says nothing about who set the default when the server does not know', async ({ page }) => {
+    await baseSetup(page);
+    await page.route('**/api/v1/workspace/', (r) => r.fulfill(json(workspace())));
+    const answered = page.waitForResponse('**/api/v1/workspace/methodology-provenance/');
+    await page.route('**/api/v1/workspace/methodology-provenance/', (r) => r.fulfill(json({})));
+    await page.goto('/settings/methodology');
+
+    const section = page.locator('[data-settings-section="methodology"]');
+    await answered;
+    await expect(section.getByRole('radio', { name: /Waterfall/i, checked: true })).toBeVisible();
+    await expect(section.locator('#workspace-methodology-provenance')).toHaveCount(0);
+  });
+
   // #3314 gave this page its own fail-closed role gate because `RequireWorkspaceAdmin`
   // used to admit on a verdict-less /auth/me — `workspace_role: null` was the one
   // non-admin verdict that reached the component through the route.
