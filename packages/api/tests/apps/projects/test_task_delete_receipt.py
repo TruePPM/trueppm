@@ -1,4 +1,4 @@
-"""The delete receipt, its undo token and the batch restore (ADR-1779)."""
+"""The delete receipt, its undo token and the batch restore (ADR-1719)."""
 
 from __future__ import annotations
 

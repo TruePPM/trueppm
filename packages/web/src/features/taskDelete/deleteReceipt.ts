@@ -1,5 +1,5 @@
 /**
- * What the server says a delete removed, and the words for it (ADR-1779).
+ * What the server says a delete removed, and the words for it (ADR-1719).
  *
  * Every sentence here reads the receipt and nothing else. A view never adds what it
  * thinks went with the task: it does not know which links or sprint rows did.

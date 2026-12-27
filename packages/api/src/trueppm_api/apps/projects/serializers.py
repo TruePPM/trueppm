@@ -9561,7 +9561,7 @@ class DeleteActorSerializer(serializers.Serializer[Any]):
 
 
 class TaskDeleteReceiptSerializer(serializers.Serializer[Any]):
-    """What one delete removed, and the token that undoes it (ADR-1779)."""
+    """What one delete removed, and the token that undoes it (ADR-1719)."""
 
     deleted = DeletedTaskSerializer(many=True)
     links_removed = RemovedLinkSerializer(many=True)

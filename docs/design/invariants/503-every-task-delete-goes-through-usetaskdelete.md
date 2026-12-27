@@ -1,6 +1,6 @@
 # Rule 503 — Every task delete goes through `useTaskDelete`: at once, no confirmation, one toast from the server's receipt
 
-> **Invariant.** Indexed from [`packages/web/CLAUDE.md`](../../../packages/web/CLAUDE.md), section *Toasts and notifications*. The index carries the rule's headline; this file carries its full text (ADR-1779).
+> **Invariant.** Indexed from [`packages/web/CLAUDE.md`](../../../packages/web/CLAUDE.md), section *Toasts and notifications*. The index carries the rule's headline; this file carries its full text (ADR-1719).
 
 **A view that deletes a task calls `deleteTasks` from `features/taskDelete/useTaskDelete.ts` and does nothing else about it: no dialog, no toast of its own, no count it worked out itself.**
 

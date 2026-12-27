@@ -89,7 +89,7 @@ def test_event_type_cap() -> None:
     added six more (change_undone, scope_change_requested, changeset.opened,
     changeset.entry_added, changeset.entry_reasoned, baseline.kept), 20→26;
     #5127 added sprint.commitment_at_risk, 26→27; ADR-1687 added five
-    record-keeping events, 27→32; ADR-1779 added task.restored, 32→33.
+    record-keeping events, 27→32; ADR-1719 added task.restored, 32→33.
     """
     assert len(ALL_WEBHOOK_EVENTS) == OSS_WEBHOOK_EVENT_CAP
     assert OSS_WEBHOOK_EVENT_CAP == 33

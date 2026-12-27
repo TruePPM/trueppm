@@ -1,4 +1,4 @@
-"""The delete receipt, its undo token, and the restore both of them lead to (ADR-1779).
+"""The delete receipt, its undo token, and the restore both of them lead to (ADR-1719).
 
 Every task delete a person makes (``DELETE /tasks/{id}/``, the delete ops of
 ``POST /projects/{pk}/tasks/bulk/``) answers with a receipt built here, so no client

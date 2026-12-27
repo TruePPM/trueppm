@@ -8020,7 +8020,7 @@ class TaskViewSet(
         "restore_batch": (
             "Flat route, `detail=False`: the tasks are named by the signed `undo_token` in "
             "the body. The action calls `check_object_permissions` on every task the token "
-            "names before it restores any of them (ADR-1779)."
+            "names before it restores any of them (ADR-1719)."
         ),
     }
 
@@ -8758,7 +8758,7 @@ class TaskViewSet(
         responses={200: TaskDeleteReceiptSerializer},
     )
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Delete one task and answer with its receipt (ADR-1779)."""
+        """Delete one task and answer with its receipt (ADR-1719)."""
         return Response(self._delete_with_receipt(self.get_object()))
 
     def _delete_with_receipt(self, instance: Task) -> dict[str, Any]:
@@ -9040,7 +9040,7 @@ class TaskViewSet(
 
         ``undo_token`` from the delete receipt makes it an Undo until the token expires:
         the sprint removal is reverted instead of the task being gated as an addition.
-        Without one, or with an expired one, it is a restore from Trash (ADR-1779).
+        Without one, or with an expired one, it is a restore from Trash (ADR-1719).
         """
         # Look up the tombstoned row directly — get_queryset() filters is_deleted=False.
         # check_object_permissions still runs the delete-parity gate against it.
@@ -9087,7 +9087,7 @@ class TaskViewSet(
     )
     @action(detail=False, methods=["post"], url_path="restore")
     def restore_batch(self, request: Request) -> Response:
-        """Restore every task one delete removed, all or none (ADR-1779).
+        """Restore every task one delete removed, all or none (ADR-1719).
 
         The batch is named by the token the server signed for that delete, never by a
         list of ids from the client. Each task passes the same object check the single
@@ -13476,7 +13476,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                     else []
                 ),
                 "placement": placement,
-                # One receipt for the batch's deletes, with one ``undo_token`` (ADR-1779).
+                # One receipt for the batch's deletes, with one ``undo_token`` (ADR-1719).
                 "delete_receipt": receipt,
                 # #3353: same asymmetry #3304 fixed on the classification cascade.
                 # This endpoint is `IsProjectPlanAuthor` (Member+ minus the resource

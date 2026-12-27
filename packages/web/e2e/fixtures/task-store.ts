@@ -70,7 +70,7 @@ export interface TaskStoreOptions {
   deleteReceipt?: Record<string, unknown>;
 }
 
-/** The server's answer to a task delete (ADR-1779), for the rows given. */
+/** The server's answer to a task delete (ADR-1719), for the rows given. */
 export function deleteReceipt(
   deleted: Record<string, unknown>[],
   overrides: Record<string, unknown> = {},

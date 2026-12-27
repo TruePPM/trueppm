@@ -3289,7 +3289,7 @@ export function ScheduleView() {
   );
 
   // Delete rows at once, subtree or not. The toast and its Undo are the shared ones
-  // (ADR-1779); the trail entry carries the same undo, so ⌘Z reaches it later.
+  // (ADR-1719); the trail entry carries the same undo, so ⌘Z reaches it later.
   const performBuildModeDelete = useCallback(
     (taskIds: readonly string[], onDeleted?: () => void) => {
       if (!projectId) return;

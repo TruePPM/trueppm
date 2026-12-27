@@ -926,7 +926,7 @@ describe('GridView — project not yet loaded', () => {
   });
 });
 
-describe('GridView — bulk delete (ADR-1779)', () => {
+describe('GridView — bulk delete (ADR-1719)', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };

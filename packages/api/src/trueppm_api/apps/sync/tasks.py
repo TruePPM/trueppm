@@ -305,7 +305,7 @@ def reap_domain_tombstones(self: object) -> dict[str, int]:
     Idempotent and contention-skipping — a concurrent run is a no-op.
 
     Each run leaves a ``TaskRun`` row, which System health reads to show when Trash was
-    last purged and whether it failed (ADR-1779).
+    last purged and whether it failed (ADR-1719).
     """
     from django.utils import timezone
 

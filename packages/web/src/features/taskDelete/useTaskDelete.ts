@@ -89,7 +89,7 @@ function withDescendants(tasks: Task[], ids: Iterable<string>): Set<string> {
 }
 
 /**
- * Deletes tasks at once and offers Undo, the same way on every view (ADR-1779).
+ * Deletes tasks at once and offers Undo, the same way on every view (ADR-1719).
  *
  * The rows leave the cached list on the click and come back if the server refuses.
  * The toast is written from the server's receipt. Everything after the request runs

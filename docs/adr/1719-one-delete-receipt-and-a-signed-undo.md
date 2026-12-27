@@ -1,6 +1,6 @@
-# ADR-1779: Every task delete answers with a receipt, and its undo is a signed token
+# ADR-1719: Every task delete answers with a receipt, and its undo is a signed token
 
-- **Status:** Accepted
+- **Status:** Proposed
 - **Date:** 2026-12-27
 - **Issues:** #1779, #5282, #5283
 - **Relates to:** ADR-0494 (faithful restore), ADR-0689 (Trash), ADR-0102 (sprint scope gate),

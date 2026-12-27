@@ -543,7 +543,7 @@ def _trash_purge() -> dict[str, str]:
 
     The nightly tombstone reap is what empties Trash. It is not one of the
     ``PurgeRun`` tables, so without this card a reaper that had stopped looked the
-    same as one that had nothing to do (ADR-1779).
+    same as one that had nothing to do (ADR-1719).
     """
     last = (
         TaskRun.objects.filter(task_name="sync.reap_domain_tombstones")

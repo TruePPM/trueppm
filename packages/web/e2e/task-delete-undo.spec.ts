@@ -3,7 +3,7 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore, type TaskRow } from './fixtures/task-store';
 
 /**
- * One delete, one toast, one Undo on the Board, the Grid and the Schedule (ADR-1779).
+ * One delete, one toast, one Undo on the Board, the Grid and the Schedule (ADR-1719).
  * The list mock is the stateful store, so what is asserted after a delete or an Undo
  * is the refetch, not the optimistic row change.
  */
