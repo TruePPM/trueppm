@@ -115,6 +115,7 @@ export function ProgramMemberRow({
           onClick={handleRemoveClick}
           disabled={isRemoving}
           aria-label={isSelf ? 'Leave program' : `Remove ${user_detail.username}`}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className={[
             'shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center',
             'rounded-control text-xs font-medium transition-colors',
@@ -139,6 +140,7 @@ export function ProgramMemberRow({
               setConfirmLeave(false);
             }}
             disabled={isRemoving}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className={[
               'h-7 px-2 rounded-control border border-semantic-critical text-xs font-medium',
               'text-semantic-critical hover:bg-semantic-critical/5 transition-colors',

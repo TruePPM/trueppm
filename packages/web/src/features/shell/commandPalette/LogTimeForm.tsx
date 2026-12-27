@@ -121,6 +121,7 @@ export function LogTimeForm({ target, onBack, onDone }: Props) {
         <button
           type="submit"
           disabled={create.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-11 md:h-9 rounded-control bg-brand-primary px-3 text-sm font-medium text-neutral-text-inverse hover:bg-brand-primary/90 focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 disabled:opacity-40 disabled:cursor-default"
         >
           {create.isPending

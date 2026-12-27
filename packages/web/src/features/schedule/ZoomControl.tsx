@@ -81,6 +81,7 @@ export function ZoomControl({ onFit, collapsed = false }: ZoomControlProps) {
   const zoomOut = () => setPxPerDay(pxPerDay / ZOOM_STEP_FACTOR);
   const zoomIn = () => setPxPerDay(pxPerDay * ZOOM_STEP_FACTOR);
 
+  // not a placeholder (rule 122 scope): disabled at the zoom limit (boundary)
   const stepperButton =
     'w-7 h-7 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:h-11 flex items-center justify-center text-sm text-neutral-text-secondary ' +
     'hover:bg-neutral-surface-raised transition-colors ' +

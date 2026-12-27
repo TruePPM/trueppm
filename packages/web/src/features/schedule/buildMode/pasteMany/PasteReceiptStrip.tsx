@@ -204,6 +204,7 @@ export function PasteReceiptStrip({
           // names the Ctrl form the handler also accepts — same treatment as the CSV
           // wizard's Undo. Additive: it does not change the accessible name.
           aria-keyshortcuts="Meta+Z Control+Z"
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="flex-shrink-0 h-7 px-3 rounded text-xs font-semibold text-brand-primary
             underline underline-offset-2 hover:no-underline disabled:opacity-50
             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
@@ -215,6 +216,7 @@ export function PasteReceiptStrip({
         type="button"
         onClick={onKeep}
         disabled={isUndoing}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className="flex-shrink-0 h-7 px-3 rounded text-xs font-medium
           border border-neutral-border text-neutral-text-secondary hover:text-neutral-text-primary
           disabled:opacity-50

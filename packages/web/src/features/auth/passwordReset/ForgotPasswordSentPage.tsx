@@ -88,6 +88,7 @@ export function ForgotPasswordSentPage() {
                   void handleResend();
                 }}
                 disabled={resendState === 'sending'}
+                // not a placeholder (rule 122 scope): disabled while the request is pending
                 className="font-medium text-brand-primary hover:text-brand-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded disabled:opacity-50"
               >
                 {resendState === 'sending' ? 'Resending…' : 'Resend'}

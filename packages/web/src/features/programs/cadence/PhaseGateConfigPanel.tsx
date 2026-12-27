@@ -98,6 +98,7 @@ export function PhaseGateConfigPanel({ programId, canEdit, onClose }: PhaseGateC
               onClick={onClose}
               aria-label="Close"
               disabled={update.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-neutral-text-secondary text-[20px] leading-none px-2 py-0.5 rounded-control hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-50"
             >
               <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -137,6 +138,7 @@ export function PhaseGateConfigPanel({ programId, canEdit, onClose }: PhaseGateC
                     checked={enabled}
                     onChange={(e) => setEnabled(e.target.checked)}
                     disabled={update.isPending}
+                    // not a placeholder (rule 122 scope): disabled while the request is pending
                     className="rounded-control border-neutral-border text-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-50"
                   />
                   Enabled
@@ -171,6 +173,7 @@ export function PhaseGateConfigPanel({ programId, canEdit, onClose }: PhaseGateC
                   placeholder="Subject: Gate review – {{milestone.name}}
 
 Hi team, we're reviewing the {{milestone.name}} phase gate on {{date}}…"
+                  // not a placeholder (rule 122 scope): disabled while the request is pending
                   className="w-full px-2.5 py-1.5 rounded-control border border-neutral-border bg-neutral-surface-base text-[12px] font-mono leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-50"
                 />
                 {/* Was "Available variables:", which asserts that something
@@ -209,6 +212,7 @@ Hi team, we're reviewing the {{milestone.name}} phase gate on {{date}}…"
               type="button"
               onClick={onClose}
               disabled={update.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
               Cancel
@@ -219,6 +223,7 @@ Hi team, we're reviewing the {{milestone.name}} phase gate on {{date}}…"
                 void handleSubmit(e as unknown as FormEvent);
               }}
               disabled={update.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="px-3 py-1.5 rounded-control bg-brand-primary text-neutral-text-inverse text-[13px] font-medium hover:bg-brand-primary-dark disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
               {update.isPending ? 'Saving…' : 'Save'}

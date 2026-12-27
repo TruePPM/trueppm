@@ -272,6 +272,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
                 onTouchEnd={handleProgressBlur}
                 onKeyUp={handleProgressKeyUp}
                 onBlur={handleProgressBlur}
+                // not a placeholder (rule 122 scope): disabled on a complete task (boundary) or while pending
                 className={[
                   'w-full accent-brand-primary cursor-pointer',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control',
@@ -296,6 +297,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                   }}
+                  // not a placeholder (rule 122 scope): disabled on a complete task (boundary) or while pending
                   className={[
                     'w-14 h-8 rounded-control border border-neutral-border bg-neutral-surface px-2',
                     'text-sm tppm-mono text-right text-neutral-text-primary',

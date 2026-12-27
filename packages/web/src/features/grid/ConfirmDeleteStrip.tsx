@@ -184,6 +184,7 @@ export function ConfirmDeleteStrip({ count, isDeleting, onConfirm, onCancel }: C
         type="button"
         onClick={onConfirm}
         disabled={isDeleting}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className={`flex-shrink-0 h-7 px-3 rounded text-xs font-medium
           bg-semantic-critical-bg border border-semantic-critical/50 text-semantic-critical
           disabled:opacity-50
@@ -196,6 +197,7 @@ export function ConfirmDeleteStrip({ count, isDeleting, onConfirm, onCancel }: C
         type="button"
         onClick={onCancel}
         disabled={isDeleting}
+        // not a placeholder (rule 122 scope): disabled while the request is pending
         className={`flex-shrink-0 h-7 px-3 rounded text-xs font-medium
           border border-neutral-border text-neutral-text-secondary hover:text-neutral-text-primary
           disabled:opacity-50

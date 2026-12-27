@@ -49,6 +49,7 @@ export function NotificationListPage() {
             })
           }
           disabled={markAllRead.isPending}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="ml-auto text-xs border border-neutral-border rounded-control px-3 h-7 font-medium
             text-neutral-text-secondary hover:bg-neutral-surface-raised
             focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none

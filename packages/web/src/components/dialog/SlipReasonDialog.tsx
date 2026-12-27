@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useSlipReasonPromptStore } from '@/stores/slipReasonPromptStore';
 
+// not a placeholder (rule 122 scope): disabled until the required input is provided
 const PRIMARY_BTN =
   'h-8 px-3 rounded bg-brand-primary text-neutral-text-inverse text-[13px] font-medium border-none hover:bg-brand-primary-dark disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary focus-visible:outline-none';
 const SECONDARY_BTN =

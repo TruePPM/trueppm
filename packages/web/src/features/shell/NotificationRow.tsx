@@ -35,6 +35,7 @@ const SNOOZE_PRESETS: { preset: NotificationSnoozePreset; label: string; toast: 
   { preset: 'tomorrow', label: 'Tomorrow', toast: 'Snoozed until tomorrow' },
 ];
 
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const actionBtn =
   'text-xs text-neutral-text-secondary hover:text-neutral-text-primary ' +
   'rounded-control px-2 h-7 ' +
@@ -233,6 +234,7 @@ export function NotificationRow({ notification, onNavigate }: Props) {
                     role="menuitem"
                     onClick={() => handleSnooze(p.preset, p.toast)}
                     disabled={busy}
+                    // not a placeholder (rule 122 scope): disabled while the request is pending
                     className="text-xs text-left text-neutral-text-secondary hover:text-neutral-text-primary
                       hover:bg-neutral-surface-raised rounded-control px-2 h-7
                       focus:ring-2 focus:ring-brand-primary focus:ring-inset focus:outline-none

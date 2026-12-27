@@ -64,7 +64,7 @@ export function RetroActionItems({
           type="button"
           onClick={onAdd}
           className="text-xs font-medium text-brand-primary hover:text-brand-primary-dark
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
         >
           + Add item
         </button>
@@ -126,10 +126,11 @@ export function RetroActionItems({
                     onClick={() => onPromote(persisted.id)}
                     disabled={savePending || promotePending}
                     aria-label={`Promote action item ${idx + 1} to backlog`}
+                    // not a placeholder (rule 122 scope): disabled while the request is pending
                     className="h-8 px-2 rounded text-xs font-medium bg-brand-primary text-neutral-text-inverse
                       disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white
-                      focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary
+                      focus:outline-none focus:ring-2 focus:ring-white
+                      focus:ring-offset-2 focus:ring-offset-brand-primary
                       whitespace-nowrap"
                   >
                     Promote{' '}
@@ -148,7 +149,7 @@ export function RetroActionItems({
                   onClick={() => onRemove(idx)}
                   aria-label={`Remove action item ${idx + 1}`}
                   className="h-8 px-2 rounded text-xs text-neutral-text-secondary hover:text-semantic-critical
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                    focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                 >
                   ×
                 </button>

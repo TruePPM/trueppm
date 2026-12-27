@@ -79,6 +79,7 @@ export function EpicDeleteConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 rounded-control border border-neutral-border bg-transparent px-3 text-[13px] text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50"
           >
             Cancel
@@ -87,6 +88,7 @@ export function EpicDeleteConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={isPending}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 rounded-control border-none bg-semantic-critical px-3 text-[13px] font-medium text-semantic-on-critical hover:bg-semantic-critical/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-semantic-critical disabled:opacity-50"
           >
             {isPending ? 'Deleting…' : 'Delete epic'}

@@ -152,7 +152,7 @@ export function AdvancingToMilestoneCard({ sprint, projectId, predecessorsInSpri
                 type="button"
                 onClick={() => setPromoting(true)}
                 className="text-xs font-medium text-neutral-text-secondary hover:text-neutral-text-primary
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
               >
                 Change milestone
               </button>

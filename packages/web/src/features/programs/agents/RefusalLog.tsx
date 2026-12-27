@@ -93,6 +93,7 @@ export function RefusalLog({
             type="button"
             onClick={() => fetchNextPage()}
             disabled={isFetchingNextPage}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="min-h-[44px] rounded-control border border-neutral-border px-4 text-sm font-medium text-neutral-text-secondary hover:text-neutral-text-primary disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary md:min-h-[36px]"
           >
             {isFetchingNextPage ? 'Loading…' : 'Load older'}

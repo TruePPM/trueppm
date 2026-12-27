@@ -174,7 +174,7 @@ function StoryPickerPickBody({
             type="button"
             onClick={() => onReadyOnlyChange(false)}
             className="font-medium text-brand-primary hover:text-brand-primary-dark underline
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
           >
             Show all
           </button>
@@ -280,7 +280,7 @@ function StoryPickerPickBody({
                         type="button"
                         onClick={() => onToggleOne(story.id)}
                         className="block w-full text-left cursor-pointer rounded
-                              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                       >
                         <span
                           className="block text-sm text-neutral-text-primary truncate"
@@ -397,7 +397,7 @@ function StoryPickerPickFooter({
           onClick={onClose}
           className="h-8 px-3 rounded border border-neutral-border text-xs font-medium text-neutral-text-primary
                       hover:bg-neutral-surface-raised
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                      focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         >
           Cancel
         </button>
@@ -406,10 +406,11 @@ function StoryPickerPickFooter({
           onClick={onCommit}
           disabled={selectedCount === 0 || committing || demoReadOnly}
           aria-describedby={demoReadOnly ? DEMO_NOTE_ID : undefined}
+          // not a placeholder (rule 122 scope): disabled with nothing selected, while committing (pending), or read-only (permission)
           className="h-8 px-3 rounded bg-sage-500 text-navy-900 border border-sage-600 text-xs font-medium
                       hover:bg-sage-400 disabled:opacity-50 disabled:cursor-not-allowed
                       dark:bg-sage-400 dark:text-navy-900 dark:border-sage-500 dark:hover:bg-sage-300
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-700 focus-visible:ring-offset-1 focus-visible:ring-offset-sage-500"
+                      focus:outline-none focus:ring-2 focus:ring-navy-700 focus:ring-offset-1 focus:ring-offset-sage-500"
         >
           {committing
             ? 'Committing…'
@@ -474,6 +475,7 @@ function StoryPickerResultFooter({
             onClick={onRetry}
             disabled={committing}
             aria-describedby={RESULT_PANEL_ID}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="h-8 px-3 rounded bg-sage-500 text-navy-900 border border-sage-600 text-xs font-medium
                         hover:bg-sage-400 disabled:opacity-50 disabled:cursor-not-allowed
                         dark:bg-sage-400 dark:text-navy-900 dark:border-sage-500 dark:hover:bg-sage-300
@@ -728,7 +730,7 @@ export function StoryPickerModal({
               onClick={onClose}
               aria-label="Close"
               className="shrink-0 text-neutral-text-secondary hover:text-neutral-text-primary
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+                focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
             >
               ✕
             </button>

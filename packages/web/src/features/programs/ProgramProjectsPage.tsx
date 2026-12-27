@@ -341,6 +341,7 @@ export function ProgramProjectsPage() {
                   /* 44px tall on a phone (rule 5) and back to the row's
                      desktop density from `md` up — this is the row's one
                      destructive control and it now sits on a touch surface. */
+                  // not a placeholder (rule 122 scope): disabled while the request is pending
                   className="h-11 shrink-0 rounded-control border border-neutral-border px-3 text-xs text-neutral-text-secondary
                     md:h-8 md:px-2
                     hover:bg-neutral-surface disabled:opacity-50

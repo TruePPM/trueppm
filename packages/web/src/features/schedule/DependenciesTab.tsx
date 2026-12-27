@@ -446,6 +446,7 @@ function AddDepRow({
         onClick={onAdd}
         disabled={!selectedTaskId || isPending}
         aria-label={addLabel}
+        // not a placeholder (rule 122 scope): disabled while the request is pending, or until the required input is provided
         className="h-7 px-3 rounded-control text-xs font-medium border border-neutral-border
           text-neutral-text-secondary hover:text-neutral-text-primary hover:border-brand-primary
           disabled:opacity-40 disabled:cursor-not-allowed

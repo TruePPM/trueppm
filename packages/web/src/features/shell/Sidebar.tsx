@@ -1282,6 +1282,7 @@ function PinnedTier({
             type="button"
             onClick={loadDemo}
             disabled={loadingDemo}
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="text-xs font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary rounded-control disabled:opacity-50"
           >
             {loadingDemo ? 'Loading demo…' : 'Load a demo'}

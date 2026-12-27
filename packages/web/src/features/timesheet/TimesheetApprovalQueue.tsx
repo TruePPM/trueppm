@@ -293,6 +293,7 @@ function ReviewDetail({
       },
     );
   };
+  // not a placeholder (rule 122 scope): disabled while the request is pending or without a reason
   const action = `inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 text-sm font-medium max-md:min-h-[52px] disabled:opacity-60 ${FOCUS_RING}`;
 
   return (

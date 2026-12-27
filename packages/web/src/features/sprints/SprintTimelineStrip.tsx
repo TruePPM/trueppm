@@ -120,7 +120,7 @@ export function SprintTimelineStrip({
             className="shrink-0 w-48 rounded-card border-2 border-dashed border-neutral-border
               bg-neutral-surface text-sm font-medium text-neutral-text-secondary
               hover:border-brand-primary/40 hover:text-brand-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
               flex items-center justify-center min-h-[88px] px-3"
           >
             + Plan next {itl.lower}
@@ -214,7 +214,7 @@ function SprintCard({
           onClick={() => onSelect(sprint.id)}
           aria-label={`Review ${sprint.qualified_id} ${sprint.name}`}
           className="absolute inset-0 z-10 rounded-card
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
         />
       )}
       {/* Name leads (the sprint's identity); the zero-padded short_id_display is
@@ -364,7 +364,7 @@ function PlannedCardAction({
         onClick={() => onActivate(sprint.id)}
         className="self-start h-7 px-2 rounded text-xs font-medium
           bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary-dark
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
       >
         Activate →
       </button>
@@ -378,7 +378,7 @@ function PlannedCardAction({
         onClick={() => onEditPlanned(sprint.id)}
         className="self-start text-xs font-medium text-neutral-text-secondary
           hover:text-brand-primary
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
       >
         Edit
       </button>
@@ -392,7 +392,7 @@ function PlannedCardAction({
         type="button"
         onClick={onPlanNext}
         className="self-start text-xs font-medium text-brand-primary hover:text-brand-primary-dark
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
       >
         Plan →
       </button>

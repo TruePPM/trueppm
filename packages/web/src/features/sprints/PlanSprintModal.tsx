@@ -280,17 +280,18 @@ export function PlanSprintModal({
                 disabled={activeMutation.isPending}
                 className="h-9 px-4 rounded text-sm font-medium border border-neutral-border
                   text-neutral-text-secondary hover:text-neutral-text-primary
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSubmit}
+                // not a placeholder (rule 122 scope): disabled until the form is valid and while the request is pending
                 className="h-9 px-4 rounded text-sm font-medium bg-brand-primary text-neutral-text-inverse
                   disabled:opacity-50 disabled:cursor-not-allowed hover:bg-brand-primary-dark
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white
-                  focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary"
+                  focus:outline-none focus:ring-2 focus:ring-white
+                  focus:ring-offset-2 focus:ring-offset-brand-primary"
               >
                 {activeMutation.isPending
                   ? isEdit
