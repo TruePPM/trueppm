@@ -346,6 +346,60 @@ describe('useScheduleCommit', () => {
       expect(result.current.state!.newStart).toBe('2026-01-05');
     });
 
+    const cachedRow = (qc: QueryClient) => qc.getQueryData<Task[]>(['tasks', 'p1'])?.[0];
+
+    it('a held keyboard reschedule draws the held start and says what was saved (#5530)', async () => {
+      const { result, qc, ariaAssertiveRef } = renderCommit(new ControllableEngine());
+      qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+      heldBy('t1', '2026-01-08', '2026-01-04');
+      act(() => result.current.commitKeyboardReschedule('t1', '2026-01-04'));
+      await waitFor(() =>
+        expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { planned_start: '2026-01-05' }),
+      );
+      expect(cachedRow(qc)).toMatchObject({ start: '2026-01-08', finish: '2026-01-14' });
+      await waitFor(() =>
+        expect(ariaAssertiveRef.current?.textContent).toMatch(
+          /^Reschedule confirmed\. Saved: start no earlier than .*5.* The schedule places this task at .*8/,
+        ),
+      );
+      expect(useScheduleStore.getState().scheduleActionToast?.message).toMatch(
+        /start no earlier than/,
+      );
+    });
+
+    it('a keyboard reschedule nothing holds draws the requested start', async () => {
+      const { result, qc } = renderCommit(new ControllableEngine());
+      qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+      act(() => result.current.commitKeyboardReschedule('t1', '2026-01-05'));
+      await waitFor(() => expect(cachedRow(qc)?.start).toBe('2026-01-05'));
+    });
+
+    it.each([
+      ['a pointer drop', true],
+      ['a keyboard reschedule', false],
+    ])(
+      'snap to project start after %s draws where the task is held (#5530)',
+      async (_n, pointer) => {
+        const engine = new ControllableEngine();
+        const { result, qc } = renderCommit(engine, { projectStartDate: '2026-01-06' });
+        qc.setQueryData<Task[]>(['tasks', 'p1'], [TASK_A]);
+        heldBy('t1', '2026-01-08', '2026-01-04');
+        if (pointer) {
+          act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+          act(() => result.current.handleConfirm());
+        } else {
+          act(() => result.current.commitKeyboardReschedule('t1', '2026-01-04'));
+        }
+        expect(result.current.beforeStartPrompt).not.toBeNull();
+        act(() => result.current.handleSnapToProjectStart());
+        await waitFor(() =>
+          expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { planned_start: '2026-01-06' }),
+        );
+        expect(engine.updateTaskCalls.at(-1)?.patch).toMatchObject({ start: '2026-01-08' });
+        expect(cachedRow(qc)?.start).toBe('2026-01-08');
+      },
+    );
+
     it('ignores a cascade summary left by another task', () => {
       const engine = new ControllableEngine();
       const { result } = renderCommit(engine);

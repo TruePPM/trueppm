@@ -262,6 +262,28 @@ describe('useKeyboardReschedule', () => {
       expect(useDragStore.getState().previewResults).toHaveLength(0);
     });
 
+    it('keeps where the preview held the nudge, for the commit to draw (#5530)', () => {
+      renderReschedule(new ControllableEngine());
+      act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 0,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          movedCount: 0,
+          draggedStart: '2025-01-06',
+          forStartIso: '2025-01-03',
+        });
+      });
+      expect(useDragStore.getState().cascade).toMatchObject({
+        taskId: 't1',
+        draggedStart: '2025-01-06',
+        draggedStartFor: '2025-01-03',
+      });
+    });
+
     it('ignores a non-RESULT message', () => {
       renderReschedule(new ControllableEngine());
       act(() => {

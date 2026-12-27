@@ -37,6 +37,7 @@ import { milestoneDeltaAnnouncement } from '@/features/schedule/milestoneDeltaAn
 import { keyboardNudgeStart } from '@/features/schedule/scheduleUtils';
 import { resolveWorkingDayPredicate } from '@/workers/workingCalendar';
 import { createCpmWorker } from '@/workers/createCpmWorker';
+import { cascadeSummary } from '@/hooks/useDragCpm';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
 
 export interface UseKeyboardRescheduleOptions {
@@ -181,7 +182,14 @@ export function useKeyboardReschedule({
       if (msg.type !== 'RESULT') return;
       if (msg.seq < seqRef.current) return;
 
-      updatePreview(msg.results, msg.worstMilestone, msg.overflowCount);
+      // The hold in the summary is what the commit draws after Enter (#5530). The
+      // project finish shift is only shown by the pointer path's popover.
+      updatePreview(
+        msg.results,
+        msg.worstMilestone,
+        msg.overflowCount,
+        cascadeSummary(msg, null),
+      );
 
       // Only the worker knows the hold, so it follows the nudge sentence (rule 325).
       // A reply landing after Enter or Escape must not overwrite their announcement.

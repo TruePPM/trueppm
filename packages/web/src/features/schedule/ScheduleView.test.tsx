@@ -375,12 +375,15 @@ vi.mock('@/hooks/useGlobalShortcut', () => ({
 let mockLifecycle: 'draft' | undefined;
 const mockExternalLinks: TaskLink[] = [];
 const useDragCpmMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
-const useKeyboardRescheduleMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
+const useKeyboardRescheduleMock =
+  vi.fn<
+    (options: { externalLinks?: TaskLink[]; onOpenDatePopover: (taskId: string) => void }) => void
+  >();
 vi.mock('@/hooks/useDragCpm', () => ({
   useDragCpm: (options: { externalLinks?: TaskLink[] }) => useDragCpmMock(options),
 }));
 vi.mock('@/hooks/useKeyboardReschedule', () => ({
-  useKeyboardReschedule: (options: { externalLinks?: TaskLink[] }) =>
+  useKeyboardReschedule: (options: Parameters<typeof useKeyboardRescheduleMock>[0]) =>
     useKeyboardRescheduleMock(options),
 }));
 vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
@@ -471,8 +474,10 @@ vi.mock('./useDependencyHover', () => ({
     successors: new Set<string>(),
   }),
 }));
+const commitKeyboardRescheduleMock = vi.fn<(taskId: string, newStart: string) => void>();
 vi.mock('./useScheduleCommit', () => ({
   useScheduleCommit: () => ({
+    commitKeyboardReschedule: commitKeyboardRescheduleMock,
     state: null,
     beforeStartPrompt: null,
     isPending: false,
@@ -805,7 +810,17 @@ vi.mock('./MilestoneDeltaTooltip', () => ({
   MilestoneDeltaTooltip: () => null,
   MilestoneDeltaAnchor: () => null,
 }));
-vi.mock('./DateInputPopover', () => ({ DateInputPopover: () => null }));
+const datePopoverMock = vi.hoisted(() => ({
+  confirm: null as ((newStart: string) => void) | null,
+  taskId: null as string | null,
+}));
+vi.mock('./DateInputPopover', () => ({
+  DateInputPopover: (p: { task: Task | null; onConfirm: (newStart: string) => void }) => {
+    datePopoverMock.confirm = p.onConfirm;
+    datePopoverMock.taskId = p.task?.id ?? null;
+    return null;
+  },
+}));
 vi.mock('./UnscheduledGutter', () => ({ UnscheduledGutter: () => null }));
 vi.mock('./PendingCrossProjectReview', () => ({ PendingCrossProjectReview: () => null }));
 vi.mock('@/features/project/RecalculatingBadge', () => ({ RecalculatingBadge: () => null }));
@@ -3889,5 +3904,17 @@ describe('cross-project anchors in the drag preview', () => {
     renderSchedule();
     expect(useDragCpmMock.mock.lastCall?.[0].externalLinks).toBe(expected);
     expect(useKeyboardRescheduleMock.mock.lastCall?.[0].externalLinks).toBe(expected);
+  });
+});
+
+describe('exact date entry during a keyboard reschedule', () => {
+  it('saves the typed date through the keyboard commit', () => {
+    renderSchedule();
+    const target = mockTasks!.find((t) => !t.isSummary)!;
+    act(() => useKeyboardRescheduleMock.mock.lastCall![0].onOpenDatePopover(target.id));
+    expect(datePopoverMock.taskId).toBe(target.id);
+    act(() => datePopoverMock.confirm!('2027-03-01'));
+    expect(commitKeyboardRescheduleMock).toHaveBeenCalledWith(target.id, '2027-03-01');
+    expect(datePopoverMock.taskId).toBeNull();
   });
 });

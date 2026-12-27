@@ -2310,15 +2310,24 @@ export function ScheduleView() {
   const dragPhase = useDragStore((s) => s.phase);
   const scheduleError = useScheduleStore((s) => s.scheduleError);
 
-  const handleDatePopoverConfirm = useCallback((newStart: string) => {
-    setDatePopoverTask(null);
-    const { commitDrag } = useDragStore.getState();
-    commitDrag(newStart);
-    keyboardModeRef.current = false;
-    if (ariaAssertiveRef.current) {
-      ariaAssertiveRef.current.textContent = 'Reschedule confirmed.';
-    }
-  }, []);
+  // An exact date saves through the same commit as Enter after a nudge, which also
+  // announces the outcome: the drag store alone writes nothing.
+  const { commitKeyboardReschedule } = scheduleCommit;
+  const handleDatePopoverConfirm = useCallback(
+    (newStart: string) => {
+      const taskId = datePopoverTask?.id;
+      setDatePopoverTask(null);
+      keyboardModeRef.current = false;
+      if (!navigator.onLine) {
+        useDragStore.getState().cancelDrag();
+        useScheduleStore.getState().setScheduleError("You're offline — change not saved.");
+        return;
+      }
+      useDragStore.getState().commitDrag(newStart);
+      if (taskId) commitKeyboardReschedule(taskId, newStart);
+    },
+    [datePopoverTask, commitKeyboardReschedule],
+  );
 
   const handleDatePopoverClose = useCallback(() => {
     setDatePopoverTask(null);

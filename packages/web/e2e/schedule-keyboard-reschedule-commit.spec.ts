@@ -112,7 +112,11 @@ test.describe('Keyboard reschedule commits over the wire (#3197)', () => {
     release();
     await expect.poll(() => store.patches.length).toBe(1);
     expect(store.patches[0]).toMatchObject({ planned_start: '2026-04-07' });
-    await expect(page.locator('[aria-live="assertive"]')).toHaveText(/Reschedule confirmed\./);
+    // The data date is long past April 7, so the preview holds the task later and the
+    // row draws the held date (#5530). The announcement says which date was saved.
+    await expect(page.locator('[aria-live="assertive"]')).toHaveText(
+      /Reschedule confirmed\. Saved: start no earlier than Apr 7\. The schedule places this task at /,
+    );
   });
 
   test('a refused PATCH announces the reason, never a confirmation', async ({ page }) => {

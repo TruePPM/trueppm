@@ -99,8 +99,31 @@ export interface BeforeStartPromptState {
   effectiveFloorDate: string;
   /** Original bar position so Cancel can revert the engine preview. */
   revert: { start: string; finish: string; duration: number; milestoneAtDayEnd?: boolean };
+  /**
+   * Where the preview held the attempted date, or null. The preview counts the
+   * project start among its floors, so this is also where a snap to it lands when
+   * the network holds the task later still.
+   */
+  held: HeldPosition | null;
   /** Inline error from a failed snap/move mutation, or null. */
   error: string | null;
+}
+
+/** A start the network allows, later than the one asked for. */
+interface HeldPosition {
+  start: string;
+  /** For a milestone, held at the end of that day rather than its start. */
+  atDayEnd: boolean;
+}
+
+/** The held position if it is later than `iso` (the start of that day), else null. */
+function heldAfter<T extends HeldPosition>(held: T | null, iso: string): T | null {
+  if (!held) return null;
+  // The end of day D is the start of D+1, which is the instant compared.
+  const instantIso = held.atDayEnd
+    ? isoFromUtcMs(new Date(held.start + 'T00:00:00Z').getTime() + DAY_MS)
+    : held.start;
+  return instantIso > iso ? held : null;
 }
 
 /**
@@ -284,16 +307,36 @@ export function heldDropPosition(
   taskId: string,
   dropIso: string,
   snappedDropIso: string,
-): { start: string; atDayEnd: boolean; byOtherProject: boolean } | null {
+): (HeldPosition & { byOtherProject: boolean }) | null {
   if (cascade?.taskId !== taskId) return null;
   const start = cascade.draggedStart;
   if (!start || cascade.draggedStartFor !== dropIso) return null;
-  const atDayEnd = cascade.draggedAtDayEnd ?? false;
-  const heldInstantIso = atDayEnd
-    ? isoFromUtcMs(new Date(start + 'T00:00:00Z').getTime() + DAY_MS)
-    : start;
-  if (heldInstantIso <= snappedDropIso) return null;
-  return { start, atDayEnd, byOtherProject: cascade.heldByOtherProject ?? false };
+  return heldAfter(
+    {
+      start,
+      atDayEnd: cascade.draggedAtDayEnd ?? false,
+      byOtherProject: cascade.heldByOtherProject ?? false,
+    },
+    snappedDropIso,
+  );
+}
+
+/**
+ * The dates to draw while a reschedule is saving: the requested ones, or the held ones
+ * when the preview held the task later.
+ */
+function heldOptimisticDates(
+  held: HeldPosition | null,
+  requested: { newStart: string; newFinish: string },
+  duration: number,
+  isWorkingDay: WorkingDayPredicate,
+): { start: string; finish: string; milestoneAtDayEnd?: boolean } {
+  const shown = held ? computeRescheduleResize(held.start, duration, isWorkingDay) : requested;
+  return {
+    start: shown.newStart,
+    finish: shown.newFinish,
+    ...(held?.atDayEnd ? { milestoneAtDayEnd: true } : {}),
+  };
 }
 
 export function useScheduleCommit({
@@ -680,12 +723,20 @@ export function useScheduleCommit({
       // requested date (snapped to a working day) as `planned_start`, the
       // start-no-earlier-than date — never the start the preview held it at
       // (#5194). The server still waits for the task's predecessors.
-      const proposed = computeRescheduleResize(
-        newStartIso,
-        task.duration,
-        resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
+      const isWorkingDay = resolveWorkingDayPredicate(
+        calendarRef.current,
+        workingDaysMaskRef.current,
       );
+      const proposed = computeRescheduleResize(newStartIso, task.duration, isWorkingDay);
       if (proposed.newStart === task.start) return;
+      // The row draws where the preview held this date, as a pointer drop does: the
+      // server moves nothing for a write it holds, so nothing would correct it (#5530).
+      const held = heldDropPosition(
+        useDragStore.getState().cascade,
+        taskId,
+        newStartIso,
+        proposed.newStart,
+      );
 
       // Project-start floor (#868) — same rule as the pointer path. A keyboard
       // nudge below the floor opens the snap/move/cancel prompt instead of
@@ -711,6 +762,7 @@ export function useScheduleCommit({
             duration: task.duration,
             milestoneAtDayEnd: task.milestoneAtDayEnd,
           },
+          held,
           error: null,
         });
         if (ariaAssertiveRef.current) {
@@ -725,12 +777,18 @@ export function useScheduleCommit({
           id: taskId,
           projectId,
           planned_start: proposed.newStart,
-          optimistic: { start: proposed.newStart, finish: proposed.newFinish },
+          optimistic: heldOptimisticDates(held, proposed, task.duration, isWorkingDay),
         },
         {
           onSuccess: () => {
+            // The row did not go where the user sent it, so say what was saved. Not why:
+            // a predecessor, the data date and recorded actuals all hold a task.
+            const saved = `Saved: start no earlier than ${formatDayLabel(proposed.newStart)}.`;
+            if (held) setScheduleActionToast({ message: saved });
             if (ariaAssertiveRef.current) {
-              ariaAssertiveRef.current.textContent = 'Reschedule confirmed.';
+              ariaAssertiveRef.current.textContent = held
+                ? `Reschedule confirmed. ${saved} The schedule places this task at ${formatDayLabel(held.start)}.`
+                : 'Reschedule confirmed.';
             }
           },
           onError: (err) => {
@@ -790,6 +848,7 @@ export function useScheduleCommit({
           duration: state.originalDuration,
           milestoneAtDayEnd: state.task.milestoneAtDayEnd,
         },
+        held: heldAfter({ start: newStart, atDayEnd: state.newAtDayEnd ?? false }, plannedStart),
         error: null,
       });
       setState(null);
@@ -917,20 +976,24 @@ export function useScheduleCommit({
     }
     // Snap to the effective working-day floor (#884), not the literal start —
     // the literal weekend date would be rejected by the backend floor guard.
-    const snapped = computeRescheduleResize(
-      p.effectiveFloorDate,
-      p.duration,
-      resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
+    const isWorkingDay = resolveWorkingDayPredicate(
+      calendarRef.current,
+      workingDaysMaskRef.current,
     );
+    const snapped = computeRescheduleResize(p.effectiveFloorDate, p.duration, isWorkingDay);
     const snappedStart = snapped.newStart;
-    const snappedFinish = snapped.newFinish;
-    // Move the preview bar from the attempted (before-start) position to the floor.
+    // Draw the bar at the floor, or where the network holds it when that is later.
+    const optimistic = heldOptimisticDates(
+      heldAfter(p.held, snappedStart),
+      snapped,
+      p.duration,
+      isWorkingDay,
+    );
     // An SNET holds a milestone at the start of its day (#4079).
     if (engine) {
       engine.updateTask(p.taskId, {
-        start: snappedStart,
-        finish: snappedFinish,
         ...(p.revert.milestoneAtDayEnd ? { milestoneAtDayEnd: false } : {}),
+        ...optimistic,
       });
     }
     setBeforeStartPrompt((prev) => (prev ? { ...prev, error: null } : prev));
@@ -939,7 +1002,7 @@ export function useScheduleCommit({
         id: p.taskId,
         projectId,
         planned_start: snappedStart,
-        optimistic: { start: snappedStart, finish: snappedFinish },
+        optimistic,
       },
       {
         onSuccess: () => {
