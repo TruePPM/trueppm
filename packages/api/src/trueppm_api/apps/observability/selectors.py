@@ -546,7 +546,8 @@ def _trash_purge() -> dict[str, str]:
     same as one that had nothing to do (ADR-1719).
     """
     last = (
-        TaskRun.objects.filter(task_name="sync.reap_domain_tombstones")
+        # The reaper is a workspace-wide run; naming that lets the project index serve this.
+        TaskRun.objects.filter(task_name="sync.reap_domain_tombstones", project__isnull=True)
         .order_by("-created_at")
         .first()
     )
