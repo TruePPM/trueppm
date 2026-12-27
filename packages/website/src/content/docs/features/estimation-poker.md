@@ -46,12 +46,14 @@ of up to 1,000 characters: the assumptions, the risk, or the reason for 8 rather
 note is stored on the committed round with its points.
 
 The next time the same item is put to poker in the same project, the card will offer that
-note under **Why the last estimate**. It stays closed while voting is open, so the earlier
-number does not anchor anyone, and opens after the reveal.
+note under **Why the last estimate**. The web card only starts a round on an item that has no
+story points, so you will see the note only after the item's points are cleared. It stays
+closed while voting is open, so the earlier number does not anchor anyone, and opens after
+the reveal.
 
 Only what the facilitator types is kept. Vote comments are not copied into the note and stay
 with their own round. Every project member who can read a poker round can read the note. It is
-not exported with the project and is not available through the MCP server.
+not exported with the project and is not available through the MCP server (Refs #5578).
 
 In the API, `POST /api/v1/poker/{id}/commit/` takes an optional `rationale`. A round carries
 `rationale`, and `previous_round` (`committed_points`, `rationale`, `committed_at`) for the

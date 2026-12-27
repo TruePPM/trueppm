@@ -164,6 +164,9 @@ class ProjectNoteSearchView(generics.ListAPIView[TaskNote]):
     permission_classes = (IsAuthenticated, IsProjectMember, IsProjectNotArchived)
     throttle_classes = (ScopedRateThrottle,)
     throttle_scope = "omni_search"
+    # Results are ranked by the search itself. The default ordering backend would
+    # advertise an `ordering` parameter that does nothing.
+    filter_backends = ()
 
     def _term(self) -> str:
         # A NUL byte never gets here: the request middleware refuses it with a 400.

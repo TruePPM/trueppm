@@ -219,8 +219,12 @@ class _PokerBase(APIView):
         return sprint
 
     def _session(self, pk: str) -> PokerSession:
+        # A round on a deleted task is hidden like the task itself. The row stays,
+        # so restoring the task brings the round back.
         session = get_object_or_404(
-            PokerSession.objects.select_related("sprint__project", "task"), pk=pk
+            PokerSession.objects.select_related("sprint__project", "task"),
+            pk=pk,
+            task__is_deleted=False,
         )
         self.check_object_permissions(self.request, session.sprint.project)
         return session

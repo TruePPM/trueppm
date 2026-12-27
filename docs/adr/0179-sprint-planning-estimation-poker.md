@@ -3,6 +3,8 @@
 ## Status
 Accepted — implemented on main; status corrected 2026-06-30 after ADR audit (verified: class PokerSession)
 
+**Update 2026-12-27 (#3307, ships in 0.5):** the commit body in §2 becomes `{points, rationale?}`. The optional rationale is stored on the committed round.
+
 ## Context
 Sprint Planning is where a team sizes its backlog, yet TruePPM has no in-tool way to do
 it — teams leave for planningpoker.com / Miro to run estimation poker, then copy the

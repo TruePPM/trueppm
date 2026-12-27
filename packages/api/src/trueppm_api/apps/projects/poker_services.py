@@ -68,7 +68,11 @@ def open_session(*, sprint: Sprint, task: Task, actor: Any) -> PokerSession:
 
 def _locked(session_id: Any) -> PokerSession:
     try:
-        return PokerSession.objects.select_for_update().get(pk=session_id)
+        return (
+            PokerSession.objects.select_for_update(of=("self",))
+            .filter(task__is_deleted=False)
+            .get(pk=session_id)
+        )
     except PokerSession.DoesNotExist:
         raise PokerConflict("not_found", "Poker session not found.") from None
 
@@ -173,7 +177,9 @@ def cancel(*, session_id: Any) -> PokerSession:
 def live_sessions_for_sprint(sprint_id: Any) -> list[PokerSession]:
     """The sprint's live (open/revealed) poker rounds, newest first — the GET feed."""
     return list(
-        PokerSession.objects.filter(sprint_id=sprint_id, state__in=_LIVE_STATES)
+        PokerSession.objects.filter(
+            sprint_id=sprint_id, state__in=_LIVE_STATES, task__is_deleted=False
+        )
         .select_related("task", "started_by")
         .prefetch_related("votes__voter")
     )

@@ -33,7 +33,11 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
 )
-from trueppm_api.apps.projects.poker_services import previous_rounds
+from trueppm_api.apps.projects.poker_services import (
+    PokerConflict,
+    commit_points,
+    previous_rounds,
+)
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 from trueppm_api.apps.workspace.models import Workspace
 
@@ -809,3 +813,33 @@ class TestCommitRationale:
         # Nor is it served once the task is deleted.
         Task.objects.filter(pk=task.pk).update(is_deleted=True)
         assert previous_rounds([probe], session.sprint.project_id) == {}
+
+
+@pytest.mark.django_db
+def test_live_round_on_a_deleted_task_is_not_served(
+    setup_team: Team, sprint: Sprint, task: Task, sm_client: APIClient, member_client: APIClient
+) -> None:
+    opened = _open(sm_client, sprint, task)
+    session = PokerSession.objects.get(pk=opened.data["id"])
+    Task.objects.filter(pk=task.pk).update(is_deleted=True)
+
+    feed = member_client.get(_sprint_poker_url(sprint))
+    assert feed.status_code == 200
+    assert feed.data == []
+
+    bodies = {"vote": {"value": 3}, "commit": {"points": 3}}
+    for action in ("vote", "reveal", "reopen", "commit", "cancel"):
+        client = member_client if action == "vote" else sm_client
+        response = client.post(_action_url(session, action), bodies.get(action, {}), format="json")
+        assert response.status_code == 404, action
+
+    # The service refuses too, so a task deleted after the view's lookup is not written.
+    with pytest.raises(PokerConflict):
+        commit_points(session_id=session.pk, points=3)
+    task.refresh_from_db()
+    assert task.story_points is None
+    session.refresh_from_db()
+    assert session.state == "open"
+
+    Task.objects.filter(pk=task.pk).update(is_deleted=False)
+    assert [r["id"] for r in member_client.get(_sprint_poker_url(sprint)).data] == [str(session.pk)]
