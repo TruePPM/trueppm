@@ -3,9 +3,10 @@
 // so a latent window-of-existence race fails here instead of on main.
 //
 // One night runs one slice of the spec files; the slice rotates with the date,
-// so every spec is run once every FLAKE_HUNT_SLICES nights. The selected files
-// are printed. Failures are written to the flaky ledger by web:flaky-ledger
-// (`flaky-ledger.mjs record-repeat`), not here.
+// so every spec is selected once every FLAKE_HUNT_SLICES nights. A slice cut off
+// by the global timeout misses the same tail files each time: raise the slice
+// count. The selected files are printed. Failures are written to the flaky
+// ledger by web:flaky-ledger (`flaky-ledger.mjs record-repeat`), not here.
 //
 //   node scripts/flake-hunt.mjs                  tonight's slice
 //   node scripts/flake-hunt.mjs e2e/a.spec.ts    just these files

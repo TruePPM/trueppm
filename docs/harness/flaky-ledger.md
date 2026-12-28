@@ -15,8 +15,8 @@ unchanged spec destabilized by a source change; `web:e2e:flake-hunt` does.
 
 Scheduled only (the `SONAR_SCHEDULED` nightly), `allow_failure`, 45-minute job
 timeout. `packages/web/scripts/flake-hunt.mjs` picks every fourth spec file,
-starting at (days since the epoch) mod 4, so all files are hunted every four
-nights, prints the list, and runs them with `--repeat-each=3 --workers=10
+starting at (days since the epoch) mod 4, so every file is selected once
+every four nights, prints the list, and runs them with `--repeat-each=3 --workers=10
 --retries=0 --global-timeout` 35 minutes. JUnit and JSON reports are artifacts.
 `web:flaky-ledger` turns the JSON report into `repeat-fail` entries. Run one
 locally with `cd packages/web && node scripts/flake-hunt.mjs e2e/<spec>.spec.ts`
@@ -25,8 +25,12 @@ locally with `cd packages/web && node scripts/flake-hunt.mjs e2e/<spec>.spec.ts`
 Expect findings on the first runs; triage them before any threshold is turned on.
 Unproven until the first nightly: that the slice fits the time budget on the
 runner, and the artifact hand-over to `web:flaky-ledger`. A run cut off by the
-global timeout records only the tests that really failed, and the files it never
-reached wait four nights.
+global timeout records only the tests that really failed, not the files it never
+reached. Those are not picked up later: Playwright runs a slice in the same order
+every time, whatever order the files are passed in, so a slice that keeps timing
+out misses the same tail files every four nights. If the job log ends in a
+"did not run" count, raise `FLAKE_HUNT_SLICES` until the slice finishes, or hunt
+the missed files by name.
 
 ## Flaky ledger (#2754)
 

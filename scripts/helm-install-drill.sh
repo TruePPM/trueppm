@@ -121,6 +121,14 @@
 #     shape the chart's render rejects) did. The `helm:walkthrough` CI job
 #     runs this leg on MRs and main pushes that touch the chart, this script,
 #     or deployment.md, and on the nightly schedule.
+#   restricted (#3733): the walkthrough leg's cluster, datastores and checks,
+#     installed with openshift.md's documented values into a namespace that
+#     ENFORCES Pod Security Admission `restricted`. A PARTIAL proxy for
+#     OpenShift's restricted-v2 SCC: it proves the pods' securityContext fields
+#     pass the restricted profile and that the chart boots under a UID that is
+#     not the image's own. It does NOT run an SCC: no UID range is assigned or
+#     validated (the drill sets RESTRICTED_SCC_UID itself to stand in for the
+#     assignment), and there is no Route conversion, SELinux or OpenShift router.
 #
 # The api/web images are built per-commit by ci:build-deploy-images (#2284) and
 # tagged $CI_COMMIT_SHA, so this drills the HEAD chart against the SAME commit's
@@ -143,14 +151,6 @@
 #
 # Expects a working Docker daemon (dind in CI) and helm, kind, kubectl, docker on
 # PATH. Registry auth via $CI_REGISTRY{,_USER,_PASSWORD} (set by GitLab CI).
-#   restricted (#3733): the walkthrough leg's cluster, datastores and checks,
-#     installed with openshift.md's documented values into a namespace that
-#     ENFORCES Pod Security Admission `restricted`. A PARTIAL proxy for
-#     OpenShift's restricted-v2 SCC: it proves the pods' securityContext fields
-#     pass the restricted profile and that the chart boots under a UID that is
-#     not the image's own. It does NOT run an SCC: no UID range is assigned or
-#     validated (the drill sets RESTRICTED_SCC_UID itself to stand in for the
-#     assignment), and there is no Route conversion, SELinux or OpenShift router.
 set -euo pipefail
 
 CHART="${CHART:-packages/helm}"

@@ -2243,7 +2243,14 @@ nginx:headers:
     # of costing a chart hunt. Alpine's package is mikefarah v4, same dialect as
     # the pinned binary helm:template downloads.
     - apk add --no-cache bash grep sed yq git
+    # Root's git refuses a checkout owned by another uid ("dubious ownership"),
+    # and who owns it is up to the runner. Refused, both provenance dumps would
+    # compare nothing.
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
   script:
+    # The dumps run only on failure, where a git refusal is easy to miss. Read
+    # HEAD on every run, unsilenced, so a refusal reds the job and says why.
+    - git cat-file -e HEAD:packages/web/nginx.conf
     # Self-test first: this gate's failure mode is a GREEN pipeline over a
     # silently-unhardened deployment path, so "it passed" is not evidence that it
     # can still fail. The self-test replays both #2849 shapes as fixtures.
@@ -5742,7 +5749,7 @@ web:e2e:flake-hunt:
   # reds main. Each night this re-runs one quarter of the spec files three times
   # with retries off and more workers than the 4-core runner has cores (#2752
   # needed contention, not repetition alone). The quarter rotates by date, so
-  # every spec is hunted every four nights; the job log lists tonight's files.
+  # every spec is selected every four nights; the job log lists tonight's files.
   # Selection and flags: packages/web/scripts/flake-hunt.mjs.
   #
   # allow_failure: a finding is inventory to triage, and must not be confused
