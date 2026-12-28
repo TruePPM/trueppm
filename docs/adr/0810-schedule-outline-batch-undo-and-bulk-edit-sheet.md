@@ -303,7 +303,9 @@ per changed task, the version the batch left and the earlier value of every auth
 that moved, compared around each save rather than read from the request. A write that sets
 100% also sets a status and a finish date, and an undo built from the request would leave
 those behind. Owners are stored as before-and-after units, because an assignment write does
-not move the task's version.
+not move the task's version. If a task's earlier owners were not read, its entry records no
+owners and the undo leaves them alone: an owner recorded as new is one the undo removes, so
+"unknown" must never be stored as "none".
 
 - **Which calls record one.** Every batch of field edits that goes through
   `apply_task_operations` and changed an existing task, whoever sent it: the sheet, the story
@@ -328,9 +330,13 @@ not move the task's version.
   available when every row would be kept or refused. They used to mark the ledger row undone,
   which spent a batch's only undo on a call that did nothing.
 - **Locks.** Tasks first, in id order, then their `TaskResource` rows, which are held from the
-  units check to the write. The single-assignment endpoints lock the task before the
-  assignment for the same reason: they go on to update `Task.assignee`, and the opposite order
-  could deadlock.
+  units check to the write. The endpoints that write only assignments (create, change or
+  delete one, and take a person off the roster) lock the task before the assignment for the
+  same reason: they go on to update `Task.assignee`, and the opposite order could deadlock.
+- **A batch that both edits and moves a task** leaves two ledger rows, one here and one
+  structural. Undo the edit first. Undoing the move writes the task, so the edit's undo then
+  counts it as changed and keeps it, and answers `400` when that is every task. The
+  structural undo compares only the outline, so the edit's undo does not block it.
 - **Sprint scope.** Undoing a move into an active sprint withdraws the pending scope change;
   undoing a removal withdraws the recorded removal, so the team is not asked to accept its own
   committed task again. The accept gate (ADR-0102) is not bypassed: nothing enters a sprint
@@ -351,7 +357,11 @@ reported per row with the existing `is_undoable` and `undo_blocked_reason`, from
 the undo endpoints enforce. A new reason, `rows_changed`, appears only here: the undo endpoint
 would answer `400`, and an offer that does nothing is what #3392 asked to avoid. Actor names
 follow the changelog's rule: Admin and above see everyone, others only themselves. The
-ledgers' own `applied_by` follows it too. An import's file name is sent only to Scheduler and
+ledgers' own `applied_by` follows it too. The template-divergence digest is a deliberate
+exception: `GET /projects/{id}/template-divergence/` still names who applied the template to
+every member, because that page promises the team and its managers the same report (#2743,
+#2971) and a name only some readers see would break the promise. It names one act that set
+the plan up, not a running record of who did what. An import's file name is sent only to Scheduler and
 above, the floor for reading the import (`BatchLedger.label_floor`).
 
 `projects` sits below the importers, so it does not name their models: `csvimport` adds its

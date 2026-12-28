@@ -55,6 +55,7 @@ from trueppm_api.apps.access.permissions import can_user_edit_task
 from trueppm_api.apps.projects.models import MAX_DEPENDENCY_LAG_DAYS, TaskSource
 from trueppm_api.apps.projects.refusal_codes import BulkRefusalCode
 from trueppm_api.apps.projects.row_identity import (
+    find_locked_row,
     is_tombstoned,
     parse_row_uuid,
 )
@@ -353,7 +354,8 @@ class BulkContext:
     placement_cache: _PlacementCache = dataclasses.field(default_factory=_PlacementCache)
     restructure: _RestructureState = dataclasses.field(default_factory=_RestructureState)
     #: ``{task id: {resource id: units}}`` for every row whose edit names ``owners``,
-    #: read once before the batch writes. Filled by ``_load_owner_units``.
+    #: read once before the batch writes. Filled by ``_load_owner_units``. A task that had
+    #: no owners maps to ``{}``; a task that is not here was not read, which is not the same.
     owner_units: dict[str, dict[str, str]] = dataclasses.field(default_factory=dict)
 
 
@@ -861,12 +863,22 @@ def _note_row_edit(
     ctx: BulkContext,
     out: BulkOutcome,
 ) -> None:
-    """Remember what one row edit replaced, for the batch's undo ledger row."""
+    """Remember what one row edit replaced, for the batch's undo ledger row.
+
+    An owner recorded as new is one the undo removes, so a task whose earlier owners were
+    not read records no owners at all. Its undo then leaves an owner behind, which can be
+    put right; taking "not read" for "had none" would remove people the edit never touched.
+    """
+    owner_units: dict[str, str] | None = None
+    if data.get("owners"):
+        owner_units = ctx.owner_units.get(str(task.pk))
+        if owner_units is None:
+            logger.error("bulk edit of task %s: earlier owners unread, not recorded", task.pk)
     edit = capture_row_edit(
         task,
         baseline,
         left_active_sprint=left_active_sprint,
-        owner_units=ctx.owner_units.get(str(task.pk), {}) if data.get("owners") else None,
+        owner_units=owner_units,
     )
     if edit is not None:
         out.row_edits.append(edit)
@@ -876,14 +888,14 @@ def _load_owner_units(operations: list[dict[str, Any]], ctx: BulkContext) -> Non
     """Read the current assignments of every row whose edit names ``owners``, once."""
     from trueppm_api.apps.resources.services import assignment_units
 
-    ids = [
-        str(op["id"])
+    rows = [
+        find_locked_row(op.get("id"), ctx.locked_by_id)
         for op in operations
-        if op.get("op") in ("update", "create")
-        and (op.get("data") or {}).get("owners")
-        and str(op.get("id")) in ctx.locked_by_id
+        if op.get("op") in ("update", "create") and (op.get("data") or {}).get("owners")
     ]
-    ctx.owner_units.update(assignment_units(ids))
+    ids = [str(row.pk) for row in rows if row is not None]
+    held = assignment_units(ids)
+    ctx.owner_units.update({task_id: held.get(task_id, {}) for task_id in ids})
 
 
 def _is_shift(value: Any) -> bool:
@@ -1331,7 +1343,7 @@ def _begin_move_capture(
     levels: set[str] = set()
     parent_ids: set[uuid.UUID] = set()
     for op in moves:
-        task = ctx.locked_by_id.get(str(parse_row_uuid(op.get("id"))))
+        task = find_locked_row(op.get("id"), ctx.locked_by_id)
         if task is None or task.is_deleted or not task.wbs_path:
             continue
         levels.add(_get_parent_path(str(task.wbs_path)))

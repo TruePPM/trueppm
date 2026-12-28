@@ -381,7 +381,7 @@ def assignment_units(task_ids: Collection[Any], *, lock: bool = False) -> dict[s
     Units are strings at the column's own scale, so two reads compare exactly and the
     result can be stored as JSON. ``lock`` holds the rows until the transaction ends, for
     a caller about to write units back; take the task rows' locks first (see
-    :func:`lock_assignment_task`).
+    :func:`lock_assignment_tasks`).
     """
     if not task_ids:
         return {}
@@ -394,17 +394,22 @@ def assignment_units(task_ids: Collection[Any], *, lock: bool = False) -> dict[s
     return held
 
 
-def lock_assignment_task(task_id: Any) -> None:
-    """Lock the task before writing one of its assignments. Call inside a transaction.
+def lock_assignment_tasks(task_ids: Collection[Any]) -> None:
+    """Lock tasks, in id order, before writing their assignments. Call in a transaction.
 
-    Every batch write locks its tasks first and then writes ``TaskResource`` rows. A
-    single-assignment write goes on to lock the task as well, to keep
-    ``Task.assignee`` in step, so taking the assignment row first would let the two
+    Every batch write locks its tasks first and then writes ``TaskResource`` rows. The
+    endpoints that write only assignments go on to lock the task as well, to keep
+    ``Task.assignee`` in step, so taking the assignment rows first would let the two
     wait on each other.
     """
     from trueppm_api.apps.projects.models import Task
 
-    Task.objects.select_for_update(of=("self",)).filter(pk=task_id).values_list("pk").first()
+    list(
+        Task.objects.select_for_update(of=("self",))
+        .filter(pk__in=list(task_ids))
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
 
 
 def remove_task_owners(task: Task, resource_ids: Collection[Any], *, actor: Any) -> int:

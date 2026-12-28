@@ -128,11 +128,16 @@ will be listed as a bulk edit.
 
 Project Managers and Owners see who made each batch; other roles see only
 their own name, and roles below Resource Manager do not see the name of an imported file.
+The [template divergence](/features/project-templates/#template-divergence) page still tells
+every member who applied the project's template.
 Batches stay listed for 30 days unless your administrator changes
 [the retention window](/administration/retention/).
 
 Moves, indents and groupings are not listed here. They undo one step at a time from the
 Schedule; see [Undoing a structural change](/features/schedule-build-mode/#undoing-a-structural-change).
+If an integration edited and moved the same tasks in one request, undo the edit here before
+you undo the move: undoing the move counts as a newer change, and the edit's undo then leaves
+those tasks alone.
 
 ## For integrators
 

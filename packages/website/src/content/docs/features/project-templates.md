@@ -442,7 +442,8 @@ so a Viewer or Team Member who opened it was redirected away; they now reach the
 page and see the sections that concern them, which today is this one. Everything
 else on the page stays admin-only, and the server still refuses their writes. There is no fuller version for a PMO, no second
 endpoint, and no audience parameter — a program manager looking at one project's
-divergence and that project's own team are reading the identical report.
+divergence and that project's own team are reading the identical report. That includes
+the name of the person who applied the template.
 
 That is not a courtesy. A report about a team's decisions that the team cannot
 read is surveillance with better typography, so the team-side page ships first and

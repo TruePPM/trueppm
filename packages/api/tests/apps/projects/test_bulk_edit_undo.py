@@ -38,6 +38,7 @@ from trueppm_api.apps.projects.models import (
     TemplateApplication,
     TemplateApplicationStatus,
 )
+from trueppm_api.apps.projects.task_batch_services import bulk_edit_touched_ids
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 from ...test_openapi_response_conformance import (
@@ -203,6 +204,111 @@ def test_a_task_changed_since_is_kept_whole(
     assert resp.data["undo"] == {"reverted": 2, "kept": 1, "refused": 0}
     kept = Task.objects.get(pk=tasks[0].pk)
     assert (kept.name, kept.duration) == ("Renamed", 12)
+
+
+#: One UUID, as a client may legally spell it.
+_ID_SPELLINGS = [
+    pytest.param(str, id="canonical"),
+    pytest.param(lambda pk: str(pk).upper(), id="uppercase"),
+    pytest.param(lambda pk: pk.hex, id="unhyphenated"),
+]
+
+
+def _bulk(user: Any, project: Project, operations: list[dict[str, Any]]) -> Any:
+    return _client(user).post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/", {"operations": operations}, format="json"
+    )
+
+
+@pytest.mark.parametrize("op", ["update", "create"])
+@pytest.mark.parametrize("spell", _ID_SPELLINGS)
+def test_undo_keeps_owners_the_edit_never_touched_however_the_id_is_spelled(
+    project: Project, admin: Any, tasks: list[Task], spell: Any, op: str
+) -> None:
+    ana, bo = _resource(project, "Ana"), _resource(project, "Bo")
+    TaskResource.objects.create(task=tasks[0], resource=ana, units=Decimal("0.50"))
+    owners = [{"resource": str(bo.pk), "units": "1.00"}]
+    resp = _bulk(admin, project, [{"op": op, "id": spell(tasks[0].pk), "data": {"owners": owners}}])
+    assert resp.status_code == 207 and not resp.data["rejected"], resp.content
+
+    undone = _undo(admin, resp.data["bulk_edit_operation_id"])
+    assert undone.status_code == 200, undone.content
+    left = TaskResource.objects.filter(task=tasks[0]).values_list("resource__name", "units")
+    assert list(left) == [("Ana", Decimal("0.50"))]
+
+
+@pytest.mark.parametrize("respell", [p for p in _ID_SPELLINGS if p.id != "canonical"])
+def test_one_task_sent_in_two_spellings_is_a_duplicate(
+    project: Project, admin: Any, tasks: list[Task], respell: Any
+) -> None:
+    """A second row for one task would replace the values the first one recorded."""
+    pk = tasks[0].pk
+    resp = _bulk(
+        admin,
+        project,
+        [
+            {"op": "update", "id": str(pk), "data": {"duration": 7}},
+            {"op": "update", "id": respell(pk), "data": {"duration": 9}},
+        ],
+    )
+    assert resp.status_code == 400, resp.content
+    assert "Duplicate id" in str(resp.data["operations"])
+    tasks[0].refresh_from_db()
+    assert tasks[0].duration == 5
+
+
+def test_owners_that_were_not_read_are_not_recorded_or_removed(
+    project: Project, admin: Any, tasks: list[Task], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not knowing who owned a task before is not the same as knowing nobody did."""
+    monkeypatch.setattr(
+        "trueppm_api.apps.projects.task_bulk._load_owner_units", lambda operations, ctx: None
+    )
+    ana, bo = _resource(project, "Ana"), _resource(project, "Bo")
+    TaskResource.objects.create(task=tasks[0], resource=ana, units=Decimal("0.50"))
+    owners = [{"resource": str(bo.pk), "units": "1.00"}]
+    data = _edit(admin, project, tasks[:1], {"duration": 8, "owners": owners})
+
+    operation = BulkEditOperation.objects.get(pk=data["bulk_edit_operation_id"])
+    assert operation.task_snapshots[str(tasks[0].pk)]["owners"] == []
+    assert _undo(admin, str(operation.pk)).status_code == 200
+    tasks[0].refresh_from_db()
+    assert tasks[0].duration == 5
+    held = TaskResource.objects.filter(task=tasks[0]).values_list("resource__name", flat=True)
+    assert set(held) == {"Ana", "Bo"}
+
+
+def test_a_task_with_no_recorded_version_and_no_live_row_counts_as_changed() -> None:
+    """Two unknowns are not a match: the undo has no row to write to."""
+    task_id = str(uuid.uuid4())
+    assert bulk_edit_touched_ids({task_id: {"version": None}}, {}, {}, {}) == {task_id}
+
+
+@pytest.mark.parametrize("first", ["edit", "move"])
+def test_a_batch_that_edits_and_moves_a_task_undoes_the_edit_first(
+    project: Project, admin: Any, tasks: list[Task], first: str
+) -> None:
+    """Undoing the move writes the task, so the edit's undo then sees it as changed."""
+    pk = str(tasks[0].pk)
+    resp = _bulk(
+        admin,
+        project,
+        [
+            {"op": "update", "id": pk, "data": {"duration": 8}},
+            {"op": "reparent", "id": pk, "data": {"parent_id": str(tasks[2].pk)}},
+        ],
+    )
+    assert resp.status_code == 207 and not resp.data["rejected"], resp.content
+    move_undo = f"/api/v1/structural-operations/{resp.data['structural_operation_id']}/undo/"
+
+    if first == "edit":
+        assert _undo(admin, resp.data["bulk_edit_operation_id"]).status_code == 200
+        assert _client(admin).post(move_undo).status_code == 200
+    else:
+        assert _client(admin).post(move_undo).status_code == 200
+        assert _undo(admin, resp.data["bulk_edit_operation_id"]).status_code == 400
+    tasks[0].refresh_from_db()
+    assert (str(tasks[0].wbs_path), tasks[0].duration) == ("1", 5 if first == "edit" else 8)
 
 
 def test_an_owner_reallocated_since_is_not_overwritten(
@@ -658,22 +764,38 @@ def test_undo_locks_the_tasks_then_their_assignments_before_reading_units(
     assert task_lock < _position(queries, table, "SELECT")
 
 
-@pytest.mark.parametrize("method", ["patch", "delete"])
+@pytest.mark.parametrize(
+    ("method", "verb"), [("post", "INSERT"), ("patch", "UPDATE"), ("delete", "DELETE")]
+)
 def test_a_single_assignment_write_locks_the_task_first(
-    project: Project, admin: Any, tasks: list[Task], method: str
+    project: Project, admin: Any, tasks: list[Task], method: str, verb: str
 ) -> None:
     """The same order as the batch writes, or the two could wait on each other."""
-    row = TaskResource.objects.create(
-        task=tasks[0], resource=_resource(project, "Ana"), units=Decimal("1.00")
-    )
+    ana = _resource(project, "Ana")
+    path, body = "/api/v1/task-resources/", {"units": "0.50"}
+    if method == "post":
+        body |= {"task": str(tasks[0].pk), "resource": str(ana.pk)}
+    else:
+        row = TaskResource.objects.create(task=tasks[0], resource=ana, units=Decimal("1.00"))
+        path += f"{row.pk}/"
     with CaptureQueriesContext(connection) as queries:
-        resp = getattr(_client(admin), method)(
-            f"/api/v1/task-resources/{row.pk}/", {"units": "0.50"}, format="json"
-        )
-    assert resp.status_code in (200, 204), resp.content
-    write = _position(
-        queries, TaskResource._meta.db_table, "UPDATE" if method == "patch" else "DELETE"
-    )
+        resp = getattr(_client(admin), method)(path, body, format="json")
+    assert resp.status_code in (200, 201, 204), resp.content
+    write = _position(queries, TaskResource._meta.db_table, verb)
+    assert _position(queries, Task._meta.db_table, "SELECT") < write
+
+
+def test_taking_a_person_off_the_roster_locks_their_tasks_first(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    ana = _resource(project, "Ana")
+    for task in tasks[:2]:
+        TaskResource.objects.create(task=task, resource=ana, units=Decimal("1.00"))
+    roster = ProjectResource.objects.get(project=project, resource=ana)
+    with CaptureQueriesContext(connection) as queries:
+        resp = _client(admin).delete(f"/api/v1/project-resources/{roster.pk}/?force=true")
+    assert resp.status_code == 200, resp.content
+    write = _position(queries, TaskResource._meta.db_table, "DELETE")
     assert _position(queries, Task._meta.db_table, "SELECT") < write
 
 

@@ -396,17 +396,19 @@ def _patched() -> Any:
 
 @pytest.mark.django_db
 class TestOtherDeleteSurfaces:
+    @pytest.mark.parametrize("spell", [str, lambda pk: str(pk).upper()])
     def test_bulk_delete_reaches_far_side(
         self,
         client: APIClient,
         world: dict[str, Any],
         django_capture_on_commit_callbacks: CommitCapture,
+        spell: Any,
     ) -> None:
         dep = _edge(world)
         with _patched() as (bcast, recalc), django_capture_on_commit_callbacks(execute=True):
             r = client.post(
                 f"/api/v1/projects/{world['a'].pk}/tasks/bulk/",
-                {"operations": [{"op": "delete", "id": str(world["a1"].pk)}]},
+                {"operations": [{"op": "delete", "id": spell(world["a1"].pk)}]},
                 format="json",
             )
         assert r.status_code in (200, 207), r.data

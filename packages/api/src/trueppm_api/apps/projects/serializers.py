@@ -174,6 +174,7 @@ from trueppm_api.apps.projects.models import (
     validate_project_span,
 )
 from trueppm_api.apps.projects.program_access import program_of
+from trueppm_api.apps.projects.row_identity import parse_row_uuid
 from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
     migrate_payload,
@@ -9909,11 +9910,14 @@ class TaskBulkSerializer(serializers.Serializer[Any]):
         #
         # A move and an update of one row are the exception: they write different columns,
         # so they apply in the order sent ("put these under Phase 2 and assign them").
-        ids_seen: set[tuple[str, bool]] = set()
+        #
+        # Compared as UUIDs, because one id has several spellings. A malformed id is
+        # compared as sent; its row is rejected later.
+        ids_seen: set[tuple[Any, bool]] = set()
         for op in ops:
             task_id = op.get("id")
             if task_id:
-                key = (task_id, op["op"] == "reparent")
+                key = (parse_row_uuid(task_id) or task_id, op["op"] == "reparent")
                 if key in ids_seen:
                     raise serializers.ValidationError(f"Duplicate id {task_id} in operations list.")
                 ids_seen.add(key)

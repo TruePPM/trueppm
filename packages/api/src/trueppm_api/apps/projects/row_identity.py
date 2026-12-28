@@ -49,6 +49,17 @@ def parse_row_uuid(raw: Any) -> uuid.UUID | None:
         return None
 
 
+def find_locked_row(raw: Any, locked_by_id: dict[str, Task]) -> Task | None:
+    """Look up a client-sent id in a map keyed by ``str(pk)``.
+
+    A UUID has several valid spellings (uppercase, no hyphens), and the map holds one.
+    Looking up the string as it arrived misses a row the batch did lock and is about to
+    write, so go through here rather than indexing the map with the request's own text.
+    """
+    row_id = parse_row_uuid(raw)
+    return None if row_id is None else locked_by_id.get(str(row_id))
+
+
 def fetch_project_scoped_tasks(row_ids: set[str], project: Project) -> dict[str, Task]:
     """Bulk-fetch every row the batch references, scoped to ``project``.
 

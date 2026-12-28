@@ -489,8 +489,9 @@ def capture_row_edit(
         task: The row after its save, before anything else touches it.
         baseline: What :func:`begin_row_edit` returned for it.
         left_active_sprint: What ``maybe_record_scope_removal`` returned.
-        owner_units: The row's assignments before the edit, or ``None`` when the edit
-            named no owners.
+        owner_units: The row's assignments before the edit, ``{}`` when it had none.
+            ``None`` when the edit named no owners or they could not be read, and then
+            the undo leaves the row's owners alone.
     """
     after = _authored_columns(task)
     changed = [name for name, value in after.items() if baseline.columns[name] != value]
@@ -602,7 +603,8 @@ def bulk_edit_touched_ids(
     touched: set[str] = set()
     for task_id, entry in snapshots.items():
         held = units.get(task_id, {})
-        moved = versions.get(task_id) != entry.get("version")
+        version = versions.get(task_id)
+        moved = version is None or version != entry.get("version")
         if (moved and not _only_recalculated(entry, states.get(task_id))) or any(
             held.get(o["resource"]) != o["after"] for o in entry.get("owners") or []
         ):

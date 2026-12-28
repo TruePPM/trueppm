@@ -548,6 +548,10 @@ A task whose earlier values a rule now refuses (its sprint has closed, the date 
 slip committed work, or it was a plain task and now has tasks under it) will be left as it is and counted in `refused`. If that is
 every task, the undo answers `400`, changes nothing and stays available.
 
+A batch that both edits and moves a task will return `structural_operation_id` as well.
+Undo the edit first, then the move. Undoing the move changes the task, so the edit's undo
+would then keep it as it is, and answer `400` if that leaves nothing to reverse.
+
 #### Listing a project's batches
 
 :::note[Ships in 0.5]
@@ -567,7 +571,7 @@ It will return 25 rows and a `next_cursor`; pass that as `?cursor=` until it is 
 | `would_keep_count` | How many of them an undo would leave as they are: changed or deleted since or, for the kinds whose undo deletes tasks (`paste`, `template`, `csv_import`), above a task that stays. It equals the `kept` the undo would report. `null` once undone |
 | `changed_fields` | For `bulk_edit`, the task fields it changed |
 | `is_undoable`, `undo_blocked_reason` | The caller's verdict, as on each ledger. `rows_changed` means an undo would keep every task, so its endpoint would answer `400` |
-| `applied_by` | Who ran it. Readers below Project Manager see only their own name, as in the project changelog |
+| `applied_by` | Who ran it. Readers below Project Manager see only their own name, as in the project changelog. [Template divergence](/features/project-templates/#template-divergence) is different on purpose: it names who applied the template to every member |
 | `undo_result` | After an undo, how many tasks were `reversed` and how many `kept` |
 
 Structural operations are not in this list. They undo in order, newest first, and stay

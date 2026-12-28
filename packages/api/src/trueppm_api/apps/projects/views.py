@@ -13732,6 +13732,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
     ]
 
     def post(self, request: Request, pk: str) -> Response:
+        from trueppm_api.apps.projects.row_identity import find_locked_row
         from trueppm_api.apps.projects.task_bulk import (
             BulkContext,
             InvalidGraphInput,
@@ -13785,6 +13786,12 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             operations = placement_operations(placement_spec)
 
         locked_by_id, foreign_ids = _lock_bulk_targets(project, operations)
+        doomed_rows = [
+            row
+            for op in operations
+            if op.get("op") == "delete"
+            and (row := find_locked_row(op.get("id"), locked_by_id)) is not None
+        ]
         ctx = BulkContext(
             project=project,
             request=request,
@@ -13802,23 +13809,8 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         with transaction.atomic(), collect_recalculates():
             # One edge query for the whole batch, collected before any delete op
             # cascades its edges away (#4592).
-            bulk_cross_edges = cross_project_edge_rows(
-                tasks=task_subtrees(
-                    [
-                        locked_by_id[str(op["id"])]
-                        for op in operations
-                        if op.get("op") == "delete" and str(op.get("id")) in locked_by_id
-                    ]
-                )
-            )
-            delete_snapshot = snapshot_before_delete(
-                project_id,
-                [
-                    locked_by_id[str(op["id"])]
-                    for op in operations
-                    if op.get("op") == "delete" and str(op.get("id")) in locked_by_id
-                ],
-            )
+            bulk_cross_edges = cross_project_edge_rows(tasks=task_subtrees(doomed_rows))
+            delete_snapshot = snapshot_before_delete(project_id, doomed_rows)
             placement: dict[str, Any] | None = None
             chain_denied = False
             if placement_spec is not None:
