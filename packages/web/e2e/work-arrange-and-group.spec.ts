@@ -77,6 +77,42 @@ const PROGRAM = {
   my_role: 100,
 };
 
+/** One `GET /programs/health-summary/` row, in the shape the server sends. */
+const programHealth = (over: Record<string, unknown>) => ({
+  id: OPEN_PROGRAM,
+  name: 'Platform Modernization',
+  health_band: 'critical',
+  band_basis: 'p80_vs_commitment',
+  health_reason: null,
+  health_as_of: '2026-12-27T09:00:00Z',
+  derivation: {
+    rule: 'worst',
+    driver_project: null,
+    driver_restricted: true,
+    total: 2,
+    computable: 1,
+    reported: 0,
+  },
+  ...over,
+});
+
+const NOTHING_COMPUTABLE = programHealth({
+  health_band: 'not_computable',
+  health_reason: 'no_child_computable',
+  health_as_of: null,
+  derivation: {
+    rule: 'worst',
+    driver_project: null,
+    driver_restricted: false,
+    total: 1,
+    computable: 0,
+    reported: 0,
+  },
+});
+
+const programHealthPage = (row: unknown) =>
+  json({ count: 1, next: null, previous: null, results: [row] });
+
 const pin = (over: Record<string, unknown>) => ({
   code: null,
   program_id: null,
@@ -129,6 +165,10 @@ async function setup(page: Page, { failReorder = false } = {}) {
         },
       ]),
     ),
+  );
+
+  await page.route('**/api/v1/programs/health-summary/', (route) =>
+    route.fulfill(programHealthPage(programHealth({}))),
   );
 
   let pins = [
@@ -331,4 +371,65 @@ test.describe('a program the person cannot open (#558)', () => {
       page.getByRole('link', { name: 'Program Platform Modernization' }),
     ).toHaveAttribute('href', `/programs/${OPEN_PROGRAM}/overview`);
   });
+});
+
+test.describe('health on the Work page (#5583)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const rows = (page: Page) => page.getByRole('tree', { name: 'Programs' }).getByRole('treeitem');
+
+  test('each program and project shows its own band, and nothing is totaled', async ({
+    page,
+  }, testInfo) => {
+    await setup(page);
+    await page.goto('/work');
+    await expect(rows(page).filter({ hasText: 'Platform Modernization' })).toContainText(
+      'Critical',
+      { timeout: 10_000 },
+    );
+    await expect(rows(page).filter({ hasText: 'Harbor Point' })).toContainText('On track');
+    // No row came back for a program this person is not in, so it states no band.
+    await expect(rows(page).filter({ hasText: 'Port Expansion' })).toHaveText('Port Expansion');
+    await expectNoA11yViolations(page, testInfo);
+  });
+
+  test('a failed read is said and retried, and no program reads as healthy', async ({ page }) => {
+    await setup(page);
+    let fail = true;
+    await page.route('**/api/v1/programs/health-summary/', (route) =>
+      route.fulfill(fail ? json({ detail: 'boom' }, 500) : programHealthPage(programHealth({}))),
+    );
+    await page.goto('/work');
+    await expect(page.getByText("Couldn't load the health badges.")).toBeVisible({
+      timeout: 15_000,
+    });
+    const program = rows(page).filter({ hasText: 'Platform Modernization' });
+    await expect(program).toHaveText('Platform Modernization');
+    fail = false;
+    await page.getByRole('button', { name: /retry|try again/i }).click();
+    await expect(program).toContainText('Critical');
+    await expect(page.getByText("Couldn't load the health badges.")).toHaveCount(0);
+  });
+
+  for (const width of [320, 390]) {
+    test(`a program with no band says why, and fits ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await setup(page);
+      await page.route('**/api/v1/programs/health-summary/', (route) =>
+        route.fulfill(programHealthPage(NOTHING_COMPUTABLE)),
+      );
+      await page.goto('/work');
+      const program = rows(page).filter({ hasText: 'Platform Modernization' });
+      await expect(program).toContainText('Not computable', { timeout: 10_000 });
+      const reason = program.getByText('No project has both a commitment and a forecast.');
+      await expect(reason).toBeVisible();
+      const [row, text] = [await program.boundingBox(), await reason.boundingBox()];
+      expect(row!.height).toBeGreaterThanOrEqual(44);
+      expect(text!.y + text!.height).toBeLessThanOrEqual(row!.y + row!.height);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
 });

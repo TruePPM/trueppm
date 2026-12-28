@@ -19,7 +19,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.access.services import create_program, delete_program_cascade
 from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
 from trueppm_api.apps.projects import health_band, program_views
@@ -1080,3 +1080,178 @@ def test_the_program_band_costs_the_same_for_one_project_or_many(
     with CaptureQueriesContext(connection) as many:
         assert facts()["derivation"]["total"] == 5
     assert len(many) == len(one)
+
+
+# ── the program list: many programs, one read ───────────────────────────────
+
+PROGRAM_SUMMARY = "/api/v1/programs/health-summary/"
+PROGRAM_HEALTH_FIELDS = ("health_band", "band_basis", "health_reason", "health_as_of", "derivation")
+
+
+def _program_rows(client: APIClient, query: str = "") -> dict[str, Any]:
+    resp = client.get(PROGRAM_SUMMARY + query)
+    assert resp.status_code == 200, resp.data
+    return {row["id"]: row for row in resp.json()["results"]}
+
+
+def _health_of(body: dict[str, Any]) -> dict[str, Any]:
+    return {key: body[key] for key in PROGRAM_HEALTH_FIELDS}
+
+
+def test_each_program_row_is_its_own_overview_band(pm: Any, calendar: Calendar) -> None:
+    """Over every state the band can be in, including one driver the caller cannot open."""
+
+    def make(name: str, **kw: Any) -> Program:
+        made = create_program(name=name, description="", methodology="HYBRID", created_by=pm)
+        Program.objects.filter(pk=made.pk).update(**kw)
+        return made
+
+    empty = make("empty")
+    unmeasured = make("unmeasured")
+    _project(calendar, "No forecast", pm, program=unmeasured, commitment_date=COMMITMENT)
+    on_track = make("on track")
+    _forecast(_project(calendar, "A", pm, program=on_track, commitment_date=COMMITMENT), -1)
+    at_risk = make("at risk", target_date=COMMITMENT)
+    _forecast(_project(calendar, "B", pm, program=at_risk), 3)
+    # The aggregation policy decides program_health, never this band (Decision 4).
+    critical = make("critical", rollup_aggregation_policy="average")
+    for name, late in (("C1", -5), ("C2", -5), ("C3", 30)):
+        _forecast(_project(calendar, name, pm, program=critical, commitment_date=COMMITMENT), late)
+    reported = make("reported")
+    _project(calendar, "D", pm, program=reported, health=Health.CRITICAL)
+    hidden = make("hidden driver")
+    _forecast(_project(calendar, "Secret", program=hidden, commitment_date=COMMITMENT), 20)
+    _forecast(_project(calendar, "Open", pm, program=hidden, commitment_date=COMMITMENT), -1)
+    draft = make("draft only")
+    _project(
+        calendar,
+        "Draft",
+        pm,
+        program=draft,
+        health=Health.CRITICAL,
+        lifecycle=ProjectLifecycle.DRAFT,
+    )
+
+    rows = _program_rows(_client(pm))
+
+    want = {
+        empty: ("not_computable", "no_projects"),
+        unmeasured: ("not_computable", "no_child_computable"),
+        on_track: ("on_track", None),
+        at_risk: ("at_risk", None),
+        critical: ("critical", None),
+        reported: ("critical", None),
+        hidden: ("critical", None),
+        draft: ("not_computable", "no_projects"),
+    }
+    assert set(rows) == {str(p.pk) for p in want}
+    for prog, (band, reason) in want.items():
+        row = rows[str(prog.pk)]
+        assert (row["health_band"], row["health_reason"]) == (band, reason), row["name"]
+        assert _health_of(row) == _health_of(_rollup(pm, prog)), row["name"]
+        assert set(row) == {"id", "name", *PROGRAM_HEALTH_FIELDS}
+    assert rows[str(hidden.pk)]["derivation"]["driver_restricted"] is True
+    assert "Secret" not in json.dumps(rows)
+
+
+def test_the_program_list_costs_the_same_for_one_program_or_many(
+    pm: Any, calendar: Calendar
+) -> None:
+    def add(name: str, projects: int) -> None:
+        prog = create_program(name=name, description="", methodology="HYBRID", created_by=pm)
+        for i in range(projects):
+            project = _project(calendar, f"{name}-{i}", pm, program=prog)
+            _baseline(project, COMMITMENT, at_start=True)
+            _forecast(project, 2)
+
+    add("one", 1)
+    client = _client(pm)
+    client.get(PROGRAM_SUMMARY)  # warm the workspace singletons
+    with CaptureQueriesContext(connection) as one:
+        client.get(PROGRAM_SUMMARY)
+    for i in range(4):
+        add(f"more {i}", 3)
+    with CaptureQueriesContext(connection) as many:
+        assert len(_program_rows(client)) == 5
+    assert len(many) == len(one)
+
+
+def test_only_members_get_a_program_row(pm: Any, calendar: Calendar, program: Program) -> None:
+    """Membership of the program decides the row; membership of a project decides the name."""
+    program.visibility = "WORKSPACE"
+    program.save(update_fields=["visibility"])
+    project = _project(calendar, "Secret", pm, program=program, commitment_date=COMMITMENT)
+    _forecast(project, 20)
+
+    assert APIClient().get(PROGRAM_SUMMARY).status_code == 401
+
+    # A workspace member who can see the program record, and a member of only its project.
+    outsider = User.objects.create_user(username="hb-outsider", password="pw")
+    WorkspaceMembership.objects.get_or_create(
+        user=outsider,
+        defaults={"workspace": Workspace.load(), "role": WorkspaceRole.MEMBER},
+    )
+    assert str(program.pk) in {
+        row["id"] for row in _client(outsider).get("/api/v1/programs/").json()["results"]
+    }
+    on_project = User.objects.create_user(username="hb-on-project", password="pw")
+    ProjectMembership.objects.create(project=project, user=on_project, role=Role.OWNER)
+    for user in (outsider, on_project):
+        assert _program_rows(_client(user)) == {}
+        assert _client(user).get(f"/api/v1/programs/{program.pk}/rollup/").status_code != 200
+
+    # A program Viewer with no project: the band, and no name.
+    viewer = User.objects.create_user(username="hb-viewer", password="pw")
+    membership = ProgramMembership.objects.create(program=program, user=viewer, role=Role.VIEWER)
+    row = _program_rows(_client(viewer))[str(program.pk)]
+    assert row["health_band"] == "critical"
+    assert row["derivation"]["driver_project"] is None
+    assert row["derivation"]["driver_restricted"] is True
+    assert "Secret" not in json.dumps(row)
+    assert _health_of(row) == _health_of(_rollup(viewer, program))
+
+    membership.is_deleted = True
+    membership.save(update_fields=["is_deleted"])
+    assert _program_rows(_client(viewer)) == {}
+
+
+def test_a_token_reads_program_bands_minus_what_opted_out(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    open_project = _project(calendar, "Open", pm, program=program, commitment_date=COMMITMENT)
+    _forecast(open_project, -1)
+    closed = _project(calendar, "Closed", pm, program=program, commitment_date=COMMITMENT)
+    _forecast(closed, 20)
+    agent = _bearer(_token(pm, scopes=[SCOPE_MCP_READ]))
+    path = f"/api/v1/programs/{program.pk}/rollup/"
+
+    row = _program_rows(agent)[str(program.pk)]
+    assert row["health_band"] == "critical"
+    assert _health_of(row) == _health_of(agent.get(path).json())
+    assert agent.post(PROGRAM_SUMMARY, {}, format="json").status_code in (403, 405)
+
+    Project.objects.filter(pk=closed.pk).update(mcp_enabled=False)
+    row = _program_rows(agent)[str(program.pk)]
+    assert (row["health_band"], row["derivation"]["total"]) == ("on_track", 1)
+    assert _health_of(row) == _health_of(agent.get(path).json())
+    # A person's read is not narrowed by the agent opt-out.
+    assert _program_rows(_client(pm))[str(program.pk)]["health_band"] == "critical"
+
+    Program.objects.filter(pk=program.pk).update(mcp_enabled=False)
+    assert _program_rows(agent) == {}
+
+
+def test_the_program_list_is_paged_in_a_stable_order(pm: Any) -> None:
+    made = {
+        str(create_program(name="Same", description="", methodology="HYBRID", created_by=pm).pk)
+        for _ in range(5)
+    }
+    client = _client(pm)
+    first = client.get(PROGRAM_SUMMARY, {"page_size": 2}).json()
+    assert (first["count"], len(first["results"])) == (5, 2)
+    seen = [
+        row["id"]
+        for page in (1, 2, 3)
+        for row in client.get(PROGRAM_SUMMARY, {"page_size": 2, "page": page}).json()["results"]
+    ]
+    assert seen == sorted(made)

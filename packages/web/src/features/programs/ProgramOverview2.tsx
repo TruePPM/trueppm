@@ -17,7 +17,7 @@ import type { PeopleLoadResponse } from '@/api/types';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import { asHealthBand } from '@/lib/ragBand';
-import { knownHealthBand } from '@/lib/healthBand';
+import { knownHealthBand, PROGRAM_HEALTH_REASON_TEXT } from '@/lib/healthBand';
 import { ROLE_OWNER } from '@/lib/roles';
 import { useProgramMembers } from './hooks/useProgramMembers';
 import { outOfDateForecastIds } from './outOfDateForecasts';
@@ -346,10 +346,8 @@ function WorstProjectHealth({ rollup }: { rollup: ProgramRollup }) {
         asOf={rollup.health_as_of ?? rollup.as_of}
       />
       <HealthBandChip band={knownHealthBand(rollup.health_band)} />
-      {rollup.health_reason === 'no_child_computable' ? (
-        <span>No project has both a commitment and a forecast.</span>
-      ) : rollup.health_reason === 'no_projects' ? (
-        <span>No projects yet.</span>
+      {rollup.health_reason ? (
+        <span>{PROGRAM_HEALTH_REASON_TEXT[rollup.health_reason]}</span>
       ) : (
         <span>
           {d.driver_project

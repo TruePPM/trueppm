@@ -134,6 +134,7 @@
 --+++++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/$::list
 --+++++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/$::retrieve
 -----++  GET api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/deliveries/$::deliveries
+-++++++  GET api/v1/^programs/health-summary/$::health_summary
 -++++++  GET api/v1/^programs/samples/$::samples
 -++++++  GET api/v1/^programs/samples/(?P<key>[^/.]+)/download/$::download_sample
 -++++++  GET api/v1/^programs/trash/$::trash

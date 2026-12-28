@@ -47,6 +47,15 @@ export const HEALTH_BAND_LABEL: Record<HealthBand, string> = {
   not_computable: 'Not computable',
 };
 
+/** Why a program's band is `not_computable` (ADR-1464 §4), as the server states it. */
+export type ProgramHealthReason = 'no_projects' | 'no_child_computable';
+
+/** The sentence beside a program's "Not computable", on its overview and in the Work list. */
+export const PROGRAM_HEALTH_REASON_TEXT: Record<ProgramHealthReason, string> = {
+  no_child_computable: 'No project has both a commitment and a forecast.',
+  no_projects: 'No projects yet.',
+};
+
 /**
  * Read a band off the wire. `health_band` is an open enum (ADR-1464 §3): a value this
  * bundle does not know means "no band we can state", never a word it would have to guess.

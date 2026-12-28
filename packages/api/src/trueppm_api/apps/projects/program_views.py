@@ -116,6 +116,7 @@ from trueppm_api.apps.projects.serializers import (
     ExportStartSerializer,
     LoadSampleBodySerializer,
     ProgramExportJobSerializer,
+    ProgramHealthSummarySerializer,
     ProgramImportJobSerializer,
     ProgramProjectRowSerializer,
     ProgramResourceContentionSerializer,
@@ -928,6 +929,17 @@ def _lock_live_program(program_id: uuid.UUID) -> Program | None:
     )
 
 
+#: The program band's fields. Each project's band is its P80 against, first, its active
+#: baseline's finish, so all of them are Baselines data to an agent.
+_PROGRAM_HEALTH_BASELINE_FIELDS: tuple[str, ...] = (
+    "health_band",
+    "band_basis",
+    "health_reason",
+    "health_as_of",
+    "derivation",
+)
+
+
 class ProgramViewSet(
     DetailLookupIgnoresSearchMixin[Program],
     McpReadableViewMixin,
@@ -974,6 +986,7 @@ class ProgramViewSet(
     # program health and its reason, the on-track count, each row's band and
     # commitment fields).
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        "health_summary": {"baselines": _PROGRAM_HEALTH_BASELINE_FIELDS},
         "rollup": {
             "resources": (
                 "kpis.cost_variance",
@@ -994,11 +1007,7 @@ class ProgramViewSet(
                 "program_health_reason",
                 "definitions.program_health",
                 # Each project's band is its P80 against, first, its baseline's finish.
-                "health_band",
-                "band_basis",
-                "health_reason",
-                "health_as_of",
-                "derivation",
+                *_PROGRAM_HEALTH_BASELINE_FIELDS,
                 "definitions.health_band",
                 "summary.projects_on_track",
                 "definitions.projects_on_track",
@@ -3784,11 +3793,15 @@ class ProgramViewSet(
         ``{"available": False, "reason": "cost_restricted"}``. A token caller is
         judged by its user's role, so an MCP agent sees what its human would.
         """
-        from trueppm_api.apps.access.models import ProjectMembership
-        from trueppm_api.apps.access.permissions import effective_program_role
+        from trueppm_api.apps.access.permissions import (
+            effective_program_role,
+            live_member_project_ids,
+        )
         from trueppm_api.apps.projects.cross_project_slip import slipping_link_count
-        from trueppm_api.apps.projects.health_band import program_health_facts
-        from trueppm_api.apps.projects.lifecycle import visible_projects
+        from trueppm_api.apps.projects.health_band import (
+            program_health_facts,
+            program_health_projects,
+        )
         from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
         from trueppm_api.apps.projects.metric_provenance import METRIC_DEFINITIONS
         from trueppm_api.apps.projects.program_rollup import (
@@ -3833,17 +3846,8 @@ class ProgramViewSet(
         # The overview's rows and lead figure (#4799). Built here rather than in
         # compute_program_rollup so the weekly digest, which has no viewer, never
         # pays for them. Per-project detail only for projects the caller belongs to.
-        # One membership query for the whole page, with the same floors as
-        # ``_membership_role`` (live membership on a live project), instead of one
-        # lookup per project.
-        accessible = set(
-            ProjectMembership.objects.filter(
-                user=cast(Any, request.user),
-                project__program=program,
-                is_deleted=False,
-                project__is_deleted=False,
-            ).values_list("project_id", flat=True)
-        )
+        contributing = list(program_health_projects([program.pk], exclude_project_ids=excluded))
+        accessible = live_member_project_ids(request.user, [p.pk for p in contributing])
         payload["projects"] = program_project_rows(
             program,
             accessible_project_ids=accessible,
@@ -3872,12 +3876,7 @@ class ProgramViewSet(
         }
         # The worst child's band (ADR-1464), over the same projects as every figure above.
         # Beside ``program_health``, not instead of it: that one is schedule performance.
-        contributing = visible_projects(
-            Project.objects.filter(program=program, is_deleted=False)
-        ).select_related("program")
-        if excluded is not None:
-            contributing = contributing.exclude(pk__in=excluded)
-        payload.update(program_health_facts(list(contributing), accessible_project_ids=accessible))
+        payload.update(program_health_facts(contributing, accessible_project_ids=accessible))
         payload["definitions"]["health_band"] = METRIC_DEFINITIONS["rollup.health_band"]
         # The no-KPI overview's computed facts (#4855): which project is worst placed
         # and which milestone comes next. Same floor as the summary: naming a project
@@ -3908,6 +3907,62 @@ class ProgramViewSet(
         # Capability scope (#5118): this Schedule-area rollup embeds other areas' figures.
         apply_agent_strips(payload, request, self.agent_strips["rollup"])
         return Response(payload)
+
+    @extend_schema(
+        summary="Health band of each program the caller is a member of",
+        responses={200: ProgramHealthSummarySerializer(many=True)},
+    )
+    @action(detail=False, methods=["get"], url_path="health-summary")
+    def health_summary(self, request: Request) -> Response:
+        """Each program's own health band, one row per program (ADR-1464 Decision 5).
+
+        URL: ``GET /api/v1/programs/health-summary/``
+
+        A row carries the same fields ``/programs/{id}/rollup/`` publishes for that
+        program and that caller, from the same reduction, so a list and the program page
+        cannot disagree. That includes what is withheld: ``derivation.driver_project``
+        names a project only when the caller is a member of it.
+
+        Rows sit side by side. Nothing is counted, ranked or combined across programs:
+        that would be a portfolio figure, which is not part of this edition.
+
+        Scope is membership. A WORKSPACE-visible program the caller is not in appears in
+        ``/programs/`` but not here, because its rollup refuses them too.
+
+        Paged like ``/programs/``. The query count is the same for any number of programs
+        and projects on the page.
+        """
+        from trueppm_api.apps.access.permissions import live_member_project_ids
+        from trueppm_api.apps.projects.health_band import (
+            health_facts_by_program,
+            program_health_projects,
+        )
+        from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
+
+        # filter_queryset, not get_queryset alone: it is where a program that opted out of
+        # agent reads is dropped for a token (ADR-0678).
+        programs = self.filter_queryset(self.get_queryset())
+        # Names are not unique, and an unstable order loses rows between pages.
+        programs = programs.order_by(*programs.query.order_by, "pk").values("id", "name")
+        page = self.paginate_queryset(programs) or []
+        ids = [row["id"] for row in page]
+        projects = list(
+            program_health_projects(ids, exclude_project_ids=mcp_excluded_project_ids(request))
+        )
+        health = health_facts_by_program(
+            ids,
+            projects,
+            accessible_project_ids=live_member_project_ids(request.user, [p.pk for p in projects]),
+        )
+        rows = [
+            apply_agent_strips(
+                {"id": str(row["id"]), "name": row["name"], **health[row["id"]]},
+                request,
+                self.agent_strips["health_summary"],
+            )
+            for row in page
+        ]
+        return self.get_paginated_response(rows)
 
     @extend_schema(
         summary="Compute the program-true cross-project schedule",

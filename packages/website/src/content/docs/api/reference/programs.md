@@ -34,6 +34,7 @@ A program is a container for related projects (see [Programs](/features/programs
 | POST | `/api/v1/programs/{id}/export/` | Start an asynchronous program bundle export — Program Admin+, **signed-in session only** (an API token of any kind gets `403` from 0.5); poll `.../export/jobs/{job_id}/` and fetch `.../export/jobs/{job_id}/download/` (same rule, and the job list route `.../export/jobs/`). The project equivalents are under `/api/v1/projects/{id}/export/`. See [Data export](/administration/data-export/#export-a-program-bundle-async) |
 | GET | `/api/v1/programs/{id}/methodology-provenance/` | When the saved methodology last changed, and who changed it: `{created_at, set_at, set_by}`. Any program member, and MCP (`mcp:read`) tokens. `set_at` is `null` when it never changed and missing when the server does not know. `set_by` is a name for a signed-in Program Manager+, and `null` for everyone else and for every API token. Ships in 0.5 |
 | GET | `/api/v1/programs/{id}/rollup/` | The program's rolled-up health and enabled KPIs, computed on read over the program's own projects (any program member; see [below](#the-program-rollup)) |
+| GET | `/api/v1/programs/health-summary/` | One row per program you are a member of, each with its own health band; paged like the program list (see [below](#the-program-health-list)). Ships in 0.5 |
 | GET | `/api/v1/programs/{id}/rollup-config/` | Read the program rollup KPIs config (enabled KPIs + aggregation policy) |
 | PATCH | `/api/v1/programs/{id}/rollup-config/` | Update the program rollup KPIs config (Program Manager+) |
 | GET | `/api/v1/programs/{id}/risk-policy/` | Read the program risk & dependencies policy |
@@ -147,6 +148,33 @@ schedule performance band. In 0.4 the response carries `aggregation_policy`,
 
 The sentences in `definitions` are listed on the
 [metric vocabulary](/features/metric-vocabulary/#program-rollup) page.
+
+### The program health list
+
+:::note[Ships in 0.5]
+`GET /api/v1/programs/health-summary/` ships in 0.5. In 0.4 no endpoint returns the health
+of more than one program.
+:::
+
+`GET /api/v1/programs/health-summary/` will return one row for each program you are a
+member of: `id`, `name`, `health_band`, `band_basis`, `health_reason`, `health_as_of` and
+`derivation`. The last five are the fields the [rollup](#the-program-rollup) returns for
+that program, with the same values for the same caller.
+
+- `health_band` is `on_track`, `at_risk`, `critical` or `not_computable`. Treat a value you
+  do not know as `not_computable`.
+- `health_reason` says why a band is `not_computable`: `no_projects`, or
+  `no_child_computable` when no project has both a commitment and a forecast.
+- `derivation.driver_project` names the project that set the band only if you are a member
+  of that project. Otherwise it is `null` and `driver_restricted` is `true`.
+- A program that you can see but are not a member of has no row. Its rollup refuses you too.
+- An API token gets the same rows as its owner. An agent token also loses what a program or
+  project has [opted out](/administration/mcp-server/) of, and all five health fields if it
+  has no read access to Baselines.
+
+The response is paged, 200 rows by default and 500 at most, and takes `page`, `page_size`,
+`search` (name or code) and `ordering=name`. Each row stands alone: nothing is counted or
+combined across programs.
 
 ### The program project roster is a narrow row
 

@@ -12,9 +12,15 @@ vi.mock('./workModel', async (orig) => ({
   useWorkModel: () => model.current,
 }));
 
-const health = vi.hoisted(() => ({ current: [] as unknown[] }));
+const health = vi.hoisted(() => ({
+  current: [] as unknown[],
+  programs: {} as Record<string, unknown>,
+}));
 vi.mock('@/hooks/useProjectsHealthSummary', () => ({
-  useProjectsHealthSummary: () => ({ data: health.current }),
+  useProjectsHealthSummary: () => ({ data: health.current, error: null }),
+}));
+vi.mock('@/hooks/useProgramsHealthSummary', () => ({
+  useProgramsHealthSummary: () => health.programs,
 }));
 vi.mock('@/features/me/ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null }));
 
@@ -54,6 +60,8 @@ describe('WorkPage', () => {
     localStorage.clear();
     setFeatureFlag(SHELL_V2_FLAG, true);
     model.current = ready;
+    health.current = [];
+    health.programs = { data: [], isLoading: false, error: null };
   });
 
   it('redirects to /programs when the flag is off', () => {
@@ -62,15 +70,58 @@ describe('WorkPage', () => {
     expect(screen.queryByRole('heading', { name: 'Work' })).toBeNull();
   });
 
-  it("shows each project's own band and none for a program", () => {
+  it("shows each program's and project's own band, side by side", () => {
+    health.programs = {
+      ...health.programs,
+      data: [{ id: 'pm', healthBand: 'at_risk', healthReason: null }],
+    };
     health.current = [
       { id: 'a', healthBand: 'critical' },
       { id: 's', healthBand: 'not_computable' },
     ];
     renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
     const names = screen.getAllByRole('treeitem').map((el) => el.textContent);
-    expect(names).toEqual(['Platform ', 'Atlas ▲Critical', 'Solo ●Not computable']);
-    health.current = [];
+    expect(names).toEqual(['Platform ◆At risk', 'Atlas ▲Critical', 'Solo ●Not computable']);
+  });
+
+  it.each([
+    ['no_projects', 'No projects yet.'],
+    ['no_child_computable', 'No project has both a commitment and a forecast.'],
+  ])('says why a program is not computable (%s)', (healthReason, sentence) => {
+    health.programs = {
+      ...health.programs,
+      data: [{ id: 'pm', healthBand: 'not_computable', healthReason }],
+    };
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getAllByRole('treeitem')[0]).toHaveTextContent(
+      `Platform ●Not computable${sentence}`,
+    );
+  });
+
+  it('holds the place of a program badge while it loads, and claims no band', () => {
+    health.programs = { data: undefined, isLoading: true, error: null };
+    model.current = {
+      ...ready,
+      rows: {
+        pinned: [],
+        programs: [...programs, { ...programs[0], key: 'program:x', label: 'Shut', to: null }],
+      },
+    };
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    // One: the program this person cannot open has no badge to wait for.
+    expect(screen.getAllByTestId('program-health-loading')).toHaveLength(1);
+    expect(screen.queryByText('On track')).toBeNull();
+  });
+
+  it('says a failed health read failed, and retries it', () => {
+    const refetch = vi.fn();
+    health.programs = { data: undefined, isLoading: false, error: new Error('boom'), refetch };
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByText(/Couldn't load the health badges\./)).toBeInTheDocument();
+    expect(screen.queryByText('On track')).toBeNull();
+    expect(screen.getAllByRole('treeitem')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: /retry|try again/i }));
+    expect(refetch).toHaveBeenCalledOnce();
   });
 
   it('renders a tree with one tab stop and arrow-key navigation', () => {

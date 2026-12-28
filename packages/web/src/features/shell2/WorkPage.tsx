@@ -7,7 +7,9 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { HealthBandChip } from '@/components/page2/StatusChip';
 import { ReconfirmHealthNotice } from '@/features/me/ReconfirmHealthNotice';
+import { useProgramsHealthSummary } from '@/hooks/useProgramsHealthSummary';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
+import { PROGRAM_HEALTH_REASON_TEXT, type HealthBand } from '@/lib/healthBand';
 import { ProjectsByStatus, ProjectsNotPinned } from './GroupedProjects';
 import { PinnedSection } from './PinnedSection';
 import { SHELL_V2_FLAG } from './ShellGate';
@@ -22,7 +24,7 @@ import { ARRANGE_PARAM, useWorkModel, type WorkRow } from './workModel';
 // 44px targets everywhere (rule 5). `focus:` not `focus-visible:` on a roving item,
 // because focus arrives from arrow keys, which never match :focus-visible in every engine.
 const ROW =
-  'flex h-11 items-center gap-2 rounded-md px-3 text-sm no-underline hover:bg-p1-surface-2 hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset aria-[current=true]:bg-p1-brand-tint';
+  'flex min-h-11 flex-col justify-center rounded-md px-3 py-1 text-sm no-underline hover:bg-p1-surface-2 hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset aria-[current=true]:bg-p1-brand-tint';
 
 /**
  * Visible rows of the programs tree: every program, plus its projects unless
@@ -76,12 +78,27 @@ function WorkPageBody() {
       },
       { replace: true },
     );
-  // Each project's OWN band, side by side (ADR-1464 §5). Never count or combine them
-  // here: this list is the whole workspace, and a health total over it is an Enterprise
-  // read. My Work's "My projects" strip does count, because it covers only the reader's
-  // own projects.
-  const { data: health } = useProjectsHealthSummary();
-  const bandByKey = new Map((health ?? []).map((h) => [`project:${h.id}`, h.healthBand]));
+  // Each program's and project's OWN band, side by side (ADR-1464 §5). Never count or
+  // combine them here: this list is the whole workspace, and a health total over it is an
+  // Enterprise read. My Work's "My projects" strip does count, because it covers only the
+  // reader's own projects.
+  const projectHealth = useProjectsHealthSummary();
+  const programHealth = useProgramsHealthSummary();
+  const bandByKey = new Map<string, HealthBand>([
+    ...(projectHealth.data ?? []).map((h) => [`project:${h.id}`, h.healthBand] as const),
+    ...(programHealth.data ?? []).map((h) => [`program:${h.id}`, h.healthBand] as const),
+  ]);
+  const reasonByKey = new Map(
+    (programHealth.data ?? []).map((h) => [
+      `program:${h.id}`,
+      h.healthReason && PROGRAM_HEALTH_REASON_TEXT[h.healthReason],
+    ]),
+  );
+  const healthFailed = projectHealth.error ?? programHealth.error;
+  const retryHealth = () => {
+    if (projectHealth.error) projectHealth.refetch();
+    if (programHealth.error) programHealth.refetch();
+  };
   const searching = q.trim() !== '';
 
   const visible = visibleTreeRows(rows.programs, collapsed, searching);
@@ -215,6 +232,14 @@ function WorkPageBody() {
               <h2 id="work-programs" className={sectionHead}>
                 Programs
               </h2>
+              {healthFailed && (
+                <QueryErrorState
+                  variant="inline"
+                  message="Couldn't load the health badges."
+                  onRetry={retryHealth}
+                  error={healthFailed}
+                />
+              )}
               {visible.length === 0 ? (
                 <p className="px-3 py-2 text-sm text-p1-text-3">Nothing matches.</p>
               ) : (
@@ -237,8 +262,29 @@ function WorkPageBody() {
                       className: `${ROW} ${r.parentKey ? 'pl-8 text-p1-text-2' : 'font-medium text-p1-text-1'}`,
                       children: (
                         <>
-                          <span className="min-w-0 flex-1 truncate">{r.label}</span>{' '}
-                          {bandByKey.has(r.key) && <HealthBandChip band={bandByKey.get(r.key)!} />}
+                          <span className="flex w-full items-center gap-2">
+                            <span className="min-w-0 flex-1 truncate">{r.label}</span>{' '}
+                            {bandByKey.has(r.key) ? (
+                              <HealthBandChip band={bandByKey.get(r.key)!} />
+                            ) : (
+                              // Holds the badge's place, so it is not read as "no status".
+                              // A program this person cannot open will not get one.
+                              r.kind === 'program' &&
+                              r.to !== null &&
+                              programHealth.isLoading && (
+                                <span
+                                  aria-hidden="true"
+                                  data-testid="program-health-loading"
+                                  className="h-[22px] w-20 shrink-0 rounded-full bg-p1-surface-3 motion-safe:animate-pulse"
+                                />
+                              )
+                            )}
+                          </span>
+                          {reasonByKey.get(r.key) && (
+                            <span className="text-xs font-normal text-p1-text-2">
+                              {reasonByKey.get(r.key)}
+                            </span>
+                          )}
                         </>
                       ),
                     };

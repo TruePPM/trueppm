@@ -569,6 +569,11 @@ Other changes you will notice with the flag on:
   the right and left arrows to expand or collapse a program, and Enter to open
   the item. It shows the same items in the same order as the flyout. With the
   flag off, `/work` sends you to the Programs list.
+- **Health on the Work page.** Each program and each project in the tree will show its own
+  health badge, the same one its overview shows. A program that is **Not computable** will
+  say why under its name: it has no projects, or no project has both a commitment and a
+  forecast. A program you are not a member of will show no badge. If the badges can't load,
+  the page will say so and offer a retry. Nothing is totaled across programs.
 - **Grouping on the Work page.** **Group by** will offer three choices, remembered in
   your browser. **Program** is the tree. **Status** lists projects under Critical, At
   risk, On track, Not computable, Draft and No status, worst first. **Pinned** lists what you have not

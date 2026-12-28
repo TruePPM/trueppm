@@ -6,9 +6,10 @@ Accepted (2026-12-27)
 
 > **Implementation status (2026-12-27):** implemented for 0.5 (#3901). Two readings of this
 > ADR to know: the program band ships as `health_band` beside `program_health`, which stays
-> the ADR-0088 schedule rollup; and the Work list shows project badges only so far, because
-> no endpoint serves many programs' bands in one read. Program badges on the Work list are
-> deferred to #5583.
+> the ADR-0088 schedule rollup; and the Work list shows program badges as well as project
+> badges since #5583, from `GET /programs/health-summary/`. That read returns each program's
+> own band and `derivation`, reduced by the same function as the program rollup, for the
+> programs the caller is a member of. It counts and combines nothing across programs.
 >
 > **Rulings (2026-12-27, maintainer):**
 > - **The commitment order in Decision 1 stands.** The active baseline comes first, so taking
