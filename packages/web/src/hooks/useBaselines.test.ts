@@ -23,7 +23,7 @@ const postMock = vi.hoisted(() => vi.fn());
 const deleteMock = vi.hoisted(() => vi.fn());
 const patchMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/api', () => ({
+vi.mock('@/api/client', () => ({
   apiClient: { get: getMock, post: postMock, delete: deleteMock, patch: patchMock },
 }));
 
@@ -43,6 +43,14 @@ const BASELINE_DETAIL: ApiBaselineDetail = {
   tasks: [
     { task_id: 't-1', task_name: 'Task A', start: '2026-05-01', finish: '2026-05-05', duration: 4 },
   ],
+};
+
+/** A full first page with a `next` link: the server pages oldest first. */
+const PAGE_1 = {
+  data: {
+    next: 'http://api.test/api/v1/projects/proj-1/baselines/?page=2',
+    results: [BASELINE],
+  },
 };
 
 function makeWrapper(qc: QueryClient) {
@@ -71,8 +79,29 @@ describe('useBaselines', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/baselines/');
+    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/baselines/', { params: undefined });
     expect(result.current.data).toEqual([BASELINE]);
+  });
+
+  it('reads every page, so the newest baselines are listed (#5585)', async () => {
+    const active = { ...BASELINE, id: 'bl-51', is_active: true };
+    getMock.mockResolvedValueOnce(PAGE_1).mockResolvedValueOnce({ data: { results: [active] } });
+
+    const { result } = renderHook(() => useBaselines('proj-1'), { wrapper: makeWrapper(qc) });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(getMock).toHaveBeenLastCalledWith('/projects/proj-1/baselines/?page=2', undefined);
+    expect(result.current.data).toEqual([BASELINE, active]);
+  });
+
+  it('errors rather than returning a truncated list when a later page fails', async () => {
+    getMock.mockResolvedValueOnce(PAGE_1).mockRejectedValueOnce(new Error('boom'));
+
+    const { result } = renderHook(() => useBaselines('proj-1'), { wrapper: makeWrapper(qc) });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
   });
 
   it('is disabled when projectId is null', () => {
@@ -212,6 +241,31 @@ describe('useCreateBaseline', () => {
     // Baselines list still refreshes, but tasks readiness is unchanged.
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
+  });
+
+  it('does NOT reactivate when the active baseline is past the first page (#5585)', async () => {
+    postMock.mockResolvedValueOnce({ data: { ...BASELINE, id: 'bl-52' } });
+    getMock.mockResolvedValueOnce(PAGE_1).mockResolvedValueOnce({
+      data: { results: [{ ...BASELINE, id: 'bl-51', is_active: true }] },
+    });
+
+    const { result } = renderHook(() => useCreateBaseline('proj-1'), { wrapper: makeWrapper(qc) });
+    result.current.mutate();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(result.current.data?.is_active).toBe(false);
+  });
+
+  it('never activates when a later page of the list fails to load (#5585)', async () => {
+    postMock.mockResolvedValueOnce({ data: { ...BASELINE, id: 'bl-52' } });
+    getMock.mockResolvedValueOnce(PAGE_1).mockRejectedValueOnce(new Error('boom'));
+
+    const { result } = renderHook(() => useCreateBaseline('proj-1'), { wrapper: makeWrapper(qc) });
+    result.current.mutate();
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(postMock).toHaveBeenCalledTimes(1);
   });
 
   it('invalidates baselines query on success', async () => {

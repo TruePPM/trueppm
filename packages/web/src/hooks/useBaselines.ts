@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
 
 // ---------------------------------------------------------------------------
@@ -35,16 +35,20 @@ export interface ApiBaselineDetail extends ApiBaseline {
 // Hooks
 // ---------------------------------------------------------------------------
 
+/**
+ * Read every baseline of a project. The endpoint is paged oldest first, so the
+ * active one is often not on page 1 (#5585). Rejects if any page fails: a partial
+ * list must never read as "no active baseline".
+ */
+function fetchBaselines(projectId: string | null | undefined): Promise<ApiBaseline[]> {
+  return fetchAllPages<ApiBaseline>(`/projects/${projectId}/baselines/`);
+}
+
 /** List all baselines for a project. */
 export function useBaselines(projectId: string | null | undefined) {
   return useQuery<ApiBaseline[], Error>({
     queryKey: ['baselines', projectId],
-    queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiBaseline>>(
-        `/projects/${projectId}/baselines/`,
-      );
-      return res.data.results;
-    },
+    queryFn: () => fetchBaselines(projectId),
     enabled: !!projectId,
   });
 }
@@ -76,7 +80,7 @@ export function useBaselineDetail(
  * `dates` is null when there is no active baseline, or its detail has not
  * loaded — in both cases nothing is drawn. Rows with an empty start/finish
  * (a task unscheduled at capture) are skipped rather than drawn at the epoch.
- * One list read + one detail read per project, shared with the baseline
+ * One list read (every page) + one detail read per project, shared with the baseline
  * manager's cache keys, so there is no per-task fetch.
  */
 export function useActiveBaselineDates(projectId: string | null | undefined): {
@@ -129,10 +133,8 @@ export function useCreateBaseline(projectId: string | null | undefined) {
       // possibly-cold ['baselines'] cache (the quick-capture path in
       // ScheduleView never mounts the manager that populates it). The
       // just-created row is always inactive, so exclude it before checking.
-      const list = await apiClient.get<PaginatedResponse<ApiBaseline>>(
-        `/projects/${projectId}/baselines/`,
-      );
-      const hasActiveBaseline = list.data.results.some((b) => b.is_active && b.id !== created.id);
+      const list = await fetchBaselines(projectId);
+      const hasActiveBaseline = list.some((b) => b.is_active && b.id !== created.id);
       if (hasActiveBaseline) return created;
       try {
         const activated = await apiClient.post<ApiBaseline>(
