@@ -209,7 +209,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { GanttIcon, FilePdfIcon } from '@/components/Icons';
 import { useExportMsProject } from '@/hooks/useMsProjectImportExport';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
-import type { DeliveryMode, Methodology, Task } from '@/types';
+import type { DeliveryMode, Methodology, Task, TaskLink } from '@/types';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useDependencyHover } from './useDependencyHover';
 import { useTapPin } from './useTapPin';
@@ -5623,6 +5623,7 @@ export function ScheduleView() {
         canvasScrollRef={canvasScrollRef}
         handleCanvasScroll={handleCanvasScroll}
         links={links}
+        allLinks={allLinks}
         sprintBands={sprintBands}
         cadenceSegments={cadenceSegments}
         emptySprints={emptySprints}
@@ -7643,6 +7644,8 @@ interface ScheduleMainAreaProps {
   canvasScrollRef: RefObject<HTMLDivElement | null>;
   handleCanvasScroll: () => void;
   links: ComponentProps<typeof CanvasScheduleTimeline>['links'];
+  /** Every dependency, unfiltered by what the chart currently paints. */
+  allLinks: TaskLink[];
   /** Sprint-window bands for the canvas (#2738), row-indexed against visibleTasks. */
   sprintBands: ComponentProps<typeof CanvasScheduleTimeline>['sprintBands'];
   /** Cadence-rail cells for the canvas (#3012), addressed by date, not by row. */
@@ -8036,6 +8039,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         rowModes={rowModes}
         defaultMode={defaultMode}
         sprints={sprints}
+        links={props.allLinks}
         canLink={canLink}
       />
     );

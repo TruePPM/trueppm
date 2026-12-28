@@ -12,6 +12,12 @@ When tasks arrive without dates (an import, a brainstorm, a backlog pulled into 
 
 To accept the engine's own dates, or to link several tasks after one, use the [unscheduled strip](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline) instead.
 
+## On a phone
+
+There is no selection to make on a phone. Below the two unscheduled cards, people who can edit the plan will see **Place N tasks by dependencies…**, which takes every task under **Can be placed** and **Not linked** (Backlog items and tasks targeted to a sprint are not included). It will open the same form: a date and, for tasks with no dependencies, the choice below. The result will stay on screen until you go back to the plan.
+
+One placement will take 500 tasks. With more than that, place the first 500, then run it again. Without a connection nothing will be sent or queued, and the screen will say so.
+
 ## How placement works
 
 1. Choose **Start no earlier than**. Every placed task gets this date as its start floor.

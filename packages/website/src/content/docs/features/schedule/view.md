@@ -97,7 +97,9 @@ render as an amber diamond, and tasks with no dates collect at the top: in 0.4 i
 **Unscheduled** tray, and from 0.5 on two cards, **Can be placed** and **Not linked**. Each
 card will open a full-screen list you can act on ([how they differ](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline)). Tap any row to open its detail sheet; leaf
 tasks you can edit get a one-tap complete. The Monte Carlo forecast card stays
-pinned at the bottom. Rescheduling and drag-to-plan stay on the desktop canvas.
+pinned at the bottom. Rescheduling and drag-to-plan stay on the desktop canvas. From 0.5,
+you will also be able to [place every unscheduled task by dependencies](/features/schedule-placement/#on-a-phone)
+from one button under the two cards.
 
 ### Quick-add on a phone
 

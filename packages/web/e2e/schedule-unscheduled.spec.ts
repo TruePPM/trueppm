@@ -234,6 +234,33 @@ test.describe('Unscheduled strip on the desktop (#2986)', () => {
   });
 });
 
+/** A 207 for a placement of the four datable rows. */
+const placementResponse = () => ({
+  applied: [],
+  rejected: [],
+  skipped: [],
+  dependencies: { applied: [], rejected: [] },
+  capabilities_denied: [],
+  operation_id: null,
+  can_undo: false,
+  structural_operation_id: null,
+  bulk_edit_operation_id: null,
+  placement: {
+    floor_date: '2026-04-06',
+    unlinked: 'start_on_floor',
+    placed: ['p1', 'p2', 'u1', 'u2'].map((id) => ({
+      id,
+      name: id,
+      planned_start: '2026-04-06',
+      linked: id.startsWith('p'),
+      chained: false,
+    })),
+    left_undated: [],
+    unplaceable: [],
+    recalculation_enqueued: true,
+  },
+});
+
 test('on a phone, a card opens the list and accepts from it (5C)', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const sent = await open(page, FULL);
@@ -246,4 +273,58 @@ test('on a phone, a card opens the list and accepts from it (5C)', async ({ page
   await sheet.getByRole('button', { name: 'Accept 1 engine date' }).click();
   await expect(sheet).toHaveCount(0);
   expect(sent[0].body.task_ids).toEqual(['p1']);
+});
+
+test('on a phone, one action places every datable row and the tray empties', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = await open(page, FULL);
+  let key: string | undefined;
+  // Registered after `open`, so it answers the bulk route first.
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/tasks/bulk/`, async (route) => {
+    key = route.request().headers()['idempotency-key'];
+    const body = route.request().postDataJSON() as Sent['body'];
+    sent.push({ path: 'tasks/bulk/', body });
+    await page.unroute(`**/api/v1/projects/${PROJECT_ID}/unscheduled/`);
+    await setupUnscheduled(page, () => unscheduledAnswer({ backlog: 36 }));
+    await route.fulfill({
+      status: 207,
+      contentType: 'application/json',
+      body: JSON.stringify(placementResponse()),
+    });
+  });
+
+  await page.getByRole('button', { name: 'Place 4 tasks by dependencies…' }).click();
+  const sheet = page.getByRole('dialog', { name: /Unscheduled/ });
+  await sheet.getByLabel('Start no earlier than').fill('2026-04-06');
+  await sheet.getByRole('radio', { name: 'Start them on the floor date' }).check();
+  await expectNoA11yViolations(page, testInfo);
+  await sheet.getByRole('button', { name: 'Place 4 tasks' }).click();
+
+  // The result stays on screen although the tray behind it is now empty.
+  await expect(sheet.getByRole('status')).toContainText('Placed 4 tasks from 2026-04-06.');
+  await expect(page.getByRole('button', { name: /Can be placed|Not linked/ })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Plan' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(key).toBeTruthy();
+  expect(sent[0].body.place_by_dependencies).toEqual({
+    task_ids: ['p1', 'p2', 'u1', 'u2'],
+    floor_date: '2026-04-06',
+    unlinked: 'start_on_floor',
+  });
+});
+
+test('on a phone, a failed placement says so and keeps the tray', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, FULL);
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/tasks/bulk/`, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+  );
+  await page.getByRole('button', { name: 'Place 4 tasks by dependencies…' }).click();
+  const sheet = page.getByRole('dialog', { name: /Unscheduled/ });
+  await sheet.getByRole('button', { name: 'Place 4 tasks' }).click();
+  await expect(sheet.getByRole('status')).toContainText('not saved');
+  await sheet.getByRole('button', { name: 'Plan' }).click();
+  await expect(page.getByRole('button', { name: 'Can be placed, 2 tasks' })).toBeVisible();
 });

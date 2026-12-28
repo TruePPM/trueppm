@@ -59,6 +59,7 @@ function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
           projectId="p"
           tasks={tasks}
           sprints={[]}
+          links={[]}
           canEdit
           canLink
           onOpenTask={onOpenTask}
@@ -136,4 +137,52 @@ it('drops the Backlog line with the cards when both counts are zero', async () =
   mount();
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   expect(screen.queryByText(/Backlog/)).toBeNull();
+});
+
+it('places every datable row by dependencies, and no other, with one Idempotency-Key', async () => {
+  post.mockResolvedValue({
+    data: {
+      placement: {
+        floor_date: '2027-01-04',
+        unlinked: 'leave',
+        placed: [],
+        left_undated: [{ id: 'u1', name: 'Signage order', planned_start: null }],
+        unplaceable: [],
+        recalculation_enqueued: false,
+      },
+    },
+  });
+  mount();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Place 2 tasks by dependencies…' }),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Place 2 tasks' }));
+  expect(post).toHaveBeenCalledTimes(1);
+  const [url, body, config] = post.mock.calls[0] as [
+    string,
+    { place_by_dependencies: { task_ids: string[]; unlinked: string } },
+    { headers: Record<string, string> },
+  ];
+  expect(url).toBe('/projects/p/tasks/bulk/');
+  // `pred` is dated already: neither bucket names it.
+  expect(body.place_by_dependencies.task_ids).toEqual(['p1', 'u1']);
+  expect(body.place_by_dependencies.unlinked).toBe('leave');
+  expect(config.headers['Idempotency-Key']).toBeTruthy();
+  expect(await screen.findByText(/1 task left undated/)).toBeVisible();
+});
+
+it('offers no placement to a reader who cannot edit', async () => {
+  mount({ canEdit: false });
+  await screen.findByRole('button', { name: 'Not linked, 1 task' });
+  expect(screen.queryByRole('button', { name: /by dependencies/ })).toBeNull();
+});
+
+it('opens nothing and writes nothing when offline at press time', async () => {
+  mount();
+  const button = await screen.findByRole('button', { name: 'Place 2 tasks by dependencies…' });
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await userEvent.click(button);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+  online.mockRestore();
 });
