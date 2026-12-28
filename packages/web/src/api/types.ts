@@ -1573,7 +1573,7 @@ export interface CapacityWhatIfResponse {
   /** The modeled hire's own weeks; empty when there is no grid. */
   seat: PeopleLoadCell[];
   over_person_weeks: { before: number; after: number };
-  /** Null when the hire starts after the last week. */
+  /** Null when the hire starts after the last week, or no week is computable. */
   peak_after_start_pct: { before: number | null; after: number | null };
   remaining: CapacityWhatIfRemaining;
   reason: CapacityWhatIfReason | null;

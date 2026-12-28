@@ -9,6 +9,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
 import { toApiRelativePath } from '@/api/pagination';
+import type { PaginatedResponse } from '@/api/types';
 import type {
   ApiBaseline,
   ApiBaselineVariance,
@@ -97,6 +98,22 @@ async function readVariance(
 }
 
 /**
+ * The baselines list is paged, oldest first, so the active one is often not on
+ * page 1. Stopping there would silently drop the whole variance section.
+ */
+async function findActiveBaseline(projectId: string): Promise<ApiBaseline | undefined> {
+  let path: string | null = `/projects/${projectId}/baselines/`;
+  while (path) {
+    const res: { data: PaginatedResponse<ApiBaseline> } =
+      await apiClient.get<PaginatedResponse<ApiBaseline>>(path);
+    const active = res.data.results.find((b) => b.is_active);
+    if (active) return active;
+    path = res.data.next ? toApiRelativePath(res.data.next) : null;
+  }
+  return undefined;
+}
+
+/**
  * Read everything the preset prints. Rejects on any failed read, so the export
  * fails visibly instead of omitting a section the project does have.
  */
@@ -111,8 +128,8 @@ export async function loadSteeringSnapshot(
       queryClient.refetchQueries({ queryKey: [key, projectId] }, { throwOnError: true }),
     ),
   );
-  const [baselines, forecast] = await Promise.all([
-    apiClient.get<{ results: ApiBaseline[] }>(`/projects/${projectId}/baselines/`),
+  const [active, forecast] = await Promise.all([
+    findActiveBaseline(projectId),
     apiClient.get<{ headline_forecast_kind?: SteeringSnapshot['headlineKind'] }>(
       `/projects/${projectId}/forecast/`,
     ),
@@ -131,7 +148,6 @@ export async function loadSteeringSnapshot(
       p95: res.data.p95_date ?? null,
     };
   }
-  const active = baselines.data.results.find((b) => b.is_active);
   const drift = active
     ? await readVariance(projectId, active.id)
     : { variance: null, slipped: [], truncated: false };

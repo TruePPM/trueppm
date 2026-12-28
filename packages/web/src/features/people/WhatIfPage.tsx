@@ -335,6 +335,9 @@ function Results({ data, onPickStart }: { data: CapacityWhatIfResponse; onPickSt
   const otherRoles = otherRolesSentence(data);
   const withheld = withheldNote(data.scope.capacity_withheld_project_count);
   const peak = data.peak_after_start_pct;
+  // A null peak has two causes: no modeled week is at or after the start, or nobody in
+  // the role has capacity in those that are. Only the first is fixed by the date.
+  const startsAfterWindow = data.inputs.start_week > data.weeks[data.weeks.length - 1];
   const estimated = data.before.some((p) => p.includes_estimate);
   return (
     <>
@@ -358,15 +361,21 @@ function Results({ data, onPickStart }: { data: CapacityWhatIfResponse; onPickSt
         {(peak.before === null || peak.after === null) && (
           <NotComputable
             label="Peak after the start date"
-            missing="the hire has no working week in these 13"
+            missing={
+              startsAfterWindow
+                ? 'the hire has no working week in these 13'
+                : 'nobody with this role has capacity after the start date'
+            }
             fix={
-              <button
-                type="button"
-                onClick={onPickStart}
-                className={`min-h-[44px] rounded text-p1-text-1 underline ${FOCUS_RING}`}
-              >
-                Pick an earlier start date
-              </button>
+              startsAfterWindow && (
+                <button
+                  type="button"
+                  onClick={onPickStart}
+                  className={`min-h-[44px] rounded text-p1-text-1 underline ${FOCUS_RING}`}
+                >
+                  Pick an earlier start date
+                </button>
+              )
             }
           />
         )}

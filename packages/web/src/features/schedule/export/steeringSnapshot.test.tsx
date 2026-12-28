@@ -154,6 +154,31 @@ describe('loadSteeringSnapshot (#2417)', () => {
     expect(result.truncated).toBe(false);
   });
 
+  it('follows the baselines list until it finds the active one', async () => {
+    get.mockImplementation((url: string) => {
+      if (url.endsWith('/baselines/')) {
+        return Promise.resolve({
+          data: {
+            results: [{ id: 'old', is_active: false }],
+            next: '/api/v1/projects/p/baselines/?page=2',
+          },
+        });
+      }
+      if (url.endsWith('/baselines/?page=2')) {
+        return Promise.resolve({
+          data: { results: [{ id: 'b1', is_active: true }], next: null },
+        });
+      }
+      if (url.endsWith('/forecast/')) {
+        return Promise.resolve({ data: { headline_forecast_kind: 'cpm_monte_carlo' } });
+      }
+      return Promise.resolve({ data: { ...variance(), results: [row(3)], next: null } });
+    });
+    const result = await loadSteeringSnapshot(new QueryClient(), 'p');
+    expect(get).toHaveBeenCalledWith('/projects/p/baselines/b1/variance/');
+    expect(result.slipped.map((r) => r.task_id)).toEqual(['t3']);
+  });
+
   it('never calls the variance read without an active baseline', async () => {
     serve(false, []);
     const result = await loadSteeringSnapshot(new QueryClient(), 'p');

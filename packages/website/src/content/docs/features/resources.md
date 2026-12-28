@@ -518,8 +518,9 @@ time, six weeks wide. Two figures sum it up:
 
 - **Person-weeks over 100%**: one person booked past their capacity in one week counts once.
 - **Peak after the start date**: the highest weekly load of any one person with the role
-  from the hire's first whole week on. If the hire starts after the 13 weeks it can't be
-  computed, and the page says so.
+  from the hire's first whole week on. It can't be computed if the hire starts after the 13
+  weeks, or if nobody with the role has capacity after the start date (0% availability, or
+  time off, for example). The page will say which.
 
 Under them, the page says what the hire does **not** fix and why: overflow before the start
 date, more than the hire can take that week, or work on projects they take nothing from.

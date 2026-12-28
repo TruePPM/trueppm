@@ -159,6 +159,17 @@ describe('WhatIfPage', () => {
     expect(screen.getByLabelText('Start date')).toHaveFocus();
   });
 
+  it('blames capacity, not the date, when an in-window start has no computable week', async () => {
+    get.mockResolvedValue({
+      data: { ...WHAT_IF, peak_after_start_pct: { before: null, after: null } },
+    });
+    open('/people/what-if');
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent(
+      'nobody with this role has capacity after the start date',
+    );
+    expect(screen.queryByRole('button', { name: 'Pick an earlier start date' })).toBeNull();
+  });
+
   it.each([
     ['no_projects', 'No load to model'],
     ['no_people', 'No people to model'],

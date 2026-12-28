@@ -237,7 +237,8 @@ than 0%.
 
 `GET /me/capacity-what-if/` uses the same three reasons and adds two: `no_roles` when
 nobody in scope has a job role, and `no_people_in_role` when nobody has the role asked
-for. `peak_after_start_pct` is `null` when the hire starts after the last of its 13 weeks.
+for. `peak_after_start_pct` is `null` when the hire starts after the last of its 13 weeks, or when
+nobody with the role has capacity in any week from the start on.
 
 On the program rollup, a KPI keeps its `value` (`null`, or `unknown` for a band)
 and gains a `reason`:
