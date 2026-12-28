@@ -2215,6 +2215,14 @@ nginx:headers:
   # add it here or the gate goes silent for edits to that input. bash + awk
   # over four files plus two `helm template` renders; seconds, no cluster.
   stage: lint
+  # A fresh clone, not the runner's reused build directory (#3331): this job
+  # once reported a violation in text present in no ref, on files identical to
+  # main's, with nothing left to blame but the checkout. GIT_CLEAN_FLAGS would
+  # not help (the runner default is already -ffdx, and it leaves tracked files
+  # to `checkout`). Scoped to this job, the one that showed the fault; the
+  # failure dump now says whether a future red read committed bytes.
+  variables:
+    GIT_STRATEGY: clone
   image:
     name: alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca
     entrypoint: [""]
@@ -2234,7 +2242,7 @@ nginx:headers:
     # branch contradicting its own values file is visible in the job log instead
     # of costing a chart hunt. Alpine's package is mikefarah v4, same dialect as
     # the pinned binary helm:template downloads.
-    - apk add --no-cache bash grep sed yq
+    - apk add --no-cache bash grep sed yq git
   script:
     # Self-test first: this gate's failure mode is a GREEN pipeline over a
     # silently-unhardened deployment path, so "it passed" is not evidence that it

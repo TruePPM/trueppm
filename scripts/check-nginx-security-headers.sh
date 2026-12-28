@@ -620,25 +620,38 @@ check_file() {
 # bytes asserted on are the committed bytes (#3331). The helm provenance dump
 # cannot answer that — it examines a different path entirely, and once printed a
 # clean verdict under a file-read violation it had never looked at.
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
+
 file_provenance() {
-  local label="$1" path="$2" disk head
+  local label="$1" path="$2" disk head=""
   {
     echo ""
     echo "--- file provenance: $label (#3331, #3758) ---"
-    disk="$(git hash-object -- "$path" 2>/dev/null || echo '(unavailable)')"
-    head="$(git rev-parse "HEAD:$path" 2>/dev/null || echo '(unavailable)')"
+    disk="$(sha256_stdin <"$path" || echo '(unavailable)')"
+    # Test that HEAD:<path> is readable BEFORE hashing it: hashing the empty
+    # output of a failed `git show` would read as a mismatch and blame the
+    # checkout for a git that could not run.
+    if git cat-file -e "HEAD:$path" 2>/dev/null; then
+      head="$(git show "HEAD:$path" | sha256_stdin)"
+    fi
     echo "  path              : $path"
-    echo "  on-disk blob      : $disk"
-    echo "  HEAD blob         : $head"
-    if [ "$disk" = "$head" ] && [ "$disk" != "(unavailable)" ]; then
+    echo "  on-disk sha256    : $disk"
+    echo "  HEAD sha256       : ${head:-(unavailable)}"
+    if [ -z "$head" ]; then
+      echo "  VERDICT: could not read HEAD:$path, so nothing was compared. This says"
+      echo "           nothing either way about the checkout."
+    elif [ "$disk" = "$head" ]; then
       echo "  VERDICT: the gate read the committed bytes. If the lines below confirm the"
       echo "           violation, it is real: fix the config. If the line the violation"
       echo "           calls missing IS printed below, the assertion itself misfired —"
       echo "           retry the job and add its URL to #3758."
     else
-      echo "  VERDICT: the bytes on disk are NOT the committed file. Locally that is an"
-      echo "           uncommitted edit; in CI the checkout is not what the pipeline is"
-      echo "           testing — RETRY THE JOB and add its URL to #3331."
+      echo "  VERDICT: STALE OR MODIFIED CHECKOUT — the bytes on disk are NOT the"
+      echo "           committed file. Locally that is an uncommitted edit; in CI the"
+      echo "           checkout is not what the pipeline is testing — RETRY THE JOB and"
+      echo "           add its URL to #3331."
     fi
     echo "  listen / try_files / add_header lines on disk:"
     grep -nE '^[[:space:]]*(listen|try_files|add_header)[[:space:]]' "$path" \
@@ -1420,6 +1433,38 @@ limit_req_zone $binary_remote_addr zone=trueppm_api:1m rate=1r/s;'
     "reproducible (2 identical renders)" "$fixture_render" "$fixture_render"
   verdict_probe "an empty render is reported as helm failing outright" \
     "produced NOTHING" "" ""
+
+  # (#3331) The file-read provenance, through check_file in a throwaway repo:
+  # committed bytes, a tampered checkout, and a tree git cannot read. No helm
+  # dump may appear under a file violation.
+  provenance_probe() {
+    local dir="$1" want="$2" desc="$3" got
+    got="$(cd "$dir" && violations=0 && check_file "fixture" "nginx.conf" 2>&1)" || true
+    if grep -q "$want" <<<"$got" && ! grep -q "render provenance\|re-render " <<<"$got"; then
+      echo "SELF-TEST OK: $desc"
+    else
+      echo "SELF-TEST FAILED: $desc (expected /$want/ and no helm dump, got: $got)" >&2
+      rc=1
+    fi
+  }
+  # Word-splitting is the point: one variable name per word. A hook
+  # exports GIT_DIR, which would point these git commands at the real repo.
+  # shellcheck disable=SC2046
+  unset $(git rev-parse --local-env-vars)
+  mkdir "$tmp/repo" "$tmp/norepo"
+  cp "$tmp/bad_noheaders.conf" "$tmp/repo/nginx.conf"
+  cp "$tmp/bad_noheaders.conf" "$tmp/norepo/nginx.conf"
+  git -C "$tmp/repo" init -q
+  git -C "$tmp/repo" add nginx.conf
+  git -C "$tmp/repo" -c user.name=t -c user.email=t@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm fixture
+  provenance_probe "$tmp/repo" "gate read the committed bytes" \
+    "a violation in a committed file says the bytes are committed"
+  echo '# tampered' >>"$tmp/repo/nginx.conf"
+  provenance_probe "$tmp/repo" "STALE OR MODIFIED CHECKOUT" \
+    "a tampered file is named a stale checkout"
+  GIT_CEILING_DIRECTORIES="$tmp" provenance_probe "$tmp/norepo" "nothing was compared" \
+    "a tree git cannot read is not called stale"
 
   return $rc
 }
