@@ -4,6 +4,7 @@ import { Button } from '@/components/Button';
 import { CriticalDotIcon } from '@/components/Icons';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { describeDependencyWriteError } from '@/hooks/useTaskMutations';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import type { LinkType } from '@/types';
@@ -162,11 +163,16 @@ function ReviewPanel({
           if (action === 'accept') toast.success('Cross-project link accepted.');
           else toast.info('Cross-project link declined.');
         },
-        onError: () => {
+        // The server's own sentence when it refused (the program's slip policy, a link
+        // someone else already resolved): "Try again" is wrong advice for those.
+        onError: (err) => {
           toast.error(
-            action === 'accept'
-              ? "Couldn't accept the link. Try again."
-              : "Couldn't decline the link. Try again.",
+            describeDependencyWriteError(
+              err,
+              action === 'accept'
+                ? "Couldn't accept the link. Try again."
+                : "Couldn't decline the link. Try again.",
+            ),
           );
         },
         onSettled: () => setResolving(null),

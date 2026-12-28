@@ -157,6 +157,9 @@ def test_carries_as_of_and_a_definition_per_figure(member: Any, program: Program
         "projects_on_track": METRIC_DEFINITIONS["rollup.projects_on_track"],
         "open_risk_count": METRIC_DEFINITIONS["rollup.open_risk_count"],
         "cross_project_link_count": METRIC_DEFINITIONS["rollup.cross_project_link_count"],
+        "slipping_cross_project_link_count": METRIC_DEFINITIONS[
+            "rollup.slipping_cross_project_link_count"
+        ],
         # And the no-KPI computed facts (#4855).
         "critical_project": METRIC_DEFINITIONS["rollup.critical_project"],
         "next_milestone": METRIC_DEFINITIONS["rollup.next_milestone"],
@@ -171,6 +174,7 @@ def test_every_kpi_has_a_definition(member: Any, program: Program) -> None:
         "projects_on_track",
         "open_risk_count",
         "cross_project_link_count",
+        "slipping_cross_project_link_count",
         "critical_project",
         "next_milestone",
     }
@@ -772,6 +776,7 @@ def test_summary_counts_only_projects_the_caller_can_open(
         "projects_on_track": 0,
         "open_risk_count": 0,
         "cross_project_link_count": 0,
+        "slipping_cross_project_link_count": 0,
     }
 
 
@@ -785,6 +790,7 @@ def test_summary_of_a_caller_with_no_project_membership_is_zeros(
         "projects_on_track": 0,
         "open_risk_count": 0,
         "cross_project_link_count": 0,
+        "slipping_cross_project_link_count": 0,
     }
 
 
@@ -795,6 +801,7 @@ def test_summary_of_an_empty_program_is_zeros(member: Any, program: Program) -> 
         "projects_on_track": 0,
         "open_risk_count": 0,
         "cross_project_link_count": 0,
+        "slipping_cross_project_link_count": 0,
     }
 
 

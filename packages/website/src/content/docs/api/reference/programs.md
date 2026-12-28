@@ -7,7 +7,7 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 `GET /api/v1/programs/trash/` and `POST /api/v1/programs/{id}/restore/` ship in 0.5. In the current release a deleted program is not recoverable.
 
-`POST /api/v1/programs/{program_pk}/backlog-items/pull-batch/` also ships in 0.5.
+`POST /api/v1/programs/{program_pk}/backlog-items/pull-batch/`, the `digest-recipients/` routes and `POST /api/v1/digest-unsubscribe/` also ship in 0.5.
 :::
 
 ## Programs
@@ -38,6 +38,10 @@ A program is a container for related projects (see [Programs](/features/programs
 | PATCH | `/api/v1/programs/{id}/rollup-config/` | Update the program rollup KPIs config (Program Manager+) |
 | GET | `/api/v1/programs/{id}/risk-policy/` | Read the program risk & dependencies policy |
 | PATCH | `/api/v1/programs/{id}/risk-policy/` | Update the program risk & dependencies policy (Program Manager+) |
+| GET | `/api/v1/programs/{id}/digest-recipients/` | Who is emailed the program's weekly health digest: `{email_ready, recipients: [{id, user, name, added_by_name, created_at, opted_out_at}]}`. Program Manager+, **signed-in session only**. Ships in 0.5 |
+| POST | `/api/v1/programs/{id}/digest-recipients/` | Add a current member; body `{"user": <user id>}`. `201`, or `200` if already listed. Refusals carry a [`code`](/api/errors/#digest-recipient-refusals). Program Manager+, signed-in session only, refused on a closed program. Ships in 0.5 |
+| DELETE | `/api/v1/programs/{id}/digest-recipients/{recipient_id}/` | Remove an active recipient. `409` for someone who opted out. Same permissions. Ships in 0.5 |
+| POST | `/api/v1/digest-unsubscribe/` | Stop the email with the signed `token` from its link. No sign-in, `30/min` per address. Every token the server signed gets the same `200`; anything else gets `400 invalid_token`. Ships in 0.5 |
 | POST | `/api/v1/programs/bulk-fields/` | Bulk-set inherited settings (methodology, iteration label, risk policy) across multiple programs; body `{"ids": [...], "fields": {...}}` — only the named rows and fields change (Workspace Admin) |
 | POST | `/api/v1/programs/{id}/bulk-project-fields/` | Bulk-set inherited settings (methodology, iteration label) across this program's projects; body `{"ids": [...], "fields": {...}}` (Program Manager+) |
 | GET | `/api/v1/programs/{id}/resource-contention/` | Within-program resource contention across member projects (Resource Manager+; optional `?start=` / `?end=` window, repeatable `?resource=` / `?status=`) |

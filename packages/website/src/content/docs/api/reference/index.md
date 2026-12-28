@@ -241,6 +241,7 @@ return `429` with the same `Retry-After` envelope shown above.
 | `login` | 10/min | Login, per client IP |
 | `login_account` | 5/min (`TRUEPPM_THROTTLE_LOGIN_ACCOUNT_RATE`) | Login, per submitted username — stacks with `login` |
 | `password_reset` | 5/min | Password-reset request + confirm |
+| `digest_unsubscribe` | 30/min | Stopping a program's weekly email from its link (ships in 0.5) |
 | `refresh` | 60/min | JWT refresh |
 | `user_search` | 60/min | Member-invite user typeahead |
 | `omni_search` | 60/min (`TRUEPPM_THROTTLE_OMNI_SEARCH_RATE`) | ⌘K Epic/Story omni-search. From 0.5 it will also cover task note search (`/projects/{id}/notes/search/`), in the same bucket |

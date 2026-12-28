@@ -4311,6 +4311,11 @@ class ProgramRollupDefinitionsSerializer(serializers.Serializer[dict[str, str]])
         required=False,
         help_text=METRIC_DEFINITIONS["rollup.cross_project_link_count"],
     )
+    slipping_cross_project_link_count = serializers.CharField(
+        read_only=True,
+        required=False,
+        help_text=METRIC_DEFINITIONS["rollup.slipping_cross_project_link_count"],
+    )
     critical_project = serializers.CharField(
         read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.critical_project"]
     )
@@ -4343,6 +4348,11 @@ class ProgramRollupSummarySerializer(serializers.Serializer[dict[str, Any]]):
             "Accepted dependencies whose predecessor and successor sit in two different "
             "projects of this program."
         ),
+    )
+    slipping_cross_project_link_count = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text=METRIC_DEFINITIONS["rollup.slipping_cross_project_link_count"],
     )
 
 
@@ -4662,11 +4672,22 @@ class ProgramRiskPolicySerializer(serializers.ModelSerializer[Program]):
     slip_propagation = serializers.ChoiceField(
         source="risk_slip_propagation",
         choices=[],  # populated in __init__ to avoid import-cycle at class build
+        help_text=(
+            "What the program does when a cross-project link's predecessor is slipping. "
+            "none: nothing is measured or shown. warn: links are allowed and the overview "
+            "counts the ones waiting on a slipping task. block: as warn, and creating or "
+            "accepting a link onto a slipping predecessor is refused with 422 "
+            "cross_project_slip_blocked. Existing links are never removed."
+        ),
     )
     escalation_days = serializers.IntegerField(
         source="risk_escalation_days",
         min_value=1,
         max_value=30,
+        help_text=(
+            "How many calendar days behind its active baseline a predecessor's forecast "
+            "finish must be to count as slipping."
+        ),
     )
 
     class Meta:
@@ -11186,15 +11207,22 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         """Classify consent from the caller's role on the successor's project (C2).
 
         Scheduler+ there means the caller is the consenting team; anyone else
-        leaves the edge pending until that team accepts it.
+        leaves the edge pending until that team accepts it. ``previously_accepted`` is
+        cleared either way: these are the terms of a new or re-pointed edge.
         """
         if successor_role is not None and successor_role >= Role.SCHEDULER:
             return {
                 "pending_acceptance": False,
                 "accepted_by": request.user,
                 "accepted_at": timezone.now(),
+                "previously_accepted": False,
             }
-        return {"pending_acceptance": True, "accepted_by": None, "accepted_at": None}
+        return {
+            "pending_acceptance": True,
+            "accepted_by": None,
+            "accepted_at": None,
+            "previously_accepted": False,
+        }
 
     def _resolve_edit_consent(self, successor: Task) -> dict[str, Any]:
         """Re-run downstream consent for a change of terms on a cross-project edge.
@@ -11202,6 +11230,11 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         Applies the create path's accept-or-pending rule. The create path's
         eligibility checks are not repeated: the edge already exists and the
         viewset has already required Scheduler+ on its predecessor.
+
+        Reached only for an edge that is accepted now, so one that goes back to pending
+        is marked ``previously_accepted``: the program's "block" slip policy never
+        applies to an existing link, and accepting it again must stay possible while
+        its predecessor is late (ADR-1738).
         """
         from trueppm_api.apps.access.permissions import effective_project_role
 
@@ -11211,9 +11244,10 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             raise serializers.ValidationError(
                 "Cross-project dependencies can only be edited through the API."
             )
-        return self._consent_for_successor(
+        consent = self._consent_for_successor(
             request, effective_project_role(request, successor.project_id)
         )
+        return {**consent, "previously_accepted": consent["pending_acceptance"]}
 
     def _validate_span_with_lag(self, attrs: dict[str, Any], predecessor: Task) -> None:
         """Cumulative project-span guard (#1862).
@@ -11283,6 +11317,15 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             self._check_no_live_duplicate(predecessor, successor, attrs)
             if not cross_project:
                 self._validate_span_with_lag(attrs, predecessor)
+            elif self._endpoints_repointed(predecessor, successor):
+                # The program's "block" slip policy (ADR-1738). Last, so only a caller
+                # already authorized on both ends can be told the predecessor is late.
+                # A lag or type edit is not a new link and is never refused here.
+                from trueppm_api.apps.projects.cross_project_slip import (
+                    refuse_slipping_predecessor,
+                )
+
+                refuse_slipping_predecessor(predecessor, successor)
         return attrs
 
     def _check_no_live_duplicate(
@@ -11319,8 +11362,8 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
     ) -> dict[str, Any]:
         """Authorize a same-program cross-project edge and classify consent (ADR-0120 D2).
 
-        Returns ``{pending_acceptance, accepted_by, accepted_at}`` for the
-        viewset to apply on save. Raises a 400 for cross-*program* edges
+        Returns ``{pending_acceptance, accepted_by, accepted_at, previously_accepted}``
+        for the viewset to apply on save. Raises a 400 for cross-*program* edges
         (Enterprise boundary) and a 403 when the caller lacks the required read
         access or schedule authority.
 

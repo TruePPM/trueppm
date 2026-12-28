@@ -15,6 +15,7 @@ const { paramsRef, updateMutateAsync, deleteMutateAsync } = vi.hoisted(() => ({
 }));
 
 vi.mock('react-router', () => ({ useParams: () => paramsRef.current }));
+vi.mock('./ProgramDigestRecipients', () => ({ ProgramDigestRecipients: () => null }));
 vi.mock('@/hooks/useProgram', () => ({ useProgram: vi.fn() }));
 vi.mock('@/features/programs/hooks/useProgramCeremonies', () => ({
   useProgramCeremonies: vi.fn(),

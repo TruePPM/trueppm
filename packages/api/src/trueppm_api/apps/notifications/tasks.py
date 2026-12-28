@@ -387,11 +387,13 @@ def _retire_pending_for_deactivated_recipients() -> int:
 def _do_drain_emails() -> None:
     from django.utils import timezone
 
+    from .digest_recipients import retire_stopped_digest_emails
     from .models import Notification, WorkspaceEmailSettings
 
     now = timezone.now()
     _retire_pending_for_deactivated_recipients()
     _retire_pending_for_revoked_membership()
+    retire_stopped_digest_emails()
 
     # Read the operator's delivery limits BEFORE the query, because they bound it
     # (#2860). max_recipients and throttle_per_min persisted, validated and rendered
@@ -588,6 +590,7 @@ def _send_email_for_notification(
     """
     from django.core.mail import EmailMessage
 
+    from .digest_recipients import GROUP_KEY_PREFIX, email_extras
     from .email_backend import (
         resolve_email_connection,
         resolve_from_email,
@@ -612,6 +615,15 @@ def _send_email_for_notification(
     subject, body = _render_email(notif_obj)
     if not subject or not body:
         return False
+    headers = _unsubscribe_headers()
+    if notif_obj.group_key.startswith(GROUP_KEY_PREFIX):
+        # A digest a program manager set up carries a link that stops it without signing in,
+        # and is not sent at all when that link cannot be written (ADR-1738).
+        extras = email_extras(notif_obj)
+        if extras is None:
+            return False
+        footer, headers = extras
+        body += footer
 
     # Dynamic transport + From identity from the workspace SMTP config (#712,
     # ADR-0213). Falls back to the global backend / DEFAULT_FROM_EMAIL when the
@@ -629,7 +641,7 @@ def _send_email_for_notification(
         from_email=from_email,
         to=[recipient_email],
         reply_to=reply_to or None,
-        headers=_unsubscribe_headers() or None,
+        headers=headers or None,
         connection=connection,
     )
     try:
@@ -744,9 +756,10 @@ def _sanitize_snippet(raw: str) -> str:
 def _unsubscribe_headers() -> dict[str, str]:
     """Build the RFC 2369 ``List-Unsubscribe`` header.
 
-    Points at the user's notification-preferences page — TruePPM has no
-    per-notification unsubscribe token today, so this is "one click to the
-    login-gated preferences page" rather than a true no-auth unsubscribe. That is a
+    Points at the user's notification-preferences page. Only the digest a program manager
+    set up has a signed unsubscribe link (``digest_recipients.email_extras``, to a page with
+    a button, so it is not One-Click either). For every other email this is "one click to
+    the login-gated preferences page" rather than a true no-auth unsubscribe. That is a
     valid ``List-Unsubscribe`` on its own; RFC 2369 does not require the target to be
     unauthenticated.
 

@@ -207,6 +207,7 @@ the envelope uses; every other field key is unambiguous.
 | `self_reference` | A task in the graph depends on itself. Restoring a task from the trash (`POST /tasks/{id}/restore/`) also returns it, in 400 form, when the restored rows would link a summary to its own subtask; nothing is restored. A whole-project restore (`POST /projects/{id}/restore/`) does not refuse for that: it leaves that link deleted and lists it under `skipped_links`, and answers this code only when the cause is not a link the restore brings back (ships in 0.5) | `offending` |
 | `cross_project_dependencies` | Ships in 0.5. `PATCH /projects/{id}/` changing `program`, or `POST /programs/{id}/split/`, would put the two ends of a dependency in different programs. Answered with `409`; nothing is changed | `count`, `dependencies` (at most 50) |
 | `cyclic_dependency` | The dependencies form a cycle. Restoring a task from the trash (`POST /tasks/{id}/restore/`) also returns it when the restored rows would link a summary to its own subtask; nothing is restored. A whole-project restore (`POST /projects/{id}/restore/`) does not refuse: it leaves that link deleted and lists it under `skipped_links` (ships in 0.5) | `offending` |
+| `cross_project_slip_blocked` | The program's slip policy is **Block new links** and the predecessor of a cross-project link is behind its baseline by at least the program's threshold (ships in 0.5). `422` from `POST`/`PATCH /dependencies/` and `POST /dependencies/{id}/accept/`, with `threshold_days`; a per-row rejection from `tasks/bulk/`. The body does not identify the predecessor. May succeed later. |
 | `subtree_too_large` | The targeted subtree exceeds the per-request cascade cap | `matched`, `max` |
 | `calendar_has_no_working_day` | The project's working calendar defines no usable working day, so sprint cadence/dates cannot be generated — fix the calendar in calendar settings first | — |
 | `not_a_sample` | `POST .../programs/{id}/shift-sample-dates/` refused: the program is not sample data, so it has no anchor date to shift from | — |
@@ -689,6 +690,18 @@ Re-send with `replace=true` to confirm, optionally pinned to
 where each can be restored individually as a standalone project — the program
 shell itself is **not** recoverable, and a restored project does not return to
 it. See [Programs](/api/reference/programs/#programs).
+
+#### Digest recipient refusals
+
+`POST` and `DELETE` on `/api/v1/programs/{id}/digest-recipients/` ship in 0.5. Nothing is
+changed when they answer with one of these.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `not_a_member` | `400` | Not a current member of this program, or no such user |
+| `recipient_unreachable` | `400` | The account is deactivated or has no email address |
+| `recipient_opted_out` | `409` | The person opted out. A manager can neither add nor remove them |
+| `unsubscribe_link_unavailable` | `409` | `TRUEPPM_FRONTEND_BASE_URL` is not set, so the email cannot carry a link to stop it |
 
 #### Set-password link refusals
 

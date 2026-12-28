@@ -1138,6 +1138,50 @@ class NotificationDigestRun(models.Model):
 # ---------------------------------------------------------------------------
 
 
+class ProgramDigestRecipient(models.Model):
+    """A program member the program's managers send its weekly digest to (ADR-1738, #2705).
+
+    Separate from :class:`NotificationPreference`, which belongs to the person and spans
+    every program they are on. This row belongs to one program and grants nothing: it is
+    honored only while the person is a live member with an active account.
+
+    ``opted_out_at`` is the person's refusal. The row is kept when it is set, because its
+    existence is what stops a manager from adding them again.
+
+    A plain ``Model``: an email setting, never synced to mobile and never broadcast.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    program = models.ForeignKey(
+        "projects.Program", on_delete=models.CASCADE, related_name="digest_recipients"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="program_digest_subscriptions",
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    opted_out_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "notifications_program_digest_recipient"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["program", "user"], name="uniq_program_digest_recipient"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"ProgramDigestRecipient(program={self.program_id}, user={self.user_id})"
+
+
 class EmailTransportMode(models.TextChoices):
     """Outbound-mail transport for the workspace.
 

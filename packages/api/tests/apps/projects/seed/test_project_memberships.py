@@ -186,6 +186,10 @@ def test_re_import_revives_a_revoked_program_membership(owner: Any) -> None:
     program = import_seed(_seed(), owner=owner, create_users=True)
     ada = User.objects.get(username="mem-ada")
     revoked = ProgramMembership.objects.get(program=program, user=ada)
+    # A grant over a live row is not a revive.
+    import_seed(_seed(), owner=owner, create_users=True, target_program=program)
+    revoked.refresh_from_db()
+    assert revoked.reinstated_at is None
     revoked.soft_delete()
 
     # target_program adopts the existing shell rather than minting a new one, so
@@ -195,6 +199,8 @@ def test_re_import_revives_a_revoked_program_membership(owner: Any) -> None:
     revived = ProgramMembership.objects.get(pk=revoked.pk)
     assert revived.is_deleted is False
     assert revived.deleted_version is None
+    # Recorded as a revive: readers use this to tell "came back" from "never left".
+    assert revived.reinstated_at is not None
     assert ProgramMembership.objects.filter(program=program, user=ada).count() == 1
 
 

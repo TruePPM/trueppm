@@ -406,7 +406,15 @@ when [`TRUEPPM_FRONTEND_BASE_URL`](/administration/configuration/) is configured
 bare relative path is not a valid header value; leave it unset and the email
 still sends, just without it.
 
-It links to the login-gated preferences page, not a no-auth one-click unsubscribe
+:::note[Ships in 0.5]
+From 0.5 one email will be different: the
+[weekly email a program manager sets up](/administration/program-settings/#weekly-email).
+Its header, and a link in its text, will point at a page that stops that email without
+signing in. The email will not be sent at all while `TRUEPPM_FRONTEND_BASE_URL` is unset.
+It will not send the One-Click header either, because the page needs a button press.
+:::
+
+Otherwise it links to the login-gated preferences page, not a no-auth one-click unsubscribe
 endpoint — TruePPM issues no per-notification unsubscribe token, so "one click"
 here means one click through to sign-in and preferences, not an anonymous
 unsubscribe. That is a perfectly valid `List-Unsubscribe`; RFC 2369 does not

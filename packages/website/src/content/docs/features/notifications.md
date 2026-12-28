@@ -171,6 +171,18 @@ Do Not Disturb reads and writes through `GET`/`PATCH /api/v1/me/notification-set
 client's current-user query carries it with no second request, and the same
 endpoint serves mobile and MCP clients identically.
 
+### A weekly email a program manager sets up
+
+:::note[Ships in 0.5]
+This email ships in 0.5. In the current release only you can turn a digest on.
+:::
+
+A program manager will be able to send you one program's weekly health email even if you
+never turned a digest on. It will name the person who added you and carry a link that
+stops it, no sign-in needed. Once you stop it, nobody can add you again for that program;
+your own digest settings are separate and stay as they are. See
+[Weekly email](/administration/program-settings/#weekly-email).
+
 ### The weekly digests and their schedule
 
 The two digest rows above are the only notifications that arrive **on a

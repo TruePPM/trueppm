@@ -104,7 +104,7 @@ describe('WorkspaceProgramsPage', () => {
       'Methodology',
       'Iteration label',
       'Slip propagation',
-      'Escalation days',
+      'Slip threshold',
     ]);
   });
 
@@ -117,7 +117,7 @@ describe('WorkspaceProgramsPage', () => {
       .getAllByRole('option')
       .map((o) => o.textContent);
     expect(options).not.toContain('Methodology');
-    expect(options).toEqual(['Iteration label', 'Slip propagation', 'Escalation days']);
+    expect(options).toEqual(['Iteration label', 'Slip propagation', 'Slip threshold']);
     // Methodology is still shown as a read-only column header (not in the picker).
     expect(screen.getByText('Methodology')).toBeInTheDocument();
   });
@@ -142,6 +142,9 @@ describe('WorkspaceProgramsPage', () => {
     await user.click(trigger);
 
     const dialog = screen.getByRole('dialog', { name: /Program policy fields/i });
+    expect(dialog).toHaveTextContent('No action, Warn only, or Block new links');
+    expect(dialog).toHaveTextContent('behind its baseline a predecessor must be');
+    expect(dialog).not.toHaveTextContent(/escalat/i);
     const learnMore = within(dialog).getByRole('link', { name: /Learn more/i });
     expect(learnMore).toHaveAttribute('href', expect.stringContaining('workspace-settings'));
   });

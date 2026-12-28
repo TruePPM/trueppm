@@ -169,6 +169,12 @@ export interface ProgramRollupSummary {
   projects_on_track: number;
   open_risk_count: number;
   cross_project_link_count: number;
+  /**
+   * Of those links, the ones waiting on a predecessor behind its baseline by the
+   * program's slip threshold; `null` when the slip policy is No action (#676).
+   * Absent for an agent that may not read Baselines or Dependencies.
+   */
+  slipping_cross_project_link_count?: number | null;
 }
 
 /** The worst-placed project the caller is a member of (#4855). */
@@ -796,6 +802,23 @@ function ComputedFacts({ rollup }: { rollup: ProgramRollup }) {
   );
 }
 
+/**
+ * How many cross-project links wait on a slipping task: the signal the Warn and Block slip
+ * policies promise on this page. Absent at zero and when the policy is No action (`null`).
+ */
+function SlippingLinksLine({ rollup }: { rollup: ProgramRollup }) {
+  const count = rollup.summary?.slipping_cross_project_link_count;
+  if (!count) return null;
+  return (
+    <p
+      className="text-sm text-neutral-text-primary"
+      title={rollup.definitions?.slipping_cross_project_link_count}
+    >
+      {count} cross-project {count === 1 ? 'link waits' : 'links wait'} on a slipping task
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // ProgramOverviewPage
 // ---------------------------------------------------------------------------
@@ -881,6 +904,7 @@ function ProgramOverviewV1({ programId }: { programId: string | undefined }) {
       {!error && rollup && (
         <>
           <HealthHero rollup={rollup} />
+          <SlippingLinksLine rollup={rollup} />
 
           {rollup.project_count === 0 ? (
             <div

@@ -106,6 +106,7 @@ IGNORES_CREDENTIALS = {
     "POST api/v1/auth/password/reset/::post",
     "POST api/v1/auth/password/reset/confirm/::post",
     "POST api/v1/auth/token/::post",
+    "POST api/v1/digest-unsubscribe/::post",
     "POST api/v1/integrations/projects/<uuid:project_pk>/git-webhook/::post",
     "POST api/v1/workspace/invites/accept/::post",
     "POST api/v1/workspace/invites/accept/link/::post",

@@ -330,6 +330,32 @@ The `{{milestone.name}}`-style placeholders are yours to fill in when you copy
 the text out; nothing substitutes them. Dispatch is tracked as
 [#2983](https://gitlab.com/trueppm/trueppm/-/issues/2983).
 
+### Weekly email
+
+:::note[Ships in 0.5]
+Choosing who gets a program's weekly email ships in 0.5. In the current release each
+person turns the weekly digest on for themselves in their notification settings.
+:::
+
+A Project Manager or above on the program will be able to send its weekly health email to
+members who rarely sign in, such as a sponsor.
+
+- **Who can be added.** Only a current member of the program with an active account and
+  an email address. There is no way to enter an address.
+- **What they get.** One email a week about this program, at the digest day and time in
+  their own notification settings (Sunday 17:00 server time by default). It will show
+  only what that person can see in TruePPM. Someone who already gets the weekly digest
+  by email will not get a second one, and Do Not Disturb pauses it.
+- **How it stops.** Every email will carry a link that stops it without signing in.
+  Opening the link changes nothing until the person confirms on the page. After that they
+  stay on the list as **Opted out**, and nobody can add them again. They can still turn
+  their own digest on. Leaving the program also ends the email, including one that is
+  waiting to be sent. If the person rejoins, the email will not start again until someone
+  adds them again. Closing the program pauses it for everyone.
+
+The server needs `TRUEPPM_FRONTEND_BASE_URL` set to write that link. Without it nobody can
+be added and nothing is sent.
+
 ## Working calendar
 
 The **Working calendar** section sets the calendar the CPM engine uses to
@@ -342,10 +368,12 @@ calendar. See [Working calendars](/administration/working-calendars/).
 The **Risk policy** section (its own page header reads **Risk & deps policy**)
 governs cross-project risk within the program (#529):
 
-- **Slip policy** — how a slip on a cross-project dependency propagates to the
-  dependent project (warn or block). Default: **warn**.
-- **Auto-escalate after** — how many days a cross-project dependency risk may go
-  unaddressed before it escalates. Default: **3 days**.
+- **Slip policy** — what happens to links between projects when the task they wait on
+  is late: no action, warn, or block new links. Default: **warn**.
+- **Counts as slipping at** — how many days past its baseline finish that task must be
+  forecast. Default: **3 days**.
+
+Both are described in [Program risk policy](/features/settings/program-risk-policy/).
 
 The risk-scoring matrix shown alongside these controls is a read-only reference.
 These policy values are direct program settings — they are not inherited from the

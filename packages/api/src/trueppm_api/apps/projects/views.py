@@ -10945,6 +10945,32 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
 )
 
 
+#: The refusal body of the program's "block" slip policy (ADR-1738).
+SLIP_BLOCKED_RESPONSE = OpenApiResponse(
+    # The idempotency layer's own 422, which these operations already declared, stays
+    # first: the breaking-change gate reads a key two branches share from the first one.
+    response={
+        "anyOf": [
+            {"$ref": "#/components/schemas/IdempotencyKeyError"},
+            {
+                "type": "object",
+                "properties": {
+                    "code": {"type": "string", "enum": ["cross_project_slip_blocked"]},
+                    "detail": {"type": "string"},
+                    "threshold_days": {"type": "integer"},
+                },
+                "required": ["code", "detail", "threshold_days"],
+            },
+        ]
+    },
+    description=(
+        "The two tasks are in different projects, the program's slip policy is ``block``, "
+        "and the predecessor is at least ``threshold_days`` behind its active baseline. "
+        "The body never names the predecessor or its dates. Nothing was changed."
+    ),
+)
+
+
 @extend_schema_view(
     list=extend_schema(
         parameters=[
@@ -10994,10 +11020,26 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
             ),
         ],
     ),
-    create=extend_schema(responses={201: DependencySerializer, 409: DEADLOCK_CONFLICT_RESPONSE}),
-    update=extend_schema(responses={200: DependencySerializer, 409: DEADLOCK_CONFLICT_RESPONSE}),
+    create=extend_schema(
+        responses={
+            201: DependencySerializer,
+            409: DEADLOCK_CONFLICT_RESPONSE,
+            422: SLIP_BLOCKED_RESPONSE,
+        }
+    ),
+    update=extend_schema(
+        responses={
+            200: DependencySerializer,
+            409: DEADLOCK_CONFLICT_RESPONSE,
+            422: SLIP_BLOCKED_RESPONSE,
+        }
+    ),
     partial_update=extend_schema(
-        responses={200: DependencySerializer, 409: DEADLOCK_CONFLICT_RESPONSE}
+        responses={
+            200: DependencySerializer,
+            409: DEADLOCK_CONFLICT_RESPONSE,
+            422: SLIP_BLOCKED_RESPONSE,
+        }
     ),
 )
 class DependencyViewSet(
@@ -11341,6 +11383,7 @@ class DependencyViewSet(
                 "a bare string and DRF wraps a string detail in a list (#3319).",
                 shape="messages",
             ),
+            422: SLIP_BLOCKED_RESPONSE,
         },
     )
     @action(detail=True, methods=["post"], url_path="accept")
@@ -11382,6 +11425,7 @@ class DependencyViewSet(
         from rest_framework.exceptions import ValidationError as DRFValidationError
 
         from trueppm_api.apps.access.permissions import _is_project_archived, effective_project_role
+        from trueppm_api.apps.projects.cross_project_slip import refuse_slipping_predecessor
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         dependency = self.get_object()
@@ -11414,7 +11458,15 @@ class DependencyViewSet(
         # types (one direct broadcast_board_event call per branch) so the WS
         # freeze-test AST scanner registers them — see FROZEN_WS_EVENT_TYPES.
         if accept:
+            # Accepting is what makes the link bind, so the program's "block" slip policy
+            # applies here too (ADR-1738). The proposal stays pending; declining it, or
+            # accepting it once the predecessor recovers, both remain open. A link that
+            # was already accepted and is pending only because its lag or type changed is
+            # an existing link, which the policy never touches.
+            if not dependency.previously_accepted:
+                refuse_slipping_predecessor(dependency.predecessor, dependency.successor)
             dependency.pending_acceptance = False
+            dependency.previously_accepted = False
             dependency.accepted_by = request.user
             dependency.accepted_at = timezone.now()
             dependency.save()

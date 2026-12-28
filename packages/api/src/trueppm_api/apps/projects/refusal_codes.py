@@ -44,7 +44,8 @@ class BulkRefusalCode(models.TextChoices):
     :attr:`SELF_REFERENCE`, :attr:`CYCLIC_DEPENDENCY` and :attr:`INVALID` — the row
     itself is wrong and will be wrong again. It may succeed later for
     :attr:`UNRESOLVED_ENDPOINT` (the endpoint may exist by then), :attr:`CONFLICT`
-    (a lost race) and :attr:`FORBIDDEN` (a role can be granted). :attr:`TOMBSTONED`,
+    (a lost race), :attr:`CROSS_PROJECT_SLIP_BLOCKED` (the predecessor recovers, or the
+    policy changes) and :attr:`FORBIDDEN` (a role can be granted). :attr:`TOMBSTONED`,
     :attr:`MILESTONE_GATE` and :attr:`NOTHING_TO_SHIFT` are documented no-ops rather
     than failures, and a caller that retries them is asking the same question and getting
     the same non-answer.
@@ -78,6 +79,10 @@ class BulkRefusalCode(models.TextChoices):
 
     #: A dependency edge would close a cycle (ADR-0259 graph guard).
     CYCLIC_DEPENDENCY = "cyclic_dependency", "Cyclic dependency"
+
+    #: The program's slip policy is "block" and the cross-project predecessor is behind its
+    #: baseline (ADR-1738). May succeed later: the predecessor can recover, or the policy change.
+    CROSS_PROJECT_SLIP_BLOCKED = "cross_project_slip_blocked", "Cross-project slip blocked"
 
     #: A dependency edge links a task to itself.
     SELF_REFERENCE = "self_reference", "Self reference"

@@ -87,7 +87,7 @@ export function buildProgramSettingsNav(): SettingsNavGroup[] {
         {
           id: 'cadence',
           label: 'Cadence',
-          keywords: 'rhythm sync meetings frequency schedule reporting',
+          keywords: 'rhythm sync meetings frequency schedule reporting weekly email digest recipients',
           icon: (
             <NavIcon>
               <SprintIcon aria-hidden="true" />

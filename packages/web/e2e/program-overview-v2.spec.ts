@@ -110,6 +110,7 @@ function rollup(projects: unknown[], withoutIds: string[], budget?: unknown) {
       projects_on_track: 1,
       open_risk_count: 4,
       cross_project_link_count: 2,
+      slipping_cross_project_link_count: 1,
     },
   };
 }
@@ -225,6 +226,7 @@ test.describe('shell v2 program overview', () => {
     await expect(tiles.nth(1)).toContainText('2');
     await expect(tiles.nth(2)).toContainText('4');
     await expect(tiles.nth(3)).toContainText('Over-allocated');
+    await expect(tiles.filter({ hasText: 'waits on a slipping task' })).toHaveCount(1);
     await expect(tiles.nth(3)).toContainText('1 project withheld');
     const lines = page.getByTestId('not-computable');
     await expect(lines).toHaveCount(1);

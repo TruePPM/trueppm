@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from django.urls import path
 
+from .digest_recipient_views import (
+    DigestUnsubscribeView,
+    ProgramDigestRecipientDetailView,
+    ProgramDigestRecipientListView,
+)
 from .views import (
     MyNotificationSettingsView,
     NotificationPreferenceViewSet,
@@ -76,6 +81,22 @@ urlpatterns = [
         "projects/<uuid:pk>/notification-preferences/",
         ProjectNotificationPreferenceView.as_view(),
         name="project-notification-preferences",
+    ),
+    # Who a program's managers send its weekly digest to, and the signed-out opt-out (#2705)
+    path(
+        "programs/<uuid:program_pk>/digest-recipients/",
+        ProgramDigestRecipientListView.as_view(),
+        name="program-digest-recipients",
+    ),
+    path(
+        "programs/<uuid:program_pk>/digest-recipients/<uuid:pk>/",
+        ProgramDigestRecipientDetailView.as_view(),
+        name="program-digest-recipient-detail",
+    ),
+    path(
+        "digest-unsubscribe/",
+        DigestUnsubscribeView.as_view(),
+        name="digest-unsubscribe",
     ),
     # Workspace Email & SMTP — writable transport config (#712, ADR-0213),
     # upgrading the #639 read-only status surface at the same path.

@@ -10,7 +10,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from django.db.models import Count, F
+from django.db.models import Count, Exists, F, OuterRef
 
 logger = logging.getLogger(__name__)
 
@@ -759,3 +759,28 @@ def _stamp_methodology_batch(apps: Any, model: Any, history: Any, batch: list[An
             obj.created_at = first[obj.pk][1]
     extra = ["created_at"] if stamps_created else []
     model.objects.bulk_update(batch, [*_METHODOLOGY_STAMP_FIELDS, *extra])
+
+
+def mark_previously_accepted_dependencies(apps: Any, schema_editor: Any) -> None:
+    """Mark pending edges that were once accepted between the same two tasks (#676).
+
+    The program's "block" slip policy does not apply when such an edge is accepted again,
+    and from this release the edit that sends it back to pending records that. An edge
+    already waiting at upgrade was sent back before the column existed, so its history is
+    the only evidence. History older than ``HISTORY_RETENTION_DAYS`` is purged; an edge
+    whose acceptance is no longer on record is treated as a proposal.
+
+    Trashed edges are included, because a restore brings them back pending. No version
+    bump and no history row: the column is not serialized or synced.
+    """
+    dependency = apps.get_model("projects", "Dependency")
+    history = apps.get_model("projects", "HistoricalDependency")
+    accepted = history.objects.filter(
+        id=OuterRef("pk"),
+        pending_acceptance=False,
+        predecessor_id=OuterRef("predecessor_id"),
+        successor_id=OuterRef("successor_id"),
+    )
+    dependency.objects.filter(Exists(accepted), pending_acceptance=True).update(
+        previously_accepted=True
+    )

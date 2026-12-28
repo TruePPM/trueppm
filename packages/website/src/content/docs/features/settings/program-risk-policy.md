@@ -1,71 +1,76 @@
 ---
 title: Program risk policy
-description: Decide what a program does when a cross-project dependency slips — surface it, warn the people involved, or block the successor and escalate.
+description: Decide what a program does when work in one project waits on a late task in another — nothing, warn, or block new links onto it.
+documentedFor: "0.5"
 ---
 
-This is for a program manager who wants to control what happens when a delay in one project threatens another. When one project's task is a predecessor for a task in another project in the same **program**, a slip in the first can block the second. The **Program Settings → Risk & deps policy** page decides what the program does when that happens. Open it at **Program → Settings → Risk & deps policy**.
+This is for a program manager who wants to control what happens when a delay in one project threatens another. When a task in one project is a predecessor for a task in another project of the same **program**, a slip in the first can move the second. **Program → Settings → Risk & deps policy** decides what the program does about it.
+
+:::note[Ships in 0.5]
+Through 0.4 this page saves the policy but only **No action** has an effect. Enforcement of **Block new links** and the slipping-link count on the program overview ship in 0.5.
+:::
 
 The page has three parts:
 
 1. A **read-only 5×5 risk matrix** showing the Workspace-wide probability × impact thresholds.
-2. A **cross-project dependency slip** policy — the main control on this page.
-3. An **auto-escalate after** day count.
+2. The **cross-project dependency slip** policy.
+3. **Counts as slipping at**, a number of days.
 
 This is intra-program only. The policy governs dependencies *between projects inside the same program*. Cross-program and portfolio coordination is out of scope — that is an Enterprise concern.
 
-<!-- TODO(#722): screenshot — Program Settings → Risk & deps policy page showing the read-only risk matrix, the slip-propagation radio group, and the escalation-days input. -->
+<!-- TODO(#722): screenshot — Program Settings → Risk & deps policy page showing the read-only risk matrix, the slip-propagation radio group, and the days input. -->
 
 ## Permissions
 
 | Action | Minimum role |
 |--------|-------------|
 | View the risk policy | Program Viewer |
-| Change the slip policy or escalation days | Program Manager |
+| Change the slip policy or the slip threshold | Program Manager |
 
-A program Viewer sees the page in read-only mode. Only a Program Manager or above can change the slip policy or the escalation window.
+A program Viewer sees the page in read-only mode. Only a Program Manager or above can change either.
 
 ## The risk matrix is read-only here
 
 The 5×5 matrix (probability 1–5 × impact 1–5, scored low / medium / high / critical) is shown for reference but cannot be edited on this page. The thresholds are **Workspace-wide**, not per-program, so they are managed elsewhere and rendered here read-only so program admins can see the scale their slip policy operates against.
 
-## Slip propagation
+## What counts as slipping
 
-This is the core decision: what the program does when a predecessor task in one project slips and blocks a successor in another. There are three rungs, which let a PM step up enforcement as a program matures.
+A task is slipping when its forecast finish is later than its finish in its project's **active baseline** by at least the number of days in **Counts as slipping at** (1 to 30, default 3). It is the same figure the task shows as its baseline variance: calendar days, with a finish that only hops a weekend counted as no move.
 
-| Policy | Identifier | Behavior |
+Three kinds of task never count as slipping:
+
+- a task in a project with **no active baseline**, because there is no plan to be late against
+- a task the baseline does not include, or that has no forecast finish yet
+- finished work
+
+If you want **Block new links** to protect a handoff, [capture a baseline](/features/baselines/) on the upstream project first.
+
+## The three policies
+
+| Policy | Identifier | What happens |
 |--------|-----------|----------|
-| No action | `none` | The slip is visible in the schedule, but no notification or gate fires. A deliberate opt-out. |
-| Warn only (default) | `warn` | Notifies the successor PM and the program manager via an in-app alert. The successor task is not blocked. |
-| Block & escalate | `block` | Locks the successor task from starting and opens an escalation ticket. The strongest enforcement. |
+| No action | `none` | Late predecessors are not flagged, and nobody is told when a cross-project link moves their work. |
+| Warn only (default) | `warn` | Links are allowed. The program overview counts the links waiting on a slipping task, and people whose own tasks move because of one are notified. |
+| Block new links | `block` | Same as Warn only, and creating or accepting a cross-project link onto a slipping task is refused. |
 
-`warn` is the default because it matches how the program overview already renders a slip indicator: the overview surfaces the slip, and `warn` adds an in-app alert to the people involved without gating work. `none` and `block` are explicit opt-outs in either direction — silence the alert, or harden it into a gate.
+**Block new links** applies wherever a link can be made: the schedule, the task drawer, bulk edits, paste, and the API. It also applies when a downstream team accepts a proposed link: the proposal stays pending, and they can accept it once the predecessor is back on plan or decline it now.
 
-## Escalation days
+It never touches links that already exist. They keep driving dates, and you can still change their lag or type. If a change of lag or type sends an accepted link back to the downstream team, they can accept it again even while the predecessor is late. A link that comes back when you restore a task or project from the trash is an existing link too. Deleting a link and adding it again makes a new one.
 
-The **Auto-escalate after** value is the number of days a blocked dependency can sit without resolution before it escalates to the program manager. It must be an integer **between 1 and 30**; the default is **3**. Values outside that range are rejected (the page surfaces the error inline before you can save).
+The refusal does not name the late task, its project or its dates, because the person proposing the link may not have access to that project.
 
-### How escalation interacts with the slip indicator
-
-The slip indicator on the program overview surfaces a cross-project dependency slip as soon as it is detected. Escalation days govern *how long that slipped dependency may remain unresolved* before it is escalated to the program manager:
-
-- Under **Warn only**, the slip indicator appears and the successor PM and program manager get an in-app alert immediately. If the dependency is still unresolved after the escalation window, it escalates to the program manager.
-- Under **Block & escalate**, the successor task is locked and an escalation ticket opens; the escalation window bounds how long that blocked state persists before the escalation is raised to the program manager.
-- Under **No action**, nothing escalates — the slip is only visible in the schedule, so the escalation window has no effect.
-
-The slip indicator answers *"has something slipped?"*; the escalation days answer *"how long before we raise it?"*
-
-The slip policy and the escalation days are edited together and saved together via the settings save bar.
+A change to the policy applies to the next link someone makes.
 
 ## FAQ
 
 **Why can't I edit the risk matrix here?**
-The probability/impact thresholds are Workspace-wide so that risk scores mean the same thing across every program. They are shown here read-only as the reference scale; editing them is a separate, Workspace-level concern.
+The probability and impact thresholds are Workspace-wide so that a risk score means the same thing in every program.
 
-**Does the slip policy apply across programs?**
-No. It applies only to dependencies between projects within the same program. Cross-program coordination is an Enterprise capability and is out of scope for this page.
+**Does the policy apply across programs?**
+No. It applies only to links between projects of the same program.
 
-**What happens at exactly the escalation-day boundary?**
-Escalation fires once a blocked dependency has been unresolved for the configured number of days. Set it lower to escalate sooner, higher to give teams more room to resolve a slip before the program manager is pulled in. The allowed range is 1–30 days.
+**Someone was refused, but the task looks fine. Why?**
+Open the upstream task and read its baseline variance. If the plan has changed for good, capture a new baseline and make it active; the task is then measured against that.
 
 **What is the API behind this page?**
-`GET` and `PATCH` `/api/v1/programs/{program_id}/risk-policy/`, returning `slip_propagation` (`none` / `warn` / `block`) and `escalation_days` (1–30). Reads require program Viewer; writes require Program Manager or above. Both fields are validated server-side.
+`GET` and `PATCH` `/api/v1/programs/{program_id}/risk-policy/`, returning `slip_propagation` (`none` / `warn` / `block`) and `escalation_days` (1–30), the slip threshold. Reads require program Viewer; writes require Program Manager or above. A refused link returns `422` with `code: cross_project_slip_blocked`.

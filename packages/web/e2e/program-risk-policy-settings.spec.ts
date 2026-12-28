@@ -147,7 +147,7 @@ test.describe('Program Settings → Risk & deps policy', () => {
     await expect(page.getByText(/You have unsaved changes/)).toHaveCount(0);
 
     // Click the visible label — the radio input itself is sr-only.
-    await page.getByText('Block & escalate', { exact: true }).click();
+    await page.getByText('Block new links', { exact: true }).click();
     // Save bar arms once the page reports dirty.
     await expect(page.getByText(/You have unsaved changes/)).toBeVisible();
     const saveBtn = page.getByRole('button', { name: /Save changes/ });
@@ -174,7 +174,7 @@ test.describe('Program Settings → Risk & deps policy', () => {
       risk.getByLabel('Slip policy: Warn only, managed by the program manager or above. View only.'),
     ).toBeVisible();
     await expect(
-      risk.getByLabel('Auto-escalate after: 3 days, managed by the program manager or above. View only.'),
+      risk.getByLabel('Counts as slipping at: 3 days, managed by the program manager or above. View only.'),
     ).toBeVisible();
   });
 });

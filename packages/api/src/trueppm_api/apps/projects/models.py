@@ -352,7 +352,12 @@ _HISTORY_EXCLUDED_TASK = [
 # ``deleted_at`` (Task, Dependency) is grouped with ``deleted_version`` as a
 # tombstone-reap bookkeeping field, not a user-meaningful audit fact — the
 # ``is_deleted`` transition it accompanies is already captured in history.
-_HISTORY_EXCLUDED_DEPENDENCY = [*_HISTORY_EXCLUDED_BASE, "deleted_at", "is_driving"]
+_HISTORY_EXCLUDED_DEPENDENCY = [
+    *_HISTORY_EXCLUDED_BASE,
+    "deleted_at",
+    "is_driving",
+    "previously_accepted",
+]
 
 
 #: Counters the server owns and writes with dedicated statements — an ordinary
@@ -1197,7 +1202,7 @@ class SlipPropagation(models.TextChoices):
 
     NONE = "none", "No action"
     WARN = "warn", "Warn only"
-    BLOCK = "block", "Block & escalate"
+    BLOCK = "block", "Block new links"
 
 
 class Program(MethodologyStampedModel):
@@ -2822,6 +2827,10 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
     is spelled out: two standalone ends stay together (a program delete detaches
     both and keeps the edge for the program's restore), one standalone end does not.
     A bare ``~Q(program=F(...))`` would keep that second case, NULL comparing unknown.
+
+    The program's "block" slip policy is not consulted: a restored edge is an existing
+    link coming back, not a new one (ADR-1738). Its consent state is kept as it was, so
+    a proposal nobody accepted returns pending and meets the policy when it is accepted.
 
     Bypasses ``save()``, so the caller supplies the sync cursor ``seq``.
     """
@@ -6019,6 +6028,14 @@ class Dependency(SyncProjectMixin, VersionedModel):
         related_name="accepted_dependencies",
     )
     accepted_at = models.DateTimeField(null=True, blank=True)
+    # True while the edge is pending only because a change of lag or type sent an
+    # accepted edge between these same two tasks back for consent. The program's
+    # "block" slip policy refuses new links, never existing ones, so accepting this
+    # one again must not run it (ADR-1738). A stored marker because nothing else keeps
+    # the fact: the edit clears ``accepted_by``/``accepted_at``, and history rows are
+    # purged after ``HISTORY_RETENTION_DAYS``. Re-pointing the edge or accepting it
+    # clears the marker. Server-internal: not serialized, not synced.
+    previously_accepted = models.BooleanField(default=False, db_default=False)
 
     # Driving-link flag (#2095): True when the engine reports this edge as a
     # driving edge — it binds the successor or has zero free float (#4704) — so the

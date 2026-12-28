@@ -984,6 +984,8 @@ class ProgramViewSet(
             "dependencies": (
                 "summary.cross_project_link_count",
                 "definitions.cross_project_link_count",
+                "summary.slipping_cross_project_link_count",
+                "definitions.slipping_cross_project_link_count",
             ),
             "baselines": (
                 *(f"kpis.{key}" for key in _BASELINE_ROLLUP_KPIS),
@@ -1000,6 +1002,9 @@ class ProgramViewSet(
                 "definitions.health_band",
                 "summary.projects_on_track",
                 "definitions.projects_on_track",
+                # A count of links whose predecessor is behind its baseline.
+                "summary.slipping_cross_project_link_count",
+                "definitions.slipping_cross_project_link_count",
                 # Chosen by the SPI-proxy band, so the choice itself is baseline-derived.
                 "critical_project",
                 "definitions.critical_project",
@@ -3781,6 +3786,7 @@ class ProgramViewSet(
         """
         from trueppm_api.apps.access.models import ProjectMembership
         from trueppm_api.apps.access.permissions import effective_program_role
+        from trueppm_api.apps.projects.cross_project_slip import slipping_link_count
         from trueppm_api.apps.projects.health_band import program_health_facts
         from trueppm_api.apps.projects.lifecycle import visible_projects
         from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
@@ -3860,7 +3866,10 @@ class ProgramViewSet(
         # Counts only over the projects the caller can open: a count that included a
         # redacted project would disclose its band or risk total by subtraction.
         member_of = [row["id"] for row in payload["projects"] if row["accessible"]]
-        payload["summary"] = program_summary(member_of, schedule_bands)
+        payload["summary"] = {
+            **program_summary(member_of, schedule_bands),
+            "slipping_cross_project_link_count": slipping_link_count(program, member_of),
+        }
         # The worst child's band (ADR-1464), over the same projects as every figure above.
         # Beside ``program_health``, not instead of it: that one is schedule performance.
         contributing = visible_projects(
@@ -3891,6 +3900,7 @@ class ProgramViewSet(
             "projects_on_track",
             "open_risk_count",
             "cross_project_link_count",
+            "slipping_cross_project_link_count",
             "critical_project",
             "next_milestone",
         ):

@@ -57,6 +57,60 @@ const TASKS = [
   ),
 ];
 
+/** The same tasks as `GET /schedule-tasks/` returns them: the bar-drawing subset of a row. */
+const SCHEDULE_ROWS = TASKS.map((row) => ({
+  id: row.id,
+  short_id: '00000001',
+  short_id_display: 'T-1',
+  name: row.name,
+  wbs_path: row.wbs_path,
+  status: row.status,
+  status_source: 'committed',
+  board_lane: '',
+  structure_role: 'work',
+  own_status: null,
+  own_estimate: null,
+  auto_container: false,
+  is_milestone: row.is_milestone,
+  milestone_at_day_end: false,
+  is_subtask: false,
+  is_summary: row.is_summary,
+  is_phase: false,
+  parent_id: row.parent_id,
+  duration: row.duration,
+  duration_is_placeholder: false,
+  remaining_duration: row.duration,
+  percent_complete: row.percent_complete,
+  planned_start: row.planned_start,
+  deadline: null,
+  early_start: row.early_start,
+  early_finish: row.early_finish,
+  scheduled_start: row.early_start,
+  effective_start_floor: null,
+  late_finish: row.early_finish,
+  total_float: row.total_float,
+  free_float: null,
+  is_critical: row.is_critical,
+  actual_start: null,
+  actual_finish: null,
+  optimistic_duration: null,
+  most_likely_duration: null,
+  pessimistic_duration: null,
+  estimate_status: null,
+  sprint: null,
+  story_points: null,
+  remaining_points: null,
+  type: 'task',
+  governance_class: 'gated',
+  delivery_mode: 'waterfall',
+  executor_kind: 'human',
+  agent_state: '',
+  recurrence_template_id: null,
+  server_version: row.server_version,
+  assignments: [],
+  labels: [],
+}));
+
 const ROSTER = Array.from({ length: 30 }, (_, i) => ({
   id: `pr-${i}`,
   project: PID,
@@ -777,6 +831,7 @@ const EMPTY_READS: Record<string, unknown> = {
   [`programs/${GID}/assets/`]: CURSOR,
   [`programs/${GID}/ceremonies/`]: PAGE,
   [`programs/${GID}/decisions/`]: PAGE,
+  [`programs/${GID}/digest-recipients/`]: { email_ready: true, recipients: [] },
   [`programs/${GID}/members/`]: [],
   [`programs/${GID}/risk-policy/`]: { slip_propagation: 'none', escalation_days: 7 },
   [`programs/${GID}/rollup-config/`]: {
@@ -863,6 +918,9 @@ async function setup(page: Page, shell: 'v1' | 'v2') {
     statusSummary: { task_count: TASKS.length },
   });
   await page.route('**/api/v1/programs/', (route) => route.fulfill(list([])));
+  // The Schedule and the Grid read this only while the full task read is still in flight,
+  // so without it the walk fails on whichever run is slow enough to ask.
+  await page.route('**/api/v1/schedule-tasks/**', (route) => route.fulfill(list(SCHEDULE_ROWS)));
   await page.route('**/api/v1/project-resources/**', (route) => route.fulfill(list(ROSTER)));
   await page.route(`**/api/v1/projects/${PID}/product-backlog/`, (route) =>
     route.fulfill(

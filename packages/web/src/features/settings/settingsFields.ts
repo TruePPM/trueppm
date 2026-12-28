@@ -457,8 +457,8 @@ const ROWS: Row[] = [
   [
     'program',
     'risk',
-    'Auto-escalate after',
-    'risk escalation slip',
+    'Counts as slipping at',
+    'risk escalation threshold slip policy cross-project',
     'program/ProgramRiskPolicyPage.tsx',
   ],
 ];
