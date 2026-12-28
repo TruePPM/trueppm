@@ -96,7 +96,7 @@ export const PROGRAM_ACCENT_SWATCHES = [
 ] as const;
 
 /**
- * Assignee avatar fills on the board queue and backlog band, hashed from the
+ * Assignee avatar fills on the board queue (`QueueLayout`), hashed from the
  * initials. Changing the order or length recolors people.
  */
 export const ASSIGNEE_AVATAR_SWATCHES = [

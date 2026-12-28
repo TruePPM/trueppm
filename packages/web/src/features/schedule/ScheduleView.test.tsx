@@ -3413,6 +3413,20 @@ describe('ScheduleView — build mode (default on desktop, #2682)', () => {
     expect(screen.queryByRole('dialog', { name: /schedule shortcuts/i })).toBeNull();
   });
 
+  it('does not open the cheatsheet with ? while a modal dialog is up', () => {
+    renderSchedule();
+    const modal = document.createElement('div');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+    const e = { preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    try {
+      act(() => capturedKeyBindings['?']?.(e));
+      expect(screen.queryByRole('dialog', { name: /schedule shortcuts/i })).toBeNull();
+    } finally {
+      modal.remove();
+    }
+  });
+
   it('renders the blank canvas and creates the first task from the draft row', async () => {
     const user = userEvent.setup();
     mockTasks = [];
