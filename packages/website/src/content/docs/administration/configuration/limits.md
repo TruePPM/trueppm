@@ -444,7 +444,7 @@ skills, and the result carries `skills_created` and `skills_refused_names`. Load
 bundled sample will not be capped.
 
 These caps are the abuse bound for a deliberate exception: a seed or MS Project import
-creates catalog resources and skills without the workspace Admin role that the catalog
+creates Directory records and skills without the workspace Admin role that the Directory
 endpoints require, because an import has to land its people. The role is not the limit;
 the per-import cap is.
 

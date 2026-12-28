@@ -11,7 +11,7 @@ TruePPM surfaces soft warnings if their skills don't match the task or if they'r
 overcommitted.
 
 :::note[0.1]
-The resource and skill catalog shipped in 0.1 and is part of the **Community (OSS)**
+The Directory and the skill catalog shipped in 0.1 and are part of the **Community (OSS)**
 edition. **Cross-program** resource leveling and portfolio-wide heat maps are part of the
 Enterprise edition.
 :::
@@ -662,10 +662,10 @@ projects cannot be checked. It cannot save a booking or accept an overage.
 
 1. Maintain the Directory (name, role, capacity, calendar). From
    0.4, email addresses can be **set only by a workspace Admin** — creating and
-   editing a catalog row needs the workspace Admin role (a Project Manager or Project
+   editing a Directory record needs the workspace Admin role (a Project Manager or Project
    Admin no longer can), and a write that includes `email` is held to the same floor
    that already governs reading it back. The seed import and MS Project import can
-   still create catalog rows without it, by design (see the import exception below). Anywhere the
+   still create Directory records without it, by design (see the import exception below). Anywhere the
    resource serializer renders a resource — the Directory **and** a
    project's roster (`resource_detail` on `GET /api/v1/project-resources/` expands
    the same serializer) — email is not returned to anyone except a workspace Admin
@@ -723,16 +723,16 @@ with the Resource Manager role.
 
 ## API
 
-The catalog and assignment surfaces are exposed under
+The Directory and assignment surfaces are exposed under
 `/api/v1/resources/`, `/api/v1/skills/`, `/api/v1/resource-skills/`,
 `/api/v1/project-resources/`, `/api/v1/task-resources/`, and
 `/api/v1/task-skill-requirements/`. Reading resources requires any authenticated user.
-Creating and editing catalog resources and editing the skill catalog (including
+Creating and editing Directory records and editing the skill catalog (including
 tagging a resource with a skill) require the **workspace Admin** role rather than a
 project role, since a project role is self-grantable by creating a project. This
-applies to the catalog endpoints. Imports are a stated exception: the seed import
-(`POST /programs/import_seed/`) and the MS Project import can still create catalog
-resources, skills and skill tags without workspace Admin. An import has to land its
+applies to the Directory endpoints. Imports are a stated exception: the seed import
+(`POST /programs/import_seed/`) and the MS Project import can still create Directory
+records, skills and skill tags without workspace Admin. An import has to land its
 people somewhere, and the importing account already holds the project role (or owns the
 program) the import runs under. The abuse bound is a per-import cap, not a role:
 `IMPORT_MAX_RESOURCES_CREATED` (default 200) for resources and
@@ -751,7 +751,7 @@ Admin role: a request that includes `email` without it gets a `400`.
 
 :::note[Ships in 0.5]
 The workspace Admin requirement above ships in 0.5. In the current release, creating
-and editing catalog resources requires the **Project Manager** or **Project Admin**
+and editing Directory records requires the **Project Manager** or **Project Admin**
 role on at least one **active** project, and editing the skill catalog, rosters, and
 task assignments requires the **Resource Manager** (Scheduler) role or above on at
 least one **active** project. Since 0.4, roles held on an archived or deleted project
@@ -772,8 +772,8 @@ rather than a project role:
 | Surface | Why |
 | --- | --- |
 | `DELETE /api/v1/resources/{id}/` and `POST .../restore/` | Soft-deletes a shared record and recalculates every project the person is assigned to. |
-| `email` on catalog rows, on a project roster's expanded resource detail (`GET /api/v1/project-resources/`), `?search=` by email, and *writing* `email` on a catalog create or edit | The catalog and project rosters are readable by every signed-in user with access; a project role would make either one an org-wide address book, whether by reading it off every row or by overwriting one to redirect who it belongs to. |
-| `?include_deleted=true` on the catalog | Enumerates the deactivated pool. |
+| `email` on Directory records, on a project roster's expanded resource detail (`GET /api/v1/project-resources/`), `?search=` by email, and *writing* `email` on a Directory create or edit | The Directory and project rosters are readable by every signed-in user with access; a project role would make either one an org-wide address book, whether by reading it off every row or by overwriting one to redirect who it belongs to. |
+| `?include_deleted=true` on the Directory | Enumerates the deactivated pool. |
 | `GET /api/v1/resources/{id}/assignments/` | Returns task and project names for one person across every project in the installation. |
 
 Each of these reaches the whole installation, and a project role cannot bound it:

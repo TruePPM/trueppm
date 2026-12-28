@@ -197,7 +197,7 @@ that it did not take.
 ### Scope of the pickers
 
 The owner picker only ever offers people already on **this project's** roster; it never
-reaches into the workspace-wide resource library, so a name typed here cannot bind work
+reaches into the workspace-wide Directory, so a name typed here cannot bind work
 to someone outside the project. To add somebody new, add them to the roster first from
 **Team → Roster**. Predecessor and phase pickers are scoped to this project the same way.
 
