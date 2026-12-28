@@ -6809,7 +6809,7 @@ def _resolve_create_parent(
             raise DRFValidationError(
                 {"parent_id": [ErrorDetail(block.detail, code=UNSCHEDULABLE_CHANGE_CODE)]}
             )
-    return parent, _build_wbs_path(str(parent.wbs_path), len(children) + 1)
+    return parent, _build_wbs_path(str(parent.wbs_path), _next_sibling_position(children))
 
 
 def _next_root_wbs_path(project: Any) -> str:
@@ -12103,6 +12103,15 @@ def _last_label_ordinal(task: Task) -> int:
     return int(label) if label.isdigit() else 0
 
 
+def _next_sibling_position(siblings: list[Task]) -> int:
+    """One past the highest position in a level, never ``len(siblings) + 1``.
+
+    A level has a gap after a delete (and, mid-batch, after a move), and the count
+    then names a position a live sibling still holds.
+    """
+    return max((_last_label_ordinal(s) for s in siblings), default=0) + 1
+
+
 def _get_descendants(project_id: str, wbs_path: str, *, lock: bool = False) -> list[Task]:
     """Fetch all live descendants of a task (not including the task itself)."""
     qs = Task.objects.filter(
@@ -12346,7 +12355,7 @@ class TaskIndentView(IdempotencyMixin, APIView):
             block = recalc_transition_block(project.pk, reparent={task.pk: prev_sibling.wbs_path})
             if block is not None:
                 return Response(block.body(), status=status.HTTP_400_BAD_REQUEST)
-            new_position = len(prev_children) + 1
+            new_position = _next_sibling_position(prev_children)
             old_path = task.wbs_path
             new_path = _build_wbs_path(prev_sibling.wbs_path, new_position)
 
@@ -12578,7 +12587,7 @@ class TaskOutdentView(IdempotencyMixin, APIView):
             )
             if block is not None:
                 return Response(block.body(), status=status.HTTP_400_BAD_REQUEST)
-            next_child_pos = len(existing_children) + 1
+            next_child_pos = _next_sibling_position(existing_children)
 
             all_updated: list[dict[str, Any]] = []
 
@@ -12888,10 +12897,7 @@ def _reparent_task(
         None if batch else StructuralCapture.begin(project.pk, {old_parent_path, new_parent_path})
     )
 
-    # Past the highest position rather than the child count: a level an earlier move of
-    # the same batch left has a gap until the batch closes it, and the count would then
-    # name a position a sibling still holds.
-    new_position = max((_last_label_ordinal(c) for c in new_children), default=0) + 1
+    new_position = _next_sibling_position(new_children)
     new_path = _build_wbs_path(new_parent_path, new_position)
 
     task.wbs_path = new_path

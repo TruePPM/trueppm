@@ -168,21 +168,11 @@ def _allocate_wbs(project: Project, parent_wbs: str | None) -> tuple[str | None,
         # Let Task.save() leave WBS unset; backlog tasks don't need a path.
         return None, False
 
-    # Count direct children of the parent (one segment deeper, e.g. "1.2.X"
-    # for parent "1.2") via a regex that matches the exact depth.  The
-    # earlier startswith+exclude version was broken — `wbs_path__contains="."`
-    # was true for every multi-segment path, so it never excluded anything.
-    # Scope is project_id+regex; the project_id filter is indexed so the
-    # regex runs only over this project's tasks.
-    import re
+    # Local import: ``views`` imports this module.
+    from trueppm_api.apps.projects.views import _get_siblings, _next_sibling_position
 
-    child_pattern = rf"^{re.escape(parent_wbs)}\.[^.]+$"
-    child_count = Task.objects.filter(
-        project=project,
-        wbs_path__regex=child_pattern,
-        is_deleted=False,
-    ).count()
-    return f"{parent_wbs}.{child_count + 1}", True
+    position = _next_sibling_position(_get_siblings(str(project.pk), parent_wbs))
+    return f"{parent_wbs}.{position}", True
 
 
 def _create_inbound_task(
