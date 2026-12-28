@@ -244,7 +244,7 @@ other column's.
 
 They are also the rightmost pair, which is what the clamp on a narrow window spends
 first — see [On a narrow desktop
-window](/features/schedule/#on-a-narrow-desktop-window). An em dash in either cell
+window](/features/schedule/view/#on-a-narrow-desktop-window). An em dash in either cell
 means the scheduler has not reached that row yet, which is not the same as zero
 slack; a negative value reads in the critical color. Neither column sorts here — the
 outline's order is the WBS — but both will be sortable on the
@@ -280,7 +280,7 @@ plain text with nothing to click.
 
 ## Zoom
 
-The zoom control (rightmost, above the summary chip) is a stepper — **−**, the current level, and **+** — plus a **Fit to project** button that frames the whole project in the viewport. Zoom is continuous from hour-level detail out to a multi-year overview; the date header automatically re-emphasizes its unit (day → week → month → quarter → year) as you scale. You can also zoom with **Ctrl/Cmd** + mouse wheel or a trackpad pinch over the timeline (which zooms toward the cursor), or with `⌘/Ctrl` + `=` / `-` / `0`. See [Zoom on the Schedule view](/features/schedule/#zoom) for the full reference.
+The zoom control (rightmost, above the summary chip) is a stepper — **−**, the current level, and **+** — plus a **Fit to project** button that frames the whole project in the viewport. Zoom is continuous from hour-level detail out to a multi-year overview; the date header automatically re-emphasizes its unit (day → week → month → quarter → year) as you scale. You can also zoom with **Ctrl/Cmd** + mouse wheel or a trackpad pinch over the timeline (which zooms toward the cursor), or with `⌘/Ctrl` + `=` / `-` / `0`. See [Zoom on the Schedule view](/features/schedule/view/#zoom) for the full reference.
 
 The **Today** button scrolls the timeline so today's date lands at 25% from the left edge.
 

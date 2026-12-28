@@ -80,7 +80,7 @@ TruePPM tracks velocity across all closed sprints. The velocity panel shows a ba
 
 ### What velocity drives
 
-Your team's velocity feeds duration suggestions for the work packages your stories roll up into. When sprint 4 closes and you delivered 34 points instead of the 40 the schedule assumed, the PM receives a revised duration suggestion in the task drawer — when they accept it, the schedule re-forecasts. **You didn't do anything** — and the PM's plan was never silently rewritten.
+Your team's velocity feeds duration suggestions for the work packages your stories roll up into. When sprint 4 closes and you delivered 34 points instead of the 40 the schedule assumed, the PM receives a revised duration suggestion in the task drawer — when they accept it, the schedule recalculates. **You didn't do anything** — and the PM's plan was never silently rewritten.
 
 This is the core hybrid benefit: your team's actual delivery rate becomes the PM's schedule input without any intermediate sync.
 

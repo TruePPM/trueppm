@@ -34,6 +34,8 @@ _SCHEDULER_SITES = (
 _WEBSITE_SITES = (
     "features/scheduler.md",
     "features/monte-carlo.md",
+    "features/monte-carlo-method.md",
+    "embedding/scheduler-guide.md",
     "features/schedule/index.md",
     "guides/project-managers.md",
     "overview/index.md",

@@ -79,7 +79,7 @@ do not prove either is **right**: every `fixtures/expected/*.json` snapshot is
 Python's own output, so a rule both engines get wrong passes — one snapshot,
 `milestone_tasks.json`, did (#4079). `tests/oracle/reference_cpm.py` closes that
 gap. It is a deliberately slow, day-by-day reference CPM pass written from the
-documented conventions (the [Conventions](README.md#conventions) list), and it
+documented conventions (the [Scheduler Conventions](https://docs.trueppm.com/features/scheduler-conventions/) list), and it
 imports nothing from `trueppm_scheduler`. Do not make it faster or share code
 with the engine; its value is that it is independent and easy to read.
 
@@ -205,7 +205,7 @@ included), update its entry in `packages/wasm-scheduler/fixtures/PROVENANCE.json
 `test_wasm_conformance.py` fails on a missing or stale entry.
 
 The corpus is published with each release, and the fixture format is the project
-document described by `project.schema.json` (from 0.5; see the README and
+document described by `project.schema.json` (from 0.5; see the library reference and
 <https://docs.trueppm.com/architecture/testing-another-implementation/>).
 
 ### The cross-version result-stability corpus
@@ -435,14 +435,17 @@ At release time `scripts/release.sh` rotates `[Unreleased]` into a dated
 publish a tag whose version has no section), so the only manual step is writing
 the bullet during the cycle.
 
-### Keeping the README honest about unreleased behavior
+### Keeping the README and docs pages honest about unreleased behavior
 
 `README.md` is rendered on PyPI and read on `main`, and a user on the latest tag
 reads the `main` copy. While `[Unreleased]` in [`CHANGELOG.md`](./CHANGELOG.md) is
 non-empty, `main` describes behavior the latest tag does not have. Review checklist
-for any MR that adds an `[Unreleased]` entry or edits the README:
+for any MR that adds an `[Unreleased]` entry or edits the README or a library page
+under `packages/website/src/content/docs/` (`embedding/`,
+`features/scheduler-conventions.md`, `features/scheduler.md`,
+`features/monte-carlo*.md`), where the README's reference material now lives:
 
-- Every README sentence that states behavior absent at the latest **stable**
+- Every sentence, on the README or those pages, that states behavior absent at the latest **stable**
   `scheduler-v*` tag (today `scheduler-v0.4.0`) uses explicit future tense ("From
   0.5, X will ...") or sits under a `Ships in 0.X` note. A pre-release tag (`a`,
   `b`, `rc`) does **not** count as the latest tag: the page describes the latest
@@ -451,8 +454,8 @@ for any MR that adds an `[Unreleased]` entry or edits the README:
   tag has yet (marked "unreleased"). The statement of the stable release stays in
   present tense and must be true at its tag. The README carries one `==` pin, the
   version in `pyproject.toml`, which `scripts/bump-readme-pins.sh` moves.
-- Walk the `[Unreleased]` entries, and for each one `grep` the README for the name
-  or number it changes (a default, a cap, an exported name, an error message).
+- Walk the `[Unreleased]` entries, and for each one `grep` the README and those pages
+  for the name or number it changes (a default, a cap, an exported name, an error message).
   Check each hit against `git show scheduler-v<latest>:packages/scheduler/src/...`.
 - When a version ships, the release sweep rewrites the "From 0.X" phrases back to
   present tense in the same MR that promotes the version.

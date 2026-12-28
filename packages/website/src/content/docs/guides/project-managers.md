@@ -73,7 +73,7 @@ Sprint stories are child tasks under your WBS work packages — see
 the row level, not just conceptually. They're not in a separate tool and not
 imported via a connector.
 
-A work package with a 10-day CPM duration might decompose into 8 stories worth 34 story points. When the sprint closes and the team delivered 28 of those points, TruePPM computes the team's velocity and offers a revised duration suggestion in the task drawer — accept it and the schedule re-forecasts. Durations are never silently rewritten; you stay in control of the plan.
+A work package with a 10-day CPM duration might decompose into 8 stories worth 34 story points. When the sprint closes and the team delivered 28 of those points, TruePPM computes the team's velocity and offers a revised duration suggestion in the task drawer — accept it and the schedule recalculates. Durations are never silently rewritten; you stay in control of the plan.
 
 ### What velocity gives you today
 

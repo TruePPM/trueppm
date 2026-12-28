@@ -214,7 +214,7 @@ def test_documented_exception_monte_carlo_can_land_before_schedule_behind_an_ff_
 
     An FF link pulls the story's start earlier and an SS successor inherits it, so the
     simulated finish lands before the CPM finish even though every story's duration is
-    floored. The README and ADR-1412 state the floor only for the cases where it holds.
+    floored. Scheduler Conventions and ADR-1412 state the floor only for the cases where it holds.
     """
     t0 = Task(id="t0", name="t0", duration=timedelta(days=12), percent_complete=30)
     deps = [

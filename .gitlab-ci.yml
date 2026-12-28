@@ -1608,8 +1608,6 @@ docs:static:
     # edit to the ledger or a moved ADR is checked too.
     - bash scripts/ci/step.sh docs:correctness-ledger python3 scripts/check-correctness-ledger.py --self-test
     - bash scripts/ci/step.sh docs:correctness-ledger python3 scripts/check-correctness-ledger.py
-    - bash scripts/ci/step.sh docs:scheduler-conventions-parity python3 scripts/check-scheduler-conventions-parity.py --self-test
-    - bash scripts/ci/step.sh docs:scheduler-conventions-parity python3 scripts/check-scheduler-conventions-parity.py
     - bash scripts/ci/step.sh --finish
 
 docs:known-issues-freshness:
@@ -1677,10 +1675,10 @@ docs:known-issues-freshness:
 lint:scheduler-readme-limitations:
   extends: .fast-job
   # Scheduler README Known-limitations tracker-sync gate (#4720).
-  # packages/scheduler/README.md ships as the PyPI page; its limitations
-  # section and its "May also land in 0.5, but not committed" paragraph were
-  # written by hand and drifted from the tracker (six committed wrong-result
-  # bugs omitted, six `release::committed` issues called "not committed").
+  # The limitations section (on the scheduler correctness ledger page since
+  # #5490, before that in the package README) and its "May also land in 0.5,
+  # but not committed" paragraph were written by hand and drifted from the
+  # tracker (six committed wrong-result bugs omitted, six `release::committed` issues called "not committed").
   # Fails when (a) an issue listed as "not committed" carries
   # release::committed, (b) an open scheduler+correctness `fix(...)`/untyped
   # issue is missing from the section, or (c) a closed issue is still listed.

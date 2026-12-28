@@ -303,7 +303,6 @@ GET /api/v1/task-skill-requirements/{id}/
 PATCH /api/v1/task-skill-requirements/{id}/
 PUT /api/v1/task-skill-requirements/{id}/
 GET /api/v1/tasks/trash/
-POST /api/v1/tasks/{id}/approve-estimates/
 POST /api/v1/tasks/{id}/restore/
 POST /api/v1/tasks/{id}/split/
 POST /api/v1/tasks/{id}/suggestions/{suggestion_pk}/accept/

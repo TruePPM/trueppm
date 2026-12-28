@@ -1,6 +1,6 @@
 """Permanent single-field-mutation contract sweep for the direct-object API (#3846).
 
-The README's "Errors and input limits" section used to claim, unconditionally,
+The "Errors and input limits" docs (then in the README) used to claim, unconditionally,
 that every exception the engine raises subclasses ``ValueError`` (via
 ``SchedulerError``). That held for the ``from_dict``/``from_json`` ingestion path
 (#826/#1207), but not for the **direct-object API** — constructing

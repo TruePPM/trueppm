@@ -8,8 +8,9 @@
 # no longer runs them before merge. `main` keeps .gitlab-ci.yml in its trigger,
 # so such a break is still caught, post-merge.
 #
-# The MR list is the package, the files that define these jobs' environment, and
-# the repo scripts their `script:` / `before_script:` execute. A job here that
+# The MR list is the package, the files that define these jobs' environment, the
+# website pages its tests read, and the repo scripts their `script:` /
+# `before_script:` execute. A job here that
 # starts calling another repo script must add it to BOTH lists below.
 #
 # Keep this file free of aliases to anchors in .gitlab-ci.yml: YAML anchors do
@@ -30,6 +31,15 @@
         - .gitlab/ci-images/scheduler.Dockerfile
         - scripts/ci/step.sh
         - scripts/ci/pip-floor.sh
+        # Website pages the scheduler tests read or execute (#5490).
+        - packages/website/src/content/docs/embedding/*.md
+        - packages/website/src/content/docs/features/scheduler.md
+        - packages/website/src/content/docs/features/scheduler-conventions.md
+        - packages/website/src/content/docs/features/monte-carlo.md
+        - packages/website/src/content/docs/features/monte-carlo-method.md
+        - packages/website/src/content/docs/features/schedule/index.md
+        - packages/website/src/content/docs/guides/project-managers.md
+        - packages/website/src/content/docs/overview/index.md
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: &scheduler-mr-paths
         - packages/scheduler/**/*
@@ -38,6 +48,15 @@
         - .gitlab/ci-images/scheduler.Dockerfile
         - scripts/ci/step.sh
         - scripts/ci/pip-floor.sh
+        # Website pages the scheduler tests read or execute (#5490).
+        - packages/website/src/content/docs/embedding/*.md
+        - packages/website/src/content/docs/features/scheduler.md
+        - packages/website/src/content/docs/features/scheduler-conventions.md
+        - packages/website/src/content/docs/features/monte-carlo.md
+        - packages/website/src/content/docs/features/monte-carlo-method.md
+        - packages/website/src/content/docs/features/schedule/index.md
+        - packages/website/src/content/docs/guides/project-managers.md
+        - packages/website/src/content/docs/overview/index.md
 
 # Version and dependency-floor legs (#5319): every MR still runs the 3.11 suite
 # (scheduler:test); these three jobs run before merge only when the declared

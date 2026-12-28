@@ -79,7 +79,7 @@ ACK_MARKER='<!-- known-issues-ack:closed -->'
 # at its tag, where an issue closed since then is expected.
 PAGE_DEFAULT="packages/website/src/content/docs/overview/known-issues.md"
 D=packages/website/src/content/docs
-MILESTONE_ONLY_PAGES_DEFAULT="$D/getting-started/bring-your-plan-in.md $D/features/monte-carlo.md $D/administration/backup-restore.md $D/administration/durability.md $D/administration/admin-password.md"
+MILESTONE_ONLY_PAGES_DEFAULT="$D/getting-started/bring-your-plan-in.md $D/features/monte-carlo.md $D/features/monte-carlo-method.md $D/administration/backup-restore.md $D/administration/durability.md $D/administration/admin-password.md"
 # Knowingly unchecked (this is a docs-claim gate, not a markdown parser):
 #   - lines with 0 issue refs ("per ADR-NNNN" prose, milestone-column tables);
 #     headings are covered separately by heading_consistency (no tracker call);

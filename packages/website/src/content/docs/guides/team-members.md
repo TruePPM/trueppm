@@ -19,7 +19,7 @@ someone standing up their own instance to try TruePPM out — skip it.
 
 The board is your primary view. Four working columns, **To Do → In Progress → Review → Done**, with the backlog in its own panel beside them. Your sprint's stories are here. Move a card to the right when its status changes.
 
-When you move a card, that update propagates everywhere automatically — the PM's Gantt re-forecasts, the Scrum Master's burndown updates, and any connected clients see the change in real time. You did one thing. Everything else updated.
+When you move a card, that update propagates everywhere automatically — the PM's Gantt recalculates, the Scrum Master's burndown updates, and any connected clients see the change in real time. You did one thing. Everything else updated.
 
 ### What's on a card
 
@@ -51,7 +51,7 @@ When you complete work, TruePPM doesn't just record it — it recalculates:
 
 1. The sprint burndown (remaining story points drops immediately)
 2. The work package your story rolls up into (remaining work recalculated)
-3. The CPM schedule (if the work package is on the critical path, re-forecast propagates)
+3. The CPM schedule (if the work package is on the critical path, the recalculation propagates)
 4. Every connected browser (WebSocket push, no refresh needed)
 
 This is why you don't need to fill in status reports. Your board moves **are** the status.

@@ -176,7 +176,7 @@ def test_the_contract_names_only_the_loop() -> None:
     assert set(component["properties"]) == set(ScheduleFeasibilitySerializer().fields)
     assert "invalid_input" not in json.dumps(component)
     docs = root / "packages/website/src/content/docs"
-    for page in ("api/reference/projects.md", "features/schedule/index.md"):
+    for page in ("api/reference/projects.md", "features/schedule/view.md"):
         assert "invalid_input" not in (docs / page).read_text(), page
 
 

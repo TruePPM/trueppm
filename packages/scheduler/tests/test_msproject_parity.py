@@ -1,7 +1,7 @@
 """Known-answer parity with dates MS Project itself computed and saved (#4323).
 
 Every other oracle in this suite checks the engines against the *documented*
-rules (``README.md``, the website's Scheduler Conventions page) or against
+rules (the website's Scheduler Conventions page) or against
 ``tests/oracle/reference_cpm.py``, which was partly calibrated against engine
 output (see that module's docstring). None of them compares ``schedule()``
 against a project MS Project actually scheduled and a user actually saved.

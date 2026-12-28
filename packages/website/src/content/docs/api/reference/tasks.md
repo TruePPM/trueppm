@@ -455,3 +455,44 @@ new rule's `occurrence_count` or an `AFTER_N` limit, and they come down the sync
 again with the link cleared. A `POST` for a task
 that already has a live rule answers `400` with `This task already has a recurrence
 rule.`, including when two requests race.
+
+## Estimate authority
+
+Who may write an estimate is set by the project's estimation
+mode, and it is enforced on the server, not just in the browser. In **Open**
+(the default) any Team Member or above may write three-point estimates directly.
+In **Suggest & Approve** they may write, but the value lands `pending` and is
+withheld from the forecast until approved, and reported as `estimate_status`. In **PM Only**
+only the **Project Manager** role and above may write them — a Team Member who
+can otherwise edit the task receives `403` on any request carrying
+`optimistic_duration`, `most_likely_duration` or `pessimistic_duration`, on
+create and update alike. The task API reports the caller's own authority as
+`can_edit_estimates`, which is what the estimate inputs gate on.
+
+`estimate_status` is empty in both Open and PM Only, so the task API also reports
+`estimate_authority` to say who was permitted to author the estimate:
+`pm_authored` (written under PM Only, so by the Project Manager role or above),
+`open` (written under Open, so by any Team Member or above), or `null`. `null`
+means one of two things: the project is in Suggest & Approve, or the estimate
+predates the field. When `estimate_status` is non-null the row is a Suggest &
+Approve estimate, so a client reads `estimate_status` to tell the two apart. The
+field is read-only. It is stamped when a task is created with an estimate and
+when an edit actually changes an estimate value; an edit that clears every
+estimate value resets it to `null`. The MS Project and seed importers write
+already-accepted estimates directly and leave `estimate_authority` `null` by
+design.
+
+:::caution[Estimates written before this rule was enforced]
+Server-side enforcement of **PM Only** shipped in 0.4. Before it, the restriction
+existed only as a disabled input in the web UI, so a contributor could write an
+estimate through the API in a PM Only project. Those existing values are **not**
+retroactively invalidated or backfilled — they remain in the schedule, continue
+to feed the forecast, and read `estimate_authority: null` (unknown) rather than
+`pm_authored`. If your project has run in PM Only mode, review its
+three-point estimates once after upgrading. Task history records every estimate
+change and who made it.
+:::
+
+An estimate reaches `accepted` over the API only through
+`POST /api/v1/tasks/{id}/approve-estimates/`, which requires the Resource Manager
+role or above; `estimate_status` is read-only on the task API.

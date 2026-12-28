@@ -242,7 +242,7 @@ def test_the_documented_list_of_changes_that_are_not_seen(
     """Every input a date comes from that a result keeps no copy of, one by one.
 
     Together with ``_ROW_INPUTS`` this is every input: an entry that starts being
-    refused belongs out of the docstring, the README and the scheduler page.
+    refused belongs out of the docstring and the scheduler pages.
     """
 
     def build() -> Project:
