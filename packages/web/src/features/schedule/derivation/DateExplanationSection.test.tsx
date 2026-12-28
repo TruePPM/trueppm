@@ -152,8 +152,19 @@ const child = (over: Partial<Task> = {}) => row({ id: 'kid', parentId: 'roof', .
 
 describe('dateDerivationModel', () => {
   it('asks for the span start of a task under way', () => {
-    expect(dateQuestions({ progress: 40, isComplete: false })[0].quantity).toBe('scheduled_start');
-    expect(dateQuestions({ progress: 100, isComplete: true })[0].quantity).toBe('early_start');
+    expect(dateQuestions({ progress: 40, isComplete: false, isSummary: false })[0].quantity).toBe(
+      'scheduled_start',
+    );
+    expect(dateQuestions({ progress: 100, isComplete: true, isSummary: false })[0].quantity).toBe(
+      'early_start',
+    );
+  });
+
+  it('does not let a summary’s rolled-up progress choose the start', () => {
+    for (const progress of [0, 40, 100]) {
+      const task = { progress, isComplete: false, isSummary: true };
+      expect(dateQuestions(task)[0].quantity).toBe('scheduled_start');
+    }
   });
 
   it('offers nothing for a summary or a backlog item', () => {

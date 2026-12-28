@@ -16,7 +16,9 @@ export const DEFAULT_SHIFT_DAYS = 5;
  * Mirrors what the server refuses: a phase's duration rolls up from its children, a
  * milestone has none, completed work is pinned by its actuals, and a row outside the
  * committed set (`isCommittedTask`) is not scheduled. The server still has the last
- * word, and its refusal is shown.
+ * word, and its refusal is shown. That covers a summary scheduled as a leaf whose own
+ * stored progress is 100%: the `progress` here is its children's rollup, so the question
+ * is offered and the server's 400 message is what the user reads.
  */
 export function canAskWhatIf(
   task: Pick<

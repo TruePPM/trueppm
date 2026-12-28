@@ -1912,6 +1912,30 @@ describe.each([false, true])('ScheduleView — the opening zoom, shell v2 %s', (
     act(() => useScheduleStore.getState().setPxPerDay(11));
     expect(storedZoom()).toBe(11);
   });
+
+  // Starting at the default zoom, the seed changes nothing, so the same pass goes on to
+  // fit the project: that zoom must not be stored either.
+  it.runIf(!v2)('does not store the fit-to-project zoom', async () => {
+    window.localStorage.removeItem(KEY);
+    act(() => useScheduleStore.getState().setPxPerDay(12));
+    const zoom = (px: number) => {
+      Object.assign(fakeEngine, { pxPerDay: px });
+      useScheduleStore.getState().setPxPerDay(px);
+    };
+    Object.assign(fakeEngine, {
+      pxPerDay: 12,
+      setPxPerDay: vi.fn(zoom),
+      scales: { start: new Date('2026-01-01T00:00:00Z'), pxPerMs: 1e-7 },
+    });
+    fakeEngine.fitToProject.mockClear();
+    fakeEngine.fitToProject.mockImplementation(() => zoom(2));
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(5000);
+
+    renderSchedule();
+    await waitFor(() => expect(fakeEngine.fitToProject).toHaveBeenCalled());
+    expect(useScheduleStore.getState().pxPerDay).toBe(2);
+    expect(storedZoom()).toBeUndefined();
+  });
 });
 
 describe('ScheduleView — ?task deep-link', () => {

@@ -22,11 +22,17 @@ export interface DateQuestion {
 /**
  * The questions offered for one task. A task under way shows the start of its whole
  * span (`scheduled_start`), which `early_start` (the remaining work) is not.
+ *
+ * A summary scheduled as a leaf reports its children's rollup as `progress`, while the
+ * server schedules it from its own stored value. So its progress cannot choose: ask
+ * `scheduled_start`, which the server also answers for work not yet started.
  */
-export function dateQuestions(task: Pick<Task, 'progress' | 'isComplete'>): DateQuestion[] {
-  const underWay = task.progress > 0 && !task.isComplete;
+export function dateQuestions(
+  task: Pick<Task, 'progress' | 'isComplete' | 'isSummary'>,
+): DateQuestion[] {
+  const spanStart = task.isSummary || (task.progress > 0 && !task.isComplete);
   return [
-    { quantity: underWay ? 'scheduled_start' : 'early_start', label: 'Start' },
+    { quantity: spanStart ? 'scheduled_start' : 'early_start', label: 'Start' },
     { quantity: 'early_finish', label: 'Finish' },
     { quantity: 'late_start', label: 'Latest start' },
     { quantity: 'late_finish', label: 'Latest finish' },
