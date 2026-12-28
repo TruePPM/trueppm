@@ -22,9 +22,12 @@ describe('ChartSpecimenPage', () => {
   it('labels the risk zones with the one health-band vocabulary', () => {
     render(<ChartSpecimenPage />);
     const zones = within(screen.getByTestId('specimen-zones'));
-    for (const label of Object.values(HEALTH_BAND_LABEL)) {
+    const { not_computable: noBand, ...zoneLabels } = HEALTH_BAND_LABEL;
+    for (const label of Object.values(zoneLabels)) {
       expect(zones.getAllByText(label).length).toBeGreaterThan(0);
     }
+    // "Not computable" is the absence of a band, so it is never a zone (ADR-1464).
+    expect(zones.queryByText(noBand)).not.toBeInTheDocument();
     expect(zones.queryByText('Watch')).not.toBeInTheDocument();
   });
 });
