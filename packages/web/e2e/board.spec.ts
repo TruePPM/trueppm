@@ -427,6 +427,25 @@ test.describe('Board view', () => {
     await expect(dialog).not.toBeVisible();
   });
 
+  test('? opens the cheatsheet beside the open desktop drawer, which is not modal (#1783)', async ({
+    page,
+  }) => {
+    await page.keyboard.press('l');
+    await page.keyboard.press('e');
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('tab', { name: 'Details' })).toBeVisible();
+    await expect(drawer).toHaveAttribute('aria-modal', 'false');
+    // The drawer's phone twin is mounted too, modal and hidden by CSS alone.
+    await expect(page.locator('[aria-modal="true"]:not([aria-hidden="true"])')).toHaveCount(1);
+
+    // On a control, not in a field, where `?` is text.
+    await drawer.getByRole('tab', { name: 'Details' }).focus();
+    await page.keyboard.press('?');
+    const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText('Hold and drag to pan the board')).toBeVisible();
+  });
+
   test('keyboard nav moves real DOM focus onto a card and E opens it in the drawer (#2194)', async ({
     page,
   }) => {

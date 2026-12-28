@@ -19,6 +19,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { PointerSensor, type PointerSensorOptions } from '@dnd-kit/core';
 
 import { isTypingInInput } from './useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 import { useElementRef } from './useElementRef';
 
 /**
@@ -70,9 +71,7 @@ export class SpaceAwarePointerSensor extends PointerSensor {
  */
 function isSpacePanBlocked(target: EventTarget | null): boolean {
   if (isTypingInInput(target)) return true;
-  if (typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]')) {
-    return true;
-  }
+  if (isModalOpen()) return true;
   if (
     target instanceof HTMLElement &&
     target.closest(

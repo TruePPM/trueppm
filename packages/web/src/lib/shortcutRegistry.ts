@@ -8,10 +8,24 @@ import { modifierKeyLabel, altKeyLabel } from '@/lib/platform';
  * Every entry is a live binding; read the handler before adding a row (#1556).
  * `bindings` names the tokens of the handler table the row documents, and
  * `shortcutRegistry.test.ts` fails when a key in `useBoardKeyboard` or in the
- * Schedule view's binding map has no row here.
+ * Schedule view's binding map (`useScheduleKeyboard`) has no row here.
  *
- * The Schedule's author-mode cell editing keys are listed in full by
- * `BuildModeCheatsheet`, which this registry does not feed.
+ * That test covers only those two tables. The rows below for every other listener are
+ * kept by hand, so a key added to one of these needs a row added here:
+ * - app-wide: `useCommandPaletteHotkey`, `useSidebarCollapseHotkey`, `useSettingsHotkey`,
+ *   `useHelpShortcut`, `CommandPalette`, `SettingsShell`;
+ * - filters and undo: `useViewFilters`, `useDeleteUndoKey`, `SeedBanner`;
+ * - Schedule: `useKeyboardReschedule`, `ScheduleView`'s export key, `ChangesetIndicator`,
+ *   `GanttEngineImpl` (Space to pan), `ScheduleAriaOverlay`;
+ * - boards: `useSpaceDragPan`, `BoardView`'s lane toggle, `Board2Page`;
+ * - other views: `MyWorkTaskRow`, `SprintsView`, `GridView`, `TaskRow`, `OutlineRow`,
+ *   `OutlineMode`, `ProductBacklogPage`, `BacklogDesktop`, `BacklogListRow`.
+ *
+ * Left out on purpose: Enter or Space activating the focused control, arrow keys inside
+ * one widget (tabs, menus, pickers, date and heat-map grids, resize handles, the standup
+ * stepper), keys inside a text field or a dialog, and Esc closing the thing that is open.
+ * The Schedule's author-mode row and cell editing keys (`TaskListRow`, `EditableCell`)
+ * are listed in full by `BuildModeCheatsheet`, which this registry does not feed.
  */
 export interface ShortcutEntry {
   keys: string[];
@@ -37,6 +51,7 @@ export const BOARD_SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['L', '→'], label: 'Next column', bindings: ['l', 'ArrowRight'] },
       { keys: ['H', '←'], label: 'Previous column', bindings: ['h', 'ArrowLeft'] },
       { keys: ['Tab'], label: 'Move focus through interactive parts' },
+      { keys: ['Space'], label: 'Hold and drag to pan the board' },
     ],
   },
   {
@@ -86,6 +101,7 @@ export function appShortcutGroups(): ShortcutGroup[] {
       shortcuts: [
         { keys: ['↑', '↓'], label: 'Move between results' },
         { keys: ['↵'], label: 'Run the selected action' },
+        { keys: [alt, 'P'], label: 'Pin or unpin the highlighted project or program' },
         { keys: ['Esc'], label: 'Close the palette' },
       ],
     },
@@ -111,9 +127,16 @@ export function appShortcutGroups(): ShortcutGroup[] {
       ),
     },
     {
-      // Board2Page's own listeners.
+      // Board2Page's own listeners. The card keys act on the focused card; picking up
+      // and deleting do nothing for a reader who cannot edit.
       heading: 'Board (new layout)',
       shortcuts: [
+        { keys: ['↑', '↓', '←', '→'], label: 'Move between cards' },
+        { keys: ['Space'], label: 'Pick up the focused card, or drop it' },
+        { keys: ['←', '→'], label: 'Choose a column for the picked-up card' },
+        { keys: ['Esc'], label: 'Put the picked-up card back' },
+        { keys: ['⌫', 'Del'], label: 'Delete the focused card' },
+        { keys: [`${mod}Z`], label: 'Undo the last card delete' },
         { keys: ['/'], label: 'Open the filter panel' },
         { keys: ['⇧', '['], label: 'Collapse or expand all lanes' },
       ],
@@ -155,6 +178,9 @@ export function appShortcutGroups(): ShortcutGroup[] {
           label: 'Add a phase (needs edit rights)',
           bindings: ['mod+alt+p'],
         },
+        { keys: [`${mod}⇧E`], label: 'Export the schedule' },
+        { keys: [alt, 'W'], label: 'Give a reason for your latest change to a committed plan' },
+        { keys: [`${mod}Z`], label: 'Undo applying a template to the schedule' },
       ],
     },
     {
@@ -189,12 +215,29 @@ export function appShortcutGroups(): ShortcutGroup[] {
       heading: 'Product backlog',
       shortcuts: [
         { keys: [`${mod}⇧M`], label: 'Classify the selected item’s subtree' },
-        { keys: [`${mod}Z`], label: 'Undo the last paste' },
+        { keys: [`${mod}Z`], label: 'Undo the last paste, or applying a template' },
       ],
     },
     {
+      // Desktop layout only. P needs edit rights and a selected item still proposed.
+      heading: 'Program backlog',
+      shortcuts: [
+        { keys: ['/'], label: 'Search the program backlog' },
+        { keys: ['P'], label: 'Pull the selected item into a project' },
+        { keys: [alt, '↑', '↓'], label: 'Move the focused item up or down the ranking' },
+      ],
+    },
+    {
+      // Delete works on checked rows (flat and grouped modes); the arrows on the tree.
       heading: 'Grid',
-      shortcuts: [{ keys: ['⌫'], label: 'Delete selected rows' }],
+      shortcuts: [
+        { keys: ['F2'], label: 'Rename the focused row' },
+        { keys: ['⌫', 'Del'], label: 'Delete selected rows' },
+        { keys: [`${mod}Z`], label: 'Undo the last row delete' },
+        { keys: ['↑', '↓'], label: 'Move between rows (outline)' },
+        { keys: [alt, '←', '→'], label: 'Outdent or indent the selected row (outline)' },
+        { keys: [alt, '↑', '↓'], label: 'Move the selected row among its siblings (outline)' },
+      ],
     },
   ];
 }

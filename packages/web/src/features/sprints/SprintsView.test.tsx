@@ -1513,6 +1513,20 @@ describe('SprintsView — guards, gates, and overlay dismissal', () => {
     expect(screen.queryByRole('dialog', { name: /Add task/i })).not.toBeInTheDocument();
   });
 
+  it('opens on "c" although a closed drawer keeps its aria-modal', () => {
+    setSprints([ACTIVE], { active: ACTIVE });
+    renderWithRouter(<SprintsView />, { initialEntries: ['/projects/proj-1/sprints'] });
+    const closed = document.createElement('div');
+    closed.innerHTML = '<div role="dialog" aria-modal="true" aria-hidden="true"></div>';
+    document.body.append(closed);
+    try {
+      fireEvent.keyDown(document, { key: 'c' });
+      expect(screen.getByRole('dialog', { name: /Add task/i })).toBeInTheDocument();
+    } finally {
+      closed.remove();
+    }
+  });
+
   it('ignores "c" when it carries a modifier (⌘/Ctrl/Alt belong to other bindings)', () => {
     setSprints([ACTIVE], { active: ACTIVE });
     renderWithRouter(<SprintsView />, { initialEntries: ['/projects/proj-1/sprints'] });

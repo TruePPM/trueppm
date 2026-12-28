@@ -101,6 +101,13 @@ describe('useSpaceDragPan — pan-mode arming', () => {
       pressSpace();
     });
     expect(result.current.isSpaceHeld).toBe(false);
+
+    // Closed, but still mounted with `aria-modal`: Space pans again.
+    modal.setAttribute('aria-hidden', 'true');
+    act(() => {
+      pressSpace();
+    });
+    expect(result.current.isSpaceHeld).toBe(true);
   });
 
   it('does NOT arm when focus is on a Space-activated control (keyboard users unaffected)', () => {

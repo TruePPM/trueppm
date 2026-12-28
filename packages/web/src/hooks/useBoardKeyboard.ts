@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from 'react';
 import { isTypingInInput, claimHelpShortcut } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 
 export interface BoardKeyboardHandlers {
   onMoveCardFocus?: (direction: 'up' | 'down') => void;
@@ -124,7 +125,7 @@ export function useBoardKeyboard(handlers: BoardKeyboardHandlers, enabled = true
       if (!binding) return;
 
       // The cheatsheet never stacks over an open dialog (#1783).
-      if (e.key === '?' && document.querySelector('[aria-modal="true"]')) return;
+      if (e.key === '?' && isModalOpen()) return;
 
       // Arrow keys are claimed only while the board's virtual focus is engaged,
       // so an idle board never swallows native page scroll (#2205). j/k/l/h are

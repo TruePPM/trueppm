@@ -3422,6 +3422,10 @@ describe('ScheduleView — build mode (default on desktop, #2682)', () => {
     try {
       act(() => capturedKeyBindings['?']?.(e));
       expect(screen.queryByRole('dialog', { name: /schedule shortcuts/i })).toBeNull();
+      // A closed drawer keeps `aria-modal`; it must not hold the key.
+      modal.setAttribute('aria-hidden', 'true');
+      act(() => capturedKeyBindings['?']?.(e));
+      expect(screen.getByRole('dialog', { name: /schedule shortcuts/i })).toBeInTheDocument();
     } finally {
       modal.remove();
     }

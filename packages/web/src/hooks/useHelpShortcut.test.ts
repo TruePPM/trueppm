@@ -69,6 +69,10 @@ describe('useHelpShortcut', () => {
     renderHook(() => useHelpShortcut(onOpen));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
     expect(onOpen).not.toHaveBeenCalled();
+    // A closed drawer keeps `aria-modal`; it must not hold the key.
+    dialog.setAttribute('aria-hidden', 'true');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    expect(onOpen).toHaveBeenCalledOnce();
     dialog.remove();
   });
 });

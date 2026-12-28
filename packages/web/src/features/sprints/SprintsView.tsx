@@ -67,6 +67,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { MethodologyEmptyState } from '@/features/shell/MethodologyEmptyState';
 import { MethodologyMismatchBanner } from '@/features/shell/MethodologyMismatchBanner';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { Button } from '@/components/Button';
 import { RadioDotIcon, SprintIcon } from '@/components/Icons';
@@ -255,7 +256,7 @@ function useQuickCreateShortcut(activeSprint: ApiSprint | null, plannedSprint: A
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.key !== 'c') return;
       if (isTypingInInput(e.target)) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (isModalOpen()) return;
       e.preventDefault();
       setAddTaskForSprintId(targetId);
     }

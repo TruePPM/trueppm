@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -76,6 +76,35 @@ describe('KeyboardShortcutsModal', () => {
     expect(screen.getByText('Log time on the focused task row')).toBeInTheDocument();
     expect(screen.getByText('Toggle Author or Read mode')).toBeInTheDocument();
     expect(screen.getByText('Show dependencies')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Command palette', 'Pin or unpin the highlighted project or program', ['Alt', 'P']],
+    ['Board', 'Hold and drag to pan the board', ['Space']],
+    ['Board (new layout)', 'Move between cards', ['↑', '↓', '←', '→']],
+    ['Board (new layout)', 'Pick up the focused card, or drop it', ['Space']],
+    ['Board (new layout)', 'Choose a column for the picked-up card', ['←', '→']],
+    ['Board (new layout)', 'Put the picked-up card back', ['Esc']],
+    ['Board (new layout)', 'Delete the focused card', ['⌫', 'Del']],
+    ['Board (new layout)', 'Undo the last card delete', ['CtrlZ']],
+    ['Schedule (Gantt)', 'Export the schedule', ['Ctrl⇧E']],
+    ['Schedule (Gantt)', 'Give a reason for your latest change to a committed plan', ['Alt', 'W']],
+    ['Schedule (Gantt)', 'Undo applying a template to the schedule', ['CtrlZ']],
+    ['Product backlog', 'Undo the last paste, or applying a template', ['CtrlZ']],
+    ['Program backlog', 'Search the program backlog', ['/']],
+    ['Program backlog', 'Pull the selected item into a project', ['P']],
+    ['Program backlog', 'Move the focused item up or down the ranking', ['Alt', '↑', '↓']],
+    ['Grid', 'Rename the focused row', ['F2']],
+    ['Grid', 'Delete selected rows', ['⌫', 'Del']],
+    ['Grid', 'Undo the last row delete', ['CtrlZ']],
+    ['Grid', 'Move between rows (outline)', ['↑', '↓']],
+    ['Grid', 'Outdent or indent the selected row (outline)', ['Alt', '←', '→']],
+    ['Grid', 'Move the selected row among its siblings (outline)', ['Alt', '↑', '↓']],
+  ])('lists under %s: %s (#1783)', (heading, label, keys) => {
+    render(<KeyboardShortcutsModal onClose={vi.fn()} />);
+    const group = screen.getByRole('heading', { name: heading }).closest('section')!;
+    const row = within(group).getByText(label).closest('div')!;
+    expect([...row.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(keys);
   });
 
   it('renders the OS modifier chip for the command palette shortcut', () => {

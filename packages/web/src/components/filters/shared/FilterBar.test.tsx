@@ -120,6 +120,22 @@ describe('FilterBar', () => {
     expect(url()).toBe('?critical=1&owner=me');
   });
 
+  it('F and M yield to an open modal, not to a closed one that stays mounted', () => {
+    open('?critical=1');
+    const modal = document.createElement('div');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.append(modal);
+    try {
+      fireEvent.keyDown(document.body, { key: 'm' });
+      expect(url()).toBe('?critical=1');
+      modal.setAttribute('aria-hidden', 'true');
+      fireEvent.keyDown(document.body, { key: 'm' });
+      expect(url()).toBe('?critical=1&owner=me');
+    } finally {
+      modal.remove();
+    }
+  });
+
   it('writes the search after a pause', async () => {
     open();
     fireEvent.click(button());

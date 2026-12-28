@@ -289,6 +289,7 @@ import { toast } from '@/components/Toast';
 import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { wbsParentPath, siblingIdsOf } from './buildMode/insertBelow';
 import { isPhaseTask } from '@/lib/isPhaseTask';
+import { isModalOpen } from '@/lib/dialogKeys';
 import {
   indentSentence,
   outdentSentence,
@@ -4763,9 +4764,7 @@ export function ScheduleView() {
         e.preventDefault();
         // Closing is always allowed; opening is not while a modal dialog is up,
         // which would stack the list on it (same gate as useHelpShortcut).
-        setCheatsheetOpen(
-          (open) => !open && document.querySelector('[aria-modal="true"]') === null,
-        );
+        setCheatsheetOpen((open) => !open && !isModalOpen());
       };
       // Alt+A Author/Read toggle (#2727, ADR-0776 §5).
       out['alt+a'] = (e) => {

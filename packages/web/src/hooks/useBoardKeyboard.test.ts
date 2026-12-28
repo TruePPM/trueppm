@@ -284,9 +284,11 @@ describe('useBoardKeyboard with a dialog open (#1783)', () => {
     const { unmount } = renderHook(() => useBoardKeyboard({ onShowCheatsheet }));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
     expect(onShowCheatsheet).not.toHaveBeenCalled();
-    dialog.remove();
+    // The phone twin of an open desktop drawer: modal, but hidden by CSS.
+    dialog.style.display = 'none';
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
     expect(onShowCheatsheet).toHaveBeenCalledOnce();
+    dialog.remove();
     unmount();
   });
 });

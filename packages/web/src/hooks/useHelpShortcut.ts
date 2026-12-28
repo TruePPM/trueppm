@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { isTypingInInput, isHelpShortcutClaimed } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 
 /**
  * Global `?` listener that opens the app-wide KeyboardShortcutsModal from
@@ -28,7 +29,7 @@ export function useHelpShortcut(onOpen: () => void): void {
       // its cheatsheet win rather than double-firing the global modal.
       if (isHelpShortcutClaimed()) return;
       // Never stack the sheet over an open dialog, which owns the keyboard (#1783).
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (isModalOpen()) return;
       onOpen();
     };
     window.addEventListener('keydown', onKeyDown);
