@@ -14,7 +14,7 @@ export function ChartSpecimenPage() {
   return (
     <main className="mx-auto flex max-w-[1100px] flex-col gap-6 bg-p1-surface-0 p-4 text-p1-text-1">
       <h1 className="m-0 text-xl font-semibold">Chart specimens</h1>
-      <p className="m-0 text-[13px] text-p1-text-2">
+      <p className="m-0 text-[13px] leading-5 text-p1-text-2">
         Sample data. No chart on this page is drawn from a real project.
       </p>
       <section
