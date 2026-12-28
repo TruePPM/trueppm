@@ -852,10 +852,21 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       scheduleInvalidate('tasks');
     }
   });
+  on(['dependency_accepted', 'dependency_rejected'], () => {
+    // Collaborators see new/edited dependency edges shortly after the event
+    // rather than waiting for the next fallback poll. `accepted`/`rejected`
+    // are the cross-project pending-edge resolutions (ADR-0120): accepting
+    // binds the external edge, rejecting soft-deletes it — both change the
+    // dependency list and the external edges drawn on the schedule, so peers
+    // need the same refetch (issue 1323). Without a handler they stayed stale until
+    // the next fallback poll. The follow-up cpm_complete event refreshes
+    // computed dates; the edge itself becomes visible on the next coalesced flush.
+    // The critical path is defined by these edges, so the Overview's critical-path
+    // panel and finish-date KPI move with them (#2912).
+    scheduleInvalidate('dependencies', 'tasks', ...OVERVIEW_KEYS);
+  });
   on(
     [
-      'dependency_accepted',
-      'dependency_rejected',
       // #3770: the aggregated form `POST /tasks/bulk/` emits for every edge a
       // batch applied — one event per request instead of one `dependency_created`
       // per edge (up to TASK_BULK_MAX_DEPENDENCIES=500). A batch within the splice
@@ -867,22 +878,10 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       'dependency_bulk_created',
       'dependencies_bulk_created',
     ],
-    (payload, eventType) => {
-      // Collaborators see new/edited dependency edges shortly after the event
-      // rather than waiting for the next fallback poll. `accepted`/`rejected`
-      // are the cross-project pending-edge resolutions (ADR-0120): accepting
-      // binds the external edge, rejecting soft-deletes it — both change the
-      // dependency list and the external edges drawn on the schedule, so peers
-      // need the same refetch (issue 1323). Without a handler they stayed stale until
-      // the next fallback poll. The follow-up cpm_complete event refreshes
-      // computed dates; the edge itself becomes visible on the next coalesced flush.
-      // The critical path is defined by these edges, so the Overview's critical-path
-      // panel and finish-date KPI move with them (#2912).
+    (payload) => {
       scheduleInvalidate('dependencies', ...OVERVIEW_KEYS);
-      // `accepted`/`rejected` are not bulk events and keep the list refetch.
       const ids = Array.isArray(payload.dependency_ids) ? payload.dependency_ids : [];
       if (
-        (eventType === 'dependency_bulk_created' || eventType === 'dependencies_bulk_created') &&
         ids.length > 0 &&
         ids.length <= TASK_SPLICE_MAX_BURST &&
         ids.every((id): id is string => typeof id === 'string')
@@ -1384,27 +1383,32 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
   const { queryClient, projectIdRef, scheduleInvalidate, taskRowSplicer } = deps;
 
   // --- Resource assignment events ---
-  on(
-    ['assignment_created', 'assignment_updated', 'assignment_deleted', 'roster_changed'],
-    (payload, event_type) => {
-      // Assignments are surfaced on task rows (assignee chips, overalloc flag). An
-      // assignment frame names its task, so read that row and the rows its owner's
-      // load can move (#4950). A roster change moves capacity and names no task.
-      const taskId = typeof payload.task_id === 'string' ? payload.task_id : null;
-      if (event_type === 'roster_changed' || taskId === null) {
-        scheduleInvalidate('tasks');
-      } else if (taskRowSplicer.requestLoadPeers(taskId, event_type !== 'assignment_deleted')) {
-        taskRowSplicer.request(taskId, null);
-      }
-      // The roster/pool read (capacity, utilization, assignment counts) is built from the
-      // same TaskResource rows, so a collaborator's pool is stale until it refetches too.
-      // scheduleInvalidate coalesces, and only mounted observers refetch (staleTime 30s).
-      scheduleInvalidate('project-resource-pool');
-      // The Overview's cost read counts assigned people (#5103) and its over-allocated
-      // count is built from the same assignments.
-      scheduleInvalidate('project-cost', 'project-overview');
-    },
-  );
+  // The roster/pool read (capacity, utilization, assignment counts) is built from the
+  // same TaskResource rows, so a collaborator's pool is stale until it refetches too.
+  // scheduleInvalidate coalesces, and only mounted observers refetch (staleTime 30s).
+  // The Overview's cost read counts assigned people (#5103) and its over-allocated
+  // count is built from the same assignments.
+  const invalidateAssignmentReads = () => {
+    scheduleInvalidate('project-resource-pool');
+    scheduleInvalidate('project-cost', 'project-overview');
+  };
+  on(['assignment_created', 'assignment_updated', 'assignment_deleted'], (payload, event_type) => {
+    // Assignments are surfaced on task rows (assignee chips, overalloc flag). An
+    // assignment frame names its task, so read that row and the rows its owner's
+    // load can move (#4950).
+    const taskId = typeof payload.task_id === 'string' ? payload.task_id : null;
+    if (taskId === null) {
+      scheduleInvalidate('tasks');
+    } else if (taskRowSplicer.requestLoadPeers(taskId, event_type !== 'assignment_deleted')) {
+      taskRowSplicer.request(taskId, null);
+    }
+    invalidateAssignmentReads();
+  });
+  // A roster change moves capacity and names no task.
+  on('roster_changed', () => {
+    scheduleInvalidate('tasks');
+    invalidateAssignmentReads();
+  });
 
   // --- Membership events ---
   on(['member_added', 'member_role_changed', 'member_removed'], (payload, event_type) => {
