@@ -15,6 +15,7 @@ import {
   stalenessCaveat,
   type Overview2Data,
 } from './ProjectOverview2';
+import { CURRENT_RATES, FORECAST_RATES } from './cost/RatesNote';
 import { costGapText, leadCostGap } from './cost/CostGapLine';
 import { budgetChip } from './cost/CostLead';
 import type { ProjectCost } from './cost/useProjectCost';
@@ -744,6 +745,42 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     expect(tile).toHaveTextContent('1,500.00');
     expect(tile).toHaveTextContent('over budget');
     expect(screen.queryByTestId('not-computable')).not.toBeInTheDocument();
+  });
+
+  it('says once per cost block which rates priced it (#5592)', async () => {
+    h.cost = { ...PRICED, cost_variance: { available: true, value: '-1500.00' } };
+    renderPage();
+    const lead = await screen.findByTestId('overview2-cost-lead');
+    expect(within(lead).getByTestId('cost-rates-note')).toHaveTextContent(
+      `${CURRENT_RATES} ${FORECAST_RATES}`,
+    );
+    for (const id of ['overview2-cost-variance', 'overview2-cost-to-date']) {
+      expect(within(screen.getByTestId(id)).getByTestId('cost-rates-note')).toHaveTextContent(
+        CURRENT_RATES,
+      );
+    }
+    expect(screen.getAllByTestId('cost-rates-note')).toHaveLength(3);
+  });
+
+  it('claims no current rates when only expenses are in the actual (#5592)', async () => {
+    h.cost = {
+      ...PRICED,
+      logged_hours: '0.00',
+      priced_hours: '0.00',
+      by_role: [],
+      cost_variance: { available: true, value: '-1500.00' },
+    };
+    renderPage();
+    const lead = await screen.findByTestId('overview2-cost-lead');
+    // The forecast still prices remaining work, so it says that much and no more.
+    expect(within(lead).getByTestId('cost-rates-note').textContent).toBe(FORECAST_RATES);
+    expect(screen.getAllByTestId('cost-rates-note')).toHaveLength(1);
+  });
+
+  it('says nothing about rates while cost cannot be computed (#5592)', async () => {
+    renderPage();
+    await screen.findByTestId('not-computable');
+    expect(screen.queryByTestId('cost-rates-note')).not.toBeInTheDocument();
   });
 
   it('claims nothing about cost below project admin', async () => {

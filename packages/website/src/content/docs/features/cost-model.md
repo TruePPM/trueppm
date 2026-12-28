@@ -29,7 +29,7 @@ When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 previe
 | **Hourly rate** | Resource | Workspace Admin or Owner, or a [Rate editor](#rate-editors) | Workspace Admin or Owner, or a Rate editor. A Project Manager also sees the rate of each person who logged time on their project, in that project's cost breakdown. |
 | **Currency** | Workspace settings | Workspace Admin or Owner | Everyone |
 
-A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate could travel: the resource catalog, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. Cost figures are kept from a Member or a Viewer in the same places, with one exception that a Project Manager chooses: a share link made while [Show cost on share links](#show-cost-on-share-links) is on shows rounded project totals to anyone who opens it, a Member or a Viewer included. It never shows a rate. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
+A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate could travel: the Directory, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. Cost figures are kept from a Member or a Viewer in the same places, with one exception that a Project Manager chooses: a share link made while [Show cost on share links](#show-cost-on-share-links) is on shows rounded project totals to anyone who opens it, a Member or a Viewer included. It never shows a rate. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
 
 ### Set a budget
 
@@ -66,6 +66,10 @@ Board and schedule links never show cost. Each change of the setting is recorded
 Each resource has **one current rate**. There is no rate history, and no rate takes effect from a date. Actual cost is always computed at the rate as it is now, so **changing a rate re-costs every hour that resource has ever logged**, including last month's.
 
 That is deliberate, and it is why every rate change goes through a preview first (see [Changing a rate](#changing-a-rate)). Date-effective rate cards, where a new rate applies only from a given date, are an enterprise-edition feature.
+
+:::note[Ships in 0.5]
+The screens that show cost will say this beside the figures: **Priced at current rates, including past hours.** A [P50 or P80 cost](#p50-and-p80-cost) keeps the rates from when its forecast ran, and the project Overview says so too. A [status-update link that shows cost](#show-cost-on-share-links) says its actual cost uses the rates from when the link was made.
+:::
 
 A rate of `0` is a real rate, for a volunteer or a donated resource, and counts as set. A resource with **no** rate is unrated.
 
@@ -148,7 +152,7 @@ What counts as actual cost:
 
 When a person has more than one resource, TruePPM uses the one on the project's team roster. When a person's account is not linked to any resource, TruePPM uses a resource with no linked account and the same email address.
 
-Linking or unlinking a resource's account in **People › Resources** changes which resource prices that person's hours, and cost is computed live, so a link can re-cost their past hours.
+Linking or unlinking a resource's account in **People › Directory** changes which resource prices that person's hours, and cost is computed live, so a link can re-cost their past hours.
 
 ## When a figure cannot be computed
 
@@ -164,6 +168,8 @@ A cost figure that is missing an input says which input is missing instead of sh
 ## Who sees program cost
 
 The program rollup shows cost only to someone who is **Program Manager** or **Program Admin** on the program **and** **Project Manager** or **Project Admin** on every project in it. This is deliberate: a budget-weighted total reveals how the project budgets compare, so there is no separate role that sees program totals without project access.
+
+That includes a PMO: TruePPM has no PMO role. A PMO lead gets program cost the same way anyone else does, by holding **Program Manager** or **Program Admin** on the program and **Project Manager** or **Project Admin** on every project in it. It is not a read-only grant: on each of those projects it also allows changing the plan, the budget and the expenses, and it shows each person's rate.
 
 When cost is restricted, the program overview says why and how to get access:
 
@@ -193,6 +199,10 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 
 Amounts are decimal strings in the workspace currency.
 
+:::caution[A role with one person shows that person's rate]
+When a `by_role` line covers one person, its amount divided by its priced hours is that person's hourly rate. Check the people count on each line before you pass a cost-by-role breakdown to anyone who may not see rates.
+:::
+
 ## P50 and P80 cost
 
 A [Monte Carlo](/features/monte-carlo/) run also prices every simulated schedule, so the P80 cost sits beside the P80 date and both come from the same runs. The cost breakdown reports them as `p50_cost` and `p80_cost`:
@@ -214,19 +224,31 @@ The Monte Carlo forecast response itself does not include cost, because any proj
 
 ### People › Rates
 
-With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on, workspace admins and [Rate editors](#rate-editors) get a **Rates** tab in **People**. It lists everyone in the resource catalog with their one current rate.
+With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on, workspace admins and [Rate editors](#rate-editors) get a **Rates** tab in **People**. It lists everyone in the [Directory](/features/resources/#the-directory) with their one current rate.
 
 1. Select a rate, or **Add rate** for someone who has none.
-2. Type the hourly amount. Before you can save, the page says what the change does, for example: "Saving costs all 312 of Diego's logged hours at $118.00/h, past and future. Adds $36,816.00 to cost to date. 8 in the catalog will still have no rate." The amounts come from the server, from the same calculation that saves the rate.
+2. Type the hourly amount. Before you can save, the page says what the change does, for example: "Saving costs all 312 of Diego's logged hours at $118.00/h, past and future. Adds $36,816.00 to cost to date. 8 in the Directory will still have no rate." The amounts come from the server, from the same calculation that saves the rate.
 3. Select **Save rate**. To remove a rate, clear the box and save.
 
 A rate has no start date. A new rate re-prices hours already logged, in any period.
 
 - **Missing rate · N** shows only the people with no rate.
+- In 0.5, **Search by name** and the **Job role** filter will narrow the list, and combine with **Missing rate**. **No role set** finds people without a job role.
+
+:::note[Ships in 0.5]
+The name search and job role filter ship in 0.5.
+:::
+
 - **Priced hours** says how many of the workspace's logged project hours have a rate. The rest are in no cost figure.
 - **Show deactivated** (workspace admins only) adds deactivated people, whose past hours still need a rate.
 
 On a phone, selecting a rate opens it in a sheet. Granting Rate editor is done on a desktop; the phone offers a link to copy.
+
+In 0.5 the person's **Directory** record will show the same rate, read-only, as **Hourly rate** (or **No rate**) to workspace admins and Rate editors; nobody else will see the field, and no project Team screen shows it. **Edit in Rates** on the record will open this tab at that person. Without the shell v2 preview the record shows the rate with no link.
+
+:::note[Ships in 0.5]
+The rate on the Directory record ships in 0.5.
+:::
 
 If you are neither a workspace admin nor a Rate editor, the tab is not shown. A Project Manager sees the rates of people who logged time on their project in [that project's cost breakdown](#the-project-cost-breakdown), and nowhere else.
 
@@ -251,7 +273,7 @@ A workspace admin can let someone set rates without making them a workspace admi
 - Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
 - A guest cannot be given the grant: the request is refused with `400`.
 - Deactivating or removing the member, changing their status to guest, or deactivating their account takes the grant away and records **Rate editor revoked**. Making them active again does not bring it back; a workspace admin has to give it again.
-- A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/` and sees `cost_rate` in the resource catalog. Their rate changes are recorded under their name.
+- A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/` and sees `cost_rate` in the Directory. Their rate changes are recorded under their name.
 - A Rate editor's preview and save return the old and new rate, `total_hours` (this resource's logged hours across projects) and `total_delta` (the change in the cost of those hours). They have no `projects` list, so they name no project and give no project's labor cost. If the resource has logged time on one project only, the totals are that resource's figures on that project.
 - `GET /api/v1/resources/rate-coverage/` gives workspace admins and Rate editors the workspace's logged, priced and unpriced project hours and the number of active resources with no rate. It names no project or person and carries no amount.
 - A Rate editor's own grant (who gave it, and when) is `rate_editor_grant` on `GET /api/v1/auth/me/`. It is null for everyone else and for an API token.

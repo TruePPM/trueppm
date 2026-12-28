@@ -59,6 +59,7 @@ function useInlineCreateResource(projectId: string) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
+      void queryClient.invalidateQueries({ queryKey: ['resource-rates'] });
       void queryClient.invalidateQueries({ queryKey: ['project-resource-pool', projectId] });
     },
   });

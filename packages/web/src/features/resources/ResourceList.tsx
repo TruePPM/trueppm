@@ -9,12 +9,14 @@ interface Props {
 export function ResourceList({ resources, selectedId, onSelect }: Props) {
   if (resources.length === 0) {
     return (
-      <p className="px-3 py-4 text-xs text-neutral-text-secondary">No resources found.</p>
+      <p className="px-3 py-4 text-xs text-neutral-text-secondary">
+        No one in the Directory matches.
+      </p>
     );
   }
 
   return (
-    <ul aria-label="Resources" className="divide-y divide-neutral-border">
+    <ul aria-label="Directory" className="divide-y divide-neutral-border">
       {resources.map((r) => (
         <ResourceRow
           key={r.id}

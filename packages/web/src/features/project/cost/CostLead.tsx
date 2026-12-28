@@ -3,6 +3,7 @@ import { StatusChip, type StatusTone } from '@/components/page2/StatusChip';
 import { TYPE } from '@/components/page2/typeScale';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { formatMoneyWhole } from '@/lib/formatMoney';
+import { CURRENT_RATES, FORECAST_RATES, RatesNote } from './RatesNote';
 import type { ProjectCost } from './useProjectCost';
 
 /** The chip beside the P80 cost: the server's signed distance from the budget, in words. */
@@ -113,6 +114,11 @@ export function CostLead({ cost, phone }: { cost: ProjectCost; phone: boolean })
           phone={phone}
         />
       </div>
+      {/* Actual is labor at today's rates; P80 and P50 keep their run's rates. */}
+      <RatesNote
+        text={Number(cost.priced_hours) > 0 ? `${CURRENT_RATES} ${FORECAST_RATES}` : FORECAST_RATES}
+        className="mt-2 max-w-prose text-xs text-p1-text-2"
+      />
     </div>
   );
 }

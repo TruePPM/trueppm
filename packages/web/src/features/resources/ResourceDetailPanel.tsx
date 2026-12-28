@@ -24,6 +24,8 @@ import { SkillChip } from '@/features/roster/SkillChip';
 import { CapacityInput } from '@/features/roster/CapacityInput';
 import { SkillCombobox } from '@/features/roster/SkillCombobox';
 import { ResourceAssignmentsSection } from './ResourceAssignmentsSection';
+import { ResourceRateField } from './ResourceRateField';
+import { JobRoleInput } from './JobRoleInput';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { PROFICIENCY_LABEL } from '@/types';
@@ -203,9 +205,8 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
         </Field>
 
         <Field label="Job role" htmlFor="resource-job-role">
-          <input
+          <JobRoleInput
             id="resource-job-role"
-            type="text"
             value={jobRole}
             onChange={(e) => setJobRole(e.target.value)}
             disabled={resource.isDeleted || !canEdit}
@@ -231,6 +232,9 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
             disabled={resource.isDeleted && resource.linkedUserId === null}
           />
         )}
+
+        {/* Sent only to people who may see rates (ADR-1462). Never on a project screen. */}
+        {resource.costRate !== undefined && <ResourceRateField resource={resource} />}
 
         {/* Skills */}
         <div>
@@ -309,7 +313,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                 <Link to="/settings/members" className="underline text-brand-primary">
                   workspace Members
                 </Link>
-                ; project memberships in each project&rsquo;s Settings &rarr; Members.
+                ; project memberships in each project&rsquo;s Settings &rarr; Access.
               </p>
               <button
                 type="button"
@@ -577,9 +581,8 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
         </Field>
 
         <Field label="Job role" htmlFor="create-resource-job-role">
-          <input
+          <JobRoleInput
             id="create-resource-job-role"
-            type="text"
             value={jobRole}
             onChange={(e) => setJobRole(e.target.value)}
             placeholder="e.g. Senior Engineer"

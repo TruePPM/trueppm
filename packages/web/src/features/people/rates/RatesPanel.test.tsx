@@ -94,6 +94,80 @@ describe('RatesPanel', () => {
     expect(screen.queryByTestId('rate-editor-banner')).toBeNull();
   });
 
+  it('links each name to the Directory record, except a deactivated one (#5589)', async () => {
+    h.rows.push({ id: 'r4', name: 'Gone', job_role: '', cost_rate: null, is_deleted: true });
+    render();
+    expect(await screen.findByRole('link', { name: 'Diego' })).toHaveAttribute(
+      'href',
+      '/resources?person=r1',
+    );
+    expect(screen.getByText('Gone')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Gone' })).toBeNull();
+  });
+
+  it('focuses the person named by the link (#5590)', async () => {
+    renderWithRouter(<RatesPanel isAdmin grant={null} />, {
+      initialEntries: ['/people?view=rates&person=r2'],
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Edit rate for Jon/ })).toHaveFocus(),
+    );
+  });
+
+  it('lists deactivated people when the link asks for them', async () => {
+    renderWithRouter(<RatesPanel isAdmin grant={null} />, {
+      initialEntries: ['/people?view=rates&person=r9&deactivated=1'],
+    });
+    expect(await screen.findByText('The person you opened isn’t in this list.')).toBeVisible();
+    expect(h.get).toHaveBeenCalledWith('/resources/', {
+      params: { page_size: 200, include_deleted: 'true' },
+    });
+  });
+
+  it('combines name search, job role and Missing rate (#5591)', async () => {
+    const user = userEvent.setup();
+    render();
+    const search = await screen.findByRole('searchbox', { name: 'Search by name' });
+    const role = screen.getByRole('combobox', { name: 'Job role' });
+    expect(
+      within(role)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['All job roles', 'Backend', 'QA', 'No role set']);
+
+    await user.type(search, 'jo');
+    expect(screen.getByText('Jon')).toBeInTheDocument();
+    expect(screen.queryByText('Wei')).toBeNull();
+    expect(screen.getByText('Showing 1 of 3 people.')).toBeInTheDocument();
+
+    // Jon has a rate, so adding Missing rate empties the list without claiming all are rated.
+    await user.click(screen.getByRole('button', { name: 'Missing rate · 2' }));
+    expect(screen.getByText('No people match these filters.')).toBeInTheDocument();
+    expect(screen.queryByText('Nobody is missing a rate.')).toBeNull();
+
+    await user.clear(search);
+    await user.selectOptions(role, 'QA');
+    expect(screen.getByText('Wei')).toBeInTheDocument();
+    expect(screen.queryByText('Diego')).toBeNull();
+
+    await user.selectOptions(role, 'No role set');
+    expect(screen.getByText('No people match these filters.')).toBeInTheDocument();
+  });
+
+  it('keeps the edited row while filters exclude it, then hands focus to the search', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: /Edit rate for Jon/ }));
+    const search = screen.getByRole('searchbox', { name: 'Search by name' });
+    await user.type(search, 'wei');
+    const box = screen.getByRole('textbox', { name: 'Hourly rate (USD)' });
+    expect(screen.getByText('Jon')).toBeInTheDocument();
+    box.focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('Jon')).toBeNull();
+    expect(search).toHaveFocus();
+  });
+
   it('filters to missing rates from the chip', async () => {
     render();
     const chip = await screen.findByRole('button', { name: 'Missing rate · 2' });
@@ -116,7 +190,7 @@ describe('RatesPanel', () => {
     await waitFor(() =>
       expect(consequence()).toHaveTextContent(
         'Saving costs all 312 of Diego’s logged hours at $118.00/h, past and future. ' +
-          'Adds $36,800.12 to cost to date. 1 in the catalog will still have no rate.',
+          'Adds $36,800.12 to cost to date. 1 in the Directory will still have no rate.',
       ),
     );
     expect(h.post.mock.calls).toEqual([
@@ -183,7 +257,7 @@ describe('RatesPanel', () => {
     await waitFor(() =>
       expect(consequence()).toHaveTextContent(
         'Saving leaves all 10 of Jon’s logged hours without a price. ' +
-          'Takes $1,040.00 off cost to date. 3 in the catalog will have no rate.',
+          'Takes $1,040.00 off cost to date. 3 in the Directory will have no rate.',
       ),
     );
     expect(h.post).toHaveBeenLastCalledWith('/resources/r2/rate/', {

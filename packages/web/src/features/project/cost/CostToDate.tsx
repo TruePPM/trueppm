@@ -3,6 +3,7 @@ import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { SectionHeading } from '@/components/page2/PageTitle';
 import { TYPE } from '@/components/page2/typeScale';
 import { formatHours, formatMoney } from '@/lib/formatMoney';
+import { RatesNote } from './RatesNote';
 import type { CostByRole, ProjectCost } from './useProjectCost';
 
 /**
@@ -39,6 +40,7 @@ export function CostToDate({ cost }: { cost: ProjectCost }) {
       <SectionHeading id="ov2-cost-h">Cost to date</SectionHeading>
       {cost.cost_computable && (
         <>
+          {Number(cost.priced_hours) > 0 && <RatesNote />}
           {cost.by_role.length > 0 && (
             <DataTable
               caption="Labor cost to date by role"

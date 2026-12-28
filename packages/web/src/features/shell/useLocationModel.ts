@@ -42,7 +42,7 @@ const GLOBAL_ROUTE_LABEL: Record<string, string> = {
   notifications: 'Notifications',
   programs: 'Programs',
   projects: 'Projects',
-  resources: 'Resources',
+  resources: 'Directory',
 };
 
 /** One selectable location — a program or project the user can jump to. */

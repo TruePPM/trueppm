@@ -166,6 +166,36 @@ test.describe('shell v2 People destination', () => {
     await expect(page.getByRole('tabpanel')).toBeVisible();
   });
 
+  test('a name in the heat map opens that person in the Directory', async ({ page }) => {
+    await setup(page, {});
+    const alice = {
+      id: '00000000-0000-0000-0000-0000000000a1',
+      server_version: 1,
+      name: 'Alice Lee',
+      job_role: 'Engineer',
+      calendar: null,
+      max_units: '1.00',
+      skills: [],
+      is_me: false,
+      is_deleted: false,
+    };
+    await page.route('**/api/v1/resources/?*', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pj({ count: 1, next: null, previous: null, results: [alice] }),
+      }),
+    );
+    await page.goto('/people');
+    await page.getByRole('grid').getByRole('link', { name: 'Alice Lee' }).click();
+    await expect(page).toHaveURL(/\/people\?view=directory&person=/);
+    await expect(page.getByRole('tab', { name: 'Directory' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Alice Lee');
+  });
+
   test('People and Directory show no code skeleton once background loading settles', async ({
     page,
   }) => {
@@ -207,7 +237,7 @@ test.describe('shell v2 People destination', () => {
     await expect(page.getByRole('grid', { name: 'Load by person and week' })).toBeVisible();
     await page.getByRole('tab', { name: 'Directory' }).click();
     await expect(page).toHaveURL(/\/people\?view=directory$/);
-    await expect(page.getByRole('searchbox', { name: 'Search resources' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search the Directory' })).toBeVisible();
 
     expect(
       await page.evaluate(() => (window as unknown as { codeSkeletons: string[] }).codeSkeletons),

@@ -5,11 +5,20 @@
  * PATCH silently didn't stick, and a non-cascade (403/500/network) delete
  * produced zero feedback. These cover the toasts that now surface those.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { AxiosError, AxiosHeaders } from 'axios';
 import type { ProjectResource } from '@/types';
 import { RosterDetailPanel } from './RosterDetailPanel';
+
+const area = vi.hoisted(() => ({ off: false }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ isPathOff: () => area.off }),
+}));
+
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 const { updateMutate, removeMutate, toastErrorMock } = vi.hoisted(() => ({
   updateMutate: vi.fn(),
@@ -148,5 +157,35 @@ describe('RosterDetailPanel — availability cap (#5113)', () => {
   it('shows no cap note when availability is not the source', () => {
     render(<RosterDetailPanel projectResource={makeProjectResource()} />);
     expect(screen.queryByText(/Capped at/)).not.toBeInTheDocument();
+  });
+});
+
+describe('RosterDetailPanel Directory link (#5589) and rates (#5590)', () => {
+  afterEach(() => {
+    area.off = false;
+  });
+
+  it('links the name to the Directory record', () => {
+    const pr = makeProjectResource();
+    render(<RosterDetailPanel projectResource={pr} />);
+    expect(screen.getByRole('link', { name: pr.resource.name })).toHaveAttribute(
+      'href',
+      `/resources?person=${pr.resource.id}`,
+    );
+  });
+
+  it('shows a plain name when the Directory is off', () => {
+    area.off = true;
+    const pr = makeProjectResource();
+    render(<RosterDetailPanel projectResource={pr} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: pr.resource.name })).toBeInTheDocument();
+  });
+
+  it('shows no rate on a project Team screen, even if one reaches the payload', () => {
+    const pr = makeProjectResource();
+    Object.assign(pr.resource, { cost_rate: '85.00', costRate: '85.00' });
+    render(<RosterDetailPanel projectResource={pr} />);
+    expect(screen.queryByText(/rate|85/i)).not.toBeInTheDocument();
   });
 });

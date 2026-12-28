@@ -261,7 +261,7 @@ workflow-shaped groups — `@subcontractors`, `@inspectors`, `@tech-leads` — a
 mention them as a plain `@name`:
 
 - **Project groups** — a project **Admin** creates them in **Project
-  Settings → Members → Mention groups**. Members are drawn from the project's
+  Settings → Access → Mention groups**. Members are drawn from the project's
   team; a project **Scheduler** or above edits the roster.
 - **Program groups** — a program **Owner** creates them in **Program
   Settings → Access → Mention groups**. Members are selectable across **every

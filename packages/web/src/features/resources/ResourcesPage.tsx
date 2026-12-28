@@ -1,5 +1,5 @@
 /**
- * Org-level resource catalog page (issue #155).
+ * The Directory: the org-level resource catalog page (issue #155).
  *
  * Two-pane on desktop (≥ md): list left, detail right.
  * Single-column on mobile: list → push to detail.
@@ -148,12 +148,12 @@ export function ResourcesPage() {
       <div className="shrink-0 border-b border-neutral-border px-4 py-2 flex items-center gap-3 flex-wrap">
         <div className="flex-1 min-w-[160px]">
           <label htmlFor="resource-search" className="sr-only">
-            Search resources
+            Search the Directory
           </label>
           <input
             id="resource-search"
             type="search"
-            placeholder="Search resources…"
+            placeholder="Search the Directory…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full h-11 md:h-7 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary placeholder-neutral-text-disabled
@@ -213,7 +213,7 @@ export function ResourcesPage() {
             <ResourceListSkeleton />
           ) : error ? (
             <div role="alert" className="px-4 py-3 text-xs text-semantic-critical">
-              Couldn&apos;t load resources.{' '}
+              Couldn&apos;t load the Directory.{' '}
               <button type="button" className="underline" onClick={() => window.location.reload()}>
                 Retry
               </button>
@@ -263,7 +263,7 @@ export function ResourcesPage() {
                   fill="none"
                 />
               </svg>
-              Resources
+              Directory
             </button>
           </div>
 
@@ -298,7 +298,7 @@ export function ResourcesPage() {
 function EmptyState({ onAdd }: { onAdd?: () => void }) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-      <p className="text-sm font-medium text-neutral-text-primary">No resources yet</p>
+      <p className="text-sm font-medium text-neutral-text-primary">The Directory is empty</p>
       <p className="text-xs text-neutral-text-secondary max-w-xs">
         {onAdd
           ? 'Add the people on your team so they can be assigned to tasks.'

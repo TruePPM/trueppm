@@ -17,6 +17,8 @@ import {
   LOAD_BAND_LABEL,
   type LoadBand,
 } from './loadBand';
+import { PersonLink } from './PersonLink';
+import { usePersonLinks } from './usePersonLinks';
 
 export interface LoadHeatMapProps {
   data: PeopleLoadResponse | undefined;
@@ -105,8 +107,10 @@ function cellName(
  * Every figure is the server's (`GET /me/people-load/`): this component bins
  * `load_pct` for color and draws it. Over-allocated cells carry the ▲ glyph as
  * well as color (rule 120). The grid follows the WAI-ARIA grid pattern with one
- * tabbable cell (roving tabindex); focus moves only inside the key handler, never
- * in an effect (rule 280). Rows are 44px tall (rule 5).
+ * tabbable element (roving tabindex); focus moves only inside the key handler, never
+ * in an effect (rule 280). A linked name is column -1 of that pattern: ArrowLeft
+ * from the first week reaches it, so the links add no tab stops. Rows are 44px tall
+ * (rule 5).
  */
 export function LoadHeatMap({ data, isLoading, isError, onRetry, label }: LoadHeatMapProps) {
   if (isError) {
@@ -126,18 +130,28 @@ export function LoadHeatMap({ data, isLoading, isError, onRetry, label }: LoadHe
 
 function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) {
   const [active, setActive] = useState<[number, number]>([0, 0]);
-  const cellRefs = useRef(new Map<string, HTMLDivElement>());
+  const cellRefs = useRef(new Map<string, HTMLElement>());
+  const links = usePersonLinks();
   const rows = data.people.length;
   const withheld = withheldNote(data.scope.capacity_withheld_project_count);
   const cols = data.weeks.length;
-  const [ar, ac] = [Math.min(active[0], rows - 1), Math.min(active[1], cols - 1)];
+  // Column -1 is the name, which is focusable only when it is a link.
+  const firstCol = links.directory(data.people[0].resource_id) === null ? 0 : -1;
+  const [ar, ac] = [
+    Math.min(active[0], rows - 1),
+    Math.max(firstCol, Math.min(active[1], cols - 1)),
+  ];
+  const register = (key: string) => (el: HTMLElement | null) => {
+    if (el) cellRefs.current.set(key, el);
+    else cellRefs.current.delete(key);
+  };
   // Every row shares one column template, so the header lines up with the cells.
   const template = {
     gridTemplateColumns: `minmax(9rem, 12rem) repeat(${cols}, minmax(3.5rem, 5rem))`,
   };
 
   const onKeyDown = (e: KeyboardEvent, r: number, c: number) => {
-    const to = gridMove(e.key, e.ctrlKey, [r, c], [rows, cols]);
+    const to = gridMove(e.key, e.ctrlKey, [r, c], [rows, cols], firstCol);
     if (!to) return;
     e.preventDefault();
     setActive(to);
@@ -181,7 +195,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
             >
               <div
                 role="rowheader"
-                className="flex h-11 min-w-0 items-center gap-2 px-2 text-sm text-p1-text-1"
+                className="relative flex h-11 min-w-0 items-center gap-2 px-2 text-sm text-p1-text-1"
               >
                 <span className="relative inline-flex shrink-0">
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-p1-surface-2 text-xs font-semibold text-p1-text-2">
@@ -190,7 +204,17 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                   {p.overallocated && <OverallocBadge variant="marker" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate">{p.name}</span>
+                  <PersonLink
+                    to={links.directory(p.resource_id)}
+                    // Stretched over the row header, so the target is the full 44px row.
+                    className="block truncate after:absolute after:inset-0"
+                    ref={register(`${r}:-1`)}
+                    tabIndex={r === ar && ac === -1 ? 0 : -1}
+                    onFocus={() => setActive([r, -1])}
+                    onKeyDown={(e) => onKeyDown(e, r, -1)}
+                  >
+                    {p.name}
+                  </PersonLink>
                   {p.job_role && (
                     <span className="block truncate text-xs text-p1-text-3">{p.job_role}</span>
                   )}
@@ -205,11 +229,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                 return (
                   <div
                     key={cell.week_start}
-                    ref={(el) => {
-                      const key = `${r}:${c}`;
-                      if (el) cellRefs.current.set(key, el);
-                      else cellRefs.current.delete(key);
-                    }}
+                    ref={register(`${r}:${c}`)}
                     role="gridcell"
                     aria-label={cellName(
                       p,

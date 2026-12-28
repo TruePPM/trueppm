@@ -32,19 +32,19 @@ The `link-user/` action and the `user` field ship in 0.5. `user` is the integer 
 The `rate/` action and the `cost_rate` field ship in 0.5. When they land, `cost_rate` is read-only on this resource and is returned only to a workspace Admin or a Rate editor in a signed-in session; for everyone else the key is omitted. Sending it on `PUT`/`PATCH` returns `400`. In the current release resources carry no rate.
 :::
 
-Creating and updating catalog rows, and every write on `/api/v1/skills/` and
+Creating and updating Directory records, and every write on `/api/v1/skills/` and
 `/api/v1/resource-skills/`, require the stored **workspace Admin** role; a project role
 does not confer them, because any account can hold Owner on a project of its own. This
-covers the catalog endpoints only. The seed import (`POST /programs/import_seed/`) and
-the MS Project import can still create catalog rows without workspace Admin; that
+covers the Directory endpoints only. The seed import (`POST /programs/import_seed/`) and
+the MS Project import can still create Directory records without workspace Admin; that
 exception is deliberate: an import has to land its people, and the per-import caps
 (`IMPORT_MAX_RESOURCES_CREATED`, `TRUEPPM_IMPORT_MAX_SKILLS_CREATED`) bound it. From 0.4, deactivating and restoring a row, listing the
 deactivated pool with `?include_deleted=true`, and reading `assignments/` also require
 the **workspace Admin** role.
 
 :::note[Ships in 0.5]
-The workspace Admin requirement for catalog writes ships in 0.5. In the current
-release, catalog rows need Project Manager or Project Admin on at least one active
+The workspace Admin requirement for Directory writes ships in 0.5. In the current
+release, Directory records need Project Manager or Project Admin on at least one active
 project, and skill writes need Resource Manager (Scheduler) on one.
 :::
 
@@ -52,9 +52,9 @@ Those surfaces reach every project in the installation, and a project role canno
 bound them: project creation is deliberately open, so any account can hold Owner
 on a project of its own.
 
-The resource catalog is readable by any authenticated user, so the `email` field
+The [Directory](/features/resources/#the-directory) (`/api/v1/resources/`) is readable by any authenticated user, so the `email` field
 is **gated** to prevent org-wide address harvesting. From 0.4 only a workspace
-Admin receives `email` on catalog rows (previously any org admin), and a caller
+Admin receives `email` on Directory records (previously any org admin), and a caller
 always sees their own email (`is_me: true`). For all other callers the `email`
 field is **omitted** from the payload entirely — absent means *withheld*, not
 "this person has no address". `?search=` matches `email` only for a workspace Admin;
@@ -62,8 +62,8 @@ everyone else searches by name alone. A per-user throttle of **60 req/min**
 applies to the list endpoint to bound bulk scraping; exceeding it returns
 `429 Too Many Requests`.
 
-:::caution[Catalog endpoints only]
-This gating covers the resource **catalog**. The project and program
+:::caution[Directory endpoints only]
+This gating covers the **Directory**. The project and program
 `resource-allocation` endpoints and `GET /api/v1/projects/{id}/export/` build their
 responses separately and still include `email` for resources attached to a project
 you administer.
@@ -72,7 +72,7 @@ you administer.
 The list endpoint's two project-scoped filters are gated the same way, for the
 same reason. `?exclude_project=<project id>` drops the resources already on that
 project's roster, and `?task=<task id>` annotates each row with its fit against
-that task's skill requirements — both reach through an open catalog read into one
+that task's skill requirements — both reach through an open Directory read into one
 project's data, so both are honored **only for members of the project they name**.
 For a non-member the parameter is ignored and the response is identical to
 omitting it, so neither filter can be used to confirm that a project or task id
@@ -82,7 +82,7 @@ exists. `?include_deleted=true` is likewise honored only for a workspace Admin.
 projects, ordered by project then task name (soft-deleted tasks excluded;
 completed tasks included; a deactivated resource still returns its assignments).
 Because it carries task and project **names** — project-scoped confidential data
-that the base catalog read deliberately withholds — from 0.4 it requires the
+that the base Directory read deliberately withholds — from 0.4 it requires the
 **workspace Admin** role; every other caller, project
 admins included, receives `403 Forbidden`. For the membership-scoped view of one
 person's assignments, use `GET /api/v1/task-resources/?resource=<id>`, which needs
@@ -128,7 +128,7 @@ array that creates `TaskResource` rows in the same request:
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `resource` | uuid | Must be on the **destination project's** roster (`/project-resources/`). An id outside it is a `400` on the `owners` field — never a silent drop, and never a match-or-create against the workspace-wide resource library. |
+| `resource` | uuid | Must be on the **destination project's** roster (`/project-resources/`). An id outside it is a `400` on the `owners` field — never a silent drop, and never a match-or-create against the workspace-wide Directory. |
 | `units` | decimal | Fraction of full capacity, `0.01`–`2.0` (`0.5` = 50%). Defaults to `1.0`. |
 
 The array is capped at **100 entries** per task write. The cap counts *entries*, not
@@ -211,7 +211,7 @@ See ADR-0774.
 
 A roster entry carries `units_override`, a per-project capacity override, and the
 read-only `effective_max_units` it resolves to (`units_override` when set — `0`
-included — else the resource's catalog-wide `max_units`). From 0.5 that figure will
+included — else the resource's Directory-wide `max_units`). From 0.5 that figure will
 also be capped, as of today, by the workspace member's availability baseline, for a caller
 who may see it (Scheduler or above on the project, or that member).
 
@@ -516,7 +516,7 @@ first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
 `no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no capacity
 (all of it time off, or 0% availability) has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when anything is
 booked in it. Capacity is the person's
-catalog-wide `max_units`, or their availability baseline on the days it is lower, not a
+Directory-wide `max_units`, or their availability baseline on the days it is lower, not a
 roster override.
 
 ### What if we hire one more
@@ -565,7 +565,7 @@ and the team activity feed are tracked for a later release (#599). See
 
 `/api/v1/skills/`, `/api/v1/resource-skills/`, and
 `/api/v1/task-skill-requirements/` are documented alongside the rest of the
-resource catalog in [Resources](/features/resources/) — see that page for
+resource API in [Resources](/features/resources/) — see that page for
 the full CRUD surface and the skill-match warning codes.
 
 Every resource row carries a read-only `is_deleted` boolean. It is `false` on the default
@@ -573,7 +573,7 @@ list, and `true` only on a deactivated resource returned by `?include_deleted=tr
 (workspace Admin); deactivate with `DELETE`, reactivate with `restore/`.
 
 `/api/v1/resource-skills/` lists tags for **active** resources only. A
-deactivated resource's catalog row is already admin-only, and its skill tags
+deactivated resource's Directory record is already admin-only, and its skill tags
 follow it: they leave the list for every caller, and `POST` refuses the resource
 with `400`. An org admin still sees them expanded on the resource itself via
 `GET /api/v1/resources/?include_deleted=true`.

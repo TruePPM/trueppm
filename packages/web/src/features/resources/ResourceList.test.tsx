@@ -74,3 +74,10 @@ describe('ResourceList selected-row fill', () => {
     expect(screen.getByRole('button', { name: /Ben/ }).className).not.toContain('bg-white');
   });
 });
+
+describe('ResourceList empty search (#5588)', () => {
+  it('names the Directory when nothing matches', () => {
+    render(<ResourceList resources={[]} selectedId={null} onSelect={vi.fn()} />);
+    expect(screen.getByText('No one in the Directory matches.')).toBeInTheDocument();
+  });
+});

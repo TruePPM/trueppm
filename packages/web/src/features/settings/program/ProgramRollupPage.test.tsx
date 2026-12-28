@@ -906,5 +906,25 @@ describe('ProgramRollupPage (settings)', () => {
       const preview = screen.getByRole('region', { name: 'Preview' });
       expect(within(preview).getByText('Task-weighted across 2 projects')).toBeInTheDocument();
     });
+
+    it('says which rates priced a cost KPI that has a value (#5592)', () => {
+      useProgramRollup.mockReturnValue(
+        rollupResult({ kpis: { cost_variance: { available: true, value: 1200 } } }),
+      );
+      renderPage();
+      const preview = screen.getByRole('region', { name: 'Preview' });
+      expect(within(preview).getByTestId('cost-rates-note')).toHaveTextContent(
+        'Priced at current rates, including past hours.',
+      );
+    });
+
+    it('omits the rates note when no cost figure is shown (#5592)', () => {
+      useProgramRollup.mockReturnValue(
+        rollupResult({ kpis: { cost_variance: { available: false, reason: 'missing_rates' } } }),
+      );
+      renderPage();
+      const preview = screen.getByRole('region', { name: 'Preview' });
+      expect(within(preview).queryByTestId('cost-rates-note')).toBeNull();
+    });
   });
 });

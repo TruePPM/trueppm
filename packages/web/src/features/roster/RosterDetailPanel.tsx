@@ -5,6 +5,8 @@
 import { useState } from 'react';
 import type { ProjectResource } from '@/types';
 import { PROFICIENCY_LABEL } from '@/types';
+import { PersonLink } from '@/features/people/PersonLink';
+import { usePersonLinks } from '@/features/people/usePersonLinks';
 import { CapacityInput } from './CapacityInput';
 import { CascadeDeleteDialog } from './CascadeDeleteDialog';
 import { useUpdateProjectResource, useRemoveProjectResource } from '@/hooks/useProjectResourcePool';
@@ -29,6 +31,7 @@ export function RosterDetailPanel({
   onClose,
 }: RosterDetailPanelProps) {
   const { resource } = projectResource;
+  const links = usePersonLinks();
   const [removeState, setRemoveState] = useState<RemoveState>({ phase: 'idle' });
 
   const updateMutation = useUpdateProjectResource(projectResource.projectId);
@@ -100,7 +103,11 @@ export function RosterDetailPanel({
       {/* Header */}
       <div className="flex items-start justify-between p-4 border-b border-neutral-border">
         <div>
-          <h2 className="text-base font-semibold text-neutral-text-primary">{resource.name}</h2>
+          <h2 className="text-base font-semibold text-neutral-text-primary">
+            <PersonLink to={links.directory(resource.id)} className="inline-block py-2.5 -my-2.5">
+              {resource.name}
+            </PersonLink>
+          </h2>
           {resource.jobRole && (
             <p className="text-sm text-neutral-text-secondary mt-0.5">{resource.jobRole}</p>
           )}

@@ -152,7 +152,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
     await user.click(await screen.findByRole('button', { name: /Bob/ }));
     people = [wire('res-1', 'Alice')];
-    await user.type(screen.getByRole('searchbox', { name: 'Search resources' }), 'Ali');
+    await user.type(screen.getByRole('searchbox', { name: 'Search the Directory' }), 'Ali');
 
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /Bob/ })).not.toBeInTheDocument(),
@@ -170,7 +170,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
     await user.click(await screen.findByRole('button', { name: /Bob/ }));
     people = [wire('res-1', 'Alice')];
-    await user.type(screen.getByRole('searchbox', { name: 'Search resources' }), 'Ali');
+    await user.type(screen.getByRole('searchbox', { name: 'Search the Directory' }), 'Ali');
 
     await waitFor(() => expect(getMock).toHaveBeenCalledWith('/resources/res-2/'));
     expect(await screen.findByText('Select a resource to view details.')).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe('ResourcesPage catalog-write gate (#3583)', () => {
     userRef.user = { workspace_role: 100 };
     serve(() => []);
     renderPage();
-    expect(await screen.findByText('No resources yet')).toBeInTheDocument();
+    expect(await screen.findByText('The Directory is empty')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /add your first resource/i }),
     ).not.toBeInTheDocument();
