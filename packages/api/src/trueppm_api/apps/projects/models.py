@@ -1174,6 +1174,7 @@ class RollupKpi(models.TextChoices):
     RISK_SCORE = "risk_score", "Risk score"
     MILESTONE_HEALTH = "milestone_health", "Milestone health"
     P80_COMPLETION = "p80_completion", "P80 completion date"
+    OPEN_RISKS = "open_risks", "Open risks"
 
 
 class AggregationPolicy(models.TextChoices):

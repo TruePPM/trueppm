@@ -137,7 +137,7 @@ const LOAD = (over: number, reason: string | null, withheld = 1) => ({
   definitions: { load_pct: 'Load sentence.', over_allocated_count: 'Over-allocated sentence.' },
 });
 
-async function open(page: Page, body: unknown, load: unknown = LOAD(2, null)) {
+async function open(page: Page, body: unknown, load: unknown = LOAD(2, null), shellV2 = true) {
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -171,8 +171,10 @@ async function open(page: Page, body: unknown, load: unknown = LOAD(2, null)) {
     load === 'fail' ? r.fulfill({ status: 500, body: '{}' }) : r.fulfill(json(load)),
   );
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/rollup/`, (r) => r.fulfill(json(body)));
-  await page.goto(`/programs/${PROGRAM_ID}?ff=shell_v2`);
-  await expect(page.getByTestId('program-overview2')).toBeVisible({ timeout: 10_000 });
+  await page.goto(`/programs/${PROGRAM_ID}${shellV2 ? '?ff=shell_v2' : ''}`);
+  if (shellV2) {
+    await expect(page.getByTestId('program-overview2')).toBeVisible({ timeout: 10_000 });
+  }
 }
 
 test.describe('shell v2 program overview', () => {
@@ -380,5 +382,41 @@ test.describe('shell v2 program overview', () => {
       /The P95 leaves out Portal: its forecast has no P95\./,
     );
     await expectNoA11yViolationsBothThemes(page, testInfo);
+  });
+});
+
+test.describe('program-wide open risks KPI (#4246)', () => {
+  const withOpenRisks = (value: number, unowned: number, overdue: number) => {
+    const body = rollup(ROWS, []);
+    return {
+      ...body,
+      kpis: {
+        ...body.kpis,
+        open_risks: { available: true, value, unowned_count: unowned, overdue_count: overdue },
+      },
+    };
+  };
+  const tile = (page: Page) =>
+    page.getByTestId('program-overview2-tile').filter({ hasText: 'Open risks' });
+
+  test('shell v2: one tile with the whole-program aggregate, not the members-only count', async ({
+    page,
+  }) => {
+    await open(page, withOpenRisks(12, 3, 2));
+    await expect(tile(page)).toHaveCount(1);
+    await expect(tile(page)).toContainText('12');
+    await expect(tile(page)).toContainText('3 unowned · 2 overdue; all projects');
+  });
+
+  test('shell v2: empty registers read as zero', async ({ page }) => {
+    await open(page, withOpenRisks(0, 0, 0));
+    await expect(tile(page)).toContainText('no open or mitigating risks; all projects');
+  });
+
+  test('v1 overview renders the same aggregate as a KPI card', async ({ page }) => {
+    await open(page, withOpenRisks(12, 3, 2), LOAD(2, null), false);
+    const cards = page.getByRole('region', { name: 'Program KPIs' });
+    await expect(cards).toContainText('Open risks');
+    await expect(cards).toContainText('3 unowned · 2 overdue');
   });
 });

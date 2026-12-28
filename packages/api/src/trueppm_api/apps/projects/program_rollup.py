@@ -39,7 +39,7 @@ Design (ADR-0088, amended by ADR-1314 for #4779):
   / ``task_weighted`` govern the health bands (``schedule_health``,
   ``milestone_health``), the day-variances (``baseline_variance``,
   ``schedule_variance``), and the headline program health dot. Counts
-  (``critical_tasks``, ``at_risk_tasks``) and risk exposure (``risk_score``) roll
+  (``critical_tasks``, ``at_risk_tasks``, ``open_risks``) and risk exposure (``risk_score``) roll
   up as program **totals** regardless of policy — the sum is the only PM-useful
   number for an additive metric.
 - ``weighted_by_budget`` weights each project by ``Project.budget`` (ADR-1324). When
@@ -299,6 +299,7 @@ def _kpi_entries(
             "available": True,
             "value": _risk_score_total(project_ids),
         },
+        RollupKpi.OPEN_RISKS.value: lambda: _risk_register_entry(project_ids, zones=zones),
         RollupKpi.BASELINE_VARIANCE.value: lambda: _variance_entry(
             _reduce_variance(_baseline_variance_by_project(project_ids), policy, weights),
             project_ids,
@@ -1860,6 +1861,37 @@ def _risk_score_total(project_ids: list[Any]) -> int:
         status__in=[RiskStatus.OPEN, RiskStatus.MITIGATING],
     ).aggregate(score=Sum(F("probability") * F("impact")))
     return int(agg["score"] or 0)
+
+
+def _risk_register_entry(
+    project_ids: list[Any], *, zones: Mapping[Any, datetime.tzinfo] | None = None
+) -> dict[str, Any]:
+    """The ``open_risks`` KPI: the program's risk register as three counts (#4246).
+
+    Counts only. ``GET /programs/{id}/rollup/`` is gated on program membership, not on
+    membership of each project, so no risk row, title, owner or date may leave here.
+    Unlike ``summary.open_risk_count`` (the caller's own projects), this covers every
+    contributing project, so every program member reads the same number.
+
+    ``overdue_count`` is the register's own badge (ADR-0043): status ``MITIGATING``
+    with a due date before today, "today" being each project's clock (#5213).
+    """
+    if not project_ids:
+        return {"available": True, "value": 0, "unowned_count": 0, "overdue_count": 0}
+    todays = _resolve_todays(project_ids, None, zones)
+    counts = Risk.objects.filter(
+        project_id__in=project_ids,
+        is_deleted=False,
+        status__in=[RiskStatus.OPEN, RiskStatus.MITIGATING],
+    ).aggregate(
+        value=Count("id"),
+        unowned_count=Count("id", filter=Q(owner__isnull=True)),
+        overdue_count=Count(
+            "id",
+            filter=Q(status=RiskStatus.MITIGATING) & today_q(todays, "mitigation_due_date__lt"),
+        ),
+    )
+    return {"available": True, **counts}
 
 
 # ---------------------------------------------------------------------------

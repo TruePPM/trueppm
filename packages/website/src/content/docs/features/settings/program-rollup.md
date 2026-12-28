@@ -26,7 +26,7 @@ A program Viewer sees the page in read-only mode (a "Read-only" badge replaces t
 
 ## The KPIs
 
-Ten KPIs can be enabled. The page groups them into three sections for scannability — the grouping is presentational only; the program stores a flat list of the enabled identifiers.
+Eleven KPIs can be enabled (ten in the current release; **Open risks** ships in 0.5). The page groups them into three sections for scannability — the grouping is presentational only; the program stores a flat list of the enabled identifiers.
 
 ### Schedule
 
@@ -43,8 +43,20 @@ Ten KPIs can be enabled. The page groups them into three sections for scannabili
 | KPI | Identifier | What it shows |
 |-----|-----------|---------------|
 | At-risk tasks | `at_risk_tasks` | Incomplete tasks with 5 or fewer working days of float, summed across the program's projects |
+| Open risks (from 0.5) | `open_risks` | Open or mitigating risks across the program's projects, with how many are unowned and how many are overdue |
 | Risk score | `risk_score` | Probability × impact of every open or mitigating risk, summed across the program's projects |
 | P80 completion date | `p80_completion` | The latest P80 finish among the projects' own Monte Carlo forecasts |
+
+::::note[Ships in 0.5]
+**Open risks** will count the open and mitigating risks on every contributing
+project, including projects you are not a member of, so every program member
+will read the same number. It will serve counts only, never a risk's title,
+description, owner or date. *Unowned* will mean the risk has no owner. *Overdue*
+will mean what the [risk register](/features/risk-register/) badges: a mitigating risk
+whose mitigation due date is before the project's today. The KPI will be off
+unless you turn it on here. On the shell v2 overview, turning it on will replace
+the **Open risks** tile that counts only the projects you belong to.
+::::
 
 The exact definition of each KPI, and what the API returns when one cannot be
 computed, are on the [metric vocabulary](/features/metric-vocabulary/#program-rollup)
