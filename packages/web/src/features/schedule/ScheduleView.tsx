@@ -118,7 +118,7 @@ import { MilestonePulseOverlay } from './MilestonePulseOverlay';
 import { ScheduleLegend } from './ScheduleLegend';
 import { hasBaselineSlipMarks } from './engine/GanttRenderer';
 import { useScheduleKeyboard } from './useScheduleKeyboard';
-import { claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
+import { claimActUndo, claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { inferNearestSummaryParent } from './inferMilestoneParent';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useActiveBaselineDates, useBaselines, useCreateBaseline } from '@/hooks/useBaselines';
@@ -4953,6 +4953,15 @@ export function ScheduleView() {
     clearPin,
   ]);
   useScheduleKeyboard(keyBindings);
+
+  // While `mod+z` above reverses a paste or an outline act, `SeedBanner` must not
+  // also reverse the whole template apply on the same keypress (#2892).
+  const hasUndoableAct = newestUndoableEntry(trailEntries)?.operationId != null;
+  const ownsActUndo =
+    buildModeActive && (pasteMany.receipt ? pasteMany.receipt.canUndo === true : hasUndoableAct);
+  useEffect(() => {
+    if (ownsActUndo) return claimActUndo();
+  }, [ownsActUndo]);
 
   // Paste-many (#2724): a multi-row clipboard paste while sitting on a row
   // (not mid cell-edit, which keeps its own single-value paste) is intercepted

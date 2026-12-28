@@ -189,6 +189,8 @@ describe('WorkspaceEmailPage (writable)', () => {
     mockHooks({ frontend_base_url: '', frontend_base_url_configured: false });
     render(<WorkspaceEmailPage />);
     expect(screen.getByText(/Public URL not set/i)).toBeInTheDocument();
+    // Settings search links to "Public URL" either way, so the warning is its anchor.
+    expect(screen.getByRole('alert')).toHaveAttribute('data-settings-field', 'Public URL');
     expect(screen.getByText(/won.t open/i)).toBeInTheDocument();
     expect(screen.queryByLabelText('Public URL (read-only)')).not.toBeInTheDocument();
   });

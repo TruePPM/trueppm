@@ -271,3 +271,16 @@ def test_the_webhook_payload_shape_is_unchanged(
         "source",
         "closed_by",
     }
+
+
+def test_an_account_with_no_full_name_is_named_by_username(sprint: Sprint, requester: Any) -> None:
+    """Username-only accounts must not read as "Decided by someone" (#3461)."""
+    decider = _user(sprint.project, Role.ADMIN, None)
+    row = _injection(sprint, requester)
+    pending = _client(decider).get(f"/api/v1/tasks/{row.task_id}/")
+    assert pending.data["sprint_scope_changes"][0]["added_by_name"] == "requester"
+    res = _client(decider).post(f"/api/v1/scope-changes/{row.pk}/accept/", {}, format="json")
+    assert res.status_code == 200, res.data
+    log = _client(decider).get(f"/api/v1/sprints/{sprint.pk}/scope-changes/")
+    (event,) = log.data["events"]
+    assert (event["added_by_name"], event["decided_by_name"]) == ("requester", "decider")

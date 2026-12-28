@@ -77,10 +77,11 @@ export function isHelpShortcutClaimed(): boolean {
  * `⌘Z` / `Ctrl+Z`-ownership registry — the same mechanism as `?` above, for a
  * chord where getting it wrong destroys data rather than opening two dialogs.
  *
- * Three surfaces on the Schedule view bind ⌘Z to a *different* destructive undo,
- * and they are independently mountable siblings: the paste-many receipt strip
- * (`ScheduleView`), the template-apply banner (`SeedBanner`), and the CSV import
- * wizard's result step. Without arbitration one keypress ran two of them —
+ * Several surfaces bind ⌘Z to a *different* destructive undo while being
+ * independently mountable siblings. On the Schedule view: the paste-many receipt
+ * strip and the outline trail (`ScheduleView`), the template-apply banner
+ * (`SeedBanner`), and the CSV import wizard's result step. On the Product Backlog:
+ * the paste receipt and `SeedBanner`. Without arbitration one keypress ran two of them —
  * reverting a template apply *and* a CSV import, the second toast painted behind
  * the modal where nobody saw it (#2892).
  *
@@ -88,8 +89,12 @@ export function isHelpShortcutClaimed(): boolean {
  * never a sibling listener. And propagation order cannot arbitrate either,
  * because it depends on whether each site happened to attach to `document` or to
  * `window` — which no contract fixes. So precedence is explicit and the
- * innermost claimant wins: the wizard claims while its undo is live, and the two
- * outer handlers yield.
+ * innermost claimant wins. {@link claimUndoShortcut} is taken by a surface that
+ * every other handler yields to (the wizard, the backlog's paste receipt).
+ * {@link claimActUndo} is the tier below it, for the Schedule's paste receipt and
+ * trail: only `SeedBanner` yields to it, and those handlers themselves still yield
+ * to the wizard. One counter could not express that, because a handler checking the
+ * registry would yield to its own claim.
  */
 let undoShortcutClaims = 0;
 
@@ -107,4 +112,25 @@ export function claimUndoShortcut(): () => void {
 /** True when a nearer surface currently owns `⌘Z` and this handler must yield. */
 export function isUndoShortcutClaimed(): boolean {
   return undoShortcutClaims > 0;
+}
+
+let actUndoClaims = 0;
+
+/**
+ * Register that the user's most recent act (a paste, a structural edit) owns `⌘Z`
+ * ahead of `SeedBanner`'s template undo. Returns an idempotent release function.
+ */
+export function claimActUndo(): () => void {
+  actUndoClaims += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    actUndoClaims = Math.max(0, actUndoClaims - 1);
+  };
+}
+
+/** True when a more recent act owns `⌘Z` and the template-apply undo must yield. */
+export function isActUndoClaimed(): boolean {
+  return actUndoClaims > 0;
 }

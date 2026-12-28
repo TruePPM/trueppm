@@ -45,6 +45,8 @@ const UNLISTED = new Set([
   'Immediate peer',
   'X-Forwarded-For',
   'TRUEPPM_NUM_PROXIES',
+  // Rendered only for a hosted workspace that has one, so search cannot promise it.
+  'Subdomain',
 ]);
 
 describe('settings field registry (#2324)', () => {
@@ -65,6 +67,10 @@ describe('settings field registry (#2324)', () => {
         .map((label) => `${file}: ${label}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it('does not offer the Subdomain row, which most installs do not render', () => {
+    expect(SETTINGS_FIELDS.map((f) => f.label)).not.toContain('Subdomain');
   });
 
   it('every row names a section its scope rail really has', () => {

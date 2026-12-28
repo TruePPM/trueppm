@@ -8516,7 +8516,11 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 # for a per-item affordance on the board card and review panel.
                 "id": str(r.pk),
                 "item_name": r.item_name,
-                "added_by_name": r.added_by.get_full_name() if r.added_by else None,
+                "added_by_name": (
+                    (r.added_by.get_full_name() or r.added_by.get_username())
+                    if r.added_by
+                    else None
+                ),
                 "added_at": r.added_at.isoformat(),
                 "goal_impact": r.goal_impact,
                 # ADR-0102: the accept-gate outcome (pending|accepted|rejected; reverted is

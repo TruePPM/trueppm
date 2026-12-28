@@ -34,7 +34,6 @@ type Row = [SettingsFieldScope, string, string, string, string, string?];
 
 const ROWS: Row[] = [
   ['workspace', 'general', 'Workspace name', '', 'workspace/WorkspaceGeneralPage.tsx'],
-  ['workspace', 'general', 'Subdomain', 'url address', 'workspace/WorkspaceGeneralPage.tsx'],
   ['workspace', 'general', 'Workspace logo', 'brand image', 'workspace/WorkspaceGeneralPage.tsx'],
   ['workspace', 'general', 'Default timezone', 'time zone', 'workspace/WorkspaceGeneralPage.tsx'],
   [

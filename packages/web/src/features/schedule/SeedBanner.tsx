@@ -15,7 +15,7 @@ import {
 } from '@/hooks/useProjectTemplates';
 import { ROLE_ADMIN } from '@/lib/roles';
 import type { Task } from '@/types';
-import { isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
+import { isActUndoClaimed, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 
 interface SeedBannerProps {
   projectId: string;
@@ -110,7 +110,8 @@ export function SeedBanner({
       // template apply, with this banner's toast painted behind the open modal.
       // `preventDefault()` in the wizard cannot stop this listener — only
       // arbitration can.
-      if (isUndoShortcutClaimed()) return;
+      // A newer act (paste receipt, outline edit) also outranks undoing the apply.
+      if (isUndoShortcutClaimed() || isActUndoClaimed()) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&

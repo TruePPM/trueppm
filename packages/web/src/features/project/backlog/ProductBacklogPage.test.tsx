@@ -59,6 +59,9 @@ const h = vi.hoisted(() => ({
   applicationStatus: 'running' as string | undefined,
   excludedPhases: [] as { name: string }[],
   undoMutate: vi.fn(),
+  pasteUndo: vi.fn(),
+  /** The paste receipt `useBacklogPaste` holds; `null` when nothing was pasted. */
+  pasteReceipt: null as { canUndo: boolean; operationId: string; summary: object } | null,
   applyMutate: vi.fn(),
   // Captured DndContext callbacks — the drag machinery (reorder / reparent /
   // conflict) is unreachable via jsdom's pointer pipeline, so we mock the
@@ -187,6 +190,16 @@ vi.mock('@/hooks/useProjectTemplates', () => ({
   useDeleteUntouchedSeededTasks: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock('./useBacklogPaste', () => ({
+  useBacklogPaste: () => ({
+    handlePaste: () => false,
+    receipt: h.pasteReceipt,
+    undo: h.pasteUndo,
+    keep: vi.fn(),
+    isUndoing: false,
+    isPasting: false,
+  }),
+}));
 vi.mock('@/hooks/useSprints', () => ({
   useSprintsByState: () => ({ planned: h.planned }),
   useSprintForecast: () => ({ data: h.forecast, isLoading: false }),
@@ -460,6 +473,7 @@ beforeEach(() => {
   h.role = 300;
   h.applicationStatus = 'running';
   h.excludedPhases = [];
+  h.pasteReceipt = null;
   h.dnd = {};
   h.projectId = 'proj-1';
   h.labels = undefined;
@@ -762,6 +776,40 @@ describe('backlog seed banner', () => {
     h.projectId = 'proj-2';
     rerenderPage();
     expect(screen.queryByTestId('seed-banner')).not.toBeInTheDocument();
+  });
+
+  // One keypress must reverse one act: the paste receipt and the banner both bind ⌘Z.
+  it('gives ⌘Z to the paste receipt alone while the paste can be undone', () => {
+    h.applicationStatus = 'success';
+    h.pasteReceipt = {
+      canUndo: true,
+      operationId: 'op-1',
+      summary: {
+        rowCount: 2,
+        levelCount: 1,
+        matchedFields: [],
+        ignoredColumnCount: 0,
+        ignoredColumnNames: [],
+        needsDurationCount: 0,
+        unmatchedOwnerCount: 0,
+        ambiguousOwnerCount: 0,
+        droppedEstimateCount: 0,
+        estimatesRestricted: false,
+      },
+    };
+    setData(makeBacklog());
+    renderPage(SEED_URL);
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(h.pasteUndo).toHaveBeenCalledTimes(1);
+    expect(h.undoMutate).not.toHaveBeenCalled();
+  });
+
+  it('gives ⌘Z to the banner when there is no paste receipt', () => {
+    h.applicationStatus = 'success';
+    setData(makeBacklog());
+    renderPage(SEED_URL);
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(h.undoMutate).toHaveBeenCalledTimes(1);
   });
 
   it('offers no undo to a role the server would refuse', () => {

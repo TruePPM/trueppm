@@ -75,9 +75,15 @@ function registerSection(
   });
 }
 
+function LocationProbe() {
+  const { search, hash } = useLocation();
+  return <output data-testid="location">{`${search}${hash}`}</output>;
+}
+
 function renderShell(initialEntries: string[] = ['/projects/p1/settings']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
+      <LocationProbe />
       <Routes>
         <Route
           path="/projects/p1/settings"
@@ -2033,6 +2039,20 @@ describe('<SettingsShell> field-level filter (#2324)', () => {
     const list = screen.getByRole('list', { name: 'Matching settings in General' });
     expect(within(list).getByRole('button', { name: 'Timezone' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument();
+    fireEvent.keyDown(filter, { key: 'Enter' });
+    expect(screen.getByTestId('location')).toHaveTextContent('?field=Timezone#general');
+  });
+
+  it('Enter goes to the section, not a control, when the query names the section', () => {
+    renderShell();
+    const filter = screen.getByRole('searchbox', { name: 'Filter settings sections' });
+    // "al" is in "General" and also in a control's keywords ("alert slip").
+    fireEvent.change(filter, { target: { value: 'al' } });
+    const list = screen.getByRole('list', { name: 'Matching settings in General' });
+    expect(within(list).getAllByRole('button').length).toBeGreaterThan(0);
+    fireEvent.keyDown(filter, { key: 'Enter' });
+    expect(screen.getByTestId('location').textContent).not.toContain('field=');
+    expect(filter).toHaveValue('');
   });
 
   it('offers no control whose section is not in the rail', () => {

@@ -5468,7 +5468,11 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
                 ),
                 "item_name": r.item_name,
                 "story_points": (r.task.story_points if r.task_id is not None else None),
-                "added_by_name": r.added_by.get_full_name() if r.added_by else None,
+                "added_by_name": (
+                    (r.added_by.get_full_name() or r.added_by.get_username())
+                    if r.added_by
+                    else None
+                ),
                 "added_at": r.added_at.isoformat(),
                 "goal_impact": r.goal_impact,
                 "status": r.status,
@@ -5481,7 +5485,11 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
                 "current_start": _iso_or_none(current_start),
                 "current_finish": _iso_or_none(current_finish),
                 "reason": r.reason,
-                "decided_by_name": (r.decided_by.get_full_name() if r.decided_by else None),
+                "decided_by_name": (
+                    (r.decided_by.get_full_name() or r.decided_by.get_username())
+                    if r.decided_by
+                    else None
+                ),
                 "decided_at": r.decided_at.isoformat() if r.decided_at else None,
                 "decided_via": r.decided_via,
                 "decision_reason": r.decision_reason,

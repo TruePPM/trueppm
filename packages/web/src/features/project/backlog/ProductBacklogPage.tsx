@@ -97,6 +97,7 @@ import { SprintPlanningRail } from './SprintPlanningRail';
 import { StoryDetailDrawer } from './components/StoryDetailDrawer';
 import { QuickAddTypeSelector } from './components/QuickAddTypeSelector';
 import { useBacklogPaste } from './useBacklogPaste';
+import { claimUndoShortcut } from '@/hooks/useGlobalShortcut';
 import { quickAddNoun, type QuickAddType } from './quickAddTypes';
 import { PasteReceiptStrip } from '@/features/schedule/buildMode/pasteMany/PasteReceiptStrip';
 import { TypeBadge } from './components/TypeBadge';
@@ -727,7 +728,8 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // ⌘Z / Ctrl+Z reverses a paste while its receipt is up. A field holding text keeps
-  // the browser's own undo.
+  // the browser's own undo. The claim makes `SeedBanner`, mounted above, yield the
+  // chord, so one keypress cannot also reverse the template apply.
   const { undo: undoPaste, receipt: pasteReceipt } = paste;
   useEffect(() => {
     if (pasteReceipt?.canUndo !== true) return;
@@ -738,8 +740,12 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
       e.preventDefault();
       undoPaste();
     }
+    const release = claimUndoShortcut();
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      release();
+    };
   }, [pasteReceipt, undoPaste]);
 
   // Unified By-epic drag surface (ADR-0183): a single DndContext spans every

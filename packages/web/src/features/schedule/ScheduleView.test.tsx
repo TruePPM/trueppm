@@ -86,6 +86,7 @@ let mockApplicationUnreadable = false;
 let mockProjectId = 'project-1';
 vi.mock('@/hooks/useProjectTemplates', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
+  useUndoTemplateApplication: () => ({ mutate: undoTemplateApplyMock, isPending: false }),
   useTemplateApplication: (applicationId: string | null) => ({
     data:
       applicationId && !mockApplicationUnreadable && mockApplicationStatus !== undefined
@@ -377,7 +378,8 @@ vi.mock('@/hooks/useMsProjectImportExport', () => ({
     error: mockExportError,
   }),
 }));
-vi.mock('@/hooks/useGlobalShortcut', () => ({
+vi.mock('@/hooks/useGlobalShortcut', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   claimHelpShortcut: () => vi.fn(),
 }));
 // Read by the useProject / useScheduleTasks mocks above; only the preview specs set them.
@@ -453,10 +455,17 @@ vi.mock('@/features/grid/buildWbsTree', async (importOriginal) => {
     },
   };
 });
+// `null` = the real hook; the ⌘Z arbitration specs hand the view a receipt.
+let mockPasteMany: Record<string, unknown> | null = null;
+const undoTemplateApplyMock = vi.hoisted(() => vi.fn());
 vi.mock('./buildMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./buildMode')>();
   return {
     ...actual,
+    usePasteMany: (...args: Parameters<typeof actual.usePasteMany>) => {
+      const real = actual.usePasteMany(...args);
+      return mockPasteMany ? { ...real, ...mockPasteMany } : real;
+    },
     BuildModeProvider: ({
       api,
       children,
@@ -989,6 +998,8 @@ function renderSchedule(initialEntries: string[] = ['/']) {
 }
 
 beforeEach(() => {
+  mockPasteMany = null;
+  undoTemplateApplyMock.mockClear();
   mockTasks = FIXTURE_TASKS;
   mockLinks = FIXTURE_LINKS;
   matchPending = false;
@@ -4415,5 +4426,62 @@ describe('exact date entry during a keyboard reschedule', () => {
     act(() => datePopoverMock.confirm!('2027-03-01'));
     expect(commitRescheduleMock).toHaveBeenCalledExactlyOnceWith(target.id, '2027-03-01');
     expect(datePopoverMock.taskId).toBeNull();
+  });
+});
+
+// #2892 — `SeedBanner` and the schedule's own ⌘Z are both live on a fresh apply.
+describe('ScheduleView — ⌘Z reverses one act, not also the template apply', () => {
+  const pressUndo = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+
+  beforeEach(() => {
+    mockRole = ROLE_ADMIN;
+    mockApplicationStatus = 'success';
+  });
+
+  it('leaves the template apply alone while a paste can be undone', async () => {
+    const undo = vi.fn();
+    mockPasteMany = {
+      undo,
+      receipt: {
+        summary: {
+          rowCount: 2,
+          levelCount: 1,
+          matchedFields: [],
+          ignoredColumnCount: 0,
+          ignoredColumnNames: [],
+          needsDurationCount: 0,
+          unmatchedOwnerCount: 0,
+          ambiguousOwnerCount: 0,
+          droppedEstimateCount: 0,
+          estimatesRestricted: false,
+        },
+        columns: [],
+        operationId: 'op-1',
+        canUndo: true,
+      },
+    };
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndo();
+    act(() => capturedKeyBindings['mod+z']?.(new KeyboardEvent('keydown', { key: 'z' })));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves it alone while an outline act can be undone', async () => {
+    useTrailStore.setState({
+      entries: [{ id: 't1', operationId: 'op-2', undone: false, at: 0, label: 'Indented' }],
+    } as never);
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndo();
+    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  it('gives ⌘Z to the banner when nothing newer can be undone', async () => {
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndo();
+    expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
   });
 });
