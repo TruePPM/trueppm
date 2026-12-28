@@ -35,7 +35,7 @@ def unseed(apps: Any, schema_editor: Any) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0216_bundled_template_estimates"),
+        ("projects", "0217_show_cost_on_share_links"),
     ]
 
     operations = [

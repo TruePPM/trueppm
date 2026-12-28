@@ -269,7 +269,7 @@ BLOCKED_STARTER_SUFFIX = " (bundled)"
 def seed_blocked_bundled_templates(template_model: Any) -> None:
     """Write the starters :func:`seed_bundled_templates` skipped over a name clash (#5580).
 
-    Called by migration ``projects.0217``. 0145 matched on name alone, so a template
+    Called by migration ``projects.0219``. 0145 matched on name alone, so a template
     of the workspace's own with a starter's name stopped that starter being written.
     Runs after 0216, so it writes each starter with its estimates.
     That leaves one signature: the name is held, and no bundled row has it. A starter
