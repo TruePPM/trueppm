@@ -285,6 +285,10 @@ wait on a slipping task, unless the
 least one week). Each is a count the server returns, not one the page tallies,
 and each carries its definition and an "as of" time.
 
+From 0.5, if the program turns on the
+[Open risks KPI](/features/settings/program-rollup/), that tile will count every
+contributing project instead and state how many risks are unowned and overdue.
+
 The first three count only the projects you are a member of, because program
 roles do not grant access to a project's figures: counting a project you cannot
 open would let you work out its health or risk count by subtraction. The "of N"
