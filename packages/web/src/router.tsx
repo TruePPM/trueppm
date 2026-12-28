@@ -1150,7 +1150,7 @@ export const routes: RouteObject[] = [
                   },
                 ]),
               },
-              // Org-level resource catalog
+              // Org-level Directory (catalog of everyone)
               {
                 path: 'resources',
                 element: (
@@ -1160,7 +1160,7 @@ export const routes: RouteObject[] = [
                     </Suspense>
                   </AreaGate>
                 ),
-                handle: { title: 'Resource Catalog' } satisfies RouteHandle,
+                handle: { title: 'Directory' } satisfies RouteHandle,
               },
               // Shell v2 People destination: capacity heat map, roster second (#4761).
               // Flag off, it redirects to the v1 catalog above.

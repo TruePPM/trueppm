@@ -52,7 +52,7 @@ Those surfaces reach every project in the installation, and a project role canno
 bound them: project creation is deliberately open, so any account can hold Owner
 on a project of its own.
 
-The resource catalog is readable by any authenticated user, so the `email` field
+The [Directory](/features/resources/#the-directory) (`/api/v1/resources/`) is readable by any authenticated user, so the `email` field
 is **gated** to prevent org-wide address harvesting. From 0.4 only a workspace
 Admin receives `email` on catalog rows (previously any org admin), and a caller
 always sees their own email (`is_me: true`). For all other callers the `email`
@@ -63,7 +63,7 @@ applies to the list endpoint to bound bulk scraping; exceeding it returns
 `429 Too Many Requests`.
 
 :::caution[Catalog endpoints only]
-This gating covers the resource **catalog**. The project and program
+This gating covers the **Directory**. The project and program
 `resource-allocation` endpoints and `GET /api/v1/projects/{id}/export/` build their
 responses separately and still include `email` for resources attached to a project
 you administer.
@@ -565,7 +565,7 @@ and the team activity feed are tracked for a later release (#599). See
 
 `/api/v1/skills/`, `/api/v1/resource-skills/`, and
 `/api/v1/task-skill-requirements/` are documented alongside the rest of the
-resource catalog in [Resources](/features/resources/) — see that page for
+resource API in [Resources](/features/resources/) — see that page for
 the full CRUD surface and the skill-match warning codes.
 
 Every resource row carries a read-only `is_deleted` boolean. It is `false` on the default

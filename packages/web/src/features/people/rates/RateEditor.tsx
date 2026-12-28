@@ -49,8 +49,8 @@ function consequence(name: string, change: RateChange): string {
   const left = change.missing_rate_count_after;
   sentences.push(
     left === 0
-      ? 'Everyone in the catalog will have a rate.'
-      : `${left} in the catalog will ${rate === null ? '' : 'still '}have no rate.`,
+      ? 'Everyone in the Directory will have a rate.'
+      : `${left} in the Directory will ${rate === null ? '' : 'still '}have no rate.`,
   );
   return sentences.join(' ');
 }

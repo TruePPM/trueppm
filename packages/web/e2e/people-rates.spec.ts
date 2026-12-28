@@ -220,7 +220,7 @@ test.describe('People rates, desktop', () => {
     await page.getByRole('textbox', { name: 'Hourly rate (USD)' }).fill('118');
     await expect(page.getByTestId('rate-consequence')).toHaveText(
       'Saving costs all 312 of Diego’s logged hours at $118.00/h, past and future. ' +
-        'Adds $36,800.12 to cost to date. Everyone in the catalog will have a rate.',
+        'Adds $36,800.12 to cost to date. Everyone in the Directory will have a rate.',
     );
     await expectNoA11yViolations(page, testInfo);
     expect(saves).toHaveLength(0);

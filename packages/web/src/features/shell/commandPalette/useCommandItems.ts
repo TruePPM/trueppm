@@ -206,9 +206,9 @@ function buildCurrentItems(
 }
 
 // ---- People (global, query-gated) ------------------------------------------
-// Server-searched resources (ADR-0401/#1940). Selecting one opens the org resource
-// catalog pre-filtered to that name (`/resources?q=`) — there is no per-resource
-// detail route, so the catalog + seeded search is the destination.
+// Server-searched resources (ADR-0401/#1940). Selecting one opens the Directory
+// pre-filtered to that name (`/resources?q=`) — there is no per-resource
+// detail route, so the Directory + seeded search is the destination.
 function buildPeopleItems(peopleEnabled: boolean, people: PeopleData, go: Go): CommandItem[] {
   if (!peopleEnabled) return [];
   return (people ?? []).map((person) => ({
@@ -579,7 +579,7 @@ function buildActions(
  * `query` drives the global people tier (ADR-0401/#1940): a server-side
  * `/resources/?search=` fires only while the palette is open AND the query is
  * non-empty, so a cold or closed palette never pulls the whole catalog. People
- * results deep-link to the resource catalog pre-filtered.
+ * results deep-link to the Directory pre-filtered.
  */
 export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   const navigate = useNavigate();

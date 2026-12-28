@@ -129,7 +129,7 @@ function GrantTable() {
                 <th scope="row" className="py-2 pr-3 font-normal text-p1-text-1">
                   {g.user_name}
                 </th>
-                <td className="py-2 pr-3 text-p1-text-2">Everyone in the catalog</td>
+                <td className="py-2 pr-3 text-p1-text-2">Everyone in the Directory</td>
                 <td className="py-2 pr-3 text-p1-text-2">
                   {formatInstantDate(g.granted_at, 'medium')}
                   {g.granted_by_name && ` by ${g.granted_by_name}`}

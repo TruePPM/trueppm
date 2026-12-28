@@ -116,7 +116,7 @@ describe('RatesPanel', () => {
     await waitFor(() =>
       expect(consequence()).toHaveTextContent(
         'Saving costs all 312 of Diego’s logged hours at $118.00/h, past and future. ' +
-          'Adds $36,800.12 to cost to date. 1 in the catalog will still have no rate.',
+          'Adds $36,800.12 to cost to date. 1 in the Directory will still have no rate.',
       ),
     );
     expect(h.post.mock.calls).toEqual([
@@ -183,7 +183,7 @@ describe('RatesPanel', () => {
     await waitFor(() =>
       expect(consequence()).toHaveTextContent(
         'Saving leaves all 10 of Jon’s logged hours without a price. ' +
-          'Takes $1,040.00 off cost to date. 3 in the catalog will have no rate.',
+          'Takes $1,040.00 off cost to date. 3 in the Directory will have no rate.',
       ),
     );
     expect(h.post).toHaveBeenLastCalledWith('/resources/r2/rate/', {

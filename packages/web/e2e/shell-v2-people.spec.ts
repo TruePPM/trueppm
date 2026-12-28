@@ -207,7 +207,7 @@ test.describe('shell v2 People destination', () => {
     await expect(page.getByRole('grid', { name: 'Load by person and week' })).toBeVisible();
     await page.getByRole('tab', { name: 'Directory' }).click();
     await expect(page).toHaveURL(/\/people\?view=directory$/);
-    await expect(page.getByRole('searchbox', { name: 'Search resources' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search the Directory' })).toBeVisible();
 
     expect(
       await page.evaluate(() => (window as unknown as { codeSkeletons: string[] }).codeSkeletons),

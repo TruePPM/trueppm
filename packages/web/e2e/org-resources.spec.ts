@@ -207,7 +207,7 @@ test('resources page shows resource list', async ({ page }) => {
   await mockResourceRoutes(page);
   await seedAuthAndNavigate(page);
 
-  await expect(page.getByRole('list', { name: /resources/i }).first()).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Directory' }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /bob carter/i })).toBeVisible();
 });
@@ -429,7 +429,7 @@ test('resource controls meet the 44px touch-target floor on mobile (#2168)', asy
     expect(box!.height).toBeGreaterThanOrEqual(44);
   };
 
-  await atLeast44(page.getByRole('searchbox', { name: 'Search resources' }));
+  await atLeast44(page.getByRole('searchbox', { name: 'Search the Directory' }));
   await atLeast44(page.getByRole('button', { name: '+ Add resource' }));
 
   // The switch's tap area is its wrapping label (the 14px checkbox is decorative).
@@ -525,7 +525,7 @@ test('a search that excludes the selected person does not reselect or rewrite th
     'true',
   );
 
-  await page.getByLabel('Search resources').fill('bob');
+  await page.getByLabel('Search the Directory').fill('bob');
   await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
     'aria-pressed',
     'false',

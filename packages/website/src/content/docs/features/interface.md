@@ -528,8 +528,8 @@ Other changes you will notice with the flag on:
     step, and then reads "Capacity is your home screen." With the flag off,
     `/home` sends you to your usual landing page.
 - **People is the capacity view.** The rail's **People** item opens `/people` on
-  a load-by-person-by-week heat map, with the resource catalog as its
-  **Directory** tab. See
+  a load-by-person-by-week heat map, with the [Directory](/features/resources/#people-directory-team-and-members) as its
+  second tab. See
   [Load across your projects](/features/resources/#load-across-your-projects-people).
 - **A forecast view.** `/projects/<project>/forecast` shows the project's
   Monte Carlo finish-date curve with its P50, P80 and P95 dates, when the

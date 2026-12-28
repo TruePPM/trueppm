@@ -1,11 +1,11 @@
 ---
 title: Resources & Skills
-description: Maintain a Workspace resource catalog with skills and proficiency, build per-project rosters, and assign people to tasks with fractional capacity — with skill-fit and overallocation warnings.
+description: Maintain the Workspace Directory of people and other resources with skills and proficiency, build per-project rosters, and assign people to tasks with fractional capacity — with skill-fit and overallocation warnings.
 documentedFor: "0.5"
 ---
 
 This is for a resource manager or PM who staffs projects and wants to see who's available and who's overloaded. TruePPM models the people who do the work as **resources**. Resources live in a
-Workspace-wide catalog, carry **skills** at a proficiency level, join a **project
+Workspace-wide [Directory](#the-directory), carry **skills** at a proficiency level, join a **project
 roster**, and get **assigned to tasks** at a fractional capacity. When you assign someone,
 TruePPM surfaces soft warnings if their skills don't match the task or if they're
 overcommitted.
@@ -16,14 +16,31 @@ edition. **Cross-program** resource leveling and portfolio-wide heat maps are pa
 Enterprise edition.
 :::
 
-## The resource catalog
+## People, Directory, Team and Members
+
+Four names, four different things:
+
+| Name | What it is |
+|---|---|
+| **People** | The workspace destination for capacity, the Directory and rates. It arrives with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag). |
+| **Directory** | The catalog of everyone, and of anything else you can assign: one record per resource, workspace-wide. |
+| **Team** | The people booked on one project, also called its roster. |
+| **Members** / **Access** | Login accounts and the role each one holds. Workspace accounts are under **Settings → Members**; who can open a project or program is under its **Settings → Access**. |
+
+A Directory record is not a login account, and being on a Team does not by itself grant access.
+
+:::note[Ships in 0.5]
+The name **Directory** lands in 0.5. In 0.4 that page is called **Resource Catalog**, and there is no **People** destination.
+:::
+
+## The Directory
 
 A **resource** has a name, email, job role, an optional calendar (to model individual
 availability), and a **max units** value expressing capacity — `1.0` is a full-time
 equivalent, `0.5` is half-time. Resources are Workspace-level: create them once and use
 them across projects.
 
-Selecting a person in the catalog adds `?person=<id>` to the address, so a person can be
+Selecting a person in the Directory adds `?person=<id>` to the address, so a person can be
 linked and survives a reload, even when that person is beyond the first page of the list; on a
 phone the link opens their details directly. A link naming someone who no longer exists or is
 deactivated opens the list with the first person selected and drops `?person=`. When more people exist than one page returns, a line under the list
@@ -31,7 +48,7 @@ reads "Showing N of M people" — search to narrow it.
 
 :::note[Ships in 0.5]
 The `?person=` link and the "Showing N of M people" line land in 0.5. In the current release
-a selection is not kept in the address, and a long catalog is cut off without a notice.
+a selection is not kept in the address, and a long list is cut off without a notice.
 :::
 
 A resource can also carry an **employee ID** — your organization's own reference for the
@@ -66,13 +83,13 @@ tagged with a skill — those writes are refused rather than silently creating a
 view would show.
 
 :::caution[Deactivating a resource is not off-boarding]
-Deactivating a resource only changes the *catalog* record. It does **not** revoke the
+Deactivating a resource only changes the *Directory* record. It does **not** revoke the
 person's login, their project memberships (so their role on every project, and any
 organization-level authority derived from it, stays in place), or their API tokens. To
 off-board someone, deactivate the member in **Settings → Members** (which also revokes
 their sessions and Personal Access Tokens) and remove or downgrade their project
-memberships under each project's **Settings → Members**. The deactivate confirmation in the
-Workspace catalog says the same.
+memberships under each project's **Settings → Access**. The deactivate confirmation in the
+Directory says the same.
 :::
 
 **Restoring** the resource reverses all of it, including the roster memberships the
@@ -172,12 +189,12 @@ file.
 
 ## Assignments across projects
 
-Opening a person's card in the Workspace resource catalog will answer the first
+Opening a person's card in the Directory will answer the first
 question a resource manager has — *what is this person working on?* The detail
 panel will gain an **Assignments** section that lists every task the resource is
 assigned to, **across every project**, grouped by project. Each task row links to
 that task in its project schedule, and each project heading links to that project's
-allocation view, so you can drill from the catalog straight into the work.
+allocation view, so you can drill from the Directory straight into the work.
 
 ![Program resource contention: people staffed across projects in overlapping windows, flagged over-allocated by week](../../../assets/screenshots/program-resources.webp)
 
@@ -449,8 +466,8 @@ you read load one project at a time, on that project's resource heatmap.
 
 With shell v2 on, the rail's **People** item opens `/people` on the **Capacity**
 tab: a heat map with one row per person and one column per week, eight weeks from
-the current one. The roster you know as the resource catalog is the second tab,
-**Directory**. Workspace admins and Rate editors also get a
+the current one. The [Directory](#the-directory) is the second tab,
+labelled **Directory**. Workspace admins and Rate editors also get a
 [**Rates**](/features/cost-model/#people--rates) tab. A person's cell is their load that week across every project where
 you hold the **Scheduler** role or above. That is the same role you need to read a
 project's own resource heatmap, so this view never shows you load you could not
@@ -625,13 +642,13 @@ projects cannot be checked. It cannot save a booking or accept an overage.
 
 ## What a resource manager can do today
 
-1. Maintain the Workspace resource catalog (name, role, capacity, calendar). From
+1. Maintain the Directory (name, role, capacity, calendar). From
    0.4, email addresses can be **set only by a workspace Admin** — creating and
    editing a catalog row needs the workspace Admin role (a Project Manager or Project
    Admin no longer can), and a write that includes `email` is held to the same floor
    that already governs reading it back. The seed import and MS Project import can
    still create catalog rows without it, by design (see the import exception below). Anywhere the
-   resource serializer renders a resource — the Workspace catalog **and** a
+   resource serializer renders a resource — the Directory **and** a
    project's roster (`resource_detail` on `GET /api/v1/project-resources/` expands
    the same serializer) — email is not returned to anyone except a workspace Admin
    and the person the resource represents. Both surfaces are readable by every
@@ -652,7 +669,7 @@ projects cannot be checked. It cannot save a booking or accept an overage.
    your email next to a resource already linked to you, tasks assigned to that
    duplicate counted as yours by email before the upgrade; after it, they drop out of
    your Board **My tasks** because the duplicate stays unlinked. From 0.5, a workspace
-   Admin will link and unlink a resource in **People › Resources**: select the
+   Admin will link and unlink a resource in **People › Directory**: select the
    resource, then under **Linked account** choose **Link account** and pick a
    workspace member, or choose **Unlink**. A resource created after the upgrade (in
    the catalog, through the API, or by MS Project import) starts unlinked and becomes
@@ -680,7 +697,7 @@ projects cannot be checked. It cannot save a booking or accept an overage.
    and restore reverses both (shipped in 0.4). Remove them from a roster (cascading
    task assignments when forced).
 
-**Deactivating or restoring a resource in the Workspace catalog requires the
+**Deactivating or restoring a resource in the Directory requires the
 workspace Admin role (since 0.4)** — it soft-deletes a shared record and recalculates
 the schedule of every project that person is assigned to, including projects the
 actor cannot see. Taking someone off *your* project's roster is unchanged and stays

@@ -319,7 +319,7 @@ deprecation window rather than being removed outright:
    can grant itself by creating a project. A deprecation window on a field in that position
    would mean publishing a known disclosure for another release.
 
-   A client reading `resources[].email` from either endpoint should read the resource catalog
+   A client reading `resources[].email` from either endpoint should read the Directory (`/api/v1/resources/`)
    (`GET /api/v1/resources/`) instead, where the field is gated. Nothing else about either
    response changes.
 

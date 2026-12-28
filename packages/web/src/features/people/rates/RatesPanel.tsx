@@ -147,7 +147,7 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
         <p className="m-0 text-sm text-p1-text-2">
           {missingOnly
             ? 'Nobody is missing a rate.'
-            : 'No people in the catalog yet. Add them in Directory, then set their rates here.'}
+            : 'No one is in the Directory yet. Add people there, then set their rates here.'}
         </p>
       ) : phone ? (
         <ul aria-label="Rates" className="m-0 flex list-none flex-col p-0">
