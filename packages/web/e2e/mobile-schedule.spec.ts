@@ -70,9 +70,28 @@ const TASKS = [
   },
 ];
 
+const TEMPLATE = {
+  id: 'tpl-5579-0000-0000-0000-000000000001',
+  name: 'House shape',
+  description: 'Design, build, hand over',
+  source_kind: 'workspace',
+  provenance: 'Workspace',
+  carries: ['structure'],
+  methodology: 'WATERFALL',
+  task_count: 6,
+  version: 1,
+  program: null,
+  published_at: '2026-08-01T00:00:00Z',
+};
+
+/** What the template list answers; empty unless a test sets it. */
+let templateResults: unknown[] = [];
+
 async function gotoMobileSchedule(
   page: Page,
   tasks: Record<string, unknown>[] = TASKS,
+  /** The caller's project role; absent, the membership read answers no row. */
+  role?: number,
 ): Promise<void> {
   await page.setViewportSize(VIEWPORT);
   await page.addInitScript(() => {
@@ -96,6 +115,11 @@ async function gotoMobileSchedule(
   // falling through and 401ing, which trips the token-refresh session
   // teardown and races the page render (#2366). Routes below win.
   await setupCatchAll(page);
+  await page.route('**/api/v1/project-templates/**', (r) =>
+    r.fulfill(
+      json({ count: templateResults.length, next: null, previous: null, results: templateResults }),
+    ),
+  );
 
   await page.route('**/api/v1/projects/', (r) =>
     r.fulfill(
@@ -205,7 +229,9 @@ async function gotoMobileSchedule(
   );
   await page.route('**/api/v1/workspace/', (r) => r.fulfill(json({ name: 'E2E' })));
   await page.route('**/api/v1/programs/**', (r) => r.fulfill(json(page0)));
-  await page.route('**/api/v1/projects/*/members/**', (r) => r.fulfill(json([])));
+  await page.route('**/api/v1/projects/*/members/**', (r) =>
+    r.fulfill(json(role === undefined ? [] : [{ id: 'mem1', role, role_label: 'Member' }])),
+  );
   await page.route('**/api/v1/projects/*/sprints/**', (r) => r.fulfill(json(page0)));
   await page.route('**/api/v1/projects/*/velocity/**', (r) => r.fulfill(json({ sprints: [] })));
   await page.route('**/api/v1/projects/*/monte-carlo/latest/**', (r) =>
@@ -332,6 +358,72 @@ test.describe('Mobile Schedule surface (#1671)', () => {
 
   test('renders the empty state for a project with no tasks', async ({ page }) => {
     await gotoMobileSchedule(page, []);
+    await expect(page.getByRole('heading', { name: 'No items yet' })).toBeVisible({
+      timeout: 10_000,
+    });
+  });
+
+  // #5579 — the phone card is an entry point to the same template sheet as the desktop.
+  test('a Project Manager applies a template from the empty card, with 44px targets', async ({
+    page,
+  }) => {
+    templateResults = [TEMPLATE];
+    await gotoMobileSchedule(page, [], 300);
+    const applied: string[] = [];
+    await page.route(`**/api/v1/project-templates/${TEMPLATE.id}/apply/`, (r) => {
+      applied.push(r.request().method());
+      return r.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ queued: true, application: 'app-5579' }),
+      });
+    });
+    await page.route('**/api/v1/template-applications/app-5579/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'app-5579',
+          template: TEMPLATE.id,
+          template_name: TEMPLATE.name,
+          project: PROJECT_ID,
+          status: 'pending',
+          excluded_phases: [],
+          result_summary: {},
+          error_detail: '',
+        }),
+      }),
+    );
+
+    const offer = page.getByRole('button', { name: 'Apply a template' });
+    await expect(offer).toBeVisible({ timeout: 10_000 });
+    expect((await offer.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await offer.click();
+
+    const sheet = page.getByRole('dialog', { name: 'Apply a template' });
+    await sheet.getByRole('radio', { name: /House shape/ }).click();
+    for (const button of await sheet.getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(VIEWPORT.width);
+    }
+    await sheet.getByRole('button', { name: 'Apply template' }).click();
+    await expect(sheet).toBeHidden();
+    expect(applied).toEqual(['POST']);
+  });
+
+  test('the sheet says so when there are no templates', async ({ page }) => {
+    templateResults = [];
+    await gotoMobileSchedule(page, [], 300);
+    await page.getByRole('button', { name: 'Apply a template' }).click({ timeout: 10_000 });
+    await expect(
+      page.getByRole('dialog', { name: 'Apply a template' }).getByText('No templates yet'),
+    ).toBeVisible();
+  });
+
+  test('a Member is not offered a template', async ({ page }) => {
+    await gotoMobileSchedule(page, [], 100);
+    await expect(page.getByRole('button', { name: 'Apply a template' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'No items yet' })).toBeVisible({
       timeout: 10_000,
     });

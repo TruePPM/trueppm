@@ -102,6 +102,7 @@ import { PasteReceiptStrip } from '@/features/schedule/buildMode/pasteMany/Paste
 import { TypeBadge } from './components/TypeBadge';
 import { NotInSprintStrip } from './NotInSprintStrip';
 import { BacklogSeedingState } from './BacklogSeedingState';
+import { SeedBanner } from '@/features/schedule/SeedBanner';
 import { SeedFailureBanner } from '@/features/schedule/SeedFailureBanner';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import {
@@ -601,6 +602,9 @@ function backlogSubtitle(allStories: Task[], hasScore: boolean): string {
   return parts.join(' · ');
 }
 
+/** The delete-untouched sweep is a Schedule affordance; see `SeedBanner`. */
+const NO_SEEDED_TASKS: readonly Task[] = [];
+
 export function ProductBacklogPage() {
   const breakpoint = useBreakpoint();
   const projectId = useProjectId();
@@ -625,6 +629,18 @@ export function ProductBacklogPage() {
           currentRole={currentRole}
           onRetried={seed.handleRetried}
           onDismiss={seed.dismissFailure}
+        />
+      )}
+      {/* The success counterpart (#5579): says what a partial apply left out, which
+          an agile project would otherwise never be told. Renders nothing until the
+          application succeeds. */}
+      {projectId && seed.applicationId && (
+        <SeedBanner
+          projectId={projectId}
+          applicationId={seed.applicationId}
+          tasks={NO_SEEDED_TASKS}
+          currentRole={currentRole}
+          onDismiss={seed.dismiss}
         />
       )}
       <div className="min-h-0 flex-1">

@@ -645,8 +645,20 @@ vi.mock('./TaskListPanel', () => ({
   },
 }));
 vi.mock('./mobile/MobileSchedule', () => ({
-  MobileSchedule: ({ onAddTask, seeding }: { onAddTask: () => void; seeding?: boolean }) => (
-    <div data-testid="mobile-schedule" data-seeding={String(seeding ?? false)}>
+  MobileSchedule: ({
+    onAddTask,
+    seeding,
+    templateApply,
+  }: {
+    onAddTask: () => void;
+    seeding?: boolean;
+    templateApply?: object;
+  }) => (
+    <div
+      data-testid="mobile-schedule"
+      data-seeding={String(seeding ?? false)}
+      data-template-apply={String(templateApply !== undefined)}
+    >
       <button type="button" onClick={onAddTask}>
         mobile add task
       </button>
@@ -3491,6 +3503,36 @@ describe('ScheduleView — apply a template from the blank canvas (#3423)', () =
     mockArchived = true;
     renderSchedule();
     expect(offer()).toBeNull();
+  });
+
+  it.each([
+    [ROLE_ADMIN, false, 'true'],
+    [ROLE_MEMBER, false, 'false'],
+    [ROLE_ADMIN, true, 'false'],
+  ])(
+    'hands the phone surface the offer by role %s, archived %s (#5579)',
+    (role, archived, want) => {
+      mockTasks = [];
+      mockLinks = [];
+      mockRole = role;
+      mockArchived = archived;
+      mockMobile = true;
+      renderSchedule();
+      expect(screen.getByTestId('mobile-schedule')).toHaveAttribute('data-template-apply', want);
+    },
+  );
+
+  it.each([
+    [ROLE_ADMIN, true],
+    [ROLE_MEMBER, false],
+  ])('offers it on the Agile empty state by role %s (#5579)', (role, shown) => {
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = role;
+    mockEffectiveMethodology = 'AGILE';
+    renderSchedule();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
+    expect(offer() !== null).toBe(shown);
   });
 
   it('is not offered once the project has rows', () => {

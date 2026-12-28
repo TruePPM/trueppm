@@ -80,7 +80,8 @@ export function ApplyTemplateSheet({
       aria-describedby="apply-template-body"
       tabIndex={-1}
       data-testid="apply-template-sheet"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-overlay p-4 focus:outline-none motion-safe:animate-scrim-fade"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-overlay p-4 focus:outline-none motion-safe:animate-scrim-fade
+        max-md:[&_button]:min-h-11 max-md:[&_input:not([type=checkbox])]:min-h-11"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

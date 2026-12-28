@@ -7782,7 +7782,13 @@ function ScheduleMainAreaEmptyState({
     // After the seeding wait, which is a truer answer while a template is still
     // writing. No blank canvas or build affordances here: an Agile team plans in
     // the Grid and in iterations.
-    return <AgileScheduleEmptyState projectId={projectId} iterationPlural={itl.plural} />;
+    return (
+      <AgileScheduleEmptyState
+        projectId={projectId}
+        iterationPlural={itl.plural}
+        templateApply={readOnly ? undefined : templateApply}
+      />
+    );
   }
   if (buildModeActive) {
     // #2733: a blank project is a canvas, not a card. The horizon draws
@@ -8006,6 +8012,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         onAddTask={() => setShowAddForm(true)}
         effectiveMethodology={effectiveMethodology}
         seeding={scheduleSeeding}
+        templateApply={readOnly ? undefined : props.templateApply}
         v2={props.mobileV2 ?? undefined}
         rowModes={rowModes}
         defaultMode={defaultMode}

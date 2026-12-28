@@ -57,6 +57,8 @@ const h = vi.hoisted(() => ({
   role: 300 as number | null,
   /** `undefined` = the first poll has not resolved yet. */
   applicationStatus: 'running' as string | undefined,
+  excludedPhases: [] as { name: string }[],
+  undoMutate: vi.fn(),
   applyMutate: vi.fn(),
   // Captured DndContext callbacks — the drag machinery (reorder / reparent /
   // conflict) is unreachable via jsdom's pointer pipeline, so we mock the
@@ -170,7 +172,8 @@ vi.mock('@/hooks/useProjectTemplates', () => ({
           template_version: 1,
           project: 'proj-1',
           status: h.applicationStatus,
-          result_summary: {},
+          ...(h.excludedPhases.length > 0 && { excluded_phases: h.excludedPhases }),
+          result_summary: { dependencies_excluded: h.excludedPhases.length },
           error_detail: 'Template structure is no longer valid.',
           created_at: '2026-08-05T00:00:00Z',
           completed_at: null,
@@ -180,6 +183,8 @@ vi.mock('@/hooks/useProjectTemplates', () => ({
     isPending: applicationId !== null && h.applicationStatus === undefined,
   }),
   useApplyTemplate: () => ({ mutate: h.applyMutate, isPending: false }),
+  useUndoTemplateApplication: () => ({ mutate: h.undoMutate, isPending: false }),
+  useDeleteUntouchedSeededTasks: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock('@/hooks/useSprints', () => ({
@@ -454,6 +459,7 @@ beforeEach(() => {
   h.createEpicError = false;
   h.role = 300;
   h.applicationStatus = 'running';
+  h.excludedPhases = [];
   h.dnd = {};
   h.projectId = 'proj-1';
   h.labels = undefined;
@@ -733,6 +739,47 @@ describe('DesktopGroomingView data gates', () => {
 // application's real status — the same contract `ScheduleView` has.
 const SEED_URL = ['/?templateApplication=app-1'];
 
+// #5579 — an agile project is told what a partial apply left out.
+describe('backlog seed banner', () => {
+  it('says what was left out once the apply succeeds, and can be dismissed', () => {
+    h.applicationStatus = 'success';
+    h.excludedPhases = [{ name: 'Hardening' }];
+    setData(makeBacklog());
+    renderPage(SEED_URL);
+    expect(screen.getByTestId('seed-banner-left-out')).toHaveTextContent(
+      'Left out: Hardening. 1 link went with it',
+    );
+    expect(screen.queryByTestId('seed-banner-delete-untouched')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss seed banner' }));
+    expect(screen.queryByTestId('seed-banner')).not.toBeInTheDocument();
+  });
+
+  it('does not carry the banner over to another project', () => {
+    h.applicationStatus = 'success';
+    setData(makeBacklog());
+    const { rerenderPage } = renderPage(SEED_URL);
+    expect(screen.getByTestId('seed-banner')).toBeInTheDocument();
+    h.projectId = 'proj-2';
+    rerenderPage();
+    expect(screen.queryByTestId('seed-banner')).not.toBeInTheDocument();
+  });
+
+  it('offers no undo to a role the server would refuse', () => {
+    h.applicationStatus = 'success';
+    h.role = 100;
+    setData(makeBacklog());
+    renderPage(SEED_URL);
+    expect(screen.getByTestId('seed-banner')).toBeInTheDocument();
+    expect(screen.queryByTestId('seed-banner-undo')).not.toBeInTheDocument();
+  });
+
+  it('is absent while the apply is still running and without an application', () => {
+    setData(makeBacklog());
+    renderPage(SEED_URL);
+    expect(screen.queryByTestId('seed-banner')).not.toBeInTheDocument();
+  });
+});
+
 describe('backlog seeding state', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -907,6 +954,7 @@ describe('backlog seed failure', () => {
     h.applyMutate.mockImplementation(
       (_vars: unknown, opts: { onSuccess: (d: { application: string }) => void }) => {
         h.applicationStatus = 'running';
+        h.excludedPhases = [];
         opts.onSuccess({ application: 'app-2' });
       },
     );

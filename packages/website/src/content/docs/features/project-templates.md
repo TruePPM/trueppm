@@ -194,8 +194,12 @@ You have three ways forward:
   written, so this project is no different from any other new one.
 - **Start again from a different template** by creating a new project from the
   gallery. From 0.5 you will also be able to choose another template for this same
-  project on a desktop screen, unless the project is agile: see
+  project: see
   [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
+
+From 0.5 an agile template will show the same banner above the **Product Backlog**,
+including what you left out. The **Delete untouched rows** sweep will not be offered
+there.
 
 Dismiss the banner with **×** once you have decided. It appears on phones too,
 above the "No items yet" card on the Schedule and the empty-backlog card on the
@@ -215,8 +219,9 @@ rows will arrive the same way, with the same banner and the same undo.
 While that first template is still being written, a second one will be refused, even
 after you reload the page or from the API. Wait for it to finish.
 
-The entry will be on the desktop Schedule only. Phone-sized screens will not offer it, and
-neither will an agile project.
+Phone-sized screens will offer it too, on the Schedule's **No items yet** card. An
+agile project with nothing dated will offer it on its empty Schedule, on any screen.
+The empty Product Backlog will not offer it.
 
 - You will need the **Project Manager** role or above on the project. An archived
   project will not offer it.

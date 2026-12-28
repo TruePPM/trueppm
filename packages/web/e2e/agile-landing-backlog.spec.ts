@@ -143,7 +143,12 @@ const APPLICATION_SUCCESS = {
  */
 async function mockApplication(
   page: import('@playwright/test').Page,
-  opts: { status?: string; template?: string | null; errorDetail?: string } = {},
+  opts: {
+    status?: string;
+    template?: string | null;
+    errorDetail?: string;
+    excludedPhases?: { wbs_path: string; name: string }[];
+  } = {},
 ) {
   const status = opts.status ?? 'success';
   await page.route(`**/api/v1/template-applications/${APPLICATION_ID}/`, (route) => {
@@ -154,6 +159,10 @@ async function mockApplication(
       body: pj({
         ...APPLICATION_SUCCESS,
         status,
+        ...(opts.excludedPhases && {
+          excluded_phases: opts.excludedPhases,
+          result_summary: { ...APPLICATION_SUCCESS.result_summary, dependencies_excluded: 2 },
+        }),
         template: opts.template === undefined ? APPLICATION_SUCCESS.template : opts.template,
         // A real `failed` row always carries a reason (or an empty string); the
         // success fixture's '' would make the verbatim-surfacing assertion vacuous.
@@ -293,6 +302,20 @@ test.describe('Agile landing — the backlog stands itself up (#2734)', () => {
     // Waterfall creation vocabulary from the Start sheet does not leak onto the
     // landing itself.
     await expect(page.getByText('Planning model')).not.toBeVisible();
+  });
+
+  // #5579. An agile project never sees the Schedule's banner, so the backlog says it.
+  test('a partial apply says what was left out on the backlog', async ({ page }) => {
+    await setup(page);
+    await mockApplication(page, { excludedPhases: [{ wbs_path: '3', name: 'Hardening' }] });
+    await page.goto(BACKLOG_SEED_URL);
+
+    await expect(page.getByTestId('seed-banner-left-out')).toHaveText(
+      'Left out: Hardening. 2 links went with it, so check what the remaining phases wait on.',
+      { timeout: 10_000 },
+    );
+    await page.getByRole('button', { name: 'Dismiss seed banner' }).click();
+    await expect(page.getByTestId('seed-banner')).toBeHidden();
   });
 
   // #3422. The state a user lands in between the 202 and the first row arriving.
