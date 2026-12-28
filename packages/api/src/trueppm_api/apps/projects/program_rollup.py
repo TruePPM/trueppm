@@ -15,9 +15,8 @@ Design (ADR-0088, amended by ADR-1314 for #4779):
 - **``program_health`` is the SPI ``schedule_health`` rollup (ADR-0088).** Each
   contributing project's schedule performance band (the SPI proxy) combined under
   the aggregation policy. It is deliberately NOT a rollup of the project health
-  band (``views.compute_health_band``): that band reads critical whenever any open
-  leaf sits on the critical path, which on real CPM data is nearly every project
-  with open work, so rolling it up would read Critical for nearly every program.
+  band: that one is the worst child's P80 against its commitment, and ships beside
+  this figure as ``health_band`` (``health_band.program_health_facts``, ADR-1464).
   ``Program.health`` (the manager's filed report) does not feed this payload, as
   before #4779.
 - **``p80_completion``** is the latest P80 among the contributing projects' own
@@ -607,6 +606,7 @@ def program_project_rows(
     """
     from trueppm_api.apps.projects.lifecycle import visible_projects
     from trueppm_api.apps.projects.metric_provenance import (
+        active_baseline_commitments,
         forecast_commitment_facts,
         latest_forecast_by_project,
     )
@@ -647,6 +647,7 @@ def program_project_rows(
     }
 
     rows: list[dict[str, Any]] = []
+    baselines = active_baseline_commitments(readable_ids)
     for project in projects:
         row: dict[str, Any] = {
             "id": str(project.id),
@@ -673,6 +674,7 @@ def program_project_rows(
                 p80=p80,
                 p80_at_day_start=forecast["p80_at_day_start"] if forecast else None,
                 calendar_for=_calendar_for(project),
+                baseline_commitment=baselines.get(str(project.id)),
             )
             lead = project.lead
             update = latest_updates.get(project.id)

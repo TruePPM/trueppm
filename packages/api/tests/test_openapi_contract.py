@@ -1705,6 +1705,20 @@ def test_every_anonymous_operation_resolves_to_a_view_that_allows_any(schema: di
 # The schema must say so: no `personalApiTokenAuth`, and the refusal 403 declared.
 # ---------------------------------------------------------------------------
 
+
+def test_a_human_only_refusal_documents_its_own_reason(schema: dict) -> None:
+    """These 403s are marked ``identity``, and say which decision takes a person."""
+    for path in (
+        "/api/v1/projects/{id}/commit/",
+        "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/",
+        "/api/v1/projects/{project_pk}/baseline-decisions/",
+    ):
+        refused = schema["paths"][path]["post"]["responses"]["403"]
+        props = refused["content"]["application/json"]["schema"]["properties"]
+        assert "requires a person" in props["detail"]["example"], path
+        assert props["refusal"]["properties"]["reason"]["example"] == "identity", path
+
+
 _TOKEN_REFUSED_OPERATIONS = [
     ("post", "/api/v1/workspace/invites/"),
     ("delete", "/api/v1/workspace/invites/{invite_id}/"),

@@ -2,9 +2,66 @@
 
 ## Status
 
-Proposed (2026-11-22)
+Accepted (2026-12-27)
 
-> **Implementation status (2026-11-22):** design only. Verified on `main`:
+> **Implementation status (2026-12-27):** implemented for 0.5 (#3901). Two readings of this
+> ADR to know: the program band ships as `health_band` beside `program_health`, which stays
+> the ADR-0088 schedule rollup; and the Work list shows project badges only so far, because
+> no endpoint serves many programs' bands in one read. Program badges on the Work list are
+> deferred to #5583.
+>
+> **Rulings (2026-12-27, maintainer):**
+> - **The commitment order in Decision 1 stands.** The active baseline comes first, so taking
+>   a new baseline moves health even when the commitment tick is off.
+> - **The per-band counts on My Work's "My projects" strip stay.** They cover only the
+>   reader's own projects, so they are a personal view and not the workspace total that
+>   Decision 5 leaves to Enterprise. The Work list still shows no counts.
+> - **A token may not move the line health is measured against.** Two related paths stay
+>   open and are tracked in #5584 (last ruling below). The guard on
+>   `Project.commitment_date` was not enough, because sources 1 and 3 were still writable.
+>   Committing a plan, activating a baseline, deleting the active one, writing a program's
+>   `target_date`, and importing an active baseline all take a person. So does moving a
+>   project between programs, or deleting, splitting or restoring a program, when a
+>   project's commitment is that program's date, and deleting a project that holds a
+>   commitment (below). A refused attempt is a `refused`
+>   `AgentAction`. Left open on purpose, because the date does not move: capturing a
+>   comparison baseline, loading a bundled sample, and shifting a sample's dates (the
+>   plan, its saved forecasts and its commitment move together).
+> - **A rebuild is judged by what it replaces, not by what it carries (2026-12-27).** A seed
+>   import with `replace` trashes every project of the old program and builds new ones
+>   from the document. A document with no commitment in it passed the import guard, and
+>   the rebuilt project came back with nothing to be measured against. So a token is
+>   refused when the program being replaced has a target date, or a live project in it
+>   has a commitment date or an active baseline. The check runs again under the row
+>   locks, before the teardown, and the worker that fills the new program deletes
+>   nothing. Loading a sample over the copy the caller already has is the same teardown
+>   and stays open: every bundled sample ships active baselines, so the guard would
+>   refuse every token reload while remove-then-load still got there, and the rebuild
+>   carries the bundled file's commitments, never the caller's. A commitment a person
+>   changed on a sample project is therefore reset by a token's reload.
+> - **No token may delete a project that holds a commitment (2026-12-27).** This reverses
+>   an earlier note here that left deleting open, because a new project "has no commitment".
+>   That is false in a program with a target date: one token deleted a critical project
+>   with its own date of June 12, created another in the same program, and the new one was
+>   measured against the program's August 11 and read on track. So deleting a project, to
+>   Trash or for good, takes a person when any of the three sources reaches it. The same
+>   holds for the workspace reset, and for removing a sample program that also holds a
+>   committed project that is not sample data. The check locks the program and project
+>   rows, so a plan committed meanwhile is seen or lands after the delete. A project with
+>   no commitment stays deletable by a token.
+> - **Sample data stays open to a token, reload and removal alike (2026-12-27).** Loading a
+>   sample again, shifting its dates and removing it delete only bundled projects. A
+>   reload never replaces a program that contains a live real project.
+> - **Creating a project in a dated program stays open to a token.** The new project is
+>   measured against the program's date, and the committed one stays beside it with its
+>   own band, so creating alone does not improve the program's worst-child band.
+> - **Two token paths stay open, tracked in #5584 (2026-12-27).** (1) A token can move a
+>   project that has its own commitment date or an active baseline out of its program and
+>   create a new project there. The program's band can then read on track, while the moved
+>   project stays critical. (2) A token can archive a committed project. That hides it from
+>   the My Work health list; the bands do not change.
+>
+> **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from
 > `health_count_filters()`. An incomplete leaf with `is_critical` (`total_float == 0`, see
 > `engine/backward.py`) makes the project **critical**, and one with ≤5 days of float makes
@@ -121,4 +178,4 @@ Surfaced by a simulated persona panel (VoC round 3, evidence tier E0). It is not
 ### On Acceptance
 - [ ] Sweep `--adr 1464` (#3901) and record the count. Add the superseding note to #3901.
 - [x] Enterprise counterpart filed 2026-11-22: trueppm-enterprise#210 (workspace and portfolio health summary, reading the per-program fact).
-- [ ] Update `METRIC_DEFINITIONS["health_band"]` and the HealthCluster docs in the same change.
+- [x] Update `METRIC_DEFINITIONS["health_band"]` and the HealthCluster docs in the same change.

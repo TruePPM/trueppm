@@ -14,6 +14,7 @@ reasons and no trail row, which the threat model ranks as its top risk.
 
 from __future__ import annotations
 
+import copy
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -35,6 +36,7 @@ from .models import (
     BaselineDecisionKind,
     BaselineTask,
     ChangesetEntry,
+    ProgramDecision,
     Project,
     Task,
 )
@@ -322,6 +324,9 @@ class Preview:
     milestones_moved: list[dict[str, Any]] = field(default_factory=list)
     tasks_with_new_dates: dict[str, int] = field(default_factory=dict)
     commitment_moves: bool = False
+    commitment_date_from: Any = None
+    commitment_date_to: Any = None
+    measured_against: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -331,7 +336,49 @@ class Preview:
             "milestones_moved": self.milestones_moved,
             "tasks_with_new_dates": self.tasks_with_new_dates,
             "commitment_moves": self.commitment_moves,
+            "commitment_date_from": (
+                self.commitment_date_from.isoformat() if self.commitment_date_from else None
+            ),
+            "commitment_date_to": (
+                self.commitment_date_to.isoformat() if self.commitment_date_to else None
+            ),
+            "measured_against": self.measured_against,
         }
+
+
+def _measured_against(
+    project: Project, *, commitment_date: Any, rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The commitment health reads now, and the one it would read after a ``taken``.
+
+    Separate from the stated ``Project.commitment_date`` the tick writes, because
+    the active baseline's finish comes first in the commitment order (ADR-1464 §1):
+    taking v(n+1) changes what health is measured against whether or not the tick is
+    on, and a preview that only said "commitment unchanged" would hide that. Both
+    sides are ``forecast_commitment_facts``'s own answer; only its inputs differ.
+    """
+    from .metric_provenance import forecast_commitment_facts
+
+    def answer(of: Project, **kwargs: Any) -> tuple[Any, Any]:
+        facts = forecast_commitment_facts(
+            of, p80=None, p80_at_day_start=None, calendar_for=None, **kwargs
+        )
+        return facts["commitment_date"], facts["commitment_source"]
+
+    before = answer(project)
+    finishes = [r["early_finish"] for r in rows if r["early_finish"] is not None]
+    # An undated baseline supplies no commitment (#4242), so the next source applies.
+    after_baseline = (max(finishes), None) if has_cpm_dates_for(rows) and finishes else None
+    # A copy, so the hypothetical date never sits on the instance a caller may save.
+    moved = copy.copy(project)
+    moved.commitment_date = commitment_date
+    after = answer(moved, baseline_commitment=after_baseline)
+    return {
+        "date_from": before[0],
+        "source_from": before[1],
+        "date_to": after[0],
+        "source_to": after[1],
+    }
 
 
 def preview(project: Project, active: Baseline | None, *, commitment_moved: bool) -> Preview:
@@ -363,7 +410,7 @@ def preview(project: Project, active: Baseline | None, *, commitment_moved: bool
         Task.objects.filter(project_id=project.pk, is_deleted=False)
         .order_by(*ENGINE_TASK_ORDER)
         .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
-        .values("id", "name", "is_milestone", "_span_start", "early_finish")
+        .values("id", "name", "is_milestone", "_span_start", "early_start", "early_finish")
     )
     changed = 0
     milestones: list[dict[str, Any]] = []
@@ -388,6 +435,54 @@ def preview(project: Project, active: Baseline | None, *, commitment_moved: bool
         milestones_moved=milestones,
         tasks_with_new_dates={"count": changed, "of": len(live)},
         commitment_moves=commitment_moved,
+        commitment_date_from=project.commitment_date,
+        # What the tick would write, whether or not it is on, so the label can name it.
+        commitment_date_to=finish_to,
+        measured_against=_measured_against(
+            project,
+            commitment_date=finish_to if commitment_moved else project.commitment_date,
+            rows=[dict(r) for r in live],
+        ),
+    )
+
+
+def _linkable_decision(decision_id: Any, *, project: Project, user: Any) -> ProgramDecision:
+    """The program decision this baseline decision names, or a refusal.
+
+    One code for every miss (another program, deleted, or the caller is not in the
+    program): project membership does not confer program membership, so a distinct
+    answer would confirm that an id the caller cannot read exists.
+    """
+    from trueppm_api.apps.access.models import ProgramMembership
+
+    row = ProgramDecision.objects.filter(pk=decision_id, is_deleted=False).first()
+    if (
+        row is None
+        or row.program_id != project.program_id
+        or not ProgramMembership.live().filter(program_id=row.program_id, user=user).exists()
+    ):
+        raise DecisionRefused(400, {"code": "decision_not_in_program"})
+    return row
+
+
+def _move_commitment(project: Project, new_date: Any, *, user: Any) -> None:
+    """Write ``Project.commitment_date`` as the project PATCH does.
+
+    ``save()``, not ``update()``, so the change lands in project history (who and when) and
+    advances ``server_version``, and the same ``project_updated`` board event so an
+    open health badge refetches. The caller holds the row lock. The floor is the
+    decision endpoint's own (Admin and above, a person, not archived), which is the
+    PATCH's floor for this field.
+    """
+    from trueppm_api.apps.sync.broadcast import broadcast_board_event
+
+    project.commitment_date = new_date
+    project._history_user = user  # type: ignore[attr-defined]
+    project._change_reason = "commitment moved with a new baseline"  # type: ignore[attr-defined]
+    project.save(update_fields=["commitment_date"])
+    project_id = str(project.pk)
+    transaction.on_commit(
+        lambda: broadcast_board_event(project_id, "project_updated", {"id": project_id})
     )
 
 
@@ -413,8 +508,13 @@ def decide(
     Refusals, in order: the open set changed since the sheet loaded
     (``changeset_changed``); for ``taken`` only, any unreasoned open entry
     (``changeset_unreasoned``, naming the entries — the server owns the gate, not
-    just the disabled button); a commitment move before #3901 adds the field
-    (``commitment_not_available``); a linked decision from another program.
+    just the disabled button); a commitment move when the plan has no computed finish to
+    move it to (``commitment_not_available``); a linked decision the caller cannot
+    link (``decision_not_in_program``).
+
+    ``commitment_moved`` writes ``Project.commitment_date`` to the finish the new
+    baseline freezes, in this transaction. It is off unless asked for: re-baselining
+    re-agrees the plan, and moving the promised date is a separate decision.
 
     ``kept`` is never refused for unreasoned entries: living with variance is not
     a claim about why. Its entries stay open; it closes their groups so a later
@@ -433,24 +533,24 @@ def decide(
 
         if data.expected_open_count is not None and data.expected_open_count != len(entries):
             raise DecisionRefused(409, {"code": "changeset_changed", "open_count": len(entries)})
-        if data.commitment_moved:
-            # No commitment field exists on Project until #3901 (ADR-1477 §1).
+        from . import amend
+
+        finish_now = amend.current_finish(locked.pk)
+        # Only a taken baseline has a finish to commit to; the request serializer
+        # refuses the flag on ``kept`` with a field error first.
+        if data.commitment_moved and (
+            data.kind != BaselineDecisionKind.TAKEN or finish_now is None
+        ):
             raise DecisionRefused(400, {"code": "commitment_not_available"})
 
         program_decision = None
         if data.decision_id is not None:
-            from .models import ProgramDecision
-
-            program_decision = ProgramDecision.objects.filter(pk=data.decision_id).first()
-            if program_decision is None or program_decision.program_id != locked.program_id:
-                raise DecisionRefused(400, {"code": "decision_not_in_program"})
+            program_decision = _linkable_decision(data.decision_id, project=locked, user=user)
 
         if data.kind == BaselineDecisionKind.TAKEN:
             unreasoned = [str(e.pk) for e in entries if e.reason is None]
             if unreasoned:
                 raise DecisionRefused(409, {"code": "changeset_unreasoned", "entries": unreasoned})
-
-        from . import amend
 
         now = timezone.now()
         entry_ids = [str(e.pk) for e in entries]
@@ -471,9 +571,6 @@ def decide(
                 webhook_extra={
                     "reason_code": data.reason_code or "",
                     "reason": data.reason,
-                    # Derived, not asserted: a True is refused above until #3901
-                    # adds the commitment field, so this is False today and follows
-                    # the input the day the refusal goes.
                     "commitment_moved": data.commitment_moved,
                     # changeset_id and decision_id are the same BaselineDecision
                     # pk: the decision is the changeset's resolution, and
@@ -497,9 +594,11 @@ def decide(
             commitment_moved=data.commitment_moved,
             decision=program_decision,
             entry_ids=entry_ids,
-            finish_at_decision=amend.current_finish(locked.pk),
+            finish_at_decision=finish_now,
             actor=user if getattr(user, "is_authenticated", False) else None,
         )
+        if data.commitment_moved:
+            _move_commitment(locked, finish_now, user=user)
         if data.kind == BaselineDecisionKind.TAKEN:
             ChangesetEntry.objects.filter(pk__in=entry_ids).update(resolved_by=row)
         ChangesetEntry.objects.filter(pk__in=entry_ids, closed_at__isnull=True).update(

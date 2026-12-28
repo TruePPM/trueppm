@@ -419,8 +419,8 @@ def test_take_v2_captured_carries_the_reason_and_v1_does_not(
     assert captured["id"] == str(row.to_baseline_id)
     assert captured["reason_code"] == "scope_change"
     assert captured["reason"] == "Owner added scope"
-    # Derived from the decision, not asserted: the row and the event agree, and a
-    # True is refused until #3901 (test below), so both are False today.
+    # Derived from the decision, not asserted: the row and the event agree.
+    # The tick is off by default; the ticked case is its own test below.
     assert captured["commitment_moved"] is row.commitment_moved is False
     assert captured["changeset_id"] == str(row.pk)
     assert _events(dispatch, "baseline.kept") == []
@@ -794,11 +794,13 @@ def test_replay_requeues_a_failed_delivery_under_the_same_identity(
 
 
 @pytest.mark.django_db
-def test_commitment_moved_cannot_be_taken_until_the_field_exists(
-    committed: Project, owner: Any
+def test_commitment_moved_flows_from_the_input_to_the_captured_payload(
+    committed: Project, owner: Any, django_capture_on_commit_callbacks: Any
 ) -> None:
-    """If #3901 lifts this refusal, ``commitment_moved`` starts flowing from the input."""
-    with pytest.raises(baselines.DecisionRefused) as refused:
+    with (
+        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as hook,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         baselines.decide(
             committed,
             user=owner,
@@ -806,7 +808,8 @@ def test_commitment_moved_cannot_be_taken_until_the_field_exists(
                 kind="taken", reason_code="scope_change", reason="x", commitment_moved=True
             ),
         )
-    assert refused.value.body == {"code": "commitment_not_available"}
+    [payload] = [c.args[2] for c in hook.call_args_list if c.args[1] == "baseline.captured"]
+    assert payload["commitment_moved"] is True
 
 
 @pytest.mark.django_db

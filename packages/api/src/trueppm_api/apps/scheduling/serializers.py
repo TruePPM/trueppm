@@ -639,7 +639,8 @@ class MonteCarloForecastSerializer(
         allow_null=True,
         help_text=(
             "The date the forecast is measured against (ADR-1314): the active "
-            "baseline's finish, else the parent program's target date, else null. "
+            "baseline's finish, else the project's own commitment date, else the "
+            "parent program's target date, else null. "
             "commitment_source says which rule applied. Derived per response, so a "
             "baseline activated after the run is reflected without a rerun."
         ),

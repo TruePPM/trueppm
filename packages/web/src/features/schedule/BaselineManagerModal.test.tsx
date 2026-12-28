@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, within, act } from '@testing-library/react';
-import { renderWithProviders } from '@/test/utils';
+import { renderWithProvidersAndRouter } from '@/test/utils';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_OWNER } from '@/lib/roles';
 import type { ApiBaseline } from '@/hooks/useBaselines';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -73,6 +73,13 @@ const projectLifecycle = vi.hoisted(() => ({ value: undefined as 'draft' | 'acti
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({ data: { lifecycle: projectLifecycle.value } }),
 }));
+const openCount = vi.hoisted(() => ({ value: 0 }));
+vi.mock('@/hooks/useChangeset', async (importActual) => ({
+  ...(await importActual<typeof import('@/hooks/useChangeset')>()),
+  useChangeset: (_id: string, enabled: boolean) => ({
+    data: enabled ? { open_count: openCount.value } : undefined,
+  }),
+}));
 vi.mock('./ChangesetIndicator', () => ({ ChangesetIndicator: () => null }));
 vi.mock('@/hooks/useProjectMembers', () => ({
   useProjectMembers: () => ({
@@ -121,7 +128,7 @@ function setList(data: ApiBaseline[] | undefined, over: Partial<MockList> = {}) 
 }
 
 function render(role: number | null, onClose: () => void = vi.fn()) {
-  return renderWithProviders(
+  return renderWithProvidersAndRouter(
     <BaselineManagerModal projectId="p1" currentRole={role} onClose={onClose} />,
   );
 }
@@ -274,6 +281,11 @@ describe('BaselineManagerModal — states', () => {
       render(ROLE_OWNER);
       expect(screen.queryByRole('button', { name: /set active/i })).toBeNull();
       expect(screen.getByRole('button', { name: /capture baseline/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Rebaseline…' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Change-control trail' })).toHaveAttribute(
+        'href',
+        '/projects/p1/settings#baselines',
+      );
     } finally {
       projectLifecycle.value = undefined;
     }
@@ -675,7 +687,9 @@ describe('BaselineManagerModal — rename', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     renameMut.isPending = true;
-    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />);
+    view.rerender(
+      <BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />,
+    );
     (document.activeElement as HTMLElement | null)?.blur();
     act(() => {
       renameMut.mutate.mock.calls[0][1].onError({
@@ -683,7 +697,9 @@ describe('BaselineManagerModal — rename', () => {
       });
     });
     renameMut.isPending = false;
-    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />);
+    view.rerender(
+      <BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />,
+    );
     expect(screen.getByRole('textbox', { name: 'Name for Baseline 1' })).toHaveFocus();
   });
 
@@ -706,8 +722,12 @@ describe('BaselineManagerModal — rename', () => {
     fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Baselines' }));
     expect(onClose).not.toHaveBeenCalled();
     renameMut.isPending = false;
-    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
-    expect(screen.getByRole('button', { name: /close baselines/i }).getAttribute('aria-disabled')).toBeNull();
+    view.rerender(
+      <BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />,
+    );
+    expect(
+      screen.getByRole('button', { name: /close baselines/i }).getAttribute('aria-disabled'),
+    ).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /close baselines/i }));
     fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Baselines' }));
     expect(onClose).toHaveBeenCalledTimes(2);
@@ -721,7 +741,9 @@ describe('BaselineManagerModal — rename', () => {
     input.focus();
     fireEvent.submit(input.closest('form') as HTMLFormElement);
     renameMut.isPending = true;
-    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />);
+    view.rerender(
+      <BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />,
+    );
     const pendingInput = screen.getByRole('textbox', { name: 'Name for Baseline 1' });
     expect(pendingInput).toHaveFocus();
     expect(pendingInput.hasAttribute('readonly')).toBe(true);

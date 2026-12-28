@@ -1,6 +1,6 @@
 ---
 title: Getting started checklist
-description: The three-item checklist a workspace admin sees in the left rail after creating the first project.
+description: The four-item checklist a workspace admin sees in the left rail after creating the first project.
 documentedFor: "0.5"
 ---
 
@@ -10,20 +10,21 @@ first-run setup, the left rail shows its "No projects yet" message until a proje
 :::
 
 The getting-started checklist will be a small panel in the left rail, above the ⌘K search,
-that tracks three facts about your workspace:
+that tracks four first steps:
 
 | Item | Done when |
 |---|---|
 | **Create a project** | You are a member of at least one project. |
 | **Invite a teammate** | Another active member is in the workspace, or an invite is pending. |
 | **Build a schedule** | Your newest project has items (`1 of 2`) and at least one dependency (`Done`). |
+| **Set a commitment** | Your newest project has a date to measure its forecast against: an active baseline, its own commitment date, or its program's target date. |
 
 Each row will be a link to where that work happens. Rows never reorder or disappear; a
 finished row stays in place and reads **Done**.
 
 A row updates when the work it describes is done, not when you ask for it. Creating or
 deleting a project, a task or a dependency, sending, resending or revoking an invite, and
-removing a teammate all refresh it at once. An import ticks its rows when the import
+removing a teammate all refresh it at once, and so does saving a project's commitment date. An import ticks its rows when the import
 finishes, not when the file is queued.
 
 ## Who sees it
@@ -34,7 +35,8 @@ also waits for the first project: on an empty workspace the rail shows its "No p
 yet" message instead, and the checklist will appear once a project exists, with its first
 item already done.
 
-The checklist describes the workspace, not a plan. Suggestions about a specific schedule,
+The checklist covers first steps, not the upkeep of a plan. A commitment is on it because project
+[health](/features/metric-vocabulary/#commitment) can't be computed without one. Suggestions about a specific schedule,
 such as unowned items, come from the Schedule's own guidance strip.
 
 ## Dismissing and reopening
@@ -56,6 +58,11 @@ On a phone the checklist will not be in the navigation drawer. It will appear as
 collapsed row at the top of **My Work**, showing how many items are done. Tap the row to
 see the items and **Dismiss**. After you dismiss it, the account menu will offer **Getting
 started** while you are on My Work.
+
+## Setting a commitment
+
+**Set a commitment** opens your newest project's Overview with the **Set commitment** dialog open.
+The dialog opens only for a project Admin or Owner, the roles that may save the date.
 
 ## Inviting a teammate
 

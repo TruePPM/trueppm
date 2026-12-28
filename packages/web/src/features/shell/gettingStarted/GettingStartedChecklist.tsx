@@ -146,6 +146,7 @@ export function ChecklistRow({ item, touch = false }: { item: ChecklistItem; tou
       ) : (
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
       )}
+      {/* The space keeps label and status apart where the flex gap does not apply. */}{' '}
       {item.status && <span className="shrink-0 text-neutral-text-secondary">{item.status}</span>}
     </li>
   );

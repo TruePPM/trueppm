@@ -75,7 +75,7 @@ export interface StatusSummaryFixture {
    * override, so it is NOT derivable from the two counts below — a spec that
    * wants the shell chip to read a word must set this, not the counts.
    */
-  health_band: 'on_track' | 'at_risk' | 'critical';
+  health_band: 'on_track' | 'at_risk' | 'critical' | 'not_computable';
   /**
    * Which of the server's two branches produced `health_band` (#3525):
    * `'reported'` = the PM set `Project.health` by hand, `'derived'` = it fell
@@ -87,6 +87,13 @@ export interface StatusSummaryFixture {
    * happens to agree with the counts is still `'reported'`.
    */
   health_band_source: 'reported' | 'derived';
+  /** What the band stands on (ADR-1464); the popover's evidence block needs both. */
+  band_basis?: 'p80_vs_commitment' | 'float_counts';
+  engine_band?: 'on_track' | 'at_risk' | 'critical' | 'not_computable';
+  health_reason?: 'no_commitment' | 'no_forecast' | null;
+  health_reported_at?: string | null;
+  health_report_note?: string;
+  derivation?: Record<string, unknown>;
   monte_carlo_p80: string | null;
   at_risk_count: number;
   critical_count: number;
@@ -283,6 +290,25 @@ function paginated(results: unknown[]) {
 // Public API
 // -----------------------------------------------------------------------------
 
+/** `GET /projects/{id}/changeset/` with nothing open and no active baseline. */
+export const EMPTY_CHANGESET = {
+  project_id: '00000000-0000-4000-8000-000000000001',
+  open_count: 0,
+  unreasoned_count: 0,
+  reasoned_count: 0,
+  active_baseline: null,
+  active_baseline_name: null,
+  active_baseline_working_days: null,
+  active_baseline_hours_per_day: null,
+  finish_baseline: null,
+  finish_current: null,
+  net_delta_days: null,
+  last_kept_at: null,
+  entries_since_kept: 0,
+  entries: [],
+  _provenance: { engine_version: 'e2e', input_hash: 'e2e', computed_at: '2026-11-24T15:22:00Z' },
+};
+
 /**
  * Register a final fallthrough route that returns 404 for any /api/v1/* request
  * not matched by a more-specific handler. Without this, unmocked endpoints fall
@@ -343,6 +369,14 @@ export async function setupCatchAll(page: Page): Promise<void> {
   // Every Schedule render reads this (#2986). Default: nothing unscheduled, so no strip.
   // A spec about the strip calls `setupUnscheduled` after this.
   await setupUnscheduled(page);
+  // Settings mounts every section, Baselines included, so each settings spec reads these two
+  // (#4813). Defaults: a plan with no baseline and no open change, and an empty trail.
+  await page.route('**/api/v1/projects/*/changeset/', (route) =>
+    route.fulfill(jsonResponse(EMPTY_CHANGESET, 200)),
+  );
+  await page.route('**/api/v1/projects/*/baseline-decisions/', (route) =>
+    route.fulfill(jsonResponse([], 200)),
+  );
   await setupIdentityResolver(page);
 }
 

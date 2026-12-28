@@ -11,6 +11,13 @@ Accepted (2026-11-24)
 > `BaselineActivateView` behave as §Context describes. Implementation is #3150 and #4813;
 > webhooks are #5121.
 
+> **Implementation status (2026-12-27):** the models, the routes and both exits are built, and
+> with #3901 the commitment tick is too: `commitment_moved=true` sets `Project.commitment_date`
+> to the finish the new baseline freezes. `400 commitment_not_available` now means the plan has
+> no computed finish. One interaction with ADR-1464 to know: its commitment order puts the active
+> baseline's finish first, so a `taken` changes what health is measured against whether or not
+> the tick is on. The preview returns that as `measured_against` and the sheet states it.
+
 ## Context
 
 **P3M layer:** Programs and Projects (a single project's plan and its baseline). OSS.

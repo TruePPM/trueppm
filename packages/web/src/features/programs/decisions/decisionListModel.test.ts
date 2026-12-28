@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baselineLinkLabel,
   decidedLabel,
   decisionWriteAccess,
   dueLabel,
-  impactProvenance,
+  estimateAsOf,
   linkLabel,
   ownerName,
   type ProgramDecision,
@@ -62,15 +63,15 @@ describe('dueLabel', () => {
   });
 });
 
-describe('impactProvenance', () => {
-  it('attributes the note to the owner and dates it by updated_at', () => {
-    expect(impactProvenance(decision({ impact_note: 'recovers 2 days' }), fmt)).toBe(
-      "Owner's estimate · as of <2026-10-28>",
+describe('estimateAsOf', () => {
+  it("dates the owner's estimate by updated_at", () => {
+    expect(estimateAsOf(decision({ impact_note: 'recovers 2 days' }), fmt)).toBe(
+      '· as of <2026-10-28>',
     );
   });
   it('is null for an empty or whitespace note', () => {
-    expect(impactProvenance(decision({ impact_note: '' }), fmt)).toBeNull();
-    expect(impactProvenance(decision({ impact_note: '   ' }), fmt)).toBeNull();
+    expect(estimateAsOf(decision({ impact_note: '' }), fmt)).toBeNull();
+    expect(estimateAsOf(decision({ impact_note: '   ' }), fmt)).toBeNull();
   });
 });
 
@@ -124,5 +125,24 @@ describe('decisionWriteAccess', () => {
     expect(decisionWriteAccess({ my_role: 1, is_closed: true })).toBe('none');
     expect(decisionWriteAccess({ my_role: null, is_closed: false })).toBe('none');
     expect(decisionWriteAccess(undefined)).toBe('none');
+  });
+});
+
+describe('baselineLinkLabel', () => {
+  const link = {
+    id: 'b1',
+    project_id: 'p1',
+    project_name: 'Pad 39C',
+    baseline_name: 'Baseline v3',
+  };
+  it('names the baseline taken or kept, and the project', () => {
+    expect(baselineLinkLabel({ ...link, kind: 'taken' })).toBe('Led to Baseline v3 · Pad 39C');
+    expect(baselineLinkLabel({ ...link, kind: 'kept' })).toBe('Kept Baseline v3 · Pad 39C');
+  });
+  it('discloses the link without names outside the project', () => {
+    const hidden = { ...link, project_name: null, baseline_name: null };
+    expect(baselineLinkLabel({ ...hidden, kind: 'taken' })).toBe(
+      "Led to a new baseline in a project you're not a member of",
+    );
   });
 });

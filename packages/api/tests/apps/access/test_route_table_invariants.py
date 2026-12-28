@@ -1089,6 +1089,9 @@ ARCHIVED_BODY_ENTRIES: frozenset[str] = frozenset(
         "api/v1/allocations/::post",
         "api/v1/^project-resources/$::create",
         "api/v1/^task-resources/$::create",
+        # ADR-1464: many projects in one body, each judged alone. An archived one is
+        # reported as `archived` and left unwritten; it does not fail the others.
+        "api/v1/^projects/reconfirm-health/$::reconfirm_health",
         "api/v1/^task-skill-requirements/$::create",
         "api/v1/^task-skill-requirements/(?P<pk>[^/.]+)/$::update",
         "api/v1/^task-skill-requirements/(?P<pk>[^/.]+)/$::partial_update",

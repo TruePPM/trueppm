@@ -19,15 +19,15 @@ A program is a container for related projects (see [Programs](/features/programs
 | GET | `/api/v1/programs/` | List (scoped to your memberships) |
 | POST | `/api/v1/programs/` | Create (caller becomes Owner) |
 | GET | `/api/v1/programs/{id}/` | Retrieve |
-| PUT / PATCH | `/api/v1/programs/{id}/` | Update |
-| DELETE | `/api/v1/programs/{id}/` | Soft-delete |
+| PUT / PATCH | `/api/v1/programs/{id}/` | Update. From 0.5 `target_date` takes a signed-in session: a token that sends it gets a 403 |
+| DELETE | `/api/v1/programs/{id}/` | Soft-delete. From 0.5 a token gets a 403 on delete, split and restore when the program's target date is a [project's commitment](/administration/rbac/#health-report-and-commitment-date) |
 | GET | `/api/v1/programs/trash/` | List soft-deleted programs you were a member of. Every member sees the row; `can_restore` is true only for the Program Admin (Owner) |
 | POST | `/api/v1/programs/{id}/restore/` | Restore a soft-deleted program (Owner only). Re-attaches the projects it had when deleted, except any that were moved under another program in the meantime |
 | GET | `/api/v1/programs/{id}/projects/` | The program's project roster — an unpaginated array of **roster rows**, not full project objects (see below). Any program member, Viewer included. Optional `?search=` (project name or code) and `?ordering=name` / `-name`; default order is start date, then name |
 | GET | `/api/v1/programs/samples/` | List the bundled samples available to the demo loader |
 | POST | `/api/v1/programs/load-sample/` | Load a bundled sample program (the in-app "Load demo data" action); body `{"sample": "<key>"}` |
 | POST | `/api/v1/programs/{id}/shift-sample-dates/` | Re-anchor a bundled sample's dates to today (the in-app "Shift dates to today" action). **No request body** — the offset is always `today - sample_anchor_date` rounded to whole weeks, derived server-side. Owner only, and refused on a closed program. Idempotent: a sample already within a week of today returns `200 {"shifted": false}`, not an error. `400` with `code: not_a_sample` for a real program, or `code: no_anchor_recorded` for a sample loaded before this shipped (reload it instead). `404` if the program is deleted while the request is running; `remove-sample`, `split`, `close`, `reopen`, `transfer-sponsorship` and `DELETE /api/v1/programs/{id}/` answer the same way |
-| POST | `/api/v1/programs/import/` | Import a JSON seed document as a new program (raw JSON body or multipart `file` upload); caller becomes Owner. Returns `202 Accepted` — the program shell is created synchronously, the subtree is built by a worker. Optional `replace` / `expected_program_id` fields confirm a replacement; `409` without them |
+| POST | `/api/v1/programs/import/` | Import a JSON seed document as a new program (raw JSON body or multipart `file` upload); caller becomes Owner. Returns `202 Accepted` — the program shell is created synchronously, the subtree is built by a worker. Optional `replace` / `expected_program_id` fields confirm a replacement; `409` without them. From 0.5 a token that sends `replace` will get a `403` when the program being replaced [holds a commitment](/administration/rbac/#health-report-and-commitment-date) |
 | GET | `/api/v1/programs/{id}/import/jobs/{job_id}/` | Poll one seed import job (Program Manager+). A `job_id` belonging to another program `404`s |
 | POST | `/api/v1/programs/import/validate/` | **Dry run** — validate a JSON seed document and return every diagnostic, **persisting nothing**. Same request shapes and permissions as `import/`. An invalid document is `200 {"valid": false, "errors": [...]}`, not a `400`: the request succeeded, the document is what failed. Also echoes the schema version, program slug/name, project/task/resource counts the file claims, and a `replaces` object naming the program this import would replace (`null` when the slug is free), so you can confirm you grabbed the right file — and see what it would cost — before running the destructive import |
 | GET | `/api/v1/programs/{id}/export/` | Download the program as a canonical JSON seed file (`Content-Disposition: attachment`) — Program Admin+, **signed-in session only** (an API token of any kind gets `403` from 0.5) |
@@ -51,7 +51,7 @@ Both write endpoints carry a `6/min` per-account scoped limit (see
 ### The program rollup
 
 `GET /api/v1/programs/{id}/rollup/` owns the program-level figures (ADR-1314):
-the program health band and every KPI the program has enabled in
+the program health band, the worst health band among its projects (`health_band`, with `health_reason`, `health_as_of` and a `derivation` that counts the projects it covers and names the one that set it when you are a member of it) and every KPI the program has enabled in
 [Rollup KPIs](/features/settings/program-rollup/). It reads the program's own
 non-draft projects only, never another program.
 
@@ -240,6 +240,11 @@ refused with `409` and `code: "seed_replace_mismatch"`, carrying the same
 `conflict` object. Only programs on which you hold a live **Owner** membership
 are ever candidates, which is why naming one back to you leaks nothing.
 
+From 0.5 an API token that sends `replace: true` will get a `403`, with nothing replaced,
+when the program has a target date or one of its projects has a commitment date or an
+active baseline; see
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
+
 The replaced program's projects move to project Trash, where each can be
 restored individually as a standalone project — the program shell itself is
 **not** recoverable, and a restored project does not return to it. Offline
@@ -340,7 +345,9 @@ is a member of that project; otherwise all three will be `null`. `short_id` is t
 display reference (`T-10` for a task, `R-003` for a risk), the same string the
 item's own endpoint returns as `short_id_display`; `qualified_id` will prefix it
 with the project key (`PLAT-T-10`), or repeat the bare form when the project has
-no key. Decisions are not exposed to MCP read tokens
+no key. The read-only `baseline_links` list will name each baseline a decision led to
+(`kind: taken`) or kept (`kind: kept`), with `project_name` and `baseline_name` `null` for a
+reader outside that project. Decisions are not exposed to MCP read tokens
 ([#4774](https://gitlab.com/trueppm/trueppm/-/issues/4774)), and the program seed
 export does not include them yet
 ([#4776](https://gitlab.com/trueppm/trueppm/-/issues/4776)).

@@ -1152,7 +1152,7 @@ def _project_reference_errors(
 
     # Same v2 seedDate-is-a-regex hazard as the task actuals: an impossible
     # calendar date would reach the importer's date parse as a bare ValueError.
-    for key in ("start_date", "status_date"):
+    for key in ("start_date", "status_date", "commitment_date"):
         raw = project.get(key)
         if isinstance(raw, str) and _resolve_seed_date(raw, ctx.anchor or date.today()) is None:
             errors.append(f"{base}.{key}: {raw!r} is not a valid date")

@@ -73,11 +73,61 @@ A token whose minter's account has been **deleted** is a separate case, and it i
 unchanged: those two write endpoints refuse it, because a deleted
 minter leaves the token with no user to act as.
 
+### Health report and commitment date
+
+From 0.5 two project facts take a **person** who is project **Admin** or **Owner**: the
+health report (with its note) and the project's commitment date. Scheduler, Member and
+Viewer are refused, and so is every API token whatever its owner's role, because the
+commitment is the date the health band is measured against. Confirming reports in bulk
+applies the same rule to each project separately.
+
+The commitment can also come from the active baseline or the program's target date, so
+the actions below that move it are closed to API tokens too. Two related paths stay open
+(see after the table). The roles below don't change:
+
+| Action | A person needs | API token |
+|---|---|---|
+| Commit a plan, activate a baseline, take or keep a baseline decision | Project Admin | Refused |
+| Delete the active baseline | Project Owner | Refused. Other baselines stay open to a token |
+| Set or change a program's target date | Program Admin | Refused. Other program fields stay open |
+| Move a project to another program, or out of one | Project Admin and Program Admin | Refused when it changes the commitment |
+| Delete a project, to Trash or for good | Project Owner | Refused when the project has an active baseline, a commitment date or a program with a target date |
+| Reset the workspace | Workspace Owner | Refused while any project has one of those |
+| Delete, split or restore a program | Program Owner | Refused when the program's target date is a project's commitment |
+| Import a program document | Any signed-in user | Refused when it sets a health report, a commitment date or an active baseline |
+| Import with `replace` over a program you own | Program Owner | Refused when the program being replaced has a target date, or a live project in it has a commitment date or an active baseline, whatever the document contains |
+
+A project with its own commitment date or an active baseline doesn't read its program's
+target date, so a token can still move it between programs. Each refused attempt is
+recorded in the agent actions log.
+
+Bundled sample data is not covered by this rule: a token can load a sample, load it
+again over the copy you have, shift its dates to today and remove it. A reload rebuilds
+the sample with the baselines its bundled file states, and a shift moves the plan, its
+saved forecasts and its commitment by the same amount.
+
+Removing the sample follows the same rule, with one limit: a token is refused when the
+sample's program also holds a project that is not sample data and has a commitment.
+
+Deleting a project is covered because a replacement would not carry the same date. In a
+program with a target date, a new project is measured against that date, so deleting a
+late project and creating it again could read **On track**. A token can still delete a
+project that has no commitment, and can still create projects.
+
+Two token paths will stay open in 0.5 and are tracked in
+[#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584):
+
+- A token can move a project that has its own commitment date or an active baseline out of
+  its program, then create a new project in that program. The program's band can then read
+  **On track**, while the moved project stays **Critical**.
+- A token can archive a committed project. That will hide it from the health list on My
+  Work. No band changes.
+
 ### The one program fact a project role reaches
 
 The reverse direction holds too: a project role is not a read grant on its program.
 There is one exception. When a project in a program has no active baseline with
-dates, its forecast is measured against the program's target date, and the
+dates and no commitment date of its own, its forecast is measured against the program's target date, and the
 forecast (`GET /projects/{id}/monte-carlo/latest/` and the run that produces it)
 returns that date as `commitment_date`, with `commitment_source: "program_target"`.
 Any project member who can read the forecast sees it, Viewer and up, including

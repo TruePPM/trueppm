@@ -518,6 +518,7 @@
 -----++  POST api/v1/^projects/(?P<project_pk>[^/.]+)/webhooks/$::create
 -----++  POST api/v1/^projects/(?P<project_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/deliveries/(?P<delivery_id>[0-9a-fA-F-]{32,36})/replay/$::replay
 -----++  POST api/v1/^projects/(?P<project_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/test/$::test_ping
+-++++++  POST api/v1/^projects/reconfirm-health/$::reconfirm_health
 -++++++  POST api/v1/^recurrence-rules/$::create
 -------  POST api/v1/^resource-skills/$::create
 -------  POST api/v1/^resources/$::create

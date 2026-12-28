@@ -42,6 +42,7 @@ from trueppm_api.apps.access.permissions import (
     McpScope,
     SessionOnlyWritesMixin,
     refuse_token_capability_change,
+    refuse_token_committed_delete,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.config_notice import (
@@ -49,7 +50,7 @@ from trueppm_api.apps.projects.config_notice import (
     notify_workspace_surface_changes,
 )
 from trueppm_api.apps.projects.methodology_provenance import MethodologyProvenanceSerializer
-from trueppm_api.apps.projects.models import ApiToken
+from trueppm_api.apps.projects.models import ApiToken, Project
 from trueppm_api.apps.workspace import services
 from trueppm_api.apps.workspace.capabilities import (
     CAPABILITY_FIELDS,
@@ -504,7 +505,8 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         description=(
             "Permanently delete the workspace and all its data (factory reset). "
             f"Owner only. Requires the {CONFIRM_WORKSPACE_HEADER} header set to the "
-            "exact workspace name."
+            "exact workspace name. An API token gets a 403 while any project holds a "
+            "commitment (ADR-1464)."
         ),
     )
     def delete(self, request: Request) -> Response:
@@ -515,6 +517,9 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         workspace name exactly, mirroring the inline typed-confirmation on the web
         danger page. ``purge_workspace`` deletes every workspace-scoped row and the
         singleton; ``Workspace.load()`` recreates a fresh default on next access.
+
+        An API token is refused while any project holds a commitment (ADR-1464): the
+        reset is the widest way to delete one.
         """
         if not request_is_workspace_owner(request):
             raise PermissionDenied("Only the workspace Owner can delete the workspace.")
@@ -531,6 +536,7 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
                 }
             )
 
+        refuse_token_committed_delete(request, self, Project.objects.all())
         services.purge_workspace()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

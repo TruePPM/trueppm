@@ -15,6 +15,7 @@ const FACTS: GettingStartedFacts = {
   schedule_project_id: 'p1',
   schedule_has_items: false,
   schedule_has_dependencies: false,
+  commitment_set: false,
 };
 
 describe('showChecklist — D16 audience gate (#3272) composed with T7 (#3134)', () => {
@@ -55,20 +56,21 @@ describe('showChecklist — D16 audience gate (#3272) composed with T7 (#3134)',
 });
 
 describe('deriveChecklistItems', () => {
-  it('is always three rows in a fixed order (G, D8)', () => {
+  it('is always four rows in a fixed order (G, D8)', () => {
     expect(deriveChecklistItems(FACTS).map((i) => i.key)).toEqual([
       'project',
       'invite',
       'schedule',
+      'commitment',
     ]);
   });
 
-  it('first appearance is a receipt: project done, 1 of 3', () => {
+  it('first appearance is a receipt: project done, 1 of 4', () => {
     const items = deriveChecklistItems(FACTS);
     expect(items[0]).toMatchObject({ state: 'done', status: 'Done' });
     expect(items[1]).toMatchObject({ state: 'not-started', status: null });
-    expect(progressText(items)).toBe('1 of 3 done');
-    expect(remainingCount(items)).toBe(2);
+    expect(progressText(items)).toBe('1 of 4 done');
+    expect(remainingCount(items)).toBe(3);
   });
 
   it('Build a schedule is partial (1 of 2) with items and no links, done with links', () => {
@@ -78,8 +80,16 @@ describe('deriveChecklistItems', () => {
       ...FACTS,
       schedule_has_items: true,
       schedule_has_dependencies: true,
+      commitment_set: true,
     })[2];
     expect(done).toMatchObject({ state: 'done', status: 'Done' });
+  });
+
+  it('points Set a commitment at the dialog on the newest project', () => {
+    const item = deriveChecklistItems(FACTS)[3];
+    expect(item).toMatchObject({ key: 'commitment', state: 'not-started', status: null });
+    expect(item.to).toBe('/projects/p1/overview?commitment=1');
+    expect(deriveChecklistItems({ ...FACTS, commitment_set: true })[3].state).toBe('done');
   });
 
   it('points Build a schedule at the newest project and Invite at workspace members', () => {
@@ -94,9 +104,10 @@ describe('deriveChecklistItems', () => {
       teammate_invited: true,
       schedule_has_items: true,
       schedule_has_dependencies: true,
+      commitment_set: true,
     });
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(4);
     expect(remainingCount(items)).toBe(0);
-    expect(progressText(items)).toBe('3 of 3 done');
+    expect(progressText(items)).toBe('4 of 4 done');
   });
 });

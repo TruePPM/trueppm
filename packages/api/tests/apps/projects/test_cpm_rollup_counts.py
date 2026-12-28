@@ -35,7 +35,6 @@ from trueppm_api.apps.projects.program_rollup import (
     spi_counts_by_project,
     top_contributing_project,
 )
-from trueppm_api.apps.projects.status_update_services import derived_health
 
 pytestmark = pytest.mark.django_db
 
@@ -147,8 +146,10 @@ def test_attention_items_name_the_leaf_once(
     assert [i["task_id"] for i in items if i["type"] == item_type] == [str(leaf.pk)]
 
 
-def test_derived_health_reads_the_leaf_not_the_child(project: Project, kind: str) -> None:
-    """The band is count-presence only, so the two directions need different rows."""
+def test_float_counts_band_reads_the_leaf_not_the_child(
+    project: Project, user: Any, kind: str
+) -> None:
+    """The deprecated band is count-presence only, so the two directions need different rows."""
     leaf = _chain(project, kind)
     if kind == "subtask-child":
         # Only the subtask still reads critical: it must not drive the band.
@@ -156,7 +157,8 @@ def test_derived_health_reads_the_leaf_not_the_child(project: Project, kind: str
         expected = "on_track"
     else:
         expected = "critical"
-    assert derived_health(project) == expected
+    url = f"/api/v1/projects/{project.pk}/status-summary/?health_basis=float_counts"
+    assert _get(user, url)["health_band"] == expected
 
 
 @pytest.mark.parametrize(

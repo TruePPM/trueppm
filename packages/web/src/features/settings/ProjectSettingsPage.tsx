@@ -33,6 +33,7 @@ import { ProjectIntegrationsPage } from './project/ProjectIntegrationsPage';
 import { ProjectNotificationsPage } from './project/ProjectNotificationsPage';
 import { ProjectAttachmentsPage } from './project/ProjectAttachmentsPage';
 import { ProjectLabelsPage } from './project/ProjectLabelsPage';
+import { ProjectBaselinesPage } from './project/ProjectBaselinesPage';
 import { ProjectVisibilityPage } from './project/ProjectVisibilityPage';
 import { ProjectSharingPage } from './project/ProjectSharingPage';
 import { ProjectAgentsPage } from './project/ProjectAgentsPage';
@@ -163,6 +164,9 @@ export function ProjectSettingsPage() {
         <SettingsSection id="template-divergence">
           <ProjectTemplateDivergencePage />
         </SettingsSection>
+        <SettingsSection id="baselines">
+          <ProjectBaselinesPage />
+        </SettingsSection>
         {canExportSchedule && (
           <SettingsSection id="diagnostics">
             <ProjectDiagnosticsPage />
@@ -246,6 +250,9 @@ export function ProjectSettingsPage() {
         <ProjectAgentsPage />
       </SettingsSection>
 
+      <SettingsSection id="baselines">
+        <ProjectBaselinesPage />
+      </SettingsSection>
       <SettingsSection id="attachments">
         <ProjectAttachmentsPage />
       </SettingsSection>

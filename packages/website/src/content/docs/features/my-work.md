@@ -122,9 +122,12 @@ overseeing several projects can triage without opening each one.
 
 - The band tallies count **projects**, not tasks. A project's band comes from its own
   health: the manual status a PM has set on it if any, otherwise derived from its
-  open at-risk and critical task counts.
+  open at-risk and critical task counts. From 0.5 the derived band will compare the P80
+  forecast with the project's commitment, and a project with neither will count as
+  **not computable** (see [Project health](/features/metric-vocabulary/#project-health)).
 - The **needs-attention** chip is the worst project — highest band first, then the one
-  with the most critical (or at-risk) tasks — and links straight to its Overview.
+  with the most critical (or at-risk) tasks — and links straight to its Overview. From 0.5
+  a tie will go to the project whose P80 is furthest past its commitment.
 - When every one of your projects is on track, the strip simply reads **All on track**
   instead of pushing you toward a project that doesn't need you.
 
@@ -272,6 +275,8 @@ are always included.
 `GET /api/v1/me/commitment-requests/` backs the **Waiting on your decision** panel. It returns the pending scope changes of both kinds on projects where you can accept them: `pending_count`, `slip_count`, `injection_count`, the oldest request's `oldest_requested_at` and `oldest_age_seconds`, and up to 50 `requests` oldest first (`truncated` when there are more). `?sprint=` and `?kind=injection|slip` narrow it. A caller who cannot accept anywhere gets the same shape with zero counts, not a 403. Decisions use `POST /api/v1/scope-changes/{id}/accept/` and `/reject/`.
 :::
 
-`GET /api/v1/projects/health-summary/` backs the **My projects** strip: one row per project you're a member of (archived excluded), each with a derived `health_band` and the same at-risk/critical task counts the single-project status summary uses. It is scoped server-side to your own projects.
+`GET /api/v1/projects/health-summary/` backs the **My projects** strip: one row per project you're a member of (archived excluded), each with the same `health_band` and at-risk/critical task counts the single-project status summary gives. It is scoped server-side to your own projects.
+
+From 0.5, when a health report you filed is 14 days old or more, My Work will ask whether it is still right and list each one. **Reconfirm** keeps them all as they are and resets their dates. See [Project health](/features/metric-vocabulary/#project-health).
 
 Status updates use the standard task PATCH endpoint with a `X-Source: my_work` header so downstream webhook subscribers can distinguish a status flip from My Work from a status flip from the schedule canvas.

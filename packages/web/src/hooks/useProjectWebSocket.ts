@@ -131,7 +131,7 @@ import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
 import type { CpmError } from '@/stores/schedulerStore';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
-import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
+import { invalidateCommitmentHealth, invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { isSameUser } from '@/lib/userId';
 import {
   addHandler,
@@ -902,6 +902,11 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
         void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
         void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectIdRef.current] });
       }
+      // Health is measured against the active baseline's finish first (ADR-1464), so a
+      // capture, activation or delete can move the band without touching the project row.
+      if (event_type !== 'baseline_updated') {
+        invalidateCommitmentHealth(queryClient, projectIdRef.current);
+      }
       // Active baseline change affects the task overlay annotation.
       if (event_type === 'baseline_activated' || event_type === 'baseline_deleted') {
         scheduleInvalidate('tasks');
@@ -1477,6 +1482,12 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
       // filed to remove, back through the write path. (Historical: this sat in one
       // handler because `on()` was last-write-wins until #3050; it is additive now.)
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
+      void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+      // A peer's commitment date or program move arrives as this event too, and the
+      // forecast states its P80 against that commitment (ADR-1464).
+      void queryClient.invalidateQueries({
+        queryKey: ['monte-carlo-latest', projectIdRef.current],
+      });
       // Budget is the main input to cost variance, so a peer's budget edit
       // (a `project_updated`) must refetch the Overview cost rollup (#5103).
       invalidateCost(queryClient, projectIdRef.current);
@@ -1581,10 +1592,7 @@ interface InvalidateTimerRefs {
  * panel is showing: `useDrivingChain` never goes stale on its own, so reopening a task
  * would otherwise show the chain from before the recalculation.
  */
-function staleDrivingChains(
-  queryClient: QueryClient,
-  projectId: string | null | undefined,
-): void {
+function staleDrivingChains(queryClient: QueryClient, projectId: string | null | undefined): void {
   for (const queryKey of [
     ['schedule', 'driving-chain', projectId],
     ['driving-chain', projectId],

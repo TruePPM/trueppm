@@ -299,7 +299,7 @@ def test_snapshot_carries_provenance_and_reasons(project: Project, pm_client: AP
     assert snap["forecast"]["cpm_finish"]["value"] == "2026-03-02"
     assert snap["counts"]["completed_since_previous"]["reason"] == "no_previous_update"
     assert [m["name"] for m in snap["milestones"]] == ["Gate A"]
-    assert body["computed_health"] in ("on_track", "at_risk", "critical")
+    assert body["computed_health"] in ("on_track", "at_risk", "critical", "not_computable")
     assert body["snapshot_verified"] is True
     stored = StatusUpdate.objects.get(pk=body["id"])
     assert body["snapshot_sha256"] == status_update_services.record_sha256(

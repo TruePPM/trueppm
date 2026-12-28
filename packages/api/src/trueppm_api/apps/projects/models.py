@@ -1828,6 +1828,16 @@ class Project(MethodologyStampedModel):
         choices=Health.choices,
         default=Health.AUTO,
     )
+    # When the report above was filed or last reconfirmed (ADR-1464). Null while
+    # health is AUTO, and null on a report filed before the column existed: that age
+    # is unknown, which a client shows as such rather than as fresh.
+    health_reported_at = models.DateTimeField(null=True, blank=True)
+    # Why the project manager reported it: the decision's own words, kept in history.
+    health_report_note = models.TextField(blank=True, default="", db_default="", max_length=500)
+    # The date this project is committed to when no baseline says so (ADR-1464).
+    # Commitment order: active baseline finish, this, then Program.target_date. A plain
+    # stated fact; the scheduler never reads it, so writing it starts no recalculation.
+    commitment_date = models.DateField(null=True, blank=True)
     # Listing scope (ADR-1434). WORKSPACE = the project record is listable and
     # retrievable, read-only, by any active workspace member; PRIVATE = members
     # only. Defaults to PRIVATE so no project becomes workspace-visible without an
@@ -7277,7 +7287,7 @@ class StatusUpdate(models.Model):
     so there is no version to bump and nothing for the offline delta to reconcile.
     The row itself is the audit record of the post (author, time, call, hash).
 
-    ``computed_health`` is the derived health band at post time (counts only, the
+    ``computed_health`` is the engine's health band at post time (ADR-1464, the
     PM's ``Project.health`` override deliberately ignored), stored beside ``rag`` so
     a reader can see where the PM's call and the plan disagreed.
     """
@@ -7303,7 +7313,9 @@ class StatusUpdate(models.Model):
     posted_at = models.DateTimeField(default=timezone.now)
     computed_health = models.CharField(
         max_length=16,
-        help_text="Derived health band at post time: on_track, at_risk or critical.",
+        help_text=(
+            "Derived health band at post time: on_track, at_risk, critical or not_computable."
+        ),
     )
     snapshot = models.JSONField(default=dict)
     snapshot_sha256 = models.CharField(max_length=64)

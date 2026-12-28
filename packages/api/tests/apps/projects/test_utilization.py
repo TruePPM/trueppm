@@ -1031,7 +1031,7 @@ class TestLoadHealthVocabulary:
         assert band in {"on_track", "at_risk", "critical"}
         assert _LEGACY_LOAD_BAND[band] == band.replace("_", "-")
 
-    def test_schema_publishes_load_health_as_the_shared_health_band_enum(self) -> None:
+    def test_schema_publishes_load_health_as_the_three_level_band_enum(self) -> None:
         import json
         from pathlib import Path
 
@@ -1045,7 +1045,13 @@ class TestLoadHealthVocabulary:
         )
         schema = json.loads(path.read_text())
         day = schema["components"]["schemas"]["ProjectUtilizationDay"]["properties"]
-        assert day["load_health"]["allOf"] == [{"$ref": "#/components/schemas/HealthBandEnum"}]
+        assert day["load_health"]["allOf"] == [{"$ref": "#/components/schemas/ThreeLevelBandEnum"}]
+        # A day's load always has a band, so its enum is the shared vocabulary without
+        # `not_computable` (ADR-1464).
+        three = schema["components"]["schemas"]["ThreeLevelBandEnum"]["enum"]
+        assert three == ["on_track", "at_risk", "critical"]
+        shared = schema["components"]["schemas"]["HealthBandEnum"]["enum"]
+        assert set(shared) - set(three) == {"not_computable"}
         assert day["load_band"]["deprecated"] is True
         assert schema["components"]["schemas"]["LoadBandEnum"]["enum"] == [
             "on-track",

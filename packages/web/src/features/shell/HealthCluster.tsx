@@ -38,7 +38,9 @@ import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { REPORTED_HEALTH_TITLE } from '@/features/project/projectHealth';
 import { HEALTH_BAND_LABEL, type HealthBand } from '@/lib/healthBand';
-import type { HealthBandSource } from '@/types';
+import type { HealthBandSource, HealthReason, ShellStats } from '@/types';
+import { HealthEvidence } from '@/features/project/HealthEvidence';
+import { SET_COMMITMENT_QUERY } from '@/features/project/SetCommitmentDialog';
 
 const AGILE_SEGMENTS: ReadonlySet<string> = new Set([
   'sprint',
@@ -122,12 +124,15 @@ const CHIP_WORD_CLASS: Record<HealthBand, string> = {
   critical: 'text-semantic-critical',
   at_risk: 'text-semantic-at-risk',
   on_track: 'text-neutral-text-secondary',
+  not_computable: 'text-neutral-text-secondary',
 };
 
 const CHIP_DOT_CLASS: Record<HealthBand, string> = {
   critical: 'bg-semantic-critical',
   at_risk: 'bg-semantic-at-risk',
   on_track: 'bg-semantic-on-track',
+  // Hollow: an empty ring is not a fourth status color.
+  not_computable: 'border border-neutral-text-secondary',
 };
 
 function deriveChipState(band: HealthBand): ChipState {
@@ -149,6 +154,7 @@ function buildChipAria(
   healthBandSource: HealthBandSource | undefined,
   forecastSeg: Extract<HealthSegment, { kind: 'forecast' }> | undefined,
   addedTime: AddedTimePresentation | null,
+  healthReason: HealthReason | null | undefined,
 ): string {
   if (!chip) return HEALTH_UNAVAILABLE_ARIA;
   let chipAria = `Project health: ${chip.word}`;
@@ -158,6 +164,8 @@ function buildChipAria(
   // (rule 403(b)).
   if (healthBandSource === 'reported') {
     chipAria += ', reported by the project manager';
+  } else if (healthReason) {
+    chipAria += healthReason === 'no_commitment' ? ', no commitment date' : ', no forecast';
   }
   if (forecastSeg) {
     chipAria +=
@@ -931,8 +939,8 @@ function LoadingChip(): ReactNode {
  *
  * It never repeats the band word. The header one line above already prints it,
  * and a "Reported: Critical" form would state the same fact twice in adjacent
- * lines — and invite rendering the *other* value for contrast, which is exactly
- * the comparison this must not make. The row's only job is origin.
+ * lines. The row's only job is origin; what the engine says instead is a server
+ * fact of its own (`engine_band`, ADR-1464) and sits below, in `HealthEvidence`.
  *
  * Neutral ink, never the band color. Semantic hue belongs to the state itself,
  * not to metadata about the state (ADR-0126's one status vocabulary): a red note
@@ -1000,6 +1008,9 @@ function HealthPopoverPanel({
   chip,
   healthBandSource,
   onGoToOverview,
+  projectId,
+  stats,
+  onSetCommitment,
   onRetry,
   segments,
   iterationSingular,
@@ -1018,6 +1029,9 @@ function HealthPopoverPanel({
   chip: ChipState | null;
   healthBandSource: HealthBandSource | undefined;
   onGoToOverview: () => void;
+  projectId: string;
+  stats: ShellStats | undefined;
+  onSetCommitment: () => void;
   onRetry: () => void;
   segments: HealthSegment[];
 } & Omit<SegmentRowsProps, 'segment'>) {
@@ -1065,6 +1079,9 @@ function HealthPopoverPanel({
             <span className={`text-xs font-medium ${chip.wordClass}`}>{chip.word}</span>
           </div>
           {healthBandSource === 'reported' && <ProvenanceRow onGoToOverview={onGoToOverview} />}
+          {stats && (
+            <HealthEvidence projectId={projectId} stats={stats} onSetCommitment={onSetCommitment} />
+          )}
         </div>
       )}
 
@@ -1377,7 +1394,13 @@ export function HealthCluster({ onTaskNavigate }: Props) {
   // That is why every clause below lives here rather than only in the popover, and
   // why the unavailable state gets its own sentence instead of inheriting a word
   // the chip no longer prints.
-  const chipAria = buildChipAria(chip, healthBandSource, forecastSeg, addedTime);
+  const chipAria = buildChipAria(
+    chip,
+    healthBandSource,
+    forecastSeg,
+    addedTime,
+    stats?.healthReason,
+  );
 
   // The inline fragment. Held to the methodologies whose cluster carries a forecast at
   // all — an added-time read is a forecast derivative, so a chip with no forecast must
@@ -1425,6 +1448,11 @@ export function HealthCluster({ onTaskNavigate }: Props) {
   function goToOverview() {
     setOpen(false);
     void navigate(`/projects/${projectId}/overview`);
+  }
+
+  function setCommitment() {
+    setOpen(false);
+    void navigate(`/projects/${projectId}/overview?${SET_COMMITMENT_QUERY}=1`);
   }
 
   function jumpToBoard(path: string) {
@@ -1570,6 +1598,9 @@ export function HealthCluster({ onTaskNavigate }: Props) {
             pos={pos}
             chip={chip}
             healthBandSource={healthBandSource}
+            projectId={projectId}
+            stats={stats}
+            onSetCommitment={setCommitment}
             onGoToOverview={goToOverview}
             onRetry={refetchStats}
             segments={segments}

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { Program, ProgramMethodology } from '@/api/types';
+import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
 
 export interface CreateProgramInput {
   name: string;
@@ -95,6 +96,9 @@ export function useUpdateProgram(): UseMutationResult<Program, Error, UpdateProg
       if ('calendar' in variables.patch) {
         void queryClient.invalidateQueries({ queryKey: ['project'] });
       }
+      // The target date is the commitment of every member project without its own
+      // (ADR-1464).
+      if ('target_date' in variables.patch) invalidateCommitmentHealth(queryClient);
     },
   });
 }
@@ -116,6 +120,8 @@ export function useDeleteProgram(): UseMutationResult<void, Error, string> {
     onSuccess: (_data, programId) => {
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
       queryClient.removeQueries({ queryKey: ['programs', programId] });
+      // Its projects lose the program target date some of them were measured against.
+      invalidateCommitmentHealth(queryClient);
     },
   });
 }
@@ -244,6 +250,9 @@ export function useSplitProgram(): UseMutationResult<SplitProgramResult, Error, 
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
+      // The new sub-programs have no target date, so a moved project can lose its
+      // commitment.
+      invalidateCommitmentHealth(queryClient);
     },
   });
 }
@@ -292,6 +301,8 @@ export function useAssignProjectToProgram(): UseMutationResult<
       }
       // Re-fetch all program lists since counts change on either side.
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
+      // A project without its own commitment is measured against its program's date.
+      invalidateCommitmentHealth(queryClient, variables.projectId);
     },
   });
 }

@@ -71,14 +71,14 @@ describe('project settings — member view', () => {
     // someone deciding it should — which is what makes this assertion worth having
     // even though it looks like it just restates the builder.
     const ids = buildProjectSettingsMemberNav().flatMap((g) => g.items.map((i) => i.id));
-    expect(ids).toEqual(['template-divergence']);
+    expect(ids).toEqual(['template-divergence', 'baselines']);
   });
 
   it('adds Diagnostics, and only that, for a Scheduler (#5197)', () => {
     const ids = buildProjectSettingsMemberNav({ canExportSchedule: true }).flatMap((g) =>
       g.items.map((i) => i.id),
     );
-    expect(ids).toEqual(['template-divergence', 'diagnostics']);
+    expect(ids).toEqual(['template-divergence', 'baselines', 'diagnostics']);
   });
 
   it('gates the export on Scheduler or above on THIS project, with no workspace-admin bypass', () => {

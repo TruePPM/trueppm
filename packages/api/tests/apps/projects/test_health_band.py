@@ -1,0 +1,1082 @@
+"""The health band: P80 against the commitment, the PM's report, and the rollup (ADR-1464)."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import secrets
+import threading
+import time
+from datetime import timedelta
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.services import create_program, delete_program_cascade
+from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
+from trueppm_api.apps.projects import health_band, program_views
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.health_band import compute_health_band, program_health_facts
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Baseline,
+    BaselineTask,
+    Calendar,
+    Health,
+    Methodology,
+    Program,
+    ProgramImportJob,
+    Project,
+    ProjectLifecycle,
+    Task,
+)
+from trueppm_api.apps.projects.seed.exporter import export_program
+from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
+
+User = get_user_model()
+COMMITMENT = datetime.date(2026, 6, 12)
+RECONFIRM = "/api/v1/projects/reconfirm-health/"
+SUMMARY = "/api/v1/projects/health-summary/"
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache() -> Any:
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def pm(db: object) -> Any:
+    return User.objects.create_user(username="hb-pm", password="pw")
+
+
+@pytest.fixture
+def calendar(db: object) -> Calendar:
+    return Calendar.objects.create(name="Standard")
+
+
+@pytest.fixture
+def program(pm: Any) -> Program:
+    return create_program(
+        name="Prog", description="", methodology=Methodology.HYBRID, created_by=pm
+    )
+
+
+def _client(user: Any) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+def _bearer(raw: str) -> APIClient:
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return client
+
+
+def _token(owner: Any, **kwargs: Any) -> str:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=owner,
+        name="agent",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=owner,
+        expires_at=timezone.now() + timedelta(days=30),
+        **kwargs,
+    )
+    return raw
+
+
+def _project(
+    calendar: Calendar, name: str, user: Any = None, role: int = Role.OWNER, **kw: Any
+) -> Project:
+    project = Project.objects.create(
+        name=name, start_date=datetime.date(2026, 1, 5), calendar=calendar, **kw
+    )
+    if user is not None:
+        ProjectMembership.objects.create(project=project, user=user, role=role)
+    return project
+
+
+def _forecast(project: Project, days_late: int) -> MonteCarloRun:
+    p80 = COMMITMENT + timedelta(days=days_late)
+    return MonteCarloRun.objects.create(
+        project=project, p50=p80, p80=p80, p95=p80, n_simulations=1000, p80_at_day_start=False
+    )
+
+
+def _baseline(project: Project, finish: datetime.date, *, at_start: bool = False) -> None:
+    baseline = Baseline.objects.create(
+        project=project, name="B", is_active=True, has_cpm_dates=True
+    )
+    task = Task.objects.create(project=project, name="last", duration=1)
+    BaselineTask.objects.create(
+        baseline=baseline,
+        task_id=task.pk,
+        task_name="last",
+        finish=finish,
+        duration=1,
+        finish_at_day_start=at_start,
+    )
+
+
+def _summary(user: Any, project: Project, query: str = "") -> Any:
+    return _client(user).get(f"/api/v1/projects/{project.pk}/status-summary/{query}")
+
+
+# ── the rule ────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("delta", "band"),
+    [(-30, "on_track"), (0, "on_track"), (1, "at_risk"), (5, "at_risk"), (6, "critical")],
+)
+def test_thresholds(delta: int, band: str) -> None:
+    verdict = compute_health_band("AUTO", delta_days=delta)
+    assert (verdict.band, verdict.engine_band, verdict.source) == (band, band, "derived")
+    assert verdict.reason is None
+
+
+@pytest.mark.parametrize("reason", ["no_commitment", "no_forecast"])
+def test_no_delta_is_not_computable_with_its_reason(reason: str) -> None:
+    verdict = compute_health_band("AUTO", delta_days=None, delta_reason=reason)
+    assert (verdict.band, verdict.reason) == ("not_computable", reason)
+
+
+def test_a_report_wins_and_the_engine_still_answers() -> None:
+    verdict = compute_health_band("ON_TRACK", delta_days=9)
+    assert (verdict.band, verdict.source, verdict.engine_band) == (
+        "on_track",
+        "reported",
+        "critical",
+    )
+
+
+# ── the payload ─────────────────────────────────────────────────────────────
+
+
+def test_derivation_cites_the_run_and_the_commitment(pm: Any, calendar: Calendar) -> None:
+    project = _project(calendar, "P", pm, commitment_date=COMMITMENT)
+    run = _forecast(project, 3)
+
+    body = _summary(pm, project).json()
+
+    assert (body["health_band"], body["band_basis"]) == ("at_risk", "p80_vs_commitment")
+    assert body["health_reason"] is None
+    assert body["derivation"] == {
+        "basis": "p80_vs_commitment",
+        "p80": "2026-06-15",
+        "commitment_date": "2026-06-12",
+        "commitment_source": "project_target",
+        "delta": 3,
+        "mc_run_id": str(run.pk),
+        "as_of": run.taken_at.isoformat(),
+    }
+
+
+def test_a_cached_forecast_cites_its_saved_run(pm: Any, calendar: Calendar) -> None:
+    from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+    project = _project(calendar, "P", pm, commitment_date=COMMITMENT)
+    run = _forecast(project, 3)
+    entry = {"p80": "2026-06-15", "last_run_at": run.taken_at.isoformat()}
+    cache.set(mc_latest_cache_key(project.pk), entry)
+    assert _summary(pm, project).json()["derivation"]["mc_run_id"] == str(run.pk)
+
+    # A cached run that was never recorded has no id, and none is invented.
+    cache.set(
+        mc_latest_cache_key(project.pk),
+        {**entry, "last_run_at": (run.taken_at + timedelta(hours=1)).isoformat()},
+    )
+    assert _summary(pm, project).json()["derivation"]["mc_run_id"] is None
+
+
+def test_commitment_order_baseline_then_project_then_program(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    program.target_date = COMMITMENT + timedelta(days=30)
+    program.save(update_fields=["target_date"])
+    project = _project(calendar, "P", pm, program=program)
+    _forecast(project, 0)
+
+    def source() -> tuple[str, str]:
+        derivation = _summary(pm, project).json()["derivation"]
+        return derivation["commitment_source"], derivation["commitment_date"]
+
+    assert source() == ("program_target", "2026-07-12")
+    project.commitment_date = COMMITMENT
+    project.save(update_fields=["commitment_date"])
+    assert source() == ("project_target", "2026-06-12")
+    _baseline(project, datetime.date(2026, 5, 29))
+    assert source() == ("baseline", "2026-05-29")
+
+
+@pytest.mark.parametrize("has_commitment", [True, False])
+def test_not_computable_says_why(pm: Any, calendar: Calendar, has_commitment: bool) -> None:
+    project = _project(calendar, "P", pm, commitment_date=COMMITMENT if has_commitment else None)
+    if not has_commitment:
+        _forecast(project, 0)
+    body = _summary(pm, project).json()
+    assert body["health_band"] == "not_computable"
+    assert body["health_reason"] == ("no_forecast" if has_commitment else "no_commitment")
+
+
+def test_float_counts_is_served_with_deprecation_headers(pm: Any, calendar: Calendar) -> None:
+    project = _project(calendar, "P", pm, commitment_date=COMMITMENT)
+    _forecast(project, 0)
+    Task.objects.create(project=project, name="t", duration=1, is_critical=True, total_float=0)
+
+    current = _summary(pm, project)
+    assert current.json()["health_band"] == "on_track"
+    assert "Deprecation" not in current and "Sunset" not in current
+
+    for resp in (
+        _summary(pm, project, "?health_basis=float_counts"),
+        _client(pm).get(f"{SUMMARY}?health_basis=float_counts"),
+    ):
+        body = resp.json()
+        row = body[0] if isinstance(body, list) else body
+        assert (row["health_band"], row["band_basis"]) == ("critical", "float_counts")
+        assert resp["Deprecation"].startswith("@")
+        assert resp["Sunset"].endswith("GMT")
+
+
+def test_an_unknown_basis_is_refused(pm: Any, calendar: Calendar) -> None:
+    project = _project(calendar, "P", pm)
+    assert _summary(pm, project, "?health_basis=vibes").status_code == 400
+    assert _client(pm).get(f"{SUMMARY}?health_basis=vibes").status_code == 400
+
+
+def test_list_row_and_project_page_agree(pm: Any, calendar: Calendar) -> None:
+    project = _project(calendar, "P", pm, commitment_date=COMMITMENT, health=Health.AT_RISK)
+    _forecast(project, 9)
+    row = _client(pm).get(SUMMARY).json()[0]
+    page = _summary(pm, project).json()
+    shared = (
+        "health_band",
+        "health_band_source",
+        "band_basis",
+        "engine_band",
+        "health_reason",
+        "health_reported_at",
+        "health_report_note",
+        "derivation",
+    )
+    assert {k: row[k] for k in shared} == {k: page[k] for k in shared}
+    assert (row["health_band"], row["engine_band"]) == ("at_risk", "critical")
+
+
+def test_the_list_costs_the_same_for_one_project_or_many(pm: Any, calendar: Calendar) -> None:
+    """Including the working-time path: a start-of-day finish needs a calendar per project."""
+
+    def add(name: str) -> None:
+        project = _project(calendar, name, pm)
+        _baseline(project, COMMITMENT, at_start=True)
+        _forecast(project, 2)
+
+    add("one")
+    client = _client(pm)
+    client.get(SUMMARY)
+    with CaptureQueriesContext(connection) as one:
+        client.get(SUMMARY)
+    for i in range(5):
+        add(f"more {i}")
+    with CaptureQueriesContext(connection) as many:
+        assert len(client.get(SUMMARY).json()) == 6
+    assert len(many) == len(one)
+
+
+# ── the report: age, note, history, who may file it ─────────────────────────
+
+
+def test_filing_a_report_stamps_its_age_and_withdrawing_clears_it(
+    pm: Any, calendar: Calendar
+) -> None:
+    project = _project(calendar, "P", pm)
+    url = f"/api/v1/projects/{project.pk}/"
+    client = _client(pm)
+
+    body = {"health": "AT_RISK", "health_report_note": "Vendor slipped"}
+    # A client-supplied age is ignored: the server says when.
+    resp = client.patch(url, {**body, "health_reported_at": "2020-01-01T00:00:00Z"}, format="json")
+    assert resp.status_code == 200, resp.data
+    project.refresh_from_db()
+    first = project.health_reported_at
+    assert first is not None and first > timezone.now() - timedelta(minutes=1)
+    assert _summary(pm, project).json()["health_report_note"] == "Vendor slipped"
+
+    client.patch(url, {"name": "Renamed"}, format="json")
+    project.refresh_from_db()
+    assert project.health_reported_at == first
+
+    client.patch(url, {"health": "CRITICAL"}, format="json")
+    project.refresh_from_db()
+    assert project.health_reported_at > first
+    assert project.health_report_note == ""  # it argued for the old report
+
+    client.patch(url, {"health": "AUTO"}, format="json")
+    project.refresh_from_db()
+    assert (project.health_reported_at, project.health_report_note) == (None, "")
+
+
+def test_a_commitment_is_kept_in_project_history(pm: Any, calendar: Calendar) -> None:
+    project = _project(calendar, "P", pm)
+    resp = _client(pm).patch(
+        f"/api/v1/projects/{project.pk}/", {"commitment_date": "2026-06-12"}, format="json"
+    )
+    assert resp.status_code == 200
+    latest = project.history.first()
+    assert latest.commitment_date == COMMITMENT
+    assert latest.history_user_id == pm.pk
+
+
+@pytest.mark.parametrize(
+    ("role", "status"),
+    [
+        (Role.VIEWER, 403),
+        (Role.MEMBER, 403),
+        (Role.SCHEDULER, 400),
+        (Role.ADMIN, 200),
+        (Role.OWNER, 200),
+    ],
+)
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"commitment_date": "2026-06-12"},
+        {"health": "CRITICAL"},
+        {"health": "CRITICAL", "health_report_note": "x"},
+    ],
+)
+def test_only_admin_and_owner_set_a_commitment_or_a_report(
+    calendar: Calendar, db: object, role: int, status: int, body: dict[str, str]
+) -> None:
+    user = User.objects.create_user(username="hb-role", password="pw")
+    project = _project(calendar, "P", user, role)
+    resp = _client(user).patch(f"/api/v1/projects/{project.pk}/", body, format="json")
+    assert resp.status_code == status
+    project.refresh_from_db()
+    assert (project.commitment_date is None and project.health == "AUTO") or status == 200
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scopes", [None, [SCOPE_MCP_READ]])
+@pytest.mark.parametrize("call", ["patch", "create", "reconfirm"])
+def test_a_token_is_refused_and_the_refusal_outlives_the_rollback(
+    scopes: list[str] | None, call: str
+) -> None:
+    """The 403 rolls the request's transaction back; the audit row must still be there."""
+    assert connection.settings_dict["ATOMIC_REQUESTS"] is True
+    owner = User.objects.create_user(username="hb-token", password="pw")
+    project = _project(Calendar.objects.create(name="C"), "P", owner, health=Health.AT_RISK)
+    client = _bearer(_token(owner, **({"scopes": scopes} if scopes else {})))
+
+    if call == "patch":
+        resp = client.patch(
+            f"/api/v1/projects/{project.pk}/", {"commitment_date": "2026-06-12"}, format="json"
+        )
+    elif call == "create":
+        resp = client.post(
+            "/api/v1/projects/",
+            {"name": "N", "start_date": "2026-01-05", "health": "ON_TRACK"},
+            format="json",
+        )
+    else:
+        resp = client.post(RECONFIRM, {"project_ids": [str(project.pk)]}, format="json")
+
+    assert resp.status_code == 403
+    project.refresh_from_db()
+    assert (project.commitment_date, project.health_reported_at) == (None, None)
+    assert not Project.objects.filter(name="N").exists()
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("field", [{"commitment_date": "2026-06-12"}, {"health": "ON_TRACK"}])
+def test_a_token_cannot_import_what_it_may_not_write(field: dict[str, str]) -> None:
+    owner = User.objects.create_user(username="hb-import", password="pw")
+    seed = {"program": {"slug": "p"}, "projects": [{"slug": "a", "name": "A", **field}]}
+    resp = _bearer(_token(owner)).post("/api/v1/programs/import/", seed, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "requires a person" in str(resp.data)
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+    # Without either field the same document reaches the validator, for a token too.
+    del seed["projects"][0][next(iter(field))]
+    resp = _bearer(_token(owner)).post("/api/v1/programs/import/", seed, format="json")
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"projects": [{"slug": "a", "name": "A", "baselines": [{"name": "B", "is_active": True}]}]},
+        {
+            "projects": [{"slug": "a", "name": "A"}],
+            "events": [{"action": "baseline.capture", "target": "project:a", "is_active": True}],
+        },
+    ],
+    ids=["declared", "replayed"],
+)
+def test_a_token_cannot_import_an_active_baseline(extra: dict[str, Any]) -> None:
+    owner = User.objects.create_user(username="hb-import-bl", password="pw")
+    seed = {"program": {"slug": "p"}, **extra}
+    client = _bearer(_token(owner))
+    assert client.post("/api/v1/programs/import/", seed, format="json").status_code == 403
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+    # An inactive one is only a comparison, so the same document reaches the validator.
+    for entry in extra.get("events", extra["projects"][0].get("baselines")):
+        entry["is_active"] = False
+    assert client.post("/api/v1/programs/import/", seed, format="json").status_code == 400
+
+
+# ── every other write that moves the commitment ─────────────────────────────
+
+
+LATER = "2027-01-29"
+
+
+def _commitment_setup(owner: Any) -> tuple[Program, Project]:
+    """A critical draft project measured against its program's target date."""
+    program = create_program(
+        name="Prog", description="", methodology=Methodology.HYBRID, created_by=owner
+    )
+    Program.objects.filter(pk=program.pk).update(target_date=COMMITMENT)
+    program.refresh_from_db()
+    project = _project(Calendar.objects.create(name="C"), "P", owner, program=program)
+    _forecast(project, 30)
+    return program, project
+
+
+def _commitment_call(call: str, program: Program, project: Project, owner: Any) -> tuple[Any, ...]:
+    """(method, url, body) of one write that moves ``project``'s commitment."""
+    prog_url, proj_url = f"/api/v1/programs/{program.pk}/", f"/api/v1/projects/{project.pk}/"
+    if call == "program date":
+        return "patch", prog_url, {"target_date": LATER}
+    if call == "program date cleared":
+        return "patch", prog_url, {"target_date": None}
+    if call == "program create":
+        return "post", "/api/v1/programs/", {"name": "New", "target_date": LATER}
+    if call == "program delete":
+        return "delete", prog_url, None
+    if call == "program split":
+        body = {"splits": [{"name": "Sub", "project_ids": [str(project.pk)]}]}
+        return "post", f"{prog_url}split/", body
+    if call == "program restore":
+        delete_program_cascade(program.pk, actor=owner)
+        return "post", f"{prog_url}restore/", None
+    if call == "program move":
+        other = create_program(
+            name="Later", description="", methodology=Methodology.HYBRID, created_by=owner
+        )
+        Program.objects.filter(pk=other.pk).update(target_date=LATER)
+        return "patch", proj_url, {"program": str(other.pk)}
+    if call == "leave program":
+        return "patch", proj_url, {"program": None}
+    if call == "commit":
+        return "post", f"{proj_url}commit/", None
+    if call == "baseline decision":
+        body = {"kind": "kept", "expected_open_count": 0}
+        return "post", f"{proj_url}baseline-decisions/", body
+    _baseline(project, COMMITMENT)
+    baseline = Baseline.objects.get(project=project)
+    if call == "baseline activate":
+        Baseline.objects.filter(pk=baseline.pk).update(is_active=False)
+        return "post", f"{proj_url}baselines/{baseline.pk}/activate/", None
+    assert call == "baseline delete"
+    return "delete", f"{proj_url}baselines/{baseline.pk}/", None
+
+
+COMMITMENT_CALLS = [
+    "program date",
+    "program date cleared",
+    "program create",
+    "program delete",
+    "program split",
+    "program restore",
+    "program move",
+    "leave program",
+    "commit",
+    "baseline decision",
+    "baseline activate",
+    "baseline delete",
+]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", COMMITMENT_CALLS)
+def test_a_token_cannot_move_the_commitment(call: str) -> None:
+    """The owner's token is refused with one audit row, and nothing it aimed at moved."""
+    owner = User.objects.create_user(username="hb-line", password="pw")
+    program, project = _commitment_setup(owner)
+    draft = Project.objects.filter(pk=project.pk)
+    draft.update(lifecycle="draft")
+    method, url, body = _commitment_call(call, program, project, owner)
+
+    def state() -> Any:
+        return (
+            list(Program.objects.order_by("pk").values("pk", "target_date", "is_deleted")),
+            list(draft.values("program_id", "commitment_date", "lifecycle")),
+            list(Baseline.objects.values("pk", "is_active", "is_deleted")),
+        )
+
+    before = state()
+    resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "requires a person" in str(resp.data)
+    assert state() == before
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", [c for c in COMMITMENT_CALLS if c != "baseline decision"])
+def test_a_person_can_still_move_the_commitment(call: str) -> None:
+    """The same calls signed in, so the refusals above are about the credential."""
+    owner = User.objects.create_user(username="hb-person", password="pw")
+    program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(lifecycle="draft")
+    method, url, body = _commitment_call(call, program, project, owner)
+    resp = getattr(_client(owner), method)(url, body, format="json")
+    assert resp.status_code in (200, 201, 204), resp.data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_detach_a_trashed_project_from_its_commitment() -> None:
+    """Trash the project, delete its program, restore it: the same move in three steps.
+
+    A person takes the first step, since a token may not trash a committed project.
+    The program delete must still see the project while it is in Trash.
+    """
+    owner = User.objects.create_user(username="hb-trash", password="pw")
+    program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    assert client.delete(f"/api/v1/projects/{project.pk}/").status_code == 403
+    assert _client(owner).delete(f"/api/v1/projects/{project.pk}/").status_code == 204
+    assert client.delete(f"/api/v1/programs/{program.pk}/").status_code == 403
+    assert client.post(f"/api/v1/projects/{project.pk}/restore/").status_code == 200
+    project.refresh_from_db()
+    assert project.program_id == program.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", ["program delete", "program move", "leave program"])
+def test_a_token_may_move_a_project_that_has_its_own_commitment(call: str) -> None:
+    """The guard is about the date, not the program: nothing here moves what health reads."""
+    owner = User.objects.create_user(username="hb-own", password="pw")
+    program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+    method, url, body = _commitment_call(call, program, project, owner)
+    resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
+    assert resp.status_code in (200, 204), resp.data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_still_change_other_program_fields_and_comparison_baselines() -> None:
+    owner = User.objects.create_user(username="hb-other", password="pw")
+    program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    resp = client.patch(f"/api/v1/programs/{program.pk}/", {"description": "x"}, format="json")
+    assert resp.status_code == 200, resp.data
+    baselines = f"/api/v1/projects/{project.pk}/baselines/"
+    created = client.post(baselines, {"name": "Compare"}, format="json")
+    assert created.status_code == 201, created.data
+    assert created.data["is_active"] is False
+    assert client.delete(f"{baselines}{created.data['id']}/").status_code == 204
+
+
+# ── deleting the committed project itself ───────────────────────────────────
+
+
+REPLACE_SOURCES = ["program date", "active baseline", "project date"]
+
+
+def _commit_to(project: Project, source: str | None) -> None:
+    """Leave ``project`` with a commitment from ``source`` alone, or with none."""
+    if source != "program date":
+        Program.objects.filter(pk=project.program_id).update(target_date=None)
+    if source == "active baseline":
+        _baseline(project, COMMITMENT)
+    elif source == "project date":
+        Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("force", [False, True], ids=["trash", "for good"])
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_only_a_person_deletes_a_project_that_holds_a_commitment(source: str, force: bool) -> None:
+    owner = User.objects.create_user(username="hb-delete", password="pw")
+    _program, project = _commitment_setup(owner)
+    _commit_to(project, source)
+    Project.objects.filter(pk=project.pk).update(is_archived=force)
+    url = f"/api/v1/projects/{project.pk}/{'?force=true' if force else ''}"
+
+    resp = _bearer(_token(owner)).delete(url)
+
+    assert resp.status_code == 403, resp.data
+    assert "Deleting a project that holds a commitment" in str(resp.data)
+    project.refresh_from_db()
+    assert project.is_deleted is False
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+    assert _client(owner).delete(url).status_code == 204
+    assert not Project.objects.filter(pk=project.pk, is_deleted=False).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_turn_a_project_green_by_replacing_it() -> None:
+    """Delete the late project, create one measured against the program's later date."""
+    owner = User.objects.create_user(username="hb-recreate", password="pw")
+    program, project = _commitment_setup(owner)
+    Program.objects.filter(pk=program.pk).update(target_date=LATER)
+    Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+    client = _bearer(_token(owner))
+
+    assert client.delete(f"/api/v1/projects/{project.pk}/").status_code == 403
+    body = {"name": "P again", "start_date": "2026-01-05", "program": str(program.pk)}
+    created = client.post("/api/v1/projects/", body, format="json")
+
+    # Creating stays open. What it cannot do is take the late project's place.
+    assert created.status_code == 201, created.data
+    assert _summary(owner, project).data["health_band"] == "critical"
+    assert _rollup(owner, program)["health_band"] == "critical"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("force", [False, True], ids=["trash", "for good"])
+def test_a_token_may_delete_a_project_that_holds_no_commitment(force: bool) -> None:
+    owner = User.objects.create_user(username="hb-delete-free", password="pw")
+    _program, project = _commitment_setup(owner)
+    _commit_to(project, None)
+    Project.objects.filter(pk=project.pk).update(is_archived=force)
+    url = f"/api/v1/projects/{project.pk}/{'?force=true' if force else ''}"
+    assert _bearer(_token(owner)).delete(url).status_code == 204
+    assert not AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_commitment_filed_while_a_token_delete_is_deciding_still_refuses_it() -> None:
+    """The delete waits for the row a person is writing, then reads what they wrote."""
+    owner = User.objects.create_user(username="hb-delete-race", password="pw")
+    _program, project = _commitment_setup(owner)
+    _commit_to(project, None)
+    client = _bearer(_token(owner))
+    statuses: list[int] = []
+
+    def delete() -> None:
+        try:
+            statuses.append(client.delete(f"/api/v1/projects/{project.pk}/").status_code)
+        finally:
+            connection.close()
+
+    worker = threading.Thread(target=delete)
+    with transaction.atomic():
+        Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+        worker.start()
+        deadline = time.monotonic() + 15
+        blocked = False
+        while not blocked and worker.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_stat_clear_snapshot()")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE"
+                    " datname = current_database() AND wait_event_type = 'Lock')"
+                )
+                blocked = cursor.fetchone()[0]
+    worker.join(timeout=30)
+
+    assert blocked
+    assert statuses == [403]
+    project.refresh_from_db()
+    assert (project.is_deleted, project.commitment_date) == (False, COMMITMENT)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [({"lifecycle": ProjectLifecycle.ACTIVE}, 409), ({"is_deleted": True}, 404)],
+    ids=["committed", "deleted"],
+)
+def test_an_activation_that_waited_judges_the_project_it_locked(
+    change: dict[str, Any], expected: int
+) -> None:
+    """A commit or delete landing while the activation waits must not be overwritten."""
+    owner = User.objects.create_user(username="hb-activate-race", password="pw")
+    _program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    old = Baseline.objects.create(project=project, name="old", is_active=False)
+    committed = Baseline.objects.create(project=project, name="v1", is_active=False)
+    Baseline.objects.filter(project=project).update(is_active=False)
+    Baseline.objects.filter(pk=committed.pk).update(is_active=True)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    statuses: list[int] = []
+
+    def activate() -> None:
+        try:
+            url = f"/api/v1/projects/{project.pk}/baselines/{old.pk}/activate/"
+            statuses.append(client.post(url).status_code)
+        finally:
+            connection.close()
+
+    worker = threading.Thread(target=activate)
+    with transaction.atomic():
+        Project.objects.filter(pk=project.pk).update(**change)
+        worker.start()
+        deadline = time.monotonic() + 15
+        blocked = False
+        while not blocked and worker.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_stat_clear_snapshot()")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE"
+                    " datname = current_database() AND wait_event_type = 'Lock')"
+                )
+                blocked = cursor.fetchone()[0]
+    worker.join(timeout=30)
+
+    assert blocked
+    assert statuses == [expected]
+    assert Baseline.objects.get(pk=committed.pk).is_active
+    assert not Baseline.objects.get(pk=old.pk).is_active
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("trashed", [False, True])
+def test_removing_a_sample_cannot_delete_a_committed_real_project(trashed: bool) -> None:
+    """Sample projects stay disposable to a token; a real one moved in beside them is not."""
+    owner = User.objects.create_user(username="hb-unsample", password="pw")
+    program, sample = _commitment_setup(owner)
+    Project.objects.filter(pk=sample.pk).update(is_sample=True)
+    real = _project(sample.calendar, "Real", owner, program=program, commitment_date=COMMITMENT)
+    if trashed:
+        assert _client(owner).delete(f"/api/v1/projects/{real.pk}/").status_code == 204
+    url = f"/api/v1/programs/{program.pk}/remove-sample/"
+    client = _bearer(_token(owner))
+
+    resp = client.post(url)
+    assert resp.status_code == 403, resp.data
+    assert Project.objects.filter(pk__in=[real.pk, sample.pk]).count() == 2
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+    # With only the committed sample left, the same token may remove it.
+    Project.objects.filter(pk=real.pk).update(program=None)
+    assert client.post(url).status_code == 204
+    assert not Project.objects.filter(pk=sample.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_reset_a_workspace_that_holds_a_commitment() -> None:
+    owner = User.objects.create_user(username="hb-reset", password="pw")
+    workspace = Workspace.load()
+    WorkspaceMembership.objects.create(workspace=workspace, user=owner, role=WorkspaceRole.OWNER)
+    _program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    headers = {"X-Confirm-Workspace": workspace.name}
+
+    resp = client.delete("/api/v1/workspace/", headers=headers)
+    assert resp.status_code == 403, resp.data
+    assert "Deleting a project that holds a commitment" in str(resp.data)
+    assert Project.objects.filter(pk=project.pk).exists()
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert (refused.principal_id, refused.object_type) == (owner.pk, "Project")
+
+    _commit_to(project, None)
+    assert client.delete("/api/v1/workspace/", headers=headers).status_code == 204
+    assert not Project.objects.exists()
+
+
+# ── a rebuild that drops the commitment without naming it ───────────────────
+
+
+def _replace_setup(owner: Any, source: str) -> tuple[Program, Project, dict[str, Any]]:
+    """A program whose one project is critical against ``source``, and a clean re-import of it.
+
+    The document is the program's own export with every commitment taken out, so the
+    only thing that can refuse it is what the program it replaces holds.
+    """
+    program, project = _commitment_setup(owner)
+    _commit_to(project, source)
+    program.refresh_from_db()
+    document = json.loads(json.dumps(export_program(program), default=str))
+    for entry in document["projects"]:
+        entry.pop("baselines", None)
+        entry.pop("commitment_date", None)
+    document.pop("events", None)
+    assert not program_views._seed_sets_human_only_fields(document)
+    return program, project, {**document, "replace": True, "expected_program_id": str(program.pk)}
+
+
+def _replace_state(project: Project) -> Any:
+    return (
+        list(Program.objects.order_by("pk").values("pk", "target_date", "is_deleted")),
+        list(Project.objects.order_by("pk").values("pk", "program_id", "is_deleted")),
+        list(Baseline.objects.values("pk", "is_active", "is_deleted")),
+        ProgramImportJob.objects.count(),
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_a_token_cannot_replace_a_program_that_holds_a_commitment(source: str) -> None:
+    """A clean document over a committed program: refused before anything is stored."""
+    owner = User.objects.create_user(username="hb-replace", password="pw")
+    _program, project, body = _replace_setup(owner, source)
+    before = _replace_state(project)
+
+    with patch("trueppm_api.apps.projects.services.store_seed_payload") as stored:
+        resp = _bearer(_token(owner)).post("/api/v1/programs/import/", body, format="json")
+
+    assert resp.status_code == 403, resp.data
+    assert "requires a person" in str(resp.data)
+    assert _replace_state(project) == before
+    stored.assert_not_called()
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_commitment_filed_while_the_replace_was_deciding_still_refuses_it() -> None:
+    """The first check is unlocked. The one under the row lock decides, and cleans up."""
+    owner = User.objects.create_user(username="hb-replace-race", password="pw")
+    _program, project, body = _replace_setup(owner, "project date")
+    before = _replace_state(project)
+    real = health_band.program_holds_commitment
+
+    def unseen_until_locked(candidate: Program, *, lock: bool = False) -> bool:
+        return lock and real(candidate, lock=lock)
+
+    with (
+        patch.object(health_band, "program_holds_commitment", unseen_until_locked),
+        patch.object(program_views, "_discard_seed_payload") as discarded,
+    ):
+        resp = _bearer(_token(owner)).post("/api/v1/programs/import/", body, format="json")
+
+    assert resp.status_code == 403, resp.data
+    assert _replace_state(project) == before
+    discarded.assert_called_once()
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_a_person_can_still_replace_a_program_that_holds_a_commitment(source: str) -> None:
+    """The same document signed in, so the refusal above is about the credential."""
+    owner = User.objects.create_user(username="hb-replace-person", password="pw")
+    _program, project, body = _replace_setup(owner, source)
+    resp = _client(owner).post("/api/v1/programs/import/", body, format="json")
+    assert resp.status_code == 202, resp.data
+    project.refresh_from_db()
+    assert (project.is_deleted, project.program_id) == (True, None)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_replace_a_program_that_holds_no_commitment() -> None:
+    """The guard is about the commitment: with none to lose, a token's re-import goes ahead."""
+    owner = User.objects.create_user(username="hb-replace-free", password="pw")
+    _program, project, body = _replace_setup(owner, "project date")
+    Project.objects.filter(pk=project.pk).update(commitment_date=None)
+    resp = _bearer(_token(owner)).post("/api/v1/programs/import/", body, format="json")
+    assert resp.status_code == 202, resp.data
+    assert not AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_still_reload_and_shift_bundled_sample_data() -> None:
+    """Left open on purpose (ADR-1464): the rebuild carries the bundled file's commitments."""
+    owner = User.objects.create_user(username="hb-sample", password="pw")
+    loaded = _client(owner).post("/api/v1/programs/load-sample/", {}, format="json")
+    assert loaded.status_code == 201, loaded.data
+    client = _bearer(_token(owner))
+
+    shift = client.post(f"/api/v1/programs/{loaded.data['program']['id']}/shift-sample-dates/")
+    reload = client.post("/api/v1/programs/load-sample/", {}, format="json")
+
+    assert (shift.status_code, reload.status_code) == (200, 201), (shift.data, reload.data)
+
+
+# ── the report's note ───────────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("before", [Health.AUTO, Health.AT_RISK])
+def test_a_note_without_a_report_is_refused(calendar: Calendar, pm: Any, before: Health) -> None:
+    project = _project(calendar, "P", pm, health=before)
+    url = f"/api/v1/projects/{project.pk}/"
+    body = {"health_report_note": "why"} | ({"health": "AUTO"} if before != Health.AUTO else {})
+    resp = _client(pm).patch(url, body, format="json")
+    assert resp.status_code == 400
+    assert "health_report_note" in resp.data
+    project.refresh_from_db()
+    assert (project.health, project.health_report_note) == (before, "")
+    # A blank note clears nothing and asserts nothing, so a full-form save still works.
+    resp = _client(pm).patch(url, {"health": "AUTO", "health_report_note": ""}, format="json")
+    assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+def test_a_note_can_be_edited_on_a_standing_report(calendar: Calendar, pm: Any) -> None:
+    project = _project(calendar, "P", pm, health=Health.AT_RISK)
+    resp = _client(pm).patch(
+        f"/api/v1/projects/{project.pk}/", {"health_report_note": "Vendor slipped"}, format="json"
+    )
+    assert resp.status_code == 200, resp.data
+    assert _summary(pm, project).data["health_report_note"] == "Vendor slipped"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_still_change_other_fields() -> None:
+    owner = User.objects.create_user(username="hb-token2", password="pw")
+    project = _project(Calendar.objects.create(name="C"), "P", owner)
+    resp = _bearer(_token(owner)).patch(
+        f"/api/v1/projects/{project.pk}/", {"description": "from CI"}, format="json"
+    )
+    assert resp.status_code == 200, resp.data
+
+
+# ── batch reconfirm ─────────────────────────────────────────────────────────
+
+
+def test_reconfirm_judges_each_project_on_its_own(
+    pm: Any, calendar: Calendar, django_capture_on_commit_callbacks: Any
+) -> None:
+    old = timezone.now() - timedelta(days=30)
+    kw = {"health": Health.AT_RISK, "health_reported_at": old}
+    mine = _project(calendar, "Mine", pm, Role.ADMIN, **kw)
+    member = _project(calendar, "Member", pm, Role.SCHEDULER, **kw)
+    stranger = _project(calendar, "Stranger", **kw)
+    archived = _project(calendar, "Archived", pm, is_archived=True, **kw)
+    auto = _project(calendar, "Auto", pm)
+    missing = "00000000-0000-4000-8000-000000000000"
+    ids = [str(p.pk) for p in (mine, member, stranger, archived, auto)] + [missing]
+    version = mine.server_version
+    history = mine.history.count()
+
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        resp = _client(pm).post(RECONFIRM, {"project_ids": [*ids, ids[0]]}, format="json")
+
+    assert resp.status_code == 200, resp.data
+    assert [(r["project_id"], r["status"]) for r in resp.json()["results"]] == list(
+        zip(
+            ids,
+            ["reconfirmed", "forbidden", "not_found", "archived", "no_report", "not_found"],
+            strict=True,
+        )
+    )
+    for project in (mine, member, stranger, archived):
+        project.refresh_from_db()
+    assert mine.health_reported_at > old
+    assert {member.health_reported_at, stranger.health_reported_at} == {old}
+    assert archived.health_reported_at == old
+    assert mine.server_version > version
+    assert mine.history.count() == history + 1
+    broadcast.assert_called_once_with(str(mine.pk), "project_updated", {"id": str(mine.pk)})
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"project_ids": []}, {"project_ids": ["nope"]}, {"project_ids": "x"}, []]
+)
+def test_reconfirm_refuses_a_malformed_body(pm: Any, body: Any) -> None:
+    assert _client(pm).post(RECONFIRM, body, format="json").status_code == 400
+
+
+# ── the program ─────────────────────────────────────────────────────────────
+
+
+def _rollup(user: Any, program: Program) -> Any:
+    resp = _client(user).get(f"/api/v1/programs/{program.pk}/rollup/")
+    assert resp.status_code == 200, resp.data
+    return resp.json()
+
+
+def test_program_takes_its_worst_child_and_discloses_the_rest(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    fine = _project(calendar, "Fine", pm, program=program, commitment_date=COMMITMENT)
+    late = _project(calendar, "Late", pm, program=program, commitment_date=COMMITMENT)
+    _project(calendar, "Unknown", pm, program=program)
+    _project(calendar, "Reported", pm, program=program, health=Health.AT_RISK)
+    oldest = _forecast(fine, -2)
+    MonteCarloRun.objects.filter(pk=oldest.pk).update(taken_at=timezone.now() - timedelta(days=3))
+    oldest.refresh_from_db()
+    run = _forecast(late, 9)
+
+    body = _rollup(pm, program)
+
+    assert (body["health_band"], body["health_reason"]) == ("critical", None)
+    derivation = body["derivation"]
+    assert derivation["rule"] == "worst"
+    assert (derivation["total"], derivation["computable"], derivation["reported"]) == (4, 3, 1)
+    assert derivation["driver_project"]["id"] == str(late.pk)
+    assert derivation["driver_project"]["derivation"]["mc_run_id"] == str(run.pk)
+    assert body["health_as_of"] == oldest.taken_at.isoformat()
+
+
+def test_program_with_nothing_to_measure_says_so(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    assert _rollup(pm, program)["health_reason"] == "no_projects"
+    _project(calendar, "Unknown", pm, program=program)
+    body = _rollup(pm, program)
+    assert (body["health_band"], body["health_reason"]) == (
+        "not_computable",
+        "no_child_computable",
+    )
+    assert body["derivation"]["driver_project"] is None
+    assert body["derivation"]["driver_restricted"] is False
+
+
+def test_a_project_the_caller_cannot_open_is_not_named_as_the_driver(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    hidden = _project(calendar, "Secret", program=program, commitment_date=COMMITMENT)
+    _forecast(hidden, 20)
+    body = _rollup(pm, program)
+    assert body["health_band"] == "critical"
+    assert body["derivation"]["driver_project"] is None
+    assert body["derivation"]["driver_restricted"] is True
+    assert "Secret" not in str(body["derivation"])
+
+
+def test_the_program_band_costs_the_same_for_one_project_or_many(
+    pm: Any, calendar: Calendar, program: Program
+) -> None:
+    """The band's own reads. The rest of the rollup has per-project reads of its own."""
+
+    def add(name: str) -> None:
+        project = _project(calendar, name, pm, program=program)
+        _baseline(project, COMMITMENT, at_start=True)
+        _forecast(project, 2)
+
+    def facts() -> dict[str, Any]:
+        projects = list(Project.objects.filter(program=program).select_related("program"))
+        return program_health_facts(projects, accessible_project_ids={p.pk for p in projects})
+
+    add("one")
+    facts()  # warm the workspace singletons, which are read once per process
+    with CaptureQueriesContext(connection) as one:
+        facts()
+    for i in range(4):
+        add(f"more {i}")
+    with CaptureQueriesContext(connection) as many:
+        assert facts()["derivation"]["total"] == 5
+    assert len(many) == len(one)

@@ -415,11 +415,11 @@ class SeedDiffSerializer(serializers.Serializer[Any]):
 class GettingStartedSerializer(serializers.Serializer[Any]):
     """The workspace facts the shell's getting-started checklist reads (#1413).
 
-    Each field is a fact about the workspace as the caller can see it, never about
-    a plan (design D15): a fourth "item" that is a property of a plan belongs to
-    ADR-0799's derived Next strip, not here. ``schedule_project_id`` is the caller's
-    newest member project, which is where the "Build a schedule" item points (D2);
-    its two booleans are the compound fact behind that item's ``1 of 2`` state.
+    Each field is a first-run milestone as the caller can see it, not upkeep of a plan (design
+    D15): that belongs to ADR-0799's derived Next strip. ``commitment_set`` is here because
+    project health cannot be computed without a commitment (ADR-1464). ``schedule_project_id``
+    is the caller's newest member project, which is where the "Build a schedule" item points
+    (D2); its two booleans are the compound fact behind that item's ``1 of 2`` state.
     """
 
     project_count = serializers.IntegerField(
@@ -439,4 +439,10 @@ class GettingStartedSerializer(serializers.Serializer[Any]):
     )
     schedule_has_dependencies = serializers.BooleanField(
         help_text="That project has at least one live dependency."
+    )
+    commitment_set = serializers.BooleanField(
+        help_text=(
+            "That project has a commitment to measure its forecast against: an active "
+            "baseline with dates, its own commitment date, or its program's target date."
+        )
     )

@@ -802,9 +802,10 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           archived={archived}
           projectCode={projectQuery.data?.code ?? null}
           sharesCost={projectQuery.data?.show_cost_on_share_links === true}
-          // The counts-only band: a manual report is the PM's call, not the plan's reading.
+          // The engine's own band, even under a manual report: the report is the PM's call.
           derivedBand={
-            shellStats?.healthBandSource === 'derived' ? (shellStats.healthBand ?? null) : null
+            shellStats?.engineBand ??
+            (shellStats?.healthBandSource === 'derived' ? (shellStats.healthBand ?? null) : null)
           }
           liveRows={liveSnapshotRows(mc ?? undefined)}
         />

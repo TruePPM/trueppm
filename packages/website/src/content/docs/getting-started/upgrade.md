@@ -303,6 +303,46 @@ Before you roll back, stop new imports and exports and keep the 0.5 workers (or
 one started with `-Q heavy`) running until the `heavy` queue is empty:
 `redis-cli -n <db> LLEN heavy` reads `0`.
 
+### Project health compares the forecast with a commitment
+
+In 0.5 a project's health band will come from its P80 finish measured against its
+commitment, not from counting critical and at-risk tasks (ADR-1464). Expect these changes:
+
+- **Most bands will change once.** A project with open work on its critical path no longer
+  reads Critical for that alone.
+- **Some projects will read "Not computable".** They have no active baseline, commitment
+  date or program target date, or no forecast. Set a commitment from the health badge, or
+  activate a baseline, and run a forecast.
+- **Existing health reports stay in force.** Their dates were never recorded, so the badge
+  shows "Report date not recorded" and asks the project manager to confirm them once.
+- **API clients:** `health_band` gains the value `not_computable`. Treat any value you
+  don't know the same way. `?health_basis=float_counts` returns the old rule during 0.5,
+  with `Deprecation` and `Sunset` headers. **0.6 will remove `?health_basis=float_counts`.**
+- **API tokens can no longer write `health`.** A script that sets it will get a 403,
+  and so will a token importing a program document that carries a health report, a
+  commitment date or an active baseline.
+- **API tokens can no longer move the date health is measured against.** These calls will
+  return a 403 for a token: committing a plan (`POST /projects/{id}/commit/`), activating
+  a baseline, deleting the active baseline, and writing a program's `target_date`. So will
+  moving a project between programs, or deleting, splitting or restoring a program, when
+  that changes a project's commitment. Deleting a project will return a 403 for a token
+  when the project has an active baseline, a commitment date or a program with a target
+  date, and so will resetting the workspace while any project has one. A cleanup script
+  that deletes such projects needs a signed-in session. Loading and reloading bundled
+  sample data stay open to a token. Removing it stays open only if the sample's program
+  holds no committed project that is not sample data. A token will also get a 403 when it
+  re-imports a program with `replace` and the program being replaced has a target date, or
+  a project in it has a commitment date or an active baseline: whatever the document says,
+  the rebuilt projects would lose them. Make these changes from a signed-in session. See
+  [Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
+  Two related paths stay open
+  ([#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584)): a token can move a committed
+  project out of its program and create a new one there, and can archive a committed
+  project.
+
+The migration (`projects.0221`) adds three columns to the project table and its history
+table, and changes no existing rows.
+
 ### Successors of weekend actuals move on recalculation
 
 A non-working `actual_start` or `actual_finish` (a Saturday, Sunday, or calendar

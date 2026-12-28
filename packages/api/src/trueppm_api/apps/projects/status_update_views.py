@@ -172,6 +172,10 @@ _STATUS_BASELINE_STRIPS: dict[str | None, dict[str, tuple[str, ...]]] = {
             # computed against the baseline.
             "live_diff.{forecast.baseline_finish_variance_days}",
             "live_diff.{milestones.*.variance_days}",
+            # The engine band is the P80 against the commitment, first of all the
+            # baseline's finish (ADR-1464).
+            "computed_health",
+            "live_diff.computed_health",
         )
     }
 }

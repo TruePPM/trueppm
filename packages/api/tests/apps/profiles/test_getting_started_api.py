@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Dependency, Project, Task
+from trueppm_api.apps.projects.models import Calendar, Dependency, Program, Project, Task
 from trueppm_api.apps.workspace.models import (
     InviteStatus,
     Workspace,
@@ -55,6 +55,7 @@ def test_fresh_workspace_reports_nothing_done() -> None:
         "schedule_project_id": None,
         "schedule_has_items": False,
         "schedule_has_dependencies": False,
+        "commitment_set": False,
     }
 
 
@@ -77,6 +78,25 @@ def test_schedule_facts_follow_the_newest_member_project() -> None:
     Dependency.objects.create(predecessor=t1, successor=t2, dep_type="FS")
     data = _client(user).get(URL).data
     assert (data["schedule_has_items"], data["schedule_has_dependencies"]) == (True, True)
+
+
+@pytest.mark.django_db
+def test_commitment_set_follows_the_rule_the_health_band_uses() -> None:
+    user = User.objects.create_user(username="gs_commit", password="pw")
+    project = _project("P", user)
+    assert _client(user).get(URL).data["commitment_set"] is False
+
+    program = Program.objects.create(name="Prog", target_date=date(2026, 6, 1))
+    project.program = program
+    project.save(update_fields=["program"])
+    assert _client(user).get(URL).data["commitment_set"] is True
+
+    program.target_date = None
+    program.save(update_fields=["target_date"])
+    assert _client(user).get(URL).data["commitment_set"] is False
+    project.commitment_date = date(2026, 6, 1)
+    project.save(update_fields=["commitment_date"])
+    assert _client(user).get(URL).data["commitment_set"] is True
 
 
 @pytest.mark.django_db
@@ -115,6 +135,7 @@ def test_revoked_membership_is_not_counted() -> None:
         "schedule_project_id": None,
         "schedule_has_items": False,
         "schedule_has_dependencies": False,
+        "commitment_set": False,
     }
 
 

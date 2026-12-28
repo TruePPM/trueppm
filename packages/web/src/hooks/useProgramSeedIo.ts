@@ -7,7 +7,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
+import { invalidateCommitmentHealth, invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { Program } from '@/api/types';
 
 /**
@@ -443,6 +443,8 @@ export function useShiftSampleDates(): UseMutationResult<ShiftSampleDatesResult,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      // Commitment dates moved with everything else, and the health badge prints them.
+      invalidateCommitmentHealth(queryClient);
     },
   });
 }

@@ -34,6 +34,9 @@ Open a program, then **More → Decisions**. The page has two lists:
 - **Made**: decisions that have been made, most recent first, each with the date it
   was decided.
 
+On a wide screen each list is a table. On a phone the awaiting decisions are cards, and the
+made ones start collapsed under **Made** with their count.
+
 A decision that is **withdrawn** leaves both lists. The record is kept, and nobody
 has to pretend the call was made.
 
@@ -50,14 +53,15 @@ Choose **Log a decision** and fill in:
 | **Due date** | Optional. |
 | **Owner's impact estimate** | Optional free text, e.g. "recovers 2 days · P80 back to Dec 5". |
 
-On an awaiting decision, **Mark made** moves it to Made and records the date.
+On an awaiting decision, its owner sees **Record outcome**, which moves it to Made and
+records the date. A decision with no owner shows **Make me the owner** instead.
 **Withdraw** removes it from the log. On a made decision, **Reopen** moves it back to
 Awaiting. A made decision cannot be withdrawn directly: reopen it first.
 
 ### The impact estimate is the owner's, not the engine's
 
 TruePPM does not compute the impact estimate. It is text the owner typed, and it is
-always shown under the label **Owner's estimate · as of** the date the decision was
+always shown with the label **Owner's estimate** and **as of** the date the decision was
 last changed. It is never styled like a forecast figure. Editing any field of the
 decision moves that date. Impact computed from a linked task or risk against the live
 P80 is planned separately ([#4773](https://gitlab.com/trueppm/trueppm/-/issues/4773)).
@@ -69,8 +73,12 @@ The log follows the program's [roles](/features/programs/):
 | Action | Role |
 |--------|------|
 | Read the log | Viewer and up |
-| Log, edit, mark made, withdraw, reopen | Team Member and up |
+| Log, edit, withdraw, reopen | Team Member and up |
+| Record outcome in the app | The decision's owner, if Team Member or up |
 | Delete a decision | Program Manager and up |
+
+The API lets any Team Member set the status. The log records decisions and never gates them,
+so there is no approve or reject.
 
 A closed program's log is read-only. Deleting is held one tier above editing because
 the log is a record. To take a decision off the log, withdraw it.
@@ -81,6 +89,14 @@ Through the API, a decision can link to **one** task or **one** risk. The linked
 must belong to a project in the same program, and you must be a member of that
 project to set the link. A program member who is not in the linked project still
 sees that a task or risk is linked, but not its name.
+
+## The baseline a decision led to
+
+A Project Manager who [takes a new baseline](/features/baselines/#before-you-take-a-new-baseline)
+can link the decision behind it. The decision then reads **Led to Baseline v3** with the
+project's name, and links to that project's change-control trail. The link stays when a later
+baseline replaces that one. A program member who is not in the project sees that the
+decision led to a new baseline, but not the project or the baseline's name.
 
 ## Backups and exports
 

@@ -78,7 +78,7 @@ def _load_band(load_pct: float) -> str:
     Mirrors ``resourceUtils.loadColor`` (web rule 91) and the weekly heatmap's
     ``u > 100`` overallocation check exactly, so a headless/MCP client reads the
     same verdict the board renders: ``>100`` critical, ``85–100`` at_risk, else
-    on_track. The values are the API's one health vocabulary (``HealthBandEnum``,
+    on_track. The values are the API's one health vocabulary (``ThreeLevelBandEnum``,
     ADR-0126), published as ``load_health``; the web maps them to its own
     ``LoadColor`` presentation tokens (#4478).
     """

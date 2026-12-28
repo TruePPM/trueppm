@@ -132,7 +132,13 @@ def _shift_specs() -> tuple[DateShift, ...]:
             # NOT archived_at (a lifecycle fact, not plan), NOT deleted_at (it
             # participates in partial unique indexes), NOT recalculated_at (nulled
             # separately — the recalc is redone, not moved).
-            ("start_date", "status_date", "status_date_floor_armed_at", "draft_started_at"),
+            (
+                "start_date",
+                "status_date",
+                "commitment_date",
+                "status_date_floor_armed_at",
+                "draft_started_at",
+            ),
             lambda p: Project.objects.filter(program=p),
         ),
         DateShift(
@@ -410,6 +416,10 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
     ),
     "projects.Project.methodology_set_at": (
         "When a person changed the setting on this server (ADR-1721), not a date in the plan."
+    ),
+    "projects.Project.health_reported_at": (
+        "When a person filed or confirmed the health report on this server (ADR-1464), "
+        "not a date in the plan. The loader leaves it null."
     ),
     "projects.Program.methodology_set_at": (
         "When a person changed the setting on this server (ADR-1721), not a date in the plan."

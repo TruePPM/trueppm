@@ -216,8 +216,8 @@ the envelope uses; every other field key is unambiguous.
 | `user_not_found` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user id that does not exist or whose account is inactive. Nothing was linked | — |
 | `user_deactivated` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who is deactivated in this workspace and cannot sign in, so work linked to them would be nobody's. Nothing was linked | — |
 | `invalid_scope` | Ships in 0.5. `PATCH /agents/{id}/scope/` named an unknown area or level; nothing was changed. The message is in `scope` | — |
-| `commitment_not_available` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` set `commitment_moved`, but the project has no commitment field yet, so there is nothing to move. Nothing was written | — |
-| `decision_not_in_program` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` linked a program decision that does not exist or belongs to a different program than the project. Nothing was written | — |
+| `commitment_not_available` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` set `commitment_moved`, but the plan has no computed finish to move the commitment date to. Nothing was written | — |
+| `decision_not_in_program` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` linked a program decision that does not exist, was deleted, belongs to a different program than the project, or belongs to a program you are not a member of. The four cases share one code so that the answer does not confirm a decision you cannot read. Nothing was written | — |
 
 ### Schedule computation refusals
 
@@ -480,6 +480,15 @@ the change record. Two membership refusals moved from `400` to `403` at the same
 time without gaining a code: removing a project or program member whose role is
 at or above your own now answers a bare `{"detail": "..."}` `403`, the same shape
 as the not-an-Owner refusal beside it.
+
+#### The commitment `403` for API tokens
+
+From 0.5 an API token will get a `403` with a `detail` ending in "requires a person, not an
+API token." when a call would move the date a project's health is measured against, or
+delete a project that has one. The body will carry no `code`. A different token or a higher
+role does not help: make the change from a signed-in session.
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date)
+lists every call this covers.
 
 #### The archived-project `403`
 

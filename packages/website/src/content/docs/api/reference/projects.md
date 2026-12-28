@@ -31,7 +31,7 @@ In 0.5, `POST /api/v1/projects/{project_pk}/labels/copy/` with `{"source_project
 | GET | `/api/v1/projects/{id}/` | Retrieve — see [Project detail](#project-detail) |
 | PUT / PATCH | `/api/v1/projects/{id}/` | Update |
 | GET | `/api/v1/projects/{id}/methodology-provenance/` | When the saved methodology last changed, and who changed it: `{created_at, set_at, set_by}`. Any project member; MCP (`mcp:read`) tokens too. `set_at` is `null` when it never changed and missing when the server does not know. `set_by` is a name for a signed-in Scheduler or above, and `null` for everyone else and for every API token. Ships in 0.5. |
-| DELETE | `/api/v1/projects/{id}/` | Soft-delete |
+| DELETE | `/api/v1/projects/{id}/` | Soft-delete (Owner only). `?force=true` deletes an archived project for good. From 0.5 a token gets a 403 on both when the project [holds a commitment](/administration/rbac/#health-report-and-commitment-date) |
 | GET | `/api/v1/projects/{id}/status-summary/` | Health and recency summary for the shell — see [Status summary](#status-summary) |
 | GET | `/api/v1/projects/{id}/cost/` | Budget, actual cost (hours × rate), earned value, cost variance, budget utilization (spend against budget, not a CPI), and CPI, EAC, ETC, VAC and TCPI with a reason when unavailable, a `provenance` block, per-person lines, labor cost `by_role`, `p80_cost_vs_budget` and definitions, with `cost_computable`, `missing_rate_count` and `cost_people_count` — **Project Manager or Owner** (ships in 0.5; see [Cost model](/features/cost-model/#the-project-cost-breakdown)) |
 | GET | `/api/v1/projects/{project_pk}/expenses/` | List the project's non-labor expenses. Any project member; `amount` and `note` are returned only to a **Project Manager or Owner** (ships in 0.5; see [Expenses](/features/cost-model/#expenses)) |
@@ -66,8 +66,14 @@ to fan out.
 | Field | Type | Meaning |
 |---|---|---|
 | `task_count` | `integer` | Live (non-deleted) tasks in the project |
-| `health_band` | `on_track \| at_risk \| critical` | The project's health band — see [Read `health_band`, do not re-derive it](#read-health_band-do-not-re-derive-it) |
+| `health_band` | `on_track \| at_risk \| critical \| not_computable` | The project's health band — see [Read `health_band`, do not re-derive it](#read-health_band-do-not-re-derive-it) |
 | `health_band_source` | `reported \| derived` | Which of the two branches below decided `health_band` — see [Which of the two produced the band](#which-of-the-two-produced-the-band) |
+| `band_basis` | `p80_vs_commitment \| float_counts` | The rule behind the engine's band. `float_counts` only when you ask for it |
+| `engine_band` | same values as `health_band` | What the engine computes, whether or not a report outranks it |
+| `health_reason` | `no_commitment \| no_forecast \| null` | Why `engine_band` is `not_computable` |
+| `health_reported_at` | `date-time \| null` | When the manual report was filed or last confirmed |
+| `health_report_note` | `string` | The project manager's reason for the report, up to 500 characters |
+| `derivation` | `object` | What the engine band was computed from: `basis`, `p80`, `commitment_date`, `commitment_source`, `delta` (days), `mc_run_id`, `as_of` |
 | `at_risk_count` | `integer` | Incomplete tasks with `total_float` ≤ 5 working days. Negative float is not computed yet ([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)). Leaf rows only — phase rows excluded, since a phase's `total_float` is a rollup of its children, not a fact about the phase row itself. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf |
 | `critical_count` | `integer` | Incomplete tasks on the critical path. Leaf rows only — phase rows excluded, since a phase's `is_critical` is a rollup of its children, not a fact about the phase row itself. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf |
 | `at_risk_tasks` | `array` | Up to 5 at-risk tasks as `{id, name, wbs}`, lowest float first |
@@ -80,24 +86,34 @@ to fan out.
 | `definitions` | `object` | One sentence per figure (`health_band`, `at_risk_count`, `critical_count`, `blocked_count`). See [Metric vocabulary](/features/metric-vocabulary/) |
 
 :::note[Ships in 0.5]
-`blocked_count`, `as_of` and `definitions` ship in 0.5 (ADR-1314). In 0.4,
+`blocked_count`, `as_of` and `definitions` ship in 0.5 (ADR-1314), and so do
+`band_basis`, `engine_band`, `health_reason`, `health_reported_at`,
+`health_report_note`, `derivation` and the value `not_computable` (ADR-1464). On 0.4
+the band without a report comes from the task counts. In 0.4,
 `monte_carlo_p80` reads only the persisted run, so it can lag the forecast
 endpoint after a run that refreshed only the cache.
 :::
 
 #### Read `health_band`, do not re-derive it
 
-`health_band` is the project's health in the three-word band vocabulary
-(`on_track`, `at_risk`, `critical`). The server decides it in this order:
+`health_band` is the project's health. From 0.5 the server will decide it in this order:
 
 1. the **manual health report** a project manager set on the project (`health`, when
-   it is not `AUTO`) — an explicit judgment call beats the arithmetic;
-2. otherwise the counts on this same payload: `critical_count > 0` → `critical`,
-   else `at_risk_count > 0` → `at_risk`, else `on_track`.
+   it is not `AUTO`): an explicit judgment call beats the arithmetic;
+2. otherwise the **P80 finish against the commitment**, in days
+   (`derivation.delta`): 0 or fewer is `on_track`, 1 to 5 is `at_risk`, more than 5
+   is `critical`;
+3. when there is no commitment or no forecast, `not_computable`, with
+   `health_reason` saying which is missing.
 
-Because step 1 is invisible to the counts, **a client that computes a band from
-`at_risk_count` and `critical_count` will contradict the project's own manager** — a
-plan a PM reported Critical has clean counts by definition. Print this field. The
+The commitment is the active baseline's finish, else the project's `commitment_date`,
+else its program's target date. See [Commitment](/features/metric-vocabulary/#commitment).
+
+**`health_band` is an open set.** Treat a value you don't know as `not_computable`, so a
+later value never breaks your client.
+
+Print this field and never compute a band yourself: the report in step 1 is invisible in
+every other figure on the payload. The
 `health_band` on `GET /api/v1/projects/health-summary/` is the same value from the
 same rule, so the two endpoints never disagree about one project.
 
@@ -111,27 +127,52 @@ all.
 
 #### Which of the two produced the band
 
-`health_band_source` says which of the two steps above ran: `reported` when a project
-manager's manual report decided the band, `derived` when no report is filed and the
-counts on this payload decided it. There is no third value — `AUTO` *is* the derived
-case.
+`health_band_source` is `reported` when a project manager's manual report decided the
+band and `derived` when the engine did. `AUTO` *is* the derived case.
 
-**A client cannot work this out for itself, which is why the server sends it.** A
-report that happens to agree with the counts is indistinguishable from no report at
-all: a PM who reports At risk on a plan whose float numbers also say at-risk produces
-exactly the band the counts would. Comparing `health_band` against the counts
-therefore misses that report silently — and on a reported `on_track` over a critical
-plan it blames the counts for a disagreement a person created.
-
-Read it whenever you show the band **next to the evidence the counts represent**. A
-surface that prints `Critical` above a list of at-risk and critical tasks is claiming
-those rows explain the word; when the source is `reported` they do not, and the
-surface has to say so and point at the report instead. TruePPM's own shell health chip
-does exactly this.
+A client can't work this out for itself: a report that agrees with the engine looks
+exactly like no report. Show the source, and beside a report show `engine_band` and the
+report's age, so a reader sees both opinions. TruePPM's own health badge does that.
 
 For **who** filed a reported band and **when**, read `GET
 /api/v1/projects/{id}/history/` — `Project.health` is a tracked field. This field says
 which branch ran, not who ran it.
+
+#### Set a commitment or a report
+
+`PATCH /api/v1/projects/{id}/` with `commitment_date` (a date, or `null` to clear it),
+`health` or `health_report_note`. Only a project Admin or Owner may write them, and only
+from a signed-in session: any API token is refused with 403 and the attempt is recorded
+in the agent actions log. The server sets
+`health_reported_at` itself. Every change is kept in the project's history.
+
+`health_report_note` explains a report, so it needs one: a note sent while `health` is, or
+is becoming, `AUTO` is refused with 400. Setting `health` back to `AUTO` clears the note.
+
+A token is also refused with 403 on a `program` change that would change the project's
+commitment. See
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
+
+#### Confirm several reports at once
+
+`POST /api/v1/projects/reconfirm-health/` with `{"project_ids": ["…"]}` (1 to 200) says
+the reports on those projects still stand and resets their `health_reported_at`. Each
+project is judged on its own, so the response is 200 with one result per id:
+
+```json
+{"results": [{"project_id": "…", "status": "reconfirmed", "health_reported_at": "2026-06-20T09:00:00Z"}]}
+```
+
+`status` is `reconfirmed`, `no_report` (its health is `AUTO`), `forbidden` (you aren't an
+Admin or Owner), `archived`, or `not_found` (no such project, or you aren't a member).
+It is safe to repeat. API tokens are refused here too.
+
+#### The old rule, until 0.6
+
+`?health_basis=float_counts` on `status-summary/` and `health-summary/` returns the 0.4
+rule: `critical` when `critical_count > 0`, else `at_risk` when `at_risk_count > 0`, else
+`on_track`. The response carries `band_basis: "float_counts"` and `Deprecation` and
+`Sunset` headers. 0.6 will remove the parameter. Any other value is a 400.
 
 **Read the nulls as facts.** Each of `monte_carlo_p80`, `last_saved` and
 `recalculated_at` is `null` for exactly one reason,
@@ -191,9 +232,9 @@ On a committed (`lifecycle: active`) plan, structural edits join an open changes
 |--------|------|------|-------------|
 | GET | `/api/v1/projects/{project_pk}/changeset/` | Project member | Open entries (unreasoned first), counts by reason state, finish against the active baseline, `last_kept_at`, `entries_since_kept` and `_provenance`. |
 | PATCH | `/api/v1/projects/{project_pk}/changeset/entries/{entry_pk}/` | Scheduler+ | Set an entry's `reason` once. A second write is `409 reason_already_set`. |
-| GET | `/api/v1/projects/{project_pk}/baseline-decisions/` | Project member | The decision trail, newest first. Append-only. |
-| GET | `/api/v1/projects/{project_pk}/baseline-decisions/preview/` | Admin+ | What taking a new baseline would do: finish from and to, working-day delta, milestones moved, tasks with new dates. |
-| POST | `/api/v1/projects/{project_pk}/baseline-decisions/` | Admin+, signed-in session only | `kind: "taken"` (with `reason_code` and `reason`) or `kind: "kept"` (optional `note`), plus `expected_open_count`. Refused with `409 changeset_changed` when the open set moved, and `taken` with `409 changeset_unreasoned` while any entry lacks a reason. An API token is refused with 403. |
+| GET | `/api/v1/projects/{project_pk}/baseline-decisions/` | Project member | The decision trail, newest first. Append-only. Each row has the replaced baseline's name and finish; `decision_title` is `null` unless the reader is in the linked decision's program, and always for an API token. |
+| GET | `/api/v1/projects/{project_pk}/baseline-decisions/preview/` | Admin+ | What taking a new baseline would do: finish from and to, `delta_days` (calendar days), milestones moved, tasks with new dates, the stated commitment date from and to, and `measured_against` (the commitment health reads before and after). `?commitment_moved=true` previews the move. |
+| POST | `/api/v1/projects/{project_pk}/baseline-decisions/` | Admin+, signed-in session only | `kind: "taken"` (with `reason_code` and `reason`) or `kind: "kept"` (optional `note`), plus `expected_open_count`. With `taken`, `commitment_moved: true` also sets the project's `commitment_date` to the new finish, and `decision` links a program decision of the same program that the caller can read (otherwise `400 decision_not_in_program`). Refused with `409 changeset_changed` when the open set moved, and `taken` with `409 changeset_unreasoned` while any entry lacks a reason. An API token is refused with 403. |
 
 ### Schedule export for a bug report
 

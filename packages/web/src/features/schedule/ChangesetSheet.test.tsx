@@ -17,15 +17,42 @@ auditDialogsAfterEach();
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
   online: true,
+  finishTo: '2026-03-27' as string | null,
+  program: null as string | null,
+  decisions: [] as { id: string; title: string }[],
   breakpoint: 'lg' as 'sm' | 'md' | 'lg',
 }));
 const decideMutate = vi.hoisted(() => vi.fn());
+const previewArgs = vi.hoisted(() => vi.fn());
 const answerMutate = vi.hoisted(() => vi.fn());
 const toastAction = vi.hoisted(() => vi.fn());
 
 vi.mock('@/hooks/useChangeset', async (importActual) => ({
   ...(await importActual<typeof import('@/hooks/useChangeset')>()),
   useChangeset: () => ({ data: state.data, refetch: vi.fn() }),
+  useBaselineDecisionPreview: (_id: string, ticked: boolean) => {
+    previewArgs(ticked);
+    return {
+      data: {
+        finish_from: '2026-03-20',
+        finish_to: state.finishTo,
+        delta_days: 7,
+        milestones_moved: [{ id: 'm1', name: 'Handover', from: '2026-03-20', to: '2026-03-27' }],
+        tasks_with_new_dates: { count: 2, of: 9 },
+        commitment_moves: ticked,
+        commitment_date_from: '2026-03-20',
+        commitment_date_to: state.finishTo,
+        measured_against: {
+          date_from: '2026-03-20',
+          source_from: 'baseline',
+          date_to: '2026-03-27',
+          source_to: 'baseline',
+        },
+      },
+      isError: false,
+      refetch: vi.fn(),
+    };
+  },
   useBaselineDecision: () => ({
     mutateAsync: (body: unknown) => {
       decideMutate(body);
@@ -34,6 +61,15 @@ vi.mock('@/hooks/useChangeset', async (importActual) => ({
     isPending: false,
   }),
   useAnswerChangesetReason: () => ({ mutate: answerMutate, isPending: false }),
+}));
+vi.mock('@/hooks/useProject', () => ({
+  useProject: () => ({ data: { id: 'p1', program: state.program } }),
+}));
+vi.mock('@/features/programs/decisions/useProgramDecisions', () => ({
+  useProgramDecisions: (_id: string, status: string) => ({
+    decisions: status === 'made' ? state.decisions : [],
+    hasNextPage: false,
+  }),
 }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => state.online }));
 vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => state.breakpoint }));
@@ -96,6 +132,9 @@ beforeEach(() => {
   toastAction.mockReset();
   onClose.mockReset();
   state.online = true;
+  state.finishTo = '2026-03-27';
+  state.program = null;
+  state.decisions = [];
   state.breakpoint = 'lg';
   try {
     window.localStorage.clear();
@@ -155,6 +194,7 @@ describe('ChangesetSheet (desktop, Pass 5 3C)', () => {
       expected_open_count: 1,
       reason_code: 'approved_scope_change',
       reason: 'Sponsor signed CO-7',
+      commitment_moved: false,
     });
   });
 
@@ -191,6 +231,77 @@ describe('ChangesetSheet (desktop, Pass 5 3C)', () => {
     unmount();
     render(<ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
     expect(screen.getByLabelText(/why re-baseline/i)).toHaveValue('Kept on device');
+  });
+});
+
+describe('Rebaseline: impact, commitment tick and linked decision (#4813)', () => {
+  const fillReason = () => {
+    fireEvent.change(screen.getByLabelText('Reason · required'), {
+      target: { value: 'sponsor_moved_commitment' },
+    });
+    fireEvent.change(screen.getByLabelText(/why re-baseline/i), { target: { value: 'Re-agreed' } });
+  };
+
+  it('with no open changes the same sheet is the Rebaseline dialog', () => {
+    state.data = changeset([]);
+    render(<ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Rebaseline' })).toBeInTheDocument();
+    expect(screen.getByText(/No tasks were added, moved or deleted since v1/)).toBeInTheDocument();
+    expect(keepButton()).toBeEnabled();
+    fillReason();
+    fireEvent.click(takeButton());
+    expect(decideMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'taken', expected_open_count: 0, commitment_moved: false }),
+    );
+  });
+
+  it("shows the server's impact, and that health moves even with the tick off", () => {
+    state.data = changeset([]);
+    render(<ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
+    const impact = screen.getByRole('region', { name: 'Impact of a new baseline' });
+    expect(impact).toHaveTextContent('Baseline finish Mar 20 → Mar 27 · +7 days');
+    expect(impact).toHaveTextContent('2 of 9 tasks get new dates');
+    expect(impact).toHaveTextContent('Milestone Handover: Mar 20 → Mar 27');
+    expect(impact).toHaveTextContent('Commitment date stays Mar 20');
+    expect(impact).toHaveTextContent(/health will read P80 against .*Mar 27 instead of Mar 20/);
+  });
+
+  it('the tick is off by default, re-previews, and is sent only when ticked', () => {
+    state.data = changeset([]);
+    render(<ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
+    const tick = screen.getByRole('checkbox', { name: 'Also move the commitment date to Mar 27' });
+    expect(tick).not.toBeChecked();
+    fireEvent.click(tick);
+    expect(previewArgs).toHaveBeenLastCalledWith(true);
+    expect(screen.getByText('Commitment date moves to Mar 27')).toBeInTheDocument();
+    fillReason();
+    fireEvent.click(takeButton());
+    expect(decideMutate).toHaveBeenCalledWith(expect.objectContaining({ commitment_moved: true }));
+  });
+
+  it('cannot tick a commitment onto a finish that was never computed', () => {
+    state.data = changeset([]);
+    state.finishTo = null;
+    render(<ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+  });
+
+  it('offers the decision picker only when the program log has something to link', () => {
+    state.data = changeset([]);
+    state.program = 'prog1';
+    const { unmount } = render(
+      <ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />,
+    );
+    expect(screen.queryByLabelText('Link a decision · optional')).toBeNull();
+    unmount();
+    state.decisions = [{ id: 'd9', title: 'Move the handover' }];
+    render(<ChangesetSheet projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText('Link a decision · optional'), {
+      target: { value: 'd9' },
+    });
+    fillReason();
+    fireEvent.click(takeButton());
+    expect(decideMutate).toHaveBeenCalledWith(expect.objectContaining({ decision: 'd9' }));
   });
 });
 
@@ -292,9 +403,7 @@ describe('ChangesetReasonLine (Pass 5 3B pin 2)', () => {
   it('states the change in polite live text and never takes focus by itself', () => {
     state.data = changeset([entry({ finish_after: '2026-03-27' })]);
     render(<ChangesetReasonLine projectId="p1" currentRole={ROLE_SCHEDULER} />);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Pour moved · finish Mar 20 → Mar 27',
-    );
+    expect(screen.getByRole('status')).toHaveTextContent('Pour moved · finish Mar 20 → Mar 27');
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(document.activeElement).toBe(document.body);
   });

@@ -232,7 +232,6 @@ api/v1/project-templates/<uuid:pk>/preview/
 api/v1/projects/<pk>/board-config/
 api/v1/projects/<pk>/board-views/
 api/v1/projects/<pk>/board-views/<view_pk>/
-api/v1/projects/<pk>/commit/
 api/v1/projects/<pk>/phases/reorder/
 api/v1/projects/<pk>/tasks/<task_id>/indent/
 api/v1/projects/<pk>/tasks/<task_id>/outdent/
@@ -248,7 +247,6 @@ api/v1/projects/<pk>/views/
 api/v1/projects/<pk>/views/apply-seed/
 api/v1/projects/<pk>/views/reset/
 api/v1/projects/<project_pk>/baselines/
-api/v1/projects/<project_pk>/baselines/<baseline_pk>/activate/
 api/v1/projects/<project_pk>/baselines/<pk>/
 api/v1/projects/<project_pk>/changeset/entries/<entry_pk>/
 api/v1/projects/<project_pk>/decisions-policy/

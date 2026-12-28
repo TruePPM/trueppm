@@ -46,10 +46,8 @@ Project Overview.
   Critical ▲, the same words the health band uses), a plain-text narrative with
   a 600-character counter, and the snapshot that will freeze. When the plan's
   computed band is available, it is shown beside your call, so the call reads as
-  your opinion next to the plan's, never a hidden override. A project that
-  reports its health by hand has no computed band to show before its first
-  update; the server still freezes the computed band when you post. There is no
-  generated draft.
+  your opinion next to the plan's, never a hidden override. That holds on a project
+  whose health is reported by hand too. There is no generated draft.
 - An archived project is read-only: the section says so and offers no **Post update**.
 - The narrative's **first line** is the summary: it is what the history and the
   program overview's project row show.
@@ -159,7 +157,7 @@ or `no_baseline`, rather than left out.
   `decisions_withheld: true`, and their PDF says the decisions are shown to program
   members only. A snapshot keeps the program its
   decisions came from, even if the project later moves to another program.
-- **Computed health**: the health band the counts give at post time, stored beside
+- **Computed health**: the engine's health band (the P80 against the commitment) at post time, stored beside
   the project manager's RAG call so a reader can see where the two disagreed.
 
 The snapshot holds no cost figures. When a share link shows cost, the figures are stored with

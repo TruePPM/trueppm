@@ -27,6 +27,15 @@ interface ProgramDecisionLink {
   project_id: string;
 }
 
+/** A baseline decision that named this one (ADR-1477); names are null outside that project. */
+export interface ProgramDecisionBaselineLink {
+  id: string;
+  kind: 'taken' | 'kept';
+  project_id: string;
+  project_name: string | null;
+  baseline_name: string | null;
+}
+
 /** `GET /api/v1/programs/{id}/decisions/` row. */
 export interface ProgramDecision {
   id: string;
@@ -43,6 +52,8 @@ export interface ProgramDecision {
   linked_task: string | null;
   linked_risk: string | null;
   link: ProgramDecisionLink | null;
+  /** Absent on a row cached before 0.5. */
+  baseline_links?: ProgramDecisionBaselineLink[];
   impact_note: string;
   created_by: number | null;
   created_at: string;
@@ -57,7 +68,7 @@ type FormatDate = (iso: string) => string;
  * Two different "no"s (web rule 302): a Viewer has no rights here (`none`, the
  * controls are simply absent), while a closed program is read-only for everyone
  * until it is reopened (`closed`, which the page says out loud). Checking the
- * role alone offered Log / Mark made on a closed program, and every click came
+ * role alone offered Log / Record outcome on a closed program, and every click came
  * back as a 403.
  */
 export function decisionWriteAccess(
@@ -89,17 +100,32 @@ export function dueLabel(
   return { text: `Due ${formatDate(due)}`, overdue: false };
 }
 
+/** Shown under the dotted "Owner's estimate" term. */
+export const ESTIMATE_DEFINITION =
+  "Owner's estimate: written by the decision owner when the entry is logged; not computed by the engine.";
+
 /**
- * The provenance line under an impact note, or `null` when there is no note.
+ * "· as of <date>" beside the owner's estimate, or `null` when there is no estimate.
  * Dated by `updated_at` (the issue's contract): it is when the row last changed,
  * which is the latest moment the owner's estimate is known to have stood.
  */
-export function impactProvenance(
+export function estimateAsOf(
   decision: ProgramDecision,
   formatInstantDate: FormatDate,
 ): string | null {
   if (!decision.impact_note.trim()) return null;
-  return `Owner's estimate · as of ${formatInstantDate(decision.updated_at)}`;
+  return `· as of ${formatInstantDate(decision.updated_at)}`;
+}
+
+/** What a baseline decision that named this one did, as far as the reader may know. */
+export function baselineLinkLabel(link: ProgramDecisionBaselineLink): string {
+  if (link.project_name === null) {
+    return link.kind === 'taken'
+      ? "Led to a new baseline in a project you're not a member of"
+      : "Kept the baseline in a project you're not a member of";
+  }
+  const name = link.baseline_name ?? 'a baseline';
+  return `${link.kind === 'taken' ? 'Led to' : 'Kept'} ${name} · ${link.project_name}`;
 }
 
 /** "Decided Oct 30" for a made decision; `null` otherwise. */

@@ -119,6 +119,8 @@ BAND_COLOR = {
     "green": (0.10, 0.50, 0.22),
     "amber": (0.60, 0.40, 0.0),
     "red": (0.81, 0.13, 0.18),
+    # No band: a neutral dash, so "not computable" is never read as a verdict.
+    "none": (0.35, 0.38, 0.42),
 }
 #: The call is printed with the band word, the vocabulary the app uses (``ragLabel``).
 RAG_WORD = {"green": "On track", "amber": "At risk", "red": "Critical"}
@@ -126,6 +128,7 @@ HEALTH = {
     "on_track": ("green", "On track"),
     "at_risk": ("amber", "At risk"),
     "critical": ("red", "Critical"),
+    "not_computable": ("none", "Not computable"),
 }
 #: Why a figure could not be computed, in the words the app uses.
 REASON = {
@@ -327,7 +330,7 @@ class _Page:
 
         The same shapes the app's status chips carry (``STATUS_GLYPH`` in the web
         package), so a glyph never means two things: a check for on track, a diamond
-        for at risk, a triangle for critical.
+        for at risk, a triangle for critical, a dash for no band.
         """
         r, g, b = BAND_COLOR[band]
         y = self.height - y_top
@@ -341,6 +344,8 @@ class _Page:
                 x + s,
                 y + s * 0.9,
             )
+        elif band == "none":
+            path = b"1.6 w %.2f %.2f m %.2f %.2f l S" % (x, y + s / 2, x + s, y + s / 2)
         elif band == "amber":
             path = b"%.2f %.2f m %.2f %.2f l %.2f %.2f l %.2f %.2f l h f" % (
                 x + s / 2,

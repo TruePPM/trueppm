@@ -16,13 +16,15 @@ const WORKSPACE_ADMIN = 300;
 interface Options {
   projectCount?: number;
   refuseSave?: boolean;
-  /** All three rows done. */
+  /** All four rows done. */
   finished?: boolean;
+  /** The schedule has items but no links: "1 of 2". */
+  partial?: boolean;
 }
 
 async function setup(
   page: Page,
-  { projectCount = 1, refuseSave = false, finished = false }: Options = {},
+  { projectCount = 1, refuseSave = false, finished = false, partial = false }: Options = {},
 ) {
   const state = { dismissed: false };
   const json = (body: unknown, status = 200) => ({
@@ -88,8 +90,9 @@ async function setup(
         project_count: projectCount,
         teammate_invited: finished,
         schedule_project_id: projectCount > 0 ? PROJECT_ID : null,
-        schedule_has_items: finished,
+        schedule_has_items: finished || partial,
         schedule_has_dependencies: finished,
+        commitment_set: finished,
       }),
     ),
   );
@@ -97,7 +100,7 @@ async function setup(
 
 const panel = (page: Page) => page.getByRole('region', { name: /^Getting started/ });
 const accountButton = (page: Page) => page.getByRole('button', { name: /Account/ });
-const menuRow = (page: Page) => page.getByRole('button', { name: 'Getting started · 2 left' });
+const menuRow = (page: Page) => page.getByRole('button', { name: 'Getting started · 3 left' });
 
 test.describe('Getting-started checklist, desktop', () => {
   test('dismiss and re-open both survive a reload, with focus where the user needs it', async ({
@@ -106,7 +109,7 @@ test.describe('Getting-started checklist, desktop', () => {
     await setup(page);
     await page.goto('/me/work');
 
-    await expect(panel(page).getByText('1 of 3 done')).toBeVisible();
+    await expect(panel(page).getByText('1 of 4 done')).toBeVisible();
     for (const name of ['Invite a teammate', 'Build a schedule']) {
       const box = await panel(page).getByRole('link', { name }).boundingBox();
       expect(box?.height).toBeGreaterThanOrEqual(24);
@@ -145,7 +148,7 @@ test.describe('Getting-started checklist, desktop', () => {
   // keyboard stop that makes it scrollable (and only then, so it is no redundant tab stop at 900).
   for (const height of [900, 720] as const) {
     for (const theme of ['light', 'dark'] as const) {
-      test(`finished, ${theme}, ${height}px tall: three done rows, no links, and a menu row that says so`, async ({
+      test(`finished, ${theme}, ${height}px tall: four done rows, no links, and a menu row that says so`, async ({
         page,
       }, testInfo) => {
         await page.setViewportSize({ width: 1280, height });
@@ -154,11 +157,11 @@ test.describe('Getting-started checklist, desktop', () => {
         await setup(page, { finished: true });
         await page.goto('/me/work');
 
-        await expect(panel(page).getByText('3 of 3 done')).toBeVisible();
+        await expect(panel(page).getByText('4 of 4 done')).toBeVisible();
         await expect(page.locator('html')).toHaveClass(
           theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/,
         );
-        await expect(panel(page).getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(3);
+        await expect(panel(page).getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(4);
         await expect(panel(page).getByRole('link')).toHaveCount(0);
         await expect(panel(page).getByRole('button')).toHaveText(['Dismiss']);
 
@@ -180,6 +183,28 @@ test.describe('Getting-started checklist, desktop', () => {
     }
   }
 
+  for (const theme of ['light', 'dark'] as const) {
+    for (const partial of [false, true]) {
+      test(`${partial ? 'partly done' : 'first appearance'}, ${theme}: no accessibility violations`, async ({
+        page,
+      }, testInfo) => {
+        await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await setup(page, { partial });
+        await page.goto('/me/work');
+        await expect(panel(page).getByText('1 of 4 done')).toBeVisible();
+        await expect(panel(page).getByText('1 of 2')).toHaveCount(partial ? 1 : 0);
+        await expect(panel(page).getByRole('link', { name: 'Set a commitment' })).toHaveAttribute(
+          'href',
+          `/projects/${PROJECT_ID}/overview?commitment=1`,
+        );
+        await expectNoA11yViolations(page, testInfo);
+        await page.keyboard.press('Escape');
+        await expect(panel(page)).toBeVisible();
+      });
+    }
+  }
+
   test('a workspace with no projects shows no checklist and no menu row', async ({ page }) => {
     await setup(page, { projectCount: 0 });
     await page.goto('/me/work');
@@ -194,6 +219,23 @@ test.describe('Getting-started checklist, desktop', () => {
 test.describe('Getting-started checklist, phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  for (const theme of ['light', 'dark'] as const) {
+    test(`collapsed and expanded, ${theme}: no accessibility violations`, async ({
+      page,
+    }, testInfo) => {
+      await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await setup(page, { partial: true });
+      await page.goto('/me/work');
+      const summary = panel(page).getByRole('button', { name: /^Getting started/ });
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
+      await expectNoA11yViolations(page, testInfo);
+      await summary.click();
+      await expect(panel(page).getByRole('listitem')).toHaveCount(4);
+      await expectNoA11yViolations(page, testInfo);
+    });
+  }
+
   test('is one collapsed 44px row on My Work and nothing on a project route', async ({ page }) => {
     await setup(page);
     await page.goto('/me/work');
@@ -203,7 +245,7 @@ test.describe('Getting-started checklist, phone', () => {
     expect((await summary.boundingBox())?.height).toBe(44);
 
     await summary.click();
-    await expect(panel(page).getByRole('listitem')).toHaveCount(3);
+    await expect(panel(page).getByRole('listitem')).toHaveCount(4);
     await panel(page).getByRole('button', { name: 'Dismiss' }).click();
     await expect(panel(page)).toHaveCount(0);
 

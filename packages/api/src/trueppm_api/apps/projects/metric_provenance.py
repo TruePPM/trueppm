@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from datetime import date
+from types import EllipsisType
 from typing import TYPE_CHECKING, Any
 
 from drf_spectacular.utils import inline_serializer
@@ -37,6 +38,14 @@ if TYPE_CHECKING:
 METRIC_DEFINITIONS: dict[str, str] = {
     # ── status-summary ────────────────────────────────────────────────────
     "health_band": (
+        "The project's health: the project manager's own report when one is filed, "
+        "otherwise the P80 finish measured against the commitment: on track when it is on "
+        "or before the commitment, at risk when it is 1 to 5 days later, critical when it "
+        "is more than 5 days later, and not computable when there is no commitment or no "
+        "forecast."
+    ),
+    # The deprecated derivation, served only for ?health_basis=float_counts.
+    "health_band.float_counts": (
         "The project's health: the project manager's own report when one is filed, "
         "otherwise critical when any incomplete leaf task is on the critical path, at "
         "risk when any incomplete leaf task has 5 or fewer working days of total float, "
@@ -70,13 +79,17 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "The commitment is the active baseline's finish: the latest baselined finish "
         "date of any task."
     ),
+    "commitment_date.project_target": (
+        "The commitment is the date set on the project, because the project has no "
+        "active baseline with dates."
+    ),
     "commitment_date.program_target": (
         "The commitment is the parent program's target date, because the project has "
-        "no active baseline with dates."
+        "no active baseline with dates and no commitment date of its own."
     ),
     "commitment_date.none": (
-        "There is no commitment: the project has no active baseline with dates and no "
-        "program target date."
+        "There is no commitment: the project has no active baseline with dates, no "
+        "commitment date of its own and no program target date."
     ),
     # ── projects/{id}/utilization ─────────────────────────────────────────
     "load_pct": (
@@ -195,6 +208,10 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "completed planned work divided by work planned by today) combined under the "
         "program's aggregation policy, leaving out projects with nothing planned yet; "
         "unknown when none has. Not the project health band."
+    ),
+    "rollup.health_band": (
+        "The program's health: the worst health band among its projects, each weighted "
+        "the same. Projects with no computable band are left out and counted."
     ),
     "rollup.schedule_health": (
         "Each contributing project's schedule performance band (the SPI proxy) "
@@ -387,7 +404,7 @@ FORECAST_DEFINED: list[str] = [
     "commitment_date",
 ]
 
-COMMITMENT_SOURCE_CHOICES = ["baseline", "program_target", "none"]
+COMMITMENT_SOURCE_CHOICES = ["baseline", "project_target", "program_target", "none"]
 COMMITMENT_REASON_CHOICES = ["no_commitment", "no_forecast"]
 
 #: Why a sprint's ``burn_status`` is ``no_data`` (rule 119, #4778). ``no_data`` alone
@@ -509,6 +526,7 @@ def _forecast_from_cache_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
         "p80_at_day_start": entry.get("p80_at_day_start"),
         "plan_version": entry.get("plan_version"),
         "engine_epoch": entry.get("engine_epoch"),
+        "run_id": entry.get("run_id"),
     }
 
 
@@ -549,7 +567,8 @@ def latest_forecast_by_project(
 
     Returns ``{str(project_id): {"p50": date|None, "p80": date, "p95": date|None,
     "last_run_at": iso, "p80_at_day_start": bool|None, "plan_version": int|None,
-    "engine_epoch": int|None}}`` for the projects that have a P80.
+    "engine_epoch": int|None, "run_id": str|None}}`` for the projects that have a P80.
+    ``run_id`` is ``None`` for a cache entry whose run was not recorded.
     """
     from django.core.cache import cache
 
@@ -582,6 +601,7 @@ def latest_forecast_by_project(
             .distinct("project_id")
             .values(
                 "project_id",
+                "pk",
                 "p50",
                 "p80",
                 "p95",
@@ -601,6 +621,7 @@ def latest_forecast_by_project(
                     "p80_at_day_start": run["p80_at_day_start"],
                     "plan_version": run["plan_version"],
                     "engine_epoch": run["engine_epoch"],
+                    "run_id": str(run["pk"]),
                 }
     return out
 
@@ -643,7 +664,8 @@ def definitions_field(name: str, keys: Iterable[str]) -> Any:
                     # The commitment sentence varies with the rule that supplied the
                     # date; the payload carries the one that applied.
                     "Which commitment rule applied: the active baseline's finish, the "
-                    "parent program's target date, or none.",
+                    "project's own commitment date, the parent program's target date, or "
+                    "none.",
                 )
             )
             for k in key_list
@@ -655,8 +677,14 @@ def definitions_field(name: str, keys: Iterable[str]) -> Any:
     )
 
 
-def _active_baseline_commitment(project_id: Any) -> tuple[date, bool | None] | None:
-    """The active baseline's finish and the edge of the day it sits on, or None.
+def active_baseline_commitments(
+    project_ids: Iterable[Any],
+) -> dict[str, tuple[date, bool | None]]:
+    """Each project's active-baseline finish and the edge of the day it sits on.
+
+    Keyed by ``str(project_id)``; a project with no active dated baseline is absent. A
+    fixed number of queries for any number of projects, so a project list can carry a
+    band per row.
 
     ``has_cpm_dates=True`` only, for the reason ``program_rollup`` gives (#4242): a
     baseline snapshotted before CPM first ran has mostly-null finishes, so its max
@@ -668,31 +696,53 @@ def _active_baseline_commitment(project_id: Any) -> tuple[date, bool | None] | N
 
     from trueppm_api.apps.projects.models import Baseline, BaselineTask
 
-    baseline_id = (
-        Baseline.objects.filter(
-            project_id=project_id, is_active=True, is_deleted=False, has_cpm_dates=True
-        )
-        .values_list("id", flat=True)
-        .first()
+    project_of = {
+        baseline_id: str(project_id)
+        for baseline_id, project_id in Baseline.objects.filter(
+            project_id__in=list(project_ids), is_active=True, is_deleted=False, has_cpm_dates=True
+        ).values_list("id", "project_id")
+    }
+    if not project_of:
+        return {}
+    rows = BaselineTask.objects.filter(baseline_id__in=list(project_of), finish__isnull=False)
+    # order_by() clears Meta.ordering, which would otherwise join the GROUP BY.
+    ends = dict(
+        rows.order_by()
+        .values("baseline_id")
+        .annotate(end=Max("finish"))
+        .values_list("baseline_id", "end")
     )
-    if baseline_id is None:
-        return None
-    rows = BaselineTask.objects.filter(baseline_id=baseline_id, finish__isnull=False)
-    end = rows.aggregate(end=Max("finish"))["end"]
-    if end is None:
-        return None
-    on_end = dict(rows.filter(finish=end).values_list("task_id", "finish_at_day_start"))
-    if True in on_end.values() and False in on_end.values():
+    on_end: dict[Any, dict[Any, bool | None]] = {baseline_id: {} for baseline_id in ends}
+    for baseline_id, task_id, finish, at_start in rows.filter(
+        finish__in=set(ends.values())
+    ).values_list("baseline_id", "task_id", "finish", "finish_at_day_start"):
+        # The filter admits another baseline's last day too; keep only a row's own.
+        if ends[baseline_id] == finish:
+            on_end[baseline_id][task_id] = at_start
+
+    mixed = [b for b, r in on_end.items() if True in r.values() and False in r.values()]
+    if mixed:
         # A phase captured before its edge was known is stored as end of day even when
         # the milestone closing it is not (#5442).
-        from trueppm_api.apps.scheduling.finish_reading import baseline_summaries_at_day_start
+        from trueppm_api.apps.scheduling.finish_reading import baselines_summaries_at_day_start
 
-        on_end.update(
-            dict.fromkeys(on_end.keys() & baseline_summaries_at_day_start(baseline_id), True)
+        for baseline_id, at_start_ids in baselines_summaries_at_day_start(mixed).items():
+            readings = on_end[baseline_id]
+            readings.update(dict.fromkeys(readings.keys() & at_start_ids, True))
+
+    out: dict[str, tuple[date, bool | None]] = {}
+    for baseline_id, by_task in on_end.items():
+        edges = list(by_task.values())
+        out[project_of[baseline_id]] = (
+            ends[baseline_id],
+            None if any(e is None for e in edges) else all(edges),
         )
-    readings = list(on_end.values())
-    at_start: bool | None = None if any(r is None for r in readings) else all(readings)
-    return end, at_start
+    return out
+
+
+def _active_baseline_commitment(project_id: Any) -> tuple[date, bool | None] | None:
+    """One project's :func:`active_baseline_commitments` entry, or None."""
+    return active_baseline_commitments([project_id]).get(str(project_id))
 
 
 def forecast_commitment_facts(
@@ -701,24 +751,38 @@ def forecast_commitment_facts(
     p80: date | str | None,
     p80_at_day_start: bool | None,
     calendar_for: Callable[[], Any] | None,
+    baseline_commitment: tuple[date, bool | None] | EllipsisType | None = ...,
 ) -> dict[str, Any]:
     """The commitment, the P80 delta against it, and the definitions for the forecast.
 
-    Commitment rule (ADR-1314): the active baseline's finish; else, for a project
-    in a program, ``Program.target_date``; else none. The delta is measured in
-    working time like every other finish comparison (#4197) and is null with a
-    machine-readable reason when it cannot be computed — never omitted (rule 119):
-    ``no_commitment`` when no rule supplied a date, ``no_forecast`` when the run
-    has no P80 to measure.
+    Commitment rule (ADR-1314, amended by ADR-1464): the active baseline's finish;
+    else ``Project.commitment_date``; else, for a project in a program,
+    ``Program.target_date``; else none. The baseline comes first because it is what
+    was agreed with its dates; a stated date is the fallback, not an override.
+
+    The delta is measured in working time like every other finish comparison (#4197)
+    and is null with a machine-readable reason when it cannot be computed, never
+    omitted (rule 119): ``no_commitment`` when no rule supplied a date,
+    ``no_forecast`` when the run has no P80 to measure.
 
     Derived per response, never cached with the run: a baseline activated or a
     program date moved after the simulation changes the commitment without
     changing the forecast.
+
+    ``baseline_commitment`` is this project's :func:`active_baseline_commitments` entry
+    when the caller read many at once; left out, it is read here.
     """
     from trueppm_api.apps.scheduling.finish_reading import lazy_finish_shift_days
 
-    commitment: tuple[date, bool | None] | None = _active_baseline_commitment(project.pk)
+    commitment: tuple[date, bool | None] | None = (
+        _active_baseline_commitment(project.pk)
+        if baseline_commitment is ...
+        else baseline_commitment
+    )
     source = "baseline" if commitment is not None else "none"
+    if commitment is None and project.commitment_date is not None:
+        # Like a target date, a day the project is due BY, read as its end.
+        commitment, source = (project.commitment_date, False), "project_target"
     if commitment is None and project.program_id is not None:
         program = getattr(project, "program", None)
         target = getattr(program, "target_date", None) if program is not None else None

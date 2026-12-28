@@ -45,6 +45,8 @@ from rest_framework.throttling import UserRateThrottle
 from trueppm_api.apps.access.models import ProgramMembership, Role
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
+    IsNotTokenForCommitment,
+    IsNotTokenForHealthReport,
     IsProgramAdmin,
     IsProgramMember,
     IsProgramMemberOrWorkspaceVisible,
@@ -55,6 +57,8 @@ from trueppm_api.apps.access.permissions import (
     McpProgramExportConsent,
     McpReadableViewMixin,
     McpScope,
+    refuse_token_commitment_move,
+    refuse_token_committed_delete,
     workspace_visibility_eligible,
 )
 from trueppm_api.apps.access.services import (
@@ -88,6 +92,7 @@ from trueppm_api.apps.projects.methodology_provenance import (
     object_provenance,
 )
 from trueppm_api.apps.projects.models import (
+    ApiToken,
     Baseline,
     Dependency,
     ExportJobStatus,
@@ -334,6 +339,32 @@ class _SeedPayloadProblem:
 #: Request-level control fields that ride alongside a seed document but are not
 #: part of it (ADR-0726 §1). Declared by ``SeedImportRequestSerializer``.
 _SEED_CONTROL_FIELDS = frozenset({"replace", "expected_program_id"})
+
+
+def _seed_sets_human_only_fields(payload: Any) -> bool:
+    """Whether a seed document files a health report or a commitment for any project.
+
+    An active baseline is a commitment too, whether a project declares it or a
+    ``baseline.capture`` event replays it: its finish is the first date health is
+    measured against (ADR-1464).
+
+    Runs before validation, so it reads the untrusted document defensively and answers
+    False for a shape the validator is about to reject.
+    """
+
+    def entries(holder: Any, key: str) -> list[dict[str, Any]]:
+        found = holder.get(key) if isinstance(holder, dict) else None
+        return [e for e in found if isinstance(e, dict)] if isinstance(found, list) else []
+
+    return any(
+        p.get("commitment_date") is not None
+        or p.get("health", "AUTO") != "AUTO"
+        or any(b.get("is_active") for b in entries(p, "baselines"))
+        for p in entries(payload, "projects")
+    ) or any(
+        e.get("action") == "baseline.capture" and e.get("is_active")
+        for e in entries(payload, "events")
+    )
 
 
 def _seed_concurrency_refusal(user: Any) -> Response | None:
@@ -864,6 +895,8 @@ _BASELINE_ROLLUP_ROW_FIELDS: tuple[str, ...] = (
     "commitment_date",
     "p80_delta_vs_commitment_days",
     "p80_delta_vs_commitment_reason",
+    # The engine band frozen on the latest update was measured against the commitment.
+    "latest_update.computed_health",
 )
 
 
@@ -958,6 +991,13 @@ class ProgramViewSet(
                 "program_health",
                 "program_health_reason",
                 "definitions.program_health",
+                # Each project's band is its P80 against, first, its baseline's finish.
+                "health_band",
+                "band_basis",
+                "health_reason",
+                "health_as_of",
+                "derivation",
+                "definitions.health_band",
                 "summary.projects_on_track",
                 "definitions.projects_on_track",
                 # Chosen by the SPI-proxy band, so the choice itself is baseline-derived.
@@ -1017,7 +1057,11 @@ class ProgramViewSet(
         # action-specific RBAC list so a mcp:read token is confined to safe
         # methods on every action (no write-branch leak); human auth passes both.
         refused: list[BasePermission] = (
-            [IsNotTokenAuthenticated()] if self.action in self.token_refused_actions else []
+            [IsNotTokenAuthenticated()]
+            if self.action in self.token_refused_actions
+            else [IsNotTokenForCommitment()]
+            if self.action in ("create", "update", "partial_update")
+            else []
         )
         rbac = (
             self._trash_permissions()
@@ -1677,6 +1721,14 @@ class ProgramViewSet(
         if problem is not None:
             return Response({"detail": problem.detail}, status=status.HTTP_400_BAD_REQUEST)
 
+        # A seed can carry a health report or a commitment date for each project. Those
+        # take a person here exactly as they do on the project itself, or a token could
+        # import what it may not write (ADR-1464).
+        if _seed_sets_human_only_fields(payload):
+            guard = IsNotTokenForHealthReport()
+            if not guard.has_permission(request, self):
+                self.permission_denied(request, message=guard.message)
+
         options = SeedImportRequestSerializer(data=request.data)
         options.is_valid(raise_exception=True)
         replace = bool(options.validated_data.get("replace"))
@@ -1709,6 +1761,11 @@ class ProgramViewSet(
         )
         if refusal is not None:
             return refusal
+        # A token may not replace a program that holds a commitment. Asked here so the
+        # ordinary refusal stores nothing, and again under the lock below, which is
+        # the answer that counts.
+        if replace:
+            self._refuse_token_replace_before_storing(slug, expected_program_id)
         # A slug held by a program this caller cannot replace — someone else's, or
         # one of their own that is already in Trash — can never become this
         # program's key (ADR-1237: keys are unique and never reissued). Refused
@@ -1751,6 +1808,11 @@ class ProgramViewSet(
                     _discard_seed_payload(payload_path)
                     return refusal
 
+                if self._token_replaces_commitments(candidates[0], lock=True):
+                    # Nothing references the stored payload yet, so no purge would
+                    # ever find it. The refusal raises, which rolls this block back.
+                    _discard_seed_payload(payload_path)
+                    refuse_token_commitment_move(request, self)
                 replaced_program_id = candidates[0].pk
                 # The rebuild is the program to its owner (a shell restored from
                 # program Trash gets a fresh key, #2587), so its keys move to the new
@@ -2669,11 +2731,14 @@ class ProgramViewSet(
     def remove_sample(self, request: Request, pk: str | None = None) -> Response:
         """Tear down a sample program — the "Remove sample data" action (#375).
 
-        Owner-only. Refuses to delete a program that is not sample data, so the
-        teardown can never remove real work. Hard-deletes the *entire* program
-        subtree (all projects, not only is_sample ones — a sample program holds
-        only sample projects). Unlike ``destroy`` this is a hard delete, not a
-        soft delete: sample data is disposable, so it is purged outright. Each
+        Owner-only. Refuses a program that is not sample data. Hard-deletes the
+        *entire* program subtree, including any real project a person moved into it.
+        An API token may remove sample projects whatever they are committed to, as it
+        may reload them, but is refused with 403 when a project that is not sample data
+        holds a commitment (ADR-1464): otherwise moving a project here and removing
+        the sample would be a delete it may not make directly. Unlike ``destroy`` this
+        is a hard delete, not a soft delete: sample data is disposable, so it is purged
+        outright. Each
         deleted project gets its own ``project_hard_deleted`` broadcast (#4374) —
         that is what an open tab actually reconciles on; the program-level
         ``program_deleted`` broadcast below is kept for forward compatibility but
@@ -2705,6 +2770,10 @@ class ProgramViewSet(
             )
             if locked is None:
                 return _program_gone_response()
+            # Trashed ones too: the teardown empties them out of Trash for good.
+            refuse_token_committed_delete(
+                request, self, Project.objects.filter(program=locked, is_sample=False)
+            )
             # hard_delete_program resolves the PROTECT-ing children from _meta rather
             # than listing them here — the hand-written list this replaced covered
             # memberships but not mention groups, so teardown 500'd on any sample
@@ -2716,10 +2785,73 @@ class ProgramViewSet(
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    def _refuse_token_moving_program_commitments(
+        self, program: Program, projects: QuerySet[Project]
+    ) -> None:
+        """Refuse a token when attaching or detaching ``projects`` moves a commitment.
+
+        Deleting, splitting or restoring a program changes which program a project
+        belongs to. Where the program has a target date and the project is measured
+        against it, that moves the project's commitment without editing any date
+        (ADR-1464). Without a target date nothing moves and a token may go ahead.
+        """
+        from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
+
+        if (
+            isinstance(self.request.auth, ApiToken)
+            and program.target_date is not None
+            and projects_measured_against_program_date(projects)
+        ):
+            refuse_token_commitment_move(self.request, self)
+
+    def _token_replaces_commitments(self, program: Program, *, lock: bool = False) -> bool:
+        """Whether the caller is a token about to rebuild a program that holds a commitment.
+
+        A seed import with ``replace`` does not edit one date. It swaps every project
+        under the program for a rebuild, so a commitment from any source (an active
+        baseline, a project's own date, the program's target date) is dropped, and a
+        critical project comes back with nothing to be measured against (ADR-1464).
+        What the incoming document says cannot answer this: the document is clean
+        and the program it replaces is not. A program that holds no commitment stays
+        open to a token.
+
+        A sample reload is the same teardown and is left open on purpose. Every
+        bundled sample ships active baselines, so this test would refuse every token
+        reload, while removing the sample and loading it again would still get there.
+        The rebuild carries the commitments the bundled file states, never the caller's.
+        """
+        from trueppm_api.apps.projects.health_band import program_holds_commitment
+
+        return isinstance(self.request.auth, ApiToken) and program_holds_commitment(
+            program, lock=lock
+        )
+
+    def _refuse_token_replace_before_storing(self, slug: str, expected_program_id: Any) -> None:
+        """Refuse a token's replace on an unlocked read, before the payload is stored.
+
+        Looks at every program the replace could land on: the one
+        ``expected_program_id`` names, or each candidate when none is named. Only a
+        first answer. A commitment filed after this read is caught by the locked
+        check that precedes the teardown.
+        """
+        from trueppm_api.apps.projects.seed.replace import resolve_replace_candidates
+
+        for candidate in resolve_replace_candidates(self.request.user, slug):
+            if expected_program_id is None or str(candidate.pk) == str(expected_program_id):
+                self._refuse_token_replacing_commitments(candidate)
+
+    def _refuse_token_replacing_commitments(self, program: Program, *, lock: bool = False) -> None:
+        """Raise the commitment refusal when :meth:`_token_replaces_commitments` holds."""
+        if self._token_replaces_commitments(program, lock=lock):
+            refuse_token_commitment_move(self.request, self)
+
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         instance = self.get_object()
+        self._refuse_token_moving_program_commitments(
+            instance, Project.objects.filter(program=instance)
+        )
         program_id = str(instance.pk)
         try:
             delete_program_cascade(instance.pk, actor=request.user)
@@ -2853,6 +2985,10 @@ class ProgramViewSet(
 
         program = get_object_or_404(self._trashed_queryset(), pk=pk)
         self.check_object_permissions(request, program)
+        self._refuse_token_moving_program_commitments(
+            program,
+            Project.objects.filter(pk__in=program.detached_project_ids or [], program__isnull=True),
+        )
         with transaction.atomic():
             try:
                 reattached = restore_program(program, actor=request.user)
@@ -3129,6 +3265,9 @@ class ProgramViewSet(
 
         # Owner-only object check (also confirms the program exists).
         program = self.get_object()
+        self._refuse_token_moving_program_commitments(
+            program, Project.objects.filter(program=program)
+        )
 
         # Guard the top-level body shape first: a non-object JSON body (string/
         # scalar) has no ``.get``, so an unguarded access raises AttributeError →
@@ -3642,6 +3781,8 @@ class ProgramViewSet(
         """
         from trueppm_api.apps.access.models import ProjectMembership
         from trueppm_api.apps.access.permissions import effective_program_role
+        from trueppm_api.apps.projects.health_band import program_health_facts
+        from trueppm_api.apps.projects.lifecycle import visible_projects
         from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
         from trueppm_api.apps.projects.metric_provenance import METRIC_DEFINITIONS
         from trueppm_api.apps.projects.program_rollup import (
@@ -3720,6 +3861,15 @@ class ProgramViewSet(
         # redacted project would disclose its band or risk total by subtraction.
         member_of = [row["id"] for row in payload["projects"] if row["accessible"]]
         payload["summary"] = program_summary(member_of, schedule_bands)
+        # The worst child's band (ADR-1464), over the same projects as every figure above.
+        # Beside ``program_health``, not instead of it: that one is schedule performance.
+        contributing = visible_projects(
+            Project.objects.filter(program=program, is_deleted=False)
+        ).select_related("program")
+        if excluded is not None:
+            contributing = contributing.exclude(pk__in=excluded)
+        payload.update(program_health_facts(list(contributing), accessible_project_ids=accessible))
+        payload["definitions"]["health_band"] = METRIC_DEFINITIONS["rollup.health_band"]
         # The no-KPI overview's computed facts (#4855): which project is worst placed
         # and which milestone comes next. Same floor as the summary: naming a project
         # with its band, or a milestone with its date, is a per-project figure, so only

@@ -138,7 +138,7 @@ class TestHealthSummary:
         # at-risk: total_float <= 5 and incomplete = critical A (float 0) + at-risk B (float 3)
         assert row["at_risk_count"] == 2
 
-    def test_band_counts_first_when_health_is_auto(
+    def test_deprecated_counts_rule_when_health_is_auto(
         self, client: APIClient, user: object, calendar: Calendar
     ) -> None:
         crit = _make_project("Crit", user, calendar)
@@ -149,7 +149,10 @@ class TestHealthSummary:
         ok = _make_project("OK", user, calendar)
         _safe_task(ok, "1")
 
-        by_name = {r["name"]: r["health_band"] for r in client.get(URL).json()}
+        by_name = {
+            r["name"]: r["health_band"]
+            for r in client.get(f"{URL}?health_basis=float_counts").json()
+        }
         assert by_name["Crit"] == "critical"  # critical_count > 0 wins over at-risk
         assert by_name["Risk"] == "at_risk"
         assert by_name["OK"] == "on_track"

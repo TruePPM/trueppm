@@ -71,6 +71,8 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
     CommitmentSlipAuditMixin,
     IsNotTokenAuthenticated,
+    IsNotTokenForCommitment,
+    IsNotTokenForHealthReport,
     IsNotTokenForScopeDecision,
     IsProgramAdmin,
     IsProgramMember,
@@ -96,6 +98,8 @@ from trueppm_api.apps.access.permissions import (
     assert_project_not_archived,
     can_user_edit_task,
     can_user_undo_batch_operation,
+    refuse_token_commitment_move,
+    refuse_token_committed_delete,
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.access.services import (
@@ -126,6 +130,19 @@ from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
 from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from trueppm_api.apps.projects.commitment_status_serializers import (
     SprintCommitmentStatusSerializer,
+)
+from trueppm_api.apps.projects.health_band import (
+    BAND_BASIS_CHOICES,
+    BASIS_FLOAT_COUNTS,
+    FLOAT_COUNTS_REMOVED_IN,
+    HEALTH_BAND_CHOICES,
+    HEALTH_BAND_SOURCE_CHOICES,
+    HEALTH_REASON_CHOICES,
+    basis_headers,
+    health_count_filters,
+    health_derivation_schema,
+    health_facts_by_project,
+    parse_health_basis,
 )
 from trueppm_api.apps.projects.methodology_provenance import (
     MethodologyProvenanceSerializer,
@@ -488,18 +505,85 @@ from trueppm_api.core.url_redaction import redact_webhook_url
 
 logger = logging.getLogger(__name__)
 
-#: The three-word health vocabulary (ADR-0126). Declared once and referenced by every
-#: endpoint that publishes a band, so drf-spectacular resolves them to ONE
-#: ``HealthBandEnum`` component instead of postfixing a variant per endpoint.
-HEALTH_BAND_CHOICES: list[str] = ["on_track", "at_risk", "critical"]
+#: Everything on a project payload that the band, or the commitment behind it, decides.
+HEALTH_BASELINE_FIELDS: tuple[str, ...] = (
+    "health_band",
+    "health_band_source",
+    "band_basis",
+    "engine_band",
+    "health_reason",
+    "derivation",
+)
 
-#: Which of :func:`compute_health_band`'s two branches decided the band.
-#:
-#: Two values, not three: ``Health.AUTO`` is "no report filed", which *is* the
-#: derived case — a third token would make one field mean two things. ``reported``
-#: is the product's own word for the manual report (the Overview header renders
-#: "Reported: Critical"), so the API token and the UI word stay one vocabulary.
-HEALTH_BAND_SOURCE_CHOICES: list[str] = ["reported", "derived"]
+#: One call's ceiling: each reconfirmed project is a locked row and a history entry.
+RECONFIRM_HEALTH_MAX_PROJECTS = 200
+RECONFIRM_HEALTH_STATUSES = ["reconfirmed", "no_report", "forbidden", "archived", "not_found"]
+
+HEALTH_BASIS_PARAMETER = OpenApiParameter(
+    name="health_basis",
+    type=OpenApiTypes.STR,
+    enum=BAND_BASIS_CHOICES,
+    location=OpenApiParameter.QUERY,
+    required=False,
+    description=(
+        "Which rule derives the band. `float_counts` returns the rule used before 0.5 "
+        "and is deprecated: the response carries `Deprecation` and `Sunset` headers, and "
+        f"the parameter is removed in {FLOAT_COUNTS_REMOVED_IN}. Omit it for the current rule."
+    ),
+)
+
+
+def health_schema_fields(prefix: str) -> dict[str, Any]:
+    """The response fields one ``health_facts_by_project`` row publishes, for the schema.
+
+    Shared by every endpoint that carries a project's band, so their declarations are
+    the same by construction. ``prefix`` names the nested derivation component.
+    """
+    return {
+        "health_band": serializers.ChoiceField(
+            choices=HEALTH_BAND_CHOICES,
+            help_text=(
+                "The project's health band: the project manager's report when one is "
+                "filed, otherwise engine_band. Print this value; never re-derive it. "
+                "An open enum: treat a value you do not know as not_computable."
+            ),
+        ),
+        "health_band_source": serializers.ChoiceField(
+            choices=HEALTH_BAND_SOURCE_CHOICES,
+            help_text=(
+                "What decided health_band: 'reported' (a project manager set "
+                "Project.health by hand) or 'derived' (health is AUTO, so engine_band "
+                "did). A report that agrees with the engine looks the same without this. "
+                "For who filed it, read GET /projects/{id}/history/."
+            ),
+        ),
+        "band_basis": serializers.ChoiceField(
+            choices=BAND_BASIS_CHOICES, help_text="The rule engine_band was derived by."
+        ),
+        "engine_band": serializers.ChoiceField(
+            choices=HEALTH_BAND_CHOICES,
+            help_text=(
+                "The derived band, present even when a report decided health_band, so the "
+                "two can be shown side by side."
+            ),
+        ),
+        "health_reason": serializers.ChoiceField(
+            choices=HEALTH_REASON_CHOICES,
+            allow_null=True,
+            help_text="Why engine_band is not_computable; null when it was computed.",
+        ),
+        "health_reported_at": serializers.DateTimeField(
+            allow_null=True,
+            help_text=(
+                "When the report was filed or last reconfirmed. Null when no report is "
+                "filed, and when a report predates this field (its age is unknown)."
+            ),
+        ),
+        "health_report_note": serializers.CharField(
+            allow_blank=True, help_text="Why the project manager reported it, in their words."
+        ),
+        "derivation": health_derivation_schema(f"{prefix}HealthDerivation"),
+    }
 
 
 # Mandated by ADR-0627 §D1.1 and asserted by `test_pin_description_is_published`.
@@ -1956,6 +2040,13 @@ def _product_backlog_page(params: Any) -> tuple[int, int]:
         },
     ),
     destroy=extend_schema(
+        description=(
+            "Delete a project (Owner only). It moves to Trash, where the Owner can restore "
+            "it; ``?force=true`` deletes an archived project for good. An API token gets a "
+            "403, and nothing is deleted, when the project holds a commitment: an active "
+            "baseline, a commitment date of its own, or its program's target date "
+            "(ADR-1464)."
+        ),
         parameters=[
             OpenApiParameter(
                 name="force",
@@ -2026,7 +2117,11 @@ class ProjectViewSet(
     # The budget on a project row is Resources data; ``ProjectSerializer`` drops it
     # for an agent without Resources read (#5118).
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
-        action: {"resources": PROJECT_RESOURCE_FIELDS} for action in ("list", "retrieve")
+        **{action: {"resources": PROJECT_RESOURCE_FIELDS} for action in ("list", "retrieve")},
+        # The band is measured from the active baseline's finish, so it and everything
+        # that explains it are Baselines data on a Schedule-area read (ADR-1464).
+        "status_summary": {"baselines": (*HEALTH_BASELINE_FIELDS, "definitions.health_band")},
+        "health_summary": {"baselines": HEALTH_BASELINE_FIELDS},
     }
     agent_action_areas: ClassVar[dict[str, str | tuple[str, ...]]] = {
         "utilization": "resources",
@@ -2048,7 +2143,12 @@ class ProjectViewSet(
             "yet — so `IsProjectMember.has_permission` can never resolve one here. "
             "Authority for creating a project is org-level, not project-level, and "
             "`perform_create` mints the creator's Owner membership (#3767)."
-        )
+        ),
+        "reconfirm_health": (
+            "POST /projects/reconfirm-health/ names its projects in the body. The action "
+            "resolves the caller's role on EACH id and writes only where it is Project "
+            "Manager or above; every other id gets its own refusal (ADR-1464)."
+        ),
     }
 
     # Two actions on this viewset are unsafe methods that write nothing to the plan
@@ -2074,7 +2174,16 @@ class ProjectViewSet(
     # session/JWT-only like the workspace export (#4928). Read by get_permissions and the
     # OpenAPI schema.
     token_refused_actions = frozenset(
-        {"transfer", "export", "export_jobs", "export_job_detail", "export_job_download"}
+        {
+            "transfer",
+            "export",
+            "export_jobs",
+            "export_job_detail",
+            "export_job_download",
+            # A person re-asserting their own report (ADR-1464); see
+            # IsNotTokenForHealthReport, which get_permissions applies to it.
+            "reconfirm_health",
+        }
     )
 
     def get_permissions(self) -> list[BasePermission]:
@@ -2083,7 +2192,15 @@ class ProjectViewSet(
         # auth passes both guards. Wrapping the action-specific RBAC list here (vs
         # per branch) guarantees no write branch can leak a token past the guards.
         refused: list[BasePermission] = (
-            [IsNotTokenAuthenticated()] if self.action in self.token_refused_actions else []
+            # Both on the reconfirm: the first marks the refusal for the audit row, the
+            # second states that no token reaches the action at all.
+            [IsNotTokenForHealthReport(), IsNotTokenAuthenticated()]
+            if self.action == "reconfirm_health"
+            else [IsNotTokenForHealthReport()]
+            if self.action in ("create", "update", "partial_update")
+            else [IsNotTokenAuthenticated()]
+            if self.action in self.token_refused_actions
+            else []
         )
         # The project RECORD honors visibility (ADR-1434): a WORKSPACE project is
         # listable and retrievable, read-only, by any active workspace member. The
@@ -2117,7 +2234,9 @@ class ProjectViewSet(
         # caller's own member projects. Object-level IsProjectMember / IsProjectNotArchived
         # do not apply to a detail=False action — the get_queryset membership filter is the
         # guard — so this is authenticated-only, matching the plain `list` gate.
-        if self.action == "health_summary":
+        # reconfirm_health has no single project to gate on either: its role check runs
+        # per listed project in the action body.
+        if self.action in ("health_summary", "reconfirm_health"):
             return [IsAuthenticated()]
         # Editing a project requires Scheduler+ at the gate — this closes the
         # #769 blocker (update/partial_update used to fall through to
@@ -2380,6 +2499,29 @@ class ProjectViewSet(
         payload = {"id": project_id, "name": project.name, "start_date": str(project.start_date)}
         transaction.on_commit(lambda: _dispatch_webhooks(project_id, "project.created", payload))
 
+    def _refuse_token_program_move(self, serializer: BaseSerializer[Project]) -> None:
+        """Refuse a token whose program change would move this project's commitment.
+
+        A project with no baseline and no date of its own is measured against its
+        program's target date, so handing it to a program with a later date (or none)
+        moves that line without touching the date (ADR-1464). Any other program move
+        stays open to a token.
+        """
+        from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
+
+        project = serializer.instance
+        if (
+            project is None
+            or not isinstance(self.request.auth, ApiToken)
+            or "program" not in serializer.validated_data
+        ):
+            return
+        target = serializer.validated_data["program"]
+        before = project.program.target_date if project.program is not None else None
+        after = target.target_date if target is not None else None
+        if before != after and projects_measured_against_program_date([project]):
+            refuse_token_commitment_move(self.request, self)
+
     def perform_update(self, serializer: BaseSerializer[Project]) -> None:
         from trueppm_api.apps.projects.config_notice import (
             capture_project_surface,
@@ -2446,6 +2588,8 @@ class ProjectViewSet(
             else None
         )
 
+        self._refuse_token_program_move(serializer)
+
         instance = serializer.save()
         project_id = str(instance.pk)
         transaction.on_commit(
@@ -2490,7 +2634,11 @@ class ProjectViewSet(
         delete" pattern matches the UI dialog and prevents accidental
         irreversible loss. Issues a distinct ``project_hard_deleted`` event so
         clients can hard-evict rather than mark-tombstoned.
+
+        Either way an API token is refused when the project holds a commitment
+        (ADR-1464).
         """
+        refuse_token_committed_delete(self.request, self, Project.objects.filter(pk=instance.pk))
         project_id = str(instance.pk)
         force_raw = (self.request.query_params.get("force") or "").lower()
         force = force_raw in ("1", "true", "yes")
@@ -4679,43 +4827,14 @@ class ProjectViewSet(
         )
 
     @extend_schema(
+        parameters=[HEALTH_BASIS_PARAMETER],
         summary="Get the project status summary",
         responses={
             200: inline_serializer(
                 name="ProjectStatusSummary",
                 fields={
                     "task_count": serializers.IntegerField(),
-                    "health_band": serializers.ChoiceField(
-                        choices=HEALTH_BAND_CHOICES,
-                        help_text=(
-                            "The project's health band. The manual Project.health "
-                            "override when the PM has reported one (not AUTO), "
-                            "otherwise derived from the counts below: critical_count "
-                            "> 0 → critical, else at_risk_count > 0 → at_risk, else "
-                            "on_track. A client MUST print this value rather than "
-                            "re-deriving a band from the counts — the counts alone "
-                            "cannot see the override."
-                        ),
-                    ),
-                    "health_band_source": serializers.ChoiceField(
-                        choices=HEALTH_BAND_SOURCE_CHOICES,
-                        help_text=(
-                            "Which of the two branches above produced health_band. "
-                            "'reported' — a project manager set Project.health by "
-                            "hand and that report decided it; 'derived' — no report "
-                            "is filed (health is AUTO) and the counts on this "
-                            "payload decided it. A client cannot work this out for "
-                            "itself: a report that agrees with the counts is "
-                            "indistinguishable from no report at all. Use it to say "
-                            "WHERE a band came from — a surface that lists the "
-                            "at-risk and critical tasks alongside the band needs it, "
-                            "because a reported band is not explained by those rows. "
-                            "For WHO filed a 'reported' band and when, read the "
-                            "project's field history at GET /projects/{id}/history/ "
-                            "— Project.health is tracked there. This field says "
-                            "which branch ran, not who ran it."
-                        ),
-                    ),
+                    **health_schema_fields("ProjectStatusSummary"),
                     "at_risk_count": serializers.IntegerField(),
                     "critical_count": serializers.IntegerField(),
                     "at_risk_tasks": inline_serializer(
@@ -4805,25 +4924,18 @@ class ProjectViewSet(
         :func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the
         project overview's ``critical_task_count`` (#4238/#4242/#4250).
 
-        health_band comes from :func:`compute_health_band` — the manual
-        Project.health override when the PM has reported one, otherwise the
-        counts. It is on the payload because the shell chip fetches this endpoint
-        and nothing else: without it the chip could only ever see the counts
-        branch, and contradicted the PM's own report (#3501).
-
-        health_band_source names which of those two branches decided it, from the
-        same call. The shell chip's popover explains the band by listing the
-        at-risk and critical tasks, so a reported band needs to say so — otherwise
-        a red "Critical" header sits above two "0 tasks" rows and reads as a
-        broken tool rather than as the PM's report (#3525). It is a server fact
-        because a client cannot infer it: a report that happens to agree with the
-        counts is indistinguishable from no report at all.
+        The health fields come from :func:`health_band.health_facts_by_project`: the
+        PM's report when one is filed, otherwise the P80 against the commitment, with
+        the engine's own band and its derivation beside it (ADR-1464). They are on this
+        payload because the shell chip fetches this endpoint and nothing else, and a
+        client cannot work out from a band alone who or what decided it (#3501, #3525).
 
         P80 is the most recent persisted MonteCarloRun's p80 for this project, or
         null when no run has been recorded. Null means "no forecast exists", not
         "not computed yet" — a client may render "P80 —" for it without having to
         guess which of the two it is looking at.
         """
+        basis = parse_health_basis(request.query_params.get("health_basis"))
         project = self.get_object()
 
         # Single aggregate (#812): the three counts previously fired three
@@ -4915,48 +5027,40 @@ class ProjectViewSet(
         else:
             latest_p80 = latest_mc_run.p80 if latest_mc_run is not None else None
 
-        # The band is a SERVER fact, not something the shell can work out from the
-        # two counts below it (#3501). Only the server sees the manual
-        # `Project.health` override, so a chip that re-derived a band from the
-        # counts printed "On track" over a project its own PM had reported
-        # Critical, and disagreed with the my-projects triage list about the same
-        # project. Same callable as `health_summary` — one rule, called twice
-        # (ADR-0133).
-        #
-        # `health_band_source` travels with it because a client that only has the
-        # band cannot explain it: the shell chip's popover lists the at-risk and
-        # critical tasks, so a reported Critical over a clean plan renders a red
-        # header above two "0 tasks" rows and reads as a broken tool rather than
-        # as the PM's own report (#3525).
-        health_band, health_band_source = compute_health_band(
-            project.health, at_risk_count, critical_count
-        )
+        # A SERVER fact, not something the shell can work out (#3501): only the server
+        # sees the PM's report, the commitment and the forecast together.
+        health = health_facts_by_project(
+            [project], basis=basis, counts={project.pk: (at_risk_count, critical_count)}
+        )[str(project.pk)]
+        definitions = definitions_for(STATUS_SUMMARY_DEFINED)
+        if basis == BASIS_FLOAT_COUNTS:
+            definitions["health_band"] = METRIC_DEFINITIONS["health_band.float_counts"]
 
-        return Response(
-            {
-                "task_count": task_count,
-                "health_band": health_band,
-                "health_band_source": health_band_source,
-                # `critical_path_count` was an exact alias of `critical_count`
-                # (same aggregate). Dropped pre-0.3 so the public status-summary
-                # contract carries the count once (#1325).
-                "monte_carlo_p80": latest_p80,
-                "at_risk_count": at_risk_count,
-                "critical_count": critical_count,
-                "at_risk_tasks": at_risk_tasks,
-                "critical_tasks": critical_tasks,
-                "blocked_count": counts["blocked_count"],
-                "last_saved": counts["last_saved"],
-                "recalculated_at": project.recalculated_at,
-                "as_of": timezone.now(),
-                "definitions": definitions_for(STATUS_SUMMARY_DEFINED),
-            },
-            status=status.HTTP_200_OK,
-        )
+        payload: dict[str, Any] = {
+            "task_count": task_count,
+            **health,
+            # `critical_path_count` was an exact alias of `critical_count`
+            # (same aggregate). Dropped pre-0.3 so the public status-summary
+            # contract carries the count once (#1325).
+            "monte_carlo_p80": latest_p80,
+            "at_risk_count": at_risk_count,
+            "critical_count": critical_count,
+            "at_risk_tasks": at_risk_tasks,
+            "critical_tasks": critical_tasks,
+            "blocked_count": counts["blocked_count"],
+            "last_saved": counts["last_saved"],
+            "recalculated_at": project.recalculated_at,
+            "as_of": timezone.now(),
+            "definitions": definitions,
+        }
+        # An agent without Baselines read gets no figure measured from the baseline.
+        apply_agent_strips(payload, request, self.agent_strips["status_summary"])
+        return Response(payload, status=status.HTTP_200_OK, headers=basis_headers(basis))
 
     @extend_schema(
         parameters=[
             *UNDECLARE_FILTER_PARAMS,
+            HEALTH_BASIS_PARAMETER,
             OpenApiParameter(
                 name="program__isnull",
                 type=OpenApiTypes.BOOL,
@@ -4976,21 +5080,13 @@ class ProjectViewSet(
                 fields={
                     "id": serializers.UUIDField(),
                     "name": serializers.CharField(),
-                    # The same three values status-summary declares, and now
-                    # provably so: both actions call `compute_health_band`. A bare
-                    # CharField here handed a generated SDK a free-form `str` for
-                    # one endpoint and a typed enum for its twin (#3501). The
-                    # shared constants make the two declarations identical by
-                    # construction, so drf-spectacular resolves one component per
-                    # vocabulary rather than postfixing a variant per endpoint.
-                    "health_band": serializers.ChoiceField(choices=HEALTH_BAND_CHOICES),
-                    "health_band_source": serializers.ChoiceField(
-                        choices=HEALTH_BAND_SOURCE_CHOICES,
+                    # The same fields status-summary declares, by construction: both
+                    # actions publish one `health_facts_by_project` row (#3501).
+                    **health_schema_fields("ProjectHealthSummary"),
+                    "can_report_health": serializers.BooleanField(
                         help_text=(
-                            "Whether this row's health_band came from a project "
-                            "manager's manual report ('reported') or from the two "
-                            "counts beside it ('derived'). Same rule and same "
-                            "vocabulary as the single-project status summary."
+                            "Whether the caller may set this project's health report and "
+                            "commitment date (Project Manager or above)."
                         ),
                     ),
                     "at_risk_count": serializers.IntegerField(),
@@ -5027,11 +5123,10 @@ class ProjectViewSet(
         cannot safely ride a join whose alias this query does not control. See
         that function's docstring for why.
 
-        health_band comes from :func:`compute_health_band` — the same rule the
-        single-project status-summary calls, so the two cannot disagree about one
-        project (#3501). health_band_source rides along for the same reason: the
-        provenance is published on both endpoints or on neither, or the two
-        disagree one level up about whether a band is a person's call (#3525).
+        The health fields are the same :func:`health_band.health_facts_by_project` row
+        the single-project status-summary publishes, so the two cannot disagree about
+        one project (#3501). Rows sit side by side and nothing is computed across them:
+        a count per band here would be a cross-program figure (ADR-1464 Decision 5).
         """
         from trueppm_api.apps.projects.lifecycle import visible_projects
         from trueppm_api.apps.projects.program_rollup import risk_counts_by_project
@@ -5042,38 +5137,148 @@ class ProjectViewSet(
         # and a half-built schedule reliably reads as critical. The plain list
         # (``self.get_queryset()`` without this) deliberately still shows the
         # draft — that is the list a member browses to resume it.
-        rows = (
+        basis = parse_health_basis(request.query_params.get("health_basis"))
+        rows = list(
             visible_projects(self.get_queryset())
             .filter(is_archived=False)
-            .values("id", "name", "health")
+            # The list serializer's joins and prefetches are not read here; the program
+            # is, for its target date.
+            .select_related(None)
+            .prefetch_related(None)
+            .select_related("program")
             .order_by("name")
         )
-        counts = risk_counts_by_project([row["id"] for row in rows])
+        counts = risk_counts_by_project([row.pk for row in rows])
+        health = health_facts_by_project(rows, basis=basis, counts=counts)
 
-        # `health_band_source` ships on this row too, not only on the
-        # single-project status summary: both actions call the one
-        # `compute_health_band`, and publishing provenance on one endpoint but not
-        # its twin reintroduces one level up the disagreement ADR-0133's "one rule,
-        # called twice" exists to prevent (#3525). Built as a fresh list of plain
-        # dicts rather than mutating `rows` in place — `.values("id", "name",
-        # "health")` types as a TypedDict with exactly those three keys, and
-        # writing the counts onto it would be a type error.
-        results = []
+        results: list[dict[str, Any]] = []
         for row in rows:
-            at_risk_count, critical_count = counts.get(row["id"], (0, 0))
-            band, source = compute_health_band(row["health"], at_risk_count, critical_count)
-            results.append(
-                {
-                    "id": str(row["id"]),
-                    "name": row["name"],
-                    "health_band": band,
-                    "health_band_source": source,
-                    "at_risk_count": at_risk_count,
-                    "critical_count": critical_count,
-                }
-            )
+            at_risk_count, critical_count = counts.get(row.pk, (0, 0))
+            result: dict[str, Any] = {
+                "id": str(row.pk),
+                "name": row.name,
+                **health[str(row.pk)],
+                # So a client offers Set commitment and Reconfirm only where they work.
+                "can_report_health": (getattr(row, "_my_role", None) or 0) >= Role.ADMIN,
+                "at_risk_count": at_risk_count,
+                "critical_count": critical_count,
+            }
+            results.append(apply_agent_strips(result, request, self.agent_strips["health_summary"]))
 
-        return Response(results, status=status.HTTP_200_OK)
+        return Response(results, status=status.HTTP_200_OK, headers=basis_headers(basis))
+
+    @extend_schema(
+        summary="Reconfirm the health reports on several projects",
+        request=inline_serializer(
+            name="ReconfirmHealth",
+            fields={
+                "project_ids": serializers.ListField(
+                    child=serializers.UUIDField(),
+                    min_length=1,
+                    max_length=RECONFIRM_HEALTH_MAX_PROJECTS,
+                )
+            },
+        ),
+        responses={
+            200: inline_serializer(
+                name="ReconfirmHealthResponse",
+                fields={
+                    "results": inline_serializer(
+                        name="ReconfirmHealthResult",
+                        many=True,
+                        fields={
+                            "project_id": serializers.UUIDField(),
+                            "status": serializers.ChoiceField(
+                                choices=RECONFIRM_HEALTH_STATUSES,
+                                help_text=(
+                                    "reconfirmed: health_reported_at was reset. no_report: "
+                                    "the project's health is AUTO, so there is nothing to "
+                                    "confirm. forbidden: the caller is a member below "
+                                    "Project Manager. archived: the project is read-only. "
+                                    "not_found: no such project, or the caller is not a "
+                                    "member of it."
+                                ),
+                            ),
+                            "health_reported_at": serializers.DateTimeField(allow_null=True),
+                        },
+                    )
+                },
+            )
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="reconfirm-health")
+    def reconfirm_health(self, request: Request) -> Response:
+        """Say that the health reports on these projects still stand (ADR-1464).
+
+        Each id is judged on its own: the caller's role is resolved per project and a
+        refusal on one never stops the others, so a PM with many reports answers once.
+        A project the caller is not a member of reads exactly like one that does not
+        exist, so the list cannot be used to probe for ids.
+
+        A person's act only: every API token is refused, and the attempt is recorded.
+        Safe to repeat; a second call moves the timestamp again.
+        """
+        from trueppm_api.apps.sync.broadcast import broadcast_board_event
+
+        body = request.data if isinstance(request.data, dict) else {}
+        field = serializers.ListField(
+            child=serializers.UUIDField(), min_length=1, max_length=RECONFIRM_HEALTH_MAX_PROJECTS
+        )
+        try:
+            requested = list(dict.fromkeys(field.run_validation(body.get("project_ids", []))))
+        except DRFValidationError as exc:
+            raise DRFValidationError({"project_ids": exc.detail}) from exc
+
+        roles = dict(
+            ProjectMembership.live()
+            .filter(
+                user_id=cast(int, request.user.pk),
+                project_id__in=requested,
+                project__is_deleted=False,
+            )
+            .values_list("project_id", "role")
+        )
+        now = timezone.now()
+        results: list[dict[str, Any]] = []
+        with transaction.atomic():
+            # Locked in one order, so two overlapping calls queue instead of deadlocking.
+            locked = {
+                p.pk: p
+                for p in Project.objects.select_for_update(of=("self",))
+                .filter(pk__in=[pid for pid, role in roles.items() if role >= Role.ADMIN])
+                .order_by("pk")
+            }
+            for project_id in requested:
+                project = locked.get(project_id)
+                reported_at = None
+                if project_id not in roles:
+                    outcome = "not_found"
+                elif project is None:
+                    outcome = "forbidden"
+                elif project.is_archived:
+                    outcome = "archived"
+                elif project.health == Health.AUTO:
+                    outcome = "no_report"
+                else:
+                    outcome, reported_at = "reconfirmed", now
+                    project.health_reported_at = now
+                    # save(), not a bulk update: the reconfirmation belongs in project
+                    # history, and offline clients need the server_version bump.
+                    project.save(update_fields=["health_reported_at"])
+                    pid = str(project_id)
+                    transaction.on_commit(
+                        functools.partial(
+                            broadcast_board_event, pid, "project_updated", {"id": pid}
+                        )
+                    )
+                results.append(
+                    {
+                        "project_id": str(project_id),
+                        "status": outcome,
+                        "health_reported_at": reported_at,
+                    }
+                )
+        return Response({"results": results}, status=status.HTTP_200_OK)
 
     @extend_schema(
         summary="Blocked tasks on this project (ADR-0124, #1134)",
@@ -10410,7 +10615,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
       list / retrieve — any project member (Viewer+)
       create          — Project Manager+ (IsProjectAdmin, role ≥ 3)
       partial_update  — Project Manager+ (same gate as create); ``name`` only
-      destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)
+      destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER);
+                        the active baseline takes a person, not an API token
     """
 
     # ADR-0678 (#1812): nested at projects/<project_pk>/, so PATH: an opted-out
@@ -10581,6 +10787,10 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         every baseline of a draft, stay deletable.
         """
         instance = self.get_object()
+        if instance.is_active:
+            # A draft's active baseline is its commitment, so deleting it moves the
+            # date health is measured against (ADR-1464).
+            refuse_token_commitment_move(request, self)
         if instance.is_active and instance.project.lifecycle == ProjectLifecycle.ACTIVE:
             return Response(
                 {
@@ -10611,11 +10821,21 @@ class BaselineActivateView(IdempotencyMixin, APIView):
 
     POST /api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/
 
-    Requires Project Manager+ (IsProjectAdmin, role ≥ 3).
+    Requires Project Manager+ (IsProjectAdmin, role ≥ 3) and a signed-in person: the
+    active baseline's finish is the date health is measured against (ADR-1464).
     Returns 200 with the updated baseline object.
     """
 
-    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
+    permission_classes = [
+        IsAuthenticated,
+        # The first marks the refusal for the audit row; the second states that no token
+        # reaches this route at all, which the first alone does not (it reads the body
+        # on a program write).
+        IsNotTokenForCommitment,
+        IsNotTokenAuthenticated,
+        IsProjectAdmin,
+        IsProjectNotArchived,
+    ]
 
     @extend_schema(
         summary="Activate a baseline",
@@ -10640,23 +10860,32 @@ class BaselineActivateView(IdempotencyMixin, APIView):
             Baseline, pk=baseline_pk, project_id=project_pk, is_deleted=False
         )
 
-        # ADR-1477 §5: on a committed plan the active baseline moves only through
-        # `baseline-decisions/`, which requires reasons and writes the trail row.
-        # Otherwise this route re-baselines with neither — the threat model's top
-        # risk. Drafts are unchanged.
-        if project.lifecycle == ProjectLifecycle.ACTIVE:
-            return Response(
-                {
-                    "code": "use_baseline_decision",
-                    "detail": (
-                        "This plan is committed. Take a new baseline through "
-                        "baseline-decisions/ so the change carries its reasons."
-                    ),
-                },
-                status=status.HTTP_409_CONFLICT,
+        with transaction.atomic():
+            # Serializes with a commit, with a token's project delete (which judges this
+            # baseline under the same lock, ADR-1464) and with a concurrent activation.
+            # The lifecycle is judged on the locked row: a copy read before the lock
+            # still says draft after the commit this request waited behind, and would
+            # swap the committed baseline out from under it.
+            locked = get_object_or_404(
+                Project.objects.select_for_update(), pk=project_pk, is_deleted=False
             )
 
-        with transaction.atomic():
+            # ADR-1477 §5: on a committed plan the active baseline moves only through
+            # `baseline-decisions/`, which requires reasons and writes the trail row.
+            # Otherwise this route re-baselines with neither — the threat model's top
+            # risk. Drafts are unchanged.
+            if locked.lifecycle == ProjectLifecycle.ACTIVE:
+                return Response(
+                    {
+                        "code": "use_baseline_decision",
+                        "detail": (
+                            "This plan is committed. Take a new baseline through "
+                            "baseline-decisions/ so the change carries its reasons."
+                        ),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
             Baseline.objects.filter(project_id=project_pk, is_active=True).update(is_active=False)
             Baseline.objects.filter(pk=baseline_pk).update(is_active=True)
             baseline.refresh_from_db()
@@ -16109,75 +16338,6 @@ class BoardSavedViewDetailView(IdempotencyMixin, APIView):
 # ---------------------------------------------------------------------------
 
 
-def health_count_filters() -> tuple[db_models.Q, db_models.Q]:
-    """The at-risk and critical task filters the derived health band counts.
-
-    Returns ``(at_risk, critical)`` for a ``Count("id", filter=...)`` over a task
-    queryset annotated with ``_is_phase=task_is_cpm_rollup_expr()``: incomplete leaf
-    tasks with 5 or fewer working days of total float, and incomplete leaf tasks on the
-    critical path. A row the CPM rolled up from its children is excluded because its
-    float and criticality are not its own (#4250), and so is a drawer subtask, whose
-    value the CPM already rolled into its parent leaf (#4277). One definition, so
-    status-summary's band and the band a status update freezes
-    (``status_update_services.derived_health``) cannot drift.
-    """
-    from django.db.models import Q
-
-    incomplete_leaf = ~Q(status=TaskStatus.COMPLETE) & Q(_is_phase=False) & Q(is_subtask=False)
-    at_risk = incomplete_leaf & Q(total_float__isnull=False) & Q(total_float__lte=5)
-    critical = incomplete_leaf & Q(is_critical=True)
-    return at_risk, critical
-
-
-#: The manual ``Project.health`` override mapped onto the health-band vocabulary.
-#: ``AUTO`` is deliberately absent — it is the "no report" value, not a fourth band.
-_HEALTH_OVERRIDE_BAND: dict[str, str] = {
-    Health.ON_TRACK.value: "on_track",
-    Health.AT_RISK.value: "at_risk",
-    Health.CRITICAL.value: "critical",
-}
-
-
-def compute_health_band(health: str, at_risk_count: int, critical_count: int) -> tuple[str, str]:
-    """The project health band and which branch decided it.
-
-    One rule, called from every surface that prints a band (ADR-0133), so the
-    shell chip, the my-projects triage list and any future consumer cannot
-    disagree about the same project. The override wins because it is a PM's
-    deliberate report: a PM who marks a clean plan Critical knows something the
-    float numbers do not, and a surface that silently recomputes "On track" over
-    that report contradicts the person who filed it (#3501).
-
-    The *source* is returned from this same call rather than from a second helper
-    beside it, because a parallel ``compute_health_band_source()`` would be a
-    second copy of the branch this function already takes — the drift ADR-0133
-    exists to make structurally impossible. It is a server fact for the same
-    reason the band is: a client cannot infer it. A PM reporting ``at_risk`` over
-    a plan whose counts also say at-risk produces exactly the band the counts
-    would, so a client comparing the two would miss the report entirely; and a PM
-    reporting ``on_track`` over a critical plan is a disagreement the client would
-    attribute to the counts rather than to the person (#3525).
-
-    Args:
-        health: The raw ``Project.health`` value. ``AUTO`` means "no report".
-        at_risk_count: Incomplete tasks with <= 5 working days of total float.
-        critical_count: Incomplete tasks on the critical path.
-
-    Returns:
-        ``(band, source)`` — band is one of ``"on_track"`` / ``"at_risk"`` /
-        ``"critical"``; source is ``"reported"`` when the manual override decided
-        it, ``"derived"`` when it fell through to the counts.
-    """
-    manual = _HEALTH_OVERRIDE_BAND.get(health)  # None when AUTO
-    if manual is not None:
-        return manual, "reported"
-    if critical_count > 0:
-        return "critical", "derived"
-    if at_risk_count > 0:
-        return "at_risk", "derived"
-    return "on_track", "derived"
-
-
 def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[float | None, str]:
     """SPI proxy and its health band for the project overview KPI card.
 
@@ -16246,16 +16406,14 @@ def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[flo
 class ProjectCommitView(IdempotencyMixin, APIView):
     """POST /projects/{pk}/commit/ — draft → active with baseline v1.
 
-    **No agent can reach this today, and the precondition for that changing is
-    written here rather than discovered later (#3129).** MCP tokens are confined
-    to safe methods, so a mutation is unreachable by one, and the agent-action
-    hash chain is written from ``McpReadableViewMixin.finalize_response`` — a
-    *read*-path hook this view does not and should not inherit. If a write-MCP
-    surface is ever opened (#505 / #604), routing it at this endpoint without
-    first giving it an ``allowed``/``refused`` audit entry would make the single
-    most consequential mutation in the project lifecycle the one un-audited agent
-    write: it is one-way (``commit_project()`` refuses an already-active project),
-    and it decides the anchor every later variance number is subtracted from.
+    **No API token of any scope can commit a plan (ADR-1464).** It is one-way
+    (``commit_project()`` refuses an already-active project), and it captures the
+    baseline whose finish health and every later variance number are measured
+    against, so it takes a person. ``IsNotTokenForCommitment`` queues the
+    ``refused`` agent-action row itself: that hash chain is otherwise written from
+    ``McpReadableViewMixin.finalize_response``, a *read*-path hook this view does
+    not and should not inherit. A write-MCP surface (#505 / #604) must not lift the
+    guard without giving the call an ``allowed`` audit entry too.
     """
 
     #: This view must NOT declare `project_url_kwarg` (#3129): resolving the project at
@@ -16301,7 +16459,16 @@ class ProjectCommitView(IdempotencyMixin, APIView):
     # so the endpoint that just turned out to have the wrong floor is the last one
     # that should be sitting outside it. There is no branching here to justify an
     # override.
-    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
+    permission_classes = [
+        IsAuthenticated,
+        # The first marks the refusal for the audit row; the second states that no token
+        # reaches this route at all, which the first alone does not (it reads the body
+        # on a program write).
+        IsNotTokenForCommitment,
+        IsNotTokenAuthenticated,
+        IsProjectAdmin,
+        IsProjectNotArchived,
+    ]
 
     def post(self, request: Request, pk: str) -> Response:
         from trueppm_api.apps.projects.commit_moment import (

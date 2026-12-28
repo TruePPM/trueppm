@@ -243,7 +243,17 @@ async def test_get_project_merges_detail_and_overview(settings: Settings) -> Non
         ),
         "projects/p-1/overview/": _json({"health": "GREEN", "task_count": 12, "blank": None}),
         "projects/p-1/status-summary/": _json(
-            {"health_band": "critical", "health_band_source": "reported", "at_risk_count": 0}
+            {
+                "health_band": "critical",
+                "health_band_source": "reported",
+                "at_risk_count": 0,
+                "band_basis": "p80_vs_commitment",
+                "engine_band": "not_computable",
+                "health_reason": "no_commitment",
+                "health_reported_at": "2026-06-01T00:00:00Z",
+                "health_report_note": "",
+                "derivation": {"basis": "p80_vs_commitment", "delta": None, "mc_run_id": None},
+            }
         ),
     }
     async with _client(settings, routes) as client:
@@ -254,6 +264,13 @@ async def test_get_project_merges_detail_and_overview(settings: Settings) -> Non
     # #3526: the server's band (and why) is passed through, not re-derived.
     assert result["health_band"] == "critical"
     assert result["health_band_source"] == "reported"
+    # What the band stands on comes along, so the agent explains it instead of guessing.
+    assert result["band_basis"] == "p80_vs_commitment"
+    assert result["engine_band"] == "not_computable"
+    assert result["health_reason"] == "no_commitment"
+    assert result["health_reported_at"] == "2026-06-01T00:00:00Z"
+    assert result["derivation"]["basis"] == "p80_vs_commitment"
+    assert "health_report_note" not in result  # empty, so nothing to say
     assert "health_band_unavailable" not in result
 
 
@@ -290,6 +307,7 @@ async def test_get_project_without_source_omits_it(settings: Settings) -> None:
         result = await _get_project(client, "p-1")
     assert result["health_band"] == "on_track"
     assert "health_band_source" not in result
+    assert not {"band_basis", "engine_band", "derivation"} & set(result)
 
 
 async def test_get_project_status_summary_error_states_no_band(settings: Settings) -> None:

@@ -264,7 +264,9 @@ def _clear_health_override(project: Project) -> bool:
     # the override gone the chip renders the computed state, which on this plan — one
     # task modestly behind, float absorbing it — is "On track".
     project.health = Health.AUTO
-    project.save(update_fields=["health"])
+    project.health_reported_at = None
+    project.health_report_note = ""
+    project.save(update_fields=["health", "health_reported_at", "health_report_note"])
     return True
 
 

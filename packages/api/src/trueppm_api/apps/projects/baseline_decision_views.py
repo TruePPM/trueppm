@@ -11,17 +11,20 @@ Role floors, and why:
   neither exit is easier to reach than the other and re-baselining sits with the
   role that could commit the plan in the first place. The decision write is also
   **human-session only**: re-baselining is a governance act, and a token caller is
-  refused and audited by ``IsNotTokenAuthenticated``.
+  refused and audited by ``IsNotTokenForCommitment``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import date
+from typing import Any, cast
 
 from django.db import transaction
+from django.db.models import Max, OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
+    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     extend_schema_serializer,
@@ -33,8 +36,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from trueppm_api.apps.access.models import ProgramMembership
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
+    IsNotTokenForCommitment,
     IsProjectAdmin,
     IsProjectMember,
     IsProjectNotArchived,
@@ -46,9 +51,11 @@ from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceS
 
 from . import amend, baselines
 from .models import (
+    ApiToken,
     Baseline,
     BaselineDecision,
     BaselineDecisionKind,
+    BaselineTask,
     ChangesetEntry,
     Project,
     RebaselineReasonCode,
@@ -126,7 +133,19 @@ class BaselineDecisionSerializer(serializers.ModelSerializer[BaselineDecision]):
         help_text="The user who made the decision. NULL when the account was removed.",
     )
     actor_name = serializers.SerializerMethodField()
+    from_baseline_name = serializers.CharField(
+        source="from_baseline.name", read_only=True, allow_null=True, default=None
+    )
     to_baseline_name = serializers.SerializerMethodField()
+    from_baseline_finish = serializers.SerializerMethodField(
+        help_text="Finish of the baseline that was active, as it was captured."
+    )
+    decision_title = serializers.SerializerMethodField(
+        help_text=(
+            "Title of the linked program decision. NULL when none is linked, when it was "
+            "deleted, when the reader is outside the decision's program, or for a token."
+        )
+    )
 
     class Meta:
         model = BaselineDecision
@@ -134,6 +153,8 @@ class BaselineDecisionSerializer(serializers.ModelSerializer[BaselineDecision]):
             "id",
             "kind",
             "from_baseline",
+            "from_baseline_name",
+            "from_baseline_finish",
             "to_baseline",
             "to_baseline_name",
             "reason_code",
@@ -141,6 +162,7 @@ class BaselineDecisionSerializer(serializers.ModelSerializer[BaselineDecision]):
             "note",
             "commitment_moved",
             "decision",
+            "decision_title",
             "entry_ids",
             "finish_at_decision",
             "actor",
@@ -155,6 +177,40 @@ class BaselineDecisionSerializer(serializers.ModelSerializer[BaselineDecision]):
 
     def get_to_baseline_name(self, obj: BaselineDecision) -> str | None:
         return obj.to_baseline.name if obj.to_baseline is not None else None
+
+    def get_from_baseline_finish(self, obj: BaselineDecision) -> date | None:
+        # Annotated on the trail list; read directly on the one row a POST returns.
+        if hasattr(obj, "_from_finish"):
+            return cast("date | None", obj._from_finish)
+        return cast("date | None", baselines.baseline_finish(obj.from_baseline))
+
+    def get_decision_title(self, obj: BaselineDecision) -> str | None:
+        """The project's audience is wider than the program's (#5311), so the title
+        follows program membership. That a decision is linked is disclosed; what it says
+        is not."""
+        linked = obj.decision
+        if linked is None or linked.is_deleted:
+            return None
+        return linked.title if linked.program_id in self._readable_program_ids() else None
+
+    def _readable_program_ids(self) -> set[Any]:
+        """The reader's program ids, one query per response."""
+        cached: set[Any] | None = getattr(self, "_readable_cache", None)
+        if cached is None:
+            request = self.context["request"]
+            # The program decision log is not open to tokens (#4774), and the trail is, so a
+            # title read through the trail would be a way around that.
+            cached = (
+                set()
+                if isinstance(request.auth, ApiToken)
+                else set(
+                    ProgramMembership.live()
+                    .filter(user=request.user)
+                    .values_list("program_id", flat=True)
+                )
+            )
+            self._readable_cache = cached
+        return cached
 
 
 class BaselineDecisionWriteSerializer(serializers.Serializer[Any]):
@@ -177,6 +233,10 @@ class BaselineDecisionWriteSerializer(serializers.Serializer[Any]):
                 errors["reason"] = "A reason is required to take a new baseline."
             if errors:
                 raise serializers.ValidationError(errors)
+        elif attrs.get("commitment_moved"):
+            raise serializers.ValidationError(
+                {"commitment_moved": "Only taking a new baseline can move the commitment."}
+            )
         return attrs
 
 
@@ -195,7 +255,14 @@ _CHANGESET_RESPONSE = inline_serializer(
         "active_baseline_name": serializers.CharField(allow_null=True),
         "finish_baseline": serializers.DateField(allow_null=True),
         "finish_current": serializers.DateField(allow_null=True),
-        "net_delta_days": serializers.IntegerField(allow_null=True),
+        "net_delta_days": serializers.IntegerField(
+            allow_null=True, help_text="Calendar days between the two finishes shown."
+        ),
+        "active_baseline_working_days": serializers.IntegerField(
+            allow_null=True,
+            help_text="Working-day bitmask frozen with the active baseline; NULL if not captured.",
+        ),
+        "active_baseline_hours_per_day": serializers.FloatField(allow_null=True),
         "last_kept_at": serializers.DateTimeField(allow_null=True),
         "entries_since_kept": serializers.IntegerField(),
         "entries": ChangesetEntrySerializer(many=True),
@@ -211,7 +278,29 @@ _PREVIEW_RESPONSE = inline_serializer(
         "delta_days": serializers.IntegerField(allow_null=True),
         "milestones_moved": serializers.ListField(child=serializers.DictField()),
         "tasks_with_new_dates": serializers.DictField(child=serializers.IntegerField()),
-        "commitment_moves": serializers.BooleanField(),
+        "commitment_moves": serializers.BooleanField(
+            help_text="Whether the stated commitment date moves: the `commitment_moved` asked for."
+        ),
+        "commitment_date_from": serializers.DateField(
+            allow_null=True, help_text="The project's stated commitment date today."
+        ),
+        "commitment_date_to": serializers.DateField(
+            allow_null=True, help_text="What the stated date becomes when the commitment moves."
+        ),
+        "measured_against": inline_serializer(
+            name="BaselineDecisionMeasuredAgainst",
+            fields={
+                "date_from": serializers.DateField(allow_null=True),
+                "source_from": serializers.CharField(),
+                "date_to": serializers.DateField(allow_null=True),
+                "source_to": serializers.CharField(),
+            },
+            help_text=(
+                "The commitment project health reads now and after. An active baseline's "
+                "finish comes before the stated date, so this can move when "
+                "`commitment_moves` is false."
+            ),
+        ),
         "_provenance": AnswerProvenanceSerializer(),
     },
 )
@@ -270,6 +359,8 @@ class ChangesetView(APIView):
                 if finish_baseline and finish_current
                 else None
             ),
+            "active_baseline_working_days": active.calendar_working_days if active else None,
+            "active_baseline_hours_per_day": active.calendar_hours_per_day if active else None,
             "last_kept_at": last_kept.isoformat() if last_kept else None,
             "entries_since_kept": since_kept,
             "entries": ChangesetEntrySerializer(
@@ -350,12 +441,16 @@ class BaselineDecisionView(IdempotencyMixin, APIView):
 
     #: Read by the schema generator so token auth is not advertised for the POST.
     token_refused_methods = frozenset({"POST"})
+    token_refusal_guard = IsNotTokenForCommitment
 
     def get_permissions(self) -> list[Any]:
         if self.request.method not in self.token_refused_methods:
             return [IsAuthenticated(), IsProjectMember()]
         return [
             IsAuthenticated(),
+            # The first marks the refusal for the audit row; the second states that no
+            # token reaches this method at all.
+            IsNotTokenForCommitment(),
             IsNotTokenAuthenticated(),
             IsProjectAdmin(),
             IsProjectNotArchived(),
@@ -367,10 +462,22 @@ class BaselineDecisionView(IdempotencyMixin, APIView):
     )
     def get(self, request: Request, project_pk: str) -> Response:
         project = _project(request, self, project_pk)
-        rows = BaselineDecision.objects.filter(project_id=project.pk).select_related(
-            "actor", "to_baseline"
+        rows = (
+            BaselineDecision.objects.filter(project_id=project.pk)
+            .select_related("actor", "from_baseline", "to_baseline", "decision")
+            .annotate(
+                _from_finish=Subquery(
+                    BaselineTask.objects.filter(baseline=OuterRef("from_baseline"))
+                    .order_by()
+                    .values("baseline")
+                    .annotate(f=Max("finish"))
+                    .values("f")
+                )
+            )
         )
-        return Response(BaselineDecisionSerializer(rows, many=True).data)
+        return Response(
+            BaselineDecisionSerializer(rows, many=True, context={"request": request}).data
+        )
 
     @extend_schema(
         summary="Take a new baseline or keep the current one",
@@ -414,7 +521,10 @@ class BaselineDecisionView(IdempotencyMixin, APIView):
         except baselines.DecisionRefused as refused:
             return Response(refused.body, status=refused.status)
         assert isinstance(row, BaselineDecision)
-        return Response(BaselineDecisionSerializer(row).data, status=status.HTTP_201_CREATED)
+        return Response(
+            BaselineDecisionSerializer(row, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class BaselineDecisionPreviewView(APIView):
@@ -429,13 +539,27 @@ class BaselineDecisionPreviewView(APIView):
         IsProjectAdmin,
     )
 
-    @extend_schema(summary="Preview taking a new baseline", responses={200: _PREVIEW_RESPONSE})
+    @extend_schema(
+        summary="Preview taking a new baseline",
+        parameters=[
+            OpenApiParameter(
+                "commitment_moved",
+                bool,
+                required=False,
+                description="Preview with the commitment moved too. Off by default.",
+            )
+        ],
+        responses={200: _PREVIEW_RESPONSE},
+    )
     def get(self, request: Request, project_pk: str) -> Response:
         project = _project(request, self, project_pk)
         result = baselines.decide(
             project,
             user=request.user,
-            data=baselines.DecisionInput(kind=BaselineDecisionKind.TAKEN),
+            data=baselines.DecisionInput(
+                kind=BaselineDecisionKind.TAKEN,
+                commitment_moved=request.query_params.get("commitment_moved") == "true",
+            ),
             dry_run=True,
         )
         assert isinstance(result, baselines.Preview)

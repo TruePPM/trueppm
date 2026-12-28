@@ -20,7 +20,7 @@
  * real gate.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AxiosError } from 'axios';
 import type { ProjectHealth } from '@/api/types';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -32,15 +32,22 @@ interface UpdateStatusDialogProps {
   projectId: string;
   /** The project's current manual health override, pre-selected on open. */
   currentHealth: ProjectHealth;
+  /** The note filed with the current report; empty when there is none. */
+  currentNote?: string;
   /** True when the current user may change the reported status (Admin+). */
   canEdit: boolean;
   onClose: () => void;
 }
 
 function errorMessage(err: unknown): string {
-  const axiosErr = err as AxiosError<{ detail?: string; health?: string[] }>;
+  const axiosErr = err as AxiosError<{
+    detail?: string;
+    health?: string[];
+    health_report_note?: string[];
+  }>;
   const data = axiosErr?.response?.data;
   if (data?.health?.length) return data.health[0];
+  if (data?.health_report_note?.length) return data.health_report_note[0];
   if (data?.detail) return data.detail;
   return 'Could not update status. Try again.';
 }
@@ -48,10 +55,13 @@ function errorMessage(err: unknown): string {
 export function UpdateStatusDialog({
   projectId,
   currentHealth,
+  currentNote = '',
   canEdit,
   onClose,
 }: UpdateStatusDialogProps) {
   const [selected, setSelected] = useState<ProjectHealth>(currentHealth);
+  const [note, setNote] = useState(currentNote);
+  const noteId = useId();
   const [error, setError] = useState<string | null>(null);
   const updateProject = useUpdateProject(projectId);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -71,12 +81,23 @@ export function UpdateStatusDialog({
   const busy = updateProject.isPending;
   const dialogRef = useFocusTrap<HTMLDivElement>(true, onClose, busy);
 
-  const canSave = canEdit && selected !== currentHealth && !busy;
+  const healthChanged = selected !== currentHealth;
+  // A note belongs to a report, so Auto carries none: the server clears it with the
+  // report and refuses one sent without it.
+  const noteChanged = selected !== 'AUTO' && note.trim() !== currentNote;
+  const canSave = canEdit && (healthChanged || noteChanged) && !busy;
 
   async function handleSave() {
     setError(null);
     try {
-      await updateProject.mutateAsync({ health: selected });
+      await updateProject.mutateAsync({
+        ...(healthChanged ? { health: selected } : {}),
+        // Sent with every new report too: the server drops the old note when the
+        // report changes, and what the field shows is what should be saved.
+        ...(selected !== 'AUTO' && (noteChanged || (healthChanged && note.trim() !== ''))
+          ? { health_report_note: note.trim() }
+          : {}),
+      });
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -97,7 +118,10 @@ export function UpdateStatusDialog({
       }}
     >
       <div className="mx-4 w-full max-w-md rounded-card border border-neutral-border bg-neutral-surface p-5 motion-safe:animate-modal-scale-in">
-        <h2 id="update-status-title" className="mb-2 text-sm font-semibold text-neutral-text-primary">
+        <h2
+          id="update-status-title"
+          className="mb-2 text-sm font-semibold text-neutral-text-primary"
+        >
           Update project status
         </h2>
         <p id="update-status-body" className="mb-4 text-xs text-neutral-text-secondary">
@@ -141,6 +165,28 @@ export function UpdateStatusDialog({
               value={HEALTH_LABEL[currentHealth]}
               provenance="set by the Project Manager"
             />
+            {currentNote && (
+              <p className="mt-2 whitespace-pre-line break-words text-xs text-neutral-text-secondary">
+                Note: {currentNote}
+              </p>
+            )}
+          </div>
+        )}
+
+        {canEdit && selected !== 'AUTO' && (
+          <div className="mb-3">
+            <label htmlFor={noteId} className="mb-1 block text-xs text-neutral-text-primary">
+              Note · optional · 500 characters
+            </label>
+            <textarea
+              id={noteId}
+              rows={3}
+              maxLength={500}
+              value={note}
+              disabled={busy}
+              onChange={(e) => setNote(e.target.value)}
+              className="w-full rounded-control border border-neutral-border bg-neutral-surface p-2 text-sm text-neutral-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            />
           </div>
         )}
 
@@ -170,7 +216,7 @@ export function UpdateStatusDialog({
               type="button"
               disabled={!canSave}
               onClick={() => void handleSave()}
-              // not a placeholder (rule 122 scope): disabled until a different health is selected, or while the request is pending
+              // not a placeholder (rule 122 scope): disabled until the health or its note differs, or while the request is pending
               className={[
                 'h-8 rounded border-none px-3 text-[13px] font-medium text-white dark:text-navy-900 transition-opacity',
                 'bg-brand-primary hover:bg-brand-primary-dark',

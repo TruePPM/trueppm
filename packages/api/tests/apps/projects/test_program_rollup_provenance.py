@@ -145,6 +145,7 @@ def test_carries_as_of_and_a_definition_per_figure(member: Any, program: Program
     # program_health always; each KPI only while enabled; the sentences verbatim.
     assert data["definitions"] == {
         "program_health": METRIC_DEFINITIONS["program_health"],
+        "health_band": METRIC_DEFINITIONS["rollup.health_band"],
         "critical_tasks": METRIC_DEFINITIONS["rollup.critical_tasks"],
         "p80_completion": METRIC_DEFINITIONS["rollup.p80_completion"],
         # The lead figure's P50/P95 range is always served beside it (#2408).
@@ -174,7 +175,7 @@ def test_every_kpi_has_a_definition(member: Any, program: Program) -> None:
         "next_milestone",
     }
     range_ = ("p50_completion", "p95_completion")  # the lead figure's range (#2408)
-    assert set(defs) == {"program_health", "projects", *tiles, *range_, *ALL_KPIS}
+    assert set(defs) == {"program_health", "health_band", "projects", *tiles, *range_, *ALL_KPIS}
     assert all(defs[k] == METRIC_DEFINITIONS[ROLLUP_DEFINITION_KEY[k]] for k in ALL_KPIS)
 
 
@@ -206,15 +207,13 @@ def test_program_health_is_the_schedule_health_rollup(
 def test_program_health_is_not_derived_from_project_health_bands(
     owner: Any, member: Any, program: Program, calendar: Calendar
 ) -> None:
-    """A project with open work on its critical path but healthy SPI is not Critical.
+    """``program_health`` stays the SPI rollup; the worst child's band ships beside it.
 
-    On real CPM data the longest path always holds an open critical leaf, so the
-    project health band reads critical for nearly every project with open work.
-    Rolling that band up would turn nearly every program Critical (the 0.5 decision
-    to keep the SPI basis). The setup is the realistic one: all work due by today is
-    complete (SPI 1.0) while the remaining critical-path work is still ahead.
+    The two answer different questions, so they can disagree (ADR-1464): every task due
+    by today is complete (SPI 1.0) while the project manager reports the project
+    critical. ``health_band`` follows the report and ``program_health`` does not.
     """
-    p = _project(program, calendar, "On schedule")
+    p = _project(program, calendar, "On schedule", health=Health.CRITICAL)
     ProjectMembership.objects.create(project=p, user=owner, role=Role.OWNER)
     Task.objects.create(
         project=p,
@@ -234,9 +233,10 @@ def test_program_health_is_not_derived_from_project_health_bands(
     project_band = (
         _client(owner).get(f"/api/v1/projects/{p.pk}/status-summary/").data["health_band"]
     )
-    assert project_band == "critical"  # the project band DOES read critical ...
+    assert project_band == "critical"
     data = _get(member, program)
-    assert data["program_health"] == "on_track"  # ... the program band does not follow it
+    assert data["program_health"] == "on_track"
+    assert data["health_band"] == "critical"
 
 
 @pytest.mark.django_db

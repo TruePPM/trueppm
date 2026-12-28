@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { HealthBand } from '@/lib/healthBand';
-import type { HealthBandSource } from '@/types';
+import { knownHealthBand, type HealthBand } from '@/lib/healthBand';
+import type { HealthBandSource, HealthDerivation } from '@/types';
 
 /**
  * Derived health band for a project in the "my projects" summary (ADR-0401).
@@ -23,6 +23,12 @@ export interface ProjectHealthRow {
    * "0 critical tasks" under a red dot.
    */
   healthBandSource: HealthBandSource;
+  /** What the engine band stands on (ADR-1464). */
+  derivation?: HealthDerivation;
+  /** When the report was filed or last confirmed; null when undated or absent. */
+  healthReportedAt?: string | null;
+  /** Whether the caller may file or confirm this project's report. */
+  canReportHealth?: boolean;
   atRiskCount: number;
   criticalCount: number;
 }
@@ -37,7 +43,10 @@ export interface UseProjectsHealthSummaryResult {
 interface ApiRow {
   id: string;
   name: string;
-  health_band: HealthBand;
+  health_band: string;
+  derivation?: HealthDerivation;
+  health_reported_at?: string | null;
+  can_report_health?: boolean;
   health_band_source: HealthBandSource;
   at_risk_count: number;
   critical_count: number;
@@ -65,7 +74,10 @@ export function useProjectsHealthSummary(): UseProjectsHealthSummaryResult {
         (r): ProjectHealthRow => ({
           id: r.id,
           name: r.name,
-          healthBand: r.health_band,
+          healthBand: knownHealthBand(r.health_band),
+          derivation: r.derivation,
+          healthReportedAt: r.health_reported_at,
+          canReportHealth: r.can_report_health,
           healthBandSource: r.health_band_source,
           atRiskCount: r.at_risk_count,
           criticalCount: r.critical_count,

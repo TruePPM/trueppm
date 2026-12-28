@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { shareLinksKey } from '@/features/settings/hooks/useShareLinks';
 import { apiClient } from '@/api/client';
-import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
+import { invalidateCommitmentHealth, invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
   DurationChangePercentPolicy,
   EstimationMode,
@@ -114,7 +114,11 @@ export interface UpdateProjectPayload {
   description?: string;
   /** Short code; empty string clears it. Server validates uppercase A-Z, 0-9, hyphen, ≤12 chars. */
   code?: string;
-  /** PM health override; AUTO defers to the (future) rollup. */
+  /** The finish the project is measured against (ADR-1464); null clears it. Admin+. */
+  commitment_date?: string | null;
+  /** The reason behind a health report. Refused (400) while `health` is AUTO. */
+  health_report_note?: string;
+  /** PM health override; AUTO defers to the engine's band. */
   health?: ProjectHealth;
   /** Workspace or private listing scope. */
   visibility?: ProjectVisibility;
@@ -249,7 +253,14 @@ export function useUpdateProject(projectId: string | null | undefined) {
       const res = await apiClient.patch<ApiProject>(`/projects/${projectId}/`, payload);
       return res.data;
     },
-    onSuccess: (_project, payload) => {
+    onSuccess: (_data, payload) => {
+      // Either field can move the commitment: the project's own date, or the program
+      // whose target date it falls back to. Every reader of it refetches, the
+      // forecast's "against the commitment" figures and the checklist's "Set a
+      // commitment" item included.
+      if ('commitment_date' in payload || 'program' in payload) {
+        invalidateCommitmentHealth(queryClient, projectId);
+      }
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
         // Turning cost off removes it from links the Sharing section lists on the same page.
@@ -274,6 +285,7 @@ export function useUpdateProject(projectId: string | null | undefined) {
         // person who just saved, whose own top bar would otherwise keep the old
         // word for the 30s `staleTime` and then only if something refetched.
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
+        void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
         // `budget` is an input to figures served by the cost endpoint, not this one.
         invalidateCost(queryClient, projectId);
       }
@@ -338,8 +350,9 @@ export interface CommitProjectResult {
  *
  * Invalidates `['project', id]` (the `lifecycle` flip, which hides the Commit
  * affordance), `['projects']` (drafts are excluded from aggregate lists, so the
- * project may now appear where it did not), and `['baselines', id]` (v1 is new and
- * active, so the baseline surfaces are stale).
+ * project may now appear where it did not), `['baselines', id]` (v1 is new and
+ * active, so the baseline surfaces are stale), and every reader of the commitment,
+ * which is now v1's finish.
  */
 export function useCommitProject(projectId: string | null | undefined) {
   const queryClient = useQueryClient();
@@ -353,6 +366,7 @@ export function useCommitProject(projectId: string | null | undefined) {
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
         void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
+        invalidateCommitmentHealth(queryClient, projectId);
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },

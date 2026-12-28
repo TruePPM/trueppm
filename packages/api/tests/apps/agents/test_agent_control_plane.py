@@ -1248,12 +1248,10 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProjectViewSet.decisions": "decision log rows",
     "ProjectViewSet.export_job_detail": _PROGRAM_JOBS,
     "ProjectViewSet.export_jobs": _PROGRAM_JOBS,
-    "ProjectViewSet.health_summary": "project health bands from status, not baseline",
     "ProjectViewSet.integrations_summary": "integration connection counts",
     "ProjectViewSet.methodology_provenance": "when the methodology last changed; no plan fields",
     "ProjectViewSet.product_backlog": "backlog task rows without baseline/assignment fields",
     "ProjectViewSet.retro_carryover": "carried-over retro action items",
-    "ProjectViewSet.status_summary": "task status counts",
     "ProjectViewSet.template_divergence": "template structure diff",
     "ProjectViewSet.trash": "soft-deleted project rows",
     "ProjectViewSet.working_calendars": "working calendar definitions",
@@ -2029,6 +2027,8 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
         "ProgramViewSet.projects": f"/api/v1/programs/{prog}/projects/",
         "SprintViewSet.reforecast_preview": f"/api/v1/sprints/{w['sprint'].id}/reforecast-preview/",
         "ProjectViewSet.list": "/api/v1/projects/",
+        "ProjectViewSet.health_summary": "/api/v1/projects/health-summary/",
+        "ProjectViewSet.status_summary": f"/api/v1/projects/{pid}/status-summary/",
         "ProjectViewSet.retrieve": f"/api/v1/projects/{pid}/",
         "TaskViewSet.list": f"/api/v1/tasks/?project={pid}",
         "TaskViewSet.retrieve": f"/api/v1/tasks/{w['task'].id}/",
@@ -2209,6 +2209,9 @@ _BODY_SCAN_REVIEWED: dict[str, str] = {
     "blocking_task_detail": "same soft pointer as blocking_task",
     "dor_blockers": "which Definition-of-Ready checks fail on the task (readiness, ADR-0047)",
     "blocker_summary": "counts of blocked tasks by triage category",
+    # Qualified by action, so the scan stays armed for the forecast's commitment_date.
+    "list.results.commitment_date": "the project's own stated date (ADR-1464), not a baseline",
+    "retrieve.commitment_date": "the project's own stated date (ADR-1464), not a baseline",
     "new_blockers": "tasks newly flagged blocked since yesterday (Schedule status)",
 }
 

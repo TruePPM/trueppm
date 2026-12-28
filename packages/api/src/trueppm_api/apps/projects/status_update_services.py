@@ -21,14 +21,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count, ExpressionWrapper, F, IntegerField, Max, Q
+from django.db.models import ExpressionWrapper, F, IntegerField, Max, Q
 from django.utils import timezone
 
 from trueppm_api.apps.projects.metric_provenance import METRIC_DEFINITIONS
 from trueppm_api.apps.projects.models import (
     Baseline,
     BaselineTask,
-    Health,
     ProgramDecision,
     ProgramDecisionStatus,
     Project,
@@ -163,28 +162,17 @@ def reseal_for_deleted_author(user_id: Any) -> int:
 
 
 def derived_health(project: Project) -> str:
-    """The derived health band now: counts only, the ``Project.health`` override ignored.
+    """The engine's health band now, the ``Project.health`` override ignored.
 
-    Same counts and rule as status-summary's band: the filters come from
-    ``health_count_filters`` and the band from ``compute_health_band``, both shared
-    with that view. Passing ``Health.AUTO`` is what makes it the derived branch.
+    ``engine_band`` from the one reader every band surface uses (ADR-1464), over saved
+    forecast runs only (#5196), because a posted update freezes it for good.
     """
-    from trueppm_api.apps.projects.program_rollup import task_is_cpm_rollup_expr
-    from trueppm_api.apps.projects.views import compute_health_band, health_count_filters
+    from trueppm_api.apps.projects.health_band import health_facts_by_project
 
-    at_risk_filter, critical_filter = health_count_filters()
-    counts = (
-        project.tasks.filter(is_deleted=False)
-        .annotate(_is_phase=task_is_cpm_rollup_expr())
-        .aggregate(
-            at_risk=Count("id", filter=at_risk_filter),
-            critical=Count("id", filter=critical_filter),
-        )
-    )
-    band, _source = compute_health_band(
-        Health.AUTO.value, counts["at_risk"] or 0, counts["critical"] or 0
-    )
-    return band
+    engine_band: str = health_facts_by_project([project], persisted_only=True)[str(project.pk)][
+        "engine_band"
+    ]
+    return engine_band
 
 
 def _calendar_for(project: Project) -> Callable[[], Any]:
