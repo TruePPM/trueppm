@@ -104,3 +104,75 @@ def test_backfill_is_a_noop_when_a_default_team_already_exists() -> None:
 
     assert Team.objects.filter(project=project, is_deleted=False).count() == 1
     assert TeamMembership.objects.filter(team=team, is_deleted=False).count() == 1
+
+
+@pytest.mark.django_db
+def test_backfill_rows_role_mapping_exclusions_and_rerun() -> None:
+    """The exact rows the set-based insert writes, and that a re-run adds none (#1014)."""
+    live = Project.objects.create(name="Live", start_date=date(2026, 1, 1))
+    empty = Project.objects.create(name="Empty", start_date=date(2026, 1, 1))
+    trashed = Project.objects.create(name="Trashed", start_date=date(2026, 1, 1))
+    owner, admin, scheduler, gone, other = (
+        User.objects.create_user(username=name, password="pw")
+        for name in ("owner", "admin", "scheduler", "gone", "other")
+    )
+    for user, role in ((owner, Role.OWNER), (admin, Role.ADMIN), (scheduler, Role.SCHEDULER)):
+        ProjectMembership.objects.create(project=live, user=user, role=role)
+    ProjectMembership.objects.create(project=live, user=gone, role=Role.MEMBER, is_deleted=True)
+    ProjectMembership.objects.create(project=trashed, user=other, role=Role.OWNER)
+    Project.objects.filter(pk=trashed.pk).update(is_deleted=True)
+    # The membership signals already mirrored these rows; start from no teams.
+    TeamMembership.objects.all().delete()
+    Team.objects.all().delete()
+
+    def snapshot() -> tuple[set[tuple[Any, ...]], set[tuple[Any, ...]]]:
+        teams = Team.objects.values_list(
+            "pk", "project_id", "name", "short_id", "is_default", "server_version", "sync_seq"
+        )
+        members = TeamMembership.objects.values_list(
+            "pk",
+            "team__project_id",
+            "user_id",
+            "role",
+            "is_scrum_master",
+            "is_product_owner",
+            "server_version",
+            "sync_seq",
+        )
+        return set(teams), set(members)
+
+    create_default_teams = _resolve_create_default_teams()
+    create_default_teams(global_apps, None)
+    teams, members = snapshot()
+
+    assert {row[1:] for row in teams} == {
+        (project.pk, "Default Team", "T01", True, 1, 0) for project in (live, empty)
+    }
+    assert {row[1:] for row in members} == {
+        (live.pk, owner.pk, "admin", False, False, 1, 0),
+        (live.pk, admin.pk, "admin", False, False, 1, 0),
+        (live.pk, scheduler.pk, "member", False, False, 1, 0),
+    }
+
+    create_default_teams(global_apps, None)
+    assert snapshot() == (teams, members)
+
+
+@pytest.mark.django_db
+def test_backfill_statement_count_does_not_grow_with_rows(
+    django_assert_num_queries: Any,
+) -> None:
+    """Two reads of the source rows, two inserts, one team read-back (#1014)."""
+    users = [User.objects.create_user(username=f"u{i}", password="pw") for i in range(3)]
+    for i in range(3):
+        project = Project.objects.create(name=f"P{i}", start_date=date(2026, 1, 1))
+        for user in users:
+            ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    TeamMembership.objects.all().delete()
+    Team.objects.all().delete()
+
+    create_default_teams = _resolve_create_default_teams()
+    with django_assert_num_queries(5):
+        create_default_teams(global_apps, None)
+
+    assert TeamMembership.objects.count() == 9
