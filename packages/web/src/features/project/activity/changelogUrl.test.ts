@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  clickThroughPath,
-  filtersToSearchParams,
-  searchParamsToFilters,
-} from './changelogUrl';
+import { clickThroughPath, filtersToSearchParams, searchParamsToFilters } from './changelogUrl';
 import {
   DEFAULT_CHANGELOG_FILTERS,
   type ChangelogEntry,
   type ChangelogFilterState,
+  type ChangelogObjectType,
 } from './useProjectChangelog';
 
 function entry(over: Partial<ChangelogEntry>): ChangelogEntry {
@@ -42,6 +39,28 @@ describe('filtersToSearchParams / searchParamsToFilters', () => {
     expect([...back.changeTypes].sort()).toEqual(['created', 'deleted']);
     expect(back.userId).toBe('user-9');
     expect(back.range).toBe('7d');
+  });
+
+  it('keeps every object type through the URL round trip', () => {
+    // Typed as a Record so a new ChangelogObjectType fails `tsc` until listed here.
+    const every: Record<ChangelogObjectType, true> = {
+      task: true,
+      sprint: true,
+      risk: true,
+      dependency: true,
+      project: true,
+      task_recurrence: true,
+      guardrail_policy: true,
+      signal_privacy_policy: true,
+      decisions_policy: true,
+      baseline_acknowledgment: true,
+    };
+    const types = Object.keys(every) as ChangelogObjectType[];
+    const params = filtersToSearchParams({
+      ...DEFAULT_CHANGELOG_FILTERS,
+      objectTypes: new Set(types),
+    });
+    expect([...searchParamsToFilters(params).objectTypes].sort()).toEqual([...types].sort());
   });
 
   it('drops unknown object/change tokens and coerces a bad range to "any"', () => {

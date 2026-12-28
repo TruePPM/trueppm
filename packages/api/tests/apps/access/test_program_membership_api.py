@@ -437,7 +437,6 @@ def test_owner_sets_role_title(program: Program, owner: object, member: object) 
 
 
 @pytest.mark.django_db
-@pytest.mark.django_db
 def test_role_title_change_writes_audit_event(
     program: Program, owner: object, admin_user: object
 ) -> None:
@@ -467,6 +466,7 @@ def test_member_cannot_set_their_own_role_title(program: Program, member: object
     assert m.role_title == ""
 
 
+@pytest.mark.django_db
 def test_admin_can_set_role_title_only(program: Program, owner: object, admin_user: object) -> None:
     """A role_title-only PATCH is benign metadata — allowed at Admin+ (#565)."""
     ProgramMembership.objects.create(program=program, user=admin_user, role=Role.ADMIN)

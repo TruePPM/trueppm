@@ -508,7 +508,8 @@ When you choose **Switch to Author**, TruePPM will record who confirmed, on whic
 against which baseline, and when. The record follows you: you will not be asked again for
 the same baseline on another browser or device. Every project member, including Viewers,
 will be able to see it in [Activity](/features/project-activity/) as
-*"<your name> started editing against <baseline name>"*.
+a sentence such as
+*"Jordan Lee started editing against Baseline v1"*.
 
 If the server cannot be reached to check, TruePPM asks again unless this browser already
 has your answer. Confirming still works offline. The record is sent when the connection

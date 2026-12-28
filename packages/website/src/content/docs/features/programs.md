@@ -233,11 +233,12 @@ would be rejected when you submit.
   Program Manager, Program Admin (Owner). Only the top two names differ, and only
   in the first word — a Program Manager and a Project Manager hold the same rank,
   each in its own container.
-  In 0.5, each member can also carry a **role label** such as *Product Owner*, *Scrum
-  Master* or *Tech Lead* (free text, up to 50 characters). It will appear beside the
-  access role for every program member, on this tab and on **Settings → Access**, and it
-  grants nothing. A Program Admin can set it when adding a member; a Program Manager or
-  Program Admin can edit it later. A closed program's labels are read-only.
+  From 0.5, each member will also be able to carry a **role label** such as *Product
+  Owner*, *Scrum Master* or *Tech Lead* (free text, up to 50 characters). It will appear
+  beside the access role for every program member, on this tab and on **Settings →
+  Access**, and it will grant nothing. A Program Admin will be able to set it when adding
+  a member; a Program Manager or Program Admin will be able to edit it later. A closed
+  program's labels will be read-only.
 - **Assets** — files and external links across the program's readable member
   projects, unified into one program-level view (see [Assets](/features/assets/)).
 - **Settings** — deeper program configuration (see below).

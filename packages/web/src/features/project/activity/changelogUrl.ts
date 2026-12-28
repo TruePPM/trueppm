@@ -27,6 +27,7 @@ const OBJECT_TYPES: readonly ChangelogObjectType[] = [
   'guardrail_policy',
   'signal_privacy_policy',
   'decisions_policy',
+  'baseline_acknowledgment',
 ];
 const CHANGE_TYPES: readonly ChangeType[] = ['created', 'updated', 'deleted'];
 const RANGES: readonly TimeRange[] = ['any', '24h', '7d', '30d'];
