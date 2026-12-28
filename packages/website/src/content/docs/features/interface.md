@@ -201,7 +201,8 @@ controls appear under their section in the rail, and as **Settings fields** in t
 palette. Picking one scrolls to it, focuses it and outlines it briefly. You will only
 be offered controls in sections you can open. Some controls are found through their
 section only, including those shown only for one saved choice (for example the SMTP
-host of a particular email provider).
+host of a particular email provider) or only to some roles (the project budget
+fields).
 :::
 
 ## The methodology-adaptive context bar

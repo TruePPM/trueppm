@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon, UndoIcon } from '@/components/Icons';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
-import { newestUndoableEntry, useTrailStore } from './trailStore';
+import { entriesForProject, newestUndoableEntry, useTrailStore } from './trailStore';
 
 /** Panel width, and the design cap on its height. Both are the hook's inputs. */
 const TRAIL_WIDTH = 380;
@@ -27,6 +27,8 @@ const TRAIL_MAX_HEIGHT = 320;
  * always mean the same act.
  */
 export interface SessionTrailProps {
+  /** The plan on screen; acts recorded on any other project are not shown. */
+  projectId: string | null;
   /** Reverses one entry. Omitted where the surface is read-only. */
   onUndo?: (entryId: number, operationId: string) => void;
   /** True while an undo is in flight, so the control cannot be double-fired. */
@@ -44,11 +46,12 @@ export interface SessionTrailProps {
 }
 
 export function SessionTrail({
+  projectId,
   onUndo,
   undoPending = false,
   compact = false,
-}: SessionTrailProps = {}) {
-  const entries = useTrailStore((s) => s.entries);
+}: SessionTrailProps) {
+  const entries = useTrailStore((s) => entriesForProject(s, projectId));
   const [open, setOpen] = useState(false);
   // Portal + clamp, per web rule 260. The panel USED to be an in-flow
   // `absolute right-0 w-[380px]`, which grows LEFTWARD from the trigger — and the

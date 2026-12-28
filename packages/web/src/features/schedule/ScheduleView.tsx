@@ -325,7 +325,12 @@ import {
 import { GroupOutcomeNotice } from './GroupOutcomeNotice';
 import { MIN_BAR_TRACK, SPLITTER_WIDTH, outlinePaneWidthFor } from './paneFloors';
 import { ScheduleStructureButtons } from './ScheduleStructureButtons';
-import { newestUndoableEntry, useTrailStore } from './trail/trailStore';
+import {
+  entriesForProject,
+  newestStackEntry,
+  newestUndoableEntry,
+  useTrailStore,
+} from './trail/trailStore';
 import { SessionTrail } from './trail/SessionTrail';
 import {
   StructuralUndoRefused,
@@ -1485,7 +1490,7 @@ export function ScheduleView() {
   const recordTrailAct = useTrailStore((st) => st.record);
   const attachTrailOperation = useTrailStore((st) => st.attachOperation);
   const markTrailUndone = useTrailStore((st) => st.markUndone);
-  const trailEntries = useTrailStore((st) => st.entries);
+  const trailEntries = useTrailStore((st) => entriesForProject(st, projectId));
   const undoStructuralMut = useUndoStructuralOperation(projectId);
 
   // aria-live (polite) — drag announcements via DOM ref (rule 30)
@@ -4902,7 +4907,9 @@ export function ScheduleView() {
         // fails to reverse something is worse than no undo at all.
         out['mod+z'] = (e) => {
           if (isUndoShortcutClaimed()) return;
-          const entry = newestUndoableEntry(useTrailStore.getState().entries);
+          const entry = newestUndoableEntry(
+            entriesForProject(useTrailStore.getState(), projectId),
+          );
           if (!entry?.operationId) return;
           e.preventDefault();
           undoStructuralAct(entry.id, entry.operationId);
@@ -4954,11 +4961,12 @@ export function ScheduleView() {
   ]);
   useScheduleKeyboard(keyBindings);
 
-  // While `mod+z` above reverses a paste or an outline act, `SeedBanner` must not
-  // also reverse the whole template apply on the same keypress (#2892).
-  const hasUndoableAct = newestUndoableEntry(trailEntries)?.operationId != null;
-  const ownsActUndo =
-    buildModeActive && (pasteMany.receipt ? pasteMany.receipt.canUndo === true : hasUndoableAct);
+  // While a paste or an outline act is the user's newest, `SeedBanner` must not also
+  // reverse the whole template apply on ⌘Z (#2892). That holds even when the act has
+  // no undo (duplicate, convert, a move still in flight, a paste this role cannot
+  // reverse): ⌘Z then does nothing rather than reaching past it.
+  const hasNewerAct = pasteMany.receipt !== null || newestStackEntry(trailEntries) !== null;
+  const ownsActUndo = buildModeActive && hasNewerAct;
   useEffect(() => {
     if (ownsActUndo) return claimActUndo();
   }, [ownsActUndo]);
@@ -7203,6 +7211,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           someone is authoring structure. It renders null with no acts, so a
           viewer never sees it. */}
       <SessionTrail
+        projectId={props.projectId}
         onUndo={props.onUndoStructuralAct}
         undoPending={props.undoPending}
         compact={composition.trail === 'min'}

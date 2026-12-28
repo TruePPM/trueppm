@@ -47,6 +47,13 @@ const UNLISTED = new Set([
   'TRUEPPM_NUM_PROXIES',
   // Rendered only for a hosted workspace that has one, so search cannot promise it.
   'Subdomain',
+  // Project Budget: rendered for Admins only, so search cannot promise them to
+  // everyone. The section's own keywords still find the page.
+  'Budget',
+  'Actual cost',
+  'Currency',
+  'Who sees cost',
+  'Show cost on share links',
 ]);
 
 describe('settings field registry (#2324)', () => {
@@ -89,7 +96,7 @@ describe('settings field registry (#2324)', () => {
   });
 
   it('withholds a section the rail does not show, and agile-only fields without agile', () => {
-    expect(settingsFieldsFor('project', 'budget', new Set(['template-divergence']))).toEqual([]);
+    expect(settingsFieldsFor('project', 'attachments', new Set(['template-divergence']))).toEqual([]);
     const labels = (ids: string[]) =>
       settingsFieldsFor('project', 'general', new Set(ids)).map((f) => f.label);
     expect(labels(['general'])).not.toContain('Iteration terminology');

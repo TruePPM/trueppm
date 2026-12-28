@@ -14,7 +14,8 @@
  *
  * A control that only renders for some saved state (an email provider's host or
  * region, the SSO drawer) is deliberately left out; its words are keywords on the
- * control that reveals it.
+ * control that reveals it. So is one that renders for some roles only (project
+ * Budget, Admin+): the section's keywords still find the page.
  */
 export type SettingsFieldScope = 'workspace' | 'project' | 'program';
 
@@ -350,17 +351,6 @@ const ROWS: Row[] = [
     'hooks/useProjectGuardrailPolicy.ts',
     'team',
   ],
-  ['project', 'budget', 'Budget', 'cost bac', 'project/ProjectBudgetPage.tsx'],
-  ['project', 'budget', 'Actual cost', 'spend', 'project/ProjectBudgetPage.tsx'],
-  ['project', 'budget', 'Currency', 'money', 'project/ProjectBudgetPage.tsx'],
-  [
-    'project',
-    'budget',
-    'Who sees cost',
-    'cost visibility privacy',
-    'project/ProjectBudgetPage.tsx',
-  ],
-  ['project', 'budget', 'Show cost on share links', 'public cost', 'project/ProjectBudgetPage.tsx'],
   ['project', 'agents', 'Agent read access', 'mcp ai llm opt out', 'project/ProjectAgentsPage.tsx'],
   ['project', 'attachments', 'File attachments', 'uploads', 'project/ProjectAttachmentsPage.tsx'],
   [

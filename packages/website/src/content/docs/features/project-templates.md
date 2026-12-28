@@ -154,7 +154,9 @@ gives you the fastest way to disagree with it:
   A row with something under it that is staying is kept too, even if the count
   includes it. Requires Project Manager or above, and asks you to confirm before it runs.
 - **Undo apply (⌘Z)** — reverses the whole application in one step, same as
-  described below.
+  described below. From 0.5, once you have made a newer change in the Schedule,
+  ⌘Z will apply to that change instead, and will do nothing if it cannot be undone.
+  The banner button still undoes the apply.
 
 Every seeded-and-untouched row also carries a small tick mark in the outline
 margin, so you can see at a glance which rows are still exactly as the template

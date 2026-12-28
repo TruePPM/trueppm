@@ -108,6 +108,37 @@ export const useTrailStore = create<TrailState>((set) => ({
   clear: () => set({ projectId: null, entries: [] }),
 }));
 
+const NO_ENTRIES: TrailEntry[] = [];
+
+/**
+ * The entries that belong to `projectId`, and the only way a surface should read them.
+ *
+ * The store is a singleton that resets only when an act is *recorded* on another
+ * project, so after navigating it still holds the previous plan's acts: unscoped, ⌘Z
+ * on project B would POST the undo of project A's operation.
+ */
+export function entriesForProject(
+  state: Pick<TrailState, 'projectId' | 'entries'>,
+  projectId: string | null | undefined,
+): TrailEntry[] {
+  return projectId && state.projectId === projectId ? state.entries : NO_ENTRIES;
+}
+
+/**
+ * The newest act still on the undo stack, reversible or not, or `null`.
+ *
+ * Spent entries are passed over, and so is an act that sits beside the stack rather
+ * than on it (#3018, see `blocksUndo`): the rows it touched did not exist when the
+ * older act ran, so reversing that older act cannot interact with it.
+ */
+export function newestStackEntry(entries: TrailEntry[]): TrailEntry | null {
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i];
+    if (!entry.undone && entry.blocksUndo !== false) return entry;
+  }
+  return null;
+}
+
 /**
  * The one entry ⌘Z would reverse right now, or `null`.
  *
@@ -121,19 +152,10 @@ export const useTrailStore = create<TrailState>((set) => ({
  * repeated ⌘Z walks back through the trail one safe step at a time.
  */
 export function newestUndoableEntry(entries: TrailEntry[]): TrailEntry | null {
-  for (let i = entries.length - 1; i >= 0; i -= 1) {
-    const entry = entries[i];
-    if (entry.undone) continue;
-    // An act that sits beside the stack rather than on it is stepped OVER, not
-    // stopped at (#3018) — see `blocksUndo`. Skipping it is only sound because the
-    // rows it touched did not exist when the older act ran, so reversing that older
-    // act cannot interact with what this one did.
-    if (entry.blocksUndo === false) continue;
-    // Otherwise an entry with no ledger handle is an act this tree cannot reverse. It
-    // does not just fail to be the target — it blocks the ones behind it, because
-    // undoing an older act while a newer unreversible one sits on top would leave the
-    // outline in a state the user never produced.
-    return entry.operationId ? entry : null;
-  }
-  return null;
+  // An entry with no ledger handle is an act this tree cannot reverse. It does not just
+  // fail to be the target: it blocks the ones behind it, because undoing an older act
+  // while a newer unreversible one sits on top would leave the outline in a state the
+  // user never produced.
+  const entry = newestStackEntry(entries);
+  return entry?.operationId ? entry : null;
 }

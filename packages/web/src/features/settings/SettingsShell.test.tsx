@@ -2058,9 +2058,9 @@ describe('<SettingsShell> field-level filter (#2324)', () => {
   it('offers no control whose section is not in the rail', () => {
     renderShell();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Filter settings sections' }), {
-      target: { value: 'who sees cost' },
+      target: { value: 'agent read access' },
     });
-    // `budget` is not in NAV_GROUPS, so its fields stay out.
+    // `agents` is not in NAV_GROUPS, so its fields stay out.
     expect(screen.getByText(/No settings match/)).toBeInTheDocument();
   });
 });

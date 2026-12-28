@@ -1,0 +1,1 @@
+- **Schedule ⌘Z stays on the change you just made (web).** It no longer reverses a structural change recorded on a previously viewed project, and no longer undoes a whole template apply right after a newer change that cannot be undone (the banner button still does).

@@ -458,6 +458,11 @@ vi.mock('@/features/grid/buildWbsTree', async (importOriginal) => {
 // `null` = the real hook; the ⌘Z arbitration specs hand the view a receipt.
 let mockPasteMany: Record<string, unknown> | null = null;
 const undoTemplateApplyMock = vi.hoisted(() => vi.fn());
+const undoStructuralMock = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useStructuralUndo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useStructuralUndo')>()),
+  useUndoStructuralOperation: () => ({ mutate: undoStructuralMock, isPending: false }),
+}));
 vi.mock('./buildMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./buildMode')>();
   return {
@@ -1000,6 +1005,7 @@ function renderSchedule(initialEntries: string[] = ['/']) {
 beforeEach(() => {
   mockPasteMany = null;
   undoTemplateApplyMock.mockClear();
+  undoStructuralMock.mockClear();
   mockTasks = FIXTURE_TASKS;
   mockLinks = FIXTURE_LINKS;
   matchPending = false;
@@ -4468,14 +4474,50 @@ describe('ScheduleView — ⌘Z reverses one act, not also the template apply', 
     expect(undoTemplateApplyMock).not.toHaveBeenCalled();
   });
 
-  it('leaves it alone while an outline act can be undone', async () => {
+  // Both listeners a real ⌘Z reaches: the banner's (keydown) and the Schedule's binding.
+  const pressUndoEverywhere = () => {
+    pressUndo();
+    act(() => capturedKeyBindings['mod+z']?.(new KeyboardEvent('keydown', { key: 'z' })));
+  };
+  const trail = (projectId: string, entry: { operationId?: string; blocksUndo?: boolean }) =>
     useTrailStore.setState({
-      entries: [{ id: 't1', operationId: 'op-2', undone: false, at: 0, label: 'Indented' }],
-    } as never);
+      projectId,
+      entries: [{ id: 1, text: 'An act.', at: new Date(), ...entry }],
+    });
+
+  it('leaves it alone while an outline act can be undone', async () => {
+    trail('project-1', { operationId: 'op-2' });
     renderSchedule(['/?templateApplication=app-1']);
     await act(async () => {});
-    pressUndo();
+    pressUndoEverywhere();
+    expect(undoStructuralMock).toHaveBeenCalledTimes(1);
     expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores an act recorded on another project', async () => {
+    trail('other', { operationId: 'op-2' });
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoStructuralMock).not.toHaveBeenCalled();
+    expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reverse the template apply past a newer act it cannot undo', async () => {
+    trail('project-1', {});
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoStructuralMock).not.toHaveBeenCalled();
+    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  it('steps over an act that sits beside the undo stack', async () => {
+    trail('project-1', { blocksUndo: false });
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
   });
 
   it('gives ⌘Z to the banner when nothing newer can be undone', async () => {
