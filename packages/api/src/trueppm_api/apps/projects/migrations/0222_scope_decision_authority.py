@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0219_seed_blocked_bundled_templates"),
+        ("projects", "0221_project_health_commitment"),
     ]
 
     operations = [
