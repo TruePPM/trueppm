@@ -445,6 +445,8 @@ export interface Task {
    */
   hasRelatedLinks?: boolean;
   hasRecurrence?: boolean;
+  /** The recurring task that generated this row; null on every other row (#4503). */
+  recurrenceTemplateId?: string | null;
   /** Count of active linked risks (OPEN + MITIGATING; board batch 3, ADR-0035). */
   linkedRisksCount?: number;
   /** Max(probability * impact) across active linked risks; null when none. */

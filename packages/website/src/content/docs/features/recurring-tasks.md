@@ -1,6 +1,7 @@
 ---
 title: Recurring tasks
 description: Repeat a task on a calendar cadence — standups, weekly walks, monthly reviews — without it ever touching the critical path.
+documentedFor: "0.5"
 ---
 
 
@@ -41,6 +42,12 @@ Per-occurrence inheritance is controlled by toggles on the rule:
 ## How occurrences are generated
 
 Occurrences are generated **lazily**, not all at once. An hourly job materializes only the occurrences due within a look-ahead window (`TRUEPPM_RECURRENCE_HORIZON_DAYS`, default 14 days) — a never-ending daily rule never creates an unbounded backlog of rows. Each generated occurrence is an ordinary task (status _Not started_), flagged as recurring so it stays out of the schedule, and is not placed in the WBS.
+
+:::note[Ships in 0.5]
+In 0.4 every occurrence is its own row in the Schedule outline.
+:::
+
+From 0.5 the Schedule outline will show a recurring task and its occurrences as [one row with a count](/features/schedule/view/#recurring-tasks-take-one-row) that opens to list them.
 
 ## Permissions
 

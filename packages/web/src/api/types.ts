@@ -1346,6 +1346,136 @@ export interface ScheduleDrivingChain {
   _provenance: AnswerProvenance
 }
 
+/**
+ * How accepted links from other projects entered this project's network. Null on the
+ * parent when no other project holds this one.
+ */
+export interface ExternalInputs {
+  links: number
+  /** Links not applied because the other task has no dates yet; above zero, dates can be too early. */
+  links_without_dates: number
+  /** Always false today: the other project's dates are held fixed, not simulated. */
+  uncertainty_modeled: boolean
+}
+
+// ── GET /projects/{id}/monte-carlo/whatif/ (#993, #3899) ───────────────────
+// Changes ONE task's duration in memory and forecasts with and without it. It
+// models nothing else (no people, time off or calendars) and stores nothing.
+
+/** The change as the server resolved it, in working days. */
+export interface MonteCarloWhatIfApplied {
+  base_duration_days: number
+  duration_delta_days: number
+  /** 0 also means "no work left" on a task a pull-in used up (ADR-1474). */
+  new_duration_days: number
+}
+
+/** One forecast: `current` (without the change) or `whatif` (with it). */
+export interface MonteCarloWhatIfLeg {
+  p50: string
+  p80: string
+  p95: string
+  p50_at_day_start: boolean
+  p80_at_day_start: boolean
+  p95_at_day_start: boolean
+  cpm_finish: string | null
+  cpm_finish_at_day_start: boolean | null
+  critical_path: string[]
+  critical_path_qualified_ids: string[]
+}
+
+/** `whatif` minus `current` in calendar days measured in working time; positive is later. */
+export interface MonteCarloWhatIfDelta {
+  p50: number | null
+  p80: number | null
+  p95: number | null
+  cpm_finish: number | null
+}
+
+export interface MonteCarloWhatIfResponse {
+  task_id: string
+  qualified_id: string
+  applied: MonteCarloWhatIfApplied
+  current: MonteCarloWhatIfLeg
+  whatif: MonteCarloWhatIfLeg
+  critical_path_changed: boolean
+  delta_vs_current: MonteCarloWhatIfDelta
+  n_simulations: number
+  seed: number
+  cpm_status_date: string
+  mc_status_date: string
+  external_inputs: ExternalInputs | null
+}
+
+// ── GET /projects/{id}/schedule/derivation/ (ADR-0218) ─────────────────────
+
+/** A task whose duration moves the simulated finish, strongest first. */
+export interface ScheduleDerivationDriver {
+  task_id: string
+  index: number
+  qualified_id: string
+}
+
+/** The percentile form (`quantity=p50|p80|p95`): what is behind the last SAVED forecast. */
+export interface ScheduleMonteCarloDerivation {
+  quantity: 'p50' | 'p80' | 'p95'
+  pass: 'monte_carlo'
+  value: string | null
+  value_at_day_start: boolean | null
+  cpm_finish: string | null
+  cpm_finish_at_day_start: boolean | null
+  delta_vs_cpm_days: number | null
+  drivers: ScheduleDerivationDriver[]
+  external_inputs: ExternalInputs | null
+  n_simulations: number
+  last_run_at: string
+  forecast_staleness: 'current' | 'project_changed' | 'aged' | 'unknown' | 'engine_superseded'
+  plan_version: number | null
+  plan_version_current: number | null
+}
+
+/** The computed values the CPM form of the derivation can explain. */
+export type ScheduleCpmQuantity =
+  | 'early_start'
+  | 'early_finish'
+  | 'late_start'
+  | 'late_finish'
+  | 'total_float'
+  | 'free_float'
+  | 'scheduled_start'
+
+/** One term the engine weighed. `kind` is an open vocabulary: a later engine may add one. */
+export interface ScheduleDerivationContribution {
+  kind: string
+  source_task_id: string | null
+  source_qualified_id: string | null
+  source_task_name: string | null
+  dep_type: 'FS' | 'SS' | 'FF' | 'SF' | null
+  /** Calendar days. */
+  lag_days: number | null
+  imposed_date: string | null
+  /** Calendar days the working-day snap moved the date. */
+  calendar_days_added: number | null
+  /** Working days of slack, or of duration on the duration kinds. */
+  slack_days: number | null
+  is_binding: boolean
+}
+
+/** The task form (`task_id` + a CPM `quantity`): computed afresh from the plan as it is now. */
+export interface ScheduleCpmDerivation {
+  task_id: string
+  qualified_id: string
+  task_name: string
+  quantity: ScheduleCpmQuantity
+  /** An ISO date, or a working-day count for the float quantities. */
+  value: string | number | null
+  pass: 'forward' | 'backward' | 'float'
+  is_critical: boolean
+  binding: ScheduleDerivationContribution | null
+  contributions: ScheduleDerivationContribution[]
+  external_predecessors: ExternalPredecessor[]
+}
+
 // ── GET /me/people-load/ (#4777, ADR-1314) ─────────────────────────────────
 // A person's weekly load across the projects where the viewer holds Scheduler or
 // above. The server computes every figure; the client bins `load_pct` for color

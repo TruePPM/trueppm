@@ -77,6 +77,14 @@ export function openingExpandedIds(tasks: readonly Task[], today: string): strin
   return out;
 }
 
+/**
+ * The date to center on so today keeps its opening place (the left fifth) at a zoom
+ * the reader chose earlier, rather than at the 12-week default.
+ */
+export function openingCenterAt(today: string, viewportPx: number, pxPerDay: number): string {
+  return shiftIso(today, (0.5 - V2_LEAD_DAYS / V2_WINDOW_DAYS) * (viewportPx / pxPerDay));
+}
+
 export interface CapResult<T extends { id: string }> {
   rows: T[];
   /** Hidden-child count per capped parent id. */

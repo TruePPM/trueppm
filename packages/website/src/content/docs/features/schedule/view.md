@@ -34,6 +34,24 @@ Split-pane: a virtualized task list on the left (ten columns — WBS, Task, Link
 The task list is [Schedule build mode](/features/schedule-build-mode/) — a keyboard-first construction surface, on by default: type a task, `Alt + →` to indent, `Space` to complete, `F2` to edit. It builds the schedule; sprint planning still lives on the [Board](/features/board/).
 :::
 
+### Recurring tasks take one row
+
+:::note[Ships in 0.5]
+In 0.4 every generated occurrence is its own row in the outline.
+:::
+
+A [recurring task](/features/recurring-tasks/) will take one row in the outline, with
+the number of occurrences generated so far beside its name (**×12**). Select the
+number to list the occurrences and select it again to fold them away. Occurrences are
+not part of the WBS, so they will be listed at the end of the outline; if that is not
+right below the recurring task, the list scrolls to them.
+
+Folding only changes what the outline shows. No task is renumbered, and the item
+count, the export and the phone list still include every occurrence. Searching for an
+occurrence, following a link to one or stepping to it with `F7` will bring it into
+view, and the **no committed start** filter will list occurrences one by one. An
+occurrence you have moved under a phase stays there as a row of its own.
+
 ### On a narrow desktop window
 
 The outline and the bar track share one row, and the track is what makes the view a
@@ -143,7 +161,7 @@ If the dependency links form a loop (task A waits on B, B on C, and C on A), no 
 
 ### How the redesigned page will open
 
-A project will open on a fixed 560-pixel item list showing ID, task, owner, finish and float, and a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Resizing a column or turning a column on in the Display menu overrides these defaults.
+A project will open on a fixed 632-pixel item list showing ID, task, delivery mode, owner, finish and float, and a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Resizing a column or turning a column on in the Display menu overrides these defaults, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
 
 The amber "no committed start" chip will no longer repeat on every row. The item list's footer will say how many tasks there are and how many are blocked, and one **N no committed start** button will filter the list to those tasks (select it again to show everything). The one warning a row still carries is a **Blocked** pill on a blocked task. An empty project will offer **Import plan** and **Add phase** next to **Add item**.
 
@@ -165,12 +183,6 @@ them. Turn the preview flag off to use them:
 
 The redesigned toolbar will keep the page's actions, gathered into one overflow
 menu.
-
-### Not in the redesigned Schedule page yet
-
-This is not part of the redesigned page yet, and no release is promised for it:
-
-- Grouping recurring tasks under one row ([#4503](https://gitlab.com/trueppm/trueppm/-/issues/4503)).
 
 ## Canvas renderer
 
@@ -224,6 +236,24 @@ Three ways to zoom:
 - **How-to bar** — the teaching band under the plan shows a short how-to while nothing in the outline is selected, and hands the band to the [build-mode hint strip](/features/schedule-build-mode/) as soon as you focus a row. **Display → Outline → How-to bar** turns the how-to half off once you no longer need it, and turns it back on — dismissing it with its own **×** is never a one-way door, which matters because it is the surface that explains the keyboard.
 - **Enter creates a new row** — by default, pressing `Enter` in the outline commits the row you are on **and** inserts a new one below it, which is the motion for typing a plan in one pass. When you are editing rows that already exist — renaming one, fixing a typo — that extra blank row is something to delete every time. **Display → Outline → Enter creates a new row** turns the insert off: `Enter` then commits the field and leaves the cursor in the name cell of the row you were on. `Shift`+`Enter` (sibling above) and `⌘`/`Ctrl`+`Enter` (child) still insert either way, because a modifier is an explicit request for a row.
 - **Keyboard** — `⌘/Ctrl` + `=` zooms in, `-` zooms out, and `0` fits the project to the viewport.
+
+### What the Schedule remembers
+
+:::note[Ships in 0.5]
+In 0.4 the divider position is shared by every project, and the zoom is not kept when
+you reload the page.
+:::
+
+The Schedule will keep two things for each project, separately for each person: where
+you left the divider between the outline and the chart, and the zoom you chose. Both
+will come back when you reopen the project in the same browser, with the chart placed
+around today. The exception is with the [new shell](/features/interface/#shell-v2-preview-behind-a-flag)
+off: with a remembered zoom and the work mostly behind today, the chart will open at the
+project start instead. A project you have not adjusted opens on its default view, whatever
+you did on another one. The other column widths stay the same across projects.
+
+The read-only demo will keep both only until you reload the page, because its sign-in
+is shared.
 
 ### Today, P80 and Target markers
 

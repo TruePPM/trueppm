@@ -170,9 +170,15 @@ describe('useScheduleTasks mapper', () => {
   });
 
   it('maps the progressive-disclosure annotations (#2317)', () => {
-    const task = mapTask({ ...base, has_related_links: true, has_recurrence: true });
+    const task = mapTask({
+      ...base,
+      has_related_links: true,
+      has_recurrence: true,
+      recurrence_template_id: 'tpl',
+    });
     expect(task.hasRelatedLinks).toBe(true);
     expect(task.hasRecurrence).toBe(true);
+    expect(task.recurrenceTemplateId).toBe('tpl');
   });
 
   it('defaults the disclosure annotations to false on payloads that omit them', () => {
@@ -182,6 +188,7 @@ describe('useScheduleTasks mapper', () => {
     const task = mapTask(base);
     expect(task.hasRelatedLinks).toBe(false);
     expect(task.hasRecurrence).toBe(false);
+    expect(task.recurrenceTemplateId).toBeNull();
   });
 
   it('maps server-derived can_edit / can_delete capabilities (ADR-0133)', () => {

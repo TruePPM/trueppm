@@ -14,9 +14,11 @@ const ID_CHUNK = 100;
  * (#5225) — e.g. a task whose only children are epics or recurring rows.
  *
  * `isSummary` is true for any WBS child, so on its own it drops those rows from a
- * critical count. The server owns the CPM leaf set (`is_cpm_rollup=false`), and
- * the task payload does not carry enough to re-derive it (recurring occurrences
- * are not marked), so this asks rather than guesses.
+ * critical count. The server owns the CPM leaf set (`is_cpm_rollup=false`), so
+ * this asks it rather than re-deriving the set. Its structural children leave out
+ * drawer subtasks, which keeps a count from reading each chain twice; `isCpmSummary`
+ * (`lib/task.ts`) is the client test for whether one row can be asked about on demand,
+ * where subtasks do roll up.
  *
  * Critical phases are summary rows too, so most schedules have candidates. The
  * request is limited to their ids (`id__in`) rather than paging every critical

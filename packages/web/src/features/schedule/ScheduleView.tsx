@@ -17,9 +17,13 @@ import {
   gridFooterText,
   gridWarnings,
   openingExpandedIds,
+  openingCenterAt,
   openingWindow,
 } from './v2/scheduleV2Opening';
 import { useScheduleV2OpeningStore } from './v2/scheduleV2OpeningStore';
+import { collapseRecurring, type RecurringGroup } from './recurringRows';
+import { useRecurringRowsStore } from './recurringRowsStore';
+import { useScheduleProjectLayout } from '@/hooks/useScheduleProjectLayout';
 import { SCHEDULE_SHELL_V2_FLAG, v2ColumnLabel } from './v2/scheduleV2Columns';
 import {
   useRef,
@@ -49,7 +53,7 @@ import {
 import { nextUndated } from './buildMode/undatedNav';
 import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
-import { dateToLeft, leftToDate, milestoneX, ZOOM_STEP_FACTOR } from './engine';
+import { dateToLeft, leftToDate, milestoneX, ZOOM_CONFIGS, ZOOM_STEP_FACTOR } from './engine';
 import { computeInitialFraming, type RowBar } from './scheduleUtils';
 import { resolveOutlineLeftReserve, CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
 import { useCadenceRail, useChartHeaderHeight, useMarkerLane } from '@/hooks/useChartHeaderHeight';
@@ -58,10 +62,7 @@ import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCpmLeafSummaryIds } from './useCpmLeafSummaryIds';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
-import {
-  LINK_REFUSAL_TOAST_MS,
-  linkRefusalMessage,
-} from '@/hooks/restoreRefusal';
+import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusal';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
@@ -1306,7 +1307,11 @@ export function ScheduleView() {
   // a hidden row (search, deep link, keyboard jump) changes the memo's input.
   const capHiddenIdsRef = useRef<ReadonlySet<string>>(new Set());
   const { selectedForCap: selectedTaskIdForCap, scrollTargetForCap: scrollTargetIdForCap } =
-    useCapExemptIds(shellV2 && !noStartOnly, capHiddenIdsRef);
+    useCapExemptIds(!noStartOnly, capHiddenIdsRef);
+  // Recurring series folded into one row each (#4503), in both shells.
+  const openRecurringIds = useRecurringRowsStore((s) => s.openIds);
+  const openRecurring = useRecurringRowsStore((s) => s.open);
+  const setRecurringGroups = useRecurringRowsStore((s) => s.setGroups);
   const { hash, hashTaskId, linkedRowId } = useHashLinkedRow();
 
   // Sprint lookup for the Duplicate Undo affordance (#477) and the blast-radius
@@ -1509,13 +1514,24 @@ export function ScheduleView() {
   const rowsReady = areRowsReady(isLoading, rawTasks, filter.status);
 
   // Build tree and compute visible tasks for collapse/expand
-  const { visibleTasks, summaryIds, childCountById, hiddenByCap } = useMemo(() => {
+  const {
+    visibleTasks,
+    countedTasks,
+    summaryIds,
+    childCountById,
+    hiddenByCap,
+    recurringGroups,
+    reachedTemplateId,
+  } = useMemo(() => {
     if (allTasks.length === 0)
       return {
         visibleTasks: allTasks,
+        countedTasks: allTasks,
         summaryIds: new Set<string>(),
         childCountById: new Map<string, { name: string; count: number }>(),
         hiddenByCap: new Map<string, number>(),
+        recurringGroups: new Map<string, RecurringGroup>(),
+        reachedTemplateId: null,
       };
     const tree = buildWbsTree(allTasks);
     const sIds = new Set(allTasks.filter((t) => t.isSummary).map((t) => t.id));
@@ -1597,25 +1613,53 @@ export function ScheduleView() {
       );
       filtered = capped.rows;
       hiddenByCap = capped.hiddenByParent;
+    }
+    // Last, so a series is folded onto a row that is really on the list. Not under the
+    // no-committed-start filter: its count and its rows have to agree.
+    let recurringGroups = new Map<string, RecurringGroup>();
+    let reachedTemplateId: string | null = null;
+    let foldedIds: ReadonlySet<string> = new Set();
+    // Folding is layout, so the summary chip counts the list as it was before it.
+    const unfolded = filtered;
+    if (!noStartOnly) {
+      // A jump to a folded occurrence opens its series in this same render: the list
+      // spends the scroll target on the commit that carries it.
+      reachedTemplateId =
+        allTasks.find((t) => t.id === scrollTargetIdForCap)?.recurrenceTemplateId ?? null;
+      const folded = collapseRecurring(
+        filtered,
+        reachedTemplateId ? new Set([...openRecurringIds, reachedTemplateId]) : openRecurringIds,
+        (id) => id === linkedRowId || (rowFilter.stateById.get(id) ?? 'dim') !== 'dim',
+      );
+      filtered = folded.rows;
+      recurringGroups = folded.groupByRowId;
+      foldedIds = folded.hiddenIds;
+    }
+    if (shellV2 && !noStartOnly) {
       // Every row off the list, plus the rows being exempted now: those stay in the
       // set so the selectors keep returning them and the exemption holds while the
       // row stays selected, rather than flickering away on the next store write. A
       // row in a folded phase counts too: a task link unfolds the phase and selects
       // the row in one step, and the cap must already know to leave it.
-      const shown = new Set(capped.rows.map((t) => t.id));
+      const shown = new Set(filtered.map((t) => t.id));
       const hidden = new Set(allTasks.filter((t) => !shown.has(t.id)).map((t) => t.id));
       for (const id of [selectedTaskIdForCap, scrollTargetIdForCap]) if (id) hidden.add(id);
       capHiddenIdsRef.current = hidden;
     } else {
-      capHiddenIdsRef.current = new Set();
+      // Shell v1 has no cap: a folded series is all it can hide from a jump.
+      capHiddenIdsRef.current = foldedIds;
     }
     return {
       visibleTasks: filtered,
+      countedTasks: unfolded,
       summaryIds: sIds,
       childCountById: counts,
       hiddenByCap,
+      recurringGroups,
+      reachedTemplateId,
     };
   }, [
+    openRecurringIds,
     shellV2,
     noStartOnly,
     showAllChildren,
@@ -1631,6 +1675,14 @@ export function ScheduleView() {
     rowFilter,
     onlyMatching,
   ]);
+
+  useEffect(() => {
+    setRecurringGroups(recurringGroups);
+  }, [recurringGroups, setRecurringGroups]);
+  // The scroll target is spent at once; the series it opened stays open.
+  useEffect(() => {
+    if (reachedTemplateId) openRecurring([reachedTemplateId]);
+  }, [reachedTemplateId, openRecurring]);
 
   // Anything that takes rows out of the outline, as opposed to dimming them.
   const rowsAreHidden =
@@ -1790,7 +1842,6 @@ export function ScheduleView() {
     }
     return out;
   }, [unscheduledTasks, allTasks, sprints, sprintsById]);
-
 
   const zoomLevel = useScheduleStore((s) => s.zoomLevel);
   const selectedTaskId = useScheduleStore((s) => s.selectedTaskId);
@@ -2105,16 +2156,33 @@ export function ScheduleView() {
   const {
     widths: storedWidths,
     visible,
-    setWidth,
+    setWidth: setSharedWidth,
     toggleColumn,
     totalWidth,
     hasCustomWidths,
   } = useColumnWidths(projectDetail?.effective_methodology, { shellV2 });
+  // The divider is this project's own (#4503). A width dragged before it was, or with
+  // nobody signed in to keep it for, is the shared one and still applies as the default.
+  const {
+    isReady: layoutReady,
+    taskWidth: projectTaskWidth,
+    setTaskWidth: setProjectTaskWidth,
+    readPxPerDay,
+    writePxPerDay,
+  } = useScheduleProjectLayout(projectId);
+  const setWidth = useCallback<ColWidthsHook['setWidth']>(
+    (col, width) => {
+      if (col === 'task' && setProjectTaskWidth(Math.max(width, MIN_TASK_WIDTH))) return;
+      setSharedWidth(col, width);
+    },
+    [setProjectTaskWidth, setSharedWidth],
+  );
   // Shell v2 opens the grid at a fixed `V2_GRID_WIDTH`: the Task column takes whatever the
   // four fixed columns and the grip/nudge lanes leave (#5106). Once the reader
   // resizes anything their widths win.
   const widths = useMemo(() => {
-    if (!shellV2 || hasCustomWidths) return storedWidths;
+    const own = projectTaskWidth === null ? {} : { task: projectTaskWidth };
+    if (!shellV2 || hasCustomWidths) return { ...storedWidths, ...own };
     const reserve = resolveOutlineLeftReserve(
       coarsePointer,
       canAuthorPlan(projectDetail?.can_author),
@@ -2126,8 +2194,16 @@ export function ScheduleView() {
       finish: 74,
       totalFloat: 56,
       task: Math.max(120, V2_GRID_WIDTH - V2_FIXED_COLUMNS_WIDTH - reserve),
+      ...own,
     };
-  }, [shellV2, hasCustomWidths, storedWidths, coarsePointer, projectDetail?.can_author]);
+  }, [
+    shellV2,
+    hasCustomWidths,
+    storedWidths,
+    projectTaskWidth,
+    coarsePointer,
+    projectDetail?.can_author,
+  ]);
 
   /**
    * The active surface's column profile (#2960).
@@ -2233,10 +2309,24 @@ export function ScheduleView() {
   // switching projects re-frames on today rather than inheriting the prior
   // project's scroll (or a stale "already framed" flag).
   const didInitialFrameRef = useRef(false);
+  // The opening zoom is applied once per project, ahead of the framing that measures
+  // against it. Zoom changes are the reader's own from then on, and are remembered.
+  const didSeedZoomRef = useRef(false);
+  const isOpeningZoomRef = useRef(false);
   useEffect(() => {
     didInitialFrameRef.current = false;
+    didSeedZoomRef.current = false;
     useScheduleV2OpeningStore.getState().reset();
+    useRecurringRowsStore.getState().reset();
   }, [projectId]);
+  useEffect(
+    () =>
+      useScheduleStore.subscribe((s, prev) => {
+        if (s.pxPerDay === prev.pxPerDay) return;
+        if (didSeedZoomRef.current && !isOpeningZoomRef.current) writePxPerDay(s.pxPerDay);
+      }),
+    [writePxPerDay],
+  );
 
   // Apply the rule-81 "today at 25% from left" framing exactly once, after the
   // scale is built AND the scroll spacer has reached its full width. Keying on
@@ -2246,9 +2336,32 @@ export function ScheduleView() {
   // pan) never yank the user back to today.
   useEffect(() => {
     if (didInitialFrameRef.current) return;
-    if (!engine || !scheduleScales) return;
+    if (!engine || !scheduleScales || !layoutReady) return;
     const container = canvasScrollRef.current;
     if (!container) return;
+
+    // The engine reports a zoom synchronously, so this brackets exactly the changes the
+    // opening makes; without it the default view would be stored as the reader's choice.
+    const zoomForOpening = (apply: () => void) => {
+      isOpeningZoomRef.current = true;
+      try {
+        apply();
+      } finally {
+        isOpeningZoomRef.current = false;
+      }
+    };
+    const rememberedPx = readPxPerDay();
+    if (!didSeedZoomRef.current) {
+      didSeedZoomRef.current = true;
+      const before = engine.pxPerDay;
+      // The zoom lives in a store that outlives the project. With nothing remembered
+      // here, v1 starts from its default rather than from the last project's zoom (v2
+      // sets its own window below).
+      const seedPx = rememberedPx ?? (shellV2 || !before ? null : ZOOM_CONFIGS.week.pxPerDay);
+      if (seedPx !== null) zoomForOpening(() => engine.setPxPerDay(seedPx));
+      // The scale changed: this effect runs again with it.
+      if (engine.pxPerDay !== before) return;
+    }
 
     // Two readiness gates, both of which must leave the effect ARMED rather than
     // decide on incomplete input — deciding early and disarming would frame the
@@ -2270,13 +2383,17 @@ export function ScheduleView() {
     if (shellV2) {
       didInitialFrameRef.current = true;
       const w = openingWindow(todayIso, container.clientWidth);
-      engine.setPxPerDay(w.pxPerDay);
+      if (rememberedPx === null) zoomForOpening(() => engine.setPxPerDay(w.pxPerDay));
+      const centerIso =
+        rememberedPx === null
+          ? w.centerIso
+          : openingCenterAt(todayIso, container.clientWidth, rememberedPx);
       // A deep link scrolls to its own task's dates; centering on today would undo it.
       const linked = allTasks.find((t) => t.id === hashTaskId);
       if (linked?.plannedStart ?? linked?.finish) return;
       // The spacer grows on the scales-change re-render; scroll after it lands or
       // the browser clamps the assignment (#2004).
-      requestAnimationFrame(() => requestAnimationFrame(() => engine.scrollToDate(w.centerIso)));
+      requestAnimationFrame(() => requestAnimationFrame(() => engine.scrollToDate(centerIso)));
       return;
     }
     const todayX = dateToLeft(todayIso, scheduleScales);
@@ -2300,9 +2417,10 @@ export function ScheduleView() {
     // the today-framing lands mid-Migrate at 25% zoom, which is a sliver of a
     // multi-year span. Fit resolves to the coarsest unit that still gives each
     // unit room, which is the readable view A5's label ladder was built for.
-    const framing = isDemoReadOnly
-      ? ({ kind: 'fit' } as const)
-      : computeInitialFraming(todayX, container.clientWidth, maxScroll, bars);
+    const framing =
+      isDemoReadOnly && rememberedPx === null
+        ? ({ kind: 'fit' } as const)
+        : computeInitialFraming(todayX, container.clientWidth, maxScroll, bars);
 
     // Past the gates every outcome is a real decision, so disarm before acting on
     // it: a later `visibleTasks` change must not re-frame and steal a viewport the
@@ -2315,8 +2433,9 @@ export function ScheduleView() {
     if (framing.kind === 'fit') {
       // Framing on today would have opened on mostly-empty canvas, so show the
       // project instead. fitToProject drives the engine's own scale, so the
-      // container's scrollLeft is not ours to set here.
-      engine.fitToProject();
+      // container's scrollLeft is not ours to set here. A remembered zoom outranks it:
+      // that opens on the project start, where the work behind today is.
+      if (rememberedPx === null) zoomForOpening(() => engine.fitToProject());
     } else {
       container.scrollLeft = framing.scrollLeft;
     }
@@ -2329,6 +2448,8 @@ export function ScheduleView() {
     rowHeight,
     isDemoReadOnly,
     shellV2,
+    layoutReady,
+    readPxPerDay,
   ]);
 
   // ADR-0132's data date (#2813): the floor the server applies to every
@@ -2754,10 +2875,7 @@ export function ScheduleView() {
   const indentTask = useIndentTask(projectId);
   const outdentTask = useOutdentTask(projectId);
   const updateTaskMut = useUpdateTask();
-  const {
-    deleteTasks: sendTaskDelete,
-    undo: undoTaskDelete,
-  } = useTaskDelete(projectId);
+  const { deleteTasks: sendTaskDelete, undo: undoTaskDelete } = useTaskDelete(projectId);
   const createTaskMut = useCreateTask(projectId);
   const reorderTaskMut = useReorderTasks(projectId);
   const reparentTaskMut = useReparentTask(projectId);
@@ -4541,6 +4659,13 @@ export function ScheduleView() {
     (taskIds: string[]) => {
       const ancestors = ancestorIdsOf(allTasks, taskIds);
       if (ancestors.length > 0) expand(ancestors);
+      // Nor may a selection hold a row folded into its recurring series.
+      const wanted = new Set(taskIds);
+      openRecurring(
+        allTasks.flatMap((t) =>
+          wanted.has(t.id) && t.recurrenceTemplateId ? [t.recurrenceTemplateId] : [],
+        ),
+      );
       const filtersWereActive = rowsAreHidden;
       if (filtersWereActive) showHiddenRows();
       focus.focusRow(taskIds[0]);
@@ -4553,7 +4678,7 @@ export function ScheduleView() {
           : selected;
       }
     },
-    [allTasks, expand, rowsAreHidden, showHiddenRows, focus, scrollToTask],
+    [allTasks, expand, openRecurring, rowsAreHidden, showHiddenRows, focus, scrollToTask],
   );
 
   /**
@@ -5247,6 +5372,7 @@ export function ScheduleView() {
           pendingCount={pendingTaskIds.size}
           projectDetail={projectDetail}
           visibleTasks={visibleTasks}
+          countedTasks={countedTasks}
           cpmLeafSummaryIds={cpmLeafSummaryIds}
           effectiveViewMode={effectiveViewMode}
           showCpOnly={showCpOnly}
@@ -6735,6 +6861,8 @@ interface ScheduleToolbarProps {
   pendingCount: number;
   projectDetail: ReturnType<typeof useProject>['data'];
   visibleTasks: Task[];
+  /** `visibleTasks` with folded recurring occurrences put back: what the chip counts. */
+  countedTasks: Task[];
   cpmLeafSummaryIds: ReadonlySet<string>;
   effectiveViewMode: 'grid' | 'timeline';
   showCpOnly: boolean;
@@ -6808,6 +6936,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     pendingCount,
     projectDetail,
     visibleTasks,
+    countedTasks,
     cpmLeafSummaryIds,
     effectiveViewMode,
     showCpOnly,
@@ -6886,6 +7015,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     projectId ?? '',
     pendingCount > 0,
     visibleTasks.length,
+    countedTasks.length,
     sidebarCollapsed,
   ].join('|');
   const { step: fitStep } = useToolbarFit(toolbarRef, !isMobile, inventorySignature, ladder);
@@ -7085,7 +7215,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
 
       {/* Project-health summary chip (#248) — standalone read-only status. */}
       <ScheduleSummaryChip
-        visibleTasks={visibleTasks}
+        visibleTasks={countedTasks}
         cpmLeafSummaryIds={cpmLeafSummaryIds}
         density={composition.counts}
         scheduleStale={projectDetail?.schedule_failed_at != null}

@@ -1,7 +1,7 @@
 /**
  * The single source of truth for a program-backlog session — shared verbatim
  * by the desktop two-pane layout and the distinct mobile shell so the two can
- * never drift. Owns URL state, the fixture queries, derived/filtered lists,
+ * never drift. Owns URL state, the queries, derived/filtered lists,
  * RBAC flags, every mutation handler, and the optimistic-pull → toast → undo
  * choreography (decision D6) plus the aria-live announcements that accompany it.
  *

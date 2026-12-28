@@ -108,6 +108,12 @@ vi.mock('./whyCritical/WhyCriticalSection', () => ({
     return <div data-testid="why-critical-stub">focus {props.focusNonce}</div>;
   },
 }));
+// The what-if section owns a query too (#3899); its behavior has its own suite.
+vi.mock('./whatIf/WhatIfSection', () => ({
+  WhatIfSection: ({ task }: { task: { id: string } }) => (
+    <div data-testid="what-if-stub">{task.id}</div>
+  ),
+}));
 vi.mock('./TaskScheduleStrip', () => ({ TaskScheduleStrip: () => <div /> }));
 // A minimal controlled stand-in for the real field (which owns a read/edit mode
 // plus scroll restoration, covered by its own suite). It keeps the ONE thing the
@@ -1574,5 +1580,71 @@ describe('Why critical wiring (#4892)', () => {
     renderDrawer(makeTask({ isCritical: true }));
     expect(desktop().getByText('CP')).toBeInTheDocument();
     expect(desktop().queryByTestId('why-critical-stub')).not.toBeInTheDocument();
+  });
+});
+
+describe('Downstream what-if wiring (#3899)', () => {
+  function renderOne(task: Task, showWhyCritical = true, children: Task[] = []) {
+    TASKS = [task, ...children];
+    return render(
+      <MemoryRouter initialEntries={['/schedule']}>
+        <TaskDetailDrawer
+          task={task}
+          projectId="p1"
+          onClose={() => {}}
+          showWhyCritical={showWhyCritical}
+        />
+      </MemoryRouter>,
+    );
+  }
+
+  it('sits directly below Why critical and mounts in one shell only', () => {
+    renderOne(makeTask({ isCritical: true, totalFloat: 0 }));
+    const stub = screen.getByTestId('what-if-stub');
+    expect(stub.previousElementSibling).toBe(desktop().getByTestId('why-critical-stub'));
+  });
+
+  it('is offered on a task that is not critical, and in Read mode', () => {
+    const task = makeTask({ isCritical: false });
+    TASKS = [task];
+    render(
+      <MemoryRouter initialEntries={['/schedule']}>
+        <TaskDetailDrawer
+          task={task}
+          projectId="p1"
+          onClose={() => {}}
+          showWhyCritical
+          readOnly
+          onReadOnlyRefusal={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('what-if-stub')).toHaveTextContent('t1');
+  });
+
+  it('is absent on a phase with committed work below it, which the server refuses', () => {
+    const kid = makeTask({ id: 'kid', parentId: 't1' });
+    renderOne(makeTask({ isSummary: true }), true, [kid]);
+    expect(screen.queryByTestId('what-if-stub')).not.toBeInTheDocument();
+  });
+
+  it('is offered on a parent whose only children are outside the schedule', () => {
+    const kid = makeTask({ id: 'kid', parentId: 't1', status: 'BACKLOG' });
+    renderOne(makeTask({ isSummary: true }), true, [kid]);
+    expect(screen.getByTestId('what-if-stub')).toHaveTextContent('t1');
+  });
+
+  it.each([
+    ['a milestone', { isMilestone: true }],
+    ['a completed task', { isComplete: true, progress: 100 }],
+    ['a backlog item', { status: 'BACKLOG' as const }],
+  ])('is absent on %s, which the server refuses', (_name, extra) => {
+    renderOne(makeTask(extra));
+    expect(screen.queryByTestId('what-if-stub')).not.toBeInTheDocument();
+  });
+
+  it('is absent outside the Schedule view', () => {
+    renderOne(makeTask({}), false);
+    expect(screen.queryByTestId('what-if-stub')).not.toBeInTheDocument();
   });
 });

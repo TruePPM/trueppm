@@ -21,6 +21,8 @@ import {
 import { useNavigate } from 'react-router';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
+import { WhatIfSection } from './whatIf/WhatIfSection';
+import { canAskWhatIf } from './whatIf/whatIfModel';
 import { WhyCriticalSection } from './whyCritical/WhyCriticalSection';
 import { WhyCriticalBadge } from './whyCritical/WhyCriticalBadge';
 import type { BandKind } from './whyCritical/whyCriticalModel';
@@ -55,6 +57,8 @@ import { SectionErrorBoundary } from './sections/SectionErrorBoundary';
 import { rowKindLabel, rowKindNoun } from './rowKindNoun';
 import { OpenHistoryProvider } from './sections/ClassificationFields';
 import { TaskScheduleStrip } from './TaskScheduleStrip';
+import { DateExplanationSection } from './derivation/DateExplanationSection';
+import { canExplainDates } from './derivation/dateDerivationModel';
 import { TaskSummaryStrip } from './TaskSummaryStrip';
 import { DrawerRecentActivity } from './DrawerRecentActivity';
 import { TaskDescriptionField } from './TaskDescriptionField';
@@ -91,9 +95,9 @@ export interface TaskDetailDrawerProps {
   projectId: string;
   onClose: () => void;
   /**
-   * Render the "Why critical" Details section and header badge (#4892). Only the
-   * Schedule view passes this: the section never appears in My Tasks, the board
-   * drawer or navigation.
+   * Render the "Why critical" Details section and header badge (#4892), and the
+   * "Downstream" what-if below it (#3899). Only the Schedule view passes this:
+   * neither appears in My Tasks, the board drawer or navigation.
    */
   showWhyCritical?: boolean;
   /** Open another task in this drawer (a Why-critical task link). */
@@ -745,6 +749,7 @@ export function TaskDetailDrawer({
                 mounted: whyCritical.mounted && desktopShell === !isMobile,
               }
             }
+            showWhatIf={showWhyCritical && desktopShell === !isMobile}
           />
         </ComposerDirtyProvider>
       </CommitGateProvider>
@@ -897,6 +902,8 @@ interface DrawerContentProps {
   readOnly: boolean;
   /** Why critical section + header badge (#4892); `null` outside the Schedule view. */
   whyCritical: WhyCriticalDrawerProps | null;
+  /** Offer the duration what-if (#3899): Schedule view only, in the visible shell only. */
+  showWhatIf: boolean;
 }
 
 /** Why-critical wiring threaded from the drawer shell into its content. */
@@ -954,6 +961,7 @@ function DrawerContent({
   onDismissDeleted,
   readOnly,
   whyCritical,
+  showWhatIf,
 }: DrawerContentProps) {
   const { tasks: allTasks } = useScheduleTasks();
   // Progressive-disclosure state (ADR-0605, #2315): which empty optional
@@ -1311,6 +1319,18 @@ function DrawerContent({
                       />
                     </SectionErrorBoundary>
                   )}
+                  {/* The what-if (#3899) sits directly below Why critical: that says what
+                      drives this task, this says what the task drives. */}
+                  {showWhatIf && canAskWhatIf(task, allTasks ?? []) && (
+                    <SectionErrorBoundary sectionTitle="Downstream">
+                      <WhatIfSection
+                        key={task.id}
+                        projectId={projectId}
+                        task={task}
+                        tasks={allTasks ?? []}
+                      />
+                    </SectionErrorBoundary>
+                  )}
                   <DrawerRecentActivity
                     projectId={projectId}
                     taskId={task.id}
@@ -1318,6 +1338,19 @@ function DrawerContent({
                   />
                   <TaskSummaryStrip task={task} />
                   <TaskScheduleStrip task={task} projectId={projectId} canEdit={canEdit} />
+                  {/* Directly under the dates it explains (#3460); Schedule view only,
+                      like its two neighbors above. */}
+                  {showWhatIf && canExplainDates(task, allTasks ?? []) && (
+                    <SectionErrorBoundary sectionTitle="Why these dates">
+                      <DateExplanationSection
+                        key={task.id}
+                        projectId={projectId}
+                        task={task}
+                        tasks={allTasks ?? []}
+                        onOpenTask={whyCritical?.onOpenTask}
+                      />
+                    </SectionErrorBoundary>
+                  )}
                   {OverviewComp && (
                     <SectionErrorBoundary sectionTitle="Overview">
                       <OpenHistoryProvider value={viewActivity}>

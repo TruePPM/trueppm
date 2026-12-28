@@ -118,6 +118,14 @@ Backlog items, uncommitted tasks, summary tasks and tasks without dependency lin
 
 The section appears only in the Schedule view. It does not appear in My Tasks or the board drawer. The near-critical threshold is set under **Settings → General** at workspace, program and project scope (1 to 260 working days). A program or project inherits the level above until you choose **Override**. Workspace admins set the workspace default; anyone who can edit a program's or project's General settings sets that scope. The section always prints the threshold the server used for that computation, so a settings change shows up after the next schedule recompute.
 
+## What a longer or shorter task would do
+
+:::note[Ships in 0.5]
+The **Downstream** section ships in 0.5. The current release answers this question only through the API and the MCP `whatif` tool.
+:::
+
+Below **Why critical**, or first in the **Details** tab when the task is not critical, the **Downstream** section will answer the opposite question: if this task ran longer or shorter, what would happen to the project finish? It will show the forecast dates now and with the change, and say whether the critical path changes. Nothing is saved. See [Ask from the Schedule](/features/monte-carlo/#ask-from-the-schedule) for the steps and the limits.
+
 ## When dates change
 
 A teammate's edit recalculates the schedule and the bars move for everyone, with no
@@ -128,12 +136,12 @@ moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move).
 
 ## If a date looks wrong
 
-Start with **why this date** on the task, which names the predecessor, lag or constraint that set it. If the date is still wrong, or the schedule will not recalculate, see [A date looks wrong](/administration/troubleshooting/#a-date-looks-wrong) and [A recalculation failed](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused), and [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
+From 0.5, start with [**Why these dates**](/features/schedule/dates/#ask-the-schedule-what-sets-a-date) on the task, which will name the predecessor, lag or constraint that sets a date. If the date is still wrong, or the schedule will not recalculate, see [A date looks wrong](/administration/troubleshooting/#a-date-looks-wrong) and [A recalculation failed](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused), and [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
 
 ## In this section
 
 - [Schedule view reference](/features/schedule/view/) — layout, filtering, phone, toolbar, bar types, zoom, drag and resize, PDF export and accessibility.
-- [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
+- [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move) (from 0.5, the drawer will [answer for one task](/features/schedule/dates/#ask-the-schedule-what-sets-a-date)), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
 - [Editing the schedule](/features/schedule/editing/) — the task detail drawer, dependency types, creating dependencies, and placing unscheduled tasks on the timeline.
 - [Sprint windows on the schedule](/features/schedule/sprint-windows/) — how sprint windows are drawn on the Schedule, and what they tell a PM and a Scrum Master.
 

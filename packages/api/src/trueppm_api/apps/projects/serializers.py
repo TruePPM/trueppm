@@ -5351,6 +5351,13 @@ DURATION_IS_PLACEHOLDER_HELP = (
 
 
 #: Shared by the full task row and the Schedule bootstrap row, which serve one value.
+RECURRENCE_TEMPLATE_ID_HELP = (
+    "The recurring task that generated this row, or null for a row no recurrence "
+    "generated. Occurrences of one series share it, so a client can group them. "
+    "Null on the recurring task itself (see `has_recurrence`)."
+)
+
+#: Shared by the full task row and the Schedule bootstrap row, which serve one value.
 EFFECTIVE_START_FLOOR_HELP = (
     "The date the scheduler will not start this task before, or null when nothing holds it: "
     "the task's own `planned_start`, else the start date of the sprint it is in. A milestone "
@@ -5676,6 +5683,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     # revealable rather than wrongly expanded-and-empty.
     has_related_links = serializers.BooleanField(read_only=True, default=False)
     has_recurrence = serializers.BooleanField(read_only=True, default=False)
+    # Set by annotate_tasks_queryset(); a caller that bypasses the viewset gets null.
+    recurrence_template_id = serializers.UUIDField(
+        read_only=True, allow_null=True, default=None, help_text=RECURRENCE_TEMPLATE_ID_HELP
+    )
 
     # External-link summary (#767, ADR-0155): {count, worst_status} for the
     # at-a-glance link glyph on the task-list row / Gantt bar. Assembled from the
@@ -5939,6 +5950,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "linked_risks_max_severity",
             "has_related_links",
             "has_recurrence",
+            "recurrence_template_id",
             "external_link_summary",
             "status_changed_at",
             "priority_rank",
@@ -6085,6 +6097,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "linked_risks_max_severity",
             "has_related_links",
             "has_recurrence",
+            "recurrence_template_id",
             "external_link_summary",
             "status_changed_at",
             "assignee_is_overallocated",
@@ -17748,6 +17761,9 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
     duration_is_placeholder = serializers.BooleanField(
         source="has_placeholder_duration", read_only=True, help_text=DURATION_IS_PLACEHOLDER_HELP
     )
+    recurrence_template_id = serializers.UUIDField(
+        read_only=True, allow_null=True, default=None, help_text=RECURRENCE_TEMPLATE_ID_HELP
+    )
     status_source = serializers.SerializerMethodField()
     remaining_duration = serializers.SerializerMethodField()
     effective_start_floor = serializers.SerializerMethodField()
@@ -17763,6 +17779,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
             "is_summary",
             "is_phase",
             "parent_id",
+            "recurrence_template_id",
             "status_source",
             "remaining_duration",
             "short_id_display",

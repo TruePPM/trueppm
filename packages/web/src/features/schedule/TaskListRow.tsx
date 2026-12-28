@@ -17,6 +17,7 @@ import { useFeatureFlag } from '@/lib/featureFlags';
 import { isNearCriticalByFloat } from './nearCritical';
 import { SCHEDULE_SHELL_V2_FLAG } from './v2/scheduleV2Columns';
 import { useScheduleV2OpeningStore } from './v2/scheduleV2OpeningStore';
+import { RecurringSeriesToggle } from './RecurringSeriesToggle';
 import { RecalcPercentChip } from './RecalcPercentChip';
 import { buildRecalcPrompt, type RecalcPromptState } from './recalcPercentPrompt';
 import {
@@ -822,6 +823,17 @@ function handleRowKeyDown(e: React.KeyboardEvent, ctx: RowKeyDownCtx): void {
   // the row's Mark-Complete / clear-focus shortcuts. ADR-0101 §2: the
   // warn reason field is always optional and never blocked from input.
   if (sprintOutcome && e.target !== e.currentTarget) return;
+  // Enter and Space on a button inside the row press that button (web rule 487). The
+  // branches below cancel both keys, so "N more" did nothing and Space on the fold
+  // caret marked the task complete. Here rather than on each button: the shared
+  // `Tooltip` replaces its trigger's own `onKeyDown`.
+  if (
+    (e.key === 'Enter' || e.key === ' ') &&
+    !(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) &&
+    (e.target as Element).closest('button')
+  ) {
+    return;
+  }
   // Home/End jump the roving tab stop to the first/last grid row (#2204,
   // role="grid" contract). Only when the row div itself is the target — if the
   // event bubbled up from a cell input/button, Home/End move the caret there
@@ -4038,6 +4050,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
           {capHidden} more
         </button>
       )}
+      <RecurringSeriesToggle taskId={task.id} name={task.name} />
       {/* Shell v2 (#5106): the per-row amber chip rolls up into the grid footer's one
           count; a row only wears a pill for being blocked. */}
       {hasMissingDatesWarning && !shellV2Row && (
@@ -4069,9 +4082,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
  */
 function useNameCellMode({ rowMode, modeColumnShown }: TaskNameContentProps): boolean {
   const shellV2Row = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
-  return (
-    !modeColumnShown && !shellV2Row && isModeVisible(rowMode) && rowMode.kind !== 'milestone'
-  );
+  return !modeColumnShown && !shellV2Row && isModeVisible(rowMode) && rowMode.kind !== 'milestone';
 }
 
 /**

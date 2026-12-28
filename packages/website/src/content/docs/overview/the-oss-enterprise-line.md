@@ -46,14 +46,15 @@ a bug in this page: [open an issue](https://gitlab.com/trueppm/trueppm/-/issues)
 | Critical path and float, per task | The Schedule view; MCP `get_schedule_summary` | Shipped |
 | Working-time calendars (durations in working days; lag in calendar days, snapped to a working day) | Project settings, Working calendars; `/calendars/` and `/calendars/{id}/exceptions/`; applied by the engine on every schedule pass | Shipped |
 | Monte Carlo risk analysis (P50 / P80 / P95) | `POST /projects/{id}/monte-carlo/`, `GET /projects/{id}/monte-carlo/latest/`; MCP `get_monte_carlo_forecast` | Shipped |
-| Single-project what-if: perturb one task's duration, recompute CPM and Monte Carlo, persist nothing | `POST /projects/{id}/monte-carlo/whatif/`; MCP `whatif` | Shipped |
-| The derivation behind any computed date, float, or P80 | `GET /projects/{id}/schedule/derivation/`; MCP `get_schedule_derivation` | Shipped |
+| Single-project what-if: perturb one task's duration, recompute CPM and Monte Carlo, persist nothing | `GET /projects/{id}/monte-carlo/whatif/`; MCP `whatif`; from 0.5, the **Downstream** section of the Schedule task drawer | Shipped |
+| The derivation behind any computed date, float, or P80 | `GET /projects/{id}/schedule/derivation/`; MCP `get_schedule_derivation`; from 0.5, **Why these dates** in the Schedule task drawer | Shipped |
 | The engine rejecting a dependency that would create a cycle or a self-reference, with the reason | Dependency writes (`/dependencies/`) and imports | Shipped |
 | Agent plan mode: a proposed change answered with verdict and projected impact, committing nothing | MCP `dry_run` | Ships in 0.5 |
 | Engine as referee: a write that would make the plan infeasible is refused with its derivation, for humans and agents | Write endpoints and MCP write tools | Ships in 0.6 |
 
-None of these is rate-limited, seat-limited, or gated by a flag. Every one of them works on
-a single project or within a single program, which is the unit one PM runs.
+None of these is seat-limited or gated by a flag. The compute-heavy ones carry a
+[per-account rate limit](/administration/configuration/limits/) that protects the server,
+the same for everyone (the operator can change the derivation limit). Every one of them works on a single project or within a single program, which is the unit one PM runs.
 
 ## What the enterprise edition is for
 

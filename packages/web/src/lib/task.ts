@@ -56,3 +56,37 @@ export function taskScheduleState(
 export function isDoneTask(task: Pick<Task, 'isComplete' | 'actualFinish'>): boolean {
   return task.isComplete || Boolean(task.actualFinish);
 }
+
+/**
+ * Whether the server rolls this row up from children rather than scheduling it on its own.
+ * `isSummary` is true for any WBS child, but the server builds its summary set from
+ * committed rows only, so a parent of nothing but backlog, epic or recurring rows is
+ * scheduled as a leaf. Drawer subtasks do count: the engine rolls them up.
+ */
+export function isCpmSummary(
+  task: Pick<Task, 'id' | 'isSummary'>,
+  tasks: readonly Pick<
+    Task,
+    'parentId' | 'status' | 'taskType' | 'hasRecurrence' | 'recurrenceTemplateId'
+  >[],
+): boolean {
+  return task.isSummary && tasks.some((t) => t.parentId === task.id && isCommittedTask(t));
+}
+
+/**
+ * Whether a row can be in the network the server schedules on demand (`Task.committed`):
+ * the duration what-if and the date derivation refuse everything else. Backlog items,
+ * epics, recurring tasks and the occurrences they generate are outside it (ADR-0090,
+ * ADR-0105). Summary rows are a separate test (`isCpmSummary`): they roll up rather than
+ * being left out.
+ */
+export function isCommittedTask(
+  task: Pick<Task, 'status' | 'taskType' | 'hasRecurrence' | 'recurrenceTemplateId'>,
+): boolean {
+  return (
+    task.status !== 'BACKLOG' &&
+    task.taskType !== 'epic' &&
+    !task.hasRecurrence &&
+    !task.recurrenceTemplateId
+  );
+}

@@ -7,7 +7,10 @@ import { ROW_NOUN, ROW_NOUN_PLURAL, countRows } from './rowVocabulary';
 import type { CountsDensity } from './toolbar/toolbarLadder';
 
 export interface ScheduleSummaryChipProps {
-  /** Tasks visible after filtering — counts derive from this set. */
+  /**
+   * Tasks left after filtering, folded recurring occurrences included — counts derive
+   * from this set.
+   */
   visibleTasks: Task[];
   /**
    * How much room the fit ladder left for it (#3076).

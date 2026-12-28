@@ -209,7 +209,9 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     await expect(page.getByText('Work item 11', { exact: true })).toHaveCount(0);
     const more = page.getByRole('button', { name: /Show 3 more under Current phase/ });
     await expect(more).toBeVisible();
-    await more.click();
+    // By keyboard: the row acts on Enter too, and must not take this one (web rule 487).
+    await more.focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByText('Work item 13', { exact: true })).toBeVisible();
   });
 

@@ -14,6 +14,11 @@ describe('ChartSpecimenPage', () => {
     }
   });
 
+  it('says on the page that its data is sample data (#2238)', () => {
+    render(<ChartSpecimenPage />);
+    expect(screen.getByText(/^Sample data\./)).toBeInTheDocument();
+  });
+
   it('labels the risk zones with the one health-band vocabulary', () => {
     render(<ChartSpecimenPage />);
     const zones = within(screen.getByTestId('specimen-zones'));

@@ -208,6 +208,54 @@ class TestHasRecurrence:
 
 
 # ---------------------------------------------------------------------------
+# recurrence_template_id (#4503)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestRecurrenceTemplateId:
+    """Occurrences name the task that generated them; every other row says null."""
+
+    @pytest.mark.parametrize("url", ["/api/v1/tasks/", "/api/v1/schedule-tasks/"])
+    def test_only_occurrences_name_their_template(
+        self,
+        client: APIClient,
+        membership: ProjectMembership,
+        project: Project,
+        task: Task,
+        other_task: Task,
+        url: str,
+    ) -> None:
+        rule = TaskRecurrenceRule.objects.create(task=task)
+        occurrence = Task.objects.create(
+            project=project, name=task.name, duration=1, is_recurring=True, recurrence_rule=rule
+        )
+
+        r = client.get(url, {"project": str(project.pk)})
+        assert r.status_code == 200
+        served = {row["id"]: row["recurrence_template_id"] for row in r.data["results"]}
+        assert served[str(occurrence.pk)] == str(task.pk)
+        assert served[str(task.pk)] is None
+        assert served[str(other_task.pk)] is None
+
+    def test_a_client_cannot_write_it(
+        self,
+        client: APIClient,
+        membership: ProjectMembership,
+        task: Task,
+        other_task: Task,
+    ) -> None:
+        r = client.patch(
+            f"/api/v1/tasks/{task.pk}/",
+            {"recurrence_template_id": str(other_task.pk)},
+            format="json",
+        )
+        assert r.status_code == 200
+        task.refresh_from_db()
+        assert task.recurrence_rule_id is None
+
+
+# ---------------------------------------------------------------------------
 # Perf — the two annotations are subqueries, not per-row lookups
 # ---------------------------------------------------------------------------
 

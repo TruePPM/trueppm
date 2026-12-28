@@ -283,4 +283,17 @@ describe('TaskListRow — Enter creates a new row (#3079)', () => {
     pressEnter(undefined);
     expect(spies.insertBelow).toHaveBeenCalledWith('t-r1');
   });
+
+  // The row cancels Enter and Space, which used to leave every button in it dead to
+  // the keyboard (web rule 487).
+  it.each(['Enter', ' '])('leaves %j on a button in the row to that button', (key) => {
+    pressEnter(true);
+    vi.clearAllMocks();
+    const buttons = screen.getByRole('row').querySelectorAll('button');
+    expect(buttons.length).toBeGreaterThan(0);
+    // `fireEvent` answers false when a handler called preventDefault.
+    for (const button of buttons) expect(fireEvent.keyDown(button, { key })).toBe(true);
+    expect(spies.insertBelow).not.toHaveBeenCalled();
+    expect(spies.enterCellEdit).not.toHaveBeenCalled();
+  });
 });

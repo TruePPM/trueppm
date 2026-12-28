@@ -172,6 +172,8 @@ export interface ApiTask {
   // lazily-fetched drawer sections have content, without firing their queries.
   has_related_links?: boolean;
   has_recurrence?: boolean;
+  /** The recurring task that generated this row, else null (#4503). */
+  recurrence_template_id?: string | null;
   // Human blocker flag (ADR-0124). Distinct from is_blocked above
   // (dependency-readiness). blocked_reason is the flag of record (non-empty ⇒
   // flagged) and is READ-GATED server-side (assignee + @-mentioned only), so it
@@ -567,6 +569,7 @@ export function mapTask(t: ApiTask): Task {
     isBlocked: t.is_blocked ?? false,
     hasRelatedLinks: t.has_related_links ?? false,
     hasRecurrence: t.has_recurrence ?? false,
+    recurrenceTemplateId: t.recurrence_template_id ?? null,
     // Human blocker flag (ADR-0124). blockedReason stays `undefined` when the
     // server gated it out (the privacy signal the section reads); never default
     // it to '' or a non-assignee would look like they can read an empty reason.

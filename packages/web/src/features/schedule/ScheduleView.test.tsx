@@ -13,6 +13,7 @@ import { setFeatureFlag } from '@/lib/featureFlags';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { Task, TaskLink } from '@/types';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_SCHEDULER, ROLE_ADMIN } from '@/lib/roles';
+import { useRecurringRowsStore } from './recurringRowsStore';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useTrailStore, newestUndoableEntry } from './trail/trailStore';
 import { READ_ONLY_REFUSAL } from './trail/structuralActs';
@@ -810,7 +811,14 @@ vi.mock('./ScheduleForecastBar', () => ({
 vi.mock('./MobileMonteCarloCard', () => ({
   MobileMonteCarloCard: () => <div data-testid="mobile-mc" />,
 }));
-vi.mock('./ScheduleSummaryChip', () => ({ ScheduleSummaryChip: () => null }));
+const chipCounts = vi.hoisted(() => [] as number[]);
+vi.mock('./ScheduleSummaryChip', () => ({
+  ScheduleSummaryChip: ({ visibleTasks }: { visibleTasks: unknown[] }) => {
+    chipCounts.push(visibleTasks.length);
+    return null;
+  },
+}));
+
 vi.mock('./ScheduleViewModeToggle', () => ({ ScheduleViewModeToggle: () => null }));
 vi.mock('./QuarterModeControl', () => ({ QuarterModeControl: () => null }));
 vi.mock('./ZoomControl', () => ({ ZoomControl: () => null }));
@@ -1671,6 +1679,61 @@ describe('ScheduleView — shared filter keys on shell v1', () => {
   });
 });
 
+describe.each([false, true])('ScheduleView — recurring series (#4503), shell v2 %s', (v2) => {
+  const root = (id: string, wbs: string, over: Partial<Task> = {}): Task => ({
+    ...FIXTURE_TASKS.find((t) => t.id === 't2')!,
+    id,
+    name: id,
+    wbs,
+    parentId: null,
+    ...over,
+  });
+  const occurrences = Array.from({ length: 12 }, (_, i) =>
+    root(`o${i + 1}`, `${i + 3}`, { recurrenceTemplateId: 'standup' }),
+  );
+  const listed = () => panelRenders[panelRenders.length - 1];
+
+  beforeEach(() => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    chipCounts.length = 0;
+    useScheduleStore.setState({ scrollToTaskId: null });
+    mockTasks = [root('work', '1'), root('standup', '2'), ...occurrences];
+    mockLinks = [];
+  });
+  afterEach(() => {
+    act(() => setFeatureFlag('shell_v2', false));
+  });
+
+  it('opens on one row for the series, and lists all of it on request', async () => {
+    renderSchedule();
+    await screen.findByText('standup');
+    expect(listed()).toEqual(['work', 'standup']);
+    expect(useRecurringRowsStore.getState().groupByRowId.get('standup')?.count).toBe(12);
+    // The chip counts items, not drawn rows: folding does not change it.
+    // Only the first shell's toolbar has the chip.
+    if (!v2) expect(chipCounts.at(-1)).toBe(14);
+    act(() => useRecurringRowsStore.getState().toggle('standup'));
+    expect(listed()).toHaveLength(14);
+    act(() => useRecurringRowsStore.getState().toggle('standup'));
+    expect(listed()).toEqual(['work', 'standup']);
+  });
+
+  it('opens the series for a jump, in the render that carries it, and keeps it open', async () => {
+    renderSchedule();
+    await screen.findByText('standup');
+    const before = panelRenders.length;
+    act(() => useScheduleStore.getState().scrollToTask('o7'));
+    expect(panelRenders[before]).toContain('o7');
+    act(() => useScheduleStore.getState().scrollToTask(null));
+    expect(listed()).toContain('o7');
+  });
+
+  it('lists the series for a link to one of its rows', async () => {
+    renderSchedule(['/#task-o7']);
+    expect(await screen.findByText('o7')).toBeInTheDocument();
+  });
+});
+
 describe('ScheduleView — #task- deep link reveals and pulses its row', () => {
   const scales = { start: new Date('2026-01-01T00:00:00Z'), pxPerMs: 1e-7 };
   const engine = fakeEngine as unknown as { scales: unknown };
@@ -1800,6 +1863,78 @@ describe('ScheduleView — #task- deep link reveals and pulses its row', () => {
     expect(await screen.findByText('c1')).toBeInTheDocument();
     expect(screen.getByText('b13')).toBeInTheDocument();
     view.unmount();
+  });
+});
+
+describe.each([false, true])('ScheduleView — the opening zoom, shell v2 %s', (v2) => {
+  const KEY = 'trueppm.schedule.layout.test-user-1.project-1';
+  const storedZoom = () =>
+    Object.keys(window.localStorage)
+      .filter((k) => k.startsWith('trueppm.schedule.layout.'))
+      .map((k) => JSON.parse(window.localStorage.getItem(k)!) as { pxPerDay?: number })
+      .find((layout) => layout.pxPerDay !== undefined)?.pxPerDay;
+
+  afterEach(() => {
+    act(() => setFeatureFlag('shell_v2', false));
+    Object.assign(fakeEngine, { scales: null });
+    for (const k of ['pxPerDay', 'setPxPerDay']) Reflect.deleteProperty(fakeEngine, k);
+    window.localStorage.removeItem(KEY);
+  });
+
+  it('is not stored as the reader’s choice', async () => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    window.localStorage.removeItem(KEY);
+    act(() => useScheduleStore.getState().setPxPerDay(3));
+    // As the real engine does, report each zoom to the store synchronously.
+    const zoom = (px: number) => {
+      Object.assign(fakeEngine, { pxPerDay: px });
+      useScheduleStore.getState().setPxPerDay(px);
+    };
+    const setPxPerDay = vi.fn(zoom);
+    Object.assign(fakeEngine, {
+      pxPerDay: 3,
+      setPxPerDay,
+      scales: { start: new Date('2026-01-01T00:00:00Z'), pxPerMs: 1e-7 },
+    });
+    fakeEngine.fitToProject.mockImplementation(() => zoom(2));
+    // jsdom has no layout; the frame only runs on a canvas that can scroll.
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(5000);
+
+    renderSchedule();
+    await waitFor(() => expect(setPxPerDay).toHaveBeenCalled());
+    await act(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    });
+    expect(useScheduleStore.getState().pxPerDay).not.toBe(3);
+    expect(storedZoom()).toBeUndefined();
+
+    // The same wiring does store a zoom the reader makes afterwards.
+    act(() => useScheduleStore.getState().setPxPerDay(11));
+    expect(storedZoom()).toBe(11);
+  });
+
+  // Starting at the default zoom, the seed changes nothing, so the same pass goes on to
+  // fit the project: that zoom must not be stored either.
+  it.runIf(!v2)('does not store the fit-to-project zoom', async () => {
+    window.localStorage.removeItem(KEY);
+    act(() => useScheduleStore.getState().setPxPerDay(12));
+    const zoom = (px: number) => {
+      Object.assign(fakeEngine, { pxPerDay: px });
+      useScheduleStore.getState().setPxPerDay(px);
+    };
+    Object.assign(fakeEngine, {
+      pxPerDay: 12,
+      setPxPerDay: vi.fn(zoom),
+      scales: { start: new Date('2026-01-01T00:00:00Z'), pxPerMs: 1e-7 },
+    });
+    fakeEngine.fitToProject.mockClear();
+    fakeEngine.fitToProject.mockImplementation(() => zoom(2));
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(5000);
+
+    renderSchedule();
+    await waitFor(() => expect(fakeEngine.fitToProject).toHaveBeenCalled());
+    expect(useScheduleStore.getState().pxPerDay).toBe(2);
+    expect(storedZoom()).toBeUndefined();
   });
 });
 

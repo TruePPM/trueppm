@@ -143,13 +143,15 @@ export type ProgramScheduleErrorKind =
   | 'unknown';
 
 /**
- * True for a 429, or the 503 `schedule_busy` the server sends when every CPM slot
- * in the API process is taken (#4657). Both mean "wait `Retry-After`, then retry",
- * so every CPM-backed read treats them alike.
+ * True for a 429, or the 503 the server sends when every CPM slot (`schedule_busy`,
+ * #4657) or Monte Carlo slot (`simulation_busy`, #2839) in the API process is taken.
+ * All mean "wait `Retry-After`, then retry", so every engine-backed read treats them
+ * alike.
  */
 export function isThrottledResponse(status: number | undefined, data: unknown): boolean {
   if (status === 429) return true;
-  return status === 503 && (data as { code?: string } | undefined)?.code === 'schedule_busy';
+  const code = (data as { code?: string } | undefined)?.code;
+  return status === 503 && (code === 'schedule_busy' || code === 'simulation_busy');
 }
 
 /** Machine-readable body shape of a `program_schedule_invalid_input` 422 (#1981). */
