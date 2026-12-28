@@ -33,7 +33,6 @@ GET /api/v1/edition/
 GET /api/v1/health/
 GET /api/v1/health/beat/
 GET /api/v1/health/dead-letter/
-GET /api/v1/health/email/
 GET /api/v1/health/retention/
 PATCH /api/v1/health/retention/
 GET /api/v1/health/retention/impact/
@@ -317,7 +316,6 @@ GET /api/v1/workspace/audit-events/
 GET /api/v1/workspace/email-settings/
 PATCH /api/v1/workspace/email-settings/
 PUT /api/v1/workspace/email-settings/
-GET /api/v1/workspace/email-settings/health/
 POST /api/v1/workspace/email-settings/send-test/
 GET /api/v1/workspace/export/
 POST /api/v1/workspace/export/

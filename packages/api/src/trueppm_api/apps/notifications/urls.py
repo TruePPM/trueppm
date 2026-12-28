@@ -10,6 +10,7 @@ from .digest_recipient_views import (
     ProgramDigestRecipientListView,
 )
 from .views import (
+    LegacyWorkspaceEmailHealthView,
     MyNotificationSettingsView,
     NotificationPreferenceViewSet,
     NotificationViewSet,
@@ -110,9 +111,17 @@ urlpatterns = [
         WorkspaceEmailTestView.as_view(),
         name="workspace-email-settings-send-test",
     ),
+    # Email health has one home, /health/email/ (#4485): the Prometheus gauges at
+    # the root (observability app) and the SPF/DKIM/DMARC posture here.
+    path(
+        "health/email/deliverability/",
+        WorkspaceEmailHealthView.as_view(),
+        name="email-deliverability",
+    ),
+    # Deprecated 0.4 alias of the route above; earliest removal 0.6.
     path(
         "workspace/email-settings/health/",
-        WorkspaceEmailHealthView.as_view(),
+        LegacyWorkspaceEmailHealthView.as_view(),
         name="workspace-email-settings-health",
     ),
 ]

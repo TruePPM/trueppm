@@ -142,7 +142,7 @@ export function useSendTestEmail() {
 }
 
 /**
- * GET /api/v1/workspace/email-settings/health/ — lazy SPF/DKIM/DMARC check.
+ * GET /api/v1/health/email/deliverability/ — lazy SPF/DKIM/DMARC check.
  *
  * Disabled by default (`enabled:false`) and run via `refetch`, so opening the
  * settings page never fires a DNS lookup for an admin who doesn't scroll to
@@ -152,7 +152,7 @@ export function useEmailHealth() {
   return useQuery<EmailHealth, Error>({
     queryKey: ['workspace-email-health'],
     queryFn: async () => {
-      const res = await apiClient.get<EmailHealth>('/workspace/email-settings/health/');
+      const res = await apiClient.get<EmailHealth>('/health/email/deliverability/');
       return res.data;
     },
     enabled: false,

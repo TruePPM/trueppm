@@ -278,6 +278,12 @@ DNS is aligned before mail starts landing in spam — see
 [SPF, DKIM, and DMARC alignment](#spf-dkim-and-dmarc-alignment) for what each
 record means.
 
+:::note[Ships in 0.5]
+The API path for these checks will be `GET /api/v1/health/email/deliverability/`. The
+old path, `GET /api/v1/workspace/email-settings/health/`, will remain as a
+[deprecated alias](/api/stability/#email-deliverability-moves-under-healthemail-4485).
+:::
+
 ### Rate limits
 
 The write, send-test, and health endpoints are **tightly rate-limited** — each

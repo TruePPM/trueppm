@@ -26,7 +26,7 @@ from .test_openapi_response_conformance import (
 User = get_user_model()
 
 EMAIL = "/api/v1/workspace/email-settings/"
-HEALTH = "/api/v1/workspace/email-settings/health/"
+HEALTH = "/api/v1/health/email/deliverability/"
 CATALOG = "/api/v1/programs/{program_pk}/label-catalog/"
 ACCEPT = "/api/v1/workspace/invites/accept/"
 

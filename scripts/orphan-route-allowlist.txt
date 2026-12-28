@@ -6,3 +6,4 @@
 /api/v1/health/beat/  # operator and monitoring probe
 /api/v1/health/dead-letter/  # operator and monitoring probe
 /api/v1/health/email/  # operator and monitoring probe
+/api/v1/workspace/email-settings/health/  # deprecated 0.4 alias, kept for external callers (#4485)

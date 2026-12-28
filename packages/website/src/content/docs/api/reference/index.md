@@ -87,6 +87,22 @@ and the admin-only, deeper `/health/system/` used by
 [System health](/administration/system-health/) — `readyz` is the one
 Kubernetes should point a readiness probe at.
 
+## Email health
+
+:::note[Ships in 0.5]
+The deliverability path ships in 0.5. In 0.4 the same body is served at
+`GET /api/v1/workspace/email-settings/health/`.
+:::
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/health/email/` | Outbound-email delivery gauges, Prometheus text format. Workspace operator only |
+| GET | `/api/v1/health/email/deliverability/` | SPF, DKIM and DMARC posture of the From-address domain (JSON). Workspace operator only; shares the `email_settings_probe` rate limit |
+
+`GET /api/v1/workspace/email-settings/health/` will be a
+[deprecated alias](/api/stability/#email-deliverability-moves-under-healthemail-4485)
+of the deliverability path.
+
 ## Decimal values
 
 A decimal reaches you in one of two encodings, and, from 0.5, the
