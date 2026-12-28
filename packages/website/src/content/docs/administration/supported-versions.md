@@ -59,7 +59,8 @@ exercised by CI. For Helm versions, see
 TruePPM declares no minimum browser version. The web app is compiled for Chrome
 111, Edge 111, Firefox 114 and Safari 16.4 or later; CI does not test those
 minimum versions. CI runs the browser builds that ship with its pinned
-Playwright release, against mocked API responses.
+Playwright release. The end-to-end suite runs against mocked API responses. A
+smaller Chromium integration suite runs against a real API.
 
 | Browser engine | From 0.5 |
 |---|---|
