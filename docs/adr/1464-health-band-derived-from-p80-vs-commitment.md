@@ -16,7 +16,8 @@ Accepted (2026-12-27)
 > - **The per-band counts on My Work's "My projects" strip stay.** They cover only the
 >   reader's own projects, so they are a personal view and not the workspace total that
 >   Decision 5 leaves to Enterprise. The Work list still shows no counts.
-> - **A token may not move the line health is measured against, by any route.** The guard on
+> - **A token may not move the line health is measured against.** Two related paths stay
+>   open and are tracked in #5584 (last ruling below). The guard on
 >   `Project.commitment_date` was not enough, because sources 1 and 3 were still writable.
 >   Committing a plan, activating a baseline, deleting the active one, writing a program's
 >   `target_date`, and importing an active baseline all take a person. So does moving a
@@ -53,7 +54,12 @@ Accepted (2026-12-27)
 >   reload never replaces a program that contains a live real project.
 > - **Creating a project in a dated program stays open to a token.** The new project is
 >   measured against the program's date, and the committed one stays beside it with its
->   own band, so the program's worst-child band does not improve.
+>   own band, so creating alone does not improve the program's worst-child band.
+> - **Two token paths stay open, tracked in #5584 (2026-12-27).** (1) A token can move a
+>   project that has its own commitment date or an active baseline out of its program and
+>   create a new project there. The program's band can then read on track, while the moved
+>   project stays critical. (2) A token can archive a committed project. That hides it from
+>   the My Work health list; the bands do not change.
 >
 > **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from

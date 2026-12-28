@@ -321,7 +321,10 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
 - **API tokens can no longer write `health`.** A script that sets it will get a 403,
   and so will a token importing a program document that carries a health report, a
   commitment date or an active baseline.
-- **API tokens can no longer move the date health is measured against.** These calls will
+- **API tokens can no longer move the date health is measured against.** Two related paths
+  stay open ([#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584)): a token can move a
+  committed project out of its program and create a new one there, and can archive a
+  committed project. These calls will
   return a 403 for a token: committing a plan (`POST /projects/{id}/commit/`), activating
   a baseline, deleting the active baseline, and writing a program's `target_date`. So will
   moving a project between programs, or deleting, splitting or restoring a program, when

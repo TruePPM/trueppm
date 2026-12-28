@@ -176,7 +176,8 @@ commitment**, offered on the health badge when a project has no commitment and i
 [getting started checklist](/features/getting-started-checklist/). When that date is the one
 in use, the badge offers **Change commitment**, which also clears it. It is the
 `commitment_date` field on the project. API tokens can't set it, or
-[move the commitment any other way](/administration/rbac/#health-report-and-commitment-date).
+take the
+[other actions that move the commitment](/administration/rbac/#health-report-and-commitment-date).
 
 ## Project health
 

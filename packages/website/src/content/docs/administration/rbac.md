@@ -82,7 +82,8 @@ commitment is the date the health band is measured against. Confirming reports i
 applies the same rule to each project separately.
 
 The commitment can also come from the active baseline or the program's target date, so
-every other way to move it is closed to API tokens too. The roles below don't change:
+the actions below that move it are closed to API tokens too. Two related paths stay open
+(see after the table). The roles below don't change:
 
 | Action | A person needs | API token |
 |---|---|---|
@@ -112,6 +113,15 @@ Deleting a project is covered because a replacement would not carry the same dat
 program with a target date, a new project is measured against that date, so deleting a
 late project and creating it again could read **On track**. A token can still delete a
 project that has no commitment, and can still create projects.
+
+Two token paths will stay open in 0.5 and are tracked in
+[#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584):
+
+- A token can move a project that has its own commitment date or an active baseline out of
+  its program, then create a new project in that program. The program's band can then read
+  **On track**, while the moved project stays **Critical**.
+- A token can archive a committed project. That will hide it from the health list on My
+  Work. No band changes.
 
 ### The one program fact a project role reaches
 
