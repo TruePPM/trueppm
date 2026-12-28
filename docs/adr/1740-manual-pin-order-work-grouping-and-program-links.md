@@ -125,9 +125,9 @@ as is a program row whose own `my_role` is null. The demo strip, the header, the
 tree, the `/programs` cards and the settings "Program" tabs follow the same rule. A picker
 or palette, where a row exists only to be opened, leaves the program out instead.
 A project whose program is not in the reader's list now shows under that program's name.
-**Option (b)**, a read-only grant on the program for project members, is **not** decided
-here. It widens who can read program data and stays open on #558. If it is taken,
-`can_open_program` turns true and no client changes.
+**Option (b)**, a read-only grant on the program for project members, is **not** taken. On
+2026-12-28 the maintainer decided that plain text is the answer to #558 and that read
+access to the parent program is not widened.
 
 ### 5. Two levels is a position, not a gap
 
@@ -148,7 +148,7 @@ project, phases already nest to any depth.
 | Drag and drop plus buttons | Familiar on desktop | Two paths to maintain; the buttons are needed anyway |
 | Arrange inside the rail | Edit where you look | No rail on a phone, 64px at laptop width, seven rows only |
 | Client infers access from `GET /programs/` | No API change | Wrong past the page limit and for WORKSPACE programs |
-| #558 option (b) | Context for every project member | Widens read access; the maintainer's decision |
+| #558 option (b) | Context for every project member | Widens read access; declined by the maintainer (2026-12-28) |
 
 ## Consequences
 

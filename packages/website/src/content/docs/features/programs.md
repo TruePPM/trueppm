@@ -38,6 +38,9 @@ The **/programs** page lists every program you belong to as a card grid. Once
 the directory grows past a handful of programs, three header controls will help
 you find the right one without scrolling the whole wall:
 
+In 0.5, a workspace-visible program you are not in will be listed as **Not a member**,
+with no link and no pin, and the command palette will leave it out.
+
 ![The Programs directory showing the Atlas Platform Launch card with its three projects and the Load demo data button](../../../assets/screenshots/programs.webp)
 
 - **Filter** — type in the search box to narrow the cards by program name, code,
