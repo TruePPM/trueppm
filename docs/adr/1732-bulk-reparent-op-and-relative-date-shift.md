@@ -90,8 +90,9 @@ After that the row is an ordinary absolute write: the sprint date lock, the comm
 guard, the project-start pull and the rule that a start on or before today marks the task
 in progress all apply.
 
-**A shift is not safe to repeat.** Every other op converges when it is resent; this one
-moves the row again. `Idempotency-Key` is the replay guarantee of this endpoint
+**A shift is not safe to repeat.** Resending a move or an ordinary update gives the same
+result. Resending a shift, or a `create` without an id, does not: the shift moves the row
+again. `Idempotency-Key` is the replay guarantee of this endpoint
 (ADR-0772 §5), and the schema and the docs tell a client to send one with a shift. The key
 stays optional, as it is for a `create` without an id.
 

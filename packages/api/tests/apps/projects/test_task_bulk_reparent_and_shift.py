@@ -359,6 +359,19 @@ def test_one_batch_moves_and_updates_the_same_rows(
     ) == {7}
 
 
+def test_updating_a_row_a_move_carried_keeps_its_new_path(
+    owner: APIClient, project: Project
+) -> None:
+    """The child is not named by the move, so only a re-read gives it its new path."""
+    t = _tasks(project, "1", "1.1", "1.1.1", "2")
+    update = {"op": "update", "id": str(t["1.1.1"].pk), "data": {"duration": 7}}
+    r = _bulk(owner, project, [_move(t["1.1"], t["2"]), update])
+
+    assert r.data["rejected"] == [], r.data
+    assert _shape(project) == {"T1": "1", "T2": "2", "T1.1": "2.1", "T1.1.1": "2.1.1"}
+    assert Task.objects.get(pk=t["1.1.1"].pk).duration == 7
+
+
 def test_two_moves_of_one_row_are_refused(owner: APIClient, project: Project) -> None:
     t = _tasks(project, "1", "2", "3")
     assert _bulk(owner, project, [_move(t["3"], t["1"]), _move(t["3"], t["2"])]).status_code == 400

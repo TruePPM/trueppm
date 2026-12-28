@@ -989,8 +989,9 @@ export interface BulkCreateOperation {
 export interface BulkAppliedEntry {
   index: number;
   id: string;
-  op: 'create' | 'update' | 'delete';
-  outcome: 'created' | 'updated' | 'deleted';
+  op: 'create' | 'update' | 'delete' | 'reparent';
+  /** `unchanged` is a reparent of a task already under that parent (ADR-1732). */
+  outcome: 'created' | 'updated' | 'unchanged' | 'deleted';
 }
 
 /**
@@ -1133,6 +1134,11 @@ export interface TaskBulkResponse {
    * reachable from the browser at the moment the receipt renders.
    */
   can_undo: boolean;
+  /**
+   * The undo ledger row for this batch's `reparent` ops (ADR-1732). Null when the
+   * batch moved nothing. `can_undo` does not describe it.
+   */
+  structural_operation_id: string | null;
 }
 
 /**

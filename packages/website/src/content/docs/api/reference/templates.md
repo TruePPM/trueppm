@@ -430,8 +430,9 @@ move too.
 - The result will be treated like a date you sent. A start on or before today will mark a
   task that has not started as in progress.
 
-**Send an `Idempotency-Key` with a shift.** Resending any other operation gives the same
-result. Resending a shift will move the task again.
+**Send an `Idempotency-Key` with a shift, and with a `create` without an `id`.** Resending
+a move or an ordinary update gives the same result. Resending a shift will move the task
+again, and resending a `create` without an `id` will not give the same result.
 
 #### Reading the result
 
