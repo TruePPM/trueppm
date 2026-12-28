@@ -1,7 +1,7 @@
 """The batch ledgers a project's batch list reads (ADR-0810 amendment, #3392).
 
 ``projects`` sits below the importers, so it cannot name their models. An app above it
-adds its own ledger with :func:`register_batch_ledger` from ``AppConfig.ready``.
+adds its own ledger with :func:`add_batch_ledger` from ``AppConfig.ready``.
 """
 
 from __future__ import annotations
@@ -86,6 +86,6 @@ LEDGERS: dict[str, BatchLedger] = {
 }
 
 
-def register_batch_ledger(kind: BatchOperationKind, ledger: BatchLedger) -> None:
+def add_batch_ledger(kind: BatchOperationKind, ledger: BatchLedger) -> None:
     """Add another app's ledger to the list. Safe to call twice, as ``ready`` can be."""
     LEDGERS[kind.value] = ledger

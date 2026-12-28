@@ -337,7 +337,7 @@ call and reverse nothing, and an offer that does nothing is what #3392 asked to 
 names follow the changelog's rule: Admin and above see everyone, others only themselves.
 
 `projects` sits below the importers, so it does not name their models: `csvimport` adds its
-ledger through `register_batch_ledger()` (`apps/projects/batch_ledgers.py`) at start-up.
+ledger through `add_batch_ledger()` (`apps/projects/batch_ledgers.py`) at start-up.
 
 The list is bounded by the retention setting for all five kinds, so a template or import row
 that outlives the window (neither has a purge) does not appear without its siblings.

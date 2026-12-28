@@ -6,13 +6,13 @@ from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
 from trueppm_api.apps.projects.batch_ledgers import (
     BatchLedger,
     BatchOperationKind,
-    register_batch_ledger,
+    add_batch_ledger,
 )
 
 
 def register() -> None:
     """Called from ``AppConfig.ready``. A running or failed import wrote nothing to undo."""
-    register_batch_ledger(
+    add_batch_ledger(
         BatchOperationKind.CSV_IMPORT,
         BatchLedger(
             rows=lambda: (

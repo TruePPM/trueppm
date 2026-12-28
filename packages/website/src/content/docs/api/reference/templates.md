@@ -531,7 +531,10 @@ A batch that changed existing tasks will also return `bulk_edit_operation_id` (f
 values and owners each task had before the batch, on every task nobody has changed
 since. The role floor, the archived-project refusal and the retention window will be
 the same, and `can_undo` will answer for both ids. A batch that both creates and edits
-returns both ids, each with its own undo. Three things will not be reversed:
+returns both ids, each with its own undo. `GET /api/v1/bulk-edit-operations/` will list
+the ledger rows and `GET /api/v1/bulk-edit-operations/{id}/` will return one, with the
+names of the fields it changed but not their recorded values. Three things will not be
+reversed:
 
 - a project start date that the edit pulled earlier;
 - a person added to the project roster because the edit made them an owner;
