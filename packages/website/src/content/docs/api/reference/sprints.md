@@ -138,6 +138,11 @@ reject responses. It is recorded when the decision is made and never recomputed:
 - `null`: not known. The row is undecided, the system closed it, or it was decided before
   this was recorded. Do not read `null` as either of the others.
 
+A row rejected by closing the sprint with `pending_disposition: "reject"` carries
+`decided_by_name`, `decided_at` and the `decision_reason` "Rejected when the sprint
+closed." Its `decided_via` is read when the close runs, and is `null` if nobody asked for
+the close or that person could no longer decide scope by then.
+
 The `sprint.scope_changed` webhook payload does not carry it.
 
 A sprint (`GET /api/v1/projects/{id}/sprints/`, `GET /api/v1/sprints/{id}/`) carries two

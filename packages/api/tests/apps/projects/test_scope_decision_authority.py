@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -25,17 +26,20 @@ from trueppm_api.apps.projects.models import (
     ScopeChangeStatus,
     ScopeDecisionAuthority,
     Sprint,
+    SprintCloseRequest,
     SprintScopeChange,
     SprintState,
     Task,
 )
 from trueppm_api.apps.projects.services import (
+    SCOPE_REJECTED_AT_CLOSE_REASON,
     SLIP_STALE_ATTR,
     accept_scope_change,
     record_sprint_scope_change,
     reject_scope_change,
     sprint_scope_change_payload,
 )
+from trueppm_api.apps.projects.tasks import close_sprint
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 
 User = get_user_model()
@@ -284,3 +288,59 @@ def test_an_account_with_no_full_name_is_named_by_username(sprint: Sprint, reque
     log = _client(decider).get(f"/api/v1/sprints/{sprint.pk}/scope-changes/")
     (event,) = log.data["events"]
     assert (event["added_by_name"], event["decided_by_name"]) == ("requester", "decider")
+
+
+def _close_rejecting(sprint: Sprint, by: Any) -> None:
+    """Run the real drain: close the sprint with the ``reject`` disposition."""
+    req = SprintCloseRequest.objects.create(
+        sprint=sprint, requested_by=by, carry_over_to="backlog", pending_disposition="reject"
+    )
+    close_sprint.run(str(req.id))
+
+
+@pytest.mark.parametrize(("role", "facet", "expected"), DECIDERS)
+def test_reject_at_close_records_who_when_why_and_capacity(
+    sprint: Sprint, requester: Any, role: int, facet: str | None, expected: str
+) -> None:
+    decider = _user(sprint.project, role, facet)
+    rows = [_injection(sprint, requester, name) for name in ("A", "B")]
+    before = timezone.now()
+
+    _close_rejecting(sprint, decider)
+
+    for row in rows:
+        row.refresh_from_db()
+        assert row.status == ScopeChangeStatus.REJECTED
+        assert row.decided_by_id == decider.pk
+        assert row.decided_at is not None and row.decided_at >= before
+        assert row.decision_reason == SCOPE_REJECTED_AT_CLOSE_REASON
+        assert row.decided_via == expected
+
+
+def test_reject_at_close_with_no_person_records_time_and_reason(
+    sprint: Sprint, requester: Any
+) -> None:
+    row = _injection(sprint, requester)
+
+    _close_rejecting(sprint, None)
+
+    row.refresh_from_db()
+    assert row.status == ScopeChangeStatus.REJECTED
+    assert row.decided_by_id is None
+    assert row.decided_at is not None
+    assert row.decision_reason == SCOPE_REJECTED_AT_CLOSE_REASON
+    assert row.decided_via is None
+
+
+def test_reject_at_close_leaves_capacity_unknown_when_the_gate_no_longer_passes(
+    sprint: Sprint, requester: Any
+) -> None:
+    """The endpoint gated the request; authority lost before the drain is not invented."""
+    decider = _user(sprint.project, Role.MEMBER, None)
+    row = _injection(sprint, requester)
+
+    _close_rejecting(sprint, decider)
+
+    row.refresh_from_db()
+    assert row.decided_by_id == decider.pk
+    assert row.decided_via is None

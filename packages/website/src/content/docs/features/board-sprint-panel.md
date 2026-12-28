@@ -143,8 +143,10 @@ what was true at the time, so making Dana the Product Owner later does not turn 
 earlier override into a team decision. If you run scope for the team and your decisions
 show as overrides, ask for the Scrum Master or Product Owner facet on the project's team.
 
-A date slip that TruePPM closed itself names nobody, and neither does an addition
-rejected as part of closing the sprint.
+A date slip that TruePPM closed itself names nobody. An addition rejected as part of
+closing the sprint will, from 0.5, name whoever chose to reject at close, with the time and
+the reason "Rejected when the sprint closed." A close that no person asked for records the
+time and reason only.
 
 ### Removals from a running sprint
 

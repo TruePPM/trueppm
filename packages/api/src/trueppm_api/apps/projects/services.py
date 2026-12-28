@@ -4431,6 +4431,8 @@ COMMITMENT_SLIP_STALE_CODE = "commitment_slip_stale"
 SLIP_SUPERSEDED_REASON = "Superseded by a newer proposed change to this task."
 SLIP_SPRINT_CLOSED_REASON = "The sprint closed before a decision; the committed dates were kept."
 SLIP_OTHER_ACCEPTED_REASON = "Not applied: another proposed change to this task was accepted."
+#: ``decision_reason`` of an injection rejected by the close's ``reject`` disposition.
+SCOPE_REJECTED_AT_CLOSE_REASON = "Rejected when the sprint closed."
 #: Attribute on an accepted slip row listing the other slips that accept closed.
 SLIP_CLOSED_SIBLINGS_ATTR = "_commitment_slip_closed_siblings"
 #: Attribute set on a slip row whose accept was refused as stale (the why, as text).
@@ -5275,7 +5277,7 @@ def apply_pending_disposition(sprint: Any, disposition: str, by: Any = None) -> 
         return
 
     if disposition == "reject":
-        _reject_pending_rows(sprint, pending_rows)
+        _reject_pending_rows(sprint, pending_rows, by)
         _notify_scope_change_decided(pending_rows, accepted=False, decider=by, at_close=True)
         return
     _carry_pending_rows(sprint, pending_rows, by)
@@ -5300,7 +5302,7 @@ def _expire_pending_slips(sprint: Any) -> int:
     )
 
 
-def _reject_pending_rows(sprint: Any, pending_rows: list[Any]) -> None:
+def _reject_pending_rows(sprint: Any, pending_rows: list[Any], by: Any) -> None:
     """Reject every pending row, removing the task from the closing sprint.
 
     The team-owned ADMIN gate for reject-on-close is enforced synchronously at the
@@ -5308,13 +5310,30 @@ def _reject_pending_rows(sprint: Any, pending_rows: list[Any]) -> None:
     MEMBER who can close a sprint cannot use the reject disposition to bypass
     ADR-0102 §3. By the time this drains we are system-initiated, so the per-row
     reject is done inline (a ``None`` actor would 403 in ``reject_scope_change``).
+
+    ``by`` is the person who chose the disposition, or None for a system close (or
+    a requester deleted since). The time and reason are recorded either way. The
+    close request does not carry the capacity ``by`` passed the endpoint gate in,
+    so ``decided_via`` is resolved by the same gate now, when the row is decided;
+    if ``by`` no longer passes it, the capacity stays null ("not known"). No
+    decision note is written: the reason is TruePPM's, not the decider's.
     """
     from trueppm_api.apps.projects.models import ScopeChangeStatus, Task
+
+    try:
+        decided_via = assert_scope_gate_for_project(sprint.project_id, by).decided_via
+    except ScopeAcceptForbidden:
+        decided_via = None
+    decided_at = timezone.now()
 
     for row in pending_rows:
         task = Task.objects.select_for_update().filter(pk=row.task_id).first()
         row.status = ScopeChangeStatus.REJECTED
-        row.save(update_fields=["status"])
+        row.decided_by = by
+        row.decided_at = decided_at
+        row.decision_reason = SCOPE_REJECTED_AT_CLOSE_REASON
+        row.decided_via = decided_via
+        row.save(update_fields=_DECISION_FIELDS)
         if task is None:
             continue
         # Reject means the injection never joins the commitment — clear the
