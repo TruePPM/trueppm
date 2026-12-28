@@ -38,6 +38,12 @@ from trueppm_api.apps.projects.models import Project
 from trueppm_api.apps.projects.schema_migrations import migrate_payload
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.dateparse import parse_datetime
+from trueppm_api.core.deprecation import (
+    CONTRACT_05_DEPRECATED_AT,
+    CONTRACT_05_SUNSET,
+    Deprecation,
+    mark_deprecated,
+)
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
 from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.core.request_body import object_body
@@ -970,7 +976,7 @@ class WorkspaceEmailTestView(IdempotencyMixin, APIView):
 
 
 class WorkspaceEmailHealthView(APIView):
-    """``GET /api/v1/workspace/email-settings/health/`` — SPF/DKIM/DMARC posture.
+    """``GET /api/v1/health/email/deliverability/`` — SPF/DKIM/DMARC posture.
 
     Live, bounded DNS TXT lookups on the persisted From-address domain (never a
     domain from request input). Operator-gated and tightly throttled — the
@@ -981,9 +987,43 @@ class WorkspaceEmailHealthView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "email_settings_probe"
 
-    @extend_schema(responses={200: WorkspaceEmailHealthSerializer})
+    @extend_schema(
+        summary="Email deliverability (SPF, DKIM, DMARC)",
+        responses={200: WorkspaceEmailHealthSerializer},
+    )
     def get(self, request: Request) -> Response:
         from .email_health import check_deliverability
 
         obj = WorkspaceEmailSettings.load()
         return Response(check_deliverability(obj.from_email, obj.dkim_selector))
+
+
+#: Email health shipped in 0.4 under two paths. ``/health/email/`` is the one home
+#: (#4485): it carries the Prometheus gauges a scrape job already points at, so the
+#: DNS posture read, which only the web client consumes, is the one that moves.
+EMAIL_HEALTH_ALIAS_DEPRECATION = Deprecation(
+    deprecated_at=CONTRACT_05_DEPRECATED_AT,
+    sunset=CONTRACT_05_SUNSET,
+    replacement="/api/v1/health/email/deliverability/",
+)
+
+
+class LegacyWorkspaceEmailHealthView(WorkspaceEmailHealthView):
+    """GET ``/api/v1/workspace/email-settings/health/`` — deprecated alias (#4485).
+
+    Subclasses the canonical view so the permission classes, the throttle scope (and
+    so the shared per-user bucket) and the body cannot drift; only the headers differ.
+    """
+
+    @extend_schema(
+        summary="Email deliverability (deprecated alias)",
+        description=(
+            "Deprecated alias of `GET /api/v1/health/email/deliverability/`, with an "
+            "identical body. Responses carry `Deprecation`, `Sunset` and a `Link` to "
+            "the replacement. Earliest removal: 0.6."
+        ),
+        deprecated=True,
+        responses={200: WorkspaceEmailHealthSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return mark_deprecated(super().get(request), EMAIL_HEALTH_ALIAS_DEPRECATION)

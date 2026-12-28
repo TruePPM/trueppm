@@ -587,6 +587,21 @@ and both parameters will be `deprecated: true` in the schema.
 | Earliest removal | 0.6 |
 | Migration | send `start` and `end` |
 
+### Email deliverability moves under `health/email` (#4485)
+
+0.4 served email health under two paths: the delivery gauges at
+`GET /api/v1/health/email/` and the SPF/DKIM/DMARC posture at
+`GET /api/v1/workspace/email-settings/health/`. From 0.5 both will live under
+`health/email/`: the gauges stay where they are, and the posture will be served at
+`GET /api/v1/health/email/deliverability/`. The two return different data and are not merged.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | identical body, permissions and rate limit; responses will carry `Deprecation`, `Sunset` and `Link: </api/v1/health/email/deliverability/>; rel="successor-version"`; the operation will be `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | read `GET /api/v1/health/email/deliverability/` |
+
 ### `q` on the search endpoints (#4480)
 
 From 0.5 these endpoints will take their search text as `search`, the
@@ -1077,6 +1092,16 @@ role that was valid before is still valid.
 | Behavior during the window | none — the component is replaced in the same release |
 | Wire values | unchanged; the Community edition still sends and accepts only `1`, `100`, `200`, `300`, `400` |
 | Migration | type role fields as an integer, not as a five-member enum. Compare with `>=` against the built-in ordinals, and accept any integer from 1 to 400 |
+
+## Held for the 1.0 API freeze
+
+These moves are planned for the 1.0 freeze. Nothing here is deprecated yet, and each
+current path keeps working until the move ships with its
+[deprecation window](#deprecation-window--notice).
+
+| Today | At 1.0 | Why |
+|---|---|---|
+| `/api/v1/health/retention/`, `health/retention/impact/`, `health/retention/runs/` | `/api/v1/workspace/retention/`, `workspace/retention/impact/`, `workspace/retention/runs/`, served on both paths during the window | retention policy is configuration, not health (tracked in #2844) |
 
 ## Bare-array list ceiling
 

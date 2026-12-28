@@ -1878,7 +1878,7 @@ function ProjectViewsTier({
   // rows are IDENTICAL to a verb band's — same type, weight, color, height, icon and
   // active state — because the distinction is carried by the container (rule + raised
   // ground + pinned position), never by contrast, size, weight or opacity. Each of those
-  // reads as "less important" in DS v1.0 and three of them read as "unavailable"; Settings
+  // reads as "less important" in the design system and three of them read as "unavailable"; Settings
   // is neither. Sharing the renderer is what makes that impossible to drift.
   const viewRow = (view: string, onRaisedGround = false) => {
     const Icon = VIEW_TAB_META[view].Icon;

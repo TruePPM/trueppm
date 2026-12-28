@@ -112,7 +112,7 @@ export function ProjectPickerRadioList({
               </span>
               {/*
                 Methodology leads the meta line rather than getting its own chip
-                (#3644). A chip is a color-encoded categorical, and DS v1.0
+                (#3644). A chip is a color-encoded categorical, and the design system
                 reserves color for meaning (red = critical, amber = at risk, …);
                 methodology is not a health axis, so a colored chip would recruit
                 a semantic channel for a non-semantic fact. Here it is also part

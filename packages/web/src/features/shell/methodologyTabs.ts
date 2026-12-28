@@ -102,7 +102,7 @@ export type ViewGroupId = 'PLAN' | 'DELIVER' | 'TRACK' | 'WORKSPACE';
  *
  * Everything else about the two is identical **on purpose** — type, weight, color, height,
  * icon, active state. The distinction is never carried by contrast, size, weight or
- * opacity: each of those reads as "less important" in DS v1.0 and three of them read as
+ * opacity: each of those reads as "less important" in the design system and three of them read as
  * "unavailable". WORKSPACE is not less important (a self-hoster lives in Settings in week
  * one), it is *elsewhere* — so the rail says elsewhere by changing the floor, not by
  * fading the furniture.

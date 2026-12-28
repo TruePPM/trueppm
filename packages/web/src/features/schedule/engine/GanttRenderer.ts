@@ -312,7 +312,7 @@ export const COLOR = {
   // bar palette lacks live here; closed/merged/unknown reuse the bar stops
   // (barCritical/barComplete/textSecondary) via LINK_DOT_FILL — same hue mapping
   // as the DOM badge. Darker 600/700 stops so the solid fill reads on the white
-  // surface (brand §15 — strong fill, never white-on-color; the dot carries no text).
+  // surface (strong fill, never white-on-color; the dot carries no text).
   linkDraft: ORANGE_700, // semantic-at-risk (orange-700)
   linkOpen: '#15803D', // semantic-on-track (green-700)
   // Drag-to-link preview line + valid-target ring (#1666). brand-primary =
@@ -394,7 +394,7 @@ export const COLOR_DARK: ColorPalette = {
   // In dark mode the bar fills are the 400 stops (sage-400 #66B998, blue-400,
   // red-400) — light enough that white in-bar text fails WCAG 1.4.3 (white on
   // sage-400 ≈ 2.27:1). Near-black reads on every 400 fill (≈15.5:1 on sage-400),
-  // so the dark-surface chip/initial text is ink, not white (brand SKILL §11,
+  // so the dark-surface chip/initial text is ink, not white (brand skill, "Contrast on colored fills",
   // issue #1032). Light mode keeps white because its fills are the darker
   // 500/600 stops.
   chipTextOnSurface: '#1A1917',

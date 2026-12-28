@@ -16,6 +16,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import override_settings
+from django.urls import resolve
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -31,12 +32,14 @@ from trueppm_api.apps.notifications.models import (
 )
 from trueppm_api.apps.projects.models import Calendar, Project
 from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
+from trueppm_api.core.deprecation import CONTRACT_05_DEPRECATED_AT, CONTRACT_05_SUNSET
 
 User = get_user_model()
 
 URL = "/api/v1/workspace/email-settings/"
 TEST_URL = "/api/v1/workspace/email-settings/send-test/"
-HEALTH_URL = "/api/v1/workspace/email-settings/health/"
+HEALTH_URL = "/api/v1/health/email/deliverability/"
+LEGACY_HEALTH_URL = "/api/v1/workspace/email-settings/health/"
 
 
 # ---------------------------------------------------------------------------
@@ -979,6 +982,25 @@ def test_health_endpoint_superuser_gated(
         },
     )
     assert admin_client.get(HEALTH_URL).status_code == 403
+    assert admin_client.get(LEGACY_HEALTH_URL).status_code == 403
     resp = operator_client.get(HEALTH_URL)
     assert resp.status_code == 200
     assert resp.data["spf"] == "pass"
+    assert "Deprecation" not in resp
+
+    # The 0.4 path keeps answering with the same body, flagged deprecated (#4485).
+    legacy = operator_client.get(LEGACY_HEALTH_URL)
+    assert legacy.status_code == 200
+    assert legacy.json() == resp.json()
+    assert legacy["Deprecation"] == CONTRACT_05_DEPRECATED_AT
+    assert legacy["Sunset"] == CONTRACT_05_SUNSET
+    assert legacy["Link"] == f'<{HEALTH_URL}>; rel="successor-version"'
+
+
+def test_legacy_email_health_alias_cannot_drift_from_the_canonical_gate() -> None:
+    """Same permissions and the same throttle scope, so the alias shares the bucket."""
+    canonical = resolve(HEALTH_URL).func.view_class
+    legacy = resolve(LEGACY_HEALTH_URL).func.view_class
+    assert legacy.permission_classes == canonical.permission_classes
+    assert legacy.throttle_classes == canonical.throttle_classes
+    assert legacy.throttle_scope == canonical.throttle_scope

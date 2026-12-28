@@ -940,10 +940,15 @@ Only `/api/v1/health/` is anonymous under the `/api/v1/health/` prefix; a test p
 that. Every other path beneath it (`beat`, `system`, `dead-letter`, `email`, and the
 `retention` and `telemetry/test` routes, some of which write) needs a workspace
 operator, so none of them can serve as a probe target and none should be exposed to
-the internet for that purpose. The `/api/v1/health/email/` Prometheus gauges and the
-JSON `GET /api/v1/workspace/email-settings/health/` card are different surfaces for
-different readers (a scraper and the settings page), not duplicates, so neither is
-deprecated in favor of the other.
+the internet for that purpose.
+
+:::note[Ships in 0.5]
+Email health will have one home. The Prometheus gauges stay at
+`/api/v1/health/email/`, and the JSON SPF/DKIM/DMARC posture the settings page reads
+will be served at `/api/v1/health/email/deliverability/` (workspace operator only).
+The old path, `/api/v1/workspace/email-settings/health/`, will remain as a
+[deprecated alias](/api/stability/#email-deliverability-moves-under-healthemail-4485).
+:::
 
 :::caution[`/api/v1/readyz` has no trailing slash]
 Every sibling path on this page ends in `/`. This one does not, and Django will

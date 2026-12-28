@@ -221,6 +221,7 @@
 -------  GET api/v1/health/beat/::get
 -------  GET api/v1/health/dead-letter/::get
 -------  GET api/v1/health/email/::get
+-------  GET api/v1/health/email/deliverability/::get
 -------  GET api/v1/health/retention/::get
 -------  GET api/v1/health/retention/impact/::get
 -------  GET api/v1/health/system/::get

@@ -1,12 +1,15 @@
 # Design system context
 
+> ⚠️ **Superseded by [`docs/design/v2-golden-standard.md`](../../v2-golden-standard.md) ([ADR-0126](../../../adr/0126-design-system-v2-surface-model.md)).**
+> The tokens below are the pre-v2 values, including a retired green primary.
+> Kept for historical context only; do not reconcile code to them.
+
 Read this first. Every spec in this package assumes the conventions below.
 
 ## Tokens
 
 Source: `apps/web/src/styles/tokens.css` (or wherever the project's design
-tokens live). The values below are authoritative; if the codebase has
-drifted, reconcile *to* these values, not away from them.
+tokens live).
 
 ```
 --brand-primary:        #1C6B3A      forest green — primary actions, focus, selection

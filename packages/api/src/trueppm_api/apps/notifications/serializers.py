@@ -1168,7 +1168,7 @@ class WorkspaceEmailSettingsDocumentSerializer(WorkspaceEmailSettingsSerializer)
 
 
 class WorkspaceEmailHealthSerializer(serializers.Serializer[Any]):
-    """Response of ``GET .../workspace/email-settings/health/`` (``HealthResult``, #3448)."""
+    """Response of ``GET .../health/email/deliverability/`` (``HealthResult``, #3448)."""
 
     available = serializers.BooleanField()
     domain = serializers.CharField(allow_blank=True)
