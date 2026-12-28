@@ -25,6 +25,13 @@ import {
   SettingsHeadingLevelContext,
   useSettingsHeadingLevel,
 } from './SettingsSectionContext';
+import {
+  revealSettingsField,
+  settingsFieldHref,
+  settingsFieldMatches,
+  settingsFieldsFor,
+  type SettingsField,
+} from './settingsFields';
 import { SettingsSectionErrorBoundary } from './SettingsSectionErrorBoundary';
 import { settingsDocsSlug } from './settingsDocs';
 import { docsUrl } from '../../lib/docsUrl';
@@ -296,7 +303,7 @@ export function SettingsShell({
   children,
 }: SettingsShellProps) {
   const navigate = useNavigate();
-  const { hash, pathname } = useLocation();
+  const { hash, pathname, search } = useLocation();
 
   // Below md: the 240px rail eats 64% of a 375px phone. Render the rail on
   // md+/desktop and a compact mobile header (scope + context + section select)
@@ -437,6 +444,22 @@ export function SettingsShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, inlineIds.join(','), scrollTo, anchorAliases, navigate]);
 
+  // Field deep link (`?field=<label>#<section>`, #2324). The param is dropped
+  // once handled, so picking the same field again works.
+  const fieldParam = new URLSearchParams(search).get('field');
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!fieldParam || !root) return;
+    const section = root.querySelector<HTMLElement>(
+      `[data-settings-section="${CSS.escape(hash.replace(/^#/, ''))}"]`,
+    );
+    return revealSettingsField(section ?? root, fieldParam, () => {
+      const rest = new URLSearchParams(window.location.search);
+      rest.delete('field');
+      void navigate({ search: rest.toString(), hash }, { replace: true });
+    });
+  }, [fieldParam, hash, navigate]);
+
   // Ticker drives the "Saved [time]" footer re-render so "just now" → "1m ago".
   const [, setSavedTick] = useState(0);
   useEffect(() => {
@@ -564,6 +587,39 @@ export function SettingsShell({
     [guardedNavigate, navigate, handleSectionNav],
   );
 
+  // Field-level matches (#2324), per rail item. Only items in this rail are
+  // asked, so a field is never offered for a section the caller cannot see.
+  const visibleSectionIds = useMemo(
+    () => new Set(navGroups.flatMap((g) => g.items.map((i) => i.id))),
+    [navGroups],
+  );
+  const fieldMatches = useCallback(
+    (itemId: string): SettingsField[] => {
+      const q = railFilter.trim();
+      if (!q) return [];
+      return settingsFieldsFor(scope, itemId, visibleSectionIds).filter((f) =>
+        settingsFieldMatches(f, q),
+      );
+    },
+    [railFilter, scope, visibleSectionIds],
+  );
+
+  const goToField = useCallback(
+    (item: SettingsNavItem, field: SettingsField) => {
+      const base = item.to ?? `#${item.id}`;
+      const href = settingsFieldHref(base, field.label);
+      // An in-page target keeps the current pathname, so nothing can be lost.
+      if (!item.to || base.split('#')[0] === pathname) {
+        const [query, anchor] = href.slice(href.indexOf('?')).split('#');
+        if (!item.to) scrollTo(item.id);
+        void navigate({ search: query, hash: anchor ? `#${anchor}` : '' }, { replace: true });
+      } else if (!guardedNavigate(href)) {
+        void navigate(href);
+      }
+    },
+    [pathname, scrollTo, navigate, guardedNavigate],
+  );
+
   // Rail filter (#2320): case-insensitive substring over label + keywords. Groups
   // with no surviving item are dropped whole (their heading too). An empty query
   // returns every group unchanged.
@@ -573,12 +629,14 @@ export function SettingsShell({
     return navGroups
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) =>
-          `${item.label} ${item.keywords ?? ''}`.toLowerCase().includes(trimmedRailFilter),
+        items: group.items.filter(
+          (item) =>
+            `${item.label} ${item.keywords ?? ''}`.toLowerCase().includes(trimmedRailFilter) ||
+            fieldMatches(item.id).length > 0,
         ),
       }))
       .filter((group) => group.items.length > 0);
-  }, [navGroups, trimmedRailFilter]);
+  }, [navGroups, trimmedRailFilter, fieldMatches]);
 
   const railFilterHasMatches = filteredNavGroups.length > 0;
 
@@ -588,12 +646,17 @@ export function SettingsShell({
   const handleRailFilterEnter = useCallback(() => {
     const first = filteredNavGroups[0]?.items[0];
     if (!first) return;
-    activateItem(first);
+    // A query that does not name the section but does name a control goes to it.
+    const field = first.label.toLowerCase().includes(trimmedRailFilter)
+      ? undefined
+      : fieldMatches(first.id)[0];
+    if (field) goToField(first, field);
+    else activateItem(first);
     if (!first.to) {
       setRailFilter('');
       railFilterInputRef.current?.focus();
     }
-  }, [filteredNavGroups, activateItem]);
+  }, [filteredNavGroups, activateItem, goToField, fieldMatches, trimmedRailFilter]);
 
   return (
     <div className="flex h-full min-h-0">
@@ -771,7 +834,8 @@ export function SettingsShell({
                         ? 'font-semibold text-neutral-text-primary bg-neutral-surface-sunken -ml-0.5 pl-[9px] border-l-2 border-brand-primary'
                         : 'text-neutral-text-secondary hover:text-neutral-text-primary',
                     ].join(' ');
-                    return (
+                    const fields = fieldMatches(item.id);
+                    const itemButton = (
                       <button
                         key={item.id}
                         type="button"
@@ -832,6 +896,25 @@ export function SettingsShell({
                           </svg>
                         )}
                       </button>
+                    );
+                    if (fields.length === 0) return itemButton;
+                    return (
+                      <Fragment key={item.id}>
+                        {itemButton}
+                        <ul aria-label={`Matching settings in ${item.label}`}>
+                          {fields.map((field) => (
+                            <li key={field.label}>
+                              <button
+                                type="button"
+                                onClick={() => goToField(item, field)}
+                                className="w-full rounded-control py-1 pl-9 pr-2.5 text-left text-xs text-neutral-text-secondary hover:text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                              >
+                                {field.label}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -1716,7 +1799,10 @@ export function FieldRow({ label, hint, help, children, error, errorId }: FieldR
       : children;
 
   return (
-    <div className="grid grid-cols-1 gap-2 md:gap-6 md:grid-cols-[240px_1fr] py-3.5 border-b border-neutral-border/55 items-start">
+    <div
+      data-settings-field={label}
+      className="grid grid-cols-1 gap-2 md:gap-6 md:grid-cols-[240px_1fr] py-3.5 border-b border-neutral-border/55 items-start"
+    >
       <div>
         <div className="flex items-center gap-1.5">
           <div className="text-[13px] font-medium text-neutral-text-primary">{label}</div>

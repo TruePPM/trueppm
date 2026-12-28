@@ -6,6 +6,12 @@
 import { ME_SETTINGS_LINKS } from '@/features/me/MeSettingsSubNav';
 import { buildProgramSettingsNav } from '@/features/settings/programSettingsNav';
 import { buildProjectSettingsNav } from '@/features/settings/projectSettingsNav';
+import {
+  settingsFieldHref,
+  settingsFieldMatches,
+  settingsFieldsFor,
+  type SettingsFieldScope,
+} from '@/features/settings/settingsFields';
 import { READ_ONLY_BADGE } from '@/features/settings/readOnlyBadge';
 import type { SettingsNavGroup, SettingsNavItem } from '@/features/settings/SettingsShell';
 import { buildWorkspaceNavGroups } from '@/features/settings/workspace/workspaceNav';
@@ -81,6 +87,63 @@ export function buildSettingsSections(
   return items;
 }
 
+/**
+ * One row per control (#2324), from the same registry the rail filter reads.
+ * Gated by the section lists above: a field whose section the caller is not
+ * offered is not listed.
+ */
+export function buildSettingsFields(
+  isWorkspaceAdmin: boolean,
+  entity: EntitySettings | null,
+  go: (path: string) => () => void,
+): CommandItem[] {
+  const items: CommandItem[] = [];
+  const add = (
+    scope: SettingsFieldScope,
+    sections: SettingsNavItem[],
+    idPrefix: string,
+    detail: string,
+    href: (section: SettingsNavItem) => string | undefined,
+  ) => {
+    const visible = new Set(sections.map((s) => s.id));
+    for (const section of sections) {
+      const base = href(section);
+      if (!base) continue;
+      for (const field of settingsFieldsFor(scope, section.id, visible)) {
+        items.push({
+          id: `${idPrefix}:${section.id}:field:${field.label}`,
+          label: field.label,
+          group: 'settingField',
+          tag: 'Settings',
+          detail: `${detail} · ${section.label}`,
+          detailNotSearched: true,
+          keywords: field.keywords,
+          run: go(settingsFieldHref(base, field.label)),
+        });
+      }
+    }
+  };
+  if (entity) {
+    add(
+      entity.scope,
+      entity.navGroups.flatMap((g) => g.items),
+      `settings:${entity.scope}:${entity.id}`,
+      `${SCOPE_LABEL[entity.scope]} · ${entity.name}`,
+      (section) => `${entity.path}#${section.id}`,
+    );
+  }
+  if (isWorkspaceAdmin) {
+    add(
+      'workspace',
+      buildWorkspaceNavGroups({ linked: true }).flatMap((g) => g.items),
+      'settings:ws',
+      'Workspace',
+      (section) => section.to,
+    );
+  }
+  return items;
+}
+
 /** Short queries match nearly every section, which would make the hint constant. */
 const HINT_MIN_QUERY = 3;
 
@@ -96,14 +159,23 @@ export function unlistedEntitySettings(
 ): EntitySettings['scope'][] {
   const q = query.trim().toLowerCase();
   if (q.length < HINT_MIN_QUERY) return [];
-  const answers = (groups: SettingsNavGroup[]) =>
-    groups
-      .flatMap((g) => g.items)
-      .some((s) => `${s.label} ${s.keywords ?? ''}`.toLowerCase().includes(q));
-  const scopes = {
-    project: answers(buildProjectSettingsNav({ showTeamTab: true, iterationSingular: 'Sprint' })),
-    program: answers(buildProgramSettingsNav()),
+  // A section naming the query is a stronger answer than one of its controls, so
+  // a field in the indexed scope does not silence another scope's section.
+  const sectionScopes = {
+    project: buildProjectSettingsNav({ showTeamTab: true, iterationSingular: 'Sprint' }),
+    program: buildProgramSettingsNav(),
   };
-  if (indexed && scopes[indexed]) return [];
-  return (['project', 'program'] as const).filter((s) => s !== indexed && scopes[s]);
+  const answers = (scope: 'project' | 'program', byField: boolean) => {
+    const sections = sectionScopes[scope].flatMap((g) => g.items);
+    const visible = new Set(sections.map((s) => s.id));
+    return sections.some(
+      (s) =>
+        `${s.label} ${s.keywords ?? ''}`.toLowerCase().includes(q) ||
+        (byField &&
+          settingsFieldsFor(scope, s.id, visible).some((f) => settingsFieldMatches(f, q))),
+    );
+  };
+  if (indexed && answers(indexed, false)) return [];
+  const byField = !(indexed && answers(indexed, true));
+  return (['project', 'program'] as const).filter((s) => s !== indexed && answers(s, byField));
 }

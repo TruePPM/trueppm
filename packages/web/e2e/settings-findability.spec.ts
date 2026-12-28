@@ -155,6 +155,41 @@ test.describe('Settings rail filter (#2320)', () => {
   });
 });
 
+test.describe('Field-level search and deep link (#2324)', () => {
+  test('the rail filter finds a control by its synonym and focuses it', async ({ page }) => {
+    await setupProjectSettings(page);
+    await page.goto(`/projects/${PROJECT_ID}/settings`);
+    const filter = page.getByRole('searchbox', { name: 'Filter settings sections' });
+    await expect(page.getByRole('button', { name: 'General', exact: true })).toBeVisible();
+
+    await filter.fill('column limit');
+    await page.getByRole('button', { name: 'Column WIP limits' }).click();
+
+    const link = page.getByRole('link', { name: 'Columns & WIP limits' });
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport();
+    await expect(page).toHaveURL(/#how-this-team-works$/);
+  });
+
+  test('⌘K deep-links to a control and focuses it', async ({ page }) => {
+    await setupProjectSettings(page);
+    await page.goto(`/projects/${PROJECT_ID}/settings`);
+    await expect(page.getByRole('button', { name: 'General', exact: true })).toBeVisible();
+
+    await page.keyboard.press('Control+k');
+    await paletteSearch(page).fill('time zone');
+    await page
+      .getByRole('dialog', { name: 'Command palette' })
+      .getByRole('option', { name: /^Timezone/ })
+      .click();
+
+    const row = page.locator('[data-settings-section="general"] [data-settings-field="Timezone"]');
+    await expect(row).toBeInViewport();
+    await expect(row.locator(':focus')).toHaveCount(1);
+    await expect(page).toHaveURL(/#general$/);
+  });
+});
+
 // ── Feature B: ⌘K settings-section indexing ──────────────────────────────────
 
 test.describe('Command palette settings sections (#2319)', () => {

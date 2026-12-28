@@ -2019,3 +2019,28 @@ describe('<SettingsShell> under shell_v2 (#4800)', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });
+
+describe('<SettingsShell> field-level filter (#2324)', () => {
+  beforeEach(() => {
+    useSettingsSaveStore.getState().reset();
+    mockBreakpoint = 'lg';
+  });
+
+  it('lists matching controls under their section, and Enter goes to the control', () => {
+    renderShell();
+    const filter = screen.getByRole('searchbox', { name: 'Filter settings sections' });
+    fireEvent.change(filter, { target: { value: 'time zone' } });
+    const list = screen.getByRole('list', { name: 'Matching settings in General' });
+    expect(within(list).getByRole('button', { name: 'Timezone' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument();
+  });
+
+  it('offers no control whose section is not in the rail', () => {
+    renderShell();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter settings sections' }), {
+      target: { value: 'who sees cost' },
+    });
+    // `budget` is not in NAV_GROUPS, so its fields stay out.
+    expect(screen.getByText(/No settings match/)).toBeInTheDocument();
+  });
+});

@@ -47,6 +47,8 @@ export type CommandGroup =
   | 'recentSettings'
   | 'jump'
   | 'settings'
+  // Individual controls inside a settings section (#2324), query-only.
+  | 'settingField'
   | 'backlog'
   | 'board'
   | 'action';

@@ -190,6 +190,7 @@ export function ProjectGuardrailsPage({ embedded, docsHref }: SettingsBlockProps
             return (
               <div
                 key={rule}
+                data-settings-field={RULE_LABEL[rule].title}
                 className="grid px-4 py-3 border-b border-neutral-border/55 last:border-b-0 items-start gap-3"
                 style={{ gridTemplateColumns: '2fr 220px' }}
               >

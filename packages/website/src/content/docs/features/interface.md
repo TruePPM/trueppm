@@ -194,6 +194,16 @@ the first match. Clearing it (the **✕**, or Escape) restores the full rail. Th
 is on the desktop rail; on a phone the settings header keeps its **Jump to section**
 menu.
 
+:::note[Ships in 0.5]
+The rail filter and the ⌘K **Settings** results will also find individual controls,
+not only sections: try "column limit", "purge schedule" or "time zone". Matching
+controls appear under their section in the rail, and as **Settings fields** in the
+palette. Picking one scrolls to it, focuses it and outlines it briefly. You will only
+be offered controls in sections you can open. Some controls are found through their
+section only, including those shown only for one saved choice (for example the SMTP
+host of a particular email provider).
+:::
+
 ## The methodology-adaptive context bar
 
 The health cluster is a single bordered unit whose three segments adapt to the
