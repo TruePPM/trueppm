@@ -540,7 +540,12 @@ function ChangesSince({
             <li key={e.id} className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-xs text-p1-text-2">{e.object_kind_label ?? e.object_type}</span>
               <span>{e.object_label}</span>
-              <span className="text-xs text-p1-text-2">{CHANGE_WORD[e.change_type]}</span>
+              <span className="text-xs text-p1-text-2">
+                {/* "Author mode · Baseline v1 · started": nothing was added (ADR-1749). */}
+                {e.object_type === 'baseline_acknowledgment'
+                  ? 'started'
+                  : CHANGE_WORD[e.change_type]}
+              </span>
               <span className="font-mono text-xs text-p1-text-3">
                 {day(e.history_date, 'medium')}
               </span>

@@ -56,7 +56,10 @@ Each row tells you, at a glance:
 - **When** — a relative time ("5m ago", "2d ago").
 - **Who** — the actor's name, shown to **project admins and owners** only. Readers
   below Project Manager (Viewers, Team Members, Resource Managers) see the change
-  itself but not the user, by design (the same rule as Change History).
+  itself but not the user, by design (the same rule as Change History). One exception
+  will ship in 0.5: the row recording that someone
+  [started editing against a baseline](/features/schedule-build-mode/#editing-a-plan-that-has-a-baseline)
+  names that person to every member, because who did it is what the row is for.
 
 Click any row to **jump straight to the affected object** — a task opens its
 detail, a risk opens the Risk register, a sprint opens the sprint list, and a
@@ -83,7 +86,9 @@ cursor so nothing is ever skipped or shown twice.
 
 Activity aggregates the **project-scoped** history tables: tasks, sprints, risks,
 dependencies, task-recurrence rules, the project itself, and the guardrail,
-signal-privacy, and decisions policies. It shares one field policy with the
+signal-privacy, and decisions policies. From 0.5 it will also list each
+person's confirmation that they started editing against a baseline
+(`object_type=baseline_acknowledgment`). It shares one field policy with the
 task drawer's Activity tab, so a change hidden on one surface is hidden on the
 other: **CPM-derived fields** (early/late dates, float, critical-path flag), **sync
 bookkeeping**, low-signal housekeeping columns (sprint reorder ranks, derived

@@ -352,7 +352,8 @@ class ProjectChangelogView(APIView):
         ?since=&object_type=&change_type=&user=&cursor=&page_size=
 
     Aggregates every project-scoped ``django-simple-history`` table (Task, Sprint,
-    Risk, Project, Dependency, TaskRecurrenceRule, and the three policy singletons)
+    Risk, Project, Dependency, TaskRecurrenceRule, the three policy singletons, and
+    baseline acknowledgments)
     into one stream with a **stable keyset cursor** — pass the response's
     ``next_cursor`` back as ``cursor`` to page. The cursor is opaque and safe to
     persist; a malformed cursor returns 400.
@@ -364,6 +365,8 @@ class ProjectChangelogView(APIView):
     (``role >= Role.ADMIN``); the
     ``user=`` filter is likewise honored only for those callers, so the feed can
     never be turned into a per-person activity tracker by a lower-privilege reader.
+    One exception: a ``baseline_acknowledgment`` entry (someone started editing
+    against a baseline, ADR-1749) names its actor to every member.
     The ``predecessor`` and ``successor`` values of a dependency change also read
     "Hidden" when they point at a task in a project the reader has no access to.
 
@@ -371,7 +374,8 @@ class ProjectChangelogView(APIView):
         since        ISO-8601 datetime; inclusive lower bound on the change time.
         object_type  Comma-separated source keys (task, sprint, risk, dependency,
                      project, task_recurrence, guardrail_policy,
-                     signal_privacy_policy, decisions_policy). Default: all.
+                     signal_privacy_policy, decisions_policy,
+                     baseline_acknowledgment). Default: all.
         change_type  Comma-separated: created, updated, deleted. Default: all.
         user         A history_user id (Owner/Admin only; ignored otherwise).
         cursor       Opaque keyset cursor from a prior response's ``next_cursor``.

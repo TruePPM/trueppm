@@ -3,6 +3,7 @@ import { useBaselines } from '@/hooks/useBaselines';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import type { ScheduleAuthorMode } from '@/hooks/useScheduleAuthorMode';
+import { useBaselineAcknowledgment } from './useBaselineAcknowledgment';
 
 function ackKey(userId: string, projectId: string): string {
   return `trueppm.schedule.baselineAck.${userId}.${projectId}`;
@@ -48,11 +49,13 @@ interface BaselinedAuthorGate {
  *
  * The acknowledgment is keyed by baseline **id**, not by project, so capturing
  * and activating a new baseline re-arms it — that is the moment the agreed plan
- * changed, and the only moment the warning says something new. Like the mode
- * itself (`useScheduleAuthorMode`) this is a per-user-per-project client
- * preference: it records that this person saw the sentence, and is not a
- * governance record — the server keeps every baseline regardless, and the
- * durable amend trail is #3150's.
+ * changed, and the only moment the warning says something new.
+ *
+ * The server holds the record (ADR-1749), so it counts on every device and
+ * teammates see it in Activity; `localStorage` is the same answer kept for when
+ * the server cannot be reached. Either one passes. Neither is a governance
+ * record — the server keeps every baseline regardless, and the durable amend
+ * trail is #3150's.
  *
  * An unsettled or failed baselines read asks rather than passing (web rule 392).
  * A warning predicate that reads `undefined` as "no baseline" is silent in
@@ -79,6 +82,11 @@ export function useBaselinedAuthorGate(
 
   const unsettled = projectId !== undefined && (isLoading || isError || baselines === undefined);
   const active = baselines?.find((b) => b.is_active);
+  const { serverAck, record } = useBaselineAcknowledgment(
+    projectId,
+    isDemoReadOnly ? undefined : active?.id,
+    user?.id,
+  );
 
   const requestToggle = useCallback((): boolean => {
     if (isDemoReadOnly) {
@@ -93,19 +101,28 @@ export function useBaselinedAuthorGate(
       toggle();
       return true;
     }
-    if (active && user && readAck(user.id, projectId) === active.id) {
-      toggle();
-      return true;
+    if (active && user) {
+      const localAck = readAck(user.id, projectId) === active.id;
+      if (localAck || serverAck === true) {
+        // A confirm made offline (or before the server kept one) never arrived.
+        if (serverAck === false) record();
+        if (!localAck) writeAck(user.id, projectId, active.id);
+        toggle();
+        return true;
+      }
     }
     setConfirmOpen(true);
     return false;
-  }, [mode, projectId, unsettled, active, user, toggle, isDemoReadOnly]);
+  }, [mode, projectId, unsettled, active, user, toggle, isDemoReadOnly, serverAck, record]);
 
   const confirm = useCallback(() => {
-    if (active && user && projectId !== undefined) writeAck(user.id, projectId, active.id);
+    if (active && user && projectId !== undefined) {
+      writeAck(user.id, projectId, active.id);
+      record();
+    }
     setConfirmOpen(false);
     if (mode === 'read') toggle();
-  }, [active, user, projectId, mode, toggle]);
+  }, [active, user, projectId, mode, toggle, record]);
 
   const cancel = useCallback(() => setConfirmOpen(false), []);
 

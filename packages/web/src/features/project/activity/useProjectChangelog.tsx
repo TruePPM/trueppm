@@ -34,7 +34,8 @@ export type ChangelogObjectType =
   | 'task_recurrence'
   | 'guardrail_policy'
   | 'signal_privacy_policy'
-  | 'decisions_policy';
+  | 'decisions_policy'
+  | 'baseline_acknowledgment';
 
 export type ChangeType = 'created' | 'updated' | 'deleted';
 
@@ -69,7 +70,10 @@ export interface ChangelogEntry {
   object_label: string;
   change_type: ChangeType;
   history_date: string;
-  /** Actor, or null (system change, or the caller cannot see users — below Admin). */
+  /**
+   * Actor, or null (system change, or the caller cannot see users — below Admin).
+   * A `baseline_acknowledgment` entry names its actor to every member (ADR-1749).
+   */
   user: ChangelogUser | null;
   changes: ChangelogChange[];
 }
@@ -114,6 +118,10 @@ export const OBJECT_TYPE_META: Record<ChangelogObjectType, { label: string; icon
   decisions_policy: {
     label: 'Decisions policy',
     icon: <ScaleIcon className="h-4 w-4" aria-hidden="true" />,
+  },
+  baseline_acknowledgment: {
+    label: 'Author mode',
+    icon: <FlagIcon className="h-4 w-4" aria-hidden="true" />,
   },
 };
 

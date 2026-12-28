@@ -6,7 +6,7 @@ migration — every event already has a durable home in a ``Historical*`` table.
 
 Why a Python k-way merge and not a SQL ``UNION``
 ------------------------------------------------
-The nine source tables have heterogeneous columns, so a single ``UNION`` would
+The source tables have heterogeneous columns, so a single ``UNION`` would
 force a lowest-common-denominator projection and is brittle against schema
 drift. Instead each source is fetched ``ORDER BY history_date DESC, history_id
 DESC`` with ``LIMIT page_size + 1`` (a bounded scan — never a query per row),
@@ -76,6 +76,10 @@ class ChangelogSource:
     label_field: str | None  # attribute on the historical row to use as the display label
     label_fallback: str  # used when label_field is None or the value is empty
     project_filter: str  # ORM lookup that scopes the historical rows to a project
+    # An event source: only the insert is news (a cascade delete is not).
+    creations_only: bool = False
+    # Every member sees who acted, not just Owner/Admin: the actor IS the fact.
+    actor_public: bool = False
 
 
 def _sources() -> list[ChangelogSource]:
@@ -97,6 +101,16 @@ def _sources() -> list[ChangelogSource]:
         ChangelogSource(6, "guardrail_policy", None, "Guardrail policy", "project_id"),
         ChangelogSource(7, "signal_privacy_policy", None, "Signal privacy policy", "project_id"),
         ChangelogSource(8, "decisions_policy", None, "Decisions policy", "project_id"),
+        # ADR-1749: who started editing against which baseline.
+        ChangelogSource(
+            9,
+            "baseline_acknowledgment",
+            None,
+            "Author mode",
+            "project_id",
+            creations_only=True,
+            actor_public=True,
+        ),
     ]
 
 
@@ -107,6 +121,7 @@ def object_type_choices() -> list[str]:
 def _historical_model(object_type: str) -> Any:
     """Return the ``Historical*`` model class for a source's live model."""
     from trueppm_api.apps.projects.models import (
+        BaselineAcknowledgment,
         Dependency,
         Project,
         ProjectDecisionsPolicy,
@@ -128,6 +143,7 @@ def _historical_model(object_type: str) -> Any:
         "guardrail_policy": ProjectGuardrailPolicy,
         "signal_privacy_policy": ProjectSignalPrivacyPolicy,
         "decisions_policy": ProjectDecisionsPolicy,
+        "baseline_acknowledgment": BaselineAcknowledgment,
     }[object_type]
     # ``history`` is the django-simple-history manager, added dynamically to the
     # model class — not visible to the type checker on the VersionedModel base.
@@ -267,6 +283,16 @@ def _mitigation_task_ids(source: ChangelogSource, rows: list[Any]) -> frozenset[
     )
 
 
+def _baseline_names(source: ChangelogSource, rows: list[Any]) -> dict[Any, str]:
+    """Baseline names for an acknowledgment batch, in one query per page."""
+    if source.object_type != "baseline_acknowledgment" or not rows:
+        return {}
+    from trueppm_api.apps.projects.models import Baseline
+
+    ids = {row.baseline_id for row in rows}
+    return dict(Baseline.objects.filter(pk__in=ids).values_list("pk", "name"))
+
+
 def _object_id_for(source: ChangelogSource, row: Any) -> str:
     """The id used for click-through. Policies point at their project (settings);
     every other source points at the object's own row."""
@@ -294,6 +320,8 @@ def _fetch_source_rows(
     """
     model = _historical_model(source.object_type)
     qs: QuerySet[Any] = model.objects.filter(**{source.project_filter: project.pk})
+    if source.creations_only:
+        qs = qs.filter(history_type="+")
     if since is not None:
         qs = qs.filter(history_date__gte=since)
     if history_types is not None:
@@ -360,10 +388,13 @@ def _source_entries(
     """
     diffs = diff_fn(rows, all_records=[*rows, *(seeds or [])])
     mitigation_ids = _mitigation_task_ids(source, rows)
+    baseline_names = _baseline_names(source, rows)
     collected: list[tuple[tuple[datetime, int, int], dict[str, Any]]] = []
     for row in rows:
         entry = _row_to_entry(source, row, diffs, mitigation_ids)
         if entry is not None:
+            if baseline_names:
+                entry["object_label"] = baseline_names.get(row.baseline_id, "Baseline")
             collected.append(((row.history_date, source.rank, row.history_id), entry))
     return collected
 
@@ -420,7 +451,8 @@ def build_project_changelog(
             page_size=page_size,
         )
         if rows:
-            seeds = _fetch_seed_rows(source, project, rows)
+            # A creations-only source has no predecessor to diff against.
+            seeds = None if source.creations_only else _fetch_seed_rows(source, project, rows)
             entries.extend(_source_entries(source, rows, diff_fn, seeds))
 
     # Newest-first total order: history_date DESC, rank ASC, history_id DESC.
@@ -468,5 +500,6 @@ def _row_to_entry(
         "change_type": change_type,
         "history_date": row.history_date,
         "history_user": row.history_user,
+        "actor_public": source.actor_public,
         "changes": changes,
     }

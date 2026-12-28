@@ -500,8 +500,23 @@ chip shows the baseline your edits are measured against, for example
 **Author · vs Baseline v1**. If TruePPM cannot tell whether the plan has a baseline — for
 example because the request failed — it asks anyway rather than assuming there is none.
 
-The acknowledgment is a per-browser preference, like the mode itself. It is not an audit
-record, and it does not apply to changes made through the API.
+:::note[Ships in 0.5]
+The server record of this confirmation ships in 0.5.
+:::
+
+When you choose **Switch to Author**, TruePPM will record who confirmed, on which project,
+against which baseline, and when. The record follows you: you will not be asked again for
+the same baseline on another browser or device. Every project member, including Viewers,
+will be able to see it in [Activity](/features/project-activity/) as
+*"<your name> started editing against <baseline name>"*.
+
+If the server cannot be reached to check, TruePPM asks again unless this browser already
+has your answer. Confirming still works offline. The record is sent when the connection
+returns, or the next time you switch to Author on this device, and carries the time the
+server received it.
+
+This is plan history, not an audit record: it is not tamper-evident, it carries no
+retention promise, and it does not apply to changes made through the API.
 
 Switching mode also moves the **layout**. Entering Author switches you to **Grid** — the
 layout the row list, outline controls and inline editing live in — and returning to Read

@@ -91,6 +91,7 @@ export function clickThroughPath(projectId: string, entry: ChangelogEntry): stri
       return `${base}/sprints?sprint=${entry.object_id}`;
     case 'dependency':
     case 'task_recurrence':
+    case 'baseline_acknowledgment':
       return `${base}/schedule`;
     case 'project':
     case 'guardrail_policy':
