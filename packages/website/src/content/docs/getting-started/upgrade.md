@@ -340,7 +340,7 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
   project out of its program and create a new one there, and can archive a committed
   project.
 
-The migration (`projects.0218`) adds three columns to the project table and its history
+The migration (`projects.0221`) adds three columns to the project table and its history
 table, and changes no existing rows.
 
 ### Successors of weekend actuals move on recalculation
