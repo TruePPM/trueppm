@@ -6,9 +6,7 @@
  * shell (< md). Page-level load/permission errors short-circuit before either
  * layout renders.
  *
- * The data layer is fixture-backed until ADR-0069's endpoints (#733/#737/#739)
- * land; the controller's hook signatures already match the API contract, so the
- * swap is local to `./hooks`.
+ * The data layer in `./hooks` reads and writes the ADR-0069 backlog API.
  */
 
 import { Link } from 'react-router';

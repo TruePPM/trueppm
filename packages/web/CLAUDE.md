@@ -31,7 +31,7 @@ These rules are enforced at review time. Violations block merge.
 
 9. **No default exports** — all components use named exports → [rule](../../docs/design/invariants/9-no-default-exports.md)
 10. **No CSS-in-JS** — Tailwind utility classes only; use `style` prop only for dynamic values (e.g., CSS custom properties, inline widths derived from state) → [rule](../../docs/design/invariants/10-no-css-in-js.md)
-11. **Stub hooks over mock network** — while real API hooks don't exist, return fixture data from the hook (`src/hooks/`). → [rule](../../docs/design/invariants/11-stub-hooks-over-mock-network.md)
+11. **No fixture data in shipped code** — with no API yet, hide the surface or show an honest empty state; only tests import `src/fixtures/`. → [rule](../../docs/design/invariants/11-stub-hooks-over-mock-network.md)
 12. **Responsive breakpoints** (from `tailwind.config.ts`): `xs`=320px, `sm`=375px, `md`=768px, `lg`=1024px, `xl`=1280px, `2xl`=1440px → [rule](../../docs/design/invariants/12-responsive-breakpoints.md)
 1. **No drop shadows anywhere** — use `border border-neutral-border` for separation instead of `shadow-*` → [rule](../../docs/design/invariants/1-no-drop-shadows-anywhere.md)
 299. **Every optimistic edit to a cached *list* goes through `optimisticListUpdate` / `optimisticListAppend` (`src/lib/optimisticCache.ts`) — never `setQueryData(key, [...(previous ?? []), row])` or `(prev ?? []).map/filter` by hand.** → [rule](../../docs/design/invariants/299-every-optimistic-edit-to-a-cached-list-goes-through.md)
