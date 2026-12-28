@@ -15,7 +15,12 @@ from typing import Any, cast
 
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_serializer,
+)
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -43,6 +48,7 @@ DEFAULT_WEEKS = 8
 MAX_WEEKS = 26
 
 
+@extend_schema_serializer(component_name="PeopleLoadCell")
 class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
     week_start = serializers.DateField(help_text="The Monday that starts the week.")
     load_pct = serializers.IntegerField(
@@ -68,6 +74,7 @@ class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
+@extend_schema_serializer(component_name="PeopleLoadPerson")
 class _PeopleLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
     resource_id = serializers.UUIDField()
     name = serializers.CharField()
@@ -86,11 +93,13 @@ class _PeopleLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
     cells = _PeopleLoadCellSerializer(many=True, help_text="One per entry of `weeks`, in order.")
 
 
+@extend_schema_serializer(component_name="PeopleLoadWindow")
 class _PeopleLoadWindowSerializer(serializers.Serializer[dict[str, Any]]):
     start = serializers.DateField()
     end = serializers.DateField()
 
 
+@extend_schema_serializer(component_name="PeopleLoadScope")
 class _PeopleLoadScopeSerializer(serializers.Serializer[dict[str, Any]]):
     project_count = serializers.IntegerField(help_text="Projects whose bookings are counted.")
     withheld_project_count = serializers.IntegerField(

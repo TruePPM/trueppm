@@ -23,7 +23,7 @@ from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -98,6 +98,7 @@ class AllocationProposalSerializer(serializers.Serializer[dict[str, Any]]):
         return attrs
 
 
+@extend_schema_serializer(component_name="Allocation")
 class AllocationRequestSerializer(AllocationProposalSerializer):
     """A proposed booking of one person on one project."""
 

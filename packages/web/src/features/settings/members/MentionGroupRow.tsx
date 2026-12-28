@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/Button';
+import { isSameUser } from '@/lib/userId';
 import type { MentionGroupMember } from '../hooks/useMentionGroups';
 
 export interface ProjectMemberOption {
@@ -60,7 +61,7 @@ export function MentionGroupRow({
   const [addSelection, setAddSelection] = useState('');
 
   const available = memberOptions.filter(
-    (o) => !group.members.some((m) => m.id === o.userId),
+    (o) => !group.members.some((m) => isSameUser(m.id, o.userId)),
   );
 
   function submitRename() {
@@ -157,7 +158,7 @@ export function MentionGroupRow({
                     {canManageMembers && (
                       <button
                         type="button"
-                        onClick={() => onRemoveMember(group.id, m.id)}
+                        onClick={() => onRemoveMember(group.id, String(m.id))}
                         disabled={isBusy}
                         aria-label={`Remove ${m.username} from @${group.name}`}
                         className="text-xs font-medium text-semantic-critical hover:text-semantic-critical/80 disabled:cursor-not-allowed disabled:text-neutral-text-disabled"

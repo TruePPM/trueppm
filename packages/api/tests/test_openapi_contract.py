@@ -805,7 +805,7 @@ def test_nullable_scalar_fields_declared_nullable(schema: dict) -> None:
 
 
 def test_nested_user_summary_fields_nullable(schema: dict) -> None:
-    """`lead_detail` (nested _UserSummary) is null when unset — must be nullable (#2127)."""
+    """`lead_detail` (nested UserSummary) is null when unset — must be nullable (#2127)."""
     for comp in ("Project", "ProjectDetail", "Program"):
         lead = schema["components"]["schemas"][comp]["properties"]["lead_detail"]
         assert lead.get("nullable") is True, f"{comp}.lead_detail must be nullable (#2127)."

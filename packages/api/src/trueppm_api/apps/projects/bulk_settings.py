@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.db.models import QuerySet
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
@@ -114,6 +115,7 @@ class ProjectBulkFieldsSerializer(_InheritedMethodologyMixin, serializers.ModelS
         return _validate_iteration_label(value)
 
 
+@extend_schema_serializer(component_name="BulkFields")
 class BulkFieldsRequestSerializer(serializers.Serializer[Any]):
     """Request envelope: which rows to change, and which fields to set on them.
 

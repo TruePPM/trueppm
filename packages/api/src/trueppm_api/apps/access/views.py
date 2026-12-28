@@ -1122,7 +1122,7 @@ class UserDefinedMentionGroupViewSet(
     @extend_schema(
         summary="Add a project member to this @mention group",
         request=inline_serializer(
-            name="MentionGroupAddMemberRequest",
+            name="MentionGroupAddMember",
             fields={"user": drf_serializers.IntegerField()},
         ),
         responses={200: UserDefinedMentionGroupReadSerializer},
@@ -1134,7 +1134,7 @@ class UserDefinedMentionGroupViewSet(
     @extend_schema(
         summary="Remove a member from this @mention group",
         request=inline_serializer(
-            name="MentionGroupRemoveMemberRequest",
+            name="MentionGroupRemoveMember",
             fields={"user": drf_serializers.IntegerField()},
         ),
         responses={200: UserDefinedMentionGroupReadSerializer},
@@ -1420,7 +1420,7 @@ class ProgramUserDefinedMentionGroupViewSet(
     @extend_schema(
         summary="Add a program member to this @mention group",
         request=inline_serializer(
-            name="ProgramMentionGroupAddMemberRequest",
+            name="ProgramMentionGroupAddMember",
             fields={"user": drf_serializers.IntegerField()},
         ),
         responses={200: ProgramUserDefinedMentionGroupReadSerializer},
@@ -1432,7 +1432,7 @@ class ProgramUserDefinedMentionGroupViewSet(
     @extend_schema(
         summary="Remove a member from this @mention group",
         request=inline_serializer(
-            name="ProgramMentionGroupRemoveMemberRequest",
+            name="ProgramMentionGroupRemoveMember",
             fields={"user": drf_serializers.IntegerField()},
         ),
         responses={200: ProgramUserDefinedMentionGroupReadSerializer},

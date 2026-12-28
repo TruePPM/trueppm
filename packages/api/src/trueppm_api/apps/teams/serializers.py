@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib.auth import get_user_model
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from trueppm_api.apps.access.serializers import ROSTER_EMAIL_HELP_TEXT, RosterEmailMixin
@@ -14,6 +15,7 @@ from trueppm_api.apps.teams.services import live_project_membership_exists
 User = get_user_model()
 
 
+@extend_schema_serializer(component_name="TeamUserSummary")
 class _TeamUserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
     """Roster identity. ``email`` is null unless the roster row fills it (#1727)."""
 

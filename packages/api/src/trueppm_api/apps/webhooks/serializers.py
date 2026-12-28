@@ -10,8 +10,8 @@ from urllib.parse import urlsplit
 from rest_framework import serializers
 
 from trueppm_api.apps.webhooks.models import (
-    PING_EVENT_TYPE,
     PROGRAM_ONLY_EVENTS,
+    WEBHOOK_DELIVERY_EVENT_CHOICES,
     Webhook,
     WebhookDelivery,
     WebhookEventType,
@@ -331,7 +331,7 @@ class WebhookDeliverySerializer(serializers.ModelSerializer[WebhookDelivery]):
     # to fetch. Named distinctly so it does not collide with the shared EventTypeEnum
     # component that the Webhook write schema publishes.
     event_type = serializers.ChoiceField(
-        choices=[*WebhookEventType.choices, (PING_EVENT_TYPE, "Test Ping")],
+        choices=WEBHOOK_DELIVERY_EVENT_CHOICES,
         read_only=True,
     )
 

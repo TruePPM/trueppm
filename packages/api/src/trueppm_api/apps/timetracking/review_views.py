@@ -469,7 +469,7 @@ class MeReportReturnView(IdempotencyMixin, APIView):
 
     @extend_schema(
         request=inline_serializer(
-            name="TimesheetReturnRequest", fields={"reason": serializers.CharField()}
+            name="TimesheetReturn", fields={"reason": serializers.CharField()}
         ),
         responses={
             200: _REPORT_WEEK,

@@ -37,8 +37,8 @@ export function MentionGroupsSection({ projectId, myRole, members }: MentionGrou
   const canManageMembers = myRole != null && myRole >= ROLE_SCHEDULER;
 
   const memberOptions: ProjectMemberOption[] = members.map((m) => ({
-    // String: a <select> option value, compared with mention-group member ids
-    // (also strings). `m.user` is the integer PK (#2633).
+    // String: a <select> option value. `m.user` and the mention-group member ids
+    // are integer PKs (#2633), so the row compares them with `isSameUser`.
     userId: String(m.user),
     username: m.user_detail.username,
   }));

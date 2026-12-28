@@ -2932,11 +2932,11 @@ SPECTACULAR_SETTINGS = {
         # working_days) beside Task.unit (days|hours) and RetentionPolicyRead.unit.
         # Unpinned, drf-spectacular disambiguates every `unit` set by prefix, which
         # re-pointed Task.unit at a `DurationUnitEnum` holding OUR values and removed
-        # the published `UnitEnum` — a silent break for any generated client. Pin the
+        # the published `UnitEnum` (since folded into DurationUnitEnum, #4664) — a silent
+        # break for any generated client. Pin the
         # new sets to their own names so the incumbents keep theirs.
         "DrivingChainDurationUnitEnum": ["working_days", "calendar_days"],
         "NearCriticalThresholdUnitEnum": ["working_days"],
-        "UnitEnum": ["days", "hours"],
         # ADR-0102: SprintScopeChange.status (pending|accepted|rejected) introduces
         # a new "status" choice set; without a pin drf-spectacular disambiguates
         # every "status" field by model prefix and renames existing stable
@@ -3133,5 +3133,240 @@ SPECTACULAR_SETTINGS = {
         # (same regression class as ScopeChangeStatus above —
         # project_drf_enum_name_collision). Pin it.
         "TimeEntrySourceEnum": "trueppm_api.apps.timetracking.models.TimeEntrySource",
+        # #4664: every other published enum, so that no component is named after a field.
+        # A name taken from a field is replaced the day another serializer publishes that
+        # field with different choices. A choice set with no constant to point at is
+        # spelled out; test_openapi_sdk_names.py fails when one of those goes stale.
+        "ActionEnum": "trueppm_api.apps.projects.models.ApiTokenAuditAction",
+        "AgentStateEnum": "trueppm_api.apps.projects.models.AgentTaskState",
+        "AggregationPolicyEnum": "trueppm_api.apps.projects.models.AggregationPolicy",
+        "AllocationContributionKindEnum": [
+            "this_change",
+            "this_project",
+            "other_project",
+            "other_work",
+            "time_off",
+        ],
+        "BacklogItemStatusEnum": "trueppm_api.apps.projects.models.BacklogItemStatus",
+        "BindingEnum": "trueppm_api.apps.profiles.serializers.VIEW_BINDING_CHOICES",
+        "BoardCadenceEnum": "trueppm_api.apps.projects.models.BoardCadence",
+        "BurnStatusReasonEnum": (
+            "trueppm_api.apps.projects.metric_provenance.BURN_STATUS_REASON_CHOICES"
+        ),
+        "CadenceEnum": "trueppm_api.apps.projects.models.ExpenseCadence",
+        "CadenceTypeEnum": "trueppm_api.apps.projects.models.CeremonyCadenceType",
+        "CapabilitiesDeniedEnum": [("dependencies", "Dependencies")],
+        "CeilingProposalStatusEnum": "trueppm_api.apps.projects.models.CeilingRaiseStatus",
+        "ChangeTypeEnum": ["created", "updated", "deleted"],
+        "ChoiceEnum": ["approve", "reject"],
+        "ClientAuthEnum": ["verified", "rejected", "unverified", "unreachable"],
+        "ColorEnum": "trueppm_api.apps.projects.models.LabelColor",
+        "ColumnEnum": "trueppm_api.apps.projects.models.RetroColumn",
+        "CommitModeEnum": ["apply", "review"],
+        "CommitmentSourceEnum": (
+            "trueppm_api.apps.projects.metric_provenance.COMMITMENT_SOURCE_CHOICES"
+        ),
+        "ConfiguredViaEnum": ["database", "environment"],
+        "ContentKindEnum": "trueppm_api.apps.projects.models.ShareContentKind",
+        "CostFigureProvenanceStatusEnum": ["computed", "restricted"],
+        "CostKpiReasonEnum": [
+            "no_budget",
+            "missing_rates",
+            "no_planned_duration",
+            "cost_restricted",
+            "no_actual_cost",
+            "no_earned_value",
+            "budget_exhausted",
+            "no_simulation",
+        ],
+        "DateFormatEnum": "trueppm_api.apps.profiles.models.DateFormat",
+        "DefaultLandingEnum": "trueppm_api.apps.profiles.models.DefaultLanding",
+        "DefaultViewEnum": "trueppm_api.apps.projects.models.DefaultView",
+        "DeploymentEnum": "trueppm_api.apps.integrations.external_sources.JIRA_DEPLOYMENTS",
+        "DerivationRefQuantityEnum": ["early_finish"],
+        "DigestWeekdayEnum": [
+            (0, "Monday"),
+            (1, "Tuesday"),
+            (2, "Wednesday"),
+            (3, "Thursday"),
+            (4, "Friday"),
+            (5, "Saturday"),
+            (6, "Sunday"),
+        ],
+        "DirectionEnum": ["self", "upstream", "downstream"],
+        "DurationUnitEnum": "trueppm_api.apps.projects.models.DurationUnit",
+        "EncryptionModeEnum": "trueppm_api.apps.projects.models.ExportEncryptionMode",
+        "EndTypeEnum": "trueppm_api.apps.projects.models.RecurrenceEndType",
+        "EstimateAuthorityEnum": "trueppm_api.apps.projects.models.EstimateAuthority",
+        "EstimateStatusEnum": "trueppm_api.apps.projects.models.EstimateStatus",
+        "EstimationModeEnum": "trueppm_api.apps.projects.models.EstimationMode",
+        "EstimationScaleEnum": "trueppm_api.apps.projects.models.EstimationScale",
+        "EventTypeEnum": "trueppm_api.apps.webhooks.models.WEBHOOK_DELIVERY_EVENT_CHOICES",
+        "EventsEnum": "trueppm_api.apps.webhooks.models.WebhookEventType",
+        "ExecutorKindEnum": "trueppm_api.apps.projects.models.ExecutorKind",
+        "ExpenseCategoryEnum": "trueppm_api.apps.projects.models.ExpenseCategory",
+        "ExpenseKindEnum": "trueppm_api.apps.projects.models.ExpenseKind",
+        "FieldTypeEnum": "trueppm_api.apps.projects.models.CustomFieldType",
+        "ForecastStalenessEnum": [
+            "current",
+            "project_changed",
+            "aged",
+            "unknown",
+            "engine_superseded",
+        ],
+        "GroupByEnum": ["role", "none"],
+        "HeadlineForecastKindEnum": (
+            "trueppm_api.apps.scheduling.headline_forecast.HeadlineForecastKind"
+        ),
+        "HeadlineForecastReasonEnum": (
+            "trueppm_api.apps.scheduling.headline_forecast.HeadlineForecastReason"
+        ),
+        "HomeEnum": [
+            ("contributor", "Contributor"),
+            ("pm", "PM / Delivery Manager"),
+            ("rm", "Resource Manager"),
+            ("exec", "Executive"),
+        ],
+        "HomeOverrideEnum": "trueppm_api.apps.profiles.models.HomeOverride",
+        "ItemTypeEnum": "trueppm_api.apps.projects.models.BacklogItemType",
+        "KeySuggestionResponseReasonEnum": ["taken", "reserved", "invalid"],
+        "LabelEnum": ["on_track", "at_risk", "over_capacity"],
+        "LastDeliveryOutcomeEnum": (
+            "trueppm_api.apps.integrations.serializers.GIT_DELIVERY_OUTCOMES"
+        ),
+        "LastRefusalOutcomeEnum": "trueppm_api.apps.integrations.serializers.GIT_REFUSAL_OUTCOMES",
+        "LifecycleEnum": "trueppm_api.apps.projects.models.ProjectLifecycle",
+        "LoadBandEnum": ["on-track", "at-risk", "critical"],
+        "McCostEntryReasonEnum": ["missing_rates", "no_simulation"],
+        "McHistoryAttributionAudienceEnum": (
+            "trueppm_api.apps.scheduling.models.MCAttributionAudience"
+        ),
+        "MetricEnum": ["tasks", "points"],
+        "MilestoneSlipBasisEnum": ["actual", "forecast"],
+        "MonteCarloForecastDiagnosticReasonEnum": [
+            "no_committed_tasks",
+            "all_complete",
+            "estimates_below_plan_duration",
+            "estimates_off_critical_path",
+            "estimates_pending_approval",
+            "no_velocity_history",
+            "no_estimates",
+        ],
+        "MonteCarloRunQueuedStatusEnum": ["pending"],
+        "NonProjectTimeEntryCreateCategoryEnum": ["admin", "pto", "training"],
+        "OnFailureEnum": "trueppm_api.apps.observability.models.RetentionSchedule.OnFailure",
+        "OpEnum": "trueppm_api.apps.projects.serializers.TaskBulkItemSerializer.OP_CHOICES",
+        "OverlayInputRoleEnum": "trueppm_api.apps.projects.serializers._OVERLAY_ROLE_CHOICES",
+        "PendingDispositionEnum": ["carry", "reject"],
+        "PeopleLoadCellReasonEnum": (
+            "trueppm_api.apps.projects.utilization.PEOPLE_LOAD_CELL_REASON_CHOICES"
+        ),
+        "PeopleLoadReasonEnum": "trueppm_api.apps.projects.utilization.PEOPLE_LOAD_REASON_CHOICES",
+        "PointsEnum": [
+            (1, 1),
+            (2, 2),
+            (3, 3),
+            (4, 4),
+            (5, 5),
+            (6, 6),
+            (7, 7),
+            (8, 8),
+            (9, 9),
+            (10, 10),
+            (13, 13),
+            (21, 21),
+        ],
+        "PokerSessionStateEnum": "trueppm_api.apps.projects.models.PokerSessionState",
+        "PresetEnum": ["signal_only", "everything"],
+        "PreviewTypeEnum": "trueppm_api.apps.integrations.registry.PREVIEW_TYPE_VALUES",
+        "ProficiencyEnum": "trueppm_api.apps.resources.models.Proficiency",
+        "ProgramDecisionLinkKindEnum": ["task", "risk"],
+        "ProgramDecisionStatusEnum": "trueppm_api.apps.projects.models.ProgramDecisionStatus",
+        "ProjectAttentionItemTypeEnum": [
+            "critical_task_late",
+            "unassigned_approaching",
+            "baseline_drift",
+            "overallocation",
+        ],
+        "ProjectBurnCombinedChartTypeEnum": ["combined"],
+        "ProjectBurnSeriesChartTypeEnum": ["burndown", "burnup"],
+        "ProjectResourceDeleteConflictCodeEnum": ["roster_has_assignments"],
+        "ProjectSprintHealthSignalKeyEnum": [
+            "orphan",
+            "phase_span",
+            "summary_in_sprint",
+            "outside_sprint_window",
+        ],
+        "ProjectViewsErrorCodeEnum": ["last_plan_layout"],
+        "ProjectViewsPatchKeyEnum": (
+            "trueppm_api.apps.profiles.serializers.PROJECT_VIEWS_PATCH_KEYS"
+        ),
+        "QuietHoursTimezoneSourceEnum": ["project", "workspace", "server", "fallback"],
+        "RampStateEnum": "trueppm_api.apps.resources.models.RampState",
+        "ReasonCodeEnum": "trueppm_api.apps.projects.models.RebaselineReasonCode",
+        "RelationTypeEnum": "trueppm_api.apps.projects.models.RelationType",
+        "ResolutionEnum": "trueppm_api.apps.projects.models.SlipConflictResolution",
+        "ResolveResponseTypeEnum": ["project", "program", "task", "sprint", "risk"],
+        "ResolvedViewSourceEnum": "trueppm_api.apps.profiles.serializers.VIEW_SOURCE_CHOICES",
+        "ResponseEnum": "trueppm_api.apps.projects.models.RiskResponse",
+        "ReviewReasonsEnum": "trueppm_api.apps.projects.schedule_whatif.REVIEW_REASONS",
+        "RiskPremiumStateEnum": ["not_run", "unmeasurable", "stale", "zero", "premium", "negative"],
+        "RiskStatusEnum": "trueppm_api.apps.projects.models.RiskStatus",
+        "RollupBasisEnum": ["points", "tasks", "none"],
+        "ScheduleCpmDerivationPassEnum": (
+            "trueppm_api.apps.scheduling.serializers.SCHEDULE_DERIVATION_PASS_CHOICES"
+        ),
+        "ScheduleCpmDerivationQuantityEnum": [
+            "early_start",
+            "early_finish",
+            "late_start",
+            "late_finish",
+            "total_float",
+            "free_float",
+            "scheduled_start",
+        ],
+        "ScheduleDrivingChainReasonEnum": ["backlog", "not_committed", "summary", "not_in_network"],
+        "ScheduleFeasibilityCodeEnum": (
+            "trueppm_api.apps.scheduling.serializers.SCHEDULE_FEASIBILITY_CODE_CHOICES"
+        ),
+        "ScheduleHealthEnum": ["on_track", "at_risk", "critical", "unknown"],
+        "ScheduleMonteCarloDerivationPassEnum": ["monte_carlo"],
+        "ScheduleMonteCarloDerivationQuantityEnum": ["p50", "p80", "p95"],
+        "ScopeEnum": "trueppm_api.apps.notifications.models.MentionScope",
+        "ScopesEnum": "trueppm_api.apps.projects.models.API_TOKEN_SCOPES",
+        "SecurityEnum": "trueppm_api.apps.notifications.models.EmailSecurity",
+        "SeverityEnum": ["critical", "warning", "info"],
+        "SignalEnum": "trueppm_api.apps.projects.signal_privacy_services.SIGNAL_KEYS",
+        "SkillFitEnum": ["exact", "partial", "missing"],
+        "SlipPropagationEnum": "trueppm_api.apps.projects.models.SlipPropagation",
+        "SprintCadenceRowStatusEnum": ["new", "exists", "created"],
+        "SprintCapacityHintBasisEnum": ["velocity_average", "no_history", "suppressed"],
+        "SprintForecastStatusEnum": ["ready", "warming_up", "insufficient_flow_history"],
+        "StructureRoleEnum": "trueppm_api.apps.projects.models.StructureRole",
+        "SuggestionStateEnum": ["suggested", "owned"],
+        "TaskBulkAppliedEntryOutcomeEnum": ["created", "updated", "unchanged", "deleted"],
+        "TaskBulkUnplaceableCodeEnum": (
+            "trueppm_api.apps.projects.task_placement.PlacementUnplaceableCode"
+        ),
+        "TaskDurationChangeEventSourceEnum": (
+            "trueppm_api.apps.projects.models.DurationChangeSource"
+        ),
+        "TaskDurationChangePercentPolicyEnum": (
+            "trueppm_api.apps.projects.models.DurationChangePercentPolicy"
+        ),
+        "TaskLinkStatusEnum": "trueppm_api.apps.integrations.registry.LINK_STATUS_VALUES",
+        "TeamUtilizationReasonEnum": ["no_roster", "no_capacity"],
+        "TeamVisibilityEnum": "trueppm_api.apps.projects.models.RetroVisibility",
+        "ToneEnum": ["info", "warn"],
+        "TransportModeEnum": "trueppm_api.apps.notifications.models.EmailTransportMode",
+        "TriggeredByEnum": "trueppm_api.apps.scheduling.models.ForecastSnapshotTrigger",
+        "TruncatedReasonEnum": ["depth", "node_cap"],
+        "UnlinkedEnum": "trueppm_api.apps.projects.task_placement.UNLINKED_CHOICES",
+        "VelocitySuggestionAcceptPhaseRefusalCodeEnum": ["phase_estimate_rollup_locked"],
+        "WebhookDeliveryStatusEnum": "trueppm_api.apps.webhooks.models.DeliveryStatus",
+        "WhatIfConstraintTypeEnum": ["start_no_earlier_than"],
+        "WorkflowInstanceStatusEnum": "trueppm_api.apps.workflow_engine.models.WorkflowStatus",
+        "WorkspaceCapabilityKeyEnum": "trueppm_api.apps.workspace.capabilities.CAPABILITY_FIELDS",
+        "WorkspaceMemberUpdateStatusEnum": "trueppm_api.apps.workspace.models.MemberStatus",
     },
 }

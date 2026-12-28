@@ -18,17 +18,17 @@ const baseGroup: MentionGroupRowData = {
   description: 'Backend team',
   email_default_on: false,
   members: [
-    { id: 'u-1', username: 'alice' },
-    { id: 'u-2', username: 'bob' },
+    { id: 1, username: 'alice' },
+    { id: 2, username: 'bob' },
   ],
   member_count: 2,
   muted_by_me: false,
 };
 
 const memberOptions: ProjectMemberOption[] = [
-  { userId: 'u-1', username: 'alice' },
-  { userId: 'u-2', username: 'bob' },
-  { userId: 'u-3', username: 'carol' },
+  { userId: '1', username: 'alice' },
+  { userId: '2', username: 'bob' },
+  { userId: '3', username: 'carol' },
 ];
 
 function makeHandlers() {
@@ -139,7 +139,7 @@ describe('MentionGroupRow', () => {
     renderRow({ canManageMembers: true });
     await user.click(screen.getByRole('button', { name: 'Manage @backend' }));
     await user.click(screen.getByRole('button', { name: 'Remove alice from @backend' }));
-    expect(handlers.onRemoveMember).toHaveBeenCalledWith('g-1', 'u-1');
+    expect(handlers.onRemoveMember).toHaveBeenCalledWith('g-1', '1');
   });
 
   it('disables the Remove button while a mutation is in flight', async () => {
@@ -171,11 +171,11 @@ describe('MentionGroupRow', () => {
     const add = screen.getByRole('button', { name: 'Add' });
     expect(add).toBeDisabled();
 
-    await user.selectOptions(select, 'u-3');
+    await user.selectOptions(select, '3');
     expect(add).toBeEnabled();
 
     await user.click(add);
-    expect(handlers.onAddMember).toHaveBeenCalledWith('g-1', 'u-3');
+    expect(handlers.onAddMember).toHaveBeenCalledWith('g-1', '3');
   });
 
   it('hides the add-member control when every option is already a member', async () => {
@@ -183,8 +183,8 @@ describe('MentionGroupRow', () => {
     renderRow({
       canManageMembers: true,
       memberOptions: [
-        { userId: 'u-1', username: 'alice' },
-        { userId: 'u-2', username: 'bob' },
+        { userId: '1', username: 'alice' },
+        { userId: '2', username: 'bob' },
       ],
     });
     await user.click(screen.getByRole('button', { name: 'Manage @backend' }));

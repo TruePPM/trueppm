@@ -855,7 +855,7 @@ DECLARED_BODIES = [
     (
         "post",
         "/api/v1/sprints/{id}/promote-to-milestone/",
-        "PromoteToMilestoneRequestRequest",
+        "PromoteToMilestoneRequest",
         set(),
         "milestone_id",
     ),

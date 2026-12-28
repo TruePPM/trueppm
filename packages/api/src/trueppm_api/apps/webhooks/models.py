@@ -118,6 +118,9 @@ PROGRAM_ONLY_EVENTS = frozenset({"backlog_item.status_changed"})
 # detection does not see a phantom jump when an admin clicks Test.
 PING_EVENT_TYPE = "ping"
 
+# What a delivery row can carry: every subscribable event, plus the test ping.
+WEBHOOK_DELIVERY_EVENT_CHOICES = [*WebhookEventType.choices, (PING_EVENT_TYPE, "Test Ping")]
+
 # Consecutive terminal delivery failures after which a subscription is
 # automatically deactivated (#2884). Before this existed, a revoked receiver
 # answering 404/410 was retried forever with no state change: `is_active` was

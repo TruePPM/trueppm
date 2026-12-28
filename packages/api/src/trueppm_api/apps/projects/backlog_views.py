@@ -300,7 +300,7 @@ class BacklogItemViewSet(
     @extend_schema(
         summary="Pull a backlog item into a project's backlog",
         request=inline_serializer(
-            name="BacklogItemPullRequest",
+            name="BacklogItemPull",
             fields={"project_id": serializers.UUIDField()},
         ),
         responses={

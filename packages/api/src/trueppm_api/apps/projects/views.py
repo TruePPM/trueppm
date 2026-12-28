@@ -9521,7 +9521,7 @@ class TaskViewSet(
     @extend_schema(
         summary="Bulk soft-delete every untouched-seeded task in a project",
         request=inline_serializer(
-            name="DeleteUntouchedSeededRequest",
+            name="DeleteUntouchedSeeded",
             fields={"project": serializers.UUIDField()},
         ),
         responses={
@@ -9815,7 +9815,7 @@ class TaskViewSet(
     @extend_schema(
         summary="Split a story into a sibling task",
         request=inline_serializer(
-            name="TaskSplitRequest",
+            name="TaskSplit",
             fields={"name": serializers.CharField(required=False)},
         ),
         responses={201: TaskSerializer},
@@ -13279,7 +13279,7 @@ def _reparent_task(
     post=extend_schema(
         summary="Reparent a task under an arbitrary summary (or to root)",
         request=inline_serializer(
-            name="TaskReparentRequest",
+            name="TaskReparent",
             fields={
                 "new_parent_id": serializers.UUIDField(
                     allow_null=True,
@@ -13466,7 +13466,7 @@ class _TaskGroupingViewBase(IdempotencyMixin, APIView):
     post=extend_schema(
         summary="Wrap a selection of tasks in a new phase",
         request=inline_serializer(
-            name="TaskGroupRequest",
+            name="TaskGroup",
             fields={
                 "task_ids": serializers.ListField(
                     child=serializers.UUIDField(),
@@ -13532,7 +13532,7 @@ class TaskGroupView(_TaskGroupingViewBase):
     post=extend_schema(
         summary="Dissolve a phase, lifting its rows one level",
         request=inline_serializer(
-            name="TaskUngroupRequest",
+            name="TaskUngroup",
             fields={
                 "task_id": serializers.UUIDField(help_text="The phase to dissolve."),
             },
@@ -15052,7 +15052,7 @@ class TaskLabelView(IdempotencyMixin, APIView):
     @extend_schema(
         summary="Attach a label to a task",
         request=inline_serializer(
-            name="TaskLabelAttachRequest",
+            name="TaskLabelAttach",
             fields={"label_id": serializers.UUIDField()},
         ),
         responses={
@@ -15191,7 +15191,7 @@ class TaskCustomFieldValueView(IdempotencyMixin, APIView):
     @extend_schema(
         summary="Set a task's custom-field value",
         request=inline_serializer(
-            name="TaskCustomFieldValueWriteRequest",
+            name="TaskCustomFieldValueWrite",
             fields={"value": serializers.JSONField()},
         ),
         responses={
