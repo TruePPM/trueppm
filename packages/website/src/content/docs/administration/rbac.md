@@ -92,10 +92,23 @@ every other way to move it is closed to API tokens too. The roles below don't ch
 | Move a project to another program, or out of one | Project Admin and Program Admin | Refused when it changes the commitment |
 | Delete, split or restore a program | Program Owner | Refused when the program's target date is a project's commitment |
 | Import a program document | Any signed-in user | Refused when it sets a health report, a commitment date or an active baseline |
+| Import with `replace` over a program you own | Program Owner | Refused when the program being replaced has a target date, or a live project in it has a commitment date or an active baseline, whatever the document contains |
 
 A project with its own commitment date or an active baseline doesn't read its program's
 target date, so a token can still move it between programs. Each refused attempt is
 recorded in the agent actions log.
+
+Bundled sample data is not covered by this rule: a token can load a sample, load it
+again over the copy you have, shift its dates to today and remove it. A reload rebuilds
+the sample with the baselines its bundled file states, and a shift moves the plan, its
+saved forecasts and its commitment by the same amount.
+
+Deleting is not covered either. A token whose owner may delete a project, remove
+sample data or delete a program that no project reads its date from can still do so: the
+project leaves the list with its band and its commitment. A deleted project comes back
+from Trash with both unchanged; removed sample data does not come back. A project created
+afterward is a new project with no commitment, so its band reads **Not computable**,
+never **On track**.
 
 ### The one program fact a project role reaches
 

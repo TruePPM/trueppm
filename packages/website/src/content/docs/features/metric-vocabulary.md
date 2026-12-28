@@ -127,10 +127,10 @@ the program has turned on, keyed by the KPI's name.
 **Program health is the schedule performance rollup, not the project health
 band.** It is the same value as the `schedule_health` KPI: each project's SPI
 band combined under the program's aggregation policy. It does not roll up the
-project health bands, because that band reads critical whenever any open leaf
-task is on the critical path, which on real schedules is nearly every project
-with open work. A program built from those bands would read Critical almost
-always. A health report filed on the program does not change this figure.
+project health bands. From 0.5 a project's health band will compare its P80 finish
+with its commitment (see [Project health](#project-health)), and the rollup will
+carry the worst of those bands separately, as `health_band`. A health report filed
+on the program does not change either figure.
 
 **P80 completion** is the latest of the projects' own P80 finish dates. Each
 project's P80 is its newest saved (Scheduler+) run.
@@ -190,9 +190,11 @@ manager's note, if there is one. After 14 days
 it asks the project manager to confirm the report. My Work lists every report of yours
 that old and confirms them in one step.
 
-A program shows the worst health band among its projects, says how many projects it
-covers, and names the project that set it when you can open that project. Projects that
-are not computable are left out and counted. TruePPM doesn't combine health across
+A program's health band is the worst band among its projects. It says how many projects
+it covers, and names the project that set it when you can open that project. Projects that
+are not computable are left out and counted. The program page shows it only in the new
+interface (`?ff=shell_v2`); in the default interface it is on the API alone, as
+`health_band` on `GET /programs/{id}/rollup/`. TruePPM doesn't combine health across
 programs into a band or a workspace total. The
 [My projects](/features/my-work/#my-projects-health-shipped-in-04) strip on My Work does
 count bands, but only over the projects you are a member of.

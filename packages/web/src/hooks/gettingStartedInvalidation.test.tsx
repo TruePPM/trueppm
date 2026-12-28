@@ -271,7 +271,13 @@ describe('commitment freshness', () => {
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidated()).toEqual(
-      expect.arrayContaining(['shellStats', 'projectsHealthSummary', ...GETTING_STARTED_QUERY_KEY]),
+      expect.arrayContaining([
+        'shellStats',
+        'projectsHealthSummary',
+        'program-rollup',
+        'monte-carlo-latest',
+        ...GETTING_STARTED_QUERY_KEY,
+      ]),
     );
   });
 

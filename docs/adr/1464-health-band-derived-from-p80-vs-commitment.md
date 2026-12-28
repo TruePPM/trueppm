@@ -23,8 +23,25 @@ Accepted (2026-12-27)
 >   project between programs, or deleting, splitting or restoring a program, when a
 >   project's commitment is that program's date. A refused attempt is a `refused`
 >   `AgentAction`. Left open on purpose, because the date does not move: capturing a
->   comparison baseline, loading a bundled sample, and shifting a sample's dates (the plan
->   and its commitment move together).
+>   comparison baseline, loading a bundled sample, and shifting a sample's dates (the
+>   plan, its saved forecasts and its commitment move together).
+> - **A rebuild is judged by what it replaces, not by what it carries (2026-12-27).** A seed
+>   import with `replace` trashes every project of the old program and builds new ones
+>   from the document. A document with no commitment in it passed the import guard, and
+>   the rebuilt project came back with nothing to be measured against. So a token is
+>   refused when the program being replaced has a target date, or a live project in it
+>   has a commitment date or an active baseline. The check runs again under the row
+>   locks, before the teardown, and the worker that fills the new program deletes
+>   nothing. Loading a sample over the copy the caller already has is the same teardown
+>   and stays open: every bundled sample ships active baselines, so the guard would
+>   refuse every token reload while remove-then-load still got there, and the rebuild
+>   carries the bundled file's commitments, never the caller's. A commitment a person
+>   changed on a sample project is therefore reset by a token's reload.
+> - **Deleting stays open to a token.** A deleted project leaves every list with its band,
+>   keeps its commitment in Trash and returns with it. What a token builds afterward is a
+>   new project with no commitment, which reads not computable and is counted as
+>   such. Refusing the delete would be a different rule (no token may remove
+>   committed work) and is not decided here.
 >
 > **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from

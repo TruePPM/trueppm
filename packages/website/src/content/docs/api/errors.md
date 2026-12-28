@@ -217,7 +217,7 @@ the envelope uses; every other field key is unambiguous.
 | `user_deactivated` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who is deactivated in this workspace and cannot sign in, so work linked to them would be nobody's. Nothing was linked | — |
 | `invalid_scope` | Ships in 0.5. `PATCH /agents/{id}/scope/` named an unknown area or level; nothing was changed. The message is in `scope` | — |
 | `commitment_not_available` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` set `commitment_moved`, but the plan has no computed finish to move the commitment date to. Nothing was written | — |
-| `decision_not_in_program` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` linked a program decision that does not exist or belongs to a different program than the project. Nothing was written | — |
+| `decision_not_in_program` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` linked a program decision that does not exist, was deleted, belongs to a different program than the project, or belongs to a program you are not a member of. The four cases share one code so that the answer does not confirm a decision you cannot read. Nothing was written | — |
 
 ### Schedule computation refusals
 

@@ -29,7 +29,7 @@ from drf_spectacular.utils import inline_serializer
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
-from trueppm_api.apps.projects.models import Health, Project, TaskStatus
+from trueppm_api.apps.projects.models import Health, Program, Project, TaskStatus
 
 #: Calendar days the P80 may sit past the commitment before the band moves. Constants
 #: rather than settings on purpose (ADR-1464 Q5.2): a tunable threshold would make one
@@ -399,6 +399,47 @@ def projects_measured_against_program_date(projects: Iterable[Project]) -> list[
     unstated = [p for p in projects if p.commitment_date is None]
     baselined = active_baseline_commitments([p.pk for p in unstated]) if unstated else {}
     return [p for p in unstated if str(p.pk) not in baselined]
+
+
+def program_holds_commitment(program: Program, *, lock: bool = False) -> bool:
+    """Whether ``program`` or a live project under it holds a commitment of any source.
+
+    For a write that rebuilds the whole subtree (a seed import with ``replace``). Such a
+    write does not move one date: it swaps every project for a rebuild that carries
+    only what the incoming document states, so a commitment from any of the three
+    sources is lost (ADR-1464). The program's own target date counts with no project
+    under it, since the rebuilt program starts without one.
+
+    An active baseline counts whether or not it has CPM dates, the rule the import
+    applies to a document that declares one. A trashed project is not counted: a
+    replace leaves it in Trash with its own baseline and date, and what it could lose
+    is the program's date, which the first test covers.
+
+    ``lock=True`` takes the program row and then its project rows ``FOR UPDATE`` (the
+    order ``soft_delete_program_subtree`` uses) and reads the date from the locked row,
+    so a commitment a person files while the caller is deciding is either seen here or
+    lands after the caller's write. The caller holds the transaction.
+    """
+    from trueppm_api.apps.projects.models import Baseline
+
+    target_date = program.target_date
+    live = Project.objects.filter(program_id=program.pk, is_deleted=False)
+    if lock:
+        target_date = (
+            Program.objects.select_for_update()
+            .filter(pk=program.pk)
+            .values_list("target_date", flat=True)
+            .first()
+        )
+        live = live.select_for_update()
+    if target_date is not None:
+        return True
+    stated = list(live.values_list("pk", "commitment_date"))
+    if any(commitment is not None for _pk, commitment in stated):
+        return True
+    return Baseline.objects.filter(
+        project_id__in=[pk for pk, _commitment in stated], is_active=True, is_deleted=False
+    ).exists()
 
 
 def health_report_changes(

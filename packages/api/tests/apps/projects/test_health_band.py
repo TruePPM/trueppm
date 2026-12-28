@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import secrets
 from datetime import timedelta
 from typing import Any
@@ -19,6 +20,7 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.services import create_program, delete_program_cascade
 from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
+from trueppm_api.apps.projects import health_band, program_views
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.health_band import compute_health_band, program_health_facts
 from trueppm_api.apps.projects.models import (
@@ -30,9 +32,11 @@ from trueppm_api.apps.projects.models import (
     Health,
     Methodology,
     Program,
+    ProgramImportJob,
     Project,
     Task,
 )
+from trueppm_api.apps.projects.seed.exporter import export_program
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 
 User = get_user_model()
@@ -585,6 +589,123 @@ def test_a_token_may_still_change_other_program_fields_and_comparison_baselines(
     assert created.status_code == 201, created.data
     assert created.data["is_active"] is False
     assert client.delete(f"{baselines}{created.data['id']}/").status_code == 204
+
+
+# ── a rebuild that drops the commitment without naming it ───────────────────
+
+
+REPLACE_SOURCES = ["program date", "active baseline", "project date"]
+
+
+def _replace_setup(owner: Any, source: str) -> tuple[Program, Project, dict[str, Any]]:
+    """A program whose one project is critical against ``source``, and a clean re-import of it.
+
+    The document is the program's own export with every commitment taken out, so the
+    only thing that can refuse it is what the program it replaces holds.
+    """
+    program, project = _commitment_setup(owner)
+    if source != "program date":
+        Program.objects.filter(pk=program.pk).update(target_date=None)
+    if source == "active baseline":
+        _baseline(project, COMMITMENT)
+    elif source == "project date":
+        Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+    program.refresh_from_db()
+    document = json.loads(json.dumps(export_program(program), default=str))
+    for entry in document["projects"]:
+        entry.pop("baselines", None)
+        entry.pop("commitment_date", None)
+    document.pop("events", None)
+    assert not program_views._seed_sets_human_only_fields(document)
+    return program, project, {**document, "replace": True, "expected_program_id": str(program.pk)}
+
+
+def _replace_state(project: Project) -> Any:
+    return (
+        list(Program.objects.order_by("pk").values("pk", "target_date", "is_deleted")),
+        list(Project.objects.order_by("pk").values("pk", "program_id", "is_deleted")),
+        list(Baseline.objects.values("pk", "is_active", "is_deleted")),
+        ProgramImportJob.objects.count(),
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_a_token_cannot_replace_a_program_that_holds_a_commitment(source: str) -> None:
+    """A clean document over a committed program: refused before anything is stored."""
+    owner = User.objects.create_user(username="hb-replace", password="pw")
+    _program, project, body = _replace_setup(owner, source)
+    before = _replace_state(project)
+
+    with patch("trueppm_api.apps.projects.services.store_seed_payload") as stored:
+        resp = _bearer(_token(owner)).post("/api/v1/programs/import/", body, format="json")
+
+    assert resp.status_code == 403, resp.data
+    assert "requires a person" in str(resp.data)
+    assert _replace_state(project) == before
+    stored.assert_not_called()
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_commitment_filed_while_the_replace_was_deciding_still_refuses_it() -> None:
+    """The first check is unlocked. The one under the row lock decides, and cleans up."""
+    owner = User.objects.create_user(username="hb-replace-race", password="pw")
+    _program, project, body = _replace_setup(owner, "project date")
+    before = _replace_state(project)
+    real = health_band.program_holds_commitment
+
+    def unseen_until_locked(candidate: Program, *, lock: bool = False) -> bool:
+        return lock and real(candidate, lock=lock)
+
+    with (
+        patch.object(health_band, "program_holds_commitment", unseen_until_locked),
+        patch.object(program_views, "_discard_seed_payload") as discarded,
+    ):
+        resp = _bearer(_token(owner)).post("/api/v1/programs/import/", body, format="json")
+
+    assert resp.status_code == 403, resp.data
+    assert _replace_state(project) == before
+    discarded.assert_called_once()
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_a_person_can_still_replace_a_program_that_holds_a_commitment(source: str) -> None:
+    """The same document signed in, so the refusal above is about the credential."""
+    owner = User.objects.create_user(username="hb-replace-person", password="pw")
+    _program, project, body = _replace_setup(owner, source)
+    resp = _client(owner).post("/api/v1/programs/import/", body, format="json")
+    assert resp.status_code == 202, resp.data
+    project.refresh_from_db()
+    assert (project.is_deleted, project.program_id) == (True, None)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_replace_a_program_that_holds_no_commitment() -> None:
+    """The guard is about the commitment: with none to lose, a token's re-import goes ahead."""
+    owner = User.objects.create_user(username="hb-replace-free", password="pw")
+    _program, project, body = _replace_setup(owner, "project date")
+    Project.objects.filter(pk=project.pk).update(commitment_date=None)
+    resp = _bearer(_token(owner)).post("/api/v1/programs/import/", body, format="json")
+    assert resp.status_code == 202, resp.data
+    assert not AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_still_reload_and_shift_bundled_sample_data() -> None:
+    """Left open on purpose (ADR-1464): the rebuild carries the bundled file's commitments."""
+    owner = User.objects.create_user(username="hb-sample", password="pw")
+    loaded = _client(owner).post("/api/v1/programs/load-sample/", {}, format="json")
+    assert loaded.status_code == 201, loaded.data
+    client = _bearer(_token(owner))
+
+    shift = client.post(f"/api/v1/programs/{loaded.data['program']['id']}/shift-sample-dates/")
+    reload = client.post("/api/v1/programs/load-sample/", {}, format="json")
+
+    assert (shift.status_code, reload.status_code) == (200, 201), (shift.data, reload.data)
 
 
 # ── the report's note ───────────────────────────────────────────────────────

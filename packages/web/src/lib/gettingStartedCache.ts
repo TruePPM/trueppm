@@ -31,10 +31,12 @@ export function invalidateGettingStarted(queryClient: QueryClient): void {
  * (ADR-1464): committing a plan, activating or deleting a baseline, taking a new one, a
  * commitment date, a program's target date, or a project changing program.
  *
- * Health is measured against the commitment, so the shell badge, My Work's summary and
- * the checklist's "Set a commitment" item all go stale together. Leave `projectId` out
- * when the write reaches every project of a program: which cached projects belong to it
- * is not knowable here.
+ * Health is measured against the commitment, so the shell badge, My Work's summary, the
+ * program rollup (each row's band and commitment), the forecast's own "against the
+ * commitment" figures and the checklist's "Set a commitment" item all go stale together.
+ * Leave `projectId` out when the write reaches every project of a program: which cached
+ * projects belong to it is not knowable here. The rollup is refetched for every program
+ * for the same reason.
  */
 export function invalidateCommitmentHealth(
   queryClient: QueryClient,
@@ -44,5 +46,9 @@ export function invalidateCommitmentHealth(
     queryKey: projectId ? ['shellStats', projectId] : ['shellStats'],
   });
   void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+  void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
+  void queryClient.invalidateQueries({
+    queryKey: projectId ? ['monte-carlo-latest', projectId] : ['monte-carlo-latest'],
+  });
   invalidateGettingStarted(queryClient);
 }

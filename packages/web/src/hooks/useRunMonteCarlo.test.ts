@@ -113,6 +113,22 @@ describe('useRunMonteCarlo', () => {
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['mc-latest', 'proj-1'] });
   });
 
+  it('refetches the health band, which reads the new P80', async () => {
+    postMock.mockResolvedValueOnce(QUEUED);
+    getMock.mockResolvedValueOnce(runIs('success'));
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+
+    const { result } = renderHook(() => useRunMonteCarlo('proj-1'), {
+      wrapper: makeWrapper(qc),
+    });
+    result.current.mutate({});
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true), SETTLE);
+    // The shell badge for this project, and My Work's count across projects.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellStats', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projectsHealthSummary'] });
+  });
+
   it('rejects without making a request when projectId is undefined', async () => {
     const { result } = renderHook(() => useRunMonteCarlo(undefined), {
       wrapper: makeWrapper(qc),

@@ -1760,6 +1760,11 @@ class ProgramViewSet(
         )
         if refusal is not None:
             return refusal
+        # A token may not replace a program that holds a commitment. Asked here so the
+        # ordinary refusal stores nothing, and again under the lock below, which is
+        # the answer that counts.
+        if replace:
+            self._refuse_token_replace_before_storing(slug, expected_program_id)
         # A slug held by a program this caller cannot replace — someone else's, or
         # one of their own that is already in Trash — can never become this
         # program's key (ADR-1237: keys are unique and never reissued). Refused
@@ -1802,6 +1807,11 @@ class ProgramViewSet(
                     _discard_seed_payload(payload_path)
                     return refusal
 
+                if self._token_replaces_commitments(candidates[0], lock=True):
+                    # Nothing references the stored payload yet, so no purge would
+                    # ever find it. The refusal raises, which rolls this block back.
+                    _discard_seed_payload(payload_path)
+                    refuse_token_commitment_move(request, self)
                 replaced_program_id = candidates[0].pk
                 # The rebuild is the program to its owner (a shell restored from
                 # program Trash gets a fresh key, #2587), so its keys move to the new
@@ -2784,6 +2794,47 @@ class ProgramViewSet(
             and program.target_date is not None
             and projects_measured_against_program_date(projects)
         ):
+            refuse_token_commitment_move(self.request, self)
+
+    def _token_replaces_commitments(self, program: Program, *, lock: bool = False) -> bool:
+        """Whether the caller is a token about to rebuild a program that holds a commitment.
+
+        A seed import with ``replace`` does not edit one date. It swaps every project
+        under the program for a rebuild, so a commitment from any source (an active
+        baseline, a project's own date, the program's target date) is dropped, and a
+        critical project comes back with nothing to be measured against (ADR-1464).
+        What the incoming document says cannot answer this: the document is clean
+        and the program it replaces is not. A program that holds no commitment stays
+        open to a token.
+
+        A sample reload is the same teardown and is left open on purpose. Every
+        bundled sample ships active baselines, so this test would refuse every token
+        reload, while removing the sample and loading it again would still get there.
+        The rebuild carries the commitments the bundled file states, never the caller's.
+        """
+        from trueppm_api.apps.projects.health_band import program_holds_commitment
+
+        return isinstance(self.request.auth, ApiToken) and program_holds_commitment(
+            program, lock=lock
+        )
+
+    def _refuse_token_replace_before_storing(self, slug: str, expected_program_id: Any) -> None:
+        """Refuse a token's replace on an unlocked read, before the payload is stored.
+
+        Looks at every program the replace could land on: the one
+        ``expected_program_id`` names, or each candidate when none is named. Only a
+        first answer. A commitment filed after this read is caught by the locked
+        check that precedes the teardown.
+        """
+        from trueppm_api.apps.projects.seed.replace import resolve_replace_candidates
+
+        for candidate in resolve_replace_candidates(self.request.user, slug):
+            if expected_program_id is None or str(candidate.pk) == str(expected_program_id):
+                self._refuse_token_replacing_commitments(candidate)
+
+    def _refuse_token_replacing_commitments(self, program: Program, *, lock: bool = False) -> None:
+        """Raise the commitment refusal when :meth:`_token_replaces_commitments` holds."""
+        if self._token_replaces_commitments(program, lock=lock):
             refuse_token_commitment_move(self.request, self)
 
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:

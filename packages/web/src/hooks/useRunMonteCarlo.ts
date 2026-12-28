@@ -66,7 +66,9 @@ function refusalError(summary: Record<string, unknown> | null): AxiosError {
  * `useMonteCarloResult` (Project Overview's Forecast widget, the Schedule MC row,
  * the mobile card, and the TopBar P80 pill) refetches in lockstep, and
  * `monte-carlo-history` so the new run prepends to the forecast drift history
- * (ADR-0175, #961) without a manual refresh.
+ * (ADR-0175, #961) without a manual refresh. The health band is the new P80 against
+ * the commitment (ADR-1464), so the shell badge and My Work's summary refetch too:
+ * the websocket refreshes them for a recalculation, not for a simulation.
  */
 export function useRunMonteCarlo(projectId: string | undefined) {
   const qc = useQueryClient();
@@ -102,6 +104,10 @@ export function useRunMonteCarlo(projectId: string | undefined) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['monte-carlo-latest', projectId] });
       void qc.invalidateQueries({ queryKey: ['monte-carlo-history', projectId] });
+      // The band reads this run's P80. Left alone, the badge keeps saying there is no
+      // forecast until some other write happens to refresh it.
+      void qc.invalidateQueries({ queryKey: ['shellStats', projectId] });
+      void qc.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
       // The same run prices the P50 and P80 cost, which the Overview shows beside the P80
       // date. Refreshing only the date would pair it with the previous run's cost.
       invalidateCost(qc, projectId);

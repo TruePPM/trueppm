@@ -254,10 +254,12 @@ export function useUpdateProject(projectId: string | null | undefined) {
       return res.data;
     },
     onSuccess: (_data, payload) => {
-      // The checklist's "Set a commitment" item reads this date, or else the target
-      // date of the project's program.
+      // Either field can move the commitment: the project's own date, or the program
+      // whose target date it falls back to. Every reader of it refetches, the
+      // forecast's "against the commitment" figures and the checklist's "Set a
+      // commitment" item included.
       if ('commitment_date' in payload || 'program' in payload) {
-        invalidateGettingStarted(queryClient);
+        invalidateCommitmentHealth(queryClient, projectId);
       }
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });

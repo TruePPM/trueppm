@@ -1483,6 +1483,11 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
       // handler because `on()` was last-write-wins until #3050; it is additive now.)
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
       void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+      // A peer's commitment date or program move arrives as this event too, and the
+      // forecast states its P80 against that commitment (ADR-1464).
+      void queryClient.invalidateQueries({
+        queryKey: ['monte-carlo-latest', projectIdRef.current],
+      });
       // Budget is the main input to cost variance, so a peer's budget edit
       // (a `project_updated`) must refetch the Overview cost rollup (#5103).
       invalidateCost(queryClient, projectIdRef.current);

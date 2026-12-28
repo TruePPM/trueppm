@@ -271,6 +271,11 @@ replacement is a **soft** delete — the replaced program's projects move to
 project Trash, where each can be restored individually as a standalone project.
 The program shell itself is **not** recoverable, and a restored project does not
 return to it. Only the disposable demo path (`is_sample`) still hard-deletes.
+An API token will be refused the replacement (`403`) when the program being replaced
+has a target date, or a project in it has a commitment date or an active baseline:
+the rebuild would drop the date its health is measured against, which takes a
+signed-in person. See
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
 Keys carry over on both the synchronous and the queued import: the rebuilt
 program takes the replaced program's key, and each rebuilt project takes the key
 of the replaced project with the same name, so existing `/projects/PLAT/…` links

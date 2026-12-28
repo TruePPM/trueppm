@@ -319,12 +319,16 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
   don't know the same way. `?health_basis=float_counts` returns the old rule during 0.5,
   with `Deprecation` and `Sunset` headers. **0.6 will remove `?health_basis=float_counts`.**
 - **API tokens can no longer write `health`.** A script that sets it will get a 403,
-  and so will a token importing a program document that carries a health report.
+  and so will a token importing a program document that carries a health report, a
+  commitment date or an active baseline.
 - **API tokens can no longer move the date health is measured against.** These calls will
   return a 403 for a token: committing a plan (`POST /projects/{id}/commit/`), activating
   a baseline, deleting the active baseline, and writing a program's `target_date`. So will
   moving a project between programs, or deleting, splitting or restoring a program, when
-  that changes a project's commitment. Make these changes from a signed-in session. See
+  that changes a project's commitment. A token will also get a 403 when it re-imports a
+  program with `replace` and the program being replaced has a target date, or a project
+  in it has a commitment date or an active baseline: whatever the document says, the
+  rebuilt projects would lose them. Make these changes from a signed-in session. See
   [Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
 
 The migration (`projects.0218`) adds three columns to the project table and its history
