@@ -54,7 +54,9 @@ will read the same number. It will serve counts only, never a risk's title,
 description, owner or date. *Unowned* will mean the risk has no owner. *Overdue*
 will mean what the [risk register](/features/risk-register/) badges: a mitigating risk
 whose mitigation due date is before the project's today. The KPI will be off
-unless you turn it on here. On the shell v2 overview, turning it on will replace
+unless you turn it on here. Because the count covers projects a member cannot
+open, turning it on lets a member infer the combined open-risk count of those
+projects by comparing it with the risks they can see. On the shell v2 overview, turning it on will replace
 the **Open risks** tile that counts only the projects you belong to.
 ::::
 

@@ -295,9 +295,11 @@ From 0.5, if the program turns on the
 [Open risks KPI](/features/settings/program-rollup/), that tile will count every
 contributing project instead and state how many risks are unowned and overdue.
 
-The first three count only the projects you are a member of, because program
-roles do not grant access to a project's figures: counting a project you cannot
-open would let you work out its health or risk count by subtraction. The "of N"
+Unless the Open risks KPI is on, the first three count only the projects you are
+a member of, because program roles do not grant access to a project's figures:
+counting a project you cannot open would let you work out its health or risk
+count by subtraction. Turning the KPI on gives that up for risks: a member can
+then infer the combined open-risk count of the projects they cannot open. The "of N"
 on **Projects on track** is that same set. **Over-allocated** comes from the
 people-load read for this program, so it covers the projects where you hold
 Scheduler or above and the team has shared its capacity; the tile says how many
