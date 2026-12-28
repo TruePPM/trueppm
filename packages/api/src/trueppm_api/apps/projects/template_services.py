@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
@@ -64,22 +64,25 @@ APPLY_IN_PROGRESS_CODE = "apply_in_progress"
 
 
 class ApplyInProgress(APIException):
-    """This template is already being applied here with other phases left out.
+    """An application still in flight stands in the way of this one.
 
-    Adopting that application would hand the caller a plan holding phases they asked to
-    leave out, and queueing a second one would seed the phases both share twice.
+    Either the same template with other phases left out (adopting it would hand the
+    caller phases they asked to leave out, and a second job would seed the shared ones
+    twice), or a different template heading for a project that is still empty (both
+    would be written, as two unconnected plans in one outline).
     """
 
     status_code = 409
     default_code = APPLY_IN_PROGRESS_CODE
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, *, other_template: bool = False) -> None:
+        reason = "" if other_template else " with a different choice of phases"
         super().__init__(
             detail={
                 "code": APPLY_IN_PROGRESS_CODE,
                 "detail": (
-                    f"“{name}” is already being applied to this project with a different "
-                    "choice of phases. Wait for it to finish, then undo it or apply again."
+                    f"“{name}” is already being applied to this project{reason}. "
+                    "Wait for it to finish, then undo it or apply again."
                 ),
             }
         )
@@ -185,19 +188,24 @@ def enqueue_template_apply(
     nothing is queued, the convention every other job-creating ``enqueue_*`` helper
     follows (``enqueue_project_export`` and siblings). Two applies of one template in
     flight at once would seed its structure into the project twice, which is a
-    duplicate to undo rather than adoption history. Scoped to the same template: a
-    *different* template applied to the same project is a supported flow and still
-    queues, and so does re-applying a template whose earlier application has
-    finished. The template row is locked first so two concurrent requests serialize
-    here and the second one sees the first one's row instead of racing past it.
+    duplicate to undo rather than adoption history. A *different* template applied
+    to a project that has rows is a supported flow and still queues, and so does
+    re-applying a template whose earlier application has finished.
+
+    A different template is refused while another is in flight and the project is
+    still empty (#5581): the second caller cannot have seen the first one's rows, and
+    a reloaded page or an API client has no other way to learn of it. A per-project
+    advisory lock and then the template row lock serialize concurrent requests, so
+    the second one sees the first one's row instead of racing past it.
 
     ``excluded_phases`` is the output of ``resolve_excluded_phases``, never raw input.
     A live application is adopted only when it leaves out the same rows; otherwise this
-    raises :class:`ApplyInProgress`.
+    raises :class:`ApplyInProgress`, as does the empty-project case above.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
     from trueppm_api.apps.projects.models import (
         ProjectTemplate,
+        Task,
         TemplateApplication,
         TemplateApplicationStatus,
     )
@@ -209,6 +217,15 @@ def enqueue_template_apply(
     # refusal arrives before any row is written (ADR-0184 defense-in-depth).
     assert_project_not_archived(project)
 
+    # Two templates share no row to lock, and the Project row is too hot (below), so
+    # applies to one project serialize on an advisory lock. Taken before the template
+    # lock everywhere, and released at commit.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            [f"template-apply:{project.pk}"],
+        )
+
     # Held until the caller's transaction commits (ATOMIC_REQUESTS for the view), so a
     # concurrent apply of the same template blocks here until this one's row is
     # visible. Not the Project row: that one is drawn on by every synced write in the
@@ -219,20 +236,22 @@ def enqueue_template_apply(
         .only("pk", "name", "retired_at")
         .get(pk=template.pk)
     )
-    live = (
-        TemplateApplication.objects.filter(
-            template=template,
-            project=project,
-            status__in=[TemplateApplicationStatus.PENDING, TemplateApplicationStatus.RUNNING],
-        )
-        .order_by("-created_at")
-        .first()
-    )
+    in_flight = TemplateApplication.objects.filter(
+        project=project,
+        status__in=[TemplateApplicationStatus.PENDING, TemplateApplicationStatus.RUNNING],
+    ).order_by("-created_at")
+    live = in_flight.filter(template=template).first()
     excluded = excluded_phases or []
     if live is not None:
         if live.excluded_phases != excluded:
             raise ApplyInProgress(template.name)
         return live
+
+    # In flight is read before the rows: a job that commits between the two reads
+    # leaves rows to be seen, never a gap that lets both templates into an empty plan.
+    other = in_flight.first()
+    if other is not None and not Task.objects.filter(project=project, is_deleted=False).exists():
+        raise ApplyInProgress(other.template_name, other_template=True)
 
     application = TemplateApplication.objects.create(
         template=template,

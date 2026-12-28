@@ -68,7 +68,8 @@ POLICY: dict[str, tuple[str, str]] = {
         DEDUPES,
         "Returns an existing PENDING/RUNNING application of the same template to the same "
         "project (#3015): two in flight at once would seed the structure twice. A different "
-        "template, or a re-apply after the first finished, still queues — that is history.",
+        "template on a project with rows, or a re-apply after the first finished, still "
+        "queues — that is history. A different template on an empty project is refused (#5581).",
     ),
     "enqueue_import": (
         NO_DEDUPE,

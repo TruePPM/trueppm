@@ -61,16 +61,19 @@ gallery as the New project sheet, and hands the application to the same seeding 
 banner and failure banner as `?templateApplication=`.
 
 The entry point is also withheld while the application this page is following is `pending`
-or `running`, including after the seeding state gives up at 60 seconds. The server queues a
-second, different template (#3015), so a stalled job that recovers would write both. This
-covers the page that started the apply. A reload forgets the application.
+or `running`, including after the seeding state gives up at 60 seconds. A stalled job that
+recovers would otherwise be joined by a second one. A reload forgets the application, and
+an API client never had it, so the server refuses too (#5581): while the project has no
+rows, a different template is `409 apply_in_progress` for as long as another application
+is in flight. A project with rows still queues it (#3015).
 
 An unknown status withholds it too: if the read and its retry fail, the job may still be
 writing. The cost is that a permanent `404` or `403` on the followed application keeps the
 entry away until a reload. The followed id belongs to one project and is not carried to
 another when the view stays mounted across a project switch.
 
-**A project that already has rows gets no entry point.** The server does not refuse it: an
+**A project that already has rows gets no entry point.** The server does not refuse it (the
+refusal above is for an empty project only): an
 apply there appends the template after the existing rows (#3061), and undo removes exactly
 what it wrote. That stays as it is for API clients. The UI does not offer it because the
 result is two unconnected plans in one outline, and nothing in the product helps a person
@@ -126,8 +129,9 @@ preview shows, and the preview schedules the whole shape.
   Settings page. Retiring those is an API call.
 - The 0.4 seeding migration matches bundled starters by name only, so a workspace that
   already had a template with a starter's name was silently never given that starter. The
-  migration has shipped and is not changed. The open question is tracked in #5580
-  (Refs #5580).
+  migration has shipped and is not changed. Migration `0217` adds each starter lost that way
+  as `<name> (bundled)`, so the workspace's own template keeps a name that publishing can
+  still resolve to one row (#5580).
 
 ### Durable execution
 

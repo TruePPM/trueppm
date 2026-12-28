@@ -212,6 +212,9 @@ The blank Schedule's **Ways to fill this project** panel will offer **Apply a
 template**. It will open the same gallery, scoped to the project's program, and the
 rows will arrive the same way, with the same banner and the same undo.
 
+While that first template is still being written, a second one will be refused, even
+after you reload the page or from the API. Wait for it to finish.
+
 The entry will be on the desktop Schedule only. Phone-sized screens will not offer it, and
 neither will an agile project.
 
@@ -289,6 +292,14 @@ the planned duration, so planned dates stay the same. Upgrading will add the
 estimates to starters you have left as shipped. A starter that a project was
 already created from will get them as version 2, and a starter you retired or
 replaced will stay as it is.
+
+:::note[Ships in 0.5]
+In 0.4, an upgrade skips a starter without a message if the workspace already has
+a template with the same name.
+:::
+
+The upgrade to 0.5 will add each starter that was skipped that way, with
+`(bundled)` after its name. Your own template will keep its name.
 
 ## Publishing a template
 

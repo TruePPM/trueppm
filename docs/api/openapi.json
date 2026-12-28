@@ -27428,7 +27428,7 @@
                         "description": "Two causes, and a client must tell them apart: the caller is below Project Manager (Admin) on the project, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
                     },
                     "409": {
-                        "description": "Nothing was queued. ``template_retired``: the template is retired, so pick one the gallery still lists. ``apply_in_progress``: this template is still being applied to the project with a different ``exclude_phases``, so wait for that one."
+                        "description": "Nothing was queued. ``template_retired``: the template is retired, so pick one the gallery still lists. ``apply_in_progress``: this template is still being applied to the project with a different ``exclude_phases``, or another template is still being applied and the project has no rows yet. Wait for that application to finish."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -36862,8 +36862,8 @@
         "/api/v1/projects/{id}/tasks/bulk/": {
             "post": {
                 "operationId": "v1_projects_tasks_bulk_create",
-                "description": "Rows apply independently and are reported in `applied`, `rejected` or `skipped`, correlated by their zero-based `index` in `operations`. Every `code` comes from a closed, published set — see `TaskBulkProblemEntry.code`.\n\n**This request has two permission floors, not one.** Task rows require write access plus plan-authoring rights, enforced by this endpoint's permission classes. **Dependency edges additionally require the Scheduler band or above**, checked per edge while the batch is applied — so a `Member` receives a `207` in which task rows applied normally and every edge appears in `dependencies.rejected` with `forbidden`. That is a partial success, not an error, and the response carries `capabilities_denied: [\"dependencies\"]` so the gap is stated once rather than inferred from N rejected edges.\n\nConcretely, by role: **Member** — task rows only. **Scheduler** — `403` on the whole request; the plan-authoring rule (ADR-0773) excludes the resource-management band from this endpoint, so the Scheduler role that the edge check names cannot itself reach it. **Admin** and **Owner** — rows and edges. Provision a service account that must write dependencies at Admin or above; a Scheduler-role token is refused outright rather than partially.",
-                "summary": "Create, update, and delete tasks per row in one request",
+                "description": "Rows apply independently and are reported in `applied`, `rejected` or `skipped`, correlated by their zero-based `index` in `operations`. Every `code` comes from a closed, published set — see `TaskBulkProblemEntry.code`.\n\n**`reparent`** moves a task and its subtree to the end of another parent's level: `data.parent_id` names the parent, `null` the root. It takes the same guards as `POST /projects/{id}/tasks/{task_id}/reparent/`. A batch that moves tasks may also update tasks, the moved ones included, but not create or delete any. Its moves are one act, undone through `structural_operation_id`.\n\n**A relative date**, on an `update` only: `{\"planned_start\": {\"shift_days\": 7}}` moves the stored `planned_start` by that many calendar days, as a dependency lag is counted. The date is stored as computed; the schedule starts the task on the next working day. **Resending a shift applies it again**, so send an `Idempotency-Key`.\n\n**This request has two permission floors, not one.** Task rows require write access plus plan-authoring rights, enforced by this endpoint's permission classes. **Dependency edges additionally require the Scheduler band or above**, checked per edge while the batch is applied — so a `Member` receives a `207` in which task rows applied normally and every edge appears in `dependencies.rejected` with `forbidden`. That is a partial success, not an error, and the response carries `capabilities_denied: [\"dependencies\"]` so the gap is stated once rather than inferred from N rejected edges.\n\nConcretely, by role: **Member** — task rows only. **Scheduler** — `403` on the whole request; the plan-authoring rule (ADR-0773) excludes the resource-management band from this endpoint, so the Scheduler role that the edge check names cannot itself reach it. **Admin** and **Owner** — rows and edges. Provision a service account that must write dependencies at Admin or above; a Scheduler-role token is refused outright rather than partially.",
+                "summary": "Create, update, move, and delete tasks per row in one request",
                 "parameters": [
                     {
                         "in": "path",
@@ -94350,10 +94350,11 @@
                 "enum": [
                     "create",
                     "update",
-                    "delete"
+                    "delete",
+                    "reparent"
                 ],
                 "type": "string",
-                "description": "* `create` - create\n* `update` - update\n* `delete` - delete",
+                "description": "* `create` - create\n* `update` - update\n* `delete` - delete\n* `reparent` - reparent",
                 "x-trueppm-enum": "open"
             },
             "OpenPokerRequest": {
@@ -121901,7 +121902,7 @@
                                 "$ref": "#/components/schemas/TaskBulkAppliedEntryOutcomeEnum"
                             }
                         ],
-                        "description": "`updated` on a create means the client-minted id already existed here, so the row was applied as an in-place edit rather than a second task.\n\n* `created` - created\n* `updated` - updated\n* `unchanged` - unchanged\n* `deleted` - deleted"
+                        "description": "`updated` on a create means the client-minted id already existed here, so the row was applied as an in-place edit rather than a second task. `unchanged` on a reparent means the task was already under that parent.\n\n* `created` - created\n* `updated` - updated\n* `unchanged` - unchanged\n* `deleted` - deleted"
                     },
                     "task": {
                         "allOf": [
@@ -122048,7 +122049,7 @@
             },
             "TaskBulkItemRequest": {
                 "type": "object",
-                "description": "A single operation within a bulk task request.\n\nop: \"create\" | \"update\" | \"delete\"\nid: required for update/delete; omitted (or null) for create.\ndata: task fields — all optional for update, required fields apply for create.",
+                "description": "A single operation within a bulk task request.\n\nop: \"create\" | \"update\" | \"delete\" | \"reparent\"\nid: required for update/delete/reparent; omitted (or null) for create.\ndata: task fields — all optional for update, required fields apply for create. An\n    update may send ``planned_start`` as ``{\"shift_days\": N}``. A reparent takes\n    ``parent_id`` alone (ADR-1732).",
                 "properties": {
                     "op": {
                         "$ref": "#/components/schemas/OpEnum"
@@ -122225,7 +122226,7 @@
                                 "$ref": "#/components/schemas/TaskBulkRefusalCodeEnum"
                             }
                         ],
-                        "description": "Stable machine code, from a closed set (#3037). Retrying the identical row is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`; it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and `tombstoned` / `milestone_gate` are documented no-ops rather than failures. `id_unavailable` is deliberately non-asserting — it does not reveal whether the id exists in a project the caller cannot see. `commitment_slip_requires_acceptance` means the row was recorded as a PENDING commitment slip (ADR-1485 D1) instead of applied; the four slip fields below are set only on that code.\n\n* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance"
+                        "description": "Stable machine code, from a closed set (#3037). Retrying the identical row is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`; it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and `tombstoned`, `milestone_gate` and `nothing_to_shift` are documented no-ops rather than failures. `id_unavailable` is deliberately non-asserting — it does not reveal whether the id exists in a project the caller cannot see. `commitment_slip_requires_acceptance` means the row was recorded as a PENDING commitment slip (ADR-1485 D1) instead of applied; the four slip fields below are set only on that code.\n\n* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `nothing_to_shift` - Nothing to shift\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance"
                     },
                     "message": {
                         "type": "string"
@@ -122270,15 +122271,16 @@
                     "unresolved_endpoint",
                     "tombstoned",
                     "milestone_gate",
+                    "nothing_to_shift",
                     "commitment_slip_requires_acceptance"
                 ],
                 "type": "string",
-                "description": "* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance",
+                "description": "* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `nothing_to_shift` - Nothing to shift\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance",
                 "x-trueppm-enum": "open"
             },
             "TaskBulkRequest": {
                 "type": "object",
-                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).\nOr, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),\nreported under ``placement``.",
+                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete/reparent operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).\nOr, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),\nreported under ``placement``.",
                 "properties": {
                     "operations": {
                         "type": "array",
@@ -122328,7 +122330,7 @@
                         "items": {
                             "$ref": "#/components/schemas/TaskBulkProblemEntry"
                         },
-                        "description": "Documented no-ops, never failures — a create against a tombstoned id, or a classification that crossed a milestone gate."
+                        "description": "Documented no-ops, never failures — a create against a tombstoned id, a classification that crossed a milestone gate, or a relative date shift on a task that has no `planned_start`."
                     },
                     "dependencies": {
                         "$ref": "#/components/schemas/TaskBulkDependencyResult"
@@ -122355,6 +122357,12 @@
                         "nullable": true,
                         "description": "Set only when the request was a `place_by_dependencies` action, whose results are reported here rather than in `applied`/`rejected`/`skipped`. Dependencies a chain created appear in `dependencies.applied`."
                     },
+                    "structural_operation_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The undo ledger row for this batch's `reparent` operations: one for all of them, reversed by `POST /structural-operations/{structural_operation_id}/undo/`. Null when the batch moved nothing. `can_undo` does not describe it: the person who made the moves may undo them."
+                    },
                     "delete_receipt": {
                         "allOf": [
                             {
@@ -122378,7 +122386,8 @@
                     "operation_id",
                     "placement",
                     "rejected",
-                    "skipped"
+                    "skipped",
+                    "structural_operation_id"
                 ]
             },
             "TaskBulkUnplaceable": {

@@ -42,6 +42,7 @@ import dataclasses
 import logging
 import uuid
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.db import DatabaseError, connection, transaction
@@ -51,7 +52,7 @@ from rest_framework.settings import api_settings
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import can_user_edit_task
-from trueppm_api.apps.projects.models import TaskSource
+from trueppm_api.apps.projects.models import MAX_DEPENDENCY_LAG_DAYS, TaskSource
 from trueppm_api.apps.projects.refusal_codes import BulkRefusalCode
 from trueppm_api.apps.projects.row_identity import (
     is_tombstoned,
@@ -63,6 +64,7 @@ if TYPE_CHECKING:
 
     from trueppm_api.apps.projects.dependency_batch import DependencyBatchGraph
     from trueppm_api.apps.projects.models import Project, Task
+    from trueppm_api.apps.projects.structural_operation_services import StructuralCapture
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ CODE_SELF_REFERENCE = BulkRefusalCode.SELF_REFERENCE.value
 CODE_UNRESOLVED_ENDPOINT = BulkRefusalCode.UNRESOLVED_ENDPOINT.value
 CODE_TOMBSTONED = BulkRefusalCode.TOMBSTONED.value
 CODE_MILESTONE_GATE = BulkRefusalCode.MILESTONE_GATE.value
+CODE_NOTHING_TO_SHIFT = BulkRefusalCode.NOTHING_TO_SHIFT.value
 
 #: Rejection text for a progress write with nothing to anchor the work to.
 #:
@@ -112,6 +115,23 @@ MSG_ZERO_DURATION_NOT_MILESTONE = (
     "delivery_mode='milestone') to make one. To record work with no estimate, use "
     "a duration of at least 1."
 )
+
+#: The key that makes a date value relative: ``{"planned_start": {"shift_days": 7}}``.
+SHIFT_KEY = "shift_days"
+
+#: Largest relative shift, in either direction. A shift is counted as a lag is, so it
+#: takes a lag's bound.
+MAX_SHIFT_DAYS = MAX_DEPENDENCY_LAG_DAYS
+
+MSG_SHIFT_SHAPE = (
+    "A relative date is {'shift_days': N}, where N is a whole number of calendar days "
+    f"from -{MAX_SHIFT_DAYS} to {MAX_SHIFT_DAYS}, not 0."
+)
+MSG_SHIFT_FIELD = (
+    "Only planned_start can be shifted. A task's duration does not change when its start "
+    "moves, so its finish moves with it."
+)
+MSG_SHIFT_ON_CREATE = "A create has no stored date to shift. Send a date."
 
 #: One resolved edge awaiting the graph guard: (row index, raw row, predecessor, successor).
 _EdgeEntry = tuple[int, dict[str, Any], str, str]
@@ -184,6 +204,12 @@ class BulkOutcome:
     created_ids: list[uuid.UUID] = dataclasses.field(default_factory=list)
     updated_ids: list[uuid.UUID] = dataclasses.field(default_factory=list)
     deleted_ids: list[str] = dataclasses.field(default_factory=list)
+    #: Tasks a ``reparent`` op moved, and the level each one left (its parent's id, or
+    #: ``""`` for the root), index for index. The batch closes the gaps once, at the end.
+    moved_ids: list[uuid.UUID] = dataclasses.field(default_factory=list)
+    vacated_levels: list[uuid.UUID | str | None] = dataclasses.field(default_factory=list)
+    #: The one ledger row (ADR-0880) that reverses every move in the batch.
+    structural_operation_id: str | None = None
     #: What the batch's deletes took out of ACTIVE sprints, for the delete receipt.
     sprint_impact: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     project_start_shifted: bool = False
@@ -228,8 +254,13 @@ class BulkOutcome:
 
     @property
     def mutated_task_ids(self) -> list[str]:
-        """Every task id this batch actually changed."""
-        return [str(t) for t in self.created_ids + self.updated_ids] + list(self.deleted_ids)
+        """Every task id this batch actually changed, once each.
+
+        A row can be both moved and updated by one batch. Siblings a move renumbered are
+        not listed; ``tasks_restructured`` covers those.
+        """
+        ids = [*self.created_ids, *self.updated_ids, *self.moved_ids]
+        return list(dict.fromkeys([*(str(t) for t in ids), *self.deleted_ids]))
 
     @property
     def touched_anything(self) -> bool:
@@ -238,6 +269,7 @@ class BulkOutcome:
             self.created_ids
             or self.updated_ids
             or self.deleted_ids
+            or self.moved_ids
             or self.dep_applied
             or self.dep_deleted_ids
         )
@@ -276,6 +308,16 @@ class _PlacementCache:
     next_root_index: int | None = None
 
 
+@dataclasses.dataclass
+class _RestructureState:
+    """What a batch that moves rows has to remember between them."""
+
+    #: A move has run, so the rows loaded at the start may be stale.
+    moved: bool = False
+    #: The engine is asked once about the whole batch, not per move.
+    defer_graph_check: bool = False
+
+
 @dataclasses.dataclass(frozen=True)
 class BulkContext:
     """Per-request inputs every row in a batch shares."""
@@ -300,6 +342,7 @@ class BulkContext:
     #: Mutated in place across rows (#2724) — frozen only blocks reassigning the
     #: attribute itself, not mutating what it points to.
     placement_cache: _PlacementCache = dataclasses.field(default_factory=_PlacementCache)
+    restructure: _RestructureState = dataclasses.field(default_factory=_RestructureState)
 
 
 def _row_serializer_context(ctx: BulkContext) -> dict[str, Any]:
@@ -658,6 +701,9 @@ def _apply_create(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     data.pop("project", None)
     data.pop("wbs_path", None)
     data.pop("id", None)
+    if any(_is_shift(value) for value in data.values()):
+        out.reject(index, row_id, CODE_INVALID, MSG_SHIFT_ON_CREATE)
+        return
     # Popped here (not just on the create branch below) so a re-create-as-edit never
     # re-parents an existing row through this path — same as perform_update, which
     # never touches wbs_path on PATCH.
@@ -770,6 +816,9 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
         )
         return
 
+    if not _resolve_shift(index, task, data, out):
+        return
+
     # Snapshot BEFORE the save, for the same reason `_apply_recreate_as_edit` does.
     old_sprint_id = str(task.sprint_id) if task.sprint_id else None
 
@@ -786,6 +835,111 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     out.updated_ids.append(saved.pk)
     out.applied.append({"index": index, "id": str(saved.pk), "op": "update", "outcome": "updated"})
     _note_project_start_shift(saved, out)
+
+
+def _is_shift(value: Any) -> bool:
+    return isinstance(value, dict) and SHIFT_KEY in value
+
+
+def _resolve_shift(index: int, task: Task, data: dict[str, Any], out: BulkOutcome) -> bool:
+    """Turn a relative ``planned_start`` in ``data`` into the date it names (ADR-1732).
+
+    Returns ``False`` when the row was reported and must not be written.
+
+    The base is the row's stored value, read under this batch's row lock, so a change
+    made after the client last loaded the plan is moved and not overwritten.
+
+    N counts calendar days, as a dependency lag does. The sum is stored without moving it
+    to a working day: the engine does that when it applies ``planned_start``, so the task
+    starts where a lag of N would put it. Storing the moved date instead would make a
+    one-day shift back from a Monday return the same Monday every time, and would stop a
+    shift of -N from undoing a shift of N.
+
+    From here on the row is an ordinary absolute write. The sprint lock, the
+    commitment-slip guard, the project-start pull and the started-work rule all apply.
+    """
+    relative = [field for field, value in data.items() if _is_shift(value)]
+    if not relative:
+        return True
+    if relative != ["planned_start"]:
+        out.reject(index, task.pk, CODE_INVALID, MSG_SHIFT_FIELD)
+        return False
+    spec = data["planned_start"]
+    days = spec[SHIFT_KEY]
+    # ``type`` and not ``isinstance``: ``True`` is an int.
+    if len(spec) != 1 or type(days) is not int or not 0 < abs(days) <= MAX_SHIFT_DAYS:
+        out.reject(index, task.pk, CODE_INVALID, MSG_SHIFT_SHAPE)
+        return False
+    if task.planned_start is None:
+        out.skip(
+            index,
+            task.pk,
+            CODE_NOTHING_TO_SHIFT,
+            "This task has no planned start, so there is nothing to shift.",
+        )
+        return False
+    try:
+        # engine-boundary-ok: calendar-day offset; the engine finds the working day
+        shifted = task.planned_start + timedelta(days=days)
+    except OverflowError:
+        out.reject(index, task.pk, CODE_INVALID, "The shifted date is out of range.")
+        return False
+    data["planned_start"] = shifted.isoformat()
+    return True
+
+
+def _apply_reparent(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOutcome) -> None:
+    """Move one row under another parent, by the single-row endpoint's own rules.
+
+    ``views._reparent_task`` holds the permission bar and every placement guard. This
+    only maps its answer onto the row report: a missing parent is ``not_found``, any
+    other refused placement is ``invalid`` with the guard's own sentence.
+    """
+    from trueppm_api.apps.projects.views import _reparent_task, _ReparentRejected
+
+    # Later ops must not write from an instance loaded before this move renumbered it.
+    ctx.restructure.moved = True
+    task = _resolve_target(index, op, ctx, out)
+    if task is None:
+        return
+    data = op.get("data") or {}
+    if set(data) != {"parent_id"}:
+        out.reject(
+            index,
+            task.pk,
+            CODE_INVALID,
+            "A reparent takes exactly one field, 'parent_id': a task id, or null for the root.",
+        )
+        return
+    parent_id = parse_row_uuid(data["parent_id"])
+    if parent_id is None and data["parent_id"] is not None:
+        out.reject(index, task.pk, CODE_MALFORMED_ID, "'parent_id' is not a valid UUID.")
+        return
+
+    try:
+        result = _reparent_task(
+            ctx.request,
+            ctx.project,
+            task,
+            parent_id,
+            batch=True,
+            check_graph=not ctx.restructure.defer_graph_check,
+        )
+    except _ReparentRejected as rejected:
+        code = CODE_NOT_FOUND if rejected.response.status_code == 404 else CODE_INVALID
+        out.reject(index, task.pk, code, str(rejected.response.data["detail"]))
+        return
+    if result.changed:
+        out.moved_ids.append(task.pk)
+        out.vacated_levels.append(result.vacated)
+    out.applied.append(
+        {
+            "index": index,
+            "id": str(task.pk),
+            "op": "reparent",
+            "outcome": "updated" if result.changed else "unchanged",
+        }
+    )
 
 
 def _apply_delete(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOutcome) -> None:
@@ -882,7 +1036,20 @@ def _resolve_target(
     if task is None or task.is_deleted:
         out.reject(index, row_id, CODE_NOT_FOUND, "No such task in this project.")
         return None
+    if ctx.restructure.moved:
+        # A move rewrites the paths, and sometimes the parked status, of rows it was not
+        # asked about. An update saved from the instance loaded before it would put the
+        # old path back.
+        task = _reread(task)
+        ctx.locked_by_id[str(row_id)] = task
     return task
+
+
+def _reread(task: Task) -> Task:
+    """The row as this transaction last wrote it. The batch already holds its lock."""
+    from trueppm_api.apps.projects.models import Task as TaskModel
+
+    return TaskModel.objects.select_related("sprint", "project").get(pk=task.pk)
 
 
 def _note_project_start_shift(task: Task, out: BulkOutcome) -> None:
@@ -891,7 +1058,12 @@ def _note_project_start_shift(task: Task, out: BulkOutcome) -> None:
         out.project_start_shifted = True
 
 
-_OP_HANDLERS = {"create": _apply_create, "update": _apply_update, "delete": _apply_delete}
+_OP_HANDLERS = {
+    "create": _apply_create,
+    "update": _apply_update,
+    "delete": _apply_delete,
+    "reparent": _apply_reparent,
+}
 
 
 #: The deferred exclusion constraint that guards one live task per (project, wbs_path).
@@ -978,7 +1150,59 @@ def apply_task_operations(
     checks those at ``COMMIT``, so the savepoint releases cleanly and the failure lands
     after the view has returned. :func:`_settle_wbs_path_constraint` closes that gap
     for the one deferred constraint task rows can violate (#3070).
+
+    A batch that moves rows gets one ledger row for all its moves (ADR-1732).
     """
+    capture = _begin_move_capture(operations, ctx)
+    if capture is None or not _apply_moves_checked_once(operations, ctx, out):
+        _apply_each_operation(operations, ctx, out)
+    _declare_parents_of_created_rows(ctx, out)
+    _finish_moves(capture, ctx, out)
+
+
+def _apply_moves_checked_once(
+    operations: list[dict[str, Any]], ctx: BulkContext, out: BulkOutcome
+) -> bool:
+    """Apply a batch of moves with one engine check at the end; ``False`` if it was undone.
+
+    Asking the engine per move loads and expands the project's whole graph per move,
+    which on a large plan costs more than everything else the batch does. Nearly every
+    batch leaves a graph the engine takes, so ask once. When it does not, everything is
+    rolled back and the caller applies the rows again with a check on each, which finds
+    the one to refuse. Links in a batch are confirmed the same way
+    (:func:`apply_dependency_edges`).
+    """
+    from trueppm_api.apps.projects.task_grouping import (
+        GroupingRejected,
+        assert_graph_feasible,
+        capture_graph_state,
+    )
+
+    if sum(op.get("op") == "reparent" for op in operations) < 2:
+        return False
+    before = capture_graph_state(ctx.project.pk)
+    trial = BulkOutcome()
+    ctx.restructure.defer_graph_check = True
+    try:
+        with transaction.atomic(savepoint=True):
+            _apply_each_operation(operations, ctx, trial)
+            assert_graph_feasible(ctx.project.pk, before)
+    except GroupingRejected:
+        # The rows in memory hold what was just rolled back. ``moved`` makes every op
+        # read its row again.
+        ctx.restructure.moved = True
+        return False
+    finally:
+        ctx.restructure.defer_graph_check = False
+    for field in dataclasses.fields(trial):
+        setattr(out, field.name, getattr(trial, field.name))
+    return True
+
+
+def _apply_each_operation(
+    operations: list[dict[str, Any]], ctx: BulkContext, out: BulkOutcome
+) -> None:
+    """Run every op in its own savepoint and record what became of it."""
     from trueppm_api.apps.projects.services import (
         COMMITMENT_SLIP_CODE,
         CommitmentSlipDeferred,
@@ -1031,7 +1255,92 @@ def apply_task_operations(
             _rollback_bookkeeping(out, before)
             out.reject(index, op.get("id"), CODE_CONFLICT, _conflict_message(exc))
 
-    _declare_parents_of_created_rows(ctx, out)
+
+def _begin_move_capture(
+    operations: list[dict[str, Any]], ctx: BulkContext
+) -> StructuralCapture | None:
+    """Lock and record the levels this batch's moves can change, before any of them runs.
+
+    One capture for the batch, because the moves are one act and one Undo reverses it
+    (ADR-0810). It can bracket the whole apply loop because a batch that moves rows can
+    otherwise only update them (``TaskBulkSerializer.validate_operations``), and an update
+    never writes ``wbs_path``.
+
+    The region is every parent a move leaves or enters, taken by the paths they hold now.
+    Those roots hold for the whole batch: a parent's own path changes only when it is
+    moved, or when a level above it is renumbered. Either way the level it was in is part
+    of the region too.
+    """
+    from trueppm_api.apps.projects.models import Task as TaskModel
+    from trueppm_api.apps.projects.structural_operation_services import StructuralCapture
+    from trueppm_api.apps.projects.views import _get_parent_path, _get_siblings
+
+    moves = [op for op in operations if op.get("op") == "reparent"]
+    if not moves:
+        return None
+    levels: set[str] = set()
+    parent_ids: set[uuid.UUID] = set()
+    for op in moves:
+        task = ctx.locked_by_id.get(str(parse_row_uuid(op.get("id"))))
+        if task is None or task.is_deleted or not task.wbs_path:
+            continue
+        levels.add(_get_parent_path(str(task.wbs_path)))
+        raw_parent = (op.get("data") or {}).get("parent_id")
+        parent_id = parse_row_uuid(raw_parent)
+        if raw_parent is None:
+            levels.add("")
+        elif parent_id is not None:
+            parent_ids.add(parent_id)
+    levels |= {
+        str(path)
+        for path in TaskModel.objects.filter(
+            pk__in=parent_ids, project=ctx.project, is_deleted=False
+        ).values_list("wbs_path", flat=True)
+        if path
+    }
+    # Parents before their children, the order every restructure endpoint takes (#3010).
+    list(
+        TaskModel.objects.select_for_update()
+        .filter(project=ctx.project, wbs_path__in=sorted(levels - {""}), is_deleted=False)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    for level in sorted(levels):
+        _get_siblings(str(ctx.project.pk), level, lock=True)
+    return StructuralCapture.begin(ctx.project.pk, levels)
+
+
+def _finish_moves(capture: StructuralCapture | None, ctx: BulkContext, out: BulkOutcome) -> None:
+    """Close the gaps the batch's moves left, then write the one ledger row for them.
+
+    Per row, each move would renumber every sibling still in the level, so moving most of
+    a level of N would write about N squared rows and as many history entries.
+    """
+    from trueppm_api.apps.projects.models import StructuralOperationKind
+    from trueppm_api.apps.projects.models import Task as TaskModel
+    from trueppm_api.apps.projects.views import _get_siblings, _renumber_siblings
+
+    if capture is None or not out.moved_ids:
+        return
+    project_id = str(ctx.project.pk)
+    # By id, and re-read each time: closing one level's gap can move the next parent.
+    for level in dict.fromkeys(out.vacated_levels):
+        if level is None:
+            continue
+        path = (
+            str(TaskModel.objects.values_list("wbs_path", flat=True).get(pk=level)) if level else ""
+        )
+        siblings = _get_siblings(project_id, path, lock=True)
+        if siblings:
+            _renumber_siblings(siblings, path)
+    _settle_wbs_path_constraint()
+    operation = capture.record(
+        project=ctx.project,
+        applied_by=ctx.request.user,
+        kind=StructuralOperationKind.REPARENT,
+        anchors=list(dict.fromkeys(out.moved_ids)),
+    )
+    out.structural_operation_id = str(operation.pk)
 
 
 def _declare_parents_of_created_rows(ctx: BulkContext, out: BulkOutcome) -> None:
@@ -1092,6 +1401,7 @@ def _outcome_lengths(out: BulkOutcome) -> tuple[int, ...]:
         len(out.updated_ids),
         len(out.deleted_ids),
         len(out.sprint_impact),
+        len(out.moved_ids),
     )
 
 
@@ -1110,6 +1420,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
         updated,
         deleted,
         sprint_impact,
+        moved,
     ) = before
     del out.applied[applied:]
     del out.rejected[rejected:]
@@ -1118,6 +1429,8 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
     del out.updated_ids[updated:]
     del out.deleted_ids[deleted:]
     del out.sprint_impact[sprint_impact:]
+    del out.moved_ids[moved:]
+    del out.vacated_levels[moved:]
 
 
 class InvalidGraphInput(Exception):

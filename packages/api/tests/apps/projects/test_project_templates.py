@@ -2456,7 +2456,7 @@ def test_a_second_apply_of_the_same_template_adopts_the_live_application(
 ) -> None:
     """#3015: a PENDING/RUNNING application of the same template to the same project is
     returned, and nothing is queued twice; once it has finished a re-apply queues again,
-    and a different template is never adopted."""
+    and a different template is never adopted (on a project with rows it queues)."""
     from unittest.mock import patch
 
     from trueppm_api.apps.projects.models import ProjectTemplate, TemplateApplicationStatus
@@ -2465,6 +2465,7 @@ def test_a_second_apply_of_the_same_template_adopts_the_live_application(
     structure = {"version": 1, "tasks": [], "dependencies": []}
     template = ProjectTemplate.objects.create(name="A", structure=structure, owner=owner)
     other = ProjectTemplate.objects.create(name="B", structure=structure, owner=owner)
+    Task.objects.create(project=target_project, name="already here", duration=1, wbs_path="1")
 
     with patch("trueppm_api.apps.projects.template_tasks.apply_template.delay"):
         first = enqueue_template_apply(template, target_project, applied_by=owner)
@@ -2483,6 +2484,48 @@ def test_a_second_apply_of_the_same_template_adopts_the_live_application(
         again = enqueue_template_apply(template, target_project, applied_by=owner)
     assert again.pk != first.pk
     assert TemplateApplication.objects.filter(template=template).count() == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("status", ["pending", "running"])
+def test_a_second_template_is_refused_while_one_is_in_flight_on_an_empty_project(
+    admin_client: APIClient, owner: Any, target_project: Project, status: str
+) -> None:
+    """#5581: an API client, or a reloaded canvas, cannot stack two plans on an empty
+    project. Once the first application is over, the second is accepted."""
+    from unittest.mock import patch
+
+    from trueppm_api.apps.projects.models import ProjectTemplate, TemplateApplicationStatus
+
+    structure = {
+        "version": 1,
+        "tasks": [{"ref": "a", "name": "A", "wbs_path": "1", "duration": 1}],
+        "dependencies": [],
+    }
+    first = ProjectTemplate.objects.create(name="First", structure=structure, owner=owner)
+    second = ProjectTemplate.objects.create(name="Second", structure=structure, owner=owner)
+
+    def apply(template: ProjectTemplate) -> Any:
+        return admin_client.post(
+            f"/api/v1/project-templates/{template.pk}/apply/",
+            {"project": str(target_project.pk)},
+            format="json",
+        )
+
+    with patch("trueppm_api.apps.projects.template_tasks.apply_template.delay"):
+        accepted = apply(first)
+        assert accepted.status_code == 202, accepted.data
+        TemplateApplication.objects.filter(pk=accepted.data["application"]).update(status=status)
+
+        refused = apply(second)
+        assert (refused.status_code, refused.data["code"]) == (409, "apply_in_progress")
+        assert "First" in str(refused.data["detail"])
+        assert TemplateApplication.objects.filter(project=target_project).count() == 1
+
+        TemplateApplication.objects.filter(pk=accepted.data["application"]).update(
+            status=TemplateApplicationStatus.FAILED
+        )
+        assert apply(second).status_code == 202
 
 
 # ---------------------------------------------------------------------------

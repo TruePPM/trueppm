@@ -989,8 +989,9 @@ export interface BulkCreateOperation {
 export interface BulkAppliedEntry {
   index: number;
   id: string;
-  op: 'create' | 'update' | 'delete';
-  outcome: 'created' | 'updated' | 'deleted';
+  op: 'create' | 'update' | 'delete' | 'reparent';
+  /** `unchanged` is a reparent of a task already under that parent (ADR-1732). */
+  outcome: 'created' | 'updated' | 'unchanged' | 'deleted';
 }
 
 /**
@@ -1005,7 +1006,8 @@ export interface BulkAppliedEntry {
  * The distinction this union exists to let a caller make: retrying the identical row
  * is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`;
  * it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and
- * `tombstoned` / `milestone_gate` are documented no-ops rather than failures.
+ * `tombstoned`, `milestone_gate` and `nothing_to_shift` are documented no-ops rather
+ * than failures.
  */
 export type BulkRefusalCode =
   | 'malformed_id'
@@ -1018,7 +1020,9 @@ export type BulkRefusalCode =
   | 'self_reference'
   | 'unresolved_endpoint'
   | 'tombstoned'
-  | 'milestone_gate';
+  | 'milestone_gate'
+  | 'nothing_to_shift'
+  | 'commitment_slip_requires_acceptance';
 
 /**
  * A capability the caller's role could not exercise on this request (#3037).
@@ -1130,6 +1134,11 @@ export interface TaskBulkResponse {
    * reachable from the browser at the moment the receipt renders.
    */
   can_undo: boolean;
+  /**
+   * The undo ledger row for this batch's `reparent` ops (ADR-1732). Null when the
+   * batch moved nothing. `can_undo` does not describe it.
+   */
+  structural_operation_id: string | null;
 }
 
 /**

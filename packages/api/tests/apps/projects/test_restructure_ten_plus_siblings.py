@@ -117,7 +117,7 @@ def test_guard_reparent_into_parent_with_ten_children_appends_last(
 ) -> None:
     """Guard, not a regression test for #4845.
 
-    The new child's slot comes from ``len(children) + 1``, so this passes on the old
+    The new child goes past the highest position, so this passes on the old
     text ordering too. It pins that the existing ten children are left untouched.
     """
     _t(project, "P", "1")

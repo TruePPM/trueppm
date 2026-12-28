@@ -13,12 +13,10 @@ fixture the whole test runs inside a transaction that is rolled back rather than
 committed, so the deferred check never runs at all and each of these assertions
 would pass against the unfixed code.
 
-The trigger used throughout is a non-contiguous sibling level. ``_resolve_create_parent``
-picks a child path as ``len(children) + 1``, so a parent holding ``1.1`` and ``1.3``
-hands the next create ``1.3`` — already taken. That allocation defect is real and is
-tracked separately (#3061, #3069, #3071); what is under test here is the *reporting*
-contract, which must hold for any collision however it arises, including one lost to
-a concurrent writer that no allocation fix can prevent.
+The trigger used throughout is a forced allocation: the parent holds ``1.1`` and
+``1.3``, and the next child position is patched to ``3``. What is under test is the
+*reporting* contract, which must hold for any collision however it arises, including
+one lost to a concurrent writer that no allocation rule can prevent.
 """
 
 from __future__ import annotations
@@ -43,12 +41,15 @@ def _no_side_effects() -> object:
 
 
 @pytest.fixture
-def collided(db: object) -> tuple[APIClient, Project, Task]:
+def collided(db: object, monkeypatch: pytest.MonkeyPatch) -> tuple[APIClient, Project, Task]:
     """An owner client and a project whose phase already holds ``1.1`` and ``1.3``.
 
     Built with ``Task.objects.create`` rather than through the API so the gap is
     established without depending on whichever allocation path is current.
     """
+    monkeypatch.setattr(
+        "trueppm_api.apps.projects.views._next_sibling_position", lambda siblings: 3
+    )
     calendar = Calendar.objects.create(name="Standard")
     project = Project.objects.create(
         name="Deferred", start_date=date(2026, 1, 1), calendar=calendar

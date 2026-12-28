@@ -21,6 +21,7 @@ function response(over: Partial<TaskBulkResponse> = {}): TaskBulkResponse {
     dependencies: { applied: [], rejected: [] },
     operation_id: null,
     placement: null,
+    structural_operation_id: null,
     can_undo: true,
     ...over,
   };

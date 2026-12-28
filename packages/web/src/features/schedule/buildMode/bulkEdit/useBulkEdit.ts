@@ -126,6 +126,7 @@ export function useBulkEdit({
           // reverse. `false` states the same fact the server would (#3353); the
           // sheet has no Undo of its own, so no affordance reads it.
           placement: null,
+          structural_operation_id: null,
           can_undo: false,
         });
         return;
