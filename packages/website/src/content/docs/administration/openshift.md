@@ -19,11 +19,12 @@ This guidance comes from reading `packages/helm/templates/**`, the vendored
 renders of the values below — checked against the published `restricted-v2` SCC
 rules (arbitrary non-root UID, GID 0 supplemental group, no host namespaces, no
 privileged ports, `RuntimeDefault`/`Localhost` seccomp, all capabilities dropped).
-It has **not** been run against a live OpenShift or CRC cluster: the chart's CI
-drills (`helm:install`, `helm:netpol`) run on plain `kind`, which does not enforce
-SCCs at all. Treat "works today" below as "should pass admission and boot," not as
-a tested guarantee, and see [Proposed follow-up](#proposed-follow-up) for adding
-real cluster coverage.
+It has **not** been run against a live OpenShift or CRC cluster. Starting with
+0.5, a CI drill (`helm:restricted`) installs the chart on `kind` under Pod
+Security Admission `restricted`, which is a partial proxy and not an SCC. Treat
+"works today" below as "should pass admission and boot," not as a tested
+guarantee, and see [What CI checks](#what-ci-checks) for what the drill does and
+does not prove.
 :::
 
 ## What works today
@@ -303,8 +304,7 @@ subchart value and render `999` anyway, without an error.
 
 `runAsNonRoot: true` is still rendered. This is a render-level change only:
 neither image has been started under `restricted-v2` on a real OpenShift
-cluster (see the caveat at the top of this page and
-[#3733](https://gitlab.com/trueppm/trueppm/-/issues/3733)). Both official images
+cluster (see [What CI checks](#what-ci-checks)). Both official images
 run as uid 999 by default, so an arbitrary UID must still be able to write the
 data directory; `fsGroup` from the SCC is what makes the PVC writable.
 
@@ -317,13 +317,41 @@ database must allow the `ltree`, `pg_trgm`, and `btree_gist` extensions — see
 
 ### No CI coverage against a real OpenShift SCC
 
-`helm:install` and `helm:netpol` (the chart's install and NetworkPolicy
-enforcement drills) run on plain `kind`, which admits any pod regardless of UID
-— it has no SCC concept at all. Nothing in CI currently re-runs either drill
-under an SCC-enforcing cluster, so a future change to `podSecurityContext`,
-`containerSecurityContext`, or either subchart's `statefulset.yaml` could
-silently reintroduce an OpenShift regression with every existing gate still
-green.
+Nothing in CI runs the chart under a Security Context Constraint. See
+[What CI checks](#what-ci-checks).
+
+## What CI checks
+
+:::note[Ships in 0.5]
+The `helm:restricted` drill ships in 0.5.
+:::
+
+`helm:restricted` installs the chart on `kind` into a namespace that enforces Pod
+Security Admission `restricted`, using the YAML from this page: the block under
+[Values to set for OpenShift](#values-to-set-for-openshift), read straight out of
+the page, layered on `values-prod.yaml`, with PostgreSQL and Valkey outside the
+chart.
+
+What it proves:
+
+- A pod that violates `restricted` is refused in that namespace, so the
+  enforcement is real.
+- Every pod the chart renders with these values passes the `restricted` profile,
+  and the documented `null`s remove the fixed UID and group.
+- The bundled datastore subcharts, with the `""` ids above, pass admission. They
+  are not booted.
+- The application boots and serves under a UID that no image declares.
+
+What it does **not** prove:
+
+- Anything about a real SCC. Nothing assigns or validates a UID or group range:
+  the drill sets an arbitrary UID itself to stand in for that step. Without it,
+  plain Kubernetes would refuse to start the images, because `runAsNonRoot` needs
+  a numeric user and the API image declares a named one. On OpenShift the SCC
+  supplies the number.
+- Route conversion, the OpenShift router, or SELinux.
+
+So the values on this page are still not verified on OpenShift.
 
 ## Native Route objects
 
@@ -382,16 +410,6 @@ The chart renders one `Route` per path. Things to know:
 - `alternateBackends` names Services that the chart does not create.
 - With `web.adminAccess.allowCIDRs`, set `web.realIpFrom` to the router's CIDR, as
   you would for an Ingress.
-
-## Proposed follow-up
-
-The gaps above are tracked as chart issues:
-
-- [#3733](https://gitlab.com/trueppm/trueppm/-/issues/3733) — **an
-  OpenShift/CRC-equivalent CI drill** alongside `helm:install` / `helm:netpol` so
-  a `restricted-v2` regression fails a pipeline instead of waiting for an
-  operator to hit it — the gap this page's own "audited, not cluster-verified"
-  caveat exists to name.
 
 ## Related
 
