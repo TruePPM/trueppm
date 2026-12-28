@@ -267,7 +267,7 @@ export function fitToProjectWindow(
 /** Presentation token keyed to the `semantic-*` color classes below. */
 export type LoadColor = 'on-track' | 'at-risk' | 'critical';
 
-/** The server's per-day load band, in the API's one health vocabulary (`HealthBandEnum`). */
+/** The server's per-day load band, in the API's one health vocabulary (`ThreeLevelBandEnum`). */
 export type LoadHealth = 'on_track' | 'at_risk' | 'critical';
 
 const LOAD_COLOR_BY_HEALTH: Record<LoadHealth, LoadColor> = {
@@ -282,7 +282,7 @@ const LOAD_COLOR_BY_HEALTH: Record<LoadHealth, LoadColor> = {
  * hyphenated spelling is a client presentation detail and stays here (#4478).
  */
 export function loadColorFromHealth(health: LoadHealth | undefined, loadPct = 0): LoadColor {
-  // HealthBandEnum is an open enum, and an older API pod mid-rolling-upgrade sends only
+  // The band enum is open, and an older API pod mid-rolling-upgrade sends only
   // the deprecated `load_band`; fall back to the same rule the server applies.
   return (health && LOAD_COLOR_BY_HEALTH[health]) || loadColor(loadPct);
 }
