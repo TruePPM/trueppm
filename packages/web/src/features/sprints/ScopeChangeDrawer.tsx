@@ -11,6 +11,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCanManageScope } from '@/hooks/useCanManageScope';
 import { useSlipDecision } from '@/hooks/useScopeChangeActions';
 import { RepeatIcon, TargetIcon } from '@/components/Icons';
+import { scopeDecisionLabel } from './scopeDecision';
 
 /** A scope-change and a duration-change row, merged into one time-sorted feed. */
 type FeedItem =
@@ -38,7 +39,8 @@ interface SlipDecisionProps {
  * Read-only mid-sprint scope-change audit drawer (#543/#550). The *visibility*
  * sibling of {@link ScopePendingReviewPanel}: that panel makes the accept/reject
  * decision; this one is the team-readable record of what changed — who added
- * what, when, the point delta, and the accept/reject outcome.
+ * what, when, the point delta, the accept/reject outcome, and whether the team or an
+ * admin override decided it.
  *
  * Mounted from the persistent scope-change chip on the milestone surfaces (Gantt,
  * Overview, sprint workspace) and the SprintPanel "N added mid-sprint" badge, so
@@ -191,6 +193,23 @@ const SLIP_STATUS_LABEL: Record<ScopeChangeEvent['status'], string> = {
   reverted: 'Reverted',
 };
 
+/** Who decided a row; an admin override is set in the stronger text color. */
+function DecisionLine({ event }: { event: ScopeChangeEvent }) {
+  const label = scopeDecisionLabel(event);
+  if (!label) return null;
+  const override = event.decided_via === 'admin_override';
+  return (
+    <p
+      className={`text-xs break-words ${
+        override ? 'font-medium text-neutral-text-primary' : 'text-neutral-text-secondary'
+      }`}
+      data-testid="decision-line"
+    >
+      {label}
+    </p>
+  );
+}
+
 /**
  * A commitment-slip row (ADR-1485 D1): a proposed date move on work already
  * committed to the sprint. It adds and removes no scope, so it carries no ± points
@@ -227,6 +246,7 @@ function SlipRow({ event, decision }: { event: ScopeChangeEvent; decision?: Slip
             Requester&apos;s reason: {event.reason}
           </p>
         ) : null}
+        <DecisionLine event={event} />
         {event.decision_reason ? (
           <p className="text-xs text-neutral-text-secondary">{event.decision_reason}</p>
         ) : null}
@@ -370,6 +390,7 @@ function ScopeChangeRow({
         <p className="text-xs text-neutral-text-secondary">
           {event.added_by_name ?? 'Someone'} · <span className="tppm-mono">{when}</span>
         </p>
+        <DecisionLine event={event} />
       </div>
       <span
         className={`text-xs px-1.5 py-0.5 rounded shrink-0 ${

@@ -104,9 +104,8 @@ export function ScheduleLegend({
         </button>
       </div>
 
-      <div
+      <section
         data-testid="schedule-legend-body"
-        role="region"
         aria-label="Legend"
         className="px-3 pb-3 pt-1 border-t border-neutral-border"
       >
@@ -179,7 +178,11 @@ export function ScheduleLegend({
             affordances mean" surface (#491, rule 131), so the pan / open-details /
             drag-to-link hints live here as text rather than as a transient toast or
             coach bar. Each is text-only — there is no swatch to label. */}
-        <div role="group" aria-labelledby="schedule-legend-gestures" className="mt-2 pt-2 border-t border-neutral-border">
+        <div
+          role="group"
+          aria-labelledby="schedule-legend-gestures"
+          className="mt-2 pt-2 border-t border-neutral-border"
+        >
           <h3
             id="schedule-legend-gestures"
             className="m-0 mb-1 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary"
@@ -209,7 +212,7 @@ export function ScheduleLegend({
             </p>
           )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -234,10 +237,7 @@ function LegendGroup({ title, children }: { title: string; children: ReactNode }
 function LegendRow({ children, label }: { children: ReactNode; label: string }) {
   return (
     <li className="flex items-center gap-2 min-h-5">
-      <span
-        aria-hidden="true"
-        className="inline-flex items-center justify-center w-8 h-4 shrink-0"
-      >
+      <span aria-hidden="true" className="inline-flex items-center justify-center w-8 h-4 shrink-0">
         {children}
       </span>
       <span className="leading-tight">{label}</span>
@@ -343,8 +343,22 @@ function ScrumSwatch() {
         style={{ backgroundColor: 'var(--violet)' }}
       />
       <svg className="absolute inset-0 w-full h-full" aria-hidden="true">
-        <pattern id="scrum-swatch-stripes" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="4" stroke="currentColor" strokeWidth="1" className="text-neutral-text-secondary" />
+        <pattern
+          id="scrum-swatch-stripes"
+          width="4"
+          height="4"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <line
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="4"
+            stroke="currentColor"
+            strokeWidth="1"
+            className="text-neutral-text-secondary"
+          />
         </pattern>
         <rect width="100%" height="100%" fill="url(#scrum-swatch-stripes)" opacity="0.4" />
       </svg>
@@ -365,7 +379,13 @@ function KanbanSwatch() {
       />
       <svg className="absolute inset-0 w-full h-full" aria-hidden="true">
         <pattern id="kanban-swatch-dots" width="4" height="4" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="0.75" fill="currentColor" className="text-neutral-text-secondary" />
+          <circle
+            cx="2"
+            cy="2"
+            r="0.75"
+            fill="currentColor"
+            className="text-neutral-text-secondary"
+          />
         </pattern>
         <rect width="100%" height="100%" fill="url(#kanban-swatch-dots)" opacity="0.4" />
       </svg>

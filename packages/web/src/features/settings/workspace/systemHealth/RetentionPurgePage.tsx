@@ -503,6 +503,7 @@ export function RetentionPurgePage() {
         )}
 
         {/* Per-table policy table */}
+        <div data-settings-field="Retention windows">
         <SettingsCard>
           <div className="px-4 py-3 border-b border-neutral-border/55">
             <h2 className="text-[13px] font-semibold text-neutral-text-primary">Retention windows</h2>
@@ -548,8 +549,10 @@ export function RetentionPurgePage() {
             Row counts and sizes are PostgreSQL estimates, refreshed on load.
           </p>
         </SettingsCard>
+        </div>
 
         {/* Schedule */}
+        <div data-settings-field="Purge schedule">
         <SettingsCard>
           <div className="px-4 py-3 border-b border-neutral-border/55">
             <h2 className="text-[13px] font-semibold text-neutral-text-primary">Purge schedule</h2>
@@ -558,6 +561,7 @@ export function RetentionPurgePage() {
             <ScheduleFields schedule={schedule} onChange={setSchedule} />
           </div>
         </SettingsCard>
+        </div>
 
         {/* Recent purges */}
         <SettingsCard>

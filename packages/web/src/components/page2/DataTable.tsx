@@ -84,8 +84,7 @@ export function DataTable<R>({
     // Rule 360: a scroll container with no focusable descendant must take focus,
     // or a keyboard user cannot scroll it. The region is named, so the tab stop
     // announces what it scrolls.
-    <div
-      role="region"
+    <section
       aria-label={caption}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- rule 360, above
       tabIndex={0}
@@ -137,6 +136,6 @@ export function DataTable<R>({
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }

@@ -5,6 +5,8 @@ Accepted (2026-05-31) — the three 🔴 blocking questions resolved by Kelly on
 
 > **Amended by ADR-1485 D1 (2026-11-24, #5125):** (1) the accept gate gains a `slip` kind for date writes that push committed work past an ACTIVE sprint's end, enforced in the task date-write service; (2) accept and reject become **human-only**: they will refuse `ApiToken` authentication of any scope. This ADR forbade *auto*-accept but said nothing about tokens, so this is a breaking change. Not built yet: as of 2026-11-24, the four accept/reject routes are still on `packages/api/tests/apps/access/token_write_surface.txt`.
 
+> **Amended (2026-12-27, #3461): a decision records whether the team or an admin made it.** See [Amendment: team decisions and admin overrides](#amendment-team-decisions-and-admin-overrides-3461). Who may decide is unchanged.
+
 ## Context
 
 ADR-0101 shipped mid-sprint scope-injection as **notify-after**: any task linked to an
@@ -424,3 +426,48 @@ notification (Priya) — frontend-rule, tracked.
    burndown/broadcast failure handling (ADR-0084) — it never blocks or reverts the status
    decision, which is the durable record. A dropped broadcast self-heals on the next board load
    (the `sprint_pending` flag and `pending_count` are read from the DB, not the broadcast).
+
+## Amendment: team decisions and admin overrides (#3461)
+
+**Problem.** §3 as widened by #1140 admits two kinds of decider: the team's Scrum Master or
+Product Owner, and any project Admin or Owner. The audit recorded *who* decided but not *in
+what capacity*, so an Admin deciding alone read exactly like the team deciding. The finding
+came from a simulated persona panel, not a user report.
+
+**Decision.** Admin keeps the ability to decide. `SprintScopeChange.decided_via` records the
+capacity, and the scope-change drawer and the shell v2 sprint card show it.
+
+| `decided_via` | Meaning |
+|---|---|
+| `team` | The decider held the Scrum Master or Product Owner facet on the default team |
+| `admin_override` | The decider passed on role >= Admin and held neither facet |
+| `null` | Not known: undecided, closed by the system, or decided before this column existed |
+
+1. **The facet wins.** Someone who is both Admin and Scrum Master or Product Owner is acting
+   as the team. `assert_scope_gate_for_project` therefore reads the facet first. The order
+   changes what is recorded, never who passes.
+2. **Resolved by the gate, stored at decision time.** The gate returns a `ScopeAuthority`
+   naming the actor, the project and the capacity, and the decision stamps it. It is never
+   derived on read, because roles and facets change and a later grant would rewrite history.
+   The bulk path hands the same object to each row. It is honored only for its own actor
+   and project, so it cannot waive the gate or carry the wrong marker.
+3. **Rejects and slips record it too**, so the column is `decided_via`, not the
+   `accepted_via` the issue proposed. All of them pass the same gate and appear in the same
+   drawer, and a reject takes work out of the sprint, which is at least as much the team's
+   call as an accept. A slip applied directly with a reason (ADR-1485 D1) is a decision made
+   at creation and is marked the same way.
+4. **Null is shown as unknown.** Older rows are not backfilled: today's roles do not prove
+   what the decider held then. The UI says "team or admin not recorded".
+5. **The webhook payload is unchanged.** `sprint.scope_changed` does not carry `decided_via`,
+   and a test pins its keys. Adding it later is additive, but nobody has asked for it.
+
+**Not covered.** Rejecting pending items while closing a sprint (§7) stamps no decider today,
+so those rows have no capacity either and the drawer names nobody for them. The requester's notice
+and the Decisions-log note keep their wording.
+
+**Alternatives rejected.** Refusing an Admin without a facet (a 403): a project with no
+Scrum Master or Product Owner assigned could then not decide scope at all. Deriving the
+capacity on read: wrong as soon as a role changes.
+
+**Migration.** One nullable column with no default and no backfill, so it does not rewrite
+the table, and a pod still running the previous image writes null, which reads as unknown.

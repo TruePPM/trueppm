@@ -15,7 +15,7 @@ import {
 } from '@/hooks/useProjectTemplates';
 import { ROLE_ADMIN } from '@/lib/roles';
 import type { Task } from '@/types';
-import { isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
+import { isActUndoClaimed, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 
 interface SeedBannerProps {
   projectId: string;
@@ -46,7 +46,9 @@ function describeLeftOut(application: TemplateApplication): string | null {
 
 /**
  * The seed banner (#2731, ADR-0799 §1) — the plan and the fastest way to disagree
- * with it, mounted the moment a waterfall/hybrid template apply lands on Schedule.
+ * with it, mounted the moment a template apply lands on the Schedule or, for an agile
+ * template, on the Product Backlog (#5579). The backlog passes no `tasks`, so the
+ * delete-untouched sweep is not offered there: its story pages are not the whole plan.
  *
  * Disposability is the design (issue #2731): every affordance here is an offer,
  * never a commitment. "Delete untouched rows" and "Undo apply" only appear for
@@ -76,7 +78,10 @@ export function SeedBanner({
   // Live, not the frozen result_summary count — rows can have been touched or
   // deleted since apply, and the delete offer must reflect what would actually
   // be removed right now (the server re-derives the same set at delete time).
-  const untouchedCount = useMemo(() => tasks.filter((t) => t.isDeletableUntouchedSeed).length, [tasks]);
+  const untouchedCount = useMemo(
+    () => tasks.filter((t) => t.isDeletableUntouchedSeed).length,
+    [tasks],
+  );
 
   const handleUndo = useCallback(() => {
     undoMutation.mutate(applicationId, {
@@ -84,6 +89,7 @@ export function SeedBanner({
         toast.success(describeUndo(data.undo));
         void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
         void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId] });
+        void queryClient.invalidateQueries({ queryKey: ['product-backlog', projectId] });
         onDismiss();
       },
       onError: (err) =>
@@ -104,7 +110,8 @@ export function SeedBanner({
       // template apply, with this banner's toast painted behind the open modal.
       // `preventDefault()` in the wizard cannot stop this listener — only
       // arbitration can.
-      if (isUndoShortcutClaimed()) return;
+      // A newer act (paste receipt, outline edit) also outranks undoing the apply.
+      if (isUndoShortcutClaimed() || isActUndoClaimed()) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -221,6 +228,7 @@ export function SeedBanner({
               <Button
                 variant="secondary"
                 size="sm"
+                className="max-md:min-h-11"
                 data-testid="seed-banner-delete-untouched"
                 onClick={handleDeleteUntouched}
                 disabled={deleteMutation.isPending}
@@ -233,6 +241,7 @@ export function SeedBanner({
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="max-md:min-h-11"
                   onClick={() => setConfirmingDelete(false)}
                   disabled={deleteMutation.isPending}
                 >
@@ -244,6 +253,7 @@ export function SeedBanner({
           <Button
             variant="ghost"
             size="sm"
+            className="max-md:min-h-11"
             data-testid="seed-banner-undo"
             onClick={handleUndo}
             disabled={undoMutation.isPending}

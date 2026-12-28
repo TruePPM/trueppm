@@ -11,13 +11,19 @@ describe('SessionTrail', () => {
 
   it('renders nothing when no structural act has happened', () => {
     // A viewer, or anyone who has only scrolled, must not see an empty panel.
-    const { container } = render(<SessionTrail />);
+    const { container } = render(<SessionTrail projectId="p1" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows nothing for acts recorded on another project', () => {
+    useTrailStore.getState().record('p1', 'Permits indented under Mobilization.', 'op-1');
+    const { container } = render(<SessionTrail projectId="p2" />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('carries the count in the accessible name, not just the visible text', () => {
     useTrailStore.getState().record('p1', 'Permits indented under Mobilization.');
-    render(<SessionTrail />);
+    render(<SessionTrail projectId="p1" />);
     expect(
       screen.getByRole('button', { name: /1 structural change this session/i }),
     ).toBeInTheDocument();
@@ -27,7 +33,7 @@ describe('SessionTrail', () => {
     const { record } = useTrailStore.getState();
     record('p1', 'one');
     record('p1', 'two');
-    render(<SessionTrail />);
+    render(<SessionTrail projectId="p1" />);
     expect(screen.getByRole('button', { name: /2 structural changes/i })).toBeInTheDocument();
   });
 
@@ -36,7 +42,7 @@ describe('SessionTrail', () => {
     const { record } = useTrailStore.getState();
     record('p1', 'older act');
     record('p1', 'newer act');
-    render(<SessionTrail />);
+    render(<SessionTrail projectId="p1" />);
     await user.click(screen.getByRole('button', { name: /2 structural changes/i }));
     const items = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toContain('newer act');
@@ -48,7 +54,7 @@ describe('SessionTrail', () => {
     // Undo button here that silently did nothing would be worse than silence.
     const user = userEvent.setup();
     useTrailStore.getState().record('p1', 'Procurement deleted with 3 items under it.');
-    render(<SessionTrail />);
+    render(<SessionTrail projectId="p1" />);
     await user.click(screen.getByRole('button', { name: /1 structural change/i }));
     expect(screen.getByRole('dialog')).toHaveTextContent(/not a way to reverse it/i);
     expect(screen.queryByRole('button', { name: /^undo/i })).not.toBeInTheDocument();
@@ -63,7 +69,7 @@ describe('SessionTrail', () => {
     // leaving the subtree escapes a clipping ancestor, a `z-index` never does.
     const user = userEvent.setup();
     useTrailStore.getState().record('p1', 'an act');
-    const { container } = render(<SessionTrail />);
+    const { container } = render(<SessionTrail projectId="p1" />);
     await user.click(screen.getByRole('button', { name: /1 structural change/i }));
     const panel = screen.getByRole('dialog');
     expect(panel).toBeInTheDocument();
@@ -78,7 +84,7 @@ describe('SessionTrail', () => {
     // very end.
     const user = userEvent.setup();
     useTrailStore.getState().record('p1', 'an act');
-    render(<SessionTrail />);
+    render(<SessionTrail projectId="p1" />);
     await user.click(screen.getByRole('button', { name: /1 structural change/i }));
     expect(screen.getByRole('dialog')).toHaveFocus();
   });
@@ -86,7 +92,7 @@ describe('SessionTrail', () => {
   it('closes on Escape and returns focus to the trigger', async () => {
     const user = userEvent.setup();
     useTrailStore.getState().record('p1', 'an act');
-    render(<SessionTrail />);
+    render(<SessionTrail projectId="p1" />);
     const trigger = screen.getByRole('button', { name: /1 structural change/i });
     await user.click(trigger);
     expect(screen.getByRole('dialog')).toBeInTheDocument();

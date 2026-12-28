@@ -114627,6 +114627,15 @@
                 "description": "* `pending` - Pending acceptance\n* `accepted` - Accepted into commitment\n* `rejected` - Rejected — removed from sprint\n* `recorded` - Recorded — no decision needed\n* `reverted` - Reverted — no longer applies",
                 "x-trueppm-enum": "open"
             },
+            "ScopeDecisionAuthorityEnum": {
+                "enum": [
+                    "team",
+                    "admin_override"
+                ],
+                "type": "string",
+                "description": "* `team` - Team decision\n* `admin_override` - Admin override",
+                "x-trueppm-enum": "open"
+            },
             "ScopeEnum": {
                 "enum": [
                     "project_visible",
@@ -119996,11 +120005,25 @@
                     "decision_reason": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "decided_via": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     }
                 },
                 "required": [
                     "added_at",
                     "batch_id",
+                    "decided_via",
                     "decision_reason",
                     "goal_impact",
                     "id",
@@ -120176,6 +120199,19 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "decided_via": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
                     "decision_reason": {
                         "type": "string",
                         "readOnly": true
@@ -120189,6 +120225,7 @@
                     "current_start",
                     "decided_at",
                     "decided_by_name",
+                    "decided_via",
                     "decision_reason",
                     "goal_impact",
                     "id",
@@ -120304,6 +120341,19 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "decided_via": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
                     "pending_count": {
                         "type": "integer",
                         "readOnly": true
@@ -120312,6 +120362,7 @@
                 "required": [
                     "added_at",
                     "batch_id",
+                    "decided_via",
                     "decision_reason",
                     "goal_impact",
                     "id",

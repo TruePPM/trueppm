@@ -35,6 +35,7 @@ import {
   rowFilterDescription,
   type ScheduleFilterClassification,
 } from '../scheduleRowFilter';
+import { ApplyTemplateOffer, type ApplyTemplateOfferProps } from '../ApplyTemplateOffer';
 import { MobileQuickAdd } from './MobileQuickAdd';
 import { ScheduleSearchButton } from '../ScheduleSearchButton';
 
@@ -70,6 +71,8 @@ export interface MobileScheduleProps {
    * reads as "the apply failed" rather than "it hasn't finished".
    */
   seeding?: boolean;
+  /** Offers "Apply a template" on an empty project (#5579); absent when refused. */
+  templateApply?: ApplyTemplateOfferProps['templateApply'];
   /**
    * Shell v2 on a phone (#5106). The v2 toolbar sits above this list and its
    * controls act here: the shared filter dims the rows it does not match, the
@@ -113,6 +116,7 @@ export function MobileSchedule({
   onAddTask,
   effectiveMethodology,
   seeding = false,
+  templateApply,
   v2,
   rowModes,
   defaultMode,
@@ -226,7 +230,13 @@ export function MobileSchedule({
     // failure rather than a wait.
     body = <ScheduleSeedingState />;
   } else if (tasks.length === 0 && effectiveMethodology === 'AGILE') {
-    body = <AgileScheduleEmptyState projectId={projectId} iterationPlural={itl.plural} />;
+    body = (
+      <AgileScheduleEmptyState
+        projectId={projectId}
+        iterationPlural={itl.plural}
+        templateApply={templateApply}
+      />
+    );
   } else if (tasks.length === 0) {
     body = (
       <EmptyState
@@ -236,7 +246,12 @@ export function MobileSchedule({
         description={ROW_VOCABULARY.empty.mobileDescription}
         action={
           projectId && !readOnly ? (
-            <Button onClick={onAddTask}>{ROW_VOCABULARY.create.emptyStateButton}</Button>
+            <>
+              <Button className="min-h-11" onClick={onAddTask}>
+                {ROW_VOCABULARY.create.emptyStateButton}
+              </Button>
+              <ApplyTemplateOffer templateApply={templateApply} />
+            </>
           ) : undefined
         }
       />

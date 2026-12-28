@@ -281,7 +281,8 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
 - **Mid-sprint changes are chips**: "+1 pending", "+2 added after start", "−1 removed". A
   chip opens the sprint card on its list of changes. An Admin, the Scrum Master or the Product
   Owner will be able to accept or reject a pending addition there. Removals are a record, with
-  nothing to decide.
+  nothing to decide. A decided addition will say who decided it, and
+  [whether that was the team or an admin](/features/board-sprint-panel/#team-decisions-and-admin-overrides).
 - **The sprint card** will show the goal, the committed and done work, the end date and the
   scope changes, over the board rather than above it. It will open by itself once for each
   person in each sprint, then only when you choose the sprint name. Escape closes it.

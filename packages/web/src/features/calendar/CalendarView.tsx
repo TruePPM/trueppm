@@ -104,8 +104,7 @@ export function TaskDetailBanner({ task, projectId, onClose }: TaskDetailBannerP
   const assigneeNames = task.assignees.map((a) => a.name).join(', ');
 
   return (
-    <div
-      role="region"
+    <section
       aria-label={`Task detail: ${task.name}`}
       className="border-b border-neutral-border bg-neutral-surface-raised px-4 py-2 flex items-center gap-3 flex-wrap"
     >
@@ -156,7 +155,7 @@ export function TaskDetailBanner({ task, projectId, onClose }: TaskDetailBannerP
       >
         Close
       </button>
-    </div>
+    </section>
   );
 }
 

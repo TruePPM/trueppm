@@ -181,6 +181,7 @@ function CadenceSection({
   return (
     <section
       aria-labelledby="cadence-heading"
+      data-settings-field="Board cadence"
       className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
     >
       <div className="px-4 py-3 border-b border-neutral-border flex items-center gap-2">
@@ -856,6 +857,7 @@ function StatusesSection({
   return (
     <section
       aria-labelledby="statuses-heading"
+      data-settings-field="Statuses"
       className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
     >
       <div className="px-4 py-3 border-b border-neutral-border flex items-center gap-2">
@@ -875,6 +877,20 @@ function StatusesSection({
           The five canonical statuses are fixed; rename, recolor, or hide them here.
         </span>
       </div>
+
+      <p
+        data-settings-field="Column WIP limits"
+        className="px-4 py-2 text-[12px] text-neutral-text-secondary border-b border-neutral-border/55"
+      >
+        Column WIP limits are set on the board, under{' '}
+        <Link
+          to={`/projects/${projectId}/board`}
+          className="font-medium text-brand-primary underline rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+        >
+          Columns &amp; WIP limits
+        </Link>
+        .
+      </p>
 
       {isLoading ? (
         <LoadingSkeleton label="Loading statuses…" rows={5} className="px-4 py-6" />

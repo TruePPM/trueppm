@@ -154,7 +154,9 @@ gives you the fastest way to disagree with it:
   A row with something under it that is staying is kept too, even if the count
   includes it. Requires Project Manager or above, and asks you to confirm before it runs.
 - **Undo apply (⌘Z)** — reverses the whole application in one step, same as
-  described below.
+  described below. From 0.5, once you have made a newer change in the Schedule,
+  ⌘Z will apply to that change instead, and will do nothing if it cannot be undone.
+  The banner button still undoes the apply.
 
 Every seeded-and-untouched row also carries a small tick mark in the outline
 margin, so you can see at a glance which rows are still exactly as the template
@@ -194,8 +196,12 @@ You have three ways forward:
   written, so this project is no different from any other new one.
 - **Start again from a different template** by creating a new project from the
   gallery. From 0.5 you will also be able to choose another template for this same
-  project on a desktop screen, unless the project is agile: see
+  project: see
   [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
+
+From 0.5 an agile template will show the same banner above the **Product Backlog**,
+including what you left out. The **Delete untouched rows** sweep will not be offered
+there.
 
 Dismiss the banner with **×** once you have decided. It appears on phones too,
 above the "No items yet" card on the Schedule and the empty-backlog card on the
@@ -215,8 +221,9 @@ rows will arrive the same way, with the same banner and the same undo.
 While that first template is still being written, a second one will be refused, even
 after you reload the page or from the API. Wait for it to finish.
 
-The entry will be on the desktop Schedule only. Phone-sized screens will not offer it, and
-neither will an agile project.
+Phone-sized screens will offer it too, on the Schedule's **No items yet** card. An
+agile project with no rows will offer it on its empty Schedule, on any screen.
+The empty Product Backlog will not offer it.
 
 - You will need the **Project Manager** role or above on the project. An archived
   project will not offer it.

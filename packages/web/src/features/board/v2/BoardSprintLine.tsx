@@ -9,6 +9,7 @@ import { useCanManageScope } from '@/hooks/useCanManageScope';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useScopeChangeActions, useScopeDecisionFeedback } from '@/hooks/useScopeChangeActions';
 import { useSprintScopeChanges, type ScopeChangeEvent } from '@/hooks/useSprints';
+import { scopeDecisionLabel } from '@/features/sprints/scopeDecision';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { localDateIso, localTodayIso } from '@/lib/localDate';
@@ -430,6 +431,7 @@ function ScopeRows({
           fmtUtcShort(localDateIso(new Date(e.added_at))),
         ].filter(Boolean);
         const pending = !removal && e.status === 'pending';
+        const decision = scopeDecisionLabel(e);
         return (
           <li key={e.id} className="list-none border-t border-p1-hairline py-2 first:border-t-0">
             <p className="m-0 break-words">
@@ -444,6 +446,7 @@ function ScopeRows({
                 <span className="text-xs text-p1-text-2">
                   {pending ? '◌ Pending' : STATUS_WORD[e.status]}
                 </span>
+                {decision && <span className="text-xs text-p1-text-2">{decision}</span>}
                 {pending && canDecide && (
                   <span className="ml-auto flex gap-2">
                     <Button

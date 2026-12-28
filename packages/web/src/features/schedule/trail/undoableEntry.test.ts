@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { TrailEntry } from './trailStore';
-import { newestUndoableEntry } from './trailStore';
+import { entriesForProject, newestStackEntry, newestUndoableEntry } from './trailStore';
 
 function entry(id: number, over: Partial<TrailEntry> = {}): TrailEntry {
   return { id, text: `act ${id}`, at: new Date(), ...over };
@@ -86,5 +86,23 @@ describe('newestUndoableEntry', () => {
 
   it('finds nothing behind a non-blocking entry when nothing behind it is reversible', () => {
     expect(newestUndoableEntry([entry(1, { blocksUndo: false })])).toBeNull();
+  });
+});
+
+describe('newestStackEntry / entriesForProject', () => {
+  const at = new Date(0);
+  const act = { id: 1, text: 'an act', at };
+
+  it('returns an act with no ledger handle, which still holds the top of the stack', () => {
+    expect(newestStackEntry([act])?.id).toBe(1);
+    expect(newestStackEntry([{ ...act, undone: true }])).toBeNull();
+    expect(newestStackEntry([{ ...act, blocksUndo: false }])).toBeNull();
+  });
+
+  it('hands out entries only to the project that recorded them, with a stable empty value', () => {
+    const state = { projectId: 'p1', entries: [act] };
+    expect(entriesForProject(state, 'p1')).toBe(state.entries);
+    expect(entriesForProject(state, 'p2')).toEqual([]);
+    expect(entriesForProject(state, 'p2')).toBe(entriesForProject(state, null));
   });
 });

@@ -440,7 +440,7 @@ describe('SessionTrail names only chords the keyboard resolves', () => {
     // `baseElement`, not `container`: the panel is portaled to `document.body`
     // (#3663), so a `container`-scoped sweep would read an empty popover and pass
     // vacuously — the exact failure mode this guard exists to avoid.
-    const { baseElement } = render(<SessionTrail onUndo={() => {}} />);
+    const { baseElement } = render(<SessionTrail projectId="p1" onUndo={() => {}} />);
     await user.click(screen.getByRole('button', { name: /1 structural change this session/i }));
 
     // The panel's prose names no chord today — its scope sentence describes what

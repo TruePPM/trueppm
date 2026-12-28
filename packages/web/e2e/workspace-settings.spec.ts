@@ -181,6 +181,39 @@ async function setup(page: Page) {
 // ---------------------------------------------------------------------------
 
 test.describe('Workspace General page', () => {
+  test('rail filter deep-links to the purge schedule, not the section top (#2324)', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.route('**/api/v1/health/retention/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          policies: [],
+          schedule: {
+            frequency: 'daily',
+            time_of_day_utc: '02:00:00',
+            day_of_week: null,
+            on_failure: 'continue',
+          },
+          runs: [],
+        }),
+      }),
+    );
+    await page.goto('/settings');
+    await page.getByRole('searchbox', { name: 'Filter settings sections' }).fill('purge schedule');
+    await page
+      .getByRole('list', { name: 'Matching settings in Retention & purge' })
+      .getByRole('button', { name: 'Purge schedule' })
+      .click();
+
+    const block = page.locator('[data-settings-field="Purge schedule"]');
+    await expect(block).toBeInViewport();
+    await expect(block.locator(':focus')).toHaveCount(1);
+    await expect(page).toHaveURL(/\/settings#retention$/);
+  });
+
   test('golden path — shows workspace name and subdomain', async ({ page }) => {
     await setup(page);
     await page.route('**/api/v1/workspace/', (r) =>

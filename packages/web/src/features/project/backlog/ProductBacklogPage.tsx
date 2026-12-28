@@ -97,11 +97,13 @@ import { SprintPlanningRail } from './SprintPlanningRail';
 import { StoryDetailDrawer } from './components/StoryDetailDrawer';
 import { QuickAddTypeSelector } from './components/QuickAddTypeSelector';
 import { useBacklogPaste } from './useBacklogPaste';
+import { claimUndoShortcut } from '@/hooks/useGlobalShortcut';
 import { quickAddNoun, type QuickAddType } from './quickAddTypes';
 import { PasteReceiptStrip } from '@/features/schedule/buildMode/pasteMany/PasteReceiptStrip';
 import { TypeBadge } from './components/TypeBadge';
 import { NotInSprintStrip } from './NotInSprintStrip';
 import { BacklogSeedingState } from './BacklogSeedingState';
+import { SeedBanner } from '@/features/schedule/SeedBanner';
 import { SeedFailureBanner } from '@/features/schedule/SeedFailureBanner';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import {
@@ -601,6 +603,9 @@ function backlogSubtitle(allStories: Task[], hasScore: boolean): string {
   return parts.join(' · ');
 }
 
+/** The delete-untouched sweep is a Schedule affordance; see `SeedBanner`. */
+const NO_SEEDED_TASKS: readonly Task[] = [];
+
 export function ProductBacklogPage() {
   const breakpoint = useBreakpoint();
   const projectId = useProjectId();
@@ -625,6 +630,18 @@ export function ProductBacklogPage() {
           currentRole={currentRole}
           onRetried={seed.handleRetried}
           onDismiss={seed.dismissFailure}
+        />
+      )}
+      {/* The success counterpart (#5579): says what a partial apply left out, which
+          an agile project would otherwise never be told. Renders nothing until the
+          application succeeds. */}
+      {projectId && seed.applicationId && (
+        <SeedBanner
+          projectId={projectId}
+          applicationId={seed.applicationId}
+          tasks={NO_SEEDED_TASKS}
+          currentRole={currentRole}
+          onDismiss={seed.dismiss}
         />
       )}
       <div className="min-h-0 flex-1">
@@ -711,7 +728,8 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // ⌘Z / Ctrl+Z reverses a paste while its receipt is up. A field holding text keeps
-  // the browser's own undo.
+  // the browser's own undo. The claim makes `SeedBanner`, mounted above, yield the
+  // chord, so one keypress cannot also reverse the template apply.
   const { undo: undoPaste, receipt: pasteReceipt } = paste;
   useEffect(() => {
     if (pasteReceipt?.canUndo !== true) return;
@@ -722,8 +740,12 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
       e.preventDefault();
       undoPaste();
     }
+    const release = claimUndoShortcut();
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      release();
+    };
   }, [pasteReceipt, undoPaste]);
 
   // Unified By-epic drag surface (ADR-0183): a single DndContext spans every

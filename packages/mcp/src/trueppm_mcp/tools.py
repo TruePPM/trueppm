@@ -2288,7 +2288,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         (deleted, unassigned or moved); it is notify-only and ``recorded`` unless
         its delete was undone, which makes it ``reverted``. Use
         ``get_sprint_commitment_status`` for only the requests still awaiting a
-        decision. Quote the rows as sent.
+        decision. ``decided_via`` says whether the decider acted for the team
+        (``team``) or as an Admin without a team facet (``admin_override``); null means
+        not known, so never report it as either. Quote the rows as sent.
 
         Cite tasks by ``task_qualified_id`` (``PLAT-T-10``) on each event.
 

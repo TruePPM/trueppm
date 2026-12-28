@@ -925,6 +925,7 @@ export function WorkspaceEmailPage() {
         ) : (
           <div
             role="alert"
+            data-settings-field="Public URL"
             className="mb-5 rounded-card border border-semantic-warning/40 bg-semantic-warning-bg px-4 py-3"
           >
             <p className="text-[13px] font-medium text-semantic-warning">

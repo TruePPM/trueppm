@@ -26,6 +26,8 @@ export interface BacklogSeedState {
   dismissFailure: () => void;
   /** A retry minted a NEW application — swap to it and release every latch. */
   handleRetried: (nextApplicationId: string) => void;
+  /** Stops following the application, which closes the success banner (#5579). */
+  dismiss: () => void;
 }
 
 /**
@@ -86,7 +88,14 @@ export function resolveBacklogSeeding(
 export function useBacklogSeed(projectId: string | undefined): BacklogSeedState {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = usePageSearchParams();
-  const [applicationId, setApplicationId] = useState<string | null>(null);
+  // Tied to the project it was followed on: the page stays mounted across a project
+  // switch, and an untagged id would show project A's banners on project B.
+  const [followed, setFollowed] = useState<{ projectId: string | undefined; id: string } | null>(
+    null,
+  );
+  const applicationId = followed && followed.projectId === projectId ? followed.id : null;
+  const setApplicationId = useCallback((id: string) => setFollowed({ projectId, id }), [projectId]);
+  const dismiss = useCallback(() => setFollowed(null), []);
   const paramConsumedRef = useRef(false);
   useEffect(() => {
     if (paramConsumedRef.current) return;
@@ -95,7 +104,7 @@ export function useBacklogSeed(projectId: string | undefined): BacklogSeedState 
     paramConsumedRef.current = true;
     setApplicationId(fromUrl);
     setSearchParam(setSearchParams, 'templateApplication', null);
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, setApplicationId]);
 
   // Same query key as `SeedFailureBanner`, so the pair shares one cache entry and
   // adds no request; `refetchInterval` already stops on a terminal status.
@@ -121,12 +130,15 @@ export function useBacklogSeed(projectId: string | undefined): BacklogSeedState 
   const [failureDismissed, setFailureDismissed] = useState(false);
   const dismissFailure = useCallback(() => setFailureDismissed(true), []);
 
-  const handleRetried = useCallback((nextApplicationId: string) => {
-    terminalHandledRef.current = false;
-    setTimedOut(false);
-    setFailureDismissed(false);
-    setApplicationId(nextApplicationId);
-  }, []);
+  const handleRetried = useCallback(
+    (nextApplicationId: string) => {
+      terminalHandledRef.current = false;
+      setTimedOut(false);
+      setFailureDismissed(false);
+      setApplicationId(nextApplicationId);
+    },
+    [setApplicationId],
+  );
 
   return {
     applicationId,
@@ -136,5 +148,6 @@ export function useBacklogSeed(projectId: string | undefined): BacklogSeedState 
     failureDismissed,
     dismissFailure,
     handleRetried,
+    dismiss,
   };
 }

@@ -86,6 +86,7 @@ let mockApplicationUnreadable = false;
 let mockProjectId = 'project-1';
 vi.mock('@/hooks/useProjectTemplates', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
+  useUndoTemplateApplication: () => ({ mutate: undoTemplateApplyMock, isPending: false }),
   useTemplateApplication: (applicationId: string | null) => ({
     data:
       applicationId && !mockApplicationUnreadable && mockApplicationStatus !== undefined
@@ -377,7 +378,8 @@ vi.mock('@/hooks/useMsProjectImportExport', () => ({
     error: mockExportError,
   }),
 }));
-vi.mock('@/hooks/useGlobalShortcut', () => ({
+vi.mock('@/hooks/useGlobalShortcut', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   claimHelpShortcut: () => vi.fn(),
 }));
 // Read by the useProject / useScheduleTasks mocks above; only the preview specs set them.
@@ -453,10 +455,22 @@ vi.mock('@/features/grid/buildWbsTree', async (importOriginal) => {
     },
   };
 });
+// `null` = the real hook; the ⌘Z arbitration specs hand the view a receipt.
+let mockPasteMany: Record<string, unknown> | null = null;
+const undoTemplateApplyMock = vi.hoisted(() => vi.fn());
+const undoStructuralMock = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useStructuralUndo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useStructuralUndo')>()),
+  useUndoStructuralOperation: () => ({ mutate: undoStructuralMock, isPending: false }),
+}));
 vi.mock('./buildMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./buildMode')>();
   return {
     ...actual,
+    usePasteMany: (...args: Parameters<typeof actual.usePasteMany>) => {
+      const real = actual.usePasteMany(...args);
+      return mockPasteMany ? { ...real, ...mockPasteMany } : real;
+    },
     BuildModeProvider: ({
       api,
       children,
@@ -645,8 +659,20 @@ vi.mock('./TaskListPanel', () => ({
   },
 }));
 vi.mock('./mobile/MobileSchedule', () => ({
-  MobileSchedule: ({ onAddTask, seeding }: { onAddTask: () => void; seeding?: boolean }) => (
-    <div data-testid="mobile-schedule" data-seeding={String(seeding ?? false)}>
+  MobileSchedule: ({
+    onAddTask,
+    seeding,
+    templateApply,
+  }: {
+    onAddTask: () => void;
+    seeding?: boolean;
+    templateApply?: object;
+  }) => (
+    <div
+      data-testid="mobile-schedule"
+      data-seeding={String(seeding ?? false)}
+      data-template-apply={String(templateApply !== undefined)}
+    >
       <button type="button" onClick={onAddTask}>
         mobile add task
       </button>
@@ -977,6 +1003,9 @@ function renderSchedule(initialEntries: string[] = ['/']) {
 }
 
 beforeEach(() => {
+  mockPasteMany = null;
+  undoTemplateApplyMock.mockClear();
+  undoStructuralMock.mockClear();
   mockTasks = FIXTURE_TASKS;
   mockLinks = FIXTURE_LINKS;
   matchPending = false;
@@ -3493,6 +3522,36 @@ describe('ScheduleView — apply a template from the blank canvas (#3423)', () =
     expect(offer()).toBeNull();
   });
 
+  it.each([
+    [ROLE_ADMIN, false, 'true'],
+    [ROLE_MEMBER, false, 'false'],
+    [ROLE_ADMIN, true, 'false'],
+  ])(
+    'hands the phone surface the offer by role %s, archived %s (#5579)',
+    (role, archived, want) => {
+      mockTasks = [];
+      mockLinks = [];
+      mockRole = role;
+      mockArchived = archived;
+      mockMobile = true;
+      renderSchedule();
+      expect(screen.getByTestId('mobile-schedule')).toHaveAttribute('data-template-apply', want);
+    },
+  );
+
+  it.each([
+    [ROLE_ADMIN, true],
+    [ROLE_MEMBER, false],
+  ])('offers it on the Agile empty state by role %s (#5579)', (role, shown) => {
+    mockTasks = [];
+    mockLinks = [];
+    mockRole = role;
+    mockEffectiveMethodology = 'AGILE';
+    renderSchedule();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
+    expect(offer() !== null).toBe(shown);
+  });
+
   it('is not offered once the project has rows', () => {
     mockRole = ROLE_ADMIN;
     renderSchedule();
@@ -4373,5 +4432,98 @@ describe('exact date entry during a keyboard reschedule', () => {
     act(() => datePopoverMock.confirm!('2027-03-01'));
     expect(commitRescheduleMock).toHaveBeenCalledExactlyOnceWith(target.id, '2027-03-01');
     expect(datePopoverMock.taskId).toBeNull();
+  });
+});
+
+// #2892 — `SeedBanner` and the schedule's own ⌘Z are both live on a fresh apply.
+describe('ScheduleView — ⌘Z reverses one act, not also the template apply', () => {
+  const pressUndo = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+
+  beforeEach(() => {
+    mockRole = ROLE_ADMIN;
+    mockApplicationStatus = 'success';
+  });
+
+  it('leaves the template apply alone while a paste can be undone', async () => {
+    const undo = vi.fn();
+    mockPasteMany = {
+      undo,
+      receipt: {
+        summary: {
+          rowCount: 2,
+          levelCount: 1,
+          matchedFields: [],
+          ignoredColumnCount: 0,
+          ignoredColumnNames: [],
+          needsDurationCount: 0,
+          unmatchedOwnerCount: 0,
+          ambiguousOwnerCount: 0,
+          droppedEstimateCount: 0,
+          estimatesRestricted: false,
+        },
+        columns: [],
+        operationId: 'op-1',
+        canUndo: true,
+      },
+    };
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndo();
+    act(() => capturedKeyBindings['mod+z']?.(new KeyboardEvent('keydown', { key: 'z' })));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  // Both listeners a real ⌘Z reaches: the banner's (keydown) and the Schedule's binding.
+  const pressUndoEverywhere = () => {
+    pressUndo();
+    act(() => capturedKeyBindings['mod+z']?.(new KeyboardEvent('keydown', { key: 'z' })));
+  };
+  const trail = (projectId: string, entry: { operationId?: string; blocksUndo?: boolean }) =>
+    useTrailStore.setState({
+      projectId,
+      entries: [{ id: 1, text: 'An act.', at: new Date(), ...entry }],
+    });
+
+  it('leaves it alone while an outline act can be undone', async () => {
+    trail('project-1', { operationId: 'op-2' });
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoStructuralMock).toHaveBeenCalledTimes(1);
+    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores an act recorded on another project', async () => {
+    trail('other', { operationId: 'op-2' });
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoStructuralMock).not.toHaveBeenCalled();
+    expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reverse the template apply past a newer act it cannot undo', async () => {
+    trail('project-1', {});
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoStructuralMock).not.toHaveBeenCalled();
+    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
+  });
+
+  it('steps over an act that sits beside the undo stack', async () => {
+    trail('project-1', { blocksUndo: false });
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndoEverywhere();
+    expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives ⌘Z to the banner when nothing newer can be undone', async () => {
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    pressUndo();
+    expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
   });
 });

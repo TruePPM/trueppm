@@ -131,6 +131,7 @@ const scopeEvent = (id: string, extra: Record<string, unknown>) => ({
   reason: '',
   decided_by_name: null,
   decided_at: null,
+  decided_via: null,
   decision_reason: '',
   ...extra,
 });

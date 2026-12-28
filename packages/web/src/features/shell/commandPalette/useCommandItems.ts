@@ -33,7 +33,7 @@ import type { Methodology } from '@/types';
 import type { CommandItem, PinTarget } from './commandItems';
 import { buildOmniSearchItems } from './omniSearch';
 import { buildRefItems } from './refSearch';
-import { buildSettingsSections } from './settingsItems';
+import { buildSettingsFields, buildSettingsSections } from './settingsItems';
 import {
   RECENT_SETTINGS_SHOWN,
   useRecentSettingIds,
@@ -739,6 +739,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
     const jumps = buildJumps(programs, projects, isWorkspaceAdmin, go);
     const settingsSections = buildSettingsSections(isWorkspaceAdmin, entitySettings, go);
+    const settingsFields = buildSettingsFields(isWorkspaceAdmin, entitySettings, go);
     const recentSettings = buildRecentSettings(
       trimmedQuery.length === 0 ? recentSettingIds : [],
       settingsSections,
@@ -774,6 +775,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       ...recentSettings,
       ...jumps,
       ...settingsSections,
+      ...settingsFields,
       ...backlog,
       ...board,
       ...actions,

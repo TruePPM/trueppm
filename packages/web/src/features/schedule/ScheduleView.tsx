@@ -118,7 +118,7 @@ import { MilestonePulseOverlay } from './MilestonePulseOverlay';
 import { ScheduleLegend } from './ScheduleLegend';
 import { hasBaselineSlipMarks } from './engine/GanttRenderer';
 import { useScheduleKeyboard } from './useScheduleKeyboard';
-import { claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
+import { claimActUndo, claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { inferNearestSummaryParent } from './inferMilestoneParent';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useActiveBaselineDates, useBaselines, useCreateBaseline } from '@/hooks/useBaselines';
@@ -325,7 +325,12 @@ import {
 import { GroupOutcomeNotice } from './GroupOutcomeNotice';
 import { MIN_BAR_TRACK, SPLITTER_WIDTH, outlinePaneWidthFor } from './paneFloors';
 import { ScheduleStructureButtons } from './ScheduleStructureButtons';
-import { newestUndoableEntry, useTrailStore } from './trail/trailStore';
+import {
+  entriesForProject,
+  newestStackEntry,
+  newestUndoableEntry,
+  useTrailStore,
+} from './trail/trailStore';
 import { SessionTrail } from './trail/SessionTrail';
 import {
   StructuralUndoRefused,
@@ -1485,7 +1490,7 @@ export function ScheduleView() {
   const recordTrailAct = useTrailStore((st) => st.record);
   const attachTrailOperation = useTrailStore((st) => st.attachOperation);
   const markTrailUndone = useTrailStore((st) => st.markUndone);
-  const trailEntries = useTrailStore((st) => st.entries);
+  const trailEntries = useTrailStore((st) => entriesForProject(st, projectId));
   const undoStructuralMut = useUndoStructuralOperation(projectId);
 
   // aria-live (polite) — drag announcements via DOM ref (rule 30)
@@ -4902,7 +4907,9 @@ export function ScheduleView() {
         // fails to reverse something is worse than no undo at all.
         out['mod+z'] = (e) => {
           if (isUndoShortcutClaimed()) return;
-          const entry = newestUndoableEntry(useTrailStore.getState().entries);
+          const entry = newestUndoableEntry(
+            entriesForProject(useTrailStore.getState(), projectId),
+          );
           if (!entry?.operationId) return;
           e.preventDefault();
           undoStructuralAct(entry.id, entry.operationId);
@@ -4953,6 +4960,16 @@ export function ScheduleView() {
     clearPin,
   ]);
   useScheduleKeyboard(keyBindings);
+
+  // While a paste or an outline act is the user's newest, `SeedBanner` must not also
+  // reverse the whole template apply on ⌘Z (#2892). That holds even when the act has
+  // no undo (duplicate, convert, a move still in flight, a paste this role cannot
+  // reverse): ⌘Z then does nothing rather than reaching past it.
+  const hasNewerAct = pasteMany.receipt !== null || newestStackEntry(trailEntries) !== null;
+  const ownsActUndo = buildModeActive && hasNewerAct;
+  useEffect(() => {
+    if (ownsActUndo) return claimActUndo();
+  }, [ownsActUndo]);
 
   // Paste-many (#2724): a multi-row clipboard paste while sitting on a row
   // (not mid cell-edit, which keeps its own single-value paste) is intercepted
@@ -7194,6 +7211,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           someone is authoring structure. It renders null with no acts, so a
           viewer never sees it. */}
       <SessionTrail
+        projectId={props.projectId}
         onUndo={props.onUndoStructuralAct}
         undoPending={props.undoPending}
         compact={composition.trail === 'min'}
@@ -7782,7 +7800,13 @@ function ScheduleMainAreaEmptyState({
     // After the seeding wait, which is a truer answer while a template is still
     // writing. No blank canvas or build affordances here: an Agile team plans in
     // the Grid and in iterations.
-    return <AgileScheduleEmptyState projectId={projectId} iterationPlural={itl.plural} />;
+    return (
+      <AgileScheduleEmptyState
+        projectId={projectId}
+        iterationPlural={itl.plural}
+        templateApply={readOnly ? undefined : templateApply}
+      />
+    );
   }
   if (buildModeActive) {
     // #2733: a blank project is a canvas, not a card. The horizon draws
@@ -8006,6 +8030,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         onAddTask={() => setShowAddForm(true)}
         effectiveMethodology={effectiveMethodology}
         seeding={scheduleSeeding}
+        templateApply={readOnly ? undefined : props.templateApply}
         v2={props.mobileV2 ?? undefined}
         rowModes={rowModes}
         defaultMode={defaultMode}

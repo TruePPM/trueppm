@@ -96,6 +96,84 @@ describe('ScopeChangeDrawer', () => {
     expect(screen.getByText('Removed')).toBeInTheDocument();
   });
 
+  describe('who decided', () => {
+    function renderDecision(
+      over: Partial<SprintScopeChanges['events'][number]>,
+      kind: 'injection' | 'slip' = 'injection',
+    ) {
+      setScope({
+        summary: {
+          points_added: 0,
+          points_removed: 0,
+          added_mid_sprint_count: 0,
+          pending_slip_count: 0,
+          total: 1,
+        },
+        events: [
+          {
+            id: 'd1',
+            item_name: 'Late fix',
+            story_points: 3,
+            added_by_name: 'Sam',
+            added_at: '2026-04-10T09:00:00Z',
+            goal_impact: false,
+            status: 'accepted',
+            kind,
+            decided_by_name: 'Dana Lee',
+            decided_via: null,
+            ...over,
+          },
+        ],
+      });
+      render(<ScopeChangeDrawer sprintId="sp-1" onClose={() => {}} />);
+    }
+
+    it.each(['injection', 'slip'] as const)(
+      'tells an admin override from a team decision (%s)',
+      (kind) => {
+        renderDecision({ decided_via: 'admin_override' }, kind);
+        expect(screen.getByTestId('decision-line')).toHaveTextContent(
+          /^Decided by Dana Lee as an admin override$/,
+        );
+      },
+    );
+
+    it.each(['injection', 'slip'] as const)('shows a team decision as the team (%s)', (kind) => {
+      renderDecision({ decided_via: 'team' }, kind);
+      expect(screen.getByTestId('decision-line')).toHaveTextContent(
+        /^Decided by Dana Lee for the team$/,
+      );
+    });
+
+    it('marks a rejection by an admin as an override too', () => {
+      renderDecision({ status: 'rejected', decided_via: 'admin_override' });
+      expect(screen.getByTestId('decision-line')).toHaveTextContent('admin override');
+    });
+
+    it.each([null, undefined])('says a row decided earlier is not recorded (%s)', (via) => {
+      renderDecision({ decided_via: via });
+      expect(screen.getByTestId('decision-line')).toHaveTextContent(
+        /^Decided by Dana Lee \(team or admin not recorded\)$/,
+      );
+    });
+
+    it('keeps the recorded capacity when the decider has no name to show', () => {
+      renderDecision({ decided_by_name: null, decided_via: 'admin_override' });
+      expect(screen.getByTestId('decision-line')).toHaveTextContent(
+        /^Decided by someone as an admin override$/,
+      );
+    });
+
+    it.each([
+      ['a pending row', { status: 'pending' as const, decided_by_name: null }],
+      ['a row the system closed', { status: 'rejected' as const, decided_by_name: null }],
+    ])('names no decider on %s', (_label, over) => {
+      renderDecision(over);
+      expect(screen.getByText('Late fix')).toBeInTheDocument();
+      expect(screen.queryByTestId('decision-line')).not.toBeInTheDocument();
+    });
+  });
+
   it('renders a removal as removed scope from its snapshot points, never as an addition', () => {
     setScope({
       summary: {

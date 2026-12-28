@@ -181,7 +181,7 @@ describe('MobileSchedule', () => {
 
   it('lets the seeding wait outrank the agile empty state', () => {
     renderSchedule({ tasks: [], seeding: true, effectiveMethodology: 'AGILE' });
-    expect(screen.queryByText("No dated work to show yet")).toBeNull();
+    expect(screen.queryByText('No dated work to show yet')).toBeNull();
     expect(screen.getByRole('status', { name: 'Setting up your schedule' })).toBeInTheDocument();
   });
 
@@ -190,7 +190,7 @@ describe('MobileSchedule', () => {
   // show the same explanatory state the desktop canvas does, not "No items yet".
   it('shows the methodology-mismatch empty state on an AGILE project', () => {
     renderSchedule({ tasks: [], effectiveMethodology: 'AGILE' });
-    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
     expect(screen.queryByText('No items yet')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to Sprints' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to Grid' })).toBeInTheDocument();
@@ -207,9 +207,7 @@ describe('MobileSchedule', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Review methodology' })).toBeInTheDocument();
     // Disjointness: the banner and the empty state never co-occur.
-    expect(
-      screen.queryByText("No dated work to show yet"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('No dated work to show yet')).not.toBeInTheDocument();
   });
 
   it('shows no banner on a populated schedule under HYBRID', () => {
@@ -219,7 +217,7 @@ describe('MobileSchedule', () => {
 
   it("shows no banner on an EMPTY schedule under AGILE — that is the empty state's job", () => {
     renderSchedule({ tasks: [], effectiveMethodology: 'AGILE' });
-    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review methodology' })).not.toBeInTheDocument();
   });
 
@@ -441,5 +439,35 @@ describe('MobileSchedule quick-add (#1634)', () => {
   it('is absent for a reader who cannot author', () => {
     renderSchedule({ readOnly: true });
     expect(screen.queryByRole('form', { name: 'Quick add item' })).not.toBeInTheDocument();
+  });
+});
+
+// #5579 — the phone and Agile empty states offer "Apply a template" to whoever
+// `ScheduleView` hands the sheet's props to; a refused reader gets none.
+describe('MobileSchedule — apply a template', () => {
+  const templateApply = {
+    projectId: 'p1',
+    projectName: 'Atlas',
+    programId: null,
+    onApplied: () => {},
+  };
+  const offer = () => screen.queryByRole('button', { name: 'Apply a template' });
+
+  it.each(['HYBRID', 'AGILE'] as const)('offers it on an empty %s project', (methodology) => {
+    renderSchedule({ effectiveMethodology: methodology, templateApply });
+    expect(offer()).toHaveClass('max-md:min-h-11');
+  });
+
+  it.each(['HYBRID', 'AGILE'] as const)(
+    'offers nothing on an empty %s project without the props',
+    (methodology) => {
+      renderSchedule({ effectiveMethodology: methodology });
+      expect(offer()).not.toBeInTheDocument();
+    },
+  );
+
+  it('offers nothing once there are rows', () => {
+    renderSchedule({ tasks: [makeTask()], templateApply });
+    expect(offer()).not.toBeInTheDocument();
   });
 });

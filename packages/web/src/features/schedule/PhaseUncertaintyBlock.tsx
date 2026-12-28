@@ -51,9 +51,8 @@ export function PhaseUncertaintyBlock({ projectId }: Props) {
       </span>
 
       {chips ? (
-        <div
+        <section
           className="rounded-card border border-neutral-border bg-neutral-surface-raised px-4 py-3 flex flex-col gap-3"
-          role="region"
           aria-label="Phase schedule confidence"
         >
           <div className="flex flex-col gap-2">
@@ -71,11 +70,10 @@ export function PhaseUncertaintyBlock({ projectId }: Props) {
           <p className="text-xs text-neutral-text-disabled">
             Derived from child task estimates · Edit estimates on leaf tasks
           </p>
-        </div>
+        </section>
       ) : (
-        <div
+        <section
           className="rounded-card border border-neutral-border bg-neutral-surface-raised px-4 py-3"
-          role="region"
           aria-label="Phase schedule confidence"
         >
           <p className="text-xs text-neutral-text-secondary">
@@ -88,7 +86,7 @@ export function PhaseUncertaintyBlock({ projectId }: Props) {
               Edit estimates on leaf tasks, then run the simulation.
             </p>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

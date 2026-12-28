@@ -377,6 +377,61 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     await expect(reverted.getByLabel(/points$/)).toHaveCount(0);
   });
 
+  test('scope-change drawer tells an admin override from a team decision', async ({ page }) => {
+    await setupRoutes(page);
+    const decided = (id: string, item_name: string, over: Record<string, unknown>) => ({
+      id,
+      kind: 'injection',
+      item_name,
+      story_points: 3,
+      added_by_name: 'PM',
+      added_at: '2026-04-05T09:00:00Z',
+      goal_impact: false,
+      status: 'accepted',
+      decided_at: '2026-04-06T09:00:00Z',
+      ...over,
+    });
+    await page.route('**/api/v1/sprints/sp-active/scope-changes/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          summary: {
+            points_added: 9,
+            points_removed: 0,
+            added_mid_sprint_count: 3,
+            pending_slip_count: 0,
+            total: 3,
+          },
+          events: [
+            decided('sc-1', 'Hotfix', {
+              decided_by_name: 'Dana Lee',
+              decided_via: 'admin_override',
+            }),
+            decided('sc-2', 'Import retry', { decided_by_name: 'Sam Ortiz', decided_via: 'team' }),
+            // Decided before the capacity was recorded.
+            decided('sc-3', 'Old addition', { decided_by_name: 'Ada Kim', decided_via: null }),
+          ],
+        }),
+      }),
+    );
+
+    await page.goto(BASE_URL);
+    await page
+      .getByRole('button', { name: /added mid-/ })
+      .first()
+      .click();
+
+    const drawer = page.getByRole('dialog', { name: /Scope changes/ });
+    const row = (name: string) => drawer.getByRole('listitem').filter({ hasText: name });
+    await expect(row('Hotfix')).toContainText('Decided by Dana Lee as an admin override');
+    await expect(row('Import retry')).toContainText('Decided by Sam Ortiz for the team');
+    await expect(row('Old addition')).toContainText(
+      'Decided by Ada Kim (team or admin not recorded)',
+    );
+    await expect(row('Old addition')).not.toContainText(/override|for the team/);
+  });
+
   test('empty state: panel with no pending items shows the all-clear message', async ({ page }) => {
     await setupRoutes(page);
     // Re-route the sprint + tasks so nothing is pending.

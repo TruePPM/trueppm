@@ -148,6 +148,7 @@ from trueppm_api.apps.projects.models import (
     RiskComment,
     ScopeChangeKind,
     ScopeChangeStatus,
+    ScopeDecisionAuthority,
     Sprint,
     SprintBurnSnapshot,
     SprintRetro,
@@ -8515,7 +8516,11 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 # for a per-item affordance on the board card and review panel.
                 "id": str(r.pk),
                 "item_name": r.item_name,
-                "added_by_name": r.added_by.get_full_name() if r.added_by else None,
+                "added_by_name": (
+                    (r.added_by.get_full_name() or r.added_by.get_username())
+                    if r.added_by
+                    else None
+                ),
                 "added_at": r.added_at.isoformat(),
                 "goal_impact": r.goal_impact,
                 # ADR-0102: the accept-gate outcome (pending|accepted|rejected; reverted is
@@ -13755,6 +13760,17 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
         help_text="Who decided; null while pending or when the system closed the row.",
     )
     decided_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    decided_via = serializers.ChoiceField(
+        choices=ScopeDecisionAuthority.choices,
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The capacity the decider acted in, stored when they decided: `team` (Scrum "
+            "Master or Product Owner) or `admin_override` (Admin or Owner holding neither). "
+            "Null means not known: undecided, closed by the system, or decided before this "
+            "was recorded. Never read null as either kind."
+        ),
+    )
     decision_reason = serializers.CharField(read_only=True)
 
 
@@ -14279,6 +14295,17 @@ class SprintScopeChangeSerializer(serializers.Serializer[dict[str, Any]]):
     batch_id = serializers.UUIDField(read_only=True, allow_null=True)
     reason = serializers.CharField(read_only=True)
     decision_reason = serializers.CharField(read_only=True)
+    decided_via = serializers.ChoiceField(
+        choices=ScopeDecisionAuthority.choices,
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The capacity the decider acted in, stored when they decided: `team` (Scrum "
+            "Master or Product Owner) or `admin_override` (Admin or Owner holding neither). "
+            "Null means not known: undecided, closed by the system, or decided before this "
+            "was recorded. Never read null as either kind."
+        ),
+    )
 
 
 class SprintScopeChangeSingleActionResultSerializer(SprintScopeChangeSerializer):

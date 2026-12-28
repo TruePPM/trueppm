@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  claimActUndo,
   claimUndoShortcut,
+  isActUndoClaimed,
   isTypingInInput,
   isUndoShortcutClaimed,
 } from './useGlobalShortcut';
@@ -107,5 +109,28 @@ describe('claimUndoShortcut', () => {
     const next = claimUndoShortcut();
     expect(isUndoShortcutClaimed()).toBe(true);
     next();
+  });
+});
+
+describe('claimActUndo', () => {
+  it('nests and stays claimed until the last holder releases', () => {
+    expect(isActUndoClaimed()).toBe(false);
+    const first = claimActUndo();
+    const second = claimActUndo();
+    first();
+    expect(isActUndoClaimed()).toBe(true);
+    second();
+    expect(isActUndoClaimed()).toBe(false);
+  });
+
+  it('ignores a double release, so it cannot unclaim a live holder', () => {
+    const live = claimActUndo();
+    const stale = claimActUndo();
+    stale();
+    stale();
+    expect(isActUndoClaimed()).toBe(true);
+    // The wizard tier is separate: an act claim must not make a handler yield to itself.
+    expect(isUndoShortcutClaimed()).toBe(false);
+    live();
   });
 });

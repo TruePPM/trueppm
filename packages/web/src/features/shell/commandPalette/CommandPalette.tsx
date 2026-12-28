@@ -45,6 +45,7 @@ const GROUP_LABEL: Record<CommandItem['group'], string> = {
   recentSettings: 'Recent settings',
   jump: 'Jump to',
   settings: 'Settings',
+  settingField: 'Settings fields',
   backlog: 'Backlog',
   board: 'Board',
   action: 'Actions',
@@ -78,6 +79,7 @@ const GROUP_ORDER: CommandItem['group'][] = [
   'recentSettings',
   'jump',
   'settings',
+  'settingField',
   'backlog',
   'board',
   'action',
@@ -110,6 +112,8 @@ const OMNI_TASK_RESULT_CAP = 6;
 /** No-match fallback views from other projects (#4504) — one project's worth of
  *  the same view is one row, so eight keeps it scannable. */
 const PROJECT_VIEW_RESULT_CAP = 8;
+/** Settings controls (#2324) — a short query matches dozens. */
+const SETTING_FIELD_RESULT_CAP = 8;
 
 /**
  * Apply the per-section result caps to the filtered list, preserving order so the
@@ -136,6 +140,7 @@ const RESULT_CAPS: Partial<Record<CommandItem['group'], number>> = {
   milestone: MILESTONE_RESULT_CAP,
   omniTask: OMNI_TASK_RESULT_CAP,
   projectView: PROJECT_VIEW_RESULT_CAP,
+  settingField: SETTING_FIELD_RESULT_CAP,
 };
 /** Groups shown only once a query is typed — a cold palette never dumps them. */
 const QUERY_ONLY_GROUPS = new Set<CommandItem['group']>([
@@ -150,6 +155,7 @@ const QUERY_ONLY_GROUPS = new Set<CommandItem['group']>([
   // Settings sections (ADR-0606/#2319) surface only when typing — cold, the palette
   // shows the three top-level `jump` settings targets, not ~20 section rows.
   'settings',
+  'settingField',
 ]);
 
 /** Whether `item` survives the caps, mutating `counts` when it is kept. Drops
@@ -277,7 +283,9 @@ function PaletteOption({
           // same-named sections apart, so it stays visible on a phone (#2322).
           <span
             className={`tppm-mono text-xs text-neutral-text-secondary ${
-              item.group === 'settings' || item.group === 'recentSettings'
+              item.group === 'settings' ||
+              item.group === 'settingField' ||
+              item.group === 'recentSettings'
                 ? 'min-w-0 truncate'
                 : 'hidden shrink-0 sm:inline'
             }`}
@@ -456,8 +464,14 @@ export function CommandPalette() {
     [allItems, query],
   );
   // No-match state: offer the views other projects have (#4504) instead of a dead end.
-  const fallback = directMatches.length === 0 && crossProjectViews.length > 0;
-  const filtered = fallback ? crossProjectViews : directMatches;
+  // A settings control naming the word (#2324) is not the view that was asked for,
+  // so it does not count as a match; it stays listed below the offered views.
+  const fallback =
+    directMatches.every((i) => i.group === 'settingField') && crossProjectViews.length > 0;
+  const filtered = useMemo(
+    () => (fallback ? [...crossProjectViews, ...directMatches] : directMatches),
+    [fallback, crossProjectViews, directMatches],
+  );
   // `truncatedGroups` drives the explicit "showing first N" hints so the truncation
   // is never silent (#1940).
   const { items, truncatedGroups } = useMemo(

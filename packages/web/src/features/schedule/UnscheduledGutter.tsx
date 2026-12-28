@@ -281,8 +281,7 @@ export function UnscheduledGutter({
   return (
     <>
       {(isPending || isError || total > 0) && (
-        <div
-          role="region"
+        <section
           aria-label="Unscheduled tasks"
           onFocus={() => {
             focusInside.current = true;
@@ -381,7 +380,7 @@ export function UnscheduledGutter({
               )}
             </p>
           )}
-        </div>
+        </section>
       )}
       {/* Outside the gate: a phase's "N planned" badge opens these with no strip showing. */}
       {targetedOpen && groups.length > 0 && (

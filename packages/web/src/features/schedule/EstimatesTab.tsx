@@ -222,9 +222,8 @@ function PertPanel({ pert }: { pert: PertPreview }) {
   const { pertExpected, pertStdDev } = pert;
   if (pertExpected == null) return null;
   return (
-    <div
+    <section
       className="rounded-card border border-neutral-border bg-neutral-surface-raised px-4 py-3 flex gap-6"
-      role="region"
       aria-label="PERT calculation"
     >
       <div className="flex flex-col gap-0.5">
@@ -239,7 +238,7 @@ function PertPanel({ pert }: { pert: PertPreview }) {
           {pertStdDev != null ? `±${pertStdDev.toFixed(1)} days` : '±—'}
         </span>
       </div>
-    </div>
+    </section>
   );
 }
 
