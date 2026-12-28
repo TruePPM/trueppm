@@ -1,20 +1,12 @@
 #!/usr/bin/env node
-// Fails the coverage gate when a file ADDED in the MR never entered the merged
-// coverage map — the "brand-new untested file" dodge (issue 1510).
+// Fails the coverage gate when a file ADDED in the MR was never executed by the
+// test run — the "brand-new untested file" dodge (issue 1510).
 //
-// Why this exists: `coverage.include` is deliberately unset in vitest.config.ts
-// (instrumenting all of src/** would drag the historical untested surface into
-// the package-total denominator and drag the total toward the WEB_COVERAGE_MIN
-// floor; see the measurement in vitest.config.ts).
-// The cost of that choice is that a new src/** file with no test is never
-// imported during the run, never enters coverage/lcov.info, and is therefore
-// invisible to both web:diff-coverage (diff-cover skips files absent from the
-// report) and the package floor (absent from the denominator too). This check
-// closes exactly that hole: every file added vs the MR target branch must
-// appear in the merged lcov — i.e. something imported it during the test run.
-// It does NOT demand a coverage percentage (web:diff-coverage owns that); mere
-// presence in the report is enough, because presence means diff-cover can see
-// and gate it.
+// `coverage.include` covers all of src/** (#3442), so an untested file is listed in
+// lcov.info with every line at 0 hits. web:diff-coverage counts it, but as one
+// percentage over the whole diff, so a small untested file can hide inside an 80%
+// pass. This check asks only that each added file ran at all: at least one line or
+// function hit, or nothing executable in it. It demands no percentage.
 //
 // Runs inside web:coverage (the node image that produces the merged lcov —
 // web:diff-coverage runs on python:3.11-slim with no node). Outside an MR
@@ -34,13 +26,20 @@ const EXEMPT_PATTERNS = [
   /\.d\.ts$/,
   /\.(test|spec)(-d)?\.[cm]?[jt]sx?$/, // incl. `.test-d.ts` type tests (vitest's default coverage exclude covers them)
   /^src\/test\//,
-  /^src\/api\/types\.ts$/, // openapi-typescript generated
+  /^src\/api\/types\.ts$/, // hand-maintained type declarations
   /^src\/features\/schedule\/engine\/GanttEngineStub\.ts$/, // test double
-  /^src\/components\/dialog\/index\.ts$/, // pure re-export barrel (no coverable statements)
-  /^src\/components\/FieldWrite\/index\.ts$/, // pure re-export barrel (no coverable statements)
-  /^src\/features\/charts\/index\.ts$/, // pure re-export barrel (no coverable statements)
-  /^src\/router\/routeHandle\.ts$/, // type-only module (interface RouteHandle, no coverable statements)
-  /^src\/features\/board\/card\/types\.ts$/, // type-only module (BoardCard prop/density/EVM types)
+  // Re-export barrels (no coverable statements)
+  /^src\/api\/index\.ts$/,
+  /^src\/components\/(dialog|FieldWrite|Toast)\/index\.ts$/,
+  /^src\/features\/charts\/index\.ts$/,
+  /^src\/features\/programs\/backlog\/highlight\.ts$/,
+  /^src\/features\/schedule\/(buildMode|engine)\/index\.ts$/,
+  // Type-only modules
+  /^src\/features\/board\/card\/types\.ts$/,
+  /^src\/features\/project\/backlog\/types\.ts$/,
+  /^src\/features\/schedule\/engine\/GanttEngine\.ts$/,
+  /^src\/router\/routeHandle\.ts$/,
+  /^src\/workers\/cpmWorker\.types\.ts$/,
 ];
 
 const ELIGIBLE_EXT = /\.[cm]?[jt]sx?$/;
@@ -54,23 +53,38 @@ export function isCoverageEligible(repoPath) {
   return !EXEMPT_PATTERNS.some((p) => p.test(rel));
 }
 
-// Extract the set of package-relative source paths (`src/...`) recorded in an
-// lcov tracefile. merge-coverage.mjs rebases every SF: entry onto one canonical
-// absolute path under .../packages/web/, so slicing after the LAST marker
-// yields the package-relative path regardless of which builds_dir the shards
-// ran on.
+// Extract the package-relative source paths (`src/...`) that the test run executed,
+// from an lcov tracefile: a record counts when it has a line or function hit, or has
+// no executable lines at all. With `coverage.include` set, a never-imported file is
+// present with every count at 0, so presence alone proves nothing.
+// merge-coverage.mjs rebases every SF: entry onto one canonical absolute path under
+// .../packages/web/, so slicing after the LAST marker yields the package-relative
+// path regardless of which builds_dir the shards ran on.
 export function coveredRelPaths(lcovText) {
   const covered = new Set();
+  let path = '';
+  let executable = false;
+  let hit = false;
   for (const line of lcovText.split('\n')) {
-    if (!line.startsWith('SF:')) continue;
-    const sf = line.slice(3).trim();
-    const idx = sf.lastIndexOf(PACKAGE_MARKER);
-    covered.add(idx === -1 ? sf : sf.slice(idx + PACKAGE_MARKER.length));
+    if (line.startsWith('SF:')) {
+      const sf = line.slice(3).trim();
+      const idx = sf.lastIndexOf(PACKAGE_MARKER);
+      path = idx === -1 ? sf : sf.slice(idx + PACKAGE_MARKER.length);
+      executable = false;
+      hit = false;
+    } else if (line.startsWith('DA:')) {
+      executable = true;
+      if (Number(line.slice(3).split(',')[1]) > 0) hit = true;
+    } else if (line.startsWith('FNDA:')) {
+      if (Number.parseInt(line.slice(5), 10) > 0) hit = true;
+    } else if (line.trim() === 'end_of_record' && (hit || !executable)) {
+      covered.add(path);
+    }
   }
   return covered;
 }
 
-// Return the added files that are eligible but absent from the coverage set.
+// Return the added files that are eligible but were not executed.
 export function findUncoveredAdded(addedRepoPaths, covered) {
   return addedRepoPaths
     .filter(isCoverageEligible)
@@ -102,8 +116,7 @@ function main() {
   const uncovered = findUncoveredAdded(added, coveredRelPaths(readFileSync(lcovPath, 'utf-8')));
   if (uncovered.length > 0) {
     console.error(
-      'ERROR: files added in this MR never entered the coverage report — nothing imported\n' +
-        'them during the test run, so web:diff-coverage cannot gate them. Add a test that\n' +
+      'ERROR: files added in this MR were never executed by the test run. Add a test that\n' +
         'exercises each file (or, if it is genuinely not unit-testable, add it to the\n' +
         'coverage excludes in vitest.config.ts AND the exempt list in this script):',
     );
@@ -111,7 +124,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `check-added-files-covered: ${added.length} added file(s), all eligible ones present in coverage`,
+    `check-added-files-covered: ${added.length} added file(s), all eligible ones executed`,
   );
 }
 

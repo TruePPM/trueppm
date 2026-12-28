@@ -11,6 +11,10 @@ const LCOV = [
   'DA:1,1',
   'end_of_record',
   'SF:/mnt/y/packages/web/src/components/Button.tsx',
+  'DA:1,2',
+  'end_of_record',
+  'SF:/mnt/y/packages/web/src/hooks/useNever.ts',
+  'FNDA:0,useNever',
   'DA:1,0',
   'end_of_record',
 ].join('\n');
@@ -21,6 +25,13 @@ describe('coveredRelPaths', () => {
     expect(covered.has('src/hooks/useThing.ts')).toBe(true);
     expect(covered.has('src/components/Button.tsx')).toBe(true);
     expect(covered.size).toBe(2);
+  });
+
+  it('does not count a file listed with no hits (never imported, #3442)', () => {
+    expect(coveredRelPaths(LCOV).has('src/hooks/useNever.ts')).toBe(false);
+    expect(
+      findUncoveredAdded(['packages/web/src/hooks/useNever.ts'], coveredRelPaths(LCOV)),
+    ).toHaveLength(1);
   });
 
   it('keeps an SF path without the package marker as-is rather than dropping it', () => {

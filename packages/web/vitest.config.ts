@@ -67,26 +67,13 @@ export default defineConfig({
     fileParallelism: false,
     coverage: {
       provider: 'istanbul',
-      // `include` is deliberately left unset: vitest 4 would instrument every
-      // matching file outside the module graph (the old `all: true` behavior), so
-      // the denominator is the imported subset, not the whole shipped surface.
-      // Measured 2026-12-12 (#3442): web:coverage on main reads 92.82% lines over
-      // the imported subset (92.02% on 2026-09-05, when 50 of 1,229 shipped `src/**`
-      // modules were never executed; adding such modules at 0% lowers the total
-      // by about 3pp). The package floor (`WEB_COVERAGE_MIN`, .gitlab-ci.yml) sits
-      // just under the measurement at 90 and is a ratchet: it moves up only when a
-      // fresh full measurement supports it. A brand-new `src/**` file with no test never entering
-      // lcov.info (so web:diff-coverage has nothing to measure and passes at 100%)
-      // is closed by scripts/check-added-files-covered.mjs, wired into web:coverage
-      // (whose node image can run it; web:diff-coverage's python image cannot):
-      // it fails the gate if any file added in the MR is absent from the merged
-      // coverage map. Setting `include: ['src/**']` is not done yet: it needs a
-      // fresh full run and an explicit `exclude` for the type-only modules. That
-      // change lowers the measured total (about 3pp, to roughly 89.8, below the
-      // current floor of 90), so it must re-baseline `WEB_COVERAGE_MIN` against its
-      // own fresh measurement in the same commit: the floor is never lowered to admit
-      // a regression, but a deliberate denominator change resets it.
-      // `exclude` below still filters the loaded set (generated code, the test double).
+      // The denominator is the whole shipped surface (#3442): a module no test
+      // imports is instrumented and counts as 0%, where without `include` it would
+      // simply be absent. Every `src/` module is `.ts` or `.tsx`; tests, type-only
+      // modules, re-export barrels and test support are excluded below, each with
+      // its reason. The package floor (`WEB_COVERAGE_MIN`, .gitlab-ci.yml) is
+      // re-baselined against a full run of this denominator and then only moves up.
+      include: ['src/**/*.{ts,tsx}'],
       // 'text' prints to stdout for the package-total CI gate; 'lcov' writes
       // coverage/lcov.info which `diff-cover` consumes for the diff-coverage
       // gate (see Makefile coverage-diff-web). 'json' writes coverage-final.json,
@@ -100,38 +87,32 @@ export default defineConfig({
       // spread coverageConfigDefaults.exclude explicitly.
       exclude: [
         ...coverageConfigDefaults.exclude,
+        // Test files and test support are not shipped code.
+        'src/**/*.{test,spec,test-d,spec-d}.{ts,tsx}',
         'src/test/**',
-        // Hand-maintained, despite the generate:types script (#2609). Excluded
-        // because it is a pure type-declaration file with no runtime code, not
-        // because a generator owns it.
+        // Ambient declarations: types only.
+        'src/**/*.d.ts',
+        // Hand-maintained type declarations, no runtime code (#2609).
         'src/api/types.ts',
-        // GanttEngineStub is a hand-written test double, not production code — it
-        // stands in for the canvas-bound engine in component tests, so measuring its
-        // own coverage is meaningless. The formerly-excluded engine/renderer files
-        // (GanttEngineImpl.ts, GanttRenderer.ts, ScheduleAriaOverlay.tsx,
-        // useGanttEngine.ts) are now instrumented: real unit tests exist for them
-        // (GanttEngineImpl.test.ts, GanttRenderer.test.ts, ScheduleAriaOverlay.*.test.ts),
-        // so the "not unit-testable in jsdom" rationale was stale — coverage was
-        // measured and then discarded (issue 1510). The stale CanvasGanttTimeline.tsx
-        // entry was dropped: that file no longer exists.
-        'src/features/schedule/engine/GanttEngineStub.ts', // test double — not production code
-        // Pure re-export barrel (web-rule 217 dialog primitives): it has no
-        // executable statements, so v8 never records it in lcov even when
-        // imported, and check-added-files-covered.mjs would flag it forever.
-        // Its re-exports are validated by tsc; the underlying modules are tested.
+        // Hand-written test double for the canvas-bound engine, not production code.
+        'src/features/schedule/engine/GanttEngineStub.ts',
+        // Re-export barrels: no executable statements of their own. The modules
+        // they re-export are measured; tsc validates the re-exports.
+        'src/api/index.ts',
         'src/components/dialog/index.ts',
-        // Same rationale for the field-write status barrel: re-exports only.
         'src/components/FieldWrite/index.ts',
-        // Same rationale for the shared chart layer's barrel: re-exports only.
+        'src/components/Toast/index.ts',
         'src/features/charts/index.ts',
-        // Type-only module: exports a single `interface RouteHandle` and no
-        // executable statements, so istanbul never records it in lcov even when
-        // imported, and check-added-files-covered.mjs would flag it forever.
-        // Its shape is validated by tsc; its consumer (RouteTitle) is tested.
-        'src/router/routeHandle.ts',
-        // Type-only module: prop/density/EVM types for the BoardCard tree, no
-        // executable statements — same rationale as routeHandle.ts above.
+        'src/features/programs/backlog/highlight.ts',
+        'src/features/schedule/buildMode/index.ts',
+        'src/features/schedule/engine/index.ts',
+        // Type-only modules: interfaces and type aliases only, so there is nothing
+        // to execute; tsc validates them.
         'src/features/board/card/types.ts',
+        'src/features/project/backlog/types.ts',
+        'src/features/schedule/engine/GanttEngine.ts',
+        'src/router/routeHandle.ts',
+        'src/workers/cpmWorker.types.ts',
       ],
       // No per-process thresholds: web:test is sharded (vitest --shard), so each
       // process only loads ~1/3 of the suite and would measure a partial coverage
