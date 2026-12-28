@@ -69,6 +69,33 @@ def test_a_recorded_actual_is_cited_as_recorded() -> None:
     assert "recorded actual finish" in _constraint_sentence(_contribution("actual_finish"), task)
 
 
+@pytest.mark.parametrize(
+    ("dep_type", "lag", "link"),
+    [
+        ("FS", 0, "finish-to-start link"),
+        ("SS", 1, "start-to-start link, 1 calendar day of lag"),
+        ("FF", 2, "finish-to-finish link, 2 calendar days of lag"),
+        ("SF", -1, "start-to-finish link, 1 calendar day of lead"),
+        ("FS", -3, "finish-to-start link, 3 calendar days of lead"),
+        ("XY", None, "XY link"),
+    ],
+)
+def test_a_predecessor_sentence_names_the_link_and_lag_in_words(
+    dep_type: str, lag: int | None, link: str
+) -> None:
+    contribution = SimpleNamespace(
+        kind="predecessor_fs",
+        imposed_date=MON,
+        source_task_id="p",
+        source_task_name="Design",
+        dep_type=dep_type,
+        lag_days=lag,
+    )
+    assert _constraint_sentence(contribution, _sched_task()) == (
+        f"Driven by 'Design' ({link}): 2026-03-02."
+    )
+
+
 def test_the_data_date_starts_remaining_work_but_caps_finished_work() -> None:
     contribution = _contribution("data_date")
     assert _constraint_sentence(contribution, _sched_task(percent_complete=40.0)) == (

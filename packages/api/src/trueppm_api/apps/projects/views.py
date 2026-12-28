@@ -19762,9 +19762,10 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
     # Other-area fields withheld from an agent without that area (#5118); read by the
     # classification test. ``capacity``: per-member hours (Resources).
     # ``commitment_status``: ``cause`` is the engine's derivation sentence and names the
-    # driving predecessor and its link type and lag ("Driven by 'X' (FS link, ...)"), which
-    # is Dependencies data on a Schedule-area read; ``derivation_ref`` is the argument pair
-    # for the Dependencies-area derivation read, so it is withheld with it.
+    # driving predecessor and its link type and lag ("Driven by 'X' (finish-to-start
+    # link, ...)"), which is Dependencies data on a Schedule-area read; ``derivation_ref``
+    # is the argument pair for the Dependencies-area derivation read, so it is withheld
+    # with it.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
         "capacity": {"resources": ("members",)},
         "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},

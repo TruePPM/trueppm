@@ -396,7 +396,7 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
               current_finish: '2026-04-24',
               start_delta_working_days: 0,
               finish_delta_working_days: 6,
-              cause: "Driven by 'Design' (FS link): 2026-04-13.",
+              cause: "Driven by 'Design' (finish-to-start link): 2026-04-13.",
               derivation_ref: null,
             },
           ],

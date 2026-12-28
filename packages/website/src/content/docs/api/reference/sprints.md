@@ -184,7 +184,7 @@ routes above, for an Admin and up or the team's Scrum Master or Product Owner. T
   "at_risk": [{
     "task_id": "…", "task_name": "Build importer", "finish": "2026-01-21",
     "working_days_after_sprint_end": 3,
-    "cause": "Driven by 'Schema review' (FS link): 2026-01-20.",
+    "cause": "Driven by 'Schema review' (finish-to-start link): 2026-01-20.",
     "derivation_ref": {"task_id": "…", "quantity": "early_finish"}
   }],
   "open_scope_change_count": 1,

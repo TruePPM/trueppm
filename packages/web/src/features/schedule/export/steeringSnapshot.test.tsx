@@ -22,7 +22,7 @@ function row(n: number, days = n): ApiBaselineVarianceRow {
     baseline_finish: '2026-04-01',
     current_finish: '2026-04-10',
     finish_delta_working_days: days,
-    cause: `Driven by 'Design' (FS link): ${n}.`,
+    cause: `Driven by 'Design' (finish-to-start link): ${n}.`,
   };
 }
 
@@ -83,7 +83,7 @@ describe('buildSteeringModel (#2417)', () => {
       'Slip 3',
     ]);
     expect(model.appendix.map((s) => s.name)).toEqual(['Slip 2']);
-    expect(model.top[0].cause).toBe("Driven by 'Design' (FS link): 1.");
+    expect(model.top[0].cause).toBe("Driven by 'Design' (finish-to-start link): 1.");
   });
 
   it('names the forecast kind and the baseline delta in working days', () => {
