@@ -250,6 +250,26 @@ describe('ScheduleExportDialog — error', () => {
   });
 });
 
+describe('ScheduleExportDialog — steering snapshot errors (#2417)', () => {
+  const generic = /The schedule may be too large to render/;
+  const unread = /it could not be read. Check your connection/;
+  const limited = /Wait a minute and try again/;
+
+  it.each([
+    ['SAVED_DATA_UNAVAILABLE', unread, [limited, generic]],
+    ['RATE_LIMITED', limited, [unread, generic]],
+    ['RASTER_TIMEOUT', generic, [unread, limited]],
+  ])('shows only the message that matches %s', (error, shown, hidden) => {
+    render(<ScheduleExportDialog {...makeProps({ phase: 'error', error })} />);
+    expect(screen.getByText(shown)).toBeVisible();
+    for (const other of hidden) {
+      // The generic paragraph stays in the tree behind `hidden`.
+      const node = screen.queryByText(other);
+      if (node) expect(node).not.toBeVisible();
+    }
+  });
+});
+
 describe('ScheduleExportDialog — focus management', () => {
   it('re-seats focus inside the panel after a phase transition so the trap holds', () => {
     const { rerender } = render(<ScheduleExportDialog {...makeProps({ phase: 'configuring' })} />);

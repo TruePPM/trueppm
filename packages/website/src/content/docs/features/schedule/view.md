@@ -402,12 +402,12 @@ In the export dialog, set **Preset** to **Steering snapshot** to get a pack for 
 
 1. A forecast sentence that names its kind, for example "Schedule forecast · 80% likely to finish by…" or "Team velocity forecast · …", according to the forecast your project headlines.
 2. How far the scheduled finish has moved from the active baseline, in working days.
-3. The P50, P80 and P95 dates.
+3. The P50, P80 and P95 dates. When the server reports that some simulated runs were cut off, P80 and P95 read "or later".
 4. **Why the dates moved**: the five largest slips, critical-path tasks first, each with the reason the server worked out from the schedule. Further slips are named on a "+N more" line and listed on appendix pages.
 
-Without an active baseline, the baseline items are left out; no empty section is printed. A forecast that has not been run is left out too.
+Without an active baseline, the baseline items are left out; no empty section is printed. A forecast that has not been run is left out too. A schedule forecast that is aged, or was run before the latest edits, says so beside its date.
 
-The preset reads saved data from the server, so it needs a connection, and the footer counts any unsaved changes that are not included. Its legend lists only the marks drawn on the sheet, and the sheet leaves out float figures.
+The preset reads saved data from the server, so it needs a connection, and the footer counts any unsaved changes that are not included. Its legend lists only the marks drawn on the sheet, and the sheet leaves out float figures and the chart export's P80 forecast cell, so the header's forecast is the only one on the page. If a saved read fails, including the last simulation, the export stops and says so instead of printing without that section.
 
 ## Accessibility
 

@@ -7,6 +7,7 @@
  * SAME `buildSchedulePrintData` + `SchedulePrintLayout` + `exportSchedulePdf`
  * pipeline — parameters, never a divergent path.
  */
+import axios from 'axios';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ApiSprint, Task, TaskLink, MonteCarloResult } from '@/types';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
@@ -240,9 +241,11 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
       (next) => {
         if (!cancelled) setSnapshot(next);
       },
-      () => {
+      (err: unknown) => {
         if (cancelled) return;
-        setError('SAVED_DATA_UNAVAILABLE');
+        // A rate limit is not a connection problem, and the dialog must not say it is.
+        const limited = axios.isAxiosError(err) && err.response?.status === 429;
+        setError(limited ? 'RATE_LIMITED' : 'SAVED_DATA_UNAVAILABLE');
         setPhase('error');
       },
     );

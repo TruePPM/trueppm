@@ -299,10 +299,12 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
       // mono glyphs ("-999d"), so the strip stays on one line per cell.
       kpis.float,
     ];
-    // The steering pack is read by people who do not know what float is.
+    // The steering pack is read by people who do not know what float is. Its
+    // header states the headlined forecast, so the Monte Carlo cell (which names
+    // no kind, and may not be the headline) would be a second, unlabeled P80.
     const shownKpis = steering
       ? kpiCells
-          .filter((k) => k !== kpis.float)
+          .filter((k) => k !== kpis.float && k !== kpis.forecastP80)
           .map((k) => (k === kpis.criticalPath ? { ...k, sub: null } : k))
       : kpiCells;
 
@@ -376,7 +378,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
           {steering && <SteeringHeader model={steering} width={printWidth - SHEET_PAD_PX * 2} />}
 
           {/* KPI strip */}
-          <div className={`mb-4 grid gap-2 ${steering ? 'grid-cols-5' : 'grid-cols-6'}`}>
+          <div className={`mb-4 grid gap-2 ${steering ? 'grid-cols-4' : 'grid-cols-6'}`}>
             {shownKpis.map((kpi) => (
               <div
                 key={kpi.label}

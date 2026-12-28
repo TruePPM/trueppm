@@ -16,6 +16,7 @@ import type {
   ApiBaselineVarianceRow,
 } from '@/hooks/useBaselines';
 import { getPendingWriteCount } from '@/hooks/useSyncStatus';
+import { stalenessCaveat } from '@/lib/forecastCaveat';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { isQueued, useOutboxStore } from '@/lib/pwa/outbox';
 import type { MonteCarloResult, Task } from '@/types';
@@ -31,6 +32,8 @@ interface SteeringVelocityForecast {
   p50: string | null;
   p80: string | null;
   p95: string | null;
+  /** The server's flag that P80/P95 are lower bounds, not estimates (#2469). */
+  horizonSaturated: boolean;
 }
 
 export interface SteeringSnapshot {
@@ -123,8 +126,10 @@ export async function loadSteeringSnapshot(
 ): Promise<SteeringSnapshot> {
   const unsavedCount = countUnsavedChanges(queryClient);
   // Replace any optimistic edits in the chart's cache with what the server holds.
+  // The last simulation is re-read too: a failed or pending read would otherwise
+  // look like "never run" and drop the forecast sentence without a word.
   await Promise.all(
-    ['tasks', 'dependencies'].map((key) =>
+    ['tasks', 'dependencies', 'monte-carlo-latest'].map((key) =>
       queryClient.refetchQueries({ queryKey: [key, projectId] }, { throwOnError: true }),
     ),
   );
@@ -141,11 +146,13 @@ export async function loadSteeringSnapshot(
       p50_date?: string | null;
       p80_date?: string | null;
       p95_date?: string | null;
+      horizon_saturated?: boolean | null;
     }>(`/projects/${projectId}/sprint-forecast/`);
     velocity = {
       p50: res.data.p50_date ?? null,
       p80: res.data.p80_date ?? null,
       p95: res.data.p95_date ?? null,
+      horizonSaturated: res.data.horizon_saturated === true,
     };
   }
   const drift = active
@@ -181,16 +188,22 @@ export function buildSteeringModel(
     ? snapshot.velocity
     : forecast && { p50: forecast.p50, p80: forecast.p80, p95: forecast.p95 };
   const kind = team ? 'Team velocity forecast' : 'Schedule forecast';
-  const stale = !team && forecast?.forecastStaleness === 'projectChanged';
-  const saturated = !team && (forecast?.velocitySaturatedRuns ?? 0) > 0;
+  // Saturated runs make P80 and P95 lower bounds, whichever forecast is headlined.
+  const saturated = team
+    ? snapshot.velocity?.horizonSaturated === true
+    : (forecast?.velocitySaturatedRuns ?? 0) > 0;
+  const orLater = saturated ? ' or later' : '';
+  // Only the run's age and edits: saturation is already said as "or later".
+  const caveats =
+    !team && forecast ? stalenessCaveat({ forecastStaleness: forecast.forecastStaleness }) : [];
   const forecastSentence = dates?.p80
-    ? `${kind} · 80% likely to finish by ${fmtUtcMedium(dates.p80)}${saturated ? ' or later' : ''}${
-        stale ? ' (run before the latest schedule changes)' : ''
+    ? `${kind} · 80% likely to finish by ${fmtUtcMedium(dates.p80)}${orLater}${
+        caveats.length ? ` (${caveats.join('; ')})` : ''
       }`
     : null;
   const percentiles =
     dates?.p50 && dates.p80 && dates.p95
-      ? `P50 ${fmtUtcMedium(dates.p50)} · P80 ${fmtUtcMedium(dates.p80)} · P95 ${fmtUtcMedium(dates.p95)}`
+      ? `P50 ${fmtUtcMedium(dates.p50)} · P80 ${fmtUtcMedium(dates.p80)}${orLater} · P95 ${fmtUtcMedium(dates.p95)}${orLater}`
       : null;
 
   const byId = new Map(tasks.map((t) => [t.id, t]));

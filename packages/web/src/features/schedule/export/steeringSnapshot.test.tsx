@@ -96,13 +96,42 @@ describe('buildSteeringModel (#2417)', () => {
       {
         ...snapshot,
         headlineKind: 'team_velocity',
-        velocity: { p50: '2026-06-01', p80: '2026-06-15', p95: null },
+        velocity: { p50: '2026-06-01', p80: '2026-06-15', p95: null, horizonSaturated: false },
       },
       tasks,
       forecast,
     );
     expect(team.forecastSentence).toMatch(/^Team velocity forecast · /);
     expect(team.percentiles).toBeNull();
+  });
+
+  function teamModel(horizonSaturated: boolean) {
+    return buildSteeringModel(
+      {
+        ...snapshot,
+        headlineKind: 'team_velocity',
+        velocity: { p50: '2026-06-01', p80: '2026-06-15', p95: '2026-06-29', horizonSaturated },
+      },
+      tasks,
+      forecast,
+    );
+  }
+
+  it('says "or later" for P80 and P95 only when the team forecast is saturated', () => {
+    const saturated = teamModel(true);
+    expect(saturated.forecastSentence).toMatch(/Jun 15, 2026 or later$/);
+    expect(saturated.percentiles).toMatch(/P80 Jun 15, 2026 or later · P95 Jun 29, 2026 or later$/);
+    const firm = teamModel(false);
+    expect(firm.forecastSentence).not.toContain('or later');
+    expect(firm.percentiles).not.toContain('or later');
+  });
+
+  it('says when the simulation is aged or older than the latest edits', () => {
+    const sentence = (forecastStaleness: MonteCarloResult['forecastStaleness']) =>
+      buildSteeringModel(snapshot, tasks, { ...forecast, forecastStaleness }).forecastSentence;
+    expect(sentence('aged')).toContain('(Stale — rerun for updated forecast)');
+    expect(sentence('projectChanged')).toContain('(Edited since this run)');
+    expect(sentence('current')).not.toContain('(');
   });
 
   it('omits every baseline section when there is no comparable baseline', () => {
@@ -135,6 +164,44 @@ describe('loadSteeringSnapshot (#2417)', () => {
       return Promise.resolve({ data: pages[page++] });
     });
   }
+
+  it.each([
+    [true, true],
+    [false, false],
+    [null, false],
+  ])('carries horizon_saturated=%s from the sprint forecast', async (flag, expected) => {
+    get.mockImplementation((url: string) => {
+      if (url.endsWith('/baselines/')) return Promise.resolve({ data: { results: [] } });
+      if (url.endsWith('/sprint-forecast/')) {
+        return Promise.resolve({ data: { p80_date: '2026-06-15', horizon_saturated: flag } });
+      }
+      return Promise.resolve({ data: { headline_forecast_kind: 'team_velocity' } });
+    });
+    const result = await loadSteeringSnapshot(new QueryClient(), 'p');
+    expect(result.velocity?.horizonSaturated).toBe(expected);
+  });
+
+  /** A simulation query as ScheduleView holds it, already in the cache. */
+  async function withSimulationQuery(queryFn: () => Promise<null>): Promise<QueryClient> {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await client.prefetchQuery({ queryKey: ['monte-carlo-latest', 'p'], queryFn });
+    return client;
+  }
+
+  it('rejects when the last simulation cannot be re-read', async () => {
+    serve(false, []);
+    const client = await withSimulationQuery(() => Promise.reject(new Error('offline')));
+    await expect(loadSteeringSnapshot(client, 'p')).rejects.toThrow('offline');
+  });
+
+  it('exports without the sentence when no simulation has been run', async () => {
+    serve(false, []);
+    // The hook's queryFn maps the endpoint's 404 to null.
+    const queryFn = vi.fn(() => Promise.resolve(null));
+    const result = await loadSteeringSnapshot(await withSimulationQuery(queryFn), 'p');
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(buildSteeringModel(result, tasks, null).forecastSentence).toBeNull();
+  });
 
   it('reads pages until the first row that did not slip', async () => {
     serve(true, [
@@ -223,6 +290,32 @@ describe('SchedulePrintLayout — steering snapshot (#2417)', () => {
     expect(screen.queryByText('Driving (finish-to-start)')).not.toBeInTheDocument();
     expect(screen.queryByText('Float')).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/float/i);
+  });
+
+  it('prints one P80 date and no "vs CPM" under a team velocity headline', () => {
+    const simulated = { ...forecast, deltaVsCpm: { p80: 4 } } as MonteCarloResult;
+    const model = buildSteeringModel(
+      {
+        ...snapshot,
+        headlineKind: 'team_velocity',
+        velocity: { p50: '2026-06-01', p80: '2026-06-15', p95: null, horizonSaturated: false },
+      },
+      tasks,
+      simulated,
+    );
+    const withForecast = buildSchedulePrintData({
+      projectName: 'Apollo',
+      tasks: [],
+      links: [],
+      userName: null,
+      generatedAtLabel: 'Apr 2, 2026',
+      forecast: simulated,
+    });
+    const { container } = render(<SchedulePrintLayout data={withForecast} steering={model} />);
+    expect(screen.getByText(/80% likely to finish by Jun 15, 2026/)).toBeInTheDocument();
+    expect(screen.queryByText('P80 forecast')).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain('vs CPM');
+    expect(container.textContent).not.toContain('May 8');
   });
 
   it('leaves the plain chart export unchanged', () => {

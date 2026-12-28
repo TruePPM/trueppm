@@ -429,9 +429,15 @@ export function ScheduleExportDialog({
                 connection and try again.
               </p>
             )}
+            {error === 'RATE_LIMITED' && (
+              <p className="text-sm text-neutral-text-secondary">
+                The server is limiting how often this account can read schedule data. Wait a minute
+                and try again.
+              </p>
+            )}
             <p
               className="text-sm text-neutral-text-secondary"
-              hidden={error === 'SAVED_DATA_UNAVAILABLE'}
+              hidden={error === 'SAVED_DATA_UNAVAILABLE' || error === 'RATE_LIMITED'}
             >
               The schedule may be too large to render in one pass. Try again, or narrow the timeline
               range and hide non-critical tasks.
