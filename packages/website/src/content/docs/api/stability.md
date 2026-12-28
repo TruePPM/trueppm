@@ -1101,7 +1101,7 @@ current path keeps working until the move ships with its
 
 | Today | At 1.0 | Why |
 |---|---|---|
-| `/api/v1/health/retention/`, `health/retention/impact/`, `health/retention/runs/` | `/api/v1/workspace/retention/`, `workspace/retention/impact/`, `workspace/retention/runs/`, served on both paths during the window | retention policy is configuration, not health (#4485) |
+| `/api/v1/health/retention/`, `health/retention/impact/`, `health/retention/runs/` | `/api/v1/workspace/retention/`, `workspace/retention/impact/`, `workspace/retention/runs/`, served on both paths during the window | retention policy is configuration, not health (tracked in #2844) |
 
 ## Bare-array list ceiling
 

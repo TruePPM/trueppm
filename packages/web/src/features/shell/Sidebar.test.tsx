@@ -888,7 +888,7 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
 
   it('draws the scope band with a rule and a raised ground, never with dimming', () => {
     // ADR-0942 §2/§11: the distinction is carried by the CONTAINER. Contrast, size,
-    // weight and opacity each read as "less important" in DS v1.0 and three of them read
+    // weight and opacity each read as "less important" in the design system and three of them read
     // as "unavailable" — and a self-hoster lives in Settings in week one. The full-bleed
     // rule is the rail's only rule, so it means exactly one thing.
     renderRail();

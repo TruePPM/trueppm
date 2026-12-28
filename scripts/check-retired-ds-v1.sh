@@ -12,6 +12,9 @@
 # are dated decision records and stay as written. `SFMono-Regular` in a CSS system
 # fallback stack is not the retired "SF Mono" data face and does not match.
 #
+# NOT scanned: anything outside .claude, docs, packages/web and packages/website,
+# including the root CLAUDE.md. A green run says nothing about that file.
+#
 # Usage:
 #   scripts/check-retired-ds-v1.sh              # scan the repo
 #   scripts/check-retired-ds-v1.sh <root>       # scan <root> (self-test fixtures)
@@ -22,7 +25,7 @@ set -euo pipefail
 
 # v1 blues, v1 data faces, "Inter only" typography, and the version name. The
 # leading class keeps "pointer-only" from reading as "inter-only".
-PATTERN='#185FA5|#378ADD|SF Mono|Fira ?(Code|Mono)|(^|[^A-Za-z])Inter[- ]only|Design System v1(\.[0-9]+)?($|[^0-9.]|\.($|[^0-9]))'
+PATTERN='#185FA5|#378ADD|SF Mono|Fira ?(Code|Mono)|(^|[^A-Za-z])Inter[- ]only|(^|[^A-Za-z])(DS|design[- ]system)[-_* ]{1,4}v1(\.[0-9]+)?($|[^0-9.]|\.($|[^0-9]))'
 
 if [ "${1:-}" = "--self-test" ]; then
   tmp="$(mktemp -d)"
@@ -46,6 +49,11 @@ if [ "${1:-}" = "--self-test" ]; then
   probe "Fira Code in website" 1 packages/website/src/x.css "font-family: 'Fira Code';"
   probe "Inter-only claim" 1 docs/x.md 'Typography is Inter-only.'
   probe "v1 version name" 1 .claude/skills/x/SKILL.md 'Design System v1.0 applies.'
+  probe "DS abbreviation" 1 packages/web/src/a.tsx '// reads as less important in DS v1.0.'
+  probe "bold version name" 1 docs/x.md 'The Design System **v1.0** palette.'
+  probe "hyphenated version name" 1 docs/x.md 'Follow design-system v1.'
+  probe "a word ending in ds is not DS" 0 docs/x.md 'Builds v1.0 ship.'
+  probe "DS v2 is current" 0 docs/x.md 'DS v2, design-system v2, Design System **v2.0**.'
   probe "ADR keeps its history" 0 docs/adr/0001-x.md 'Primary was #185FA5.'
   probe "pointer-only is not Inter-only" 0 packages/web/src/a.ts '// a pointer-only affordance'
   probe "system fallback stack" 0 packages/website/src/x.css 'font-family: ui-monospace, SFMono-Regular;'

@@ -25,13 +25,15 @@ frontend code, then read the token source you need.
 | Binding web rules (numbered) | `packages/web/CLAUDE.md` |
 | Schedule canvas colors and geometry | `packages/web/src/features/schedule/engine/` |
 | Logo, mark, wordmark, favicon, usage limits | `packages/web/brand/README.md` |
+| Mobile app tokens (colors, type, spacing, radii) | `packages/web/brand/tokens.json`, imported by `packages/mobile/tailwind.config.js` and `packages/mobile/src/theme/tokens.ts`; read the contrast warning in that config's header |
 | Trademark use | `packages/web/brand/TRADEMARK.md` |
 | Shell v2 (`features/shell2/`, `p1` token family) | ADR-1298 |
 
 If two sources disagree about the app UI, the order is: the golden standard (with the
 accessibility reconciliation in ADR-0126), then `globals.css` and `tailwind.config.ts`.
-`packages/web/brand/` governs identity assets only; its cool neutral surfaces are not
-the app surfaces.
+For the web app, `packages/web/brand/` governs identity assets only; its cool neutral
+surfaces are not the web app surfaces. The mobile app is the exception: it takes its UI
+tokens from `brand/tokens.json`.
 
 Shell v2 is off by default, and the golden standard does not describe it. For work under
 `features/shell2/`, follow ADR-1298. #4758 covers making it the default and rewriting

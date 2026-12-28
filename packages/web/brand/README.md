@@ -3,8 +3,9 @@
 Brand & identity system **v1.0**. Everything needed to build TruePPM surfaces
 on-brand. Open `brand-guidelines.html` in a browser for the full visual reference.
 
-> **Scope.** This package governs identity assets (logo, mark, wordmark, favicon).
-> For the application UI, Design System v2 (`docs/design/v2-golden-standard.md`,
+> **Scope.** This package governs identity assets (logo, mark, wordmark, favicon),
+> and `tokens.json` also supplies the mobile app's UI tokens (`packages/mobile`).
+> For the web application UI, Design System v2 (`docs/design/v2-golden-standard.md`,
 > tokens in `packages/web/src/styles/globals.css` and `tailwind.config.ts`) governs:
 > the neutral surfaces here are superseded there by warm paper (ADR-0126).
 
@@ -73,7 +74,8 @@ module.exports = { /* … */ theme: tp.theme };
 ```
 
 **JSON** — `tokens.json` is the source of truth for identity-asset pipelines
-(Style Dictionary, Figma sync, codegen).
+(Style Dictionary, Figma sync, codegen) and is imported by the mobile app as its UI
+tokens, so an edit to it reskins mobile.
 
 ## Fonts
 

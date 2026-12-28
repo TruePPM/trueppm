@@ -132895,7 +132895,7 @@
             },
             "WorkspaceEmailHealth": {
                 "type": "object",
-                "description": "Response of ``GET .../workspace/email-settings/health/`` (``HealthResult``, #3448).",
+                "description": "Response of ``GET .../health/email/deliverability/`` (``HealthResult``, #3448).",
                 "properties": {
                     "available": {
                         "type": "boolean"
