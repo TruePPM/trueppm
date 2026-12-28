@@ -6,6 +6,7 @@ import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { ROLE_ADMIN } from '@/lib/roles';
 import type { CommitmentSource, HealthReason, ShellStats } from '@/types';
 
+// not a placeholder (rule 122 scope): disabled while the request is pending
 const ACTION =
   'inline-flex min-h-[44px] items-center rounded-control px-2 text-xs font-medium text-brand-primary hover:bg-neutral-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-50';
 

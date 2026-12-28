@@ -943,6 +943,7 @@ export function SsoProviderPanel({
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
+                // not a placeholder (rule 122 scope): opacity 1 already; disabled while its option above is off
                 className={`${SELECT_CLASS} w-full max-w-[180px] disabled:opacity-100 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary`}
                 style={SELECT_STYLE}
               >

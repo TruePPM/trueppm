@@ -72,6 +72,7 @@ function StaleReports({ stale, now }: { stale: ProjectHealthRow[]; now: Date }) 
               },
             )
           }
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-11 self-start rounded-control border border-neutral-border px-3 text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-50 md:h-9"
         >
           {reconfirm.isPending

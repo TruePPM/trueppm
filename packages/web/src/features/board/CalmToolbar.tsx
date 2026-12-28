@@ -202,6 +202,7 @@ export function ToolbarToggle({
           : 'gap-1 px-2.5 py-1 min-h-11 md:min-h-0',
         'focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
         'focus:outline-none',
+        // not a placeholder (rule 122 scope): disabled while the read behind it is pending
         'disabled:opacity-50 disabled:cursor-wait',
         pressed
           ? 'bg-brand-primary/10 text-brand-primary'
@@ -964,6 +965,7 @@ function MoreItem({
       disabled={disabled}
       aria-busy={ariaBusy}
       aria-label={ariaLabel}
+      // not a placeholder (rule 122 scope): disabled while the export is pending
       className="rounded-control px-2 py-1 text-left text-xs text-neutral-text-primary hover:bg-neutral-surface-raised focus:ring-2 focus:ring-brand-primary focus:outline-none disabled:opacity-50"
     >
       {children}

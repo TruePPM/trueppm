@@ -33,6 +33,8 @@ const PATCH_FIELD = {
   agents: 'mcpEnabled',
 } as const;
 
+// not a placeholder (rule 122 scope): disabled until the workspace name is typed, or while the
+// request is pending
 const BTN =
   'inline-flex h-9 items-center justify-center rounded-control border border-neutral-border px-3 text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:opacity-50';
 
