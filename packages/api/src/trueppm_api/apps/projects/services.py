@@ -8632,8 +8632,8 @@ def _spawn_occurrence(
     #
     # broadcast=False because the sweep's caller already emits one bulk
     # ``tasks_bulk_mutated`` per project (deliberately, instead of one event per row),
-    # and on the client both that and ``assignment_*`` funnel to the same
-    # ``scheduleInvalidate('tasks')`` — so per-assignment events here would be pure
+    # and the client answers it by refetching the whole task list, which covers
+    # these rows — so per-assignment events here would be pure
     # duplicate load inside a Beat task that runs in autocommit, where every
     # ``on_commit`` callback fires immediately.
     if template_owners:

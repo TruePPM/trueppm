@@ -1350,6 +1350,87 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
       expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
     });
 
+    /** Every GET stays pending until the test resolves it. */
+    const hold = () => {
+      const held: { id: string; resolve: (flagged: boolean) => Promise<void> }[] = [];
+      apiGetMock.mockImplementation((url: string) => {
+        const id = url.split('/')[2];
+        return new Promise((done) => {
+          held.push({
+            id,
+            resolve: async (flagged) => {
+              await act(async () => {
+                done({
+                  data: {
+                    id,
+                    server_version: 3,
+                    status: 'IN_PROGRESS',
+                    assignee: 1,
+                    assignments: [],
+                    assignee_is_overallocated: flagged,
+                  },
+                });
+                await Promise.resolve();
+              });
+            },
+          });
+        });
+      });
+      return held;
+    };
+
+    it('re-reads rows still in flight when load falls, so an earlier read cannot win', async () => {
+      loaded();
+      const held = hold();
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchFrame('assignment_created', { id: 'a1', task_id: 't1' });
+      await settle();
+      expect(held.map((h) => h.id).sort()).toEqual(['new', 'old', 't1']);
+
+      // `new` is not flagged in the cache yet, only its pending read will say so.
+      dispatchFrame('assignment_deleted', { id: 'a1', task_id: 't1' });
+      await settle();
+      // No second read starts beside the first, so the two cannot resolve out of order.
+      expect(held).toHaveLength(3);
+
+      for (const h of [...held].reverse()) await h.resolve(true);
+      expect(flag('new')).toBe(true);
+      await settle();
+      const later = held.slice(3);
+      expect(later.map((h) => h.id).sort()).toEqual(['new', 'old', 't1']);
+      for (const h of later) await h.resolve(false);
+
+      expect([flag('t1'), flag('old'), flag('new')]).toEqual([false, false, false]);
+    });
+
+    it('re-reads a row instead of splicing it over a list load that landed meanwhile', async () => {
+      loaded();
+      const held = hold();
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchFrame('assignment_deleted', { id: 'a1', task_id: 't1' });
+      await settle();
+      expect(held.map((h) => h.id).sort()).toEqual(['old', 't1']);
+      await act(async () => {
+        await qc.fetchQuery({
+          queryKey: ['tasks', 'proj-1'],
+          queryFn: () => [loadRow('t1'), loadRow('old')] as unknown as Task[],
+          staleTime: 0,
+        });
+      });
+
+      for (const h of [...held]) await h.resolve(true);
+      expect([flag('t1'), flag('old')]).toEqual([false, false]);
+      await settle();
+      expect(
+        held
+          .slice(2)
+          .map((h) => h.id)
+          .sort(),
+      ).toEqual(['old', 't1']);
+    });
+
     it.each([
       ['the edited row is not cached', 'nope', 0],
       ['the loaded rows exceed the burst cap', 't1', 20],

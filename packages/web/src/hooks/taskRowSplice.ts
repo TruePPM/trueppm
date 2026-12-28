@@ -227,6 +227,17 @@ export function createTaskRowSplicer(opts: {
   // batch is still running, or the in-flight count would be unbounded. An id in
   // flight is not re-fetched concurrently; a newer frame for it waits in `pending`.
   let flushing = false;
+  // Ids whose row reads belong to the running flush. Their results are not in the
+  // cache yet, so the cache alone cannot say which of them a newer frame affects.
+  const inFlight = new Set<string>();
+  // Overload flags do not bump server_version, so the version check in `readOne`
+  // cannot tell that a list load has superseded a row read: count them instead.
+  let listLoads = 0;
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return;
+    const key = event.query.queryKey as readonly unknown[];
+    if (key.length === 2 && key[0] === 'tasks' && key[1] === getProjectId()) listLoads += 1;
+  });
   const abort = new AbortController();
 
   async function readOne(
@@ -234,7 +245,8 @@ export function createTaskRowSplicer(opts: {
     taskId: string,
     frameVersion: number | null,
   ): Promise<boolean> {
-    // Returns true when the row was handled (spliced or intentionally dropped).
+    // Returns true when the row was handled (spliced, re-queued or intentionally dropped).
+    const loadsAtStart = listLoads;
     try {
       // `project` is what the server keys the active-baseline annotation on; without
       // it baseline_start/finish come back null and the splice would blank the overlay.
@@ -243,6 +255,12 @@ export function createTaskRowSplicer(opts: {
         signal: abort.signal,
       });
       if (disposed || getProjectId() !== projectId) return true;
+      // A list load landed while this read was out: it may be newer than the
+      // read, so read the row again instead of splicing over it.
+      if (listLoads !== loadsAtStart) {
+        enqueue(taskId, frameVersion);
+        return true;
+      }
       const fresh = mapTask(data);
       const key = ['tasks', projectId];
       const cached = queryClient.getQueryData<Task[]>(key);
@@ -330,11 +348,13 @@ export function createTaskRowSplicer(opts: {
         fallback();
         return;
       }
+      for (const [id] of batch) inFlight.add(id);
       const results = await mapWithConcurrency(batch, TASK_SPLICE_CONCURRENCY, ([id, v]) =>
         readOne(projectId, id, v),
       );
       if (!disposed && results.some((ok) => !ok)) fallback();
     } finally {
+      inFlight.clear();
       flushing = false;
       if (!disposed && (pending.size > 0 || pendingEdges.size > 0)) arm();
     }
@@ -390,9 +410,12 @@ export function createTaskRowSplicer(opts: {
         fallback();
         return false;
       }
-      const peers = cachedLoadPeerIds(rows, taskId, mayIncrease);
+      // A row being read may come back flagged from before this change, so it is
+      // read again after the running flush, whatever the cache says about it now.
+      const peers = new Set([...cachedLoadPeerIds(rows, taskId, mayIncrease), ...inFlight]);
+      peers.delete(taskId);
       // +1 for the edited row the caller queues next.
-      if (peers.length + 1 > TASK_SPLICE_MAX_BURST) {
+      if (peers.size + 1 > TASK_SPLICE_MAX_BURST) {
         fallback();
         return false;
       }
@@ -425,6 +448,7 @@ export function createTaskRowSplicer(opts: {
     },
     dispose() {
       disposed = true;
+      unsubscribe();
       abort.abort();
       if (timer !== null) clearTimeout(timer);
       timer = null;
