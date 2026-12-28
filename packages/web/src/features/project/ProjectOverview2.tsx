@@ -39,7 +39,6 @@ import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useShellStats } from '@/hooks/useShellStats';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
-import { stalenessCaveat } from '@/lib/forecastCaveat';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { AddedTimeFacts, MetricDefinitions, MonteCarloResult } from '@/types';
 import { AddedTimeCard } from '@/features/project/AddedTimeCard';
@@ -104,6 +103,22 @@ export function commitmentChip(
   if (delta > 0) return { tone: 'risk', label: `+${delta}d past commitment` };
   if (delta < 0) return { tone: 'ok', label: `${Math.abs(delta)}d ahead of commitment` };
   return { tone: 'ok', label: 'on commitment' };
+}
+
+/**
+ * The caveat under a lead figure that no longer describes the plan. The verdict is
+ * the server's (`forecastStaleness`, #3140) and `unknown` earns no claim, as on the
+ * schedule forecast bar. Word plus glyph, never color alone (rule 120).
+ */
+export function stalenessCaveat(
+  mc: Pick<MonteCarloResult, 'forecastStaleness' | 'velocitySaturatedRuns'>,
+): string[] {
+  const out: string[] = [];
+  if (mc.forecastStaleness === 'aged') out.push('Stale — rerun for updated forecast');
+  else if (mc.forecastStaleness === 'projectChanged') out.push('Edited since this run');
+  if (mc.velocitySaturatedRuns && mc.velocitySaturatedRuns > 0)
+    out.push('Lower bound — some runs hit the velocity limit');
+  return out;
 }
 
 export function Peer({

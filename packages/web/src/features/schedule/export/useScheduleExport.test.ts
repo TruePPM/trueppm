@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { renderHook, act, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { useScheduleExport, type VisibleWindow } from './useScheduleExport';
@@ -468,14 +469,20 @@ describe('useScheduleExport — steering snapshot preset (#2417)', () => {
     expect(api.current.phase).toBe('success');
   });
 
-  it('fails the export, rather than omitting sections, when the read fails', async () => {
-    const { api } = mountExport(makeArgs({ loadSteering: () => Promise.reject(new Error('503')) }));
+  it.each([
+    [429, 'RATE_LIMITED'],
+    [503, 'SAVED_DATA_UNAVAILABLE'],
+  ])('fails the export, rather than omitting sections, on a %i read', async (status, code) => {
+    const failure = new AxiosError('read failed', undefined, undefined, undefined, {
+      status,
+    } as AxiosResponse);
+    const { api } = mountExport(makeArgs({ loadSteering: () => Promise.reject(failure) }));
     act(() => api.current.openDialog());
     act(() => api.current.setOption('preset', 'steering'));
     act(() => api.current.startExport());
     await flush();
     expect(api.current.phase).toBe('error');
-    expect(api.current.error).toBe('SAVED_DATA_UNAVAILABLE');
+    expect(api.current.error).toBe(code);
     expect(exportMock).not.toHaveBeenCalled();
   });
 });

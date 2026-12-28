@@ -12,9 +12,9 @@ import {
   commitmentChip,
   leadSpokenLabel,
   liveSnapshotRows,
+  stalenessCaveat,
   type Overview2Data,
 } from './ProjectOverview2';
-import { stalenessCaveat } from '@/lib/forecastCaveat';
 import { costGapText, leadCostGap } from './cost/CostGapLine';
 import { budgetChip } from './cost/CostLead';
 import type { ProjectCost } from './cost/useProjectCost';

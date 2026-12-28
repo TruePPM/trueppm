@@ -405,7 +405,7 @@ In the export dialog, set **Preset** to **Steering snapshot** to get a pack for 
 3. The P50, P80 and P95 dates. When the server reports that some simulated runs were cut off, P80 and P95 read "or later".
 4. **Why the dates moved**: the five largest slips, critical-path tasks first, each with the reason the server worked out from the schedule. Further slips are named on a "+N more" line and listed on appendix pages.
 
-Without an active baseline, the baseline items are left out; no empty section is printed. A forecast that has not been run is left out too. A schedule forecast that is aged, or was run before the latest edits, says so beside its date.
+Without an active baseline, the baseline items are left out; no empty section is printed. A forecast that has not been run is left out too. A schedule forecast that is more than a week old says "this forecast is more than a week old" beside its date, and one run before the latest schedule changes says "run before the latest schedule changes".
 
 The preset reads saved data from the server, so it needs a connection, and the footer counts any unsaved changes that are not included. Its legend lists only the marks drawn on the sheet, and the sheet leaves out float figures and the chart export's P80 forecast cell, so the header's forecast is the only one on the page. If a saved read fails, including the last simulation, the export stops and says so instead of printing without that section.
 

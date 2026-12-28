@@ -129,8 +129,10 @@ describe('buildSteeringModel (#2417)', () => {
   it('says when the simulation is aged or older than the latest edits', () => {
     const sentence = (forecastStaleness: MonteCarloResult['forecastStaleness']) =>
       buildSteeringModel(snapshot, tasks, { ...forecast, forecastStaleness }).forecastSentence;
-    expect(sentence('aged')).toContain('(Stale — rerun for updated forecast)');
-    expect(sentence('projectChanged')).toContain('(Edited since this run)');
+    expect(sentence('aged')).toContain('(this forecast is more than a week old)');
+    expect(sentence('projectChanged')).toContain('(run before the latest schedule changes)');
+    expect(sentence('aged')).not.toMatch(/rerun/i);
+    expect(sentence('projectChanged')).not.toMatch(/rerun/i);
     expect(sentence('current')).not.toContain('(');
   });
 

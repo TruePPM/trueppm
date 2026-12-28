@@ -16,7 +16,6 @@ import type {
   ApiBaselineVarianceRow,
 } from '@/hooks/useBaselines';
 import { getPendingWriteCount } from '@/hooks/useSyncStatus';
-import { stalenessCaveat } from '@/lib/forecastCaveat';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { isQueued, useOutboxStore } from '@/lib/pwa/outbox';
 import type { MonteCarloResult, Task } from '@/types';
@@ -177,6 +176,12 @@ function deltaSentence(variance: ApiBaselineVariance): string | null {
   return `Scheduled finish ${now}, ${workingDays(Math.abs(delta_working_days))} ${direction} than ${against} (${fmtUtcMedium(baseline_finish)}).`;
 }
 
+/** The server's staleness verdict (#3140) in words for the printed page. */
+const PRINT_STALENESS: Partial<Record<MonteCarloResult['forecastStaleness'], string>> = {
+  aged: 'this forecast is more than a week old',
+  projectChanged: 'run before the latest schedule changes',
+};
+
 /** Choose and order what the preset prints from the server's reads. */
 export function buildSteeringModel(
   snapshot: SteeringSnapshot,
@@ -193,12 +198,11 @@ export function buildSteeringModel(
     ? snapshot.velocity?.horizonSaturated === true
     : (forecast?.velocitySaturatedRuns ?? 0) > 0;
   const orLater = saturated ? ' or later' : '';
-  // Only the run's age and edits: saturation is already said as "or later".
-  const caveats =
-    !team && forecast ? stalenessCaveat({ forecastStaleness: forecast.forecastStaleness }) : [];
+  // Print wording: the sheet is read by a client, who cannot act on an app instruction.
+  const caveat = !team && forecast ? PRINT_STALENESS[forecast.forecastStaleness] : undefined;
   const forecastSentence = dates?.p80
     ? `${kind} · 80% likely to finish by ${fmtUtcMedium(dates.p80)}${orLater}${
-        caveats.length ? ` (${caveats.join('; ')})` : ''
+        caveat ? ` (${caveat})` : ''
       }`
     : null;
   const percentiles =
