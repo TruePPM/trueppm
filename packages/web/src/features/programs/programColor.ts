@@ -1,20 +1,11 @@
 /**
- * Program accent color palette and contrast helpers (#698).
- *
- * The six swatches are the design-handoff set (`Program Entity.html`, page 3
- * "General"). Single-sourced here so the General settings picker and the
- * program list-card identity square never drift apart.
+ * Program accent color palette and contrast helpers (#698). The swatch values
+ * live in `lib/identityColors` with the other identity palettes (#1783).
  */
 
-/** The six selectable program accent colors, as #RRGGBB hex. */
-export const PROGRAM_ACCENT_SWATCHES = [
-  '#3E8C6D',
-  '#0EA5E9',
-  '#C17A10',
-  '#7C3AED',
-  '#DC2626',
-  '#475569',
-] as const;
+import { PROGRAM_ACCENT_SWATCHES } from '@/lib/identityColors';
+
+export { PROGRAM_ACCENT_SWATCHES };
 
 /** Near-black foreground used when a light accent needs dark text. */
 const FG_DARK = '#0F172A';

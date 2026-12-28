@@ -316,6 +316,18 @@ Schedule, that is a separate need and is not what collapse does. See
 re-points these surfaces for you — it re-orders the three verb bands only, and leaves
 Workspace alone.
 
+## Keyboard shortcuts
+
+Press **?** to open the list of keyboard shortcuts. It does nothing while you are typing
+in a field. On the Board, and on the Schedule in build mode, **?** opens that view's own
+list instead.
+
+:::note[Ships in 0.5]
+The list will be grouped by where each key works: everywhere, My Work, Board, Sprints,
+Schedule, Schedule build mode, Product backlog and Grid. **?** will also do nothing while
+a dialog is open.
+:::
+
 ## Pinned projects and programs
 
 Pin the projects and programs you return to daily and they collect in a **Pinned**

@@ -42,7 +42,7 @@ describe('KeyboardShortcutsModal', () => {
     expect(screen.getByText('Open the command palette')).toBeInTheDocument();
     expect(screen.getByText('Show or hide the sidebar')).toBeInTheDocument();
     expect(screen.getByText('Run the selected action')).toBeInTheDocument();
-    expect(screen.getByText('Move focus between cards')).toBeInTheDocument();
+    expect(screen.getByText('Next card in column')).toBeInTheDocument();
     // The keyboard-reschedule bindings are documented (#1742). Enter opens
     // details; Shift+Enter / R reschedules (#2205).
     expect(screen.getByText('Open the focused task details')).toBeInTheDocument();
@@ -65,11 +65,17 @@ describe('KeyboardShortcutsModal', () => {
     expect(screen.getByText('Reorder a task among siblings (build mode)')).toBeInTheDocument();
   });
 
-  it('cross-links the per-surface board / build cheatsheets (#2058)', () => {
+  it('cross-links the Schedule build cheatsheet (#2058)', () => {
     render(<KeyboardShortcutsModal onClose={vi.fn()} />);
-    expect(
-      screen.getByText(/Board and Schedule build mode have more shortcuts/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Schedule build mode has more editing keys/i)).toBeInTheDocument();
+  });
+
+  it('lists My Work and author-mode bindings (#1783)', () => {
+    render(<KeyboardShortcutsModal onClose={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'My Work' })).toBeInTheDocument();
+    expect(screen.getByText('Log time on the focused task row')).toBeInTheDocument();
+    expect(screen.getByText('Toggle Author or Read mode')).toBeInTheDocument();
+    expect(screen.getByText('Show dependencies')).toBeInTheDocument();
   });
 
   it('renders the OS modifier chip for the command palette shortcut', () => {

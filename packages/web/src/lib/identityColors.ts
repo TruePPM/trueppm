@@ -67,6 +67,48 @@ export const PHASE_SWATCHES = [
 ] as const;
 
 /**
+ * Project dot colors, cycled by the project's index in the list (no server-side
+ * color assignment). Order is what keeps a project's dot color, so only append.
+ * Consume `Project.colorDot`, not this array.
+ */
+export const PROJECT_DOT_COLORS: ReadonlyArray<string> = [
+  '#3E8C6D',
+  '#E8A020',
+  '#B91C1C',
+  '#6B6965',
+  '#316F57',
+  '#1D4ED8',
+  '#7C3AED',
+  '#0E7490',
+];
+
+/**
+ * The program accent choices offered in program General settings (#698). The
+ * chosen value is persisted on the program, so never change or remove one.
+ */
+export const PROGRAM_ACCENT_SWATCHES = [
+  IDENTITY_SAGE,
+  IDENTITY_SKY,
+  IDENTITY_AMBER,
+  IDENTITY_VIOLET,
+  IDENTITY_RED,
+  '#475569',
+] as const;
+
+/**
+ * Assignee avatar fills on the board queue and backlog band, hashed from the
+ * initials. Changing the order or length recolors people.
+ */
+export const ASSIGNEE_AVATAR_SWATCHES = [
+  IDENTITY_SAGE,
+  IDENTITY_AMBER,
+  IDENTITY_SKY,
+  IDENTITY_VIOLET,
+  IDENTITY_RED,
+  '#0891B2', // cyan
+] as const;
+
+/**
  * Inline style for a tinted identity chip: a 10% wash of the accent behind
  * solid accent text. Matches the prior `bg-[hex]/10 text-[hex]` treatment that
  * the role chips used before they were single-sourced here.

@@ -274,3 +274,19 @@ describe('useBoardKeyboard', () => {
     document.body.removeChild(input);
   });
 });
+
+describe('useBoardKeyboard with a dialog open (#1783)', () => {
+  it('does not open the cheatsheet over a modal dialog', () => {
+    const onShowCheatsheet = vi.fn();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dialog);
+    const { unmount } = renderHook(() => useBoardKeyboard({ onShowCheatsheet }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    expect(onShowCheatsheet).not.toHaveBeenCalled();
+    dialog.remove();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    expect(onShowCheatsheet).toHaveBeenCalledOnce();
+    unmount();
+  });
+});

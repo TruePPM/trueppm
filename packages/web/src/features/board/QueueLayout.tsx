@@ -15,6 +15,7 @@
  * (IC personas) have flagged this scan cost on every board VoC pass since
  * the rail design.
  */
+import { ASSIGNEE_AVATAR_SWATCHES } from '@/lib/identityColors';
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { BuildModeRowMenu, type RowMenuItem } from '@/features/schedule/buildMode';
 import type { Task, TaskReadiness, TaskStatus } from '@/types';
@@ -179,12 +180,10 @@ function moveWithinGroup(
 // status, duration + owner avatar, overflow menu.
 // ---------------------------------------------------------------------------
 
-const RESOURCE_COLOR_PALETTE = ['#3E8C6D', '#C17A10', '#0EA5E9', '#7C3AED', '#DC2626', '#0891B2'];
-
 function colorForInitials(initials: string): string {
   let hash = 0;
   for (let i = 0; i < initials.length; i++) hash = Math.trunc(hash * 31 + initials.charCodeAt(i));
-  return RESOURCE_COLOR_PALETTE[Math.abs(hash) % RESOURCE_COLOR_PALETTE.length];
+  return ASSIGNEE_AVATAR_SWATCHES[Math.abs(hash) % ASSIGNEE_AVATAR_SWATCHES.length];
 }
 
 function ownerInitials(task: Task): string | null {

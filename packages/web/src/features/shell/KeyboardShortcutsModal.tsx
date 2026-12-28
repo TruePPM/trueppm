@@ -1,108 +1,15 @@
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { modifierKeyLabel, altKeyLabel } from '@/lib/platform';
+import { appShortcutGroups } from '@/lib/shortcutRegistry';
 
 interface Props {
   onClose: () => void;
-}
-
-interface Shortcut {
-  keys: string[];
-  label: string;
-}
-
-interface ShortcutGroup {
-  heading: string;
-  shortcuts: Shortcut[];
-}
-
-/**
- * The app's real, wired keyboard bindings — each entry maps to a live handler.
- * Nothing here is aspirational; grep the handlers before adding a row (#1556).
- * The map of handler → row:
- *   ⌘K command palette         → useCommandPaletteHotkey
- *   ⌘B sidebar toggle          → useSidebarCollapseHotkey
- *   ⌘, open settings           → useSettingsHotkey (role-aware, #2298)
- *   ? this modal               → useHelpShortcut
- *   command-palette nav        → CommandPalette
- *   ⌘S save                    → SettingsShell + TaskDetailDrawer (rules 115/217)
- *   C add task to sprint       → SprintsView (rebound from ⌘K, #2162)
- *   board roving focus         → useBoardKeyboard
- *   Schedule reschedule/nudge  → useKeyboardReschedule (#1742)
- *   ⌘= / ⌘− / ⌘0 zoom & fit    → ScheduleView keyBindings (rules 127/129)
- *   Space / middle-drag pan    → GanttEngineImpl pan FSM (rules 130/131)
- *   ⌥/Alt + ↑/↓ reorder        → TaskListRow build-mode reorder (#347)
- * Board view and Build mode each own a fuller, surface-specific cheatsheet
- * (press `?` on those surfaces) — the cross-link note below points users there.
- */
-function useShortcutGroups(): ShortcutGroup[] {
-  const mod = modifierKeyLabel();
-  const alt = altKeyLabel();
-  return [
-    {
-      heading: 'Global',
-      shortcuts: [
-        { keys: [`${mod}K`], label: 'Open the command palette' },
-        { keys: [`${mod}B`], label: 'Show or hide the sidebar' },
-        { keys: [`${mod},`], label: 'Open settings' },
-        { keys: ['?'], label: 'Show keyboard shortcuts' },
-        { keys: ['Esc'], label: 'Close an open dialog or menu' },
-      ],
-    },
-    {
-      heading: 'Command palette',
-      shortcuts: [
-        { keys: ['↑', '↓'], label: 'Move between results' },
-        { keys: ['↵'], label: 'Run the selected action' },
-        { keys: ['Esc'], label: 'Close the palette' },
-      ],
-    },
-    {
-      // ⌘S / Ctrl+S saves a dirty form on the settings shell, which owns a save bar
-      // (rule 115). Task fields have none: each saves when you leave it (rule 501).
-      heading: 'Editing',
-      shortcuts: [{ keys: [`${mod}S`], label: 'Save your changes' }],
-    },
-    {
-      heading: 'Board',
-      shortcuts: [
-        { keys: ['J', 'K'], label: 'Move focus between cards' },
-        { keys: ['H', 'L'], label: 'Move focus between columns' },
-      ],
-    },
-    {
-      // SprintsView binds a single `c` to open the task-create modal targeted at
-      // the active (or planned) sprint — rebound from ⌘K, which collided with the
-      // global command palette (#2162).
-      heading: 'Sprints',
-      shortcuts: [{ keys: ['C'], label: 'Add a task to the active sprint' }],
-    },
-    {
-      // Schedule (Gantt): keyboard reschedule (useKeyboardReschedule, #1742 —
-      // the in-canvas instruction strip, rule 51, shows the same bindings live),
-      // continuous zoom / fit (rules 127/129), drag-to-pan (rules 130/131), and
-      // the build-mode sibling reorder (#347).
-      heading: 'Schedule (Gantt)',
-      shortcuts: [
-        { keys: ['↵'], label: 'Open the focused task details' },
-        { keys: ['⇧', '↵'], label: 'Reschedule the selected task (or R)' },
-        { keys: ['←', '→'], label: 'Nudge by one working day' },
-        { keys: ['⇧', '←', '→'], label: 'Nudge by five working days' },
-        { keys: ['D'], label: 'Enter an exact date' },
-        { keys: [`${mod}=`, `${mod}−`], label: 'Zoom in or out' },
-        { keys: [`${mod}0`], label: 'Fit the schedule to the project' },
-        { keys: ['Space'], label: 'Hold and drag to pan (or middle-drag)' },
-        { keys: [alt, '↑', '↓'], label: 'Reorder a task among siblings (build mode)' },
-        { keys: ['Esc'], label: 'Cancel the reschedule' },
-      ],
-    },
-  ];
 }
 
 export function KeyboardShortcutsModal({ onClose }: Props) {
   // Modal cheatsheet: contain Tab/Shift+Tab inside the dialog, focus the close
   // button on open, and close on Escape (WCAG 2.4.3 / 2.1.2).
   const trapRef = useFocusTrap<HTMLDivElement>(true, onClose);
-  const groups = useShortcutGroups();
+  const groups = appShortcutGroups();
 
   return (
     <div
@@ -138,7 +45,10 @@ export function KeyboardShortcutsModal({ onClose }: Props) {
               </h3>
               <dl className="flex flex-col gap-1.5">
                 {group.shortcuts.map((shortcut) => (
-                  <div key={shortcut.label} className="flex items-center justify-between gap-4">
+                  <div
+                    key={`${shortcut.keys.join()}-${shortcut.label}`}
+                    className="flex items-center justify-between gap-4"
+                  >
                     <dt className="text-sm text-neutral-text-primary">{shortcut.label}</dt>
                     <dd className="flex shrink-0 items-center gap-1">
                       {shortcut.keys.map((key) => (
@@ -155,16 +65,13 @@ export function KeyboardShortcutsModal({ onClose }: Props) {
               </dl>
             </section>
           ))}
-          {/* Cross-link to the surface-specific cheatsheets (issue #2058). The
-              Board view and Schedule build mode each bind `?` to their own,
-              fuller list; this note tells users where those live rather than
-              duplicating them here. */}
+          {/* The Schedule's cell-editing keys live only in BuildModeCheatsheet (#2058). */}
           <p className="border-t border-neutral-border pt-3 text-xs text-neutral-text-secondary">
-            The Board and Schedule build mode have more shortcuts — press{' '}
+            Schedule build mode has more editing keys. Press{' '}
             <kbd className="tppm-mono rounded-chip border border-neutral-border px-1 py-0.5 text-neutral-text-secondary">
               ?
             </kbd>{' '}
-            while using them to see the full list.
+            there to see them all.
           </p>
         </div>
       </div>

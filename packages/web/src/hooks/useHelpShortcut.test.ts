@@ -24,7 +24,9 @@ describe('useHelpShortcut', () => {
     const input = document.createElement('input');
     document.body.appendChild(input);
     input.focus();
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true, cancelable: true }));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '?', bubbles: true, cancelable: true }),
+    );
 
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -33,8 +35,12 @@ describe('useHelpShortcut', () => {
     const onOpen = vi.fn();
     renderHook(() => useHelpShortcut(onOpen));
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', metaKey: true, cancelable: true }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', ctrlKey: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '?', metaKey: true, cancelable: true }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '?', ctrlKey: true, cancelable: true }),
+    );
 
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -53,5 +59,16 @@ describe('useHelpShortcut', () => {
     release();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', cancelable: true }));
     expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it('does not open over a modal dialog (#1783)', () => {
+    const onOpen = vi.fn();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dialog);
+    renderHook(() => useHelpShortcut(onOpen));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    expect(onOpen).not.toHaveBeenCalled();
+    dialog.remove();
   });
 });
