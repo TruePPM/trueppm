@@ -8,6 +8,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { ResourcesIcon } from '@/components/Icons';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { formatRelative } from '@/lib/formatRelative';
+import { gridMove } from './gridKeys';
 import {
   isOverBand,
   loadBand,
@@ -135,28 +136,12 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
     gridTemplateColumns: `minmax(9rem, 12rem) repeat(${cols}, minmax(3.5rem, 5rem))`,
   };
 
-  const moveTo = (r: number, c: number) => {
-    const nr = Math.max(0, Math.min(rows - 1, r));
-    const nc = Math.max(0, Math.min(cols - 1, c));
-    setActive([nr, nc]);
-    cellRefs.current.get(`${nr}:${nc}`)?.focus();
-  };
-
   const onKeyDown = (e: KeyboardEvent, r: number, c: number) => {
-    const moves: Record<string, [number, number]> = {
-      ArrowRight: [r, c + 1],
-      ArrowLeft: [r, c - 1],
-      ArrowDown: [r + 1, c],
-      ArrowUp: [r - 1, c],
-      Home: e.ctrlKey ? [0, 0] : [r, 0],
-      End: e.ctrlKey ? [rows - 1, cols - 1] : [r, cols - 1],
-      PageDown: [rows - 1, c],
-      PageUp: [0, c],
-    };
-    const to = moves[e.key];
+    const to = gridMove(e.key, e.ctrlKey, [r, c], [rows, cols]);
     if (!to) return;
     e.preventDefault();
-    moveTo(to[0], to[1]);
+    setActive(to);
+    cellRefs.current.get(to.join(':'))?.focus();
   };
 
   return (

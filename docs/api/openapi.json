@@ -9292,6 +9292,138 @@
                 "summary": "Delete api token"
             }
         },
+        "/api/v1/me/capacity-what-if/": {
+            "get": {
+                "operationId": "v1_me_capacity_what_if_retrieve",
+                "description": "Models one more person with a given role and returns the load of the people with that role with and without them. Only the part of a week above 100% moves, only from the hire's first whole week, and only from the chosen projects. The people and projects counted are those of `/me/people-load/`. Nothing is stored: the inputs are the query parameters, and the answer is computed on each request.",
+                "summary": "What if we hire one more: 13 weeks of load before and after",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "capacity",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 10,
+                            "default": 100
+                        },
+                        "description": "Weekly capacity once ramped, as a percent of a full-time week."
+                    },
+                    {
+                        "in": "query",
+                        "name": "projects",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Comma-separated ids of the projects the hire can take work from. Omit for every project counted; empty for none. An id you cannot read load on is skipped and counted in `ignored_project_count`."
+                    },
+                    {
+                        "in": "query",
+                        "name": "ramp_from",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 0,
+                            "default": 25
+                        },
+                        "description": "Productivity in the first week, percent. It rises evenly to 100."
+                    },
+                    {
+                        "in": "query",
+                        "name": "ramp_weeks",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 13,
+                            "minimum": 0,
+                            "default": 4
+                        },
+                        "description": "Weeks until full productivity. 0 means full from the first week."
+                    },
+                    {
+                        "in": "query",
+                        "name": "role",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                        },
+                        "description": "The job role hired for; compared ignoring case and spacing. Default: the role with the most person-weeks over 100%."
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "The hire's start date. Work moves from the first whole week on or after it. Default: the Monday 4 weeks from this one."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CapacityWhatIf"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "A parameter failed validation."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/commitment-requests/": {
             "get": {
                 "operationId": "v1_me_commitment_requests_retrieve",
@@ -85254,6 +85386,310 @@
                 "type": "string",
                 "description": "* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline",
                 "x-trueppm-enum": "open"
+            },
+            "CapacityWhatIf": {
+                "type": "object",
+                "description": "Response for ``GET /api/v1/me/capacity-what-if/``.",
+                "properties": {
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the server computed this payload."
+                    },
+                    "window": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/_PeopleLoadWindow"
+                            }
+                        ],
+                        "description": "The 13 weeks covered, inclusive."
+                    },
+                    "weeks": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Week-start Mondays."
+                    },
+                    "scope": {
+                        "$ref": "#/components/schemas/_PeopleLoadScope"
+                    },
+                    "inputs": {
+                        "$ref": "#/components/schemas/CapacityWhatIfInputs"
+                    },
+                    "ignored_project_count": {
+                        "type": "integer",
+                        "description": "Ids in `projects` that were skipped: not a project you can read load on, or not a project. The two are not told apart."
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CapacityWhatIfRole"
+                        },
+                        "description": "Roles in scope, by name."
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CapacityWhatIfProject"
+                        },
+                        "description": "Projects counted, by name."
+                    },
+                    "before": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/_PeopleLoadPerson"
+                        },
+                        "description": "People with the role as booked today, most loaded first."
+                    },
+                    "after": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/_PeopleLoadPerson"
+                        },
+                        "description": "The same people in the same order, with the hire."
+                    },
+                    "seat": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/_PeopleLoadCell"
+                        },
+                        "description": "The modeled hire's own weeks: work taken as a percent of what they can take that week, ramp included. Null with `no_capacity` before they start."
+                    },
+                    "over_person_weeks": {
+                        "$ref": "#/components/schemas/CapacityWhatIfCount"
+                    },
+                    "peak_after_start_pct": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacityWhatIfPeak"
+                            }
+                        ],
+                        "description": "Null when the hire starts after the last week, or no week is computable."
+                    },
+                    "remaining": {
+                        "$ref": "#/components/schemas/CapacityWhatIfRemaining"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "description": "Why the grids are empty: `no_projects`, `no_people` and `all_withheld` as on `/me/people-load/`, `no_roles` when nobody in scope has a job role, `no_people_in_role` when nobody has the role asked for. Null otherwise.\n\n* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld\n* `no_roles` - no_roles\n* `no_people_in_role` - no_people_in_role",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacityWhatIfReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "definitions": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacityWhatIfDefinitions"
+                            }
+                        ],
+                        "description": "One sentence per figure on this payload saying what it measures (ADR-1314). Render it verbatim; never substitute a client-written definition."
+                    }
+                },
+                "required": [
+                    "after",
+                    "as_of",
+                    "before",
+                    "definitions",
+                    "ignored_project_count",
+                    "inputs",
+                    "over_person_weeks",
+                    "peak_after_start_pct",
+                    "projects",
+                    "reason",
+                    "remaining",
+                    "roles",
+                    "scope",
+                    "seat",
+                    "weeks",
+                    "window"
+                ]
+            },
+            "CapacityWhatIfCount": {
+                "type": "object",
+                "description": "One count without the hire and with them.",
+                "properties": {
+                    "before": {
+                        "type": "integer"
+                    },
+                    "after": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "after",
+                    "before"
+                ]
+            },
+            "CapacityWhatIfDefinitions": {
+                "type": "object",
+                "properties": {
+                    "load_pct": {
+                        "type": "string",
+                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                    },
+                    "over_person_weeks": {
+                        "type": "string",
+                        "description": "Person-weeks over 100%: each week in which one person with this role is booked past their capacity counts once. Before is the load as booked. After moves only the work above 100% on the chosen projects to the modeled hire, from their first whole week, as far as their weekly capacity and ramp allow."
+                    },
+                    "peak_after_start_pct": {
+                        "type": "string",
+                        "description": "The highest weekly load of any one person with this role from the hire's first whole week on. The hire's own load is not counted."
+                    }
+                },
+                "required": [
+                    "load_pct",
+                    "over_person_weeks",
+                    "peak_after_start_pct"
+                ]
+            },
+            "CapacityWhatIfInputs": {
+                "type": "object",
+                "description": "The inputs the model used, with every default filled in.",
+                "properties": {
+                    "role": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null when nobody in scope has a job role."
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "start_week": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The Monday the hire's first whole week starts; work moves from here on."
+                    },
+                    "ramp_weeks": {
+                        "type": "integer"
+                    },
+                    "ramp_from_pct": {
+                        "type": "integer"
+                    },
+                    "capacity_pct": {
+                        "type": "integer"
+                    },
+                    "project_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The projects the hire can take work from."
+                    }
+                },
+                "required": [
+                    "capacity_pct",
+                    "project_ids",
+                    "ramp_from_pct",
+                    "ramp_weeks",
+                    "role",
+                    "start",
+                    "start_week"
+                ]
+            },
+            "CapacityWhatIfPeak": {
+                "type": "object",
+                "description": "One percentage without the hire and with them.",
+                "properties": {
+                    "before": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "after": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "after",
+                    "before"
+                ]
+            },
+            "CapacityWhatIfProject": {
+                "type": "object",
+                "description": "One project whose bookings are counted.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "CapacityWhatIfReasonEnum": {
+                "enum": [
+                    "no_projects",
+                    "no_people",
+                    "all_withheld",
+                    "no_roles",
+                    "no_people_in_role"
+                ],
+                "type": "string",
+                "description": "* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld\n* `no_roles` - no_roles\n* `no_people_in_role` - no_people_in_role",
+                "x-trueppm-enum": "open"
+            },
+            "CapacityWhatIfRemaining": {
+                "type": "object",
+                "description": "Person-weeks over 100% that this hire does not fix, by cause.\n\nThe first three add up to ``over_person_weeks.after``.",
+                "properties": {
+                    "before_start": {
+                        "type": "integer",
+                        "description": "In weeks before the hire's first week."
+                    },
+                    "seat_full": {
+                        "type": "integer",
+                        "description": "The hire's own capacity that week, ramp included, was used up."
+                    },
+                    "other_projects": {
+                        "type": "integer",
+                        "description": "The work left over is on projects the hire does not take work from."
+                    },
+                    "other_roles": {
+                        "type": "integer",
+                        "description": "People without this role. Not part of `over_person_weeks`, which covers the role only."
+                    }
+                },
+                "required": [
+                    "before_start",
+                    "other_projects",
+                    "other_roles",
+                    "seat_full"
+                ]
+            },
+            "CapacityWhatIfRole": {
+                "type": "object",
+                "description": "One job role the viewer can model a hire for.",
+                "properties": {
+                    "role": {
+                        "type": "string"
+                    },
+                    "people_count": {
+                        "type": "integer"
+                    },
+                    "over_person_weeks": {
+                        "type": "integer",
+                        "description": "The role's person-weeks over 100%."
+                    }
+                },
+                "required": [
+                    "over_person_weeks",
+                    "people_count",
+                    "role"
+                ]
             },
             "CarryOverWarning": {
                 "type": "object",

@@ -2828,6 +2828,9 @@ SPECTACULAR_SETTINGS = {
         "PeopleLoadVisibilityEnum": (
             "trueppm_api.apps.projects.schedule_whatif.PEOPLE_LOAD_VISIBILITY"
         ),
+        "CapacityWhatIfReasonEnum": (
+            "trueppm_api.apps.projects.capacity_whatif.WHATIF_REASON_CHOICES"
+        ),
         "VisibilityEnum": "trueppm_api.apps.projects.models.Visibility.choices",
         "ScheduleWhatIfModeEnum": "trueppm_api.apps.projects.schedule_whatif.MODES",
         # #2986: the link dry run reads the same reason and link types under its own field

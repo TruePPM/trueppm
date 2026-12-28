@@ -1365,6 +1365,157 @@ def _project_engine_rows(
     return rows
 
 
+@dataclasses.dataclass(frozen=True)
+class PersonWeeks:
+    """One person's booked and available unit-days per week, before rounding.
+
+    What :func:`compute_people_load` turns into percentages, and what the capacity
+    what-if moves work between. The lists have one entry per week asked for.
+    ``days_by_project`` keeps each project's share as ``{project_id: {iso: unit-days}}``
+    so a caller can say which projects a week's load comes from.
+    """
+
+    resource: Any
+    booked: list[float]
+    capacity: list[float]
+    estimated: list[bool]
+    days_by_project: Mapping[str, Mapping[str, float]]
+
+
+def week_ranges(
+    weeks_start: datetime.date, num_weeks: int
+) -> list[tuple[datetime.date, datetime.date]]:
+    """``(Monday, Sunday)`` of each of *num_weeks* weeks from the Monday *weeks_start*."""
+    return [
+        (
+            weeks_start + datetime.timedelta(weeks=i),
+            weeks_start + datetime.timedelta(weeks=i, days=6),
+        )
+        for i in range(num_weeks)
+    ]
+
+
+def people_load_cell(
+    week_start: datetime.date, booked: float, capacity: float, estimated: bool
+) -> dict[str, Any]:
+    """One person-week as ``/me/people-load/`` serves it: the percent and the over verdict.
+
+    The one place unit-days become a cell, so a load the what-if models is rounded and
+    judged exactly as the load it started from.
+    """
+    pct = round(100 * booked / capacity) if capacity > 0 else None
+    return {
+        "week_start": week_start.isoformat(),
+        "load_pct": pct,
+        "overallocated": (
+            pct > 100 if pct is not None else _booked_without_capacity(booked, capacity)
+        ),
+        "includes_estimate": estimated,
+        "reason": PEOPLE_LOAD_NO_CAPACITY if pct is None else None,
+    }
+
+
+def person_load_row(person: PersonWeeks, cells: list[dict[str, Any]]) -> dict[str, Any]:
+    """One person as ``/me/people-load/`` serves them, from their weekly *cells*."""
+    res = person.resource
+    return {
+        "resource_id": str(res.pk),
+        "name": res.name,
+        "initials": _initials(res.name),
+        "job_role": res.job_role or "",
+        "overallocated": any(c["overallocated"] for c in cells),
+        "includes_estimate": any(c["includes_estimate"] for c in cells),
+        "peak_load_pct": max(
+            (c["load_pct"] for c in cells if c["load_pct"] is not None), default=None
+        ),
+        "project_count": len(person.days_by_project),
+        "cells": cells,
+    }
+
+
+def most_loaded_first(row: Mapping[str, Any]) -> tuple[bool, int, str]:
+    """Sort key for :func:`person_load_row` rows: over first, then peak, then name."""
+    return (not row["overallocated"], -(row["peak_load_pct"] or 0), row["name"].lower())
+
+
+def people_weeks(
+    project_ids: Sequence[Any],
+    week_dates: Sequence[tuple[datetime.date, datetime.date]],
+    *,
+    access: BaselineAccess,
+    span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
+    resource_ids: Collection[str] | None = None,
+) -> list[PersonWeeks]:
+    """Everyone booked on or rostered to *project_ids*, with their unit-days per week.
+
+    The read under :func:`compute_people_load`, which documents the arithmetic and the
+    parameters. *project_ids* must not be empty and *week_dates* must be consecutive.
+    """
+    from trueppm_api.apps.resources.capacity import member_baselines, own_capacity
+    from trueppm_api.apps.resources.models import ProjectResource, Resource
+
+    ids = list(project_ids)
+    rows_by_project = _project_engine_rows(ids, week_dates[0][0], week_dates[-1][1], span_overrides)
+
+    # Booked unit-days per person per day, and the projects that booked them.
+    # Shaped like an engine row's ``_days`` (``{iso: {"hours": n}}``) so the weekly
+    # sum reuses :func:`_sum_week_hours`; the "hours" here are unit-days.
+    unit_days: dict[str, dict[str, dict[str, Any]]] = defaultdict(
+        lambda: defaultdict(lambda: {"hours": 0.0, "estimated": False})
+    )
+    by_project: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
+    for pid, rows in rows_by_project.items():
+        for rid, row in rows.items():
+            hpd = row["hours_per_day"]
+            if hpd <= 0:
+                continue
+            share = {iso: day["hours"] / hpd for iso, day in row["_days"].items()}
+            for iso, day in row["_days"].items():
+                unit_days[rid][iso]["hours"] += share[iso]
+                if day["estimated"]:
+                    unit_days[rid][iso]["estimated"] = True
+            by_project[rid][pid] = share
+
+    # The population: everyone booked in the window plus the live roster of every
+    # scoped project, so an idle person shows as idle rather than not at all.
+    roster_ids = set(
+        ProjectResource.objects.active()
+        .filter(project_id__in=ids)
+        .values_list("resource_id", flat=True)
+    )
+    people_ids = {str(r) for r in roster_ids} | set(unit_days)
+    if resource_ids is not None:
+        people_ids &= {str(r) for r in resource_ids}
+    resources = (
+        Resource.objects.filter(pk__in=people_ids, is_deleted=False)
+        .select_related("calendar")
+        .prefetch_related("calendar__exceptions")
+    )
+
+    baselines = member_baselines()
+    people: list[PersonWeeks] = []
+    for res in resources:
+        rid = str(res.pk)
+        if res.calendar is not None:
+            mask, exc_ranges = res.calendar.working_days, _exception_ranges(res.calendar.exceptions)
+        else:
+            mask, exc_ranges = _DEFAULT_WORKING_DAYS, []
+        may_cap = all(access.allows(pid, res.user_id) for pid in ids)
+        profile = own_capacity(res, baselines if may_cap else {})
+        working_days = partial(_count_working_days_in_range, mask, exc_ranges)
+        days = unit_days.get(rid, {})
+        people.append(
+            PersonWeeks(
+                resource=res,
+                booked=[_sum_week_hours(days, ws, we) for ws, we in week_dates],
+                capacity=[profile.unit_days(ws, we, working_days) for ws, we in week_dates],
+                estimated=_weekly_estimate_flags(days, list(week_dates)),
+                days_by_project=by_project.get(rid, {}),
+            )
+        )
+    return people
+
+
 def compute_people_load(
     project_ids: Sequence[Any],
     weeks_start: datetime.date,
@@ -1417,119 +1568,35 @@ def compute_people_load(
     same weekly figure here as ``aggregate_utilization_weekly`` gives for that
     project; a test pins the agreement.
     """
-    from trueppm_api.apps.resources.capacity import member_baselines, own_capacity
-    from trueppm_api.apps.resources.models import ProjectResource, Resource
-
-    week_dates = [
-        (
-            weeks_start + datetime.timedelta(weeks=i),
-            weeks_start + datetime.timedelta(weeks=i, days=6),
-        )
-        for i in range(num_weeks)
-    ]
-    window_end = week_dates[-1][1]
+    week_dates = week_ranges(weeks_start, num_weeks)
     base: dict[str, Any] = {
-        "window": {"start": weeks_start.isoformat(), "end": window_end.isoformat()},
+        "window": {"start": weeks_start.isoformat(), "end": week_dates[-1][1].isoformat()},
         "weeks": [w.isoformat() for w, _ in week_dates],
     }
     ids = list(project_ids)
     if not ids:
         return {**base, "people": [], "over_allocated_count": 0, "reason": PEOPLE_LOAD_NO_PROJECTS}
 
-    rows_by_project = _project_engine_rows(ids, weeks_start, window_end, span_overrides)
-
-    # Booked unit-days per person per day, and the projects that booked them.
-    # Shaped like an engine row's ``_days`` (``{iso: {"hours": n}}``) so the weekly
-    # sum reuses :func:`_sum_week_hours`; the "hours" here are unit-days.
-    unit_days: dict[str, dict[str, dict[str, Any]]] = defaultdict(
-        lambda: defaultdict(lambda: {"hours": 0.0, "estimated": False})
-    )
-    booking_projects: dict[str, set[str]] = defaultdict(set)
-    for pid, rows in rows_by_project.items():
-        for rid, row in rows.items():
-            hpd = row["hours_per_day"]
-            if hpd <= 0:
-                continue
-            for iso, day in row["_days"].items():
-                unit_days[rid][iso]["hours"] += day["hours"] / hpd
-                if day["estimated"]:
-                    unit_days[rid][iso]["estimated"] = True
-            booking_projects[rid].add(pid)
-
-    # The population: everyone booked in the window plus the live roster of every
-    # scoped project, so an idle person shows as idle rather than not at all.
-    roster_ids = set(
-        ProjectResource.objects.active()
-        .filter(project_id__in=ids)
-        .values_list("resource_id", flat=True)
-    )
-    people_ids = {str(r) for r in roster_ids} | set(unit_days)
-    if resource_ids is not None:
-        people_ids &= {str(r) for r in resource_ids}
-    resources = (
-        Resource.objects.filter(pk__in=people_ids, is_deleted=False)
-        .select_related("calendar")
-        .prefetch_related("calendar__exceptions")
-    )
-
-    baselines = member_baselines()
-    people: list[dict[str, Any]] = []
-    for res in resources:
-        rid = str(res.pk)
-        if res.calendar is not None:
-            mask, exc_ranges = res.calendar.working_days, _exception_ranges(res.calendar.exceptions)
-        else:
-            mask, exc_ranges = _DEFAULT_WORKING_DAYS, []
-        may_cap = all(access.allows(pid, res.user_id) for pid in ids)
-        profile = own_capacity(res, baselines if may_cap else {})
-        working_days = partial(_count_working_days_in_range, mask, exc_ranges)
-        days = unit_days.get(rid, {})
-        estimated_weeks = _weekly_estimate_flags(days, week_dates)
-        cells: list[dict[str, Any]] = []
-        peak = -1
-        for (wstart, wend), estimated in zip(week_dates, estimated_weeks, strict=True):
-            booked = _sum_week_hours(days, wstart, wend)
-            capacity = profile.unit_days(wstart, wend, working_days)
-            if capacity <= 0:
-                cells.append(
-                    {
-                        "week_start": wstart.isoformat(),
-                        "load_pct": None,
-                        "overallocated": _booked_without_capacity(booked, capacity),
-                        "includes_estimate": estimated,
-                        "reason": PEOPLE_LOAD_NO_CAPACITY,
-                    }
+    people = [
+        person_load_row(
+            person,
+            [
+                people_load_cell(wstart, booked, capacity, estimated)
+                for (wstart, _), booked, capacity, estimated in zip(
+                    week_dates, person.booked, person.capacity, person.estimated, strict=True
                 )
-                continue
-            pct = round(100 * booked / capacity)
-            peak = max(peak, pct)
-            cells.append(
-                {
-                    "week_start": wstart.isoformat(),
-                    "load_pct": pct,
-                    "overallocated": pct > 100,
-                    "includes_estimate": estimated,
-                    "reason": None,
-                }
-            )
-        people.append(
-            {
-                "resource_id": rid,
-                "name": res.name,
-                "initials": _initials(res.name),
-                "job_role": res.job_role or "",
-                "overallocated": any(c["overallocated"] for c in cells),
-                "includes_estimate": any(c["includes_estimate"] for c in cells),
-                "peak_load_pct": peak if peak >= 0 else None,
-                "project_count": len(booking_projects.get(rid, ())),
-                "cells": cells,
-            }
+            ],
         )
-
+        for person in people_weeks(
+            ids,
+            week_dates,
+            access=access,
+            span_overrides=span_overrides,
+            resource_ids=resource_ids,
+        )
+    ]
     # Most loaded first: the question this view answers is "who is over".
-    people.sort(
-        key=lambda p: (not p["overallocated"], -(p["peak_load_pct"] or 0), p["name"].lower())
-    )
+    people.sort(key=most_loaded_first)
     return {
         **base,
         "people": people,

@@ -306,8 +306,8 @@ user.
 
 The same estimate will reach the utilization engine in 0.5, so every per-person load read
 counts it: `GET /projects/{id}/utilization/`, `/resources/heatmap/`, `/resources/summary/`,
-the Overview's `team_utilization_pct` and `over_allocated_count`, `GET /me/people-load/`
-and the schedule what-if. The estimate lands on the first live resource linked to the
+the Overview's `team_utilization_pct` and `over_allocated_count`, `GET /me/people-load/`,
+`GET /me/capacity-what-if/` and the schedule what-if. The estimate lands on the first live resource linked to the
 assignee by name. Estimated figures are marked: `includes_estimate` on a utilization day
 and resource row, `util_includes_estimate` (one per week) on a heat-map row, and
 `includes_estimate` on a people-load cell and person. `GET /projects/{id}/utilization/`
@@ -518,6 +518,36 @@ first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
 booked in it. Capacity is the person's
 catalog-wide `max_units`, or their availability baseline on the days it is lower, not a
 roster override.
+
+### What if we hire one more
+
+`GET /api/v1/me/capacity-what-if/` will return, from 0.5, 13 weeks of load from this Monday
+for the people with one job role, before and after one modeled hire. It counts the same
+projects and people as `/me/people-load/` and has no write method: the inputs are the query
+parameters and nothing is stored. How the model works is in
+[Resources](/features/resources/#what-if-we-hire-one-more).
+
+| Parameter | Default | Meaning |
+|-----------|---------|---------|
+| `role` | the role with the most person-weeks over 100% | Job role hired for, up to 120 characters; case and spacing are ignored |
+| `start` | the Monday four weeks from this one | Start date; work moves from the first whole week on or after it |
+| `ramp_weeks` | 4 | Weeks until full productivity, 0 to 13 |
+| `ramp_from` | 25 | Productivity in the first week, percent, 0 to 100 |
+| `capacity` | 100 | Weekly capacity, percent of a full-time week, 10 to 100 |
+| `projects` | every project counted | Comma-separated ids the hire can take work from; empty for none |
+
+A bad value is a `400` naming the parameter. An id in `projects` that you can't read load on
+is skipped and counted in `ignored_project_count`, whether or not the project exists.
+
+The response carries `as_of`, `window`, `weeks`, `scope`, `inputs` (with every default filled
+in, and `start_week`), `roles` and `projects` (what you can choose from), `before` and
+`after` (the same people in the same order, shaped like `people` on `/me/people-load/`),
+`seat` (the hire's own weeks), `over_person_weeks` and `peak_after_start_pct` (each `before`
+and `after`), `remaining`, `reason` and `definitions`. `remaining` gives the cause of each
+person-week still over 100%: `before_start`, `seat_full` or `other_projects`, which add up to
+`over_person_weeks.after`. `other_roles` counts people without the role and is not part of
+that figure. When the grids are empty, `reason` is one of the `/me/people-load/` codes,
+`no_roles` or `no_people_in_role`.
 
 ## Teams
 

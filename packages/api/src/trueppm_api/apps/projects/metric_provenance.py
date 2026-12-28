@@ -290,6 +290,17 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "People whose load is over 100% in at least one week of the range, or who have "
         "work booked in a week with no capacity."
     ),
+    # ── me/capacity-what-if: one modeled hire over 13 weeks ─────────────
+    "capacity_whatif.over_person_weeks": (
+        "Person-weeks over 100%: each week in which one person with this role is booked "
+        "past their capacity counts once. Before is the load as booked. After moves only "
+        "the work above 100% on the chosen projects to the modeled hire, from their first "
+        "whole week, as far as their weekly capacity and ramp allow."
+    ),
+    "capacity_whatif.peak_after_start_pct": (
+        "The highest weekly load of any one person with this role from the hire's first "
+        "whole week on. The hire's own load is not counted."
+    ),
     # ── allocation check (#4806) ───────────────────────────────────────
     "allocation.load_pct": (
         "Weekly load = one working day's bookings plus time off, as a percent of full "
@@ -391,6 +402,11 @@ UTILIZATION_DEFINED: list[str] = ["load_pct"]
 PEOPLE_LOAD_DEFINED: dict[str, str] = {
     "load_pct": "people_load.load_pct",
     "over_allocated_count": "people_load.over_allocated_count",
+}
+CAPACITY_WHATIF_DEFINED: dict[str, str] = {
+    "load_pct": "people_load.load_pct",
+    "over_person_weeks": "capacity_whatif.over_person_weeks",
+    "peak_after_start_pct": "capacity_whatif.peak_after_start_pct",
 }
 SPRINT_CAPACITY_DEFINED: dict[str, str] = {"ratio": "sprint_capacity.ratio"}
 MY_WORK_UTILIZATION_DEFINED: dict[str, str] = {"ratio": "my_work_utilization.ratio"}

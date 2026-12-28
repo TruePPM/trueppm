@@ -487,6 +487,62 @@ program's projects only). It is a different figure from a sprint's capacity pane
 which covers one sprint on one project; the
 [metric vocabulary](/features/metric-vocabulary/) explains the difference.
 
+## What if we hire one more
+
+:::note[Ships in 0.5]
+The capacity model and `GET /api/v1/me/capacity-what-if/` ship in 0.5, behind the
+shell v2 preview flag (`?ff=shell_v2`; see
+[Shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag)). In 0.4 there
+is no such model.
+:::
+
+**What if we hire one more?** under the Capacity heat map will open `/people/what-if`. It
+answers one question over the next 13 weeks: if one more person with this role started on
+this date, how much of the work that takes that role's people over 100% could they absorb?
+**Nothing is saved or booked.** No assignment, resource or record of the question is
+written.
+
+You will set:
+
+| Input | Starts at | What it does |
+| --- | --- | --- |
+| Role | The role with the most person-weeks over 100% | Only people with the same job role give up work. Case and spacing are ignored |
+| Start date | The Monday four weeks from this one | Work moves from the first **whole** week on or after it |
+| Ramp-up, and productivity in the first week | 4 weeks, from 25% | Productivity rises evenly to 100% in the week after the ramp ends. 0 weeks means full from the start |
+| Weekly capacity | 100% of a full-time week | A part-time hire takes less |
+| Takes work from | Every project the model counts | Overflow on an unticked project stays where it is |
+
+The page will show two heat grids on one week axis, **Before** and **After**, with the hire
+as an outlined "modeled seat" and their start week marked. On a phone it shows one grid at a
+time, six weeks wide. Two figures sum it up:
+
+- **Person-weeks over 100%**: one person booked past their capacity in one week counts once.
+- **Peak after the start date**: the highest weekly load of any one person with the role
+  from the hire's first whole week on. If the hire starts after the 13 weeks it can't be
+  computed, and the page says so.
+
+Under them, the page says what the hire does **not** fix and why: overflow before the start
+date, more than the hire can take that week, or work on projects they take nothing from.
+Overflow in other roles is counted apart, because this hire does not change it.
+
+How the model works:
+
+- Only the part of a week above 100% moves. A person who is not over keeps all their work.
+- When the hire can't take everything in a week, the most loaded person is relieved first.
+- The hire works Monday to Friday with no time off.
+- The people and their load are the [Capacity view's own](#load-across-your-projects-people):
+  projects where you hold **Scheduler** or above whose team shares its capacity signal with
+  your role band. A project you can't read load on adds no person and no number. The
+  Capacity view's full-time estimates are included too, and marked **≈**.
+
+**Copy link** will copy the inputs, never the result: whoever opens it gets the same question
+answered from the projects *they* can read, and a project they can't is left out and counted.
+**Reset** goes back to the starting inputs.
+
+The API takes the same inputs as query parameters: `role`, `start`, `ramp_weeks` (0 to 13),
+`ramp_from` (0 to 100), `capacity` (10 to 100) and `projects` (comma-separated ids; leave it
+out for every project, send it empty for none).
+
 ## Checking an allocation before you save it
 
 :::note[Ships in 0.5]

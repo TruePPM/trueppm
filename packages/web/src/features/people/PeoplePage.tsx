@@ -1,5 +1,5 @@
 import { Suspense, useRef, type KeyboardEvent } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
@@ -12,6 +12,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { LoadHeatMap } from './LoadHeatMap';
+import { WHAT_IF_PATH } from './peoplePath';
 import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
 import { PEOPLE_TAB_PREFETCH } from '@/hooks/destinationPrefetch';
 import { useRateAccess, type RateAccess } from './rates/useRateAccess';
@@ -210,6 +211,14 @@ function CapacityPanel() {
         onRetry={() => void refetch()}
         label="Load by person and week"
       />
+      {data && data.people.length > 0 && (
+        <Link
+          to={WHAT_IF_PATH}
+          className={`inline-flex min-h-[44px] items-center self-start rounded text-sm text-p1-text-1 underline ${FOCUS_RING}`}
+        >
+          What if we hire one more?
+        </Link>
+      )}
     </div>
   );
 }

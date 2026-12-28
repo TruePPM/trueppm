@@ -29,6 +29,7 @@ from trueppm_api.apps.projects.batch_operation_views import (
     PasteManyOperationViewSet,
 )
 from trueppm_api.apps.projects.board_activity_views import BoardActivityView
+from trueppm_api.apps.projects.capacity_whatif_views import MeCapacityWhatIfView
 from trueppm_api.apps.projects.ceremony_views import (
     CeremonyTemplateViewSet,
     PhaseGateConfigView,
@@ -897,6 +898,12 @@ urlpatterns = [
         "me/people-load/",
         MePeopleLoadView.as_view(),
         name="me-people-load",
+    ),
+    # "What if we hire one more": a stateless model over the same population
+    path(
+        "me/capacity-what-if/",
+        MeCapacityWhatIfView.as_view(),
+        name="me-capacity-what-if",
     ),
     # Recently-visited projects — ⌘K "Recent" group (ADR-0508, issue #1557)
     path(

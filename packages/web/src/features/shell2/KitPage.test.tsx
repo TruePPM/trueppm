@@ -40,7 +40,7 @@ describe('KitPage', () => {
   it('mounts the Pass 3 primitives and a banner in place of the toolbar', () => {
     renderWithRouter(<KitPage />, { initialEntries: ['/shell2/kit?p3=1&banner=1'] });
     expect(screen.getByRole('list', { name: 'Change trail' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Team load, next 13 weeks' })).toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: 'Team load, next 13 weeks' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Agent scope' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('didn’t post');
     expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull();
