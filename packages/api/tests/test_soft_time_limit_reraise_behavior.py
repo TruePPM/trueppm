@@ -128,7 +128,9 @@ class TestEmailSendHelpers:
     def test_notification_email_reraises_soft_limit_but_swallows_smtp_error(self) -> None:
         from trueppm_api.apps.notifications.tasks import _send_email_for_notification
 
-        notif = SimpleNamespace(pk="n1", recipient=SimpleNamespace(pk=1, email="a@example.com"))
+        notif = SimpleNamespace(
+            pk="n1", group_key="", recipient=SimpleNamespace(pk=1, email="a@example.com")
+        )
         kwargs = {"connection": MagicMock(), "from_email": "x@example.com", "reply_to": []}
         render = patch(
             "trueppm_api.apps.notifications.tasks._render_email", return_value=("subject", "body")

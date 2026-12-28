@@ -90,6 +90,7 @@ SELF_RENDERED_CODES = frozenset(
         "apply_in_progress",
         "conflict",
         "cross_project_dependencies",
+        "cross_project_slip_blocked",
         "guardrail_blocked",
         "idempotency_key_conflict",
         "invalid_body",

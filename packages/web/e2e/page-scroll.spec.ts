@@ -777,6 +777,7 @@ const EMPTY_READS: Record<string, unknown> = {
   [`programs/${GID}/assets/`]: CURSOR,
   [`programs/${GID}/ceremonies/`]: PAGE,
   [`programs/${GID}/decisions/`]: PAGE,
+  [`programs/${GID}/digest-recipients/`]: { email_ready: true, recipients: [] },
   [`programs/${GID}/members/`]: [],
   [`programs/${GID}/risk-policy/`]: { slip_propagation: 'none', escalation_days: 7 },
   [`programs/${GID}/rollup-config/`]: {
