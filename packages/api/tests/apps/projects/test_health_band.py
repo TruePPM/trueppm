@@ -816,6 +816,134 @@ def test_a_commitment_filed_while_a_token_is_deciding_still_refuses_it(call: str
     assert (project.program_id, project.commitment_date) == (program.pk, COMMITMENT)
 
 
+def _race(person: Any, call: Any) -> int:
+    """Run ``call`` while ``person``'s write is still uncommitted, and return its status.
+
+    The request must be seen to wait on a lock before the person commits, so it has
+    already read what it read without one.
+    """
+    statuses: list[int] = []
+
+    def request() -> None:
+        try:
+            statuses.append(call().status_code)
+        finally:
+            connection.close()
+
+    worker = threading.Thread(target=request)
+    with transaction.atomic():
+        person()
+        worker.start()
+        deadline = time.monotonic() + 15
+        blocked = False
+        while not blocked and worker.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_stat_clear_snapshot()")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE"
+                    " datname = current_database() AND wait_event_type = 'Lock')"
+                )
+                blocked = cursor.fetchone()[0]
+    worker.join(timeout=30)
+
+    assert blocked
+    return statuses[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_committed_project_moved_in_while_a_token_splits_it_out_stays() -> None:
+    """The split's list of leaving projects is read under the program lock."""
+    owner = User.objects.create_user(username="hb-split-race", password="pw")
+    program, _member = _commitment_setup(owner)
+    incoming = _project(Calendar.objects.create(name="c2"), "Incoming", owner)
+    _commit_to(incoming, "commitment_date")
+    client = _bearer(_token(owner))
+    body = {"splits": [{"name": "Away", "project_ids": [str(incoming.pk)]}]}
+
+    def move_in() -> None:
+        Project.objects.filter(pk=incoming.pk).update(program=program)
+        # The foreign key is deferred: its share lock on the program row is taken at
+        # commit, so take it now to hold the person at that point.
+        with connection.cursor() as cursor:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+    status = _race(
+        move_in,
+        lambda: client.post(f"/api/v1/programs/{program.pk}/split/", body, format="json"),
+    )
+
+    assert status == 403
+    incoming.refresh_from_db()
+    assert incoming.program_id == program.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("send", ["name", "program"])
+def test_a_token_project_write_does_not_erase_a_commitment_being_filed(send: str) -> None:
+    """The serializer saves every column, so it has to save the person's."""
+    owner = User.objects.create_user(username="hb-patch-race", password="pw")
+    program, project = _commitment_setup(owner)
+    _commit_to(project, None)
+    client = _bearer(_token(owner))
+    body = {"name": "Renamed"} if send == "name" else {"program": str(program.pk)}
+
+    status = _race(
+        lambda: Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT),
+        lambda: client.patch(f"/api/v1/projects/{project.pk}/", body, format="json"),
+    )
+
+    assert status == 200
+    project.refresh_from_db()
+    assert project.commitment_date == COMMITMENT
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("route", ["", "rollup-config/", "risk-policy/"])
+def test_a_token_program_write_does_not_put_back_an_old_target_date(route: str) -> None:
+    owner = User.objects.create_user(username="hb-program-race", password="pw")
+    program, _project_row = _commitment_setup(owner)
+    later = COMMITMENT + datetime.timedelta(days=7)
+    client = _bearer(_token(owner))
+
+    status = _race(
+        lambda: Program.objects.filter(pk=program.pk).update(target_date=later),
+        lambda: client.patch(f"/api/v1/programs/{program.pk}/{route}", {}, format="json"),
+    )
+
+    assert status == 200
+    program.refresh_from_db()
+    assert program.target_date == later
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("method", "expected"), [("patch", 200), ("delete", 403)])
+def test_a_token_baseline_write_sees_an_activation_it_waited_for(
+    method: str, expected: int
+) -> None:
+    """A rename must not switch the baseline back off, and a delete must not take it."""
+    owner = User.objects.create_user(username="hb-baseline-race", password="pw")
+    _program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    baseline = Baseline.objects.create(project=project, name="v1", is_active=False)
+    Baseline.objects.filter(project=project).update(is_active=False)
+    client = _bearer(_token(owner))
+    url = f"/api/v1/projects/{project.pk}/baselines/{baseline.pk}/"
+
+    def activate() -> None:
+        # The locks ``BaselineActivateView`` holds: the project row, then the baseline.
+        Project.objects.select_for_update().get(pk=project.pk)
+        Baseline.objects.filter(pk=baseline.pk).update(is_active=True)
+
+    status = _race(
+        activate,
+        lambda: getattr(client, method)(url, {"name": "v2"}, format="json"),
+    )
+
+    assert status == expected
+    baseline.refresh_from_db()
+    assert (baseline.is_active, baseline.is_deleted) == (True, False)
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
     ("change", "expected"),

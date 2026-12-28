@@ -2533,7 +2533,6 @@ class ProjectViewSet(
         project is already in.
         """
         from trueppm_api.apps.projects.health_band import (
-            projects_hold_commitment,
             projects_measured_against_program_date,
         )
 
@@ -2546,10 +2545,8 @@ class ProjectViewSet(
             return
         target = serializer.validated_data["program"]
         row = Project.objects.filter(pk=project.pk)
-        # Take the locks before reading where the project is now: ``project`` was read
-        # without them, and a person may have moved it or committed it since.
-        projects_hold_commitment(row, lock=True)
-        current_program_id = row.values_list("program_id", flat=True).first()
+        # ``_relock_for_token`` already locked the row and re-read it.
+        current_program_id = project.program_id
         if current_program_id == (target.pk if target is not None else None):
             return
         if current_program_id is not None:
@@ -2561,6 +2558,21 @@ class ProjectViewSet(
         ):
             refuse_token_commitment_move(self.request, self)
 
+    def _relock_for_token(self, project: Project | None) -> None:
+        """Lock and re-read ``project`` before a token's write is judged and saved.
+
+        The row was read without a lock and the serializer saves every column, so a
+        commitment date a person files meanwhile would be written back out, whatever
+        fields the token sent (ADR-1464).
+        """
+        if project is None or not isinstance(self.request.auth, ApiToken):
+            return
+        from trueppm_api.apps.projects.health_band import projects_hold_commitment
+
+        # Used for its locks: the program's row, then the project's.
+        projects_hold_commitment(Project.objects.filter(pk=project.pk), lock=True)
+        project.refresh_from_db()
+
     def perform_update(self, serializer: BaseSerializer[Project]) -> None:
         from trueppm_api.apps.projects.config_notice import (
             capture_project_surface,
@@ -2568,6 +2580,9 @@ class ProjectViewSet(
         )
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
         from trueppm_api.apps.workspace.models import Workspace
+
+        # First, so everything below reads the row that will be written over.
+        self._relock_for_token(serializer.instance)
 
         # Field-level conflict gate (ADR-0217, #322): raises 409 on an overlapping
         # stale write; returns the concurrently-changed fields for the response header.
@@ -10797,9 +10812,26 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         serializer = BaselineRenameSerializer(instance, data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
+            # The save writes every column, ``is_active`` included.
+            self._relock_for_token(instance)
             serializer.save()
             self._broadcast_renamed(instance)
         return Response(BaselineSerializer(instance).data)
+
+    def _relock_for_token(self, baseline: Baseline) -> None:
+        """Lock the project, then re-read ``baseline``, for a token's write (ADR-1464).
+
+        A person activating a baseline holds the project row, so the token waits and
+        sees which baseline is the commitment now. Needs the request's transaction.
+        """
+        if not isinstance(self.request.auth, ApiToken):
+            return
+        list(
+            Project.objects.select_for_update(no_key=True)
+            .filter(pk=baseline.project_id)
+            .values_list("pk", flat=True)
+        )
+        baseline.refresh_from_db()
 
     def _broadcast_renamed(self, instance: Baseline) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -10830,6 +10862,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         every baseline of a draft, stay deletable.
         """
         instance = self.get_object()
+        # ``is_active`` decides the refusal, so a token reads it under the lock.
+        self._relock_for_token(instance)
         if instance.is_active:
             # A draft's active baseline is its commitment, so deleting it moves the
             # date health is measured against (ADR-1464).

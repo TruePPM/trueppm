@@ -1270,6 +1270,8 @@ class ProgramViewSet(
         # A program ``methodology`` change deliberately sends no surface notice (#3292):
         # under SUGGEST each project's own NOT-NULL value wins, so no child project's
         # effective preset moves and there is nothing to announce.
+        if serializer.instance is not None:
+            self._relock_for_token(serializer.instance)
         old_calendar_id = serializer.instance.calendar_id if serializer.instance else None
         instance = serializer.save()
         if instance.calendar_id != old_calendar_id:
@@ -2821,18 +2823,33 @@ class ProgramViewSet(
         ):
             refuse_token_commitment_move(self.request, self)
 
+    def _relock_for_token(self, program: Program) -> None:
+        """Lock and re-read ``program`` before a token's write saves the whole row.
+
+        The serializers save every column, so a copy read without the lock would put
+        back the target date a person was changing and move the line for them
+        (ADR-1464). The mode is the one :func:`projects_hold_commitment` takes.
+        """
+        if isinstance(self.request.auth, ApiToken):
+            program.refresh_from_db(from_queryset=Program.objects.select_for_update(no_key=True))
+
     def _refuse_token_detaching_commitments(
-        self, program: Program, projects: QuerySet[Project]
+        self, program: Program, projects: QuerySet[Project], *, named: set[str] | None = None
     ) -> None:
         """Refuse a token whose delete or split takes a committed project out of ``program``.
 
         The same refusal as moving the project itself (ADR-1464); without it a token
         would reach the refused move by splitting the program. The program row is locked
         first, in the mode and order both services use, so no project can join between
-        this check and the write.
+        this check and the write. ``named`` narrows ``projects`` to the ids a split
+        names, and is resolved under that lock for the same reason.
         """
         if isinstance(self.request.auth, ApiToken):
             Program.objects.select_for_update().filter(pk=program.pk).first()
+            if named is not None:
+                # Compared as text: the ids are not validated until ``split_program``.
+                leaving = [pk for pk in projects.values_list("pk", flat=True) if str(pk) in named]
+                projects = projects.filter(pk__in=leaving)
             refuse_token_committed_move(self.request, self, projects)
 
     def _token_replaces_commitments(self, program: Program, *, lock: bool = False) -> bool:
@@ -3328,11 +3345,9 @@ class ProgramViewSet(
             split["name"] = require_text(split["name"], "name", Program)
 
         # Only the projects named in the body leave the program; the rest stay with it.
-        # Compared as text because the ids are not validated until ``split_program``.
         named = {str(pid) for split in splits for pid in split["project_ids"]}
         members = Project.objects.filter(program=program, is_deleted=False)
-        leaving = [pk for pk in members.values_list("pk", flat=True) if str(pk) in named]
-        self._refuse_token_detaching_commitments(program, members.filter(pk__in=leaving))
+        self._refuse_token_detaching_commitments(program, members, named=named)
 
         try:
             sub_programs = split_program(program=program, splits=splits, actor=request.user)
@@ -3776,6 +3791,7 @@ class ProgramViewSet(
         if request.method == "GET":
             return Response(ProgramRollupConfigSerializer(program).data)
 
+        self._relock_for_token(program)
         serializer = ProgramRollupConfigSerializer(program, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -4275,6 +4291,7 @@ class ProgramViewSet(
         if request.method == "GET":
             return Response(ProgramRiskPolicySerializer(program).data)
 
+        self._relock_for_token(program)
         serializer = ProgramRiskPolicySerializer(program, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
