@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0217_show_cost_on_share_links"),
+        ("projects", "0219_seed_blocked_bundled_templates"),
     ]
 
     operations = [

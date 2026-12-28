@@ -220,7 +220,7 @@ While that first template is still being written, a second one will be refused, 
 after you reload the page or from the API. Wait for it to finish.
 
 Phone-sized screens will offer it too, on the Schedule's **No items yet** card. An
-agile project with nothing dated will offer it on its empty Schedule, on any screen.
+agile project with no rows will offer it on its empty Schedule, on any screen.
 The empty Product Backlog will not offer it.
 
 - You will need the **Project Manager** role or above on the project. An archived

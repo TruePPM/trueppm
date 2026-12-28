@@ -103,7 +103,7 @@ A project with no tasks opens as a working surface, not an empty card:
   project's own stated facts (starts, calendar, default mode, views) so the ruler
   beside it is legible.
   In 0.5 the panel will also offer **Apply a template** to Project Managers and above,
-  and phones and empty agile schedules will offer it too: see [Apply a template to an empty project](/features/project-templates/#apply-a-template-to-an-empty-project).
+  and phones, and agile projects with no rows, will offer it too: see [Apply a template to an empty project](/features/project-templates/#apply-a-template-to-an-empty-project).
 
 ### Rows without dates are legal
 

@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { createEvent, render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ImportDropzone } from './ImportDropzone';
 
@@ -23,6 +24,12 @@ function setup(overrides: Partial<Parameters<typeof ImportDropzone>[0]> = {}) {
 function drop(file: File) {
   const zone = screen.getByRole('button', { name: /Choose file or drag one here/ });
   fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+}
+
+function fileInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!input) throw new Error('no file input');
+  return input;
 }
 
 describe('<ImportDropzone>', () => {
@@ -50,10 +57,7 @@ describe('<ImportDropzone>', () => {
     expect(onSelect).not.toHaveBeenCalled();
     // The reason is asserted alongside the message: hosts branch on it to decide
     // whether a format-conversion recipe is the right advice (#2892).
-    expect(onReject).toHaveBeenCalledWith(
-      expect.stringContaining('.csv, .xlsx only'),
-      'extension',
-    );
+    expect(onReject).toHaveBeenCalledWith(expect.stringContaining('.csv, .xlsx only'), 'extension');
   });
 
   it('rejects a file over the size cap', () => {
@@ -91,5 +95,38 @@ describe('<ImportDropzone>', () => {
     const zone = screen.getByRole('button', { name: /Choose file or drag one here/ });
     fireEvent.dragOver(zone);
     expect(screen.getAllByText('Drop to upload').length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['Enter', '{Enter}'],
+    ['Space', ' '],
+  ])('opens the file picker exactly once on %s', async (_name, key) => {
+    const user = userEvent.setup();
+    setup();
+    const click = vi.spyOn(fileInput(), 'click');
+    await user.tab();
+    expect(screen.getByRole('button', { name: /Choose file or drag one here/ })).toHaveFocus();
+    await user.keyboard(key);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open the picker on click while disabled', async () => {
+    const user = userEvent.setup();
+    setup({ disabled: true });
+    const click = vi.spyOn(fileInput(), 'click');
+    await user.click(screen.getByRole('button', { name: /Choose file or drag one here/ }));
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('swallows a drop while disabled so the browser does not open the file', () => {
+    const { onSelect, onReject } = setup({ disabled: true });
+    const zone = screen.getByRole('button', { name: /Choose file or drag one here/ });
+    const event = createEvent.drop(zone, {
+      dataTransfer: { files: [new File(['a,b'], 'plan.csv', { type: 'text/csv' })] },
+    });
+    fireEvent(zone, event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onReject).not.toHaveBeenCalled();
   });
 });
