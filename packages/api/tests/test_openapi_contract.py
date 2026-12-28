@@ -348,6 +348,7 @@ _STATE_REFUSAL_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
         ("post", "/api/v1/me/connections/{source}/sync/"),
         ("post", "/api/v1/me/timesheets/{week_start}/submit/"),
         ("post", "/api/v1/paste-many-operations/{id}/undo/"),
+        ("post", "/api/v1/bulk-edit-operations/{id}/undo/"),
         ("post", "/api/v1/programs/{id}/shift-sample-dates/"),
         # #4858: a project restore that would revive a summary-to-own-descendant
         # link is refused whole with `{code, detail, offending}`; a key-assignment

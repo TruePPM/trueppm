@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -372,6 +373,63 @@ def announce_assignment(
         event_type,
         {"id": assignment_id, "project": project_id, "task": task_id, "resource": resource_id},
     )
+
+
+def assignment_units(task_ids: Collection[Any]) -> dict[str, dict[str, str]]:
+    """Current assignments of ``task_ids`` as ``{task id: {resource id: units}}``.
+
+    Units are strings at the column's own scale, so two reads compare exactly and the
+    result can be stored as JSON.
+    """
+    if not task_ids:
+        return {}
+    held: dict[str, dict[str, str]] = {}
+    rows = TaskResource.objects.filter(task_id__in=list(task_ids)).values_list(
+        "task_id", "resource_id", "units"
+    )
+    for task_id, resource_id, units in rows:
+        held.setdefault(str(task_id), {})[str(resource_id)] = str(units)
+    return held
+
+
+def remove_task_owners(task: Task, resource_ids: Collection[Any], *, actor: Any) -> int:
+    """Remove assignments from one task — the reverse of :func:`apply_task_owners`.
+
+    Writes the same audit row and webhook ``DELETE /task-resources/{id}/`` does. It sends
+    no board event: the caller must already emit a coarser one covering the task. Roster
+    rows are left alone, because the person may be on the team for other reasons.
+    """
+    from django.db import transaction
+
+    rows = list(
+        TaskResource.objects.select_related("resource").filter(
+            task=task, resource_id__in=list(resource_ids)
+        )
+    )
+    removed = [(str(row.pk), str(row.resource_id)) for row in rows]
+    for row in rows:
+        record_assignment_event(
+            task_id=task.pk,
+            event_type=TaskActivityEventType.ASSIGNEE_REMOVED,
+            resource=row.resource,
+            actor=actor,
+            units_to=row.units,
+        )
+    TaskResource.objects.filter(pk__in=[row.pk for row in rows]).delete()
+
+    def _webhooks(pid: str = str(task.project_id), tid: str = str(task.pk)) -> None:
+        for assignment_id, resource_id in removed:
+            announce_assignment(
+                "resource.unassigned",
+                assignment_id=assignment_id,
+                project_id=pid,
+                task_id=tid,
+                resource_id=resource_id,
+            )
+
+    if removed:
+        transaction.on_commit(_webhooks)
+    return len(removed)
 
 
 def apply_task_owners(

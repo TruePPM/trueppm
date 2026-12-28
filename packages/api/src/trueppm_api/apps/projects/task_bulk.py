@@ -58,6 +58,11 @@ from trueppm_api.apps.projects.row_identity import (
     is_tombstoned,
     parse_row_uuid,
 )
+from trueppm_api.apps.projects.task_batch_services import (
+    RowBaseline,
+    begin_row_edit,
+    capture_row_edit,
+)
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -214,6 +219,9 @@ class BulkOutcome:
     #: What the batch's deletes took out of ACTIVE sprints, for the delete receipt.
     sprint_impact: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     project_start_shifted: bool = False
+    #: Per edited row, what the edit replaced — the raw material of the bulk-edit undo
+    #: ledger (ADR-0810, #2792). See ``task_batch_services.capture_row_edit``.
+    row_edits: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     #: ``(wbs_path, rejected entry)`` for each delete refused as unschedulable (#5046),
     #: so a later delete of an ancestor in the same batch can report the row it takes
     #: with it as deleted. See ``_settle_blocked_descendants``.
@@ -344,6 +352,9 @@ class BulkContext:
     #: attribute itself, not mutating what it points to.
     placement_cache: _PlacementCache = dataclasses.field(default_factory=_PlacementCache)
     restructure: _RestructureState = dataclasses.field(default_factory=_RestructureState)
+    #: ``{task id: {resource id: units}}`` for every row whose edit names ``owners``,
+    #: read once before the batch writes. Filled by ``_load_owner_units``.
+    owner_units: dict[str, dict[str, str]] = dataclasses.field(default_factory=dict)
 
 
 def _row_serializer_context(ctx: BulkContext) -> dict[str, Any]:
@@ -658,13 +669,15 @@ def _apply_recreate_as_edit(
     # place, so reading `sprint_id` afterwards would compare the new value with
     # itself and the injection would never be detected.
     old_sprint_id = str(existing.sprint_id) if existing.sprint_id else None
+    baseline = begin_row_edit(existing)
     ser = TaskSerializer(existing, data=data, partial=True, context=_row_serializer_context(ctx))
     if not _validate_or_reject(ser, index, row_id, out):
         return
     task = ser.save()
     # #5282: removal first — it reads sprint_pending as the old sprint's state.
-    maybe_record_scope_removal(task, old_sprint_id, ctx.request.user)
+    left_active = maybe_record_scope_removal(task, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(task, old_sprint_id, ctx.request.user)
+    _note_row_edit(task, baseline, left_active, data, ctx, out)
     out.updated_ids.append(task.pk)
     out.applied.append({"index": index, "id": str(task.pk), "op": "create", "outcome": "updated"})
     _note_project_start_shift(task, out)
@@ -822,6 +835,7 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
 
     # Snapshot BEFORE the save, for the same reason `_apply_recreate_as_edit` does.
     old_sprint_id = str(task.sprint_id) if task.sprint_id else None
+    baseline = begin_row_edit(task)
 
     ser = TaskSerializer(task, data=data, partial=True, context=_row_serializer_context(ctx))
     if not _validate_or_reject(ser, index, task.pk, out):
@@ -831,11 +845,45 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     # Unconditional: the helper self-guards subtasks, unchanged links, rows that
     # are already pending, and non-ACTIVE targets, so there is no condition to
     # restate here that could drift from the one the other write paths use.
-    maybe_record_scope_removal(saved, old_sprint_id, ctx.request.user)
+    left_active = maybe_record_scope_removal(saved, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(saved, old_sprint_id, ctx.request.user)
+    _note_row_edit(saved, baseline, left_active, data, ctx, out)
     out.updated_ids.append(saved.pk)
     out.applied.append({"index": index, "id": str(saved.pk), "op": "update", "outcome": "updated"})
     _note_project_start_shift(saved, out)
+
+
+def _note_row_edit(
+    task: Task,
+    baseline: RowBaseline,
+    left_active_sprint: bool,
+    data: dict[str, Any],
+    ctx: BulkContext,
+    out: BulkOutcome,
+) -> None:
+    """Remember what one row edit replaced, for the batch's undo ledger row."""
+    edit = capture_row_edit(
+        task,
+        baseline,
+        left_active_sprint=left_active_sprint,
+        owner_units=ctx.owner_units.get(str(task.pk), {}) if data.get("owners") else None,
+    )
+    if edit is not None:
+        out.row_edits.append(edit)
+
+
+def _load_owner_units(operations: list[dict[str, Any]], ctx: BulkContext) -> None:
+    """Read the current assignments of every row whose edit names ``owners``, once."""
+    from trueppm_api.apps.resources.services import assignment_units
+
+    ids = [
+        str(op["id"])
+        for op in operations
+        if op.get("op") in ("update", "create")
+        and (op.get("data") or {}).get("owners")
+        and str(op.get("id")) in ctx.locked_by_id
+    ]
+    ctx.owner_units.update(assignment_units(ids))
 
 
 def _is_shift(value: Any) -> bool:
@@ -1154,6 +1202,7 @@ def apply_task_operations(
 
     A batch that moves rows gets one ledger row for all its moves (ADR-1732).
     """
+    _load_owner_units(operations, ctx)
     capture = _begin_move_capture(operations, ctx)
     if capture is None or not _apply_moves_checked_once(operations, ctx, out):
         _apply_each_operation(operations, ctx, out)
@@ -1403,6 +1452,7 @@ def _outcome_lengths(out: BulkOutcome) -> tuple[int, ...]:
         len(out.deleted_ids),
         len(out.sprint_impact),
         len(out.moved_ids),
+        len(out.row_edits),
     )
 
 
@@ -1422,6 +1472,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
         deleted,
         sprint_impact,
         moved,
+        row_edits,
     ) = before
     del out.applied[applied:]
     del out.rejected[rejected:]
@@ -1432,6 +1483,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
     del out.sprint_impact[sprint_impact:]
     del out.moved_ids[moved:]
     del out.vacated_levels[moved:]
+    del out.row_edits[row_edits:]
 
 
 class InvalidGraphInput(Exception):

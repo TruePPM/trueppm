@@ -1843,6 +1843,7 @@ _RESIDUAL_OBJECT_HOP_SAFE_ARGS: frozenset[str] = frozenset(
 #:   non-nullable FK (the `undo` action's `self.get_object()` is this viewset's
 #:   *only* lifecycle gate — no `project_pk` kwarg is in the URL at all).
 #: - `PasteManyOperationViewSet` -> same shape, `PasteManyOperation.project`.
+#: - `BulkEditOperationViewSet` -> same shape, `BulkEditOperation.project`.
 #: - `TemplateApplicationViewSet` -> same shape, `TemplateApplication.project`.
 #: - `TaskAttachmentViewSet` -> `TaskAttachment.project_id` is a property
 #:   (`task.project_id`) — `destroy` has no override and reaches it via
@@ -1879,6 +1880,7 @@ _GET_OBJECT_AUDITED_CLASSES: frozenset[str] = frozenset(
         "UserDefinedMentionGroupViewSet",
         "CascadeClassificationOperationViewSet",
         "PasteManyOperationViewSet",
+        "BulkEditOperationViewSet",
         "TemplateApplicationViewSet",
         "TaskAttachmentViewSet",
         "TaskCommentViewSet",

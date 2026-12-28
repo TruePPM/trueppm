@@ -194,8 +194,10 @@ which has no retention window: it is kept until an operator removes it (see the
 
 **Batch-operation undo records are purged on their own schedule too.**
 `TRUEPPM_BATCH_OPERATION_RETENTION_DAYS` (default `30`) bounds how long the
-⌘Z **undo ledger** for a paste-many or cascade-delete batch operation is kept,
-whether or not it was ever undone. The standalone nightly `purge_expired_batch_operations`
+⌘Z **undo ledger** for a paste-many or classification-cascade batch operation is kept,
+whether or not it was ever undone. From 0.5 it will also cover bulk edits, whose rows
+hold the tasks' earlier values, and set how far back the **Batches** list on a
+project's Activity tab reaches. The standalone nightly `purge_expired_batch_operations`
 Beat task (04:40 UTC) deletes rows past the window. Like the export and
 import-job purges above, it is not folded into the retention coordinator: it
 enforces its own knob rather than one of the six the coordinator drives.

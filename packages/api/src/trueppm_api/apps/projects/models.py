@@ -16,6 +16,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, router, transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
@@ -11594,6 +11595,65 @@ class PasteManyOperation(models.Model):
 
     def __str__(self) -> str:
         return f"PasteManyOperation({self.id}, {self.project_id}, {self.status})"
+
+
+class BulkEditOperation(models.Model):
+    """One batch of field edits through ``tasks/bulk/`` — the undo target (ADR-0810, #2792).
+
+    A sibling of :class:`PasteManyOperation`, with one real difference: undoing a
+    create is a delete, so ids are enough, but undoing an edit needs the values the
+    edit replaced. ``task_snapshots`` maps each changed row to::
+
+        {"version": <server_version right after the edit>,
+         "before": {"<field>": <value>}, "after": {"<field>": <value>},
+         "owners": [{"resource": "<id>", "before": "<units>" | null, "after": "<units>"}],
+         "scope_removal": "<SprintScopeChange id>" | null}
+
+    ``before``/``after`` hold every authored column the write changed, including the
+    ones the server derived (``status`` from a past start, ``actual_finish`` from
+    100 %), because restoring only what the caller sent would leave those behind.
+    Owners are recorded separately: a ``TaskResource`` row is not a task column and
+    does not move the task's ``server_version`` when it changes later.
+
+    Plain (non-synced) model, like its siblings: server-side bookkeeping, never a
+    mobile-offline entity.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        PROJECT_MODEL_LABEL,
+        on_delete=models.CASCADE,
+        related_name="bulk_edit_operations",
+    )
+    applied_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bulk_edit_operations",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=SyncBatchOperationStatus.choices,
+        default=SyncBatchOperationStatus.ACTIVE,
+        db_index=True,
+    )
+    task_snapshots = models.JSONField(default=dict, blank=True, encoder=DjangoJSONEncoder)
+    result_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    undone_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "projects_bulk_edit_operation"
+        ordering = ["-created_at"]
+        indexes = [
+            # The nightly purge scan (ADR-0810 §Durable Execution 6).
+            models.Index(fields=["created_at"], name="bulkedit_created_idx"),
+            models.Index(fields=["project", "created_at"], name="bulkedit_proj_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"BulkEditOperation({self.id}, {self.project_id}, {self.status})"
 
 
 class CascadeClassificationOperation(models.Model):

@@ -11,8 +11,8 @@ object type into one newest-first stream**: tasks, sprints, risks, dependencies,
 recurrence rules, and project-settings policies, all in one place.
 
 :::note[Edition]
-Project Activity is part of the **Community (OSS)** edition. It is a read-only view
-built on the same change-history data as [Change History](/features/change-history) — no new data is
+Project Activity is part of the **Community (OSS)** edition. The change feed is a
+read-only view built on the same change-history data as [Change History](/features/change-history) — no new data is
 recorded. Cross-**portfolio** activity digests and an immutable, cryptographically
 signed audit trail are **Enterprise** features.
 :::
@@ -96,6 +96,34 @@ task cannot be opened.
 in a project's Activity feed — Activity is single-project by design. Per-user or
 team-private data (time entries, retrospectives) never appears, because it isn't
 recorded in the shared history tables at all.
+
+## Undoing a batch later
+
+:::note[Ships in 0.5]
+In the current release a paste, a classification change, an applied template or an import
+can be undone only from the message shown right after it, and a bulk edit not at all.
+:::
+
+The **Batches** view, next to **Changes** and **Agents**, will list every change made to
+many tasks at once: pasted rows, bulk edits, classification changes, applied templates and
+spreadsheet imports. Each row says what the batch did, when, and where it stands now:
+
+| The row says | What it means |
+|---|---|
+| An **Undo** button | You can reverse it. You will be asked once before anything changes |
+| *3 of 12 tasks changed since and will be kept* | An undo reverses the other nine and leaves those three alone |
+| *Every task has changed since* | There is nothing left to undo, so no button is shown |
+| *Undone 2h ago* | Someone has already reversed it |
+| *Undoing this needs the Project Manager role* | You can see the batch but not reverse it |
+| *The project is archived* | Unarchive the project first |
+
+An undo never overwrites newer work: a task that anyone has edited since keeps all of its
+current values. Project Managers and Owners see who made each batch; other roles see only
+their own name. Batches stay listed for 30 days unless your administrator changes
+[the retention window](/administration/retention/).
+
+Moves, indents and groupings are not listed here. They undo one step at a time from the
+Schedule; see [Undoing a structural change](/features/schedule-build-mode/#undoing-a-structural-change).
 
 ## For integrators
 

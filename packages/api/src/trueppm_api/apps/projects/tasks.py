@@ -2352,7 +2352,7 @@ def _batch_operation_retention_days() -> int | None:
     name="projects.purge_expired_batch_operations",
 )
 def purge_expired_batch_operations(self: object) -> None:
-    """Delete paste-many/cascade undo ledger rows past retention, undone or not."""
+    """Delete paste-many/cascade/bulk-edit undo ledger rows past retention, undone or not."""
     _do_purge_expired_batch_operations()
 
 
@@ -2372,19 +2372,21 @@ def _structural_operation_retention_days() -> int | None:
 
 def _do_purge_expired_batch_operations() -> None:
     from trueppm_api.apps.projects.models import (
+        BulkEditOperation,
         CascadeClassificationOperation,
         PasteManyOperation,
         StructuralOperation,
     )
 
     retention = _batch_operation_retention_days()
-    paste_deleted = cascade_deleted = structural_deleted = 0
+    paste_deleted = cascade_deleted = bulk_edit_deleted = structural_deleted = 0
     if retention is not None:  # None disables retention — keep rows indefinitely
         cutoff = timezone.now() - timedelta(days=retention)
         paste_deleted, _ = PasteManyOperation.objects.filter(created_at__lt=cutoff).delete()
         cascade_deleted, _ = CascadeClassificationOperation.objects.filter(
             created_at__lt=cutoff
         ).delete()
+        bulk_edit_deleted, _ = BulkEditOperation.objects.filter(created_at__lt=cutoff).delete()
 
     structural_retention = _structural_operation_retention_days()
     if structural_retention is not None:
@@ -2393,13 +2395,14 @@ def _do_purge_expired_batch_operations() -> None:
             created_at__lt=structural_cutoff
         ).delete()
 
-    total = paste_deleted + cascade_deleted + structural_deleted
+    total = paste_deleted + cascade_deleted + bulk_edit_deleted + structural_deleted
     if total:
         logger.info(
             "purge_expired_batch_operations: deleted %d paste-many + %d cascade "
-            "+ %d structural row(s)",
+            "+ %d bulk-edit + %d structural row(s)",
             paste_deleted,
             cascade_deleted,
+            bulk_edit_deleted,
             structural_deleted,
         )
 

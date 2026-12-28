@@ -130,7 +130,8 @@ parameters the operation declares rather than assuming one convention.
 Several other endpoints also declare `cursor` and `page_size`, but they are not DRF
 cursor paginators and do not return `{next, previous, results}`: the asset feeds
 (`/assets/`, `/programs/{program_pk}/assets/`, `/projects/{project_pk}/assets/`) and the
-project changelog (`/projects/{project_pk}/changelog/`) return `{results, next_cursor}`,
+project changelog (`/projects/{project_pk}/changelog/`) return `{results, next_cursor}`
+(as will the project batch list, `/projects/{project_pk}/batch-operations/`, from 0.5),
 and the sync pulls (`/projects/{id}/sync/`, `/sync/user/programs/`) return
 `{changes, timestamp, next_cursor, ...}`. For these, pass `next_cursor` back as
 `cursor` until it is `null`; the cursor is opaque.

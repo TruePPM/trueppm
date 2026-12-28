@@ -23,6 +23,7 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
 from trueppm_api.apps.projects.models import (
+    BulkEditOperation,
     CascadeClassificationOperation,
     PasteManyOperation,
     Project,
@@ -38,6 +39,7 @@ SCHEMA = Path(__file__).resolve().parents[5] / "docs" / "api" / "openapi.json"
 
 BATCH_LEDGERS = (
     "paste-many-operations",
+    "bulk-edit-operations",
     "cascade-classification-operations",
     "template-applications",
 )
@@ -62,6 +64,7 @@ def _member(project: Project, username: str, role: int) -> Any:
 
 def _rows(project: Project, user: Any) -> None:
     PasteManyOperation.objects.create(project=project, applied_by=user)
+    BulkEditOperation.objects.create(project=project, applied_by=user)
     CascadeClassificationOperation.objects.create(
         project=project, applied_by=user, subtree_id=uuid.uuid4()
     )

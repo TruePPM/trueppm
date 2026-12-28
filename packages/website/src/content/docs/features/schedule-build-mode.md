@@ -373,6 +373,17 @@ The panel is scoped to your current session and holds the last 50 changes. The s
 keeps the underlying record for **7 days**, so an undo is still possible through the API
 after a reload — but the panel itself starts empty in a new session.
 
+### Undoing a batch after its message is gone
+
+:::note[Ships in 0.5]
+In the current release a paste, a classification change, an applied template or an
+import can be undone only from the message that follows it.
+:::
+
+A batch write will stay reversible for 30 days (your administrator can change this).
+Open the project's **Activity** tab and choose
+[**Batches**](/features/project-activity/#undoing-a-batch-later) to find it and undo it.
+
 ## Where a new row lands
 
 There are three ways to add a row, and **each one lands where its own position implies**.
@@ -537,6 +548,21 @@ value the selection doesn't actually have.
 | Placement & policy | **Governed by** / **Progress from** | The two classification axes — the same pair `⌘ ⇧ M` sets, applied to just these items |
 | People | **Owner** | Add a person from the project roster, with an allocation percent |
 
+### Undoing a bulk edit
+
+:::note[Ships in 0.5]
+In the current release a bulk edit has no undo: re-open the sheet and set the field back.
+:::
+
+The result will carry an **Undo** button, and `⌘ Z` will do the same while the result is
+showing. It will put every field and owner the edit changed back to what each item had
+before, not to one shared value. An item somebody has changed since is left alone and
+counted. Undo needs the Project Manager role; below that the result says so instead of
+showing the button. Later, the same edit will be listed under
+[**Activity → Batches**](/features/project-activity/#undoing-a-batch-later).
+
+A project start date that the edit pulled earlier will stay where it is.
+
 ### Relative changes to duration and progress
 
 Duration and percent complete are the two fields a weekly re-plan actually moves, so they
@@ -643,7 +669,7 @@ never the only signal.
 - **No optimistic indent.** Indent / outdent waits ~50ms for the server to confirm before the row position updates.
 - **No fill-down.** Multi-row select and duplicate exist, and 0.4 added [paste-many from a spreadsheet](#paste-rows-from-a-spreadsheet); a fill-down / fill-series gesture for extending a value down a column does not exist yet.
 - **No Enter-to-create on the Timeline.** Creating rows from the Timeline the way Enter does on the list is tracked separately, not in this release. (Multi-step undo itself *has* landed for structural changes — see [Undoing a structural change](#undoing-a-structural-change) — and a paste, a classification cascade and a spreadsheet import each still undo as one step: [Paste rows from a spreadsheet](#paste-rows-from-a-spreadsheet) above, [Classify a subtree](/features/task-classification/#undo-a-cascade), and [CSV/Excel import](/features/csv-import-export/#undo-an-import).)
-- **A bulk edit is not undoable with `⌘ Z`.** The [bulk-edit sheet](#edit-many-rows-at-once) shipped in 0.4, but unlike a paste or a cascade it records no undo step — re-open the sheet and set the field back. Take particular care with **Add owner**, which the sheet cannot reverse at all: remove the assignment from the item's own Assignees editor.
+- **A bulk edit is not undoable in 0.4.** The [bulk-edit sheet](#edit-many-rows-at-once) shipped in 0.4 without an undo step, so there you re-open the sheet and set the field back, or remove an added owner from the item's own Assignees editor. From 0.5 it will undo as one step; see [Undoing a bulk edit](#undoing-a-bulk-edit).
 - **The bulk-edit sheet cannot remove or replace an owner.** Both arms are present and labelled, badged `0.5`; removal goes through a different endpoint that has not been opened to a batch. Until then, remove an assignment from the item's own Assignees editor.
 - **The bulk-edit sheet cannot move rows under a phase, or set a calendar.** Phase changes go one row at a time (drag, `Alt + →`, or the `[Phase name]` inline token); the working calendar is a project-level setting, not a per-task one, and lives in **Project settings → Schedule**. Shifting a selection's *dates* by a relative amount ("everything slips a week") is likewise not available — a reschedule belongs to the scheduling engine, so the sheet sets absolute dates only. Duration and percent complete *do* take a relative change; see [Relative changes to duration and progress](#relative-changes-to-duration-and-progress).
 - **No Sprint backlog parity yet.** The same inline-edit / Tab pattern will extend to the Sprint backlog table in a future release.

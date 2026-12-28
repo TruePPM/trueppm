@@ -103,6 +103,8 @@
 -------  GET api/v1/^admin/failed-tasks/(?P<pk>[^/.]+)/$::retrieve
 -------  GET api/v1/^admin/workflows/$::list
 -------  GET api/v1/^admin/workflows/(?P<pk>[^/.]+)/$::retrieve
+-++++++  GET api/v1/^bulk-edit-operations/$::list
+-++++++  GET api/v1/^bulk-edit-operations/(?P<pk>[^/.]+)/$::retrieve
 -++++++  GET api/v1/^calendars/$::list
 -++++++  GET api/v1/^calendars/(?P<pk>[^/.]+)/$::retrieve
 -++++++  GET api/v1/^cascade-classification-operations/$::list
@@ -294,6 +296,7 @@
 --+++++  GET api/v1/projects/<project_pk>/baselines/::list
 --+++++  GET api/v1/projects/<project_pk>/baselines/<baseline_pk>/variance/::get
 --+++++  GET api/v1/projects/<project_pk>/baselines/<pk>/::retrieve
+--+++++  GET api/v1/projects/<project_pk>/batch-operations/::get
 --+++++  GET api/v1/projects/<project_pk>/board/activity/::get
 --+++++  GET api/v1/projects/<project_pk>/changelog/::get
 --+++++  GET api/v1/projects/<project_pk>/changeset/::get
@@ -476,6 +479,7 @@
 -------  POST api/v1/^admin/failed-tasks/(?P<pk>[^/.]+)/requeue/$::requeue
 -------  POST api/v1/^admin/failed-tasks/drop-all/$::drop_all
 -------  POST api/v1/^admin/failed-tasks/requeue-all/$::requeue_all
+-++++++  POST api/v1/^bulk-edit-operations/(?P<pk>[^/.]+)/undo/$::undo
 -------  POST api/v1/^calendars/$::create
 -++++++  POST api/v1/^cascade-classification-operations/(?P<pk>[^/.]+)/undo/$::undo
 -++++++  POST api/v1/^dependencies/$::create
