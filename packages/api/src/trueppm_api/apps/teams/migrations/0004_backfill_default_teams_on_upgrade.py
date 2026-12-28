@@ -15,8 +15,8 @@ will on its own (the squash is recorded as applied; Django will not re-run it).
 This migration closes that gap directly instead of relying on the squash restoration,
 which only helps installs that have not yet applied the squash. It is intentionally
 NOT elidable, so a future squash spanning this migration cannot silently drop it
-again the way the optimizer dropped the original. ``create_default_teams`` is
-``get_or_create``-shaped (see ``teams/backfill.py``), so re-running
+again the way the optimizer dropped the original. ``create_default_teams``
+skips rows that already exist (see ``teams/backfill.py``), so re-running
 it here is a safe no-op on every install that already has default teams — whether
 because the squash's restored op already created them on a fresh install, or because
 ``teams.signals``' membership-signal healing filled the gap already.

@@ -15,35 +15,63 @@ from typing import Any
 # boundary is a stable contract — with the symbolic source named for the reader.
 _TEAM_ADMIN_ROLE_THRESHOLD = 300  # Role.ADMIN
 
+_BATCH_SIZE = 500
+
 
 def create_default_teams(apps: Any, schema_editor: Any) -> None:
+    """Give every live project a default Team that mirrors its live memberships.
+
+    Set-based, so the statement count does not grow per project or per member
+    (#1014). Re-runnable: ``ignore_conflicts`` lets the partial unique
+    constraints (one live default team per project, one live membership per
+    team and user) skip rows that already exist, leaving them untouched.
+    """
     Project = apps.get_model("projects", "Project")
     ProjectMembership = apps.get_model("access", "ProjectMembership")
     Team = apps.get_model("teams", "Team")
     TeamMembership = apps.get_model("teams", "TeamMembership")
 
-    for project in Project.objects.filter(is_deleted=False).iterator():
-        team, _created = Team.objects.get_or_create(
-            project=project,
-            is_default=True,
-            is_deleted=False,
-            defaults={
-                "name": "Default Team",
-                "short_id": "T01",
-                # Historical models bypass VersionedModel.save(), so stamp the
-                # initial server_version explicitly rather than leaving it 0.
-                "server_version": 1,
-            },
-        )
+    # Historical models bypass VersionedModel.save(), and bulk_create skips it
+    # anyway, so server_version is stamped explicitly rather than left at 0.
+    Team.objects.bulk_create(
+        [
+            Team(
+                project_id=project_id,
+                is_default=True,
+                name="Default Team",
+                short_id="T01",
+                server_version=1,
+            )
+            for project_id in Project.objects.filter(is_deleted=False).values_list("pk", flat=True)
+        ],
+        batch_size=_BATCH_SIZE,
+        ignore_conflicts=True,
+    )
 
-        # project-axis-ok: the outer loop already excludes trashed projects
-        for pm in ProjectMembership.objects.filter(project=project, is_deleted=False).iterator():
-            team_role = "admin" if pm.role >= _TEAM_ADMIN_ROLE_THRESHOLD else "member"
-            TeamMembership.objects.get_or_create(
-                team=team,
-                user_id=pm.user_id,
-                is_deleted=False,
+    # Read back rather than trusting the objects above: a skipped insert means the
+    # project's existing default team, with a different id, is the one to fill.
+    team_by_project = dict(
+        Team.objects.filter(is_default=True, is_deleted=False).values_list("project_id", "pk")
+    )
+
+    memberships = ProjectMembership.objects.filter(
+        is_deleted=False, project__is_deleted=False
+    ).values_list("project_id", "user_id", "role")
+    TeamMembership.objects.bulk_create(
+        [
+            TeamMembership(
+                team_id=team_by_project[project_id],
+                user_id=user_id,
                 # Facets are never inferred (ADR-0078 §C step 3): both default
                 # False, explicit assignment required afterward.
-                defaults={"role": team_role, "server_version": 1},
+                role="admin" if role >= _TEAM_ADMIN_ROLE_THRESHOLD else "member",
+                server_version=1,
             )
+            for project_id, user_id, role in memberships.iterator()
+            # Absent only when a non-default team already holds the name
+            # "Default Team", so no default could be created for the project.
+            if project_id in team_by_project
+        ],
+        batch_size=_BATCH_SIZE,
+        ignore_conflicts=True,
+    )

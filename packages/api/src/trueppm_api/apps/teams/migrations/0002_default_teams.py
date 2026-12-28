@@ -1,7 +1,7 @@
 """Data migration: create one default Team per existing project and mirror
 ProjectMembership rows onto it (ADR-0078 §C).
 
-One-way and idempotent (get_or_create-shaped) so a re-run is a no-op. Forward
+One-way and idempotent (conflicting rows are skipped) so a re-run is a no-op. Forward
 only: the reverse is RunPython.noop because dropping migration-created teams
 would also strand any facets assigned afterward.
 """

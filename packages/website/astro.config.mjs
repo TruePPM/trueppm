@@ -372,6 +372,7 @@ export default defineConfig({
           label: "Administration",
           items: [
             { slug: "administration/deployment" },
+            { slug: "administration/supported-versions" },
             { slug: "administration/topology" },
             { slug: "administration/networking" },
             { slug: "administration/openshift" },

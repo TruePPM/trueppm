@@ -4900,6 +4900,66 @@ api:test:
     expire_in: 1 day
     when: always
 
+api:test:pg17:
+  # The API suite on current-stable PostgreSQL (#3669). api:test proves the
+  # declared floor (16) on every MR; this proves the other end of "16+".
+  # Nightly on the SonarCloud schedule, and manual on an MR; never on every MR.
+  #
+  # No api:testdb-dump here: that dump is a PostgreSQL 16 artifact. This job
+  # runs the real migrations on 17 into its own `migrated` database, then clones
+  # the xdist worker databases from it, so the migrations are exercised too.
+  extends: .api
+  stage: test
+  needs:
+    - job: ci:build-api-image
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - packages/api/**/*
+        - packages/scheduler/**/*
+        - .gitlab-ci.yml
+      when: manual
+      allow_failure: true
+  parallel: 4
+  # Above api:test's 20m: each shard migrates before it tests.
+  timeout: 40m
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - api_failure
+      - scheduler_failure
+      - stale_schedule
+      - data_integrity_failure
+  services:
+    # .api's services are REPLACED, not merged. Durability off for the same
+    # reason as .api: every database here is thrown away with the job.
+    - name: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+      alias: postgres
+      command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "synchronous_commit=off"]
+    - name: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+      alias: valkey
+  variables:
+    TRUEPPM_TEST_DB_TEMPLATE: migrated
+  before_script:
+    # psql only (no pg_dump against the 17 server); before_script overrides
+    # .api's, so the editable re-link is repeated.
+    - *ensure-pg-client
+    - pip install -e "packages/scheduler[dev]" --quiet
+    - pip install -e "packages/api[dev]" --quiet
+    - timeout 60 sh -c 'until pg_isready --dbname "$DATABASE_URL" >/dev/null 2>&1; do sleep 1; done' || echo "warning - postgres not ready after 60s, proceeding"
+    - psql "postgres://trueppm:trueppm@postgres/trueppm_test" -c "CREATE DATABASE migrated;"
+    - (cd packages/api && DATABASE_URL="postgres://trueppm:trueppm@postgres/migrated" python manage.py migrate --no-input)
+  script:
+    - psql "$DATABASE_URL" -tAc "SHOW server_version" | grep -E '^17\.'
+    - cd packages/api
+    - python -m pytest tests/ --tb=short -q -n 4
+        --splits "$CI_NODE_TOTAL" --group "$CI_NODE_INDEX"
+        --splitting-algorithm least_duration
+        --durations=25 --reuse-db
+
 api:s3-drill:
   # Live object-storage drill against a real SeaweedFS service (#2559, #4065).
   #
@@ -5549,6 +5609,47 @@ web:e2e:
     paths:
       - packages/web/blob-report/
     expire_in: 1 day
+
+web:e2e:crossbrowser:
+  # The golden-path specs (login, board, Schedule view) on Firefox and WebKit
+  # (#3669). web:e2e stays Chromium only; this runs nightly on the SonarCloud
+  # schedule and manually on an MR. Spec list:
+  # packages/web/playwright.crossbrowser.config.ts. The Playwright base image
+  # already carries all three browsers.
+  stage: test
+  image: $CI_REGISTRY_IMAGE/playwright-base:$PLAYWRIGHT_BASE_TAG
+  needs:
+    - web:build
+    - job: ci:mirror-playwright-base
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      # Must stay a subset of .rules-web's paths, or web:build is absent and the
+      # pipeline fails to create.
+      changes:
+        - packages/web/**/*
+        - .gitlab-ci.yml
+      when: manual
+      allow_failure: true
+  timeout: 30m
+  cache:
+    <<: *web-cache
+    policy: pull
+  variables:
+    # Firefox refuses to launch as root when HOME is owned by another user.
+    HOME: /root
+  before_script:
+    - *retry-fn
+    - cd packages/web
+    - retry npm ci --prefer-offline --no-audit --no-fund --quiet
+  script:
+    - npx playwright test --config=playwright.crossbrowser.config.ts
+  artifacts:
+    when: on_failure
+    paths:
+      - packages/web/test-results/
+    expire_in: 1 week
 
 web:e2e:soak:detect:
   # Names the spec files this MR adds or modifies, for web:e2e:soak (#2753). A
