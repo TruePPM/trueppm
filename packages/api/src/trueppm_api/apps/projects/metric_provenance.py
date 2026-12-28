@@ -751,7 +751,7 @@ def forecast_commitment_facts(
     p80: date | str | None,
     p80_at_day_start: bool | None,
     calendar_for: Callable[[], Any] | None,
-    baseline_commitment: tuple[date, bool | None] | None | EllipsisType = ...,
+    baseline_commitment: tuple[date, bool | None] | EllipsisType | None = ...,
 ) -> dict[str, Any]:
     """The commitment, the P80 delta against it, and the definitions for the forecast.
 
