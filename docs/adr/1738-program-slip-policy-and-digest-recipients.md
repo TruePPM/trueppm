@@ -50,7 +50,7 @@ buys nothing.
 A cross-project link is only possible inside one program (ADR-0120 D1), so there is one policy and
 no side to pick. It is read per write; there is no cache to go stale.
 
-### A5. Every door calls one function
+### A5. Every door that makes a new link calls one function
 
 `cross_project_slip.refuse_slipping_predecessor` runs in `DependencySerializer.validate` for a create
 or a re-point, which covers the single endpoint, `tasks/bulk/`, paste-many, task placement and any
@@ -61,7 +61,20 @@ Imports, templates and seeds write rows directly. Each links tasks of one projec
 is creating, so the policy cannot apply. A test lists those writers and fails on a new one. Sync
 upload does not carry dependencies.
 
-Existing links are never touched. A lag or type edit is not a new link.
+Existing links are never touched, so three cases skip the check on purpose:
+
+- **A lag or type edit** is not a new link.
+- **Accepting a link that such an edit sent back.** ADR-0120 D2 returns an accepted link to pending
+  when the editor does not schedule the successor's project. Checking the policy there would disable
+  a working link for as long as the predecessor is late. `Dependency.previously_accepted` records
+  that the link was accepted between the same two tasks. It is a column because history rows are
+  purged after `HISTORY_RETENTION_DAYS`. Accepting or re-pointing the link clears it. The migration
+  marks links already waiting at upgrade from the history that remains.
+- **A restore from the trash.** `revive_dependency_tombstones` calls no policy check: the link existed
+  before and comes back as it was. One that was still pending returns pending, and accepting it is
+  checked like any proposal.
+
+Deleting a link and making it again is a new link.
 
 ### A6. What a refusal discloses
 
@@ -144,5 +157,5 @@ Nothing recommends or makes a scheduling decision.
 
 - A program already set to `block` starts refusing on upgrade. That is what the setting said; the
   changelog calls it out.
-- The model's enum label still reads "Block & escalate" in Django admin and the OpenAPI description.
-  Changing it is a migration on `projects` and is left for the next change there.
+- The enum label becomes "Block new links" in Django admin and the OpenAPI description. The stored
+  value stays `block`.

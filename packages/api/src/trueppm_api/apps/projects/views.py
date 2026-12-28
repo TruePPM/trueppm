@@ -11460,9 +11460,13 @@ class DependencyViewSet(
         if accept:
             # Accepting is what makes the link bind, so the program's "block" slip policy
             # applies here too (ADR-1738). The proposal stays pending; declining it, or
-            # accepting it once the predecessor recovers, both remain open.
-            refuse_slipping_predecessor(dependency.predecessor, dependency.successor)
+            # accepting it once the predecessor recovers, both remain open. A link that
+            # was already accepted and is pending only because its lag or type changed is
+            # an existing link, which the policy never touches.
+            if not dependency.previously_accepted:
+                refuse_slipping_predecessor(dependency.predecessor, dependency.successor)
             dependency.pending_acceptance = False
+            dependency.previously_accepted = False
             dependency.accepted_by = request.user
             dependency.accepted_at = timezone.now()
             dependency.save()

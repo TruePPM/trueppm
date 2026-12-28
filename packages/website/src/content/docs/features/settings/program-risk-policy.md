@@ -18,16 +18,16 @@ The page has three parts:
 
 This is intra-program only. The policy governs dependencies *between projects inside the same program*. Cross-program and portfolio coordination is out of scope — that is an Enterprise concern.
 
-<!-- TODO(#722): screenshot — Program Settings → Risk & deps policy page showing the read-only risk matrix, the slip-propagation radio group, and the escalation-days input. -->
+<!-- TODO(#722): screenshot — Program Settings → Risk & deps policy page showing the read-only risk matrix, the slip-propagation radio group, and the days input. -->
 
 ## Permissions
 
 | Action | Minimum role |
 |--------|-------------|
 | View the risk policy | Program Viewer |
-| Change the slip policy or escalation days | Program Manager |
+| Change the slip policy or the slip threshold | Program Manager |
 
-A program Viewer sees the page in read-only mode. Only a Program Manager or above can change the slip policy or the escalation window.
+A program Viewer sees the page in read-only mode. Only a Program Manager or above can change either.
 
 ## The risk matrix is read-only here
 
@@ -55,7 +55,7 @@ If you want **Block new links** to protect a handoff, [capture a baseline](/feat
 
 **Block new links** applies wherever a link can be made: the schedule, the task drawer, bulk edits, paste, and the API. It also applies when a downstream team accepts a proposed link: the proposal stays pending, and they can accept it once the predecessor is back on plan or decline it now.
 
-It never touches links that already exist. They keep driving dates, and you can still change their lag or type.
+It never touches links that already exist. They keep driving dates, and you can still change their lag or type. If a change of lag or type sends an accepted link back to the downstream team, they can accept it again even while the predecessor is late. A link that comes back when you restore a task or project from the trash is an existing link too. Deleting a link and adding it again makes a new one.
 
 The refusal does not name the late task, its project or its dates, because the person proposing the link may not have access to that project.
 

@@ -98679,7 +98679,7 @@
                                 "$ref": "#/components/schemas/SlipPropagationEnum"
                             }
                         ],
-                        "description": "What the program does when a cross-project link's predecessor is slipping. none: nothing is measured or shown. warn: links are allowed and the overview counts the ones waiting on a slipping task. block: as warn, and creating or accepting a link onto a slipping predecessor is refused with 422 cross_project_slip_blocked. Existing links are never removed.\n\n* `none` - No action\n* `warn` - Warn only\n* `block` - Block & escalate"
+                        "description": "What the program does when a cross-project link's predecessor is slipping. none: nothing is measured or shown. warn: links are allowed and the overview counts the ones waiting on a slipping task. block: as warn, and creating or accepting a link onto a slipping predecessor is refused with 422 cross_project_slip_blocked. Existing links are never removed.\n\n* `none` - No action\n* `warn` - Warn only\n* `block` - Block new links"
                     },
                     "escalation_days": {
                         "type": "integer",
@@ -103328,7 +103328,7 @@
                                 "$ref": "#/components/schemas/SlipPropagationEnum"
                             }
                         ],
-                        "description": "What the program does when a cross-project link's predecessor is slipping. none: nothing is measured or shown. warn: links are allowed and the overview counts the ones waiting on a slipping task. block: as warn, and creating or accepting a link onto a slipping predecessor is refused with 422 cross_project_slip_blocked. Existing links are never removed.\n\n* `none` - No action\n* `warn` - Warn only\n* `block` - Block & escalate"
+                        "description": "What the program does when a cross-project link's predecessor is slipping. none: nothing is measured or shown. warn: links are allowed and the overview counts the ones waiting on a slipping task. block: as warn, and creating or accepting a link onto a slipping predecessor is refused with 422 cross_project_slip_blocked. Existing links are never removed.\n\n* `none` - No action\n* `warn` - Warn only\n* `block` - Block new links"
                     },
                     "escalation_days": {
                         "type": "integer",
@@ -114190,7 +114190,7 @@
                     "block"
                 ],
                 "type": "string",
-                "description": "* `none` - No action\n* `warn` - Warn only\n* `block` - Block & escalate",
+                "description": "* `none` - No action\n* `warn` - Warn only\n* `block` - Block new links",
                 "x-trueppm-enum": "open"
             },
             "RiskStatusEnum": {
@@ -118238,7 +118238,7 @@
                     "block"
                 ],
                 "type": "string",
-                "description": "* `none` - No action\n* `warn` - Warn only\n* `block` - Block & escalate",
+                "description": "* `none` - No action\n* `warn` - Warn only\n* `block` - Block new links",
                 "x-trueppm-enum": "open"
             },
             "SourceKindEnum": {

@@ -15,10 +15,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.projects.backfill import mark_previously_accepted_dependencies
 from trueppm_api.apps.projects.cross_project_slip import predecessor_slip_days
 from trueppm_api.apps.projects.models import (
     Baseline,
@@ -29,6 +31,7 @@ from trueppm_api.apps.projects.models import (
     Project,
     SlipPropagation,
     Task,
+    cascade_project_children_soft_delete,
 )
 
 START = date(2030, 3, 4)
@@ -224,6 +227,133 @@ def test_existing_links_survive_and_stay_editable(world: dict[str, Any]) -> None
     assert (edge.is_deleted, edge.pending_acceptance, edge.lag) == (False, False, 4)
 
 
+def _upstream_scheduler(world: dict[str, Any]) -> Any:
+    """Schedules project A only, so an edit of theirs needs project B's consent again."""
+    user = _user("upstream")
+    ProjectMembership.objects.create(project=world["a"], user=user, role=Role.SCHEDULER)
+    ProgramMembership.objects.create(program=world["program"], user=user, role=Role.VIEWER)
+    return user
+
+
+@pytest.mark.parametrize("terms", [{"lag": 4}, {"dep_type": "FF"}])
+def test_an_accepted_link_sent_back_by_an_edit_can_be_accepted_again(
+    world: dict[str, Any], terms: dict[str, Any]
+) -> None:
+    edge = Dependency.objects.create(predecessor=world["pred"], successor=world["succ"])
+    upstream = _client(_upstream_scheduler(world))
+    assert upstream.patch(f"{URL}{edge.pk}/", terms, format="json").status_code == 200
+    edge.refresh_from_db()
+    assert edge.pending_acceptance is True
+    # A second edit while it waits does not lose the fact that it was accepted.
+    assert upstream.patch(f"{URL}{edge.pk}/", {"lag": 9}, format="json").status_code == 200
+    # Nor does the purge of old history rows.
+    Dependency.history.filter(id=edge.pk).delete()
+
+    r = _client(world["both"]).post(f"{URL}{edge.pk}/accept/")
+    assert r.status_code == 200, r.data
+    edge.refresh_from_db()
+    assert (edge.pending_acceptance, edge.previously_accepted) == (False, False)
+
+
+def test_editing_a_proposal_nobody_accepted_does_not_exempt_it(world: dict[str, Any]) -> None:
+    edge = _pending(world)
+    for user in (_upstream_scheduler(world), world["both"]):
+        r = _client(user).patch(f"{URL}{edge.pk}/", {"lag": edge.lag + 1}, format="json")
+        assert r.status_code == 200, r.data
+        edge.refresh_from_db()
+    assert (edge.pending_acceptance, edge.previously_accepted) == (True, False)
+    assert _client(world["both"]).post(f"{URL}{edge.pk}/accept/").status_code == 422
+
+
+def test_repointing_a_sent_back_link_makes_it_new_again(world: dict[str, Any]) -> None:
+    """The exemption belongs to one pair of tasks, not to the row."""
+    edge = Dependency.objects.create(predecessor=world["pred"], successor=world["succ"])
+    upstream = _client(_upstream_scheduler(world))
+    assert upstream.patch(f"{URL}{edge.pk}/", {"lag": 4}, format="json").status_code == 200
+    other = Task.objects.create(project=world["a"], name="other", duration=1)
+    r = upstream.patch(f"{URL}{edge.pk}/", {"predecessor": str(other.pk)}, format="json")
+    assert r.status_code == 200, r.data
+    BaselineTask.objects.create(
+        baseline=world["baseline"], task_id=other.pk, task_name="", finish=PLANNED, duration=1
+    )
+    Task.objects.filter(pk=other.pk).update(early_finish=PLANNED + timedelta(days=9))
+
+    assert _client(world["both"]).post(f"{URL}{edge.pk}/accept/").status_code == 422
+    edge.refresh_from_db()
+    assert (edge.pending_acceptance, edge.previously_accepted) == (True, False)
+
+
+def test_upgrade_marks_links_already_sent_back_and_not_plain_proposals(
+    world: dict[str, Any],
+) -> None:
+    sent_back = Dependency.objects.create(predecessor=world["pred"], successor=world["succ"])
+    sent_back.pending_acceptance = True
+    sent_back.save()
+    other = Task.objects.create(project=world["b"], name="B2", duration=1)
+    proposal = Dependency.objects.create(
+        predecessor=world["pred"], successor=other, pending_acceptance=True
+    )
+    # Accepted once, but between a different pair of tasks.
+    elsewhere = Task.objects.create(project=world["b"], name="B3", duration=1)
+    moved = Dependency.objects.create(predecessor=world["pred"], successor=elsewhere)
+    moved.successor = Task.objects.create(project=world["b"], name="B4", duration=1)
+    moved.pending_acceptance = True
+    moved.save()
+
+    mark_previously_accepted_dependencies(django_apps, None)
+
+    for edge, expected in ((sent_back, True), (proposal, False), (moved, False)):
+        edge.refresh_from_db()
+        assert edge.previously_accepted is expected
+
+
+@pytest.mark.parametrize("what", ["task", "project"])
+@pytest.mark.parametrize("pending", [False, True])
+def test_a_restore_brings_a_link_back_as_it_was(
+    world: dict[str, Any], what: str, pending: bool
+) -> None:
+    """A restored link is an existing link: allowed under block, its consent unchanged."""
+    ProjectMembership.objects.filter(project=world["a"], user=world["both"]).update(role=Role.OWNER)
+    edge = Dependency.objects.create(
+        predecessor=world["pred"], successor=world["succ"], pending_acceptance=pending
+    )
+    client = _client(world["both"])
+    url = f"/api/v1/tasks/{world['pred'].pk}/"
+    if what == "project":
+        url = f"/api/v1/projects/{world['a'].pk}/"
+    assert client.delete(url).status_code in (200, 202, 204)
+    if what == "project":
+        cascade_project_children_soft_delete(world["a"].pk)
+    edge.refresh_from_db()
+    assert edge.is_deleted is True
+
+    r = client.post(f"{url}restore/")
+    assert r.status_code == 200, r.data
+    edge.refresh_from_db()
+    assert (edge.is_deleted, edge.pending_acceptance) == (False, pending)
+    if pending:
+        # Still a proposal, so accepting it is still a new link.
+        assert predecessor_slip_days([world["pred"].pk]) == {world["pred"].pk: 5}
+        assert client.post(f"{URL}{edge.pk}/accept/").status_code == 422
+
+
+@pytest.mark.parametrize("policy", [SlipPropagation.BLOCK, SlipPropagation.NONE])
+def test_neither_programs_policy_governs_a_link_across_programs(
+    world: dict[str, Any], policy: str
+) -> None:
+    """Links stay inside one program, so the refusal is that rule and never the slip."""
+    other = Program.objects.create(
+        name="Other", risk_slip_propagation=policy, risk_escalation_days=1
+    )
+    Project.objects.filter(pk=world["b"].pk).update(program=other)
+    _policy(world, policy)
+    r = _create(world)
+    assert r.status_code == 400, r.data
+    assert "same program" in json.dumps(r.json()).lower()
+    assert CODE not in json.dumps(r.json())
+    assert not Dependency.objects.exists()
+
+
 def test_a_link_inside_one_project_is_not_governed(world: dict[str, Any]) -> None:
     sibling = Task.objects.create(project=world["a"], name="A2", duration=1)
     r = _client(world["both"]).post(
@@ -339,7 +469,9 @@ def test_overview_cost_does_not_grow_with_links(
 #: Every module that builds a ``projects.Dependency`` row without ``DependencySerializer``.
 #: Each links tasks of one project, or of a program it has just created (whose policy is the
 #: default ``warn``), or never saves the row. A new entry must call
-#: ``refuse_slipping_predecessor`` or belong to one of those three.
+#: ``refuse_slipping_predecessor`` or belong to one of those three. A restore from the trash
+#: (``models.revive_dependency_tombstones``) builds no row, so it is not listed: it brings an
+#: existing link back, which the policy allows.
 _DIRECT_WRITERS = {
     "msproject/importer.py",  # one project
     "projects/project_templates.py",  # one new project

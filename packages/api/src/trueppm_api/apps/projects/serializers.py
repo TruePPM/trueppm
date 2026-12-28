@@ -11207,15 +11207,22 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         """Classify consent from the caller's role on the successor's project (C2).
 
         Scheduler+ there means the caller is the consenting team; anyone else
-        leaves the edge pending until that team accepts it.
+        leaves the edge pending until that team accepts it. ``previously_accepted`` is
+        cleared either way: these are the terms of a new or re-pointed edge.
         """
         if successor_role is not None and successor_role >= Role.SCHEDULER:
             return {
                 "pending_acceptance": False,
                 "accepted_by": request.user,
                 "accepted_at": timezone.now(),
+                "previously_accepted": False,
             }
-        return {"pending_acceptance": True, "accepted_by": None, "accepted_at": None}
+        return {
+            "pending_acceptance": True,
+            "accepted_by": None,
+            "accepted_at": None,
+            "previously_accepted": False,
+        }
 
     def _resolve_edit_consent(self, successor: Task) -> dict[str, Any]:
         """Re-run downstream consent for a change of terms on a cross-project edge.
@@ -11223,6 +11230,11 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         Applies the create path's accept-or-pending rule. The create path's
         eligibility checks are not repeated: the edge already exists and the
         viewset has already required Scheduler+ on its predecessor.
+
+        Reached only for an edge that is accepted now, so one that goes back to pending
+        is marked ``previously_accepted``: the program's "block" slip policy never
+        applies to an existing link, and accepting it again must stay possible while
+        its predecessor is late (ADR-1738).
         """
         from trueppm_api.apps.access.permissions import effective_project_role
 
@@ -11232,9 +11244,10 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             raise serializers.ValidationError(
                 "Cross-project dependencies can only be edited through the API."
             )
-        return self._consent_for_successor(
+        consent = self._consent_for_successor(
             request, effective_project_role(request, successor.project_id)
         )
+        return {**consent, "previously_accepted": consent["pending_acceptance"]}
 
     def _validate_span_with_lag(self, attrs: dict[str, Any], predecessor: Task) -> None:
         """Cumulative project-span guard (#1862).
@@ -11349,8 +11362,8 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
     ) -> dict[str, Any]:
         """Authorize a same-program cross-project edge and classify consent (ADR-0120 D2).
 
-        Returns ``{pending_acceptance, accepted_by, accepted_at}`` for the
-        viewset to apply on save. Raises a 400 for cross-*program* edges
+        Returns ``{pending_acceptance, accepted_by, accepted_at, previously_accepted}``
+        for the viewset to apply on save. Raises a 400 for cross-*program* edges
         (Enterprise boundary) and a 403 when the caller lacks the required read
         access or schedule authority.
 

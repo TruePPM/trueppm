@@ -16,7 +16,9 @@ finish or no forecast finish means there is no plan to be late against, so the t
 not slipping. Finished work is not slipping either: it can no longer move.
 
 Every door that creates or accepts a cross-project link calls
-:func:`refuse_slipping_predecessor`. A link that already exists is never touched.
+:func:`refuse_slipping_predecessor`. A link that already exists is never touched: that
+includes one a lag or type edit sent back for consent (``Dependency.previously_accepted``)
+and one that returns from the trash (``revive_dependency_tombstones``).
 """
 
 from __future__ import annotations
