@@ -252,9 +252,10 @@ bounds the longest dependency chain, not the task count, so parallel work no lon
 per task against a 2 GiB worker limit; 0.5 will improve that to about 13 KB per task,
 measured up to 16,000 tasks (#3831). In 0.4 every remote edit
 re-fetches the whole project for everyone watching. From 0.5 plain field, status, progress,
-duration, actual-date and single dependency edits will read back only the affected rows;
-planned-date, parent, order, sprint, owner, assignee and blocker edits will still re-fetch,
-as will a status change that opens or closes a task when overload flags can move, and any
+duration, actual-date, blocker and dependency edits, and owner or assignee edits on a small
+schedule, will read back only the affected rows; planned-date, parent, order and sprint edits
+will still re-fetch, as will an owner or assignee edit that can move more than 20 rows, a
+status change that opens or closes a task when overload flags can move, and any
 edit to a task in a sprint that targets a milestone (#4950). Overload flags on other rows will
 also be able to lag a duration or date change, including the schedule recalculation that follows
 it, until the next full load; that remainder is tracked on #4950. And a program with cross-project dependencies
