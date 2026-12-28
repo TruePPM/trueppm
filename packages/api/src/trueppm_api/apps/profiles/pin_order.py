@@ -73,7 +73,7 @@ def openable_pins(request: Request) -> QuerySet[UserPin]:
 
     in_project = Exists(
         ProjectMembership.objects.filter(
-            project=OuterRef("project_id"), user=user, is_deleted=False
+            project=OuterRef("project_id"), project__is_deleted=False, user=user, is_deleted=False
         )
     )
     return (
