@@ -1527,6 +1527,59 @@ export interface PeopleLoadResponse {
   definitions: { load_pct: string; over_allocated_count: string };
 }
 
+/** Why the capacity what-if has no grid (`GET /me/capacity-what-if/`, #4807). */
+export type CapacityWhatIfReason = PeopleLoadReason | 'no_roles' | 'no_people_in_role';
+
+/** The inputs the server used, every default filled in. */
+export interface CapacityWhatIfInputs {
+  role: string | null;
+  start: string;
+  /** The Monday the hire's first whole week starts. */
+  start_week: string;
+  ramp_weeks: number;
+  ramp_from_pct: number;
+  capacity_pct: number;
+  project_ids: string[];
+}
+
+export interface CapacityWhatIfRole {
+  role: string;
+  people_count: number;
+  over_person_weeks: number;
+}
+
+/** Person-weeks still over 100%, by cause. The first three add up to the "after" figure. */
+export interface CapacityWhatIfRemaining {
+  before_start: number;
+  seat_full: number;
+  other_projects: number;
+  /** People without the role; not part of `over_person_weeks`. */
+  other_roles: number;
+}
+
+/** One modeled hire over 13 weeks. Computed per request; nothing is stored. */
+export interface CapacityWhatIfResponse {
+  as_of: string;
+  window: { start: string; end: string };
+  weeks: string[];
+  scope: PeopleLoadResponse['scope'];
+  inputs: CapacityWhatIfInputs;
+  ignored_project_count: number;
+  roles: CapacityWhatIfRole[];
+  projects: { id: string; name: string }[];
+  /** `after` lists the same people in the same order. */
+  before: PeopleLoadPerson[];
+  after: PeopleLoadPerson[];
+  /** The modeled hire's own weeks; empty when there is no grid. */
+  seat: PeopleLoadCell[];
+  over_person_weeks: { before: number; after: number };
+  /** Null when the hire starts after the last week, or no week is computable. */
+  peak_after_start_pct: { before: number | null; after: number | null };
+  remaining: CapacityWhatIfRemaining;
+  reason: CapacityWhatIfReason | null;
+  definitions: { load_pct: string; over_person_weeks: string; peak_after_start_pct: string };
+}
+
 // ---------------------------------------------------------------------------
 // Allocation (ADR-1500): the booking check and save (POST /allocations/), the task
 // assignment check (GET /projects/{id}/assignment-check/) and the roster read

@@ -303,9 +303,11 @@ function paginateVerticalReport(
     signal?: AbortSignal;
     onProgress?: (p: ExportProgress) => void;
     textRuns: readonly PrintTextRun[];
+    appendix: readonly AppendixPage[];
   },
 ): ExportResult | null {
-  const { paper, pageW, pageH, fileName, destination, signal, onProgress, textRuns } = opts;
+  const { paper, pageW, pageH, fileName, destination, signal, onProgress, textRuns, appendix } =
+    opts;
   // Fit the full sheet width to the page; the body-height budget is one page MINUS the
   // reserved footer band (issue 1686), in img px — so content never runs into the
   // hairline/continued/counter furniture at the page bottom.
@@ -328,8 +330,10 @@ function paginateVerticalReport(
       scale,
     });
     onProgress?.({ phase: 'finalize', done: 1, total: 1 });
+    appendAppendix(pdf, appendix, pageW, pageH);
     const { byteSize, blobUrl } = finalizePdf(pdf, fileName, destination);
-    return { fileName, pageCount: 1, paper, destination, byteSize, canceled: false, blobUrl };
+    const pageCount = 1 + appendix.length;
+    return { fileName, pageCount, paper, destination, byteSize, canceled: false, blobUrl };
   }
 
   const canvas = document.createElement('canvas');
@@ -378,8 +382,10 @@ function paginateVerticalReport(
 
   if (signal?.aborted) return canceledResult(fileName, paper, destination);
   onProgress?.({ phase: 'finalize', done: total, total });
+  appendAppendix(pdf, appendix, pageW, pageH);
   const { byteSize, blobUrl } = finalizePdf(pdf, fileName, destination);
-  return { fileName, pageCount: placed, paper, destination, byteSize, canceled: false, blobUrl };
+  const pageCount = placed + appendix.length;
+  return { fileName, pageCount, paper, destination, byteSize, canceled: false, blobUrl };
 }
 
 /** Load a data-URL into an HTMLImageElement, resolving once decoded. */
@@ -398,6 +404,58 @@ function canceledResult(
   destination: ExportDestination,
 ): ExportResult {
   return { fileName, pageCount: 0, paper, destination, byteSize: 0, canceled: true, blobUrl: null };
+}
+
+/** One rasterized "Steering snapshot" appendix page (#2417). */
+interface AppendixPage {
+  dataUrl: string;
+  width: number;
+  height: number;
+  textRuns: readonly PrintTextRun[];
+}
+
+/** Rasterize the appendix nodes rendered beside the sheet; none for a plain export. */
+async function rasterizeAppendix(
+  node: HTMLElement,
+  toPng: (el: HTMLElement, options: { pixelRatio: number }) => Promise<string>,
+): Promise<AppendixPage[]> {
+  const pages: AppendixPage[] = [];
+  const nodes = node.parentElement?.querySelectorAll<HTMLElement>('[data-print-appendix]') ?? [];
+  for (const el of nodes) {
+    const dataUrl = await toPng(el, { pixelRatio: PIXEL_RATIO });
+    const img = await loadImage(dataUrl);
+    pages.push({
+      dataUrl,
+      width: img.width,
+      height: img.height,
+      textRuns: collectPrintTextRuns(el),
+    });
+  }
+  return pages;
+}
+
+/** Add each appendix page after the chart, shrunk to fit so nothing is clipped. */
+function appendAppendix(
+  pdf: unknown,
+  pages: readonly AppendixPage[],
+  pageW: number,
+  pageH: number,
+): void {
+  const p = pdf as PdfWriter;
+  for (const page of pages) {
+    const scale = Math.min(pageW / page.width, pageH / page.height);
+    p.addPage();
+    p.addImage(page.dataUrl, 'PNG', 0, 0, page.width * scale, page.height * scale);
+    stampTextLayerForPage(p, page.textRuns, PIXEL_RATIO, {
+      srcX: 0,
+      srcY: 0,
+      srcW: page.width,
+      srcH: page.height,
+      destX: 0,
+      destY: 0,
+      scale,
+    });
+  }
 }
 
 /**
@@ -484,10 +542,13 @@ interface PaginationContext {
   signal?: AbortSignal;
   onProgress?: (p: ExportProgress) => void;
   textRuns: readonly PrintTextRun[];
+  appendix: readonly AppendixPage[];
 }
 
 /** Assemble the success result once, so every strategy reports identically. */
-function finishedResult(ctx: PaginationContext, pageCount: number): ExportResult {
+function finishedResult(ctx: PaginationContext, chartPages: number): ExportResult {
+  appendAppendix(ctx.pdf, ctx.appendix, ctx.pageW, ctx.pageH);
+  const pageCount = chartPages + ctx.appendix.length;
   const { byteSize, blobUrl } = finalizePdf(ctx.pdf, ctx.fileName, ctx.destination);
   return {
     fileName: ctx.fileName,
@@ -738,6 +799,9 @@ export async function exportSchedulePdf(
   const textRuns = collectPrintTextRuns(node);
   setPrintDocumentMetadata(pdf, { title: fileName.replace(/\.pdf$/i, '') });
 
+  const appendix = await rasterizeAppendix(node, toPng);
+  if (signal?.aborted) return canceledResult(fileName, paper, destination);
+
   const ctx: PaginationContext = {
     pdf,
     img,
@@ -750,6 +814,7 @@ export async function exportSchedulePdf(
     signal,
     onProgress,
     textRuns,
+    appendix,
   };
 
   const banded = paginateWeekBands(ctx, node);
@@ -771,6 +836,7 @@ export async function exportSchedulePdf(
       signal,
       onProgress,
       textRuns,
+      appendix,
     });
     // Null only when no 2D context is available (before anything was placed) — fall
     // through to the plain bitmap-band path below.

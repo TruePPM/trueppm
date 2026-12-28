@@ -32,6 +32,7 @@ const V2_ONLY = [
   'HomeRoute',
   'WorkPage',
   'PeoplePage',
+  'WhatIfPage',
   'ForecastPage',
   'TimesheetApprovalQueue',
   'RatesPanel',

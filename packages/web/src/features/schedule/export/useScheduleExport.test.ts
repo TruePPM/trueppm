@@ -1,12 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { renderHook, act, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { useScheduleExport, type VisibleWindow } from './useScheduleExport';
-import type {
-  ExportProgress,
-  ExportResult,
-  ExportSchedulePdfOptions,
-} from './exportSchedulePdf';
+import type { ExportProgress, ExportResult, ExportSchedulePdfOptions } from './exportSchedulePdf';
+import type { SteeringSnapshot } from './steeringSnapshot';
 import type { Task, TaskLink } from '@/types';
 
 // The rasterize pipeline is exercised by exportSchedulePdf's own spec; here it is
@@ -58,6 +56,7 @@ function makeArgs(overrides: Partial<Parameters<typeof useScheduleExport>[0]> = 
     forecast: null,
     getVisibleWindow: (): VisibleWindow | null => ({ start: '2026-04-18', end: '2026-05-01' }),
     visibleWindowAvailable: true,
+    loadSteering: vi.fn(() => Promise.reject<SteeringSnapshot>(new Error('not used'))),
     ...overrides,
   };
 }
@@ -437,5 +436,53 @@ describe('useScheduleExport', () => {
     const plain = mountExport(makeArgs());
     act(() => plain.api.current.openDialog());
     expect(plain.api.current.options.includeArrows).toBe(true);
+  });
+});
+
+describe('useScheduleExport — steering snapshot preset (#2417)', () => {
+  const snapshot: SteeringSnapshot = {
+    headlineKind: 'cpm_monte_carlo',
+    velocity: null,
+    variance: null,
+    slipped: [],
+    truncated: false,
+    unsavedCount: 2,
+  };
+
+  it('renders only after the server read lands', async () => {
+    const read = deferred<SteeringSnapshot>();
+    exportMock.mockResolvedValue(pdfResult());
+    const { api } = mountExport(makeArgs({ loadSteering: () => read.promise }));
+    act(() => api.current.openDialog());
+    act(() => api.current.setOption('preset', 'steering'));
+    act(() => api.current.startExport());
+    await flush();
+    expect(exportMock).not.toHaveBeenCalled();
+    expect(api.current.printSurfaceMounted).toBe(false);
+
+    await act(async () => {
+      read.resolve(snapshot);
+      await read.promise;
+    });
+    await flush();
+    expect(exportMock).toHaveBeenCalledTimes(1);
+    expect(api.current.phase).toBe('success');
+  });
+
+  it.each([
+    [429, 'RATE_LIMITED'],
+    [503, 'SAVED_DATA_UNAVAILABLE'],
+  ])('fails the export, rather than omitting sections, on a %i read', async (status, code) => {
+    const failure = new AxiosError('read failed', undefined, undefined, undefined, {
+      status,
+    } as AxiosResponse);
+    const { api } = mountExport(makeArgs({ loadSteering: () => Promise.reject(failure) }));
+    act(() => api.current.openDialog());
+    act(() => api.current.setOption('preset', 'steering'));
+    act(() => api.current.startExport());
+    await flush();
+    expect(api.current.phase).toBe('error');
+    expect(api.current.error).toBe(code);
+    expect(exportMock).not.toHaveBeenCalled();
   });
 });

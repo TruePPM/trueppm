@@ -193,6 +193,10 @@ const PeoplePage = lazy(
   () => import('@/features/people/PeoplePage').then((m) => ({ default: m.PeoplePage })),
   { preload: 'shell', when: isShellV2 },
 );
+const WhatIfPage = lazy(
+  () => import('@/features/people/WhatIfPage').then((m) => ({ default: m.WhatIfPage })),
+  { preload: 'shell', when: isShellV2 },
+);
 const ForecastPage = lazy(
   () => import('@/features/shell2/ForecastPage').then((m) => ({ default: m.ForecastPage })),
   { preload: 'project', when: isShellV2 },
@@ -1154,6 +1158,18 @@ export const routes: RouteObject[] = [
                   </LocationAreaGate>
                 ),
                 handle: { title: 'People' } satisfies RouteHandle,
+              },
+              // "What if we hire one more": inputs in the query, nothing stored (#4807).
+              {
+                path: 'people/what-if',
+                element: (
+                  <LocationAreaGate>
+                    <Suspense fallback={<RouteLoadingFallback />}>
+                      <WhatIfPage />
+                    </Suspense>
+                  </LocationAreaGate>
+                ),
+                handle: { title: 'What if we hire one more?' } satisfies RouteHandle,
               },
               // Workspace Agents — every agent the person can see, and the control
               // plane for their own (#4757, #4814). The shell v2 rail always links here.

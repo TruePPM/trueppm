@@ -1208,3 +1208,21 @@ describe('exportSchedulePdf — vertical pagination behavior (ADR-0276)', () => 
     expect(addImage.mock.calls[0][5]).toBeCloseTo(120 * scale, 1);
   });
 });
+
+describe('exportSchedulePdf — steering appendix (#2417)', () => {
+  it('adds each appendix node as its own page after the chart', async () => {
+    stubImage(800, 400);
+    const host = document.createElement('div');
+    const node = host.appendChild(document.createElement('div'));
+    for (let i = 0; i < 2; i++) {
+      host.appendChild(document.createElement('div')).setAttribute('data-print-appendix', '');
+    }
+
+    const result = await exportSchedulePdf(node, { fileName: 'pack.pdf' });
+
+    expect(toPng).toHaveBeenCalledTimes(3);
+    expect(addPage).toHaveBeenCalledTimes(2);
+    expect(addImage).toHaveBeenCalledTimes(3);
+    expect(result.pageCount).toBe(3);
+  });
+});

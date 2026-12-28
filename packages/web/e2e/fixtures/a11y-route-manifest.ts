@@ -169,6 +169,11 @@ export const A11Y_ROUTE_MANIFEST: readonly ManifestEntry[] = [
       'axe-finding: listitem (serious): `<li>` rows rendered outside a `<ul>`/`<ol>` parent. Issue: #5416',
   },
   {
+    route: '/people/what-if',
+    waiver:
+      'covered: needs the shell_v2 flag; e2e/shell-v2-people-what-if.spec.ts runs axe on it (desktop, dark, phone)',
+  },
+  {
     route: '/projects/:projectId/resources/allocation',
     waiver:
       'axe-finding: aria-hidden-focus, aria-required-parent, color-contrast (all serious): focusable "Close overallocation" button inside aria-hidden content; `role="tab"` button without a tablist parent; 3.14:1 grey 12px text on white. Issue: #5417',

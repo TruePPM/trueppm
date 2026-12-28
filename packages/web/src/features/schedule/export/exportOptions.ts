@@ -12,7 +12,11 @@ export type ExportLayoutChoice = 'gantt' | 'report';
 /** Timeline range: whole schedule, or the currently-scrolled viewport window. */
 export type ExportRangeChoice = 'full' | 'visible';
 
+/** What the export is for. `steering` adds the "why the dates moved" pack (#2417). */
+export type ExportPresetChoice = 'chart' | 'steering';
+
 export interface ScheduleExportOptions {
+  preset: ExportPresetChoice;
   layout: ExportLayoutChoice;
   paper: SchedulePaper;
   range: ExportRangeChoice;
@@ -29,6 +33,7 @@ export interface ScheduleExportOptions {
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ScheduleExportOptions = {
+  preset: 'chart',
   layout: 'gantt',
   paper: 'letter',
   range: 'full',

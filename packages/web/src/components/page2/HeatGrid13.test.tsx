@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { HeatGrid13 } from './HeatGrid13';
 import { HEAT_SEAT_MARK, HEAT_START_MARK } from './heatGridMarks';
@@ -20,9 +20,9 @@ describe('HeatGrid13', () => {
         rows={[{ id: 'a', name: 'Ana Lee', loads: loads([100, 101, null]) }]}
       />,
     );
-    const table = screen.getByRole('table', { name: 'Team load' });
+    const table = screen.getByRole('grid', { name: 'Team load' });
     expect(within(table).getAllByRole('columnheader')).toHaveLength(14);
-    const cells = within(table).getAllByRole('cell');
+    const cells = within(table).getAllByRole('gridcell');
     expect(cells).toHaveLength(13);
     expect(cells[0]).toHaveAttribute('data-band', '80-100');
     expect(cells[1]).toHaveAttribute('data-band', '101-115');
@@ -43,7 +43,7 @@ describe('HeatGrid13', () => {
     );
     const seat = screen.getByRole('row', { name: /Backend engineer \(modeled seat\)/ });
     expect(seat).toHaveAttribute('data-modeled', 'true');
-    const cells = within(seat).getAllByRole('cell');
+    const cells = within(seat).getAllByRole('gridcell');
     expect(cells[2]).toHaveAttribute('data-start', 'true');
     expect(cells[2].querySelector('[data-mark="start"]')).toHaveClass(
       ...HEAT_START_MARK.split(' '),
@@ -73,6 +73,56 @@ describe('HeatGrid13', () => {
   it('says so instead of drawing an empty table', () => {
     render(<HeatGrid13 label="Team load" weeks={WEEKS} rows={[]} />);
     expect(screen.getByText('No one to show in these weeks.')).toBeInTheDocument();
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+
+  it('moves one tab stop between cells with the arrow, Home and End keys', () => {
+    render(
+      <HeatGrid13
+        label="Team load"
+        weeks={WEEKS}
+        rows={[{ id: 'a', name: 'Ana Lee', loads: loads([140]) }]}
+        modeledSeat={{ id: 'seat', name: 'Backend engineer', loads: loads([null]) }}
+      />,
+    );
+    const cells = screen.getAllByRole('gridcell');
+    expect(cells.filter((c) => c.tabIndex === 0)).toEqual([cells[0]]);
+    act(() => cells[0].focus());
+    fireEvent.keyDown(cells[0], { key: 'ArrowRight' });
+    expect(cells[1]).toHaveFocus();
+    fireEvent.keyDown(cells[1], { key: 'ArrowDown' });
+    expect(cells[14]).toHaveFocus();
+    fireEvent.keyDown(cells[14], { key: 'End' });
+    expect(cells[25]).toHaveFocus();
+    fireEvent.keyDown(cells[25], { key: 'ArrowRight' });
+    expect(cells[25]).toHaveFocus();
+    fireEvent.keyDown(cells[25], { key: 'Home', ctrlKey: true });
+    expect(cells[0]).toHaveFocus();
+    expect(cells.filter((c) => c.tabIndex === 0)).toEqual([cells[0]]);
+  });
+
+  it('marks work booked with no capacity as over, and an estimate with a glyph and words', () => {
+    render(
+      <HeatGrid13
+        label="Team load"
+        weeks={WEEKS}
+        legend={false}
+        rows={[
+          {
+            id: 'a',
+            name: 'Ana Lee',
+            loads: loads([null, 100]),
+            over: [true],
+            estimated: [false, true],
+          },
+        ]}
+      />,
+    );
+    const cells = screen.getAllByRole('gridcell');
+    expect(cells[0]).toHaveAttribute('data-band', 'gt115');
+    expect(cells[0]).toHaveTextContent('▲ –no capacity over-allocated');
+    expect(cells[1]).toHaveTextContent('≈100% includes a full-time estimate');
+    expect(cells[1]).not.toHaveTextContent('▲');
+    expect(screen.queryByRole('list', { name: 'Load legend' })).toBeNull();
   });
 });

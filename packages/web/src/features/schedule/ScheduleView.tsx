@@ -237,6 +237,7 @@ import { computeCadenceSegments, computeSprintBands, emptySprintWindows } from '
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { SchedulePrintLayout } from './export/SchedulePrintLayout';
 import { useScheduleExport } from './export/useScheduleExport';
+import { loadSteeringSnapshot } from './export/steeringSnapshot';
 import { ScheduleExportDialog } from './export/ScheduleExportDialog';
 import { ShareViewDialog } from '@/features/share/ShareViewDialog';
 import {
@@ -3137,6 +3138,7 @@ export function ScheduleView() {
     visibleWindowAvailable: engine?.scales != null,
     // WYSIWYG: if dependency lines are hidden in-app, open export with arrows off (#2097).
     initialArrows: chartPrefs.dependencyLinesVisible,
+    loadSteering: () => loadSteeringSnapshot(seedQueryClient, projectIdUndef ?? ''),
   });
   const { openDialog: openExportDialog, canExport: canExportSchedule } = scheduleExport;
 
@@ -6416,6 +6418,7 @@ function ScheduleOverlayLayer({
             includeArrows={scheduleExport.options.includeArrows}
             includeOwnerColumn={scheduleExport.options.includeOwnerColumn}
             includeCpSummary={scheduleExport.options.includeCpSummary}
+            steering={scheduleExport.steering}
           />
         </div>
       )}

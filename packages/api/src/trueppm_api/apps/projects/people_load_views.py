@@ -8,6 +8,7 @@ over the viewer's scope instead of summing per-project loads in the browser.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import uuid
 from typing import Any, cast
@@ -136,6 +137,79 @@ class PeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
     definitions = definitions_field_by_field("PeopleLoadDefinitions", PEOPLE_LOAD_DEFINED)
 
 
+@dataclasses.dataclass(frozen=True)
+class PeopleLoadScope:
+    """The projects whose per-person load one viewer may read, and what was left out.
+
+    Attributes:
+        project_ids: Projects that pass both gates; the only ones ever counted.
+        schedulable_count: Projects that pass gate 1 (Scheduler or above).
+        candidate_count: Live, non-draft projects the viewer holds any role on.
+        program_id: The program the scope was narrowed to, if any.
+    """
+
+    project_ids: list[str]
+    schedulable_count: int
+    candidate_count: int
+    program_id: uuid.UUID | None
+
+    @property
+    def all_withheld(self) -> bool:
+        """Scheduler or above somewhere, but every such team withholds its capacity signal."""
+        return not self.project_ids and self.schedulable_count > 0
+
+    def as_payload(self) -> dict[str, Any]:
+        """The ``scope`` block of the response (:class:`_PeopleLoadScopeSerializer`)."""
+        return {
+            "project_count": len(self.project_ids),
+            "withheld_project_count": self.candidate_count - len(self.project_ids),
+            # Only the projects dropped by gate 2: the one cause the viewer's
+            # team can fix by sharing its signal. The UI copy rests on this.
+            "capacity_withheld_project_count": self.schedulable_count - len(self.project_ids),
+            "program_id": str(self.program_id) if self.program_id else None,
+        }
+
+
+def people_load_scope(request: Request, program: uuid.UUID | None = None) -> PeopleLoadScope:
+    """Resolve the projects whose per-person load the requester may read.
+
+    The one population behind the People capacity view and the capacity what-if, so
+    neither can show a person or a number the other would withhold. See
+    :class:`MePeopleLoadView` for why each gate exists.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership, Role
+    from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
+    from trueppm_api.apps.projects.signal_privacy_services import can_read_signal_for_projects
+
+    memberships = ProjectMembership.objects.filter(
+        # IsAuthenticated has resolved the caller; narrow django-stubs' ``int | None``.
+        user_id=cast("int", request.user.pk),
+        is_deleted=False,
+        project__is_deleted=False,
+    )
+    if program is not None:
+        memberships = memberships.filter(project__program_id=program)
+    roles = {
+        str(pid): role
+        for pid, role in exclude_draft_projects(memberships).values_list("project_id", "role")
+    }
+    candidate_ids = list(roles)
+    # Gate 1, the per-project owner's own gate: ``/projects/{id}/utilization/``
+    # is Scheduler+ (the Resource Manager band), so a Member or Viewer of a
+    # project must not read its per-person load through this lens either.
+    schedulable = [pid for pid in candidate_ids if roles[pid] >= Role.SCHEDULER]
+    # Gate 2, the ADR-0104 ``capacity`` signal the sprint panel's member rows
+    # sit behind, so the two sinks of per-person capacity agree.
+    readable = can_read_signal_for_projects(request, schedulable, "capacity")
+    project_ids = [pid for pid in schedulable if readable.get(pid)]
+    return PeopleLoadScope(
+        project_ids=project_ids,
+        schedulable_count=len(schedulable),
+        candidate_count=len(candidate_ids),
+        program_id=program,
+    )
+
+
 def _parse_params(request: Request) -> tuple[datetime.date, int, uuid.UUID | None] | Response:
     """Validate ``week_start`` / ``weeks`` / ``program``; a 400 ``Response`` on bad input."""
     errors: dict[str, list[str]] = {}
@@ -234,11 +308,6 @@ class MePeopleLoadView(APIView):
         },
     )
     def get(self, request: Request) -> Response:
-        from trueppm_api.apps.access.models import ProjectMembership, Role
-        from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
-        from trueppm_api.apps.projects.signal_privacy_services import (
-            can_read_signal_for_projects,
-        )
         from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 
         parsed = _parse_params(request)
@@ -246,31 +315,11 @@ class MePeopleLoadView(APIView):
             return parsed
         week_start, weeks, program = parsed
 
-        memberships = ProjectMembership.objects.filter(
-            # IsAuthenticated has resolved the caller; narrow django-stubs' ``int | None``.
-            user_id=cast("int", request.user.pk),
-            is_deleted=False,
-            project__is_deleted=False,
-        )
-        if program is not None:
-            memberships = memberships.filter(project__program_id=program)
-        roles = {
-            str(pid): role
-            for pid, role in exclude_draft_projects(memberships).values_list("project_id", "role")
-        }
-        candidate_ids = list(roles)
-        # Gate 1, the per-project owner's own gate: ``/projects/{id}/utilization/``
-        # is Scheduler+ (the Resource Manager band), so a Member or Viewer of a
-        # project must not read its per-person load through this lens either.
-        schedulable = [pid for pid in candidate_ids if roles[pid] >= Role.SCHEDULER]
-        # Gate 2, the ADR-0104 ``capacity`` signal the sprint panel's member rows
-        # sit behind, so the two sinks of per-person capacity agree.
-        readable = can_read_signal_for_projects(request, schedulable, "capacity")
-        project_ids = [pid for pid in schedulable if readable.get(pid)]
+        scope = people_load_scope(request, program)
 
         # Gate 1 leaves only projects where the caller is Scheduler or above.
-        payload = compute_people_load(project_ids, week_start, weeks, access=EVERY_BASELINE)
-        if not project_ids and schedulable:
+        payload = compute_people_load(scope.project_ids, week_start, weeks, access=EVERY_BASELINE)
+        if scope.all_withheld:
             # An Owner/Admin whose every project withholds the capacity signal is
             # not "without a role": say so, so the UI does not tell them to ask
             # for a role they already hold.
@@ -279,14 +328,7 @@ class MePeopleLoadView(APIView):
             {
                 "as_of": timezone.now().isoformat(),
                 **payload,
-                "scope": {
-                    "project_count": len(project_ids),
-                    "withheld_project_count": len(candidate_ids) - len(project_ids),
-                    # Only the projects dropped by gate 2: the one cause the viewer's
-                    # team can fix by sharing its signal. The UI copy rests on this.
-                    "capacity_withheld_project_count": len(schedulable) - len(project_ids),
-                    "program_id": str(program) if program else None,
-                },
+                "scope": scope.as_payload(),
                 "definitions": definitions_by_field(PEOPLE_LOAD_DEFINED),
             },
             status=status.HTTP_200_OK,

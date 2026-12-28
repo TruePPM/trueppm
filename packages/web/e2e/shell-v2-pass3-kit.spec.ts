@@ -101,7 +101,8 @@ test.describe('shell v2 Pass 3 primitives at phone width', () => {
 
   test('the grid name column stays on top when scrolled sideways', async ({ page }) => {
     await open(page);
-    const grid = page.getByRole('region', { name: 'Team load, next 13 weeks, scrollable' });
+    // The scroller is the grid's parent; the grid itself is as wide as its 13 weeks.
+    const grid = page.getByRole('grid', { name: 'Team load, next 13 weeks' }).locator('..');
     await grid.scrollIntoViewIfNeeded();
     expect(await grid.evaluate((el) => (el.scrollLeft = 200))).toBe(200);
     for (const header of await grid.locator('tbody th').all()) {
