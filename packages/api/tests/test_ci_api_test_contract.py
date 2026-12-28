@@ -161,3 +161,28 @@ def test_reuse_db_never_reaches_a_local_run() -> None:
         "--no-migrations would skip the data backfills the migrated template "
         "exists to carry, and would do it on every local run"
     )
+
+
+# ---------------------------------------------------------------------------
+# The second PostgreSQL version and the cross-browser run (#3669)
+# ---------------------------------------------------------------------------
+
+
+def test_pg17_job_runs_on_17_with_its_own_migrations(ci_config: dict[str, Any]) -> None:
+    job = ci_config["api:test:pg17"]
+    assert _postgres_service(job)["name"].startswith("postgres:17-alpine@sha256:")
+    # The api:testdb-dump artifact is a PostgreSQL 16 product; this job must
+    # migrate on 17 instead of loading it.
+    assert all(need.get("job") != "api:testdb-dump" for need in job["needs"])
+    assert any("manage.py migrate" in str(line) for line in job["before_script"])
+
+
+@pytest.mark.parametrize("name", ["api:test:pg17", "web:e2e:crossbrowser"])
+def test_compatibility_jobs_never_run_on_every_mr(ci_config: dict[str, Any], name: str) -> None:
+    """Scheduled, or manual on an MR. The support page says exactly this."""
+    rules = ci_config[name]["rules"]
+    assert any("SONAR_SCHEDULED" in rule["if"] and "when" not in rule for rule in rules)
+    for rule in rules:
+        if "schedule" not in rule["if"]:
+            assert rule["when"] == "manual"
+            assert rule["allow_failure"] is True

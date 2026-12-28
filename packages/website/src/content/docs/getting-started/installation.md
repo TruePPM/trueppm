@@ -80,7 +80,7 @@ Docker Compose is the fastest path to a running instance — every service start
 | [Single server with systemd](/administration/deployment/#single-server-with-systemd) | Production without Kubernetes |
 | [Scheduler library](#scheduler-library-only) | Embedding the CPM (Critical Path Method — the algorithm that computes task dates and the critical path) engine in your own app |
 
-Before you put a real program on it, read **[Deployment Sizing](/administration/sizing/#at-a-glance)** — a one-screen summary of how large a project and team TruePPM handles, and a checklist to hand your IT team, with the measured envelope behind it. The short version: plan on the Schedule view staying comfortable up to roughly **2,000 tasks** per project (about **1,000** on 0.4.0-beta.1, which does not turn off PostgreSQL's JIT compiler — the sizing page explains how to), and on a program's total task count, not just one project's, for schedule recalculation.
+Before you put a real program on it, read **[Deployment Sizing](/administration/sizing/#at-a-glance)** — a one-screen summary of how large a project and team TruePPM handles, and a checklist to hand your IT team, with the measured envelope behind it. For the database, cluster and browser versions TruePPM declares and tests, see [Supported Versions](/administration/supported-versions/). The short version: plan on the Schedule view staying comfortable up to roughly **2,000 tasks** per project (about **1,000** on 0.4.0-beta.1, which does not turn off PostgreSQL's JIT compiler — the sizing page explains how to), and on a program's total task count, not just one project's, for schedule recalculation.
 
 ---
 

@@ -10,8 +10,8 @@ import { previewPort } from './e2e/ports';
  *        Build first: `npm run build && npx playwright test`
  *
  * CI: web:e2e job builds the app then starts preview automatically via webServer.
- *     Uses Chromium only to keep CI runtime reasonable; add Firefox/WebKit when
- *     the test suite grows.
+ *     Chromium only. Firefox and WebKit run the golden-path specs through
+ *     playwright.crossbrowser.config.ts, on a schedule, not on every MR.
  *
  * Host: everything is pinned to 127.0.0.1 (not `localhost`). On macOS `localhost`
  * resolves to ::1 (IPv6) first and `vite preview` then binds IPv6-only, but

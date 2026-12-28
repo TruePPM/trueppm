@@ -1,6 +1,7 @@
 ---
 title: How this was built
 description: TruePPM is developed with heavy AI assistance and held to a harness that assumes the author — human or model — is unreliable. What actually blocks a merge, the practices that are unusual, the limits we will not paper over, and how to verify all of it yourself.
+documentedFor: "0.5"
 ---
 
 TruePPM is written with heavy AI assistance. That is worth saying plainly, because
@@ -214,6 +215,11 @@ real but recorded as none.
 
 ## The limits
 
+:::note[Ships in 0.5]
+The nightly Firefox and WebKit job named below will arrive with 0.5. CI for the
+0.4 releases used Chromium only.
+:::
+
 Any page like this that lists only strengths is marketing. These are the current gaps,
 stated because an evaluator will find them anyway and should find them here first:
 
@@ -230,8 +236,10 @@ stated because an evaluator will find them anyway and should find them here firs
   and serious WCAG violations globally; `moderate` findings are being ratcheted in
   route by route as each surface's audit fixes land. The commitment is WCAG 2.1 AA;
   the enforced floor has not reached it everywhere yet.
-- **One browser.** E2E runs on Chromium only, to keep CI time reasonable. Firefox and
-  WebKit are not yet covered.
+- **One browser on the merge gate.** The merge-blocking E2E suite runs on Chromium
+  only, to keep CI time reasonable. From 0.5 a nightly job will also run the sign-in,
+  board, and Schedule specs on Firefox and WebKit. That job will not block a merge. See
+  [Supported Versions](/administration/supported-versions/).
 - **Coverage instrumentation is deliberately narrowed.** Instrumenting the entire
   frontend source tree would drag historical untested surface into the denominator and
   push the reported number below the enforced floor. The two compensating gates

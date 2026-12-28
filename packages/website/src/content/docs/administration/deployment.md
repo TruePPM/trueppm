@@ -184,7 +184,8 @@ floor — the highest GA API the chart renders is `autoscaling/v2` (GA 1.23);
 `batch/v1` CronJob and `policy/v1` PodDisruptionBudget are both 1.21. The 1.27
 recommended above is a support-policy preference, not a technical requirement.
 Any Helm 3.2+ has the `lookup` function the chart's password helpers use; there
-is no 3.14-specific dependency.
+is no 3.14-specific dependency. [Supported Versions](/administration/supported-versions/)
+lists which of these versions CI exercises.
 
 **Good for:** production deployment, horizontal scaling, enterprise environments.
 
