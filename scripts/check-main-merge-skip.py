@@ -63,6 +63,7 @@ KEEP: dict[str, str] = {
     "helm:upgrade:helm4": "deploy drill, main-only helm 4 leg",
     "helm:demo": "deploy drill",
     "helm:walkthrough": "deploy drill",
+    "helm:restricted": "deploy drill",
     "helm:netpol": "deploy drill",
     "helm:cnpg-failover": "deploy drill",
     "helm:valkey-failover": "deploy drill",
