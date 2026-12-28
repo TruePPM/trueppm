@@ -36,6 +36,7 @@ from trueppm_api.apps.projects.models import (
     Program,
     ProgramImportJob,
     Project,
+    ProjectLifecycle,
     Task,
 )
 from trueppm_api.apps.projects.seed.exporter import export_program
@@ -704,6 +705,56 @@ def test_a_commitment_filed_while_a_token_delete_is_deciding_still_refuses_it() 
     assert statuses == [403]
     project.refresh_from_db()
     assert (project.is_deleted, project.commitment_date) == (False, COMMITMENT)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [({"lifecycle": ProjectLifecycle.ACTIVE}, 409), ({"is_deleted": True}, 404)],
+    ids=["committed", "deleted"],
+)
+def test_an_activation_that_waited_judges_the_project_it_locked(
+    change: dict[str, Any], expected: int
+) -> None:
+    """A commit or delete landing while the activation waits must not be overwritten."""
+    owner = User.objects.create_user(username="hb-activate-race", password="pw")
+    _program, project = _commitment_setup(owner)
+    Project.objects.filter(pk=project.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    old = Baseline.objects.create(project=project, name="old", is_active=False)
+    committed = Baseline.objects.create(project=project, name="v1", is_active=False)
+    Baseline.objects.filter(project=project).update(is_active=False)
+    Baseline.objects.filter(pk=committed.pk).update(is_active=True)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    statuses: list[int] = []
+
+    def activate() -> None:
+        try:
+            url = f"/api/v1/projects/{project.pk}/baselines/{old.pk}/activate/"
+            statuses.append(client.post(url).status_code)
+        finally:
+            connection.close()
+
+    worker = threading.Thread(target=activate)
+    with transaction.atomic():
+        Project.objects.filter(pk=project.pk).update(**change)
+        worker.start()
+        deadline = time.monotonic() + 15
+        blocked = False
+        while not blocked and worker.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_stat_clear_snapshot()")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE"
+                    " datname = current_database() AND wait_event_type = 'Lock')"
+                )
+                blocked = cursor.fetchone()[0]
+    worker.join(timeout=30)
+
+    assert blocked
+    assert statuses == [expected]
+    assert Baseline.objects.get(pk=committed.pk).is_active
+    assert not Baseline.objects.get(pk=old.pk).is_active
 
 
 @pytest.mark.django_db(transaction=True)

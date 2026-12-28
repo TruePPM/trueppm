@@ -10860,26 +10860,32 @@ class BaselineActivateView(IdempotencyMixin, APIView):
             Baseline, pk=baseline_pk, project_id=project_pk, is_deleted=False
         )
 
-        # ADR-1477 §5: on a committed plan the active baseline moves only through
-        # `baseline-decisions/`, which requires reasons and writes the trail row.
-        # Otherwise this route re-baselines with neither — the threat model's top
-        # risk. Drafts are unchanged.
-        if project.lifecycle == ProjectLifecycle.ACTIVE:
-            return Response(
-                {
-                    "code": "use_baseline_decision",
-                    "detail": (
-                        "This plan is committed. Take a new baseline through "
-                        "baseline-decisions/ so the change carries its reasons."
-                    ),
-                },
-                status=status.HTTP_409_CONFLICT,
+        with transaction.atomic():
+            # Serializes with a commit, with a token's project delete (which judges this
+            # baseline under the same lock, ADR-1464) and with a concurrent activation.
+            # The lifecycle is judged on the locked row: a copy read before the lock
+            # still says draft after the commit this request waited behind, and would
+            # swap the committed baseline out from under it.
+            locked = get_object_or_404(
+                Project.objects.select_for_update(), pk=project_pk, is_deleted=False
             )
 
-        with transaction.atomic():
-            # Serializes with a token's project delete, which judges this baseline under
-            # the same lock (ADR-1464), and with a concurrent activation.
-            Project.objects.select_for_update().filter(pk=project_pk).values_list("pk").first()
+            # ADR-1477 §5: on a committed plan the active baseline moves only through
+            # `baseline-decisions/`, which requires reasons and writes the trail row.
+            # Otherwise this route re-baselines with neither — the threat model's top
+            # risk. Drafts are unchanged.
+            if locked.lifecycle == ProjectLifecycle.ACTIVE:
+                return Response(
+                    {
+                        "code": "use_baseline_decision",
+                        "detail": (
+                            "This plan is committed. Take a new baseline through "
+                            "baseline-decisions/ so the change carries its reasons."
+                        ),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
             Baseline.objects.filter(project_id=project_pk, is_active=True).update(is_active=False)
             Baseline.objects.filter(pk=baseline_pk).update(is_active=True)
             baseline.refresh_from_db()

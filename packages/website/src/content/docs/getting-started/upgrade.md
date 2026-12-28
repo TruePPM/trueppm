@@ -321,22 +321,24 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
 - **API tokens can no longer write `health`.** A script that sets it will get a 403,
   and so will a token importing a program document that carries a health report, a
   commitment date or an active baseline.
-- **API tokens can no longer move the date health is measured against.** Two related paths
-  stay open ([#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584)): a token can move a
-  committed project out of its program and create a new one there, and can archive a
-  committed project. These calls will
+- **API tokens can no longer move the date health is measured against.** These calls will
   return a 403 for a token: committing a plan (`POST /projects/{id}/commit/`), activating
   a baseline, deleting the active baseline, and writing a program's `target_date`. So will
   moving a project between programs, or deleting, splitting or restoring a program, when
   that changes a project's commitment. Deleting a project will return a 403 for a token
   when the project has an active baseline, a commitment date or a program with a target
   date, and so will resetting the workspace while any project has one. A cleanup script
-  that deletes such projects needs a signed-in session. Loading, reloading and removing
-  bundled sample data stay open to a token. A token will also get a 403 when it re-imports a
-  program with `replace` and the program being replaced has a target date, or a project
-  in it has a commitment date or an active baseline: whatever the document says, the
-  rebuilt projects would lose them. Make these changes from a signed-in session. See
+  that deletes such projects needs a signed-in session. Loading and reloading bundled
+  sample data stay open to a token. Removing it stays open only if the sample's program
+  holds no committed project that is not sample data. A token will also get a 403 when it
+  re-imports a program with `replace` and the program being replaced has a target date, or
+  a project in it has a commitment date or an active baseline: whatever the document says,
+  the rebuilt projects would lose them. Make these changes from a signed-in session. See
   [Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
+  Two related paths stay open
+  ([#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584)): a token can move a committed
+  project out of its program and create a new one there, and can archive a committed
+  project.
 
 The migration (`projects.0218`) adds three columns to the project table and its history
 table, and changes no existing rows.
