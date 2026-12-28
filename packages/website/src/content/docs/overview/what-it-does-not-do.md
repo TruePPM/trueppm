@@ -176,9 +176,9 @@ recipients who are members of that project. See
 
 - **0.5:** the **project status update** —
   [#3425](https://gitlab.com/trueppm/trueppm/-/issues/3425) — as above, plus a
-  per-project rollup on the program Overview. Reading it from an MCP client as a
-  dedicated tool is tracked in
-  [#5405](https://gitlab.com/trueppm/trueppm/-/issues/5405).
+  per-project rollup on the program Overview, two read-only
+  [MCP tools](/features/mcp-server/) that return it, and an **Export** action in the
+  project header for a one-page project summary.
 - **0.8:** a generated draft of the narrative from the same snapshot
   ([#370](https://gitlab.com/trueppm/trueppm/-/issues/370)) — the report written for
   you, edited before it goes out.

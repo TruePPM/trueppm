@@ -150,6 +150,56 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       );
     });
 
+    for (const shellV2 of [true, false]) {
+      test(`Export downloads the project summary${shellV2 ? '' : ' in the default shell'} (#1200)`, async ({
+        page,
+      }, testInfo) => {
+        await setup(page);
+        // Runs after the script `setup` adds, so this value is the one the app reads.
+        await page.addInitScript((on) => {
+          localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: on }));
+        }, shellV2);
+        const sizes: (string | null)[] = [];
+        await page.route(`**/api/v1/projects/${PROJECT_ID}/summary/pdf/**`, (route) => {
+          sizes.push(new URL(route.request().url()).searchParams.get('size'));
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/pdf',
+            headers: { 'Content-Disposition': 'attachment; filename="ATL-summary-a4.pdf"' },
+            body: '%PDF-1.4',
+          });
+        });
+        await page.goto(`/projects/${PROJECT_ID}/overview`);
+        await expect(page.getByTestId('shell2')).toHaveCount(shellV2 ? 1 : 0);
+        await page.getByRole('button', { name: 'Export', exact: true }).click();
+        const menu = page.getByRole('menu', { name: 'Export' });
+        await expect(menu.getByRole('menuitem').first()).toBeFocused();
+        await expectNoA11yViolations(page, testInfo);
+        const download = page.waitForEvent('download');
+        await menu.getByRole('menuitem', { name: 'Project summary (A4)' }).click();
+        expect((await download).suggestedFilename()).toBe('ATL-summary-a4.pdf');
+        expect(sizes).toEqual(['a4']);
+      });
+    }
+
+    test('a refused export says why and downloads nothing', async ({ page }) => {
+      await setup(page);
+      await page.route(`**/api/v1/projects/${PROJECT_ID}/summary/pdf/**`, (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'This update no longer matches its record.' }),
+        }),
+      );
+      await page.goto(`/projects/${PROJECT_ID}/overview`);
+      await page.getByRole('button', { name: 'Export', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Project summary (Letter)' }).click();
+      await expect(
+        page.getByText(/no longer matches its record, so it isn’t exported/),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+    });
+
     test('More is a keyboard menu: Enter seats focus on the first item, arrows move, Escape returns focus', async ({
       page,
     }) => {

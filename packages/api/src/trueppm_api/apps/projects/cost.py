@@ -41,7 +41,7 @@ user→resource resolution then runs in Python over the small grouped result.
 from __future__ import annotations
 
 import datetime
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -782,16 +782,26 @@ def _add_expenses(out: dict[Any, ProjectCost]) -> None:
 
 
 def mc_cost_inputs(
-    project_id: Any, task_ids: Collection[str], hours_per_day: float
-) -> tuple[Any, ProjectCost]:
+    project_id: Any,
+    tasks: Collection[Any],
+    hours_per_day: float,
+    *,
+    uses_velocity: bool,
+) -> tuple[Any, ProjectCost, bool]:
     """The engine's ``CostModel`` for one Monte Carlo run, and the cost facts behind it.
 
     Loads inputs only: ``actual_to_date`` is this module's AC (labor plus expenses to
     date, so recorded expenses are a fixed addition no run varies), and each person
-    assigned to a simulated task (``task_ids``, the leaf network) carries their
+    assigned to a simulated task (``tasks``, the engine's leaf network) carries their
     resource's current rate and the assignment's units. Non-human resources are left
     out, as in ``missing_rate_count`` (non-labor cost is #2557). The per-run
     arithmetic is ``trueppm_scheduler.monte_carlo(cost=...)``'s, never this layer's.
+
+    The third value says whether this run's cost may go on a public page
+    (:func:`_run_cost_is_publishable`). It is decided here because these are the run's
+    own inputs: by the time a link is made, the rates, the assignments and the logged
+    time may all have changed. ``uses_velocity`` says whether the run is given a
+    velocity history.
     """
     from trueppm_scheduler import CostAssignment, CostModel
 
@@ -800,9 +810,13 @@ def mc_cost_inputs(
     cost = project_cost_facts([project_id])[project_id]
     rows = (
         TaskResource.objects.active()
-        .filter(task_id__in=list(task_ids), task__is_deleted=False, resource__user__isnull=False)
+        .filter(
+            task_id__in=[t.id for t in tasks],
+            task__is_deleted=False,
+            resource__user__isnull=False,
+        )
         .order_by("task_id", "resource_id")
-        .values_list("task_id", "resource_id", "units", "resource__cost_rate")
+        .values_list("task_id", "resource_id", "units", "resource__cost_rate", "resource__user_id")
     )
     model = CostModel(
         actual_to_date=float(cost.actual_cost),
@@ -814,19 +828,21 @@ def mc_cost_inputs(
                 rate=None if rate is None else float(rate),
                 units=float(units),
             )
-            for tid, rid, units, rate in rows
+            for tid, rid, units, rate, _uid in rows
         ],
     )
-    return model, cost
+    publishable = _run_cost_is_publishable(cost, tasks, rows, uses_velocity=uses_velocity)
+    return model, cost, publishable
 
 
-def mc_cost_record(forecast: Any, cost: ProjectCost) -> dict[str, Any] | None:
+def mc_cost_record(forecast: Any, cost: ProjectCost, *, publishable: bool) -> dict[str, Any] | None:
     """What a ``MonteCarloRun`` stores of the engine's ``CostForecast`` (#4809).
 
     Computable only when the engine priced every assignee **and** the actual cost has
     no unpriced hours (``ProjectCost.cost_computable``, the wider scope): a percentile
     built on a partial AC would understate every level. Amounts are cent-rounded
-    decimal strings, the one rounding rule (:func:`money`).
+    decimal strings, the one rounding rule (:func:`money`). ``publishable`` is
+    :func:`mc_cost_inputs`'s verdict, kept with the figures it is about.
     """
     if forecast is None:
         return None
@@ -842,7 +858,28 @@ def mc_cost_record(forecast: Any, cost: ProjectCost) -> dict[str, Any] | None:
         "p50": amount(forecast.p50),
         "p80": amount(forecast.p80),
         "p95": amount(forecast.p95),
+        "publishable": computable and publishable,
     }
+
+
+def _latest_costed_run(project_id: Any) -> Any | None:
+    """The newest run that recorded a cost, with ``superseded`` when a newer one did not."""
+    from django.db.models import Exists, OuterRef
+
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+
+    newer_unpriced = MonteCarloRun.objects.filter(
+        project_id=OuterRef("project_id"),
+        cost_forecast__isnull=True,
+        taken_at__gt=OuterRef("taken_at"),
+    )
+    return (
+        MonteCarloRun.objects.filter(project_id=project_id, cost_forecast__isnull=False)
+        .annotate(superseded=Exists(newer_unpriced))
+        .order_by("-taken_at")
+        .only("taken_at", "n_simulations", "cost_forecast")
+        .first()
+    )
 
 
 def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
@@ -863,22 +900,10 @@ def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
     refused, so it simulated unpriced): the figure served is then not the latest
     simulation's, and saying ``stale: false`` beside it would claim it is.
     """
-    from django.db.models import Exists, OuterRef
+    return _mc_cost_entries(cost, _latest_costed_run(cost.project_id))
 
-    from trueppm_api.apps.scheduling.models import MonteCarloRun
 
-    newer_unpriced = MonteCarloRun.objects.filter(
-        project_id=OuterRef("project_id"),
-        cost_forecast__isnull=True,
-        taken_at__gt=OuterRef("taken_at"),
-    )
-    run = (
-        MonteCarloRun.objects.filter(project_id=cost.project_id, cost_forecast__isnull=False)
-        .annotate(superseded=Exists(newer_unpriced))
-        .order_by("-taken_at")
-        .only("taken_at", "n_simulations", "cost_forecast")
-        .first()
-    )
+def _mc_cost_entries(cost: ProjectCost, run: Any | None) -> dict[str, dict[str, Any]]:
     if run is None:
         return {
             f"p{q}_cost": kpi_entry(
@@ -905,6 +930,212 @@ def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
             stale=bool(run.superseded) or Decimal(run_actual) != cost.actual_cost,
         )
         for q in (50, 80)
+    }
+
+
+#: Fewest people with a priced, non-zero labor cost before a total may be published. With
+#: one, the total divided by the hours that person knows they logged is their rate; with
+#: two, either of them can subtract their own share and get the other's.
+PUBLIC_COST_MIN_PEOPLE = 3
+#: Largest share of the priced labor one person, or the two largest together, may hold
+#: before a total is withheld. Counting people is not enough: when one of three carries
+#: 99% of the cost, the total divided by that person's hours is close to their rate. A
+#: share equal to the limit is still published. These limits, like the head count, make
+#: working out a rate harder and less exact; they do not make it impossible.
+PUBLIC_COST_MAX_TOP_SHARE = Decimal("0.50")
+PUBLIC_COST_MAX_TOP_TWO_SHARE = Decimal("0.80")
+#: Significant digits a published computed total keeps. A weekly run of links gives a
+#: reader differences between totals; at cent precision each difference is an exact
+#: equation in people's rates. Rounding removes that precision.
+PUBLIC_COST_SIGNIFICANT_DIGITS = 2
+
+
+def _public_amount(value: Decimal) -> str:
+    """``value`` rounded half-up to :data:`PUBLIC_COST_SIGNIFICANT_DIGITS`, as a string."""
+    if value == 0:
+        return str(money(Decimal(0)))
+    exponent = value.adjusted() - (PUBLIC_COST_SIGNIFICANT_DIGITS - 1)
+    return str(money(value.quantize(Decimal(1).scaleb(exponent), rounding=ROUND_HALF_UP)))
+
+
+def _labor_mix_is_publishable(people: Iterable[tuple[Decimal, Decimal]]) -> bool:
+    """Whether a labor total is spread widely enough to be shown to anonymous readers.
+
+    One ``(low, high)`` pair per person: the least and the most their labor cost can be.
+    The two are equal for time already logged and differ for remaining work, whose
+    length the simulation draws anew in every run. Needs :data:`PUBLIC_COST_MIN_PEOPLE`
+    people whose cost is above zero even at ``low``, and neither the largest nor the two
+    largest together above their limit.
+
+    Each limit is tested at its worst: those people at ``high``, everyone else at
+    ``low``. "Share > c" is then ``H > c(H + T - L)``, that is
+    ``(1 - c)H + cL > cT`` (H and L the suspects' high and low sums, T everyone's
+    low total). The left side adds up person by person, so the worst pair is simply
+    the two largest terms. A mix that passes therefore passes for every combination of
+    amounts inside the pairs, not only for the likely one.
+
+    Pass labor only. Expenses are not private to one person, so a reader can subtract
+    them; counting them would make a dominated labor total look safe.
+    """
+    pairs = [(low, max(low, high)) for low, high in people if max(low, high) > 0]
+    if sum(1 for low, _ in pairs if low > 0) < PUBLIC_COST_MIN_PEOPLE:
+        return False
+    total = sum((low for low, _ in pairs), Decimal(0))
+    for count, limit in ((1, PUBLIC_COST_MAX_TOP_SHARE), (2, PUBLIC_COST_MAX_TOP_TWO_SHARE)):
+        terms = sorted(((1 - limit) * high + limit * low for low, high in pairs), reverse=True)
+        if sum(terms[:count], Decimal(0)) > limit * total:
+            return False
+    return True
+
+
+def _actual_labor_is_publishable(cost: ProjectCost) -> bool:
+    """:func:`_labor_mix_is_publishable` over logged labor, one amount per person."""
+    amounts = [ln.cost for ln in cost.lines if ln.cost is not None]
+    return _labor_mix_is_publishable((amount, amount) for amount in amounts)
+
+
+def _priced_day_bounds(task: Any) -> tuple[int, int]:
+    """Fewest and most working days of open ``task`` one simulated run can price.
+
+    The engine prices a task's sampled duration less its elapsed days. Both ends come
+    from the engine's own remaining-work rule (``_effective_duration_days``: the
+    planned duration less the whole elapsed days it counts, which is not the exact
+    fraction ``duration x percent``), so a percent-complete task is weighed by the days
+    the engine will price, not by a second reading of its progress.
+
+    A task with all three estimates is drawn between the optimistic and pessimistic
+    ones, and every draw is then raised to the planned duration. So an estimate below
+    the plan prices the plan, and only the part of an estimate above the plan adds
+    days. Without all three the engine uses the plan.
+
+    A task marked as having no work left is drawn the same way but floored at its
+    elapsed days, which then come off: from nothing up to its largest estimate. That
+    range is wider than the engine's, never narrower.
+    """
+    from trueppm_scheduler.engine import _effective_duration_days
+
+    estimates = (task.optimistic_duration, task.most_likely_duration, task.pessimistic_duration)
+    drawn = [e.days for e in estimates if e is not None]
+    if len(drawn) < len(estimates):
+        drawn = []
+    if task.zero_remaining:
+        return 0, max(drawn, default=0)
+    remaining = _effective_duration_days(task)
+    if not drawn:
+        return remaining, remaining
+    planned = task.duration.days
+    return remaining + max(min(drawn) - planned, 0), remaining + max(max(drawn) - planned, 0)
+
+
+def _remaining_labor_bounds(
+    tasks: Collection[Any],
+    rows: Iterable[tuple[Any, Any, Any, Decimal | None, Any]],
+    *,
+    uses_velocity: bool,
+) -> dict[Any, tuple[Decimal, Decimal]] | None:
+    """Each person's least and most remaining labor over every run, or None if unknown.
+
+    ``tasks`` and ``rows`` are what the run is given: the engine's tasks and its cost
+    assignments (task, resource, units, rate, user). The engine prices, per run, every
+    assignment on an open task at ``units x rate x hours_per_day`` for each day
+    :func:`_priced_day_bounds` brackets; ``hours_per_day`` is one number for the whole
+    run, so it is left out of a comparison between people. Dependencies, constraints,
+    calendars and the data date move a task's dates, not the days priced, and a
+    completed task is in the actual cost already.
+
+    ``None`` means the amounts cannot be bounded before the run, and the caller must
+    not publish: a person without a rate (the engine then prices nothing), or work the
+    engine sizes from the team's velocity, whose days depend on the capacity the other
+    stories claim in that run. The velocity test is wider than the engine's (it does
+    not check that the history is usable or that points remain), which only withholds
+    more.
+    """
+    from trueppm_scheduler import DeliveryMode
+    from trueppm_scheduler.engine import _is_complete
+
+    by_id = {str(t.id): t for t in tasks}
+    people: dict[Any, tuple[Decimal, Decimal]] = {}
+    for tid, _rid, units, rate, uid in rows:
+        if rate is None:
+            return None
+        task = by_id[str(tid)]
+        day_cost = Decimal(units) * rate
+        if _is_complete(task) or day_cost <= 0:
+            continue
+        if uses_velocity and task.delivery_mode == DeliveryMode.SCRUM and task.story_points:
+            return None
+        low, high = _priced_day_bounds(task)
+        had = people.get(uid, (Decimal(0), Decimal(0)))
+        people[uid] = (had[0] + day_cost * low, had[1] + day_cost * high)
+    return people
+
+
+def _run_cost_is_publishable(
+    cost: ProjectCost,
+    tasks: Collection[Any],
+    rows: Iterable[tuple[Any, Any, Any, Decimal | None, Any]],
+    *,
+    uses_velocity: bool,
+) -> bool:
+    """Whether a Monte Carlo run's cost percentiles may be shown to anonymous readers.
+
+    A percentile is the run's actual cost plus the remaining labor it simulated. The
+    same page shows the actual cost, so a reader can subtract it: the remaining labor
+    has to be spread widely enough **by itself**, however widely the logged time is
+    spread. When both parts pass, their sum does too, since a person's share of a sum
+    cannot exceed the larger of their two shares. A run with no remaining labor adds
+    nothing to divide.
+
+    The remaining labor differs from run to run, so the limits are tested against the
+    whole range each person's amount can take (:func:`_remaining_labor_bounds`), not
+    against one likely schedule: the verdict is true only when **every** run the engine
+    can draw keeps within them. A percentile is one run's cost, or a point between two
+    neighboring runs, so the limits then hold for the published figure as well. The
+    bounds only compare people with each other; no published amount is built from them.
+    Anything that cannot be bounded before the run is not published.
+    """
+    if not _actual_labor_is_publishable(cost):
+        return False
+    people = _remaining_labor_bounds(tasks, rows, uses_velocity=uses_velocity)
+    if people is None:
+        return False
+    if not any(high > 0 for _, high in people.values()):
+        return True
+    return _labor_mix_is_publishable(people.values())
+
+
+def public_cost_summary(cost: ProjectCost, currency: str) -> dict[str, Any] | None:
+    """The project totals an anonymous share page may carry, or None for none at all.
+
+    Totals only: no person, role, hour count or rate, and no reason when withheld (a
+    reason would tell an anonymous reader that people lack rates). ``None`` unless the
+    server itself calls cost computable (:attr:`ProjectCost.cost_computable`) and the
+    logged labor passes :func:`_labor_mix_is_publishable`: enough people, none of them
+    most of the cost. ``p80_cost`` has a second gate of its own, the ``publishable``
+    verdict stored with the run, because it also contains remaining work; a run recorded
+    without the verdict is not published.
+
+    These rules reduce what a reader can infer, they do not remove it. Someone who knows
+    a person's hours still learns an upper bound on that person's rate, and someone who
+    knows several people's pay learns more. That is why the setting is off by default.
+
+    ``actual_cost`` and ``p80_cost`` are rounded; ``budget`` is a number the Project
+    Manager typed, not derived from rates, and is published as set.
+    """
+    if not cost.cost_computable or not _actual_labor_is_publishable(cost):
+        return None
+    run = _latest_costed_run(cost.project_id)
+    p80 = _mc_cost_entries(cost, run)["p80_cost"]
+    if run is None or not (run.cost_forecast or {}).get("publishable"):
+        p80 = {"available": False}
+    p80_as_of = p80.get("as_of")
+    return {
+        "currency": currency,
+        "as_of": cost.as_of.isoformat(),
+        "budget": str(money(cost.budget)) if cost.has_budget and cost.budget else None,
+        "actual_cost": _public_amount(cost.actual_cost),
+        "p80_cost": _public_amount(Decimal(p80["value"])) if p80["available"] else None,
+        "p80_as_of": p80_as_of.isoformat() if p80["available"] and p80_as_of else None,
     }
 
 

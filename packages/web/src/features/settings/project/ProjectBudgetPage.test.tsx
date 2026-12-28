@@ -35,9 +35,14 @@ vi.mock('@/api/client', () => ({
       h.urls.push(url);
       return h.getError ? Promise.reject(h.getError) : Promise.resolve({ data: { ...h.cost } });
     },
-    patch: (_url: string, body: { budget: string | null }) => {
+    patch: (_url: string, body: { budget?: string | null; show_cost_on_share_links?: boolean }) => {
       h.patches.push(body);
-      h.cost = { ...h.cost, budget: body.budget === null ? null : `${body.budget}.00` };
+      // One mock answers the cost read and the project read, so both fields live here.
+      h.cost = {
+        ...h.cost,
+        ...body,
+        ...(body.budget ? { budget: `${body.budget}.00` } : {}),
+      };
       return Promise.resolve({ data: {} });
     },
   },
@@ -168,5 +173,39 @@ describe('ProjectBudgetPage', () => {
     h.getError = null;
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByLabelText('Budget in EUR')).toBeInTheDocument();
+  });
+});
+
+describe('Show cost on share links (#4810)', () => {
+  const toggle = () => screen.findByRole('switch', { name: 'Show cost on share links' });
+
+  it('is off by default and saves only itself', async () => {
+    renderPage();
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+    expect(await toggle()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(/removes cost from every link at once/)).toBeVisible();
+    await userEvent.click(await toggle());
+    expect(section().dirty).toBe(true);
+    // Nothing is published by the click alone.
+    expect(h.patches).toEqual([]);
+    await act(async () => section().onSave());
+    expect(h.patches).toEqual([{ show_cost_on_share_links: true }]);
+    await waitFor(() => expect(section().dirty).toBe(false));
+    expect(await toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/anyone holding a status-update link that shows cost/)).toBeVisible();
+  });
+
+  it('a budget edit never restates the setting, and Discard puts the switch back', async () => {
+    h.cost = { ...COST, show_cost_on_share_links: true };
+    renderPage();
+    await waitFor(async () => expect(await toggle()).toHaveAttribute('aria-checked', 'true'));
+    const input = screen.getByLabelText('Budget in EUR');
+    await userEvent.clear(input);
+    await userEvent.type(input, '300000');
+    await act(async () => section().onSave());
+    expect(h.patches).toEqual([{ budget: '300000' }]);
+    await userEvent.click(await toggle());
+    act(() => section().onReset());
+    expect(await toggle()).toHaveAttribute('aria-checked', 'true');
   });
 });

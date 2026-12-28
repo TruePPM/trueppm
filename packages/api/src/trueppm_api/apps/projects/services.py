@@ -9149,6 +9149,7 @@ def soft_delete_project(project: Any, *, actor: Any, reason: str | None = None) 
         capture_escalation,
         enqueue_merged_set_recompute,
     )
+    from trueppm_api.apps.projects.share_services import lock_share_cost_setting
     from trueppm_api.apps.sync.broadcast import broadcast_board_event, evict_project_group
     from trueppm_api.apps.workspace.services import record_audit_event
 
@@ -9163,7 +9164,9 @@ def soft_delete_project(project: Any, *, actor: Any, reason: str | None = None) 
         else capture_escalation(project.program_id)
     )
     project.deleted_by = actor
-    project.soft_delete()
+    with transaction.atomic(savepoint=False):
+        lock_share_cost_setting(project)  # soft_delete() saves every column
+        project.soft_delete()
     enqueue_merged_set_recompute(was_escalated)
 
     metadata: dict[str, Any] = {"mode": "soft"}

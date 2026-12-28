@@ -14,6 +14,8 @@ export interface ShareLink {
   tokenPrefix: string;
   /** Status-update links only: the number of the one update the link publishes. */
   statusUpdateSeq?: number | null;
+  /** Status-update links only: whether the public page carries cost totals now. */
+  showCost?: boolean;
   label: string;
   showAssignees: boolean;
   /** Schedule links only — when false the public schedule omits milestone rows. */
@@ -42,6 +44,7 @@ interface ShareLinkRaw {
   content_kind: string;
   token_prefix: string;
   status_update_seq?: number | null;
+  show_cost?: boolean;
   label: string;
   show_assignees: boolean;
   show_milestone_dates: boolean;
@@ -67,6 +70,7 @@ function mapLink(raw: ShareLinkRaw): ShareLink {
     contentKind: raw.content_kind,
     tokenPrefix: raw.token_prefix,
     statusUpdateSeq: raw.status_update_seq,
+    showCost: raw.show_cost,
     label: raw.label,
     showAssignees: raw.show_assignees,
     showMilestoneDates: raw.show_milestone_dates,
@@ -115,16 +119,13 @@ export function useCreateShareLink(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateShareLinkInput) => {
-      const res = await apiClient.post<CreatedShareLinkRaw>(
-        `/projects/${projectId}/share-links/`,
-        {
-          label: input.label ?? '',
-          show_assignees: input.showAssignees ?? false,
-          show_milestone_dates: input.showMilestoneDates ?? true,
-          content_kind: input.contentKind ?? 'board',
-          expires_at: input.expiresAt ?? null,
-        },
-      );
+      const res = await apiClient.post<CreatedShareLinkRaw>(`/projects/${projectId}/share-links/`, {
+        label: input.label ?? '',
+        show_assignees: input.showAssignees ?? false,
+        show_milestone_dates: input.showMilestoneDates ?? true,
+        content_kind: input.contentKind ?? 'board',
+        expires_at: input.expiresAt ?? null,
+      });
       const raw = res.data;
       return { ...mapLink(raw), token: raw.token, sharePath: raw.share_path } as CreatedShareLink;
     },

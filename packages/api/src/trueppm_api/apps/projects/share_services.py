@@ -15,6 +15,7 @@ from typing import Any, cast
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -22,6 +23,7 @@ from trueppm_api.apps.projects.authentication import sha256_hex
 from trueppm_api.apps.projects.models import (
     BoardColumnConfig,
     Dependency,
+    Project,
     ShareContentKind,
     ShareLink,
     Task,
@@ -101,20 +103,22 @@ def mint_share_link(
             f"Public sharing is turned off for project {getattr(project, 'id', None)}."
         )
     raw = raw_token or secrets.token_urlsafe(32)
-    link = ShareLink.objects.create(
-        project=project,
-        content_kind=content_kind,
-        token_prefix=raw[:12],
-        token_hash=sha256_hex(raw),
-        label=label,
-        show_assignees=show_assignees,
-        show_milestone_dates=show_milestone_dates,
-        expires_at=expires_at,
-        status_update=status_update,
-        show_risks=show_risks,
-        show_decisions=show_decisions,
-        created_by=user if getattr(user, "is_authenticated", False) else None,
-    )
+    with transaction.atomic():
+        link = ShareLink.objects.create(
+            project=project,
+            content_kind=content_kind,
+            token_prefix=raw[:12],
+            token_hash=sha256_hex(raw),
+            label=label,
+            show_assignees=show_assignees,
+            show_milestone_dates=show_milestone_dates,
+            expires_at=expires_at,
+            status_update=status_update,
+            show_risks=show_risks,
+            show_decisions=show_decisions,
+            cost_snapshot=_freeze_cost(project, content_kind),
+            created_by=user if getattr(user, "is_authenticated", False) else None,
+        )
     logger.info(
         "share_link.minted id=%s project=%s kind=%s by=%s",
         link.id,
@@ -123,6 +127,77 @@ def mint_share_link(
         getattr(user, "id", None),
     )
     return link, raw
+
+
+def _freeze_cost(project: Any, content_kind: str) -> dict[str, Any] | None:
+    """The cost totals to freeze on a link being made now, or None for none (#4810).
+
+    Only a status-update link carries cost, and only while the project's "Show cost on
+    share links" setting is on. Frozen rather than read at serve time: a live total on a
+    page anyone can poll moves by hours x rate each time someone logs time, which is that
+    person's rate.
+
+    The setting is read under a lock on the project row, inside the mint's transaction.
+    Turning it off updates the same row before it erases, so a mint racing the switch
+    either commits first and is erased, or waits and then reads "off".
+    """
+    if content_kind != ShareContentKind.STATUS_UPDATE:
+        return None
+    enabled = (
+        Project.objects.select_for_update()
+        .filter(pk=project.pk)
+        .values_list("show_cost_on_share_links", flat=True)
+        .first()
+    )
+    if not enabled:
+        return None
+    from trueppm_api.apps.projects.cost import project_cost_facts, public_cost_summary
+    from trueppm_api.apps.workspace.models import Workspace
+
+    return public_cost_summary(
+        project_cost_facts([project.pk])[project.pk], Workspace.load().currency
+    )
+
+
+def published_cost(link: ShareLink) -> dict[str, Any] | None:
+    """The cost totals ``link`` may publish right now: the one gate every reader uses.
+
+    The frozen figures alone are never enough. The project's setting is checked again on
+    every serve, so turning it off hides cost at once even for a row the erase missed.
+    """
+    if link.content_kind != ShareContentKind.STATUS_UPDATE or link.cost_snapshot is None:
+        return None
+    if not link.project.show_cost_on_share_links:
+        return None
+    return cast("dict[str, Any]", link.cost_snapshot)
+
+
+def lock_share_cost_setting(project: Project) -> None:
+    """Lock ``project``'s row and re-read "Show cost on share links" onto the instance.
+
+    Call it before any save of a project that writes every column (the serializer's
+    ``update``, ``soft_delete``, ``restore``). Such a save writes back whatever the
+    instance was loaded with, so one loaded before the setting was turned off and saved
+    after would turn it on again, with nobody having asked. Only this field is re-read:
+    the instance's other values are the caller's edit. Must run in a transaction, and the
+    save must be in the same one.
+    """
+    project.refresh_from_db(
+        fields=["show_cost_on_share_links"],
+        from_queryset=Project.objects.select_for_update(),
+    )
+
+
+def erase_shared_cost(project: Any) -> int:
+    """Drop the cost frozen on every link of ``project``; returns the links changed.
+
+    Runs when "Show cost on share links" is turned off, in that write's transaction.
+    Erasing, rather than only hiding, is what makes turning the setting back on apply to
+    new links alone: a link already in someone's inbox never regains cost by surprise.
+    """
+    return ShareLink.objects.filter(project=project, cost_snapshot__isnull=False).update(
+        cost_snapshot=None
+    )
 
 
 # A share link is a project asset, not its minter's. Removing the minter from the
@@ -210,8 +285,12 @@ def _share_payload_cache_key(link: ShareLink) -> str:
     (``resolve_share_link``), and by the time this key is built the caller already
     holds the resolved row. ``content_kind`` is folded in even though a pk alone is
     unique, purely so the key is self-describing in a cache dump.
+
+    A payload with cost has its own key (#4810): once the setting is off the lookup can
+    only reach the key built without cost, so a cached body never outlives the switch.
     """
-    return f"share-payload:{link.content_kind}:{link.pk}"
+    suffix = ":cost" if published_cost(link) is not None else ""
+    return f"share-payload:{link.content_kind}:{link.pk}{suffix}"
 
 
 def get_cached_public_payload(

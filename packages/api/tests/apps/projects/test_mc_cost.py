@@ -76,6 +76,8 @@ def test_hand_computed_p50_p80_cost_on_the_summary(scenario: dict[str, Any]) -> 
         "p50": "4700.00",
         "p80": "4700.00",
         "p95": "4700.00",
+        # Two people carry the remaining work, so it may not go on a public page (#4810).
+        "publishable": False,
     }
 
 

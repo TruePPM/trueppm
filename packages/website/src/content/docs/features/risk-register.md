@@ -138,7 +138,7 @@ The same file is available from the API for the whole register, whatever the tab
 GET /api/v1/projects/{project_id}/risks/export/     # text/csv, risks-<CODE>-<YYYY-MM-DD>.csv
 ```
 
-The one-page project summary PDF is the [status update PDF](/features/status-updates/): post an update, then choose **PDF (Letter)** or **PDF (A4)** on it.
+The one-page project summary PDF is under **Export** in the project header: see [Exporting a project summary](/features/status-updates/#exporting-a-project-summary). It does not need a posted status update. With one, the file is the latest update's PDF; with none, the server draws the same page from the live plan.
 
 The risk register is the one surface where CSV export and import are true counterparts — see [CSV import & export](/features/csv-import-export/) for the file format, the limits, and the Excel gotchas that apply to every TruePPM CSV.
 

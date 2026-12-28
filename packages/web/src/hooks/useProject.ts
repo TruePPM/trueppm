@@ -193,6 +193,11 @@ export interface ApiProjectDetail {
    */
   code: string;
   /**
+   * Whether new status-update share links publish cost totals (#4810). Absent for a
+   * caller below project Admin, like the budget it exposes.
+   */
+  show_cost_on_share_links?: boolean;
+  /**
    * How many keys this project has retired (ADR-1237 threat model: at most 10).
    * The settings page makes the key read-only at the cap rather than letting a
    * rename reach a 400 the server will certainly return. Optional because it is

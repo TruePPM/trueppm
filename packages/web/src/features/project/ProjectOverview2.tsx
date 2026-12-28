@@ -801,6 +801,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           canPost={role != null && role >= ROLE_ADMIN}
           archived={archived}
           projectCode={projectQuery.data?.code ?? null}
+          sharesCost={projectQuery.data?.show_cost_on_share_links === true}
           // The counts-only band: a manual report is the PM's call, not the plan's reading.
           derivedBand={
             shellStats?.healthBandSource === 'derived' ? (shellStats.healthBand ?? null) : null

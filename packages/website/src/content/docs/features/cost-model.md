@@ -29,7 +29,7 @@ When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 previe
 | **Hourly rate** | Resource | Workspace Admin or Owner, or a [Rate editor](#rate-editors) | Workspace Admin or Owner, or a Rate editor. A Project Manager also sees the rate of each person who logged time on their project, in that project's cost breakdown. |
 | **Currency** | Workspace settings | Workspace Admin or Owner | Everyone |
 
-A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate or a cost figure could travel: the resource catalog, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
+A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate could travel: the resource catalog, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. Cost figures are kept from a Member or a Viewer in the same places, with one exception that a Project Manager chooses: a share link made while [Show cost on share links](#show-cost-on-share-links) is on shows rounded project totals to anyone who opens it, a Member or a Viewer included. It never shows a rate. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
 
 ### Set a budget
 
@@ -40,7 +40,26 @@ Open the project's **Settings › Budget**. The page is in both the current shel
 
 Next to it the page shows three things you cannot change there: **Actual cost** (labor plus expenses to date, or the reason it cannot be computed), the workspace **Currency**, and **Who sees cost** (Project Managers and the Owner of the project). A workspace admin with no role on the project sees none of these amounts, only who to ask.
 
-Share links never carry a budget or a cost.
+Share links carry no budget and no cost unless you turn on **Show cost on share links** (below).
+
+#### Show cost on share links
+
+A [status-update share link](/features/status-updates/#sharing-one-update-from-the-history) opens without signing in, so it shows no cost by default. To include it, turn on **Show cost on share links** in **Settings › Budget** and press **Save changes**, then make the link. Only a signed-in Project Manager or the Owner can change the setting. An API token cannot.
+
+The page then shows the budget, the actual cost, the P80 cost and when they were computed. It never shows a person, a rate or hours.
+
+- **Rounded.** Actual cost and P80 cost are rounded to two significant digits: 28,725 shows as 29,000. The budget shows as you entered it.
+- **Taken when you make the link.** The figures do not change afterwards.
+- **Left out** when the server cannot compute the project's cost, or when too few people account for it. All three of these must hold, counting labor only (expenses do not help):
+  - at least three people have time with a rate above zero;
+  - no one person accounts for more than 50% of the labor cost;
+  - no two people together account for more than 80% of it.
+- **P80 cost can be left out on its own.** The page then says **Not shown** beside it and gives no reason. It also contains work still to do, so the same three limits apply to the remaining labor in the simulation. That labor differs from one simulated schedule to the next, so the limits must hold in every one of them: each is tested with the largest people at the most the simulation can price for them and everyone else at the least. A task is never priced below its planned duration, even when its estimates are lower, and progress comes off in whole days, as it does in the schedule. P80 cost is left out too when the simulation sizes any assigned work from the team's velocity, and until you run a new simulation if the last one was recorded before these limits existed.
+- **Not a guarantee.** The limits and the rounding make a person's rate hard to work out from a total. They do not make it impossible: someone who knows a person's hours, or what others are paid, can still narrow it down. Leave the setting off if that matters on your project.
+- **Turning it on** affects only links you make from then on.
+- **Turning it off** removes cost from every existing link at once, and turning it on again does not bring it back. A page someone already has open keeps what it shows until they reload it.
+
+Board and schedule links never show cost. Each change of the setting is recorded in the project's history with who made it. In the API it is `show_cost_on_share_links` on `PATCH /api/v1/projects/{id}/`.
 
 ### One rate per resource, no history
 

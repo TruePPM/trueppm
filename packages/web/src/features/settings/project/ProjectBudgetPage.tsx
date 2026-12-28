@@ -6,10 +6,12 @@ import { useProjectCost } from '@/features/project/cost/useProjectCost';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useFeatureFlag } from '@/lib/featureFlags';
+import { useProject } from '@/hooks/useProject';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useUpdateProject } from '@/hooks/useProjectMutations';
 import { formatMoney } from '@/lib/formatMoney';
 import { ROLE_ADMIN } from '@/lib/roles';
+import { Toggle } from '../components/Toggle';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { FieldRow, SettingsPageTitle } from '../SettingsShell';
 
@@ -52,6 +54,10 @@ export function ProjectBudgetPage() {
   const [rejected, setRejected] = useState(false);
   const saved = asTyped(cost?.budget ?? null);
   const text = draft ?? saved;
+  const { data: project, refetch: refetchProject } = useProject(canEdit ? projectId : undefined);
+  const savedShares = project?.show_cost_on_share_links === true;
+  const [sharesDraft, setSharesDraft] = useState<boolean | null>(null);
+  const shares = sharesDraft ?? savedShares;
   const invalid = text.trim() !== '' && !AMOUNT.test(text.trim());
 
   const handleSave = useCallback(async () => {
@@ -60,20 +66,26 @@ export function ProjectBudgetPage() {
       setRejected(true);
       throw new Error(BAD_AMOUNT);
     }
-    await mutateAsync({ budget: value === '' ? null : value });
-    // Wait for the server's own figure, so the old budget never flashes back.
-    await refetch();
+    // Only what changed: a budget edit must never restate a setting that publishes cost.
+    await mutateAsync({
+      ...(value !== saved ? { budget: value === '' ? null : value } : {}),
+      ...(shares !== savedShares ? { show_cost_on_share_links: shares } : {}),
+    });
+    // Wait for the server's own answers, so the old values never flash back.
+    await Promise.all([refetch(), refetchProject()]);
     setDraft(null);
-  }, [text, mutateAsync, refetch]);
+    setSharesDraft(null);
+  }, [text, saved, shares, savedShares, mutateAsync, refetch, refetchProject]);
 
   const handleReset = useCallback(() => {
     setDraft(null);
+    setSharesDraft(null);
     setRejected(false);
   }, []);
 
   useDirtyForm({
-    values: { budget: text },
-    initialValues: { budget: saved },
+    values: { budget: text, shares },
+    initialValues: { budget: saved, shares: savedShares },
     onSave: handleSave,
     onReset: handleReset,
     apiReady: cost !== undefined,
@@ -175,9 +187,33 @@ export function ProjectBudgetPage() {
             </FieldRow>
             <FieldRow label="Who sees cost">
               <p className={READ_ONLY}>
-                This project’s Project Managers and Project Admins. Nobody else sees its budget or
-                its cost.
+                {savedShares
+                  ? 'This project’s Project Managers and Project Admins, and anyone holding a status-update link that shows cost.'
+                  : 'This project’s Project Managers and Project Admins. Nobody else sees its budget or its cost.'}
               </p>
+            </FieldRow>
+            <FieldRow
+              label="Show cost on share links"
+              hint="New status-update links show the budget and rounded cost totals to anyone who has the link. Links you already made don’t change. Turning this off removes cost from every link at once."
+              help={
+                <FieldHelp
+                  label="Show cost on share links"
+                  body="The page shows the budget, the actual cost and the P80 cost, taken when you make the link. It never shows a person or a rate. Cost is left out when it can’t be computed, when fewer than three people have priced time, or when one or two people account for most of it. P80 cost can be left out on its own, for the same reasons in the work still to do. These limits make a person’s rate hard to work out, not impossible. Board and schedule links never show cost."
+                  docHref="features/cost-model/#show-cost-on-share-links"
+                />
+              }
+            >
+              {(ids) => (
+                <Toggle
+                  on={shares}
+                  onChange={setSharesDraft}
+                  onLabel="On"
+                  offLabel="Off"
+                  ariaLabel="Show cost on share links"
+                  describedBy={ids.describedBy}
+                  disabled={project === undefined}
+                />
+              )}
             </FieldRow>
           </>
         )}

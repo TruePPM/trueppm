@@ -333,12 +333,16 @@ These endpoints ship in 0.5. See [Project status updates](/features/status-updat
 | POST | `/api/v1/projects/{id}/status-updates/` | Post `{rag, narrative}`; the server freezes the snapshot (Project Manager+, signed in; API tokens are refused) |
 | GET | `/api/v1/projects/{id}/status-updates/{update_id}/` | One update with its frozen `snapshot` and `live_diff` (project members) |
 | GET | `/api/v1/projects/{id}/status-updates/{update_id}/pdf/` | One-page PDF of the frozen snapshot; `?size=letter` (default) or `a4`. `400` for another size, `409` when the row no longer matches its seal (project members) |
+| GET | `/api/v1/projects/{id}/summary/pdf/` | One-page project summary: the latest update's PDF, or the same page drawn from the live plan when none is posted. `?size=letter` (default) or `a4`; same `400` and `409` as above (project members) |
 
 There is no `PUT`, `PATCH` or `DELETE`: a posted update is immutable, and a
 correction is a new post. A status-update share link is minted on
 `/share-links/` with `content_kind: "status_update"` and the `status_update` id;
 its public endpoint returns the same `404` for every unavailable link, revoked
-and expired included.
+and expired included. Its `cost` is null unless the link was made while the project's
+`show_cost_on_share_links` was on and enough people shared the labor cost; the link list
+reports that as `show_cost`. `cost.p80_cost` can be null by itself. See
+[Show cost on share links](/features/cost-model/#show-cost-on-share-links).
 
 ## Public share links
 

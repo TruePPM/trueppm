@@ -224,6 +224,7 @@ test.describe('shell v2 project status updates', () => {
           id: '00000000-0000-0000-0000-0000000000aa',
           content_kind: 'status_update',
           token_prefix: 'tok12345',
+          show_cost: false,
           label: '',
           show_assignees: false,
           show_milestone_dates: true,
@@ -254,6 +255,9 @@ test.describe('shell v2 project status updates', () => {
     await page.getByRole('button', { name: 'Create link' }).click();
     await expect(page.getByTestId('status-update-share-reveal').getByRole('textbox')).toHaveValue(
       /\/share\/status-update\/e2e-share$/,
+    );
+    await expect(page.getByTestId('status-update-share-cost')).toHaveText(
+      'The page shows no cost.',
     );
   });
 

@@ -51545,6 +51545,113 @@
                 }
             }
         },
+        "/api/v1/projects/{project_pk}/summary/pdf/": {
+            "get": {
+                "operationId": "v1_projects_summary_pdf_retrieve",
+                "description": "GET a project's one-page summary PDF, the Export action in the project header (#1200).\n\nDraws the latest posted status update, exactly as its own PDF route does. A project\nthat has never posted one gets the same page read from the plan now and labeled as\nlive: exporting never posts a status update, because that is the Project Manager's\nown permanent call. Read-only, project members, same gates as the update's PDF.",
+                "summary": "Download a project's one-page summary as a PDF (Letter or A4)",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "size",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "a4",
+                                "letter"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Page size; `letter` (default) or `a4`."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": "The latest status update, or the live plan's facts when the project has never posted one."
+                    },
+                    "400": {
+                        "description": "Unknown page size."
+                    },
+                    "404": {
+                        "description": "No such project for this member."
+                    },
+                    "409": {
+                        "description": "The latest update no longer matches its seal; not printed."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{project_pk}/task-runs/": {
             "get": {
                 "operationId": "v1_projects_task_runs_list",
@@ -97572,6 +97679,9 @@
                         "format": "decimal",
                         "pattern": "^-?\\d{0,14}(?:\\.\\d{0,2})?$",
                         "nullable": true
+                    },
+                    "show_cost_on_share_links": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -103055,6 +103165,9 @@
                         "pattern": "^-?\\d{0,14}(?:\\.\\d{0,2})?$",
                         "nullable": true
                     },
+                    "show_cost_on_share_links": {
+                        "type": "boolean"
+                    },
                     "open_task_count": {
                         "type": "integer",
                         "nullable": true,
@@ -104646,6 +104759,9 @@
                         "format": "decimal",
                         "pattern": "^-?\\d{0,14}(?:\\.\\d{0,2})?$",
                         "nullable": true
+                    },
+                    "show_cost_on_share_links": {
+                        "type": "boolean"
                     },
                     "open_task_count": {
                         "type": "integer",
@@ -106599,6 +106715,9 @@
                         "format": "decimal",
                         "pattern": "^-?\\d{0,14}(?:\\.\\d{0,2})?$",
                         "nullable": true
+                    },
+                    "show_cost_on_share_links": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -107674,6 +107793,9 @@
                         "format": "decimal",
                         "pattern": "^-?\\d{0,14}(?:\\.\\d{0,2})?$",
                         "nullable": true
+                    },
+                    "show_cost_on_share_links": {
+                        "type": "boolean"
                     },
                     "open_task_count": {
                         "type": "integer",
@@ -109653,6 +109775,45 @@
                     "value"
                 ]
             },
+            "PublicStatusUpdateCost": {
+                "type": "object",
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "budget": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true
+                    },
+                    "actual_cost": {
+                        "type": "string",
+                        "format": "decimal"
+                    },
+                    "p80_cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true
+                    },
+                    "p80_as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "actual_cost",
+                    "as_of",
+                    "budget",
+                    "currency",
+                    "p80_as_of",
+                    "p80_cost"
+                ]
+            },
             "PublicStatusUpdateDecision": {
                 "type": "object",
                 "properties": {
@@ -109802,6 +109963,15 @@
                         },
                         "nullable": true
                     },
+                    "cost": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdateCost"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Project totals frozen when the link was made. Null unless the project shows cost on share links. actual_cost and p80_cost are rounded to two significant digits."
+                    },
                     "show_assignees": {
                         "type": "boolean"
                     },
@@ -109820,6 +109990,7 @@
                     "author",
                     "computed_health",
                     "content_kind",
+                    "cost",
                     "counts",
                     "decisions",
                     "forecast",
@@ -115360,6 +115531,11 @@
                         "readOnly": true,
                         "description": "Status-update links only. When false (default), the snapshot's open decisions are withheld; decision titles are internal."
                     },
+                    "show_cost": {
+                        "type": "boolean",
+                        "description": "Whether the link's page shows project cost totals right now.",
+                        "readOnly": true
+                    },
                     "created_by": {
                         "type": "integer",
                         "readOnly": true,
@@ -115424,6 +115600,7 @@
                     "last_accessed_at",
                     "revoked_at",
                     "show_assignees",
+                    "show_cost",
                     "show_decisions",
                     "show_milestone_dates",
                     "show_risks",
@@ -115536,6 +115713,11 @@
                         "readOnly": true,
                         "description": "Status-update links only. When false (default), the snapshot's open decisions are withheld; decision titles are internal."
                     },
+                    "show_cost": {
+                        "type": "boolean",
+                        "description": "Whether the link's page shows project cost totals right now.",
+                        "readOnly": true
+                    },
                     "created_by": {
                         "type": "integer",
                         "readOnly": true,
@@ -115609,6 +115791,7 @@
                     "revoked_at",
                     "share_path",
                     "show_assignees",
+                    "show_cost",
                     "show_decisions",
                     "show_milestone_dates",
                     "show_risks",

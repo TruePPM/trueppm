@@ -44,6 +44,7 @@ const SHARE = {
   ],
   risks: null,
   decisions: null,
+  cost: null,
   show_assignees: false,
   show_milestone_dates: true,
   show_risks: false,
@@ -75,11 +76,39 @@ test.describe('Public status update share', () => {
     await expect(page.getByText('Next call Friday.')).toBeVisible();
     await expect(page.getByTestId('share-milestones')).toContainText('Beta');
     await expect(page.getByTestId('share-frozen-note')).toContainText('frozen when update 4');
+    await expect(page.getByTestId('share-cost')).toHaveCount(0);
     // No app chrome and no way into the workspace.
     await expect(page.locator('a')).toHaveCount(0);
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expectNoA11yViolationsBothThemes(page, testInfo);
     expect(authed).toEqual([]);
+  });
+
+  test('a link that shows cost prints rounded project totals (#4810)', async ({
+    page,
+  }, testInfo) => {
+    await setupCatchAll(page);
+    const cost = {
+      currency: 'USD',
+      as_of: '2026-11-25T09:12:00Z',
+      budget: '48500.25',
+      actual_cost: '29000.00',
+      p80_cost: '51000.00',
+      p80_as_of: '2026-11-24T02:00:00Z',
+    };
+    await page.route(SHARE_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...SHARE, cost }),
+      }),
+    );
+    await page.goto('/share/status-update/tok123');
+    const section = page.getByTestId('share-cost');
+    await expect(section).toContainText('$48,500.25');
+    await expect(section).toContainText('About $29,000');
+    await expect(section).toContainText('About $51,000');
+    await expectNoA11yViolationsBothThemes(page, testInfo);
   });
 
   test('phone: the narrative truncates and expands', async ({ page }) => {

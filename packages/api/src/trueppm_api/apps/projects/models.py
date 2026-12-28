@@ -2236,6 +2236,13 @@ class Project(MethodologyStampedModel):
         blank=True,
         validators=[MinValueValidator(0)],
     )
+    # Whether a status-update share link made from now on carries the project's cost
+    # totals (ADR-1324 amendment, #4810). Off by default: a share page needs no sign-in.
+    # Writable by a signed-in project Admin only (ProjectSerializer.validate) and tracked
+    # by history, so who published cost, and when, is on record. Turning it off erases the
+    # figures already frozen on links (``share_services.erase_shared_cost``).
+    # ``db_default`` keeps a previous-image pod's INSERT valid mid-rollout.
+    show_cost_on_share_links = models.BooleanField(default=False, db_default=False)
 
     # Nullable because rows older than the column may have no record of it left: the only
     # one is the history creation row, which the retention purge removes (ADR-1721).
@@ -7187,6 +7194,12 @@ class ShareLink(models.Model):
         help_text="Status-update links only. When false (default), the snapshot's open "
         "decisions are withheld; decision titles are internal.",
     )
+    # Status-update links only (#4810). The project's cost totals, frozen when the link was
+    # made, or null when the link carries none. They live here and not in
+    # ``StatusUpdate.snapshot`` because every project member reads that snapshot, while cost
+    # is project Admin+ (ADR-1324 §4). Never served directly: read it through
+    # ``share_services.published_cost``, which re-checks the project's setting.
+    cost_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         db_table = "projects_sharelink"

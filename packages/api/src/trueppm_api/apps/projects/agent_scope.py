@@ -177,7 +177,7 @@ BASELINE_TASK_FIELDS: tuple[str, ...] = (
 
 #: Project row fields that carry Resources data (the budget is cost data). A project
 #: read by an agent without ``resources`` read drops them (``ProjectSerializer``).
-PROJECT_RESOURCE_FIELDS: tuple[str, ...] = ("budget",)
+PROJECT_RESOURCE_FIELDS: tuple[str, ...] = ("budget", "show_cost_on_share_links")
 
 #: Fields of the project overview that carry Baselines data: the next milestone's
 #: baseline date, and the SPI ratio and the schedule band derived from it (the same

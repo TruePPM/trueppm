@@ -96,12 +96,25 @@ carries no cost figures, no links and no scripts. If the stored update no longer
 matches the record taken when it was posted, the PDF is refused (`409`) rather than
 printed, because its footer would be untrue.
 
+## Exporting a project summary
+
+**Export** in the project header offers a one-page **Project summary** on Letter or A4. Every project member can use it. It shows in the current interface on screens 1024 pixels wide or more, and in the new one from 768 pixels. It is not in the phone layout.
+
+- When the project has a posted update, the file is the latest update's PDF, described above.
+- When it has none, the server draws the same page from the live plan: the computed health, P50 and P80, the milestones and the top risks. It is titled "Project summary", says that no status update has been posted, and prints when the facts were read. Exporting never posts an update.
+
+If the latest update no longer matches its record, the export is refused. It does not fall back to the live plan, which would hide the problem.
+
 ## Sharing one update from the history
 
 A Project Manager or above can select a row and choose **Share link**: pick when the
 link expires (7, 30 or 90 days), whether to include the top risks and the open
 decisions, then **Create link**. The link is shown once; copy it then. People's names
 are not included. Revoke a link from the project's share links, as for a board link.
+
+The page shows no cost unless **Show cost on share links** was on in Settings › Budget
+when the link was made. The panel says which applies before you create the link. See
+[Show cost on share links](/features/cost-model/#show-cost-on-share-links).
 
 Anyone holding the link opens a read-only page with no sign-in. It shows the
 project, the update number, the call, the computed health, the narrative and the
@@ -149,7 +162,8 @@ or `no_baseline`, rather than left out.
 - **Computed health**: the health band the counts give at post time, stored beside
   the project manager's RAG call so a reader can see where the two disagreed.
 
-The snapshot holds no cost figures.
+The snapshot holds no cost figures. When a share link shows cost, the figures are stored with
+that link, not in the update.
 
 Every update is numbered within its project (`seq`), and two posts made at the
 same moment take consecutive numbers. The server records a SHA-256 digest at post
@@ -209,7 +223,15 @@ sharing policy otherwise work as they do for
   one-page PDF (`letter` by default). Project members only; `400` for another size,
   `409` when the stored update no longer matches its record. An `mcp:read` token
   can download it, as it can read the update.
-- `GET /api/v1/share/status-update/{token}/`: the public, read-only shared view.
+- `GET /api/v1/projects/{id}/summary/pdf/?size=letter|a4`: the project summary. The
+  latest update's PDF, or a page drawn from the live plan when there is none. The same
+  members, sizes and errors as the update's PDF.
+- `GET /api/v1/share/status-update/{token}/`: the public, read-only shared view. `cost`
+  is null unless the link shows cost.
+
+An AI agent can read the same history through the [MCP server](/features/mcp-server/)
+tools `list_status_updates` (one project) and `list_program_status_updates` (the latest
+update of each project in a program).
 
 The full schema is in the [API reference](/api/reference/).
 

@@ -187,6 +187,11 @@ One number for the whole project, with actual cost, the workspace currency and w
 cost beside it. Project Managers and the Owner only. See
 [Set a budget](/features/cost-model/#set-a-budget).
 
+**Show cost on share links** is off by default. When on, status-update links you make from
+then on show rounded project totals to anyone holding the link. Turning it off removes them
+from every link at once. See
+[Show cost on share links](/features/cost-model/#show-cost-on-share-links).
+
 ## How this team works
 
 **Methodology**, **Workflow & fields** and **Sprint guardrails** are one section in
