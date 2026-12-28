@@ -247,8 +247,10 @@ you reload the page.
 The Schedule will keep two things for each project, separately for each person: where
 you left the divider between the outline and the chart, and the zoom you chose. Both
 will come back when you reopen the project in the same browser, with the chart placed
-around today. A project you have not adjusted opens on its default view, whatever you
-did on another one. The other column widths stay the same across projects.
+around today. The exception is with the [new shell](/features/interface/#shell-v2-preview-behind-a-flag)
+off: with a remembered zoom and the work mostly behind today, the chart will open at the
+project start instead. A project you have not adjusted opens on its default view, whatever
+you did on another one. The other column widths stay the same across projects.
 
 The read-only demo will keep both only until you reload the page, because its sign-in
 is shared.

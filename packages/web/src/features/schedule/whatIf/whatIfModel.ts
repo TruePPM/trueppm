@@ -1,7 +1,7 @@
 import type { ExternalInputs, MonteCarloWhatIfResponse } from '@/api/types';
 import type { DurationChange } from '@/hooks/useDurationWhatIf';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
-import { isCommittedTask, isDoneTask } from '@/lib/task';
+import { isCommittedTask, isCpmSummary, isDoneTask } from '@/lib/task';
 import type { Task } from '@/types';
 
 /** How the user states the change: by an amount either way, or as a new duration. */
@@ -21,6 +21,7 @@ export const DEFAULT_SHIFT_DAYS = 5;
 export function canAskWhatIf(
   task: Pick<
     Task,
+    | 'id'
     | 'isSummary'
     | 'isMilestone'
     | 'isComplete'
@@ -30,8 +31,11 @@ export function canAskWhatIf(
     | 'hasRecurrence'
     | 'recurrenceTemplateId'
   >,
+  tasks: Parameters<typeof isCpmSummary>[1],
 ): boolean {
-  return !task.isSummary && !task.isMilestone && !isDoneTask(task) && isCommittedTask(task);
+  return (
+    !isCpmSummary(task, tasks) && !task.isMilestone && !isDoneTask(task) && isCommittedTask(task)
+  );
 }
 
 /** The change to send, or the sentence that says why the entry is not one. */

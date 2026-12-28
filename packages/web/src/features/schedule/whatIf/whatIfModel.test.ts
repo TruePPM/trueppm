@@ -10,7 +10,13 @@ import {
 } from './whatIfModel';
 import { whatIfResponse } from './whatIfFixture';
 
+const child = () => ({
+  parentId: 't',
+  status: 'NOT_STARTED' as const,
+});
+
 const open = {
+  id: 't',
   isSummary: false,
   isMilestone: false,
   isComplete: false,
@@ -19,20 +25,36 @@ const open = {
 
 describe('canAskWhatIf', () => {
   it('mirrors the server: open leaf work only', () => {
-    expect(canAskWhatIf(open)).toBe(true);
-    expect(canAskWhatIf({ ...open, status: 'IN_PROGRESS' })).toBe(true);
-    expect(canAskWhatIf({ ...open, isSummary: true })).toBe(false);
-    expect(canAskWhatIf({ ...open, isMilestone: true })).toBe(false);
-    expect(canAskWhatIf({ ...open, isComplete: true })).toBe(false);
-    expect(canAskWhatIf({ ...open, status: 'BACKLOG' })).toBe(false);
+    expect(canAskWhatIf(open, [])).toBe(true);
+    expect(canAskWhatIf({ ...open, status: 'IN_PROGRESS' }, [])).toBe(true);
+    expect(canAskWhatIf({ ...open, isSummary: true }, [child()])).toBe(false);
+    expect(canAskWhatIf({ ...open, isMilestone: true }, [])).toBe(false);
+    expect(canAskWhatIf({ ...open, isComplete: true }, [])).toBe(false);
+    expect(canAskWhatIf({ ...open, status: 'BACKLOG' }, [])).toBe(false);
+  });
+
+  it('treats a parent with no committed child as a leaf, as the server does', () => {
+    const parent = { ...open, isSummary: true };
+    for (const over of [
+      { status: 'BACKLOG' as const },
+      { taskType: 'epic' as const },
+      { hasRecurrence: true },
+      { recurrenceTemplateId: 'tpl' },
+    ]) {
+      const outside = { ...child(), ...over };
+      expect(canAskWhatIf(parent, [outside])).toBe(true);
+      expect(canAskWhatIf(parent, [outside, child()])).toBe(false);
+    }
+    // Another row's child does not make this one a summary.
+    expect(canAskWhatIf(parent, [{ ...child(), parentId: 'other' }])).toBe(true);
   });
 
   it('refuses work finished by its actual date, and rows the engine never schedules', () => {
-    expect(canAskWhatIf({ ...open, actualFinish: '2027-03-05' })).toBe(false);
-    expect(canAskWhatIf({ ...open, taskType: 'epic' })).toBe(false);
-    expect(canAskWhatIf({ ...open, hasRecurrence: true })).toBe(false);
-    expect(canAskWhatIf({ ...open, recurrenceTemplateId: 'tpl' })).toBe(false);
-    expect(canAskWhatIf({ ...open, taskType: 'story', recurrenceTemplateId: null })).toBe(true);
+    expect(canAskWhatIf({ ...open, actualFinish: '2027-03-05' }, [])).toBe(false);
+    expect(canAskWhatIf({ ...open, taskType: 'epic' }, [])).toBe(false);
+    expect(canAskWhatIf({ ...open, hasRecurrence: true }, [])).toBe(false);
+    expect(canAskWhatIf({ ...open, recurrenceTemplateId: 'tpl' }, [])).toBe(false);
+    expect(canAskWhatIf({ ...open, taskType: 'story', recurrenceTemplateId: null }, [])).toBe(true);
   });
 });
 

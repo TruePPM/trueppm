@@ -11,7 +11,7 @@ import type {
   ScheduleDerivationContribution,
 } from '@/api/types';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
-import { isCommittedTask } from '@/lib/task';
+import { isCommittedTask, isCpmSummary } from '@/lib/task';
 import type { Task } from '@/types';
 
 export interface DateQuestion {
@@ -39,9 +39,13 @@ export function dateQuestions(task: Pick<Task, 'progress' | 'isComplete'>): Date
  * the committed set (`isCommittedTask`) is in no network, so the derivation answers 404.
  */
 export function canExplainDates(
-  task: Pick<Task, 'isSummary' | 'status' | 'taskType' | 'hasRecurrence' | 'recurrenceTemplateId'>,
+  task: Pick<
+    Task,
+    'id' | 'isSummary' | 'status' | 'taskType' | 'hasRecurrence' | 'recurrenceTemplateId'
+  >,
+  tasks: Parameters<typeof isCpmSummary>[1],
 ): boolean {
-  return !task.isSummary && isCommittedTask(task);
+  return !isCpmSummary(task, tasks) && isCommittedTask(task);
 }
 
 const KIND_TEXT: Record<string, string> = {

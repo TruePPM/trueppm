@@ -147,6 +147,9 @@ describe('DateExplanationSection', () => {
   });
 });
 
+const row = (over: Partial<Task>): Task => ({ ...TASK, ...over });
+const child = (over: Partial<Task> = {}) => row({ id: 'kid', parentId: 'roof', ...over });
+
 describe('dateDerivationModel', () => {
   it('asks for the span start of a task under way', () => {
     expect(dateQuestions({ progress: 40, isComplete: false })[0].quantity).toBe('scheduled_start');
@@ -154,8 +157,18 @@ describe('dateDerivationModel', () => {
   });
 
   it('offers nothing for a summary or a backlog item', () => {
-    expect(canExplainDates({ isSummary: true, status: 'NOT_STARTED' })).toBe(false);
-    expect(canExplainDates({ isSummary: false, status: 'BACKLOG' })).toBe(false);
+    expect(canExplainDates(row({ isSummary: true }), [child()])).toBe(false);
+    // Nothing committed below it: the server schedules it as a leaf.
+    for (const over of [
+      { status: 'BACKLOG' as const },
+      { taskType: 'epic' as const },
+      { hasRecurrence: true },
+      { recurrenceTemplateId: 'tpl' },
+    ]) {
+      expect(canExplainDates(row({ isSummary: true }), [child(over)])).toBe(true);
+      expect(canExplainDates(row({ isSummary: true }), [child(over), child()])).toBe(false);
+    }
+    expect(canExplainDates(row({ status: 'BACKLOG' }), [])).toBe(false);
   });
 
   it('shows an unknown kind in the engine’s own words', () => {

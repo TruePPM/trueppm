@@ -1866,6 +1866,54 @@ describe('ScheduleView — #task- deep link reveals and pulses its row', () => {
   });
 });
 
+describe.each([false, true])('ScheduleView — the opening zoom, shell v2 %s', (v2) => {
+  const KEY = 'trueppm.schedule.layout.test-user-1.project-1';
+  const storedZoom = () =>
+    Object.keys(window.localStorage)
+      .filter((k) => k.startsWith('trueppm.schedule.layout.'))
+      .map((k) => JSON.parse(window.localStorage.getItem(k)!) as { pxPerDay?: number })
+      .find((layout) => layout.pxPerDay !== undefined)?.pxPerDay;
+
+  afterEach(() => {
+    act(() => setFeatureFlag('shell_v2', false));
+    Object.assign(fakeEngine, { scales: null });
+    for (const k of ['pxPerDay', 'setPxPerDay']) Reflect.deleteProperty(fakeEngine, k);
+    window.localStorage.removeItem(KEY);
+  });
+
+  it('is not stored as the reader’s choice', async () => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    window.localStorage.removeItem(KEY);
+    act(() => useScheduleStore.getState().setPxPerDay(3));
+    // As the real engine does, report each zoom to the store synchronously.
+    const zoom = (px: number) => {
+      Object.assign(fakeEngine, { pxPerDay: px });
+      useScheduleStore.getState().setPxPerDay(px);
+    };
+    const setPxPerDay = vi.fn(zoom);
+    Object.assign(fakeEngine, {
+      pxPerDay: 3,
+      setPxPerDay,
+      scales: { start: new Date('2026-01-01T00:00:00Z'), pxPerMs: 1e-7 },
+    });
+    fakeEngine.fitToProject.mockImplementation(() => zoom(2));
+    // jsdom has no layout; the frame only runs on a canvas that can scroll.
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(5000);
+
+    renderSchedule();
+    await waitFor(() => expect(setPxPerDay).toHaveBeenCalled());
+    await act(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    });
+    expect(useScheduleStore.getState().pxPerDay).not.toBe(3);
+    expect(storedZoom()).toBeUndefined();
+
+    // The same wiring does store a zoom the reader makes afterwards.
+    act(() => useScheduleStore.getState().setPxPerDay(11));
+    expect(storedZoom()).toBe(11);
+  });
+});
+
 describe('ScheduleView — ?task deep-link', () => {
   it('opens the drawer for the linked task on arrival', async () => {
     renderSchedule(['/?task=t2']);

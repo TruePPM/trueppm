@@ -1584,8 +1584,8 @@ describe('Why critical wiring (#4892)', () => {
 });
 
 describe('Downstream what-if wiring (#3899)', () => {
-  function renderOne(task: Task, showWhyCritical = true) {
-    TASKS = [task];
+  function renderOne(task: Task, showWhyCritical = true, children: Task[] = []) {
+    TASKS = [task, ...children];
     return render(
       <MemoryRouter initialEntries={['/schedule']}>
         <TaskDetailDrawer
@@ -1622,8 +1622,19 @@ describe('Downstream what-if wiring (#3899)', () => {
     expect(screen.getByTestId('what-if-stub')).toHaveTextContent('t1');
   });
 
+  it('is absent on a phase with committed work below it, which the server refuses', () => {
+    const kid = makeTask({ id: 'kid', parentId: 't1' });
+    renderOne(makeTask({ isSummary: true }), true, [kid]);
+    expect(screen.queryByTestId('what-if-stub')).not.toBeInTheDocument();
+  });
+
+  it('is offered on a parent whose only children are outside the schedule', () => {
+    const kid = makeTask({ id: 'kid', parentId: 't1', status: 'BACKLOG' });
+    renderOne(makeTask({ isSummary: true }), true, [kid]);
+    expect(screen.getByTestId('what-if-stub')).toHaveTextContent('t1');
+  });
+
   it.each([
-    ['a phase', { isSummary: true }],
     ['a milestone', { isMilestone: true }],
     ['a completed task', { isComplete: true, progress: 100 }],
     ['a backlog item', { status: 'BACKLOG' as const }],

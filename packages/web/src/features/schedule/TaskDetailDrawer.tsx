@@ -1321,7 +1321,7 @@ function DrawerContent({
                   )}
                   {/* The what-if (#3899) sits directly below Why critical: that says what
                       drives this task, this says what the task drives. */}
-                  {showWhatIf && canAskWhatIf(task) && (
+                  {showWhatIf && canAskWhatIf(task, allTasks ?? []) && (
                     <SectionErrorBoundary sectionTitle="Downstream">
                       <WhatIfSection
                         key={task.id}
@@ -1340,7 +1340,7 @@ function DrawerContent({
                   <TaskScheduleStrip task={task} projectId={projectId} canEdit={canEdit} />
                   {/* Directly under the dates it explains (#3460); Schedule view only,
                       like its two neighbors above. */}
-                  {showWhatIf && canExplainDates(task) && (
+                  {showWhatIf && canExplainDates(task, allTasks ?? []) && (
                     <SectionErrorBoundary sectionTitle="Why these dates">
                       <DateExplanationSection
                         key={task.id}
