@@ -7,7 +7,7 @@ from trueppm_api.apps.projects.backfill import mark_previously_accepted_dependen
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0219_seed_blocked_bundled_templates"),
+        ("projects", "0222_scope_decision_authority"),
     ]
 
     operations = [
