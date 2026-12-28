@@ -7,7 +7,10 @@ import { RefusalAlert } from '@/components/dialog';
 import type { WriteRefusal } from '@/lib/writeRefusal';
 import { DEMO_DISABLED_NOTE } from '@/lib/demoReadOnly';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { describeUndo } from '@/hooks/useBatchOperations';
+import { claimUndoShortcut } from '@/hooks/useGlobalShortcut';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
+import type { BulkEditUndo } from './useBulkEdit';
 import type { ApiSprint, DeliveryMode, GovernanceClass, ProjectResource, Task } from '@/types';
 import { iterationLabelForms, type IterationLabelForms } from '@/lib/iterationLabel';
 import {
@@ -153,6 +156,8 @@ export interface BulkEditSheetProps {
   onApply: (spec: BulkEditSpec, ctx: ProjectionContext) => void;
   /** Re-select exactly the rows that did not apply, and focus the first. */
   onReviewFailed: (taskIds: string[]) => void;
+  /** Reverse the batch just applied (#2792). Read only in the result phase. */
+  undo?: BulkEditUndo;
   /** `S20` — a clean result clears the selection; a partial one keeps it. */
   onDone?: (clean: boolean) => void;
   onClose: () => void;
@@ -172,6 +177,7 @@ export function BulkEditSheet({
   placement,
   onApply,
   onReviewFailed,
+  undo,
   onDone,
   onClose,
 }: BulkEditSheetProps) {
@@ -263,7 +269,14 @@ export function BulkEditSheet({
       tabIndex={-1}
       style={{ width: SHEET_WIDTH }}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || phase === 'result') return;
+        if (phase === 'result') {
+          if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.shiftKey) return;
+          if (!undo || !result || !canUndoResult(result) || undo.summary) return;
+          e.preventDefault();
+          undo.run();
+          return;
+        }
+        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
         e.preventDefault();
         // `S16` — the guard is on the KIND OF WRITE, not the kind of user. An
         // Owner and a Member clearing the same dates deserve the same pause.
@@ -306,6 +319,7 @@ export function BulkEditSheet({
           lines={buildResultLines(appliedProjection ?? projection, result, skippedLocallyIds, ctx)}
           result={result}
           onReviewFailed={onReviewFailed}
+          undo={undo}
           onDone={onDone}
           onClose={onClose}
         />
@@ -592,16 +606,26 @@ function FieldLineRow({ line, tense }: { line: FieldLine; tense: 'future' | 'pas
   );
 }
 
+/**
+ * `=== true`, not truthiness: the server is the only authority on who may undo, and an
+ * absent verdict withholds the control (rule 379).
+ */
+function canUndoResult(result: TaskBulkResponse): boolean {
+  return result.bulk_edit_operation_id !== null && result.can_undo === true;
+}
+
 function ResultPhase({
   lines,
   result,
   onReviewFailed,
+  undo,
   onDone,
   onClose,
 }: {
   lines: FieldLine[];
   result: TaskBulkResponse;
   onReviewFailed: (taskIds: string[]) => void;
+  undo?: BulkEditUndo;
   onDone?: (clean: boolean) => void;
   onClose: () => void;
 }) {
@@ -619,6 +643,18 @@ function ResultPhase({
   useEffect(() => {
     seatRef.current?.focus();
   }, []);
+
+  // ⌘Z behind this sheet reverses the newest structural act. While a result is up the
+  // newest act is this edit, so the outline must not answer the key (#2892).
+  useEffect(() => claimUndoShortcut(), []);
+
+  const undone = undo?.summary ?? null;
+  const offerUndo = undo !== undefined && undone === null && canUndoResult(result);
+  // Undo and Retry both unmount once the undo lands, and either can hold focus.
+  const doneRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (undone) doneRef.current?.focus();
+  }, [undone]);
 
   return (
     <>
@@ -663,14 +699,46 @@ function ResultPhase({
             {result.rejected[0].message}
           </p>
         )}
+        {undone && (
+          <p className="text-sm font-medium" data-testid="bulk-edit-undone">
+            {describeUndo(undone)}
+          </p>
+        )}
+        {undone === null && result.bulk_edit_operation_id !== null && (
+          <p className="text-neutral-text-secondary leading-snug" data-testid="bulk-edit-undo-note">
+            {offerUndo
+              ? 'You can also undo this later from the project’s Activity tab, under Batches.'
+              : 'Undoing this needs the Project Manager role. It is listed on the project’s Activity tab, under Batches.'}
+          </p>
+        )}
       </div>
+      <RefusalAlert
+        persistent
+        refusal={undone ? null : undo?.error}
+        testId="bulk-edit-undo-error"
+        className="px-4 pb-2"
+      />
       <footer className="px-4 py-3 border-t border-neutral-border flex items-center justify-end gap-2">
         {/*
           `S20` — retry is offered ONLY for refusals, which are server-side and
           transient. A left-alone item was never going to be written, so a Retry
           beside it would be a control that cannot succeed.
         */}
-        {failedIds.length > 0 && (
+        {offerUndo && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+            // `aria-disabled`, not `disabled`: a disabled button drops the focus that
+            // is on it, and the reader is waiting on this one.
+            aria-disabled={undo.isPending}
+            onClick={undo.run}
+            data-testid="bulk-edit-undo"
+          >
+            {undo.isPending ? 'Undoing…' : `Undo ${formatChord('mod+z')}`}
+          </Button>
+        )}
+        {failedIds.length > 0 && !undone && (
           <Button
             ref={seatRef}
             variant="ghost"
@@ -684,7 +752,10 @@ function ResultPhase({
           </Button>
         )}
         <Button
-          ref={failedIds.length === 0 ? seatRef : undefined}
+          ref={(node) => {
+            doneRef.current = node;
+            if (failedIds.length === 0) seatRef.current = node;
+          }}
           variant="primary"
           size="sm"
           aria-describedby={RESULT_PANEL_ID}
@@ -693,7 +764,9 @@ function ResultPhase({
           // it sits on a sage fill, so it takes the rule-4 navy-on-sage ring.
           className="focus:outline-none focus:ring-2 focus:ring-navy-700 focus:ring-offset-1 focus:ring-offset-sage-500"
           onClick={() => {
-            onDone?.(clean);
+            // An undone batch keeps its selection: the rows are back where they were
+            // and the likely next step is a corrected edit of the same ones.
+            onDone?.(clean && undone === null);
             onClose();
           }}
           data-testid="bulk-edit-done"
@@ -1191,7 +1264,8 @@ function Warning({ testId, children }: { testId: string; children: ReactNode }) 
     // ("warning", "warning sign", or nothing at all depending on symbol level),
     // and the sentence already says what is wrong, so it is decoration.
     <p data-testid={testId} className="text-semantic-warning leading-snug">
-      <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" /> {children}
+      <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />{' '}
+      {children}
     </p>
   );
 }

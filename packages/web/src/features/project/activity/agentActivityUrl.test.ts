@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentParams,
   agentRangeFromParams,
+  batchesParams,
   DEFAULT_AGENT_RANGE,
   refusalsOnlyFromParams,
   subViewFromParams,
@@ -91,5 +92,13 @@ describe('agentParams', () => {
     expect(params.get('change')).toBeNull();
     expect(params.get('user')).toBeNull();
     expect(params.get('range')).toBeNull();
+  });
+});
+
+describe('batches sub-view', () => {
+  it('round-trips through the URL and carries no other filter', () => {
+    const params = batchesParams();
+    expect(params.toString()).toBe('view=batches');
+    expect(subViewFromParams(params)).toBe('batches');
   });
 });

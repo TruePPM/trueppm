@@ -1141,6 +1141,11 @@ export interface TaskBulkResponse {
    * batch moved nothing. `can_undo` does not describe it.
    */
   structural_operation_id: string | null;
+  /**
+   * The undo ledger row for this batch's field edits (#2792). Null when no task's
+   * values changed. `can_undo` describes it, as it does `operation_id`.
+   */
+  bulk_edit_operation_id: string | null;
 }
 
 /**

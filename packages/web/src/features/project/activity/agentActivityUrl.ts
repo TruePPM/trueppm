@@ -1,8 +1,9 @@
 /**
  * URL state for the project Activity tab's sub-view split (#2481, ADR-0677).
  *
- * The tab hosts two lenses on "what happened here": the ADR-0201 changelog
- * (`Changes`) and the agent-action log (`Agents`). Kept pure and separate from
+ * The tab hosts three lenses on "what happened here": the ADR-0201 changelog
+ * (`Changes`), the agent-action log (`Agents`), and the batch writes that can still
+ * be undone (`Batches`, #3392). Kept pure and separate from
  * `changelogUrl.ts` because the two sub-views own disjoint params — the changelog
  * chips (`type` / `change` / `user`) mean nothing to an agent action, and the
  * agent filters (`refused`) mean nothing to a changelog entry.
@@ -11,7 +12,7 @@
  * before this feature resolves byte-identically.
  */
 
-export type ActivitySubView = 'changes' | 'agents';
+export type ActivitySubView = 'changes' | 'agents' | 'batches';
 
 /** URL param naming the sub-view. Absent = `changes`. */
 export const VIEW_PARAM = 'view';
@@ -36,7 +37,13 @@ export const DEFAULT_AGENT_RANGE: AgentRange = '7d';
 
 /** Parse the active sub-view, defaulting to `changes` for any unknown token. */
 export function subViewFromParams(params: URLSearchParams): ActivitySubView {
-  return params.get(VIEW_PARAM) === 'agents' ? 'agents' : 'changes';
+  const view = params.get(VIEW_PARAM);
+  return view === 'agents' || view === 'batches' ? view : 'changes';
+}
+
+/** The Batches sub-view has no filters, so its link carries only its name. */
+export function batchesParams(): URLSearchParams {
+  return new URLSearchParams({ [VIEW_PARAM]: 'batches' });
 }
 
 export function refusalsOnlyFromParams(params: URLSearchParams): boolean {

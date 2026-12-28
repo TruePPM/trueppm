@@ -6,6 +6,8 @@ import type { ApiSprint, ProjectResource, Task } from '@/types';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
 import { BulkEditSheet, type BulkEditSheetProps } from './BulkEditSheet';
 import { OWNER_ARMS } from './bulkEditSpec';
+import type { BulkEditUndo } from './useBulkEdit';
+import { isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
@@ -454,6 +456,7 @@ function bulkResult(over: Partial<TaskBulkResponse> = {}): TaskBulkResponse {
     operation_id: null,
     placement: null,
     structural_operation_id: null,
+    bulk_edit_operation_id: null,
     can_undo: true,
     ...over,
   };
@@ -698,5 +701,64 @@ describe('BulkEditSheet — read-only demo (#4115)', () => {
   it('shows no demo note on a normal install', () => {
     renderSheet();
     expect(screen.queryByTestId('bulk-edit-demo-note')).toBeNull();
+  });
+});
+
+describe('BulkEditSheet — undo in the result phase (#2792)', () => {
+  const written = bulkResult({
+    applied: [{ index: 0, id: 't1', op: 'update', outcome: 'updated' }],
+    bulk_edit_operation_id: 'op-1',
+  });
+  const undoProp = (over: Partial<BulkEditUndo> = {}): BulkEditUndo => ({
+    run: vi.fn(),
+    isPending: false,
+    summary: null,
+    error: null,
+    ...over,
+  });
+
+  it('undoes from the button and from the chord, and claims the chord from the outline', async () => {
+    const undo = undoProp();
+    renderSheet({ result: written, undo });
+    expect(isUndoShortcutClaimed()).toBe(true);
+    await userEvent.click(screen.getByTestId('bulk-edit-undo'));
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(undo.run).toHaveBeenCalledTimes(2);
+  });
+
+  it('withholds the button and the chord when the server says no, and says where to look', async () => {
+    const undo = undoProp();
+    renderSheet({ result: { ...written, can_undo: false }, undo });
+    expect(screen.queryByTestId('bulk-edit-undo')).toBeNull();
+    expect(screen.getByTestId('bulk-edit-undo-note')).toHaveTextContent('Project Manager role');
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(undo.run).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about undo when nothing was written', () => {
+    renderSheet({ result: bulkResult(), undo: undoProp() });
+    expect(screen.queryByTestId('bulk-edit-undo')).toBeNull();
+    expect(screen.queryByTestId('bulk-edit-undo-note')).toBeNull();
+  });
+
+  it('reports the undo, moves focus to Done and keeps the selection', async () => {
+    const props = renderSheet({
+      result: written,
+      undo: undoProp({ summary: { reverted: 1, kept: 0, refused: 0 } }),
+    });
+    expect(screen.getByTestId('bulk-edit-undone')).toHaveTextContent('reverted 1 row');
+    expect(screen.queryByTestId('bulk-edit-undo')).toBeNull();
+    expect(screen.getByTestId('bulk-edit-done')).toHaveFocus();
+    await userEvent.click(screen.getByTestId('bulk-edit-done'));
+    expect(props.onDone).toHaveBeenCalledWith(false);
+  });
+
+  it('shows a refused undo and leaves the button', () => {
+    renderSheet({
+      result: written,
+      undo: undoProp({ error: { message: 'Couldn’t undo.', detail: null, retryable: true } }),
+    });
+    expect(screen.getByTestId('bulk-edit-undo-error')).toHaveTextContent('Couldn’t undo.');
+    expect(screen.getByTestId('bulk-edit-undo')).toBeInTheDocument();
   });
 });

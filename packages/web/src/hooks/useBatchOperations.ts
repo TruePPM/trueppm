@@ -1,11 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 /**
  * ⌘Z undo for the schedule outline's batch write operations (ADR-0810, #2756).
  *
- * Three server-recorded operation ledgers, mirroring `useUndoTemplateApplication`
+ * Server-recorded operation ledgers, mirroring `useUndoTemplateApplication`
  * (`useProjectTemplates.ts`) exactly: POST an empty body to the operation's own
  * `/undo/` action, get back how many rows reverted vs. how many were kept because
  * a person touched them since. Idempotent — undoing an already-undone operation
@@ -18,6 +18,72 @@ export interface UndoSummary {
   reverted?: number;
   /** Rows skipped because a person touched them since the original write. */
   kept: number;
+  /** Bulk edit only: rows a rule no longer lets go back to their earlier values. */
+  refused?: number;
+}
+
+/** Which ledger a batch sits in, and so which endpoint reverses it. */
+export type BatchOperationKind =
+  | 'paste'
+  | 'bulk_edit'
+  | 'classification'
+  | 'template'
+  | 'csv_import';
+
+/** The undo route for each kind of batch in a project's batch list. */
+const UNDO_PATH: Record<BatchOperationKind, (id: string, projectId: string) => string> = {
+  paste: (id) => `/paste-many-operations/${id}/undo/`,
+  bulk_edit: (id) => `/bulk-edit-operations/${id}/undo/`,
+  classification: (id) => `/cascade-classification-operations/${id}/undo/`,
+  template: (id) => `/template-applications/${id}/undo/`,
+  csv_import: (id, projectId) => `/projects/${projectId}/import/csv/${id}/undo/`,
+};
+
+/** Everything a batch undo can move: rows, sprint membership and owners. */
+function invalidateAfterBatchUndo(queryClient: QueryClient, projectId: string | null) {
+  for (const key of ['tasks', 'sprints', 'project-resource-pool', 'batch-operations']) {
+    void queryClient.invalidateQueries({ queryKey: [key, projectId ?? undefined] });
+  }
+  invalidateGettingStarted(queryClient);
+}
+
+/**
+ * Undo any batch from the project's batch list (#3392).
+ *
+ * Refetches on failure too: a refusal usually means the list is out of date (someone
+ * else undid the batch first), and the fresh row says so.
+ */
+export function useUndoBatchOperation(projectId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ kind, id }: { kind: BatchOperationKind; id: string }) => {
+      const res = await apiClient.post<{ undo: UndoSummary }>(
+        UNDO_PATH[kind](id, projectId ?? ''),
+        {},
+      );
+      return res.data;
+    },
+    onSuccess: () => invalidateAfterBatchUndo(queryClient, projectId),
+    onError: () =>
+      void queryClient.invalidateQueries({
+        queryKey: ['batch-operations', projectId ?? undefined],
+      }),
+  });
+}
+
+/** POST /api/v1/bulk-edit-operations/{id}/undo/ (#2792) */
+export function useUndoBulkEditOperation(projectId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (operationId: string) => {
+      const res = await apiClient.post<{ undo: UndoSummary }>(
+        UNDO_PATH.bulk_edit(operationId, projectId ?? ''),
+        {},
+      );
+      return res.data;
+    },
+    onSuccess: () => invalidateAfterBatchUndo(queryClient, projectId),
+  });
 }
 
 /** POST /api/v1/paste-many-operations/{id}/undo/ */
@@ -80,7 +146,7 @@ export function useUndoImportFixOperation(projectId: string | null) {
 }
 
 /**
- * A human-readable summary line for the undo toast, shared across all three.
+ * A human-readable summary line for a finished undo, shared across every ledger.
  *
  * A delete-style undo also keeps untouched rows that sit above one it keeps
  * (deleting a parent deletes its subtree), so its `kept` must not be described as
@@ -91,6 +157,13 @@ export function describeUndo(undo: UndoSummary): string {
   const count = undo.reverted ?? undo.deleted ?? 0;
   const verb = isRevert ? 'reverted' : 'removed';
   const rowWord = `row${count === 1 ? '' : 's'}`;
+  if (undo.refused) {
+    // The two causes stay apart: "changed since" is someone's newer work, "not allowed"
+    // is a rule, and only the second is something the reader may want to look into.
+    const kept = undo.kept > 0 ? ` Kept ${undo.kept} changed since.` : '';
+    const refusedWord = `row${undo.refused === 1 ? '' : 's'}`;
+    return `Undone — ${verb} ${count} ${rowWord}.${kept} ${undo.refused} ${refusedWord} can't go back to earlier values: a sprint closed, or a rule now refuses them.`;
+  }
   if (undo.kept > 0 && !isRevert) {
     const keptWord = `row${undo.kept === 1 ? '' : 's'}`;
     return `Undone — ${verb} ${count} ${rowWord}, kept ${undo.kept} ${keptWord} (changed since, or above a row that stays).`;

@@ -5896,6 +5896,7 @@ export function ScheduleView() {
           }
           onApply={bulkEdit.apply}
           onReviewFailed={bulkEdit.reviewFailed}
+          undo={bulkEdit.undo}
           onDone={bulkEdit.done}
           onClose={bulkEdit.close}
         />

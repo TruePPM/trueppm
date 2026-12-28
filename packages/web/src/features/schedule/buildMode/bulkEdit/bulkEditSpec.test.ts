@@ -62,6 +62,7 @@ function bulkResponse(over: Partial<TaskBulkResponse> = {}): TaskBulkResponse {
     operation_id: null,
     placement: null,
     structural_operation_id: null,
+    bulk_edit_operation_id: null,
     can_undo: true,
     ...over,
   };
