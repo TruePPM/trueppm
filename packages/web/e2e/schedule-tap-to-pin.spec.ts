@@ -140,11 +140,12 @@ test('tapping a canvas bar pins that task', async ({ page }) => {
   const chip = page.getByTestId('sprint-blast-chip');
   const row = page.getByRole('row', { name: /Upstream design/ });
   await expect(row).toBeVisible();
-  const canvas = (await page.locator('canvas').last().boundingBox())!;
-  const rowBox = (await row.boundingBox())!;
   // The bar shares its row's vertical center. Its x depends on the fitted
-  // timescale, so sweep until a tap lands on it.
+  // timescale, so sweep until a tap lands on it. Measure on every sweep: a band
+  // above the schedule can load after the rows and push them down.
   await expect(async () => {
+    const canvas = (await page.locator('canvas').last().boundingBox())!;
+    const rowBox = (await row.boundingBox())!;
     for (let x = canvas.x + 20; x < canvas.x + canvas.width; x += 30) {
       await page.touchscreen.tap(x, rowBox.y + rowBox.height / 2);
       // Stop at the first hit: a second tap on the same bar would unpin it.
