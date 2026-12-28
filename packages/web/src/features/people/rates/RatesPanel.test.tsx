@@ -94,6 +94,17 @@ describe('RatesPanel', () => {
     expect(screen.queryByTestId('rate-editor-banner')).toBeNull();
   });
 
+  it('links each name to the Directory record, except a deactivated one (#5589)', async () => {
+    h.rows.push({ id: 'r4', name: 'Gone', job_role: '', cost_rate: null, is_deleted: true });
+    render();
+    expect(await screen.findByRole('link', { name: 'Diego' })).toHaveAttribute(
+      'href',
+      '/resources?person=r1',
+    );
+    expect(screen.getByText('Gone')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Gone' })).toBeNull();
+  });
+
   it('filters to missing rates from the chip', async () => {
     render();
     const chip = await screen.findByRole('button', { name: 'Missing rate · 2' });

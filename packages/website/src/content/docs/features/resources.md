@@ -51,6 +51,16 @@ The `?person=` link and the "Showing N of M people" line land in 0.5. In the cur
 a selection is not kept in the address, and a long list is cut off without a notice.
 :::
 
+In 0.5 a person's name will link to this record from the project's Team detail panel, the
+Capacity heat map and the [Rates](/features/cost-model/#people--rates) tab. It will be plain
+text when the workspace has the Resources area turned off, and on Rates for a deactivated
+person, whose record a link cannot open. In the heat map, press the left arrow from the first
+week to reach the name.
+
+:::note[Ships in 0.5]
+The person links ship in 0.5. In the current release you find a person by searching the Directory.
+:::
+
 A resource can also carry an **employee ID** — your organization's own reference for the
 person (a payroll or HR number, a badge number, a directory username). It is free text of
 up to 64 characters, optional, and not required to be unique. Like `email`, it is HR data:

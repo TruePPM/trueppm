@@ -1,7 +1,16 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PeopleLoadResponse } from '@/api/types';
 import { LOAD_ESTIMATE_NOTE, LoadHeatMap } from './LoadHeatMap';
+
+const area = vi.hoisted(() => ({ off: false }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ isPathOff: () => area.off }),
+}));
+
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 const DEF = 'Load = booked ÷ capacity, time off removed: server sentence.';
 
@@ -213,5 +222,44 @@ describe('LoadHeatMap', () => {
       />,
     );
     expect(screen.queryByText(/withheld/)).toBeNull();
+  });
+});
+
+describe('LoadHeatMap person links (#5589)', () => {
+  afterEach(() => {
+    area.off = false;
+  });
+
+  it('links each name to the Directory record without adding a tab stop', () => {
+    render(<LoadHeatMap {...props} data={payload()} />);
+    const alice = screen.getByRole('link', { name: 'Alice Lee' });
+    // shell_v2 is off here, and `/people` would drop the query on its way to `/resources`.
+    expect(alice).toHaveAttribute('href', '/resources?person=r1');
+    expect(alice).toHaveAttribute('tabindex', '-1');
+
+    const first = screen.getByRole('gridcell', { name: /^Alice Lee, week of Mar 2/ });
+    act(() => first.focus());
+    act(() => {
+      fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    });
+    expect(alice).toHaveFocus();
+    expect(alice).toHaveAttribute('tabindex', '0');
+    act(() => {
+      fireEvent.keyDown(alice, { key: 'ArrowDown' });
+    });
+    expect(screen.getByRole('link', { name: 'Bo Park' })).toHaveFocus();
+  });
+
+  it('shows plain names when the reader cannot open the Directory', () => {
+    area.off = true;
+    render(<LoadHeatMap {...props} data={payload()} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: /Alice Lee/ })).toBeInTheDocument();
+    const first = screen.getByRole('gridcell', { name: /^Alice Lee, week of Mar 2/ });
+    act(() => first.focus());
+    act(() => {
+      fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    });
+    expect(first).toHaveFocus();
   });
 });

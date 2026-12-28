@@ -10,6 +10,8 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { MyRateEditorGrant } from '@/hooks/useCurrentUser';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { formatHours, formatMoney } from '@/lib/formatMoney';
+import { PersonLink } from '../PersonLink';
+import { usePersonLinks } from '../usePersonLinks';
 import { GrantOnDesktopNote } from './GrantOnDesktopNote';
 import { RateEditor } from './RateEditor';
 import {
@@ -219,10 +221,17 @@ function RateSheet({
 }
 
 function Person({ row }: { row: RateRow }) {
+  const links = usePersonLinks();
   return (
     <span className="flex min-w-0 flex-col">
       <span className="flex flex-wrap items-center gap-2 text-p1-text-1">
-        {row.name}
+        {/* The Directory cannot open a deactivated person by link (the read 404s). */}
+        <PersonLink
+          to={row.is_deleted ? null : links.directory(row.id)}
+          className="inline-block py-2.5 -my-2.5"
+        >
+          {row.name}
+        </PersonLink>
         {row.is_deleted && <StatusChip tone="neutral" label="Deactivated" />}
       </span>
       {row.job_role && <span className="text-xs text-p1-text-2">{row.job_role}</span>}
