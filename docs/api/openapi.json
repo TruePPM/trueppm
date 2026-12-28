@@ -77372,6 +77372,7 @@
                                 "member_added",
                                 "member_removed",
                                 "member_role_changed",
+                                "member_role_title_changed",
                                 "member_set_password_link_sent",
                                 "member_status_changed",
                                 "ownership_transferred",

@@ -652,6 +652,9 @@ export interface ProgramMembership {
   user_detail: RosterUserSummary;
   role: number;
   role_label: string;
+  /** Freeform functional-role label such as "Product Owner"; "" when unset (#565).
+   *  Descriptive only: it grants nothing, unlike `role` / `role_label`. */
+  role_title: string;
   /** ISO 8601 timestamp of when the member was added to the program (#878). */
   joined_at: string;
   /** ISO 8601 timestamp of the last role change, or null if unchanged since joining (#878). */

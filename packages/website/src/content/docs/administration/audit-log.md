@@ -30,7 +30,8 @@ Rows marked *(0.5)* below are not in the 0.4 release. In 0.4, renaming a shared
 calendar, or editing one that no project uses, writes no `calendar_changed` row;
 those edits are recorded from 0.5. `resource_rate_changed`,
 `member_set_password_link_sent`, `sso_provider_test_connection`,
-`resource_user_linked`, `resource_user_unlinked` and `program_split` also ship in 0.5.
+`resource_user_linked`, `resource_user_unlinked`, `program_split` and
+`member_role_title_changed` also ship in 0.5.
 
 In 0.4, `workspace_settings_changed` lists every setting the save sent, including the
 ones that kept their value. From 0.5 it will list only the settings whose value changed,
@@ -42,6 +43,7 @@ will write no row.
 |---|---|---|---|
 | `member_added` | A user accepts an invite and joins the workspace | The new member | `role`, `source` |
 | `member_role_changed` | An Owner/Admin changes a member's workspace role | The member | `old_role`, `new_role` |
+| `member_role_title_changed` *(0.5)* | A program member's role label is changed or cleared | The member | `program_id`, `old_role_title`, `new_role_title` |
 | `member_status_changed` | An Owner/Admin deactivates or reactivates a member | The member | `old_status`, `new_status`, `credentials_revoked` |
 | `member_removed` | An Owner/Admin removes a member from the workspace | The member | `role` |
 | `ownership_transferred` | The Owner transfers workspace ownership | The new owner | `new_owner_user_id` |

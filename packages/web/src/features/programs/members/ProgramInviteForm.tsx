@@ -8,6 +8,7 @@ import {
 } from '@/features/settings/members/inviteFormHelpers';
 import { ROLE_MEMBER } from '@/lib/roles';
 import { useAddProgramMember } from '../hooks/useProgramMemberMutations';
+import { RoleTitleInput } from './ProgramRoleTitle';
 
 interface Props {
   programId: string;
@@ -23,6 +24,7 @@ export function ProgramInviteForm({ programId }: Props) {
   const [debouncedQ, setDebouncedQ] = useState('');
   const [selectedUser, setSelectedUser] = useState<UserSearchResult | null>(null);
   const [role, setRole] = useState(ROLE_MEMBER);
+  const [roleTitle, setRoleTitle] = useState('');
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -54,12 +56,14 @@ export function ProgramInviteForm({ programId }: Props) {
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selectedUser) return;
+    const title = roleTitle.trim();
     addMember(
-      { user: selectedUser.id, role },
+      { user: selectedUser.id, role, ...(title ? { role_title: title } : {}) },
       {
         onSuccess: () => {
           clearSelection();
           setRole(ROLE_MEMBER);
+          setRoleTitle('');
         },
       },
     );
@@ -204,6 +208,27 @@ export function ProgramInviteForm({ programId }: Props) {
         >
           {isPending ? 'Adding…' : 'Add'}
         </button>
+      </div>
+
+      <div>
+        <label
+          htmlFor="program-invite-role-title"
+          className="mb-1 block text-xs font-medium text-neutral-text-secondary"
+        >
+          Role label (optional)
+        </label>
+        <RoleTitleInput
+          id="program-invite-role-title"
+          value={roleTitle}
+          onChange={(e) => setRoleTitle(e.target.value)}
+          disabled={isPending}
+          placeholder="e.g. Product Owner"
+          aria-describedby="program-invite-role-title-hint"
+          className="h-9 w-full sm:max-w-xs"
+        />
+        <p id="program-invite-role-title-hint" className="mt-1 text-xs text-neutral-text-secondary">
+          Visible to all program members. It does not change what they can do.
+        </p>
       </div>
 
       {conflictError && (

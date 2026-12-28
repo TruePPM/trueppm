@@ -7,7 +7,7 @@ import {
 } from '../hooks/useProgramMemberMutations';
 import { ProgramInviteForm } from './ProgramInviteForm';
 import { ProgramMemberRow } from './ProgramMemberRow';
-import { ROLE_OWNER } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_OWNER } from '@/lib/roles';
 import { isSameUser } from '@/lib/userId';
 import { useProgramId } from '@/hooks/useProgramId';
 
@@ -34,6 +34,8 @@ export function ProgramMembersTab() {
   // A closed program refuses new members, role changes and removing others
   // server-side; only leaving it yourself still works (#4014).
   const isClosed = program?.is_closed === true;
+  // The role label is editable one tier below the roster itself (#565).
+  const canEditTitle = (program?.my_role ?? 0) >= ROLE_ADMIN && !isClosed;
   const ownerCount = members.filter((m) => m.role === ROLE_OWNER).length;
 
   return (
@@ -109,6 +111,7 @@ export function ProgramMembersTab() {
                 isOwnerRole={isOwnerRole}
                 isSoleOwner={m.role === ROLE_OWNER && ownerCount === 1}
                 isClosed={isClosed}
+                canEditTitle={canEditTitle}
                 onChangeRole={(membershipId, role) => updateRole({ membershipId, role })}
                 onRemove={(membershipId) => removeMember(membershipId)}
                 isUpdatingRole={isUpdatingRole}

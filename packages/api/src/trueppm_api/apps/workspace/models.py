@@ -888,6 +888,10 @@ class AuditEventType(models.TextChoices):
     MEMBER_ADDED = "member_added", "Member added"
     MEMBER_REMOVED = "member_removed", "Member removed"
     MEMBER_ROLE_CHANGED = "member_role_changed", "Member role changed"
+    # #565. The program membership's freeform role label (``role_title``). It grants
+    # no access, so it is a separate verb from MEMBER_ROLE_CHANGED: a consumer that
+    # alerts on access changes must not fire on a relabel.
+    MEMBER_ROLE_TITLE_CHANGED = "member_role_title_changed", "Member role label changed"
     # #2867. A status-only PATCH used to flip is_active and a membership status —
     # annoying, fully reversible, low audit value. Since #2832 it also revokes the
     # target's refresh tokens and Personal Access Tokens, and that revocation is

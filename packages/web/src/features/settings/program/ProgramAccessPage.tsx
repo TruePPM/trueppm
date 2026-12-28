@@ -12,14 +12,15 @@ import {
 import { ProgramInviteForm } from '@/features/programs/members/ProgramInviteForm';
 import { RolePicker } from '@/features/settings/members/RolePicker';
 import { ProgramMentionGroupsSection } from '@/features/settings/members/ProgramMentionGroupsSection';
-import { ROLE_OWNER } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_OWNER } from '@/lib/roles';
+import { ProgramRoleTitle } from '@/features/programs/members/ProgramRoleTitle';
 import { roleLabel } from '@/lib/roleLabels';
 import type { ProgramMembership } from '@/api/types';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { isSameUser } from '@/lib/userId';
 import { useProgramId } from '@/hooks/useProgramId';
 
-const GRID = '1.8fr 1.2fr 130px 170px 88px';
+const GRID = '1.6fr 1.1fr 190px 170px 88px';
 
 function RoleBadge({ label }: { label: string }) {
   return (
@@ -46,6 +47,8 @@ interface RowProps {
   /** Owner viewing a closed program. Picks the read-only tooltip and hides
    *  Remove on every row but the caller's own (see `canRemove`). */
   closedToOwner: boolean;
+  /** Program Manager or above on an open program (#565). */
+  canEditTitle: boolean;
   isSoleOwner: boolean;
   onChangeRole: (membershipId: string, role: number) => void;
   onRemove: (membershipId: string) => void;
@@ -59,6 +62,7 @@ function MemberRow({
   canManage,
   isOwner,
   closedToOwner,
+  canEditTitle,
   isSoleOwner,
   onChangeRole,
   onRemove,
@@ -97,7 +101,10 @@ function MemberRow({
       {/* Program surface — ordinal 400 is "Program Admin" here, not "Project
           Admin" (#3476). `role_label` rides along only as the fallback for an
           Enterprise custom-band ordinal this client does not know. */}
-      <RoleBadge label={roleLabel(role, 'program', role_label)} />
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <RoleBadge label={roleLabel(role, 'program', role_label)} />
+        <ProgramRoleTitle membership={membership} canEdit={canEditTitle} />
+      </div>
 
       <div>
         {canEditRole ? (
@@ -212,6 +219,8 @@ export function ProgramAccessPage() {
   // shows Leave on your own row and hides Remove on everyone else's.
   const canManage = isOwner && !program?.is_closed;
   const closedToOwner = isOwner && program?.is_closed === true;
+  // The role label alone is Admin+ on the server, below the Owner-only roster gate (#565).
+  const canEditTitle = (program?.my_role ?? 0) >= ROLE_ADMIN && !program?.is_closed;
   const ownerCount = members.filter((m) => m.role === ROLE_OWNER).length;
 
   return (
@@ -290,6 +299,7 @@ export function ProgramAccessPage() {
                 canManage={canManage}
                 isOwner={isOwner}
                 closedToOwner={closedToOwner}
+                canEditTitle={canEditTitle}
                 isSoleOwner={m.role === ROLE_OWNER && ownerCount === 1}
                 onChangeRole={(membershipId, role) => updateRole({ membershipId, role })}
                 onRemove={(membershipId) => removeMember(membershipId)}

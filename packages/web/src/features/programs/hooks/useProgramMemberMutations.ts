@@ -5,6 +5,7 @@ import type { ProgramMembership } from '@/api/types';
 interface AddPayload {
   user: string;
   role: number;
+  role_title?: string;
 }
 
 interface RolePayload {
@@ -50,9 +51,26 @@ export function useUpdateProgramMemberRole(
   });
 }
 
-export function useRemoveProgramMember(
+/** PATCH the freeform role label (#565); Program Manager and above. */
+export function useUpdateProgramMemberTitle(
   programId: string,
-): UseMutationResult<void, Error, string> {
+): UseMutationResult<ProgramMembership, Error, { membershipId: string; role_title: string }> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ membershipId, role_title }) => {
+      const res = await apiClient.patch<ProgramMembership>(
+        `/programs/${programId}/members/${membershipId}/`,
+        { role_title },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['program-members', programId] });
+    },
+  });
+}
+
+export function useRemoveProgramMember(programId: string): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (membershipId: string) => {

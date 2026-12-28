@@ -419,6 +419,10 @@ def test_create_member_with_role_title(
     # role_label (access-role display name) stays distinct from the freeform title.
     assert resp.data["role_label"] == "Team Member"
     assert ProgramMembership.objects.get(pk=resp.data["id"]).role_title == "Product Owner"
+    from trueppm_api.apps.workspace.models import AuditEvent, AuditEventType
+
+    added = AuditEvent.objects.get(event_type=AuditEventType.MEMBER_ADDED)
+    assert added.metadata["role_title"] == "Product Owner"
 
 
 @pytest.mark.django_db
@@ -433,6 +437,36 @@ def test_owner_sets_role_title(program: Program, owner: object, member: object) 
 
 
 @pytest.mark.django_db
+@pytest.mark.django_db
+def test_role_title_change_writes_audit_event(
+    program: Program, owner: object, admin_user: object
+) -> None:
+    """Every real change to the role label is audited; a same-value PATCH is not (#565)."""
+    from trueppm_api.apps.workspace.models import AuditEvent, AuditEventType
+
+    m = ProgramMembership.objects.create(program=program, user=admin_user, role=Role.ADMIN)
+    url = f"{_members_url(program)}{m.pk}/"
+    for title in ("Tech Lead", "Tech Lead", ""):
+        assert _client(owner).patch(url, {"role_title": title}, format="json").status_code == 200
+
+    events = AuditEvent.objects.filter(event_type=AuditEventType.MEMBER_ROLE_TITLE_CHANGED)
+    changes = {(e.metadata["old_role_title"], e.metadata["new_role_title"]) for e in events}
+    assert events.count() == 2
+    assert changes == {("", "Tech Lead"), ("Tech Lead", "")}
+    assert events[0].metadata["program_id"] == str(program.pk)
+
+
+@pytest.mark.django_db
+def test_member_cannot_set_their_own_role_title(program: Program, member: object) -> None:
+    m = ProgramMembership.objects.create(program=program, user=member, role=Role.MEMBER)
+    resp = _client(member).patch(
+        f"{_members_url(program)}{m.pk}/", {"role_title": "Product Owner"}, format="json"
+    )
+    assert resp.status_code == 403
+    m.refresh_from_db()
+    assert m.role_title == ""
+
+
 def test_admin_can_set_role_title_only(program: Program, owner: object, admin_user: object) -> None:
     """A role_title-only PATCH is benign metadata — allowed at Admin+ (#565)."""
     ProgramMembership.objects.create(program=program, user=admin_user, role=Role.ADMIN)

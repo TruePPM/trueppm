@@ -356,6 +356,11 @@ model actually uses). A formal audit verb can be appended cleanly once #542's
 tests. The ProgramInviteForm combobox and the ProgramMembersTab row/edit affordance
 are deferred to a web follow-up. No new ADR — this extends ADR-0070.
 
+**Update (2026-12-28, #565 web follow-up).** The deferred audit verb is added as
+`member_role_title_changed` (`workspace/0041`), written on each real label change; a label
+set while adding a member rides the `member_added` metadata. The web invite field and the
+row editor on both members surfaces ship in the same change.
+
 ### Durable Execution
 N/A — a synchronous field write on the existing membership CRUD endpoint. No async
 side effects, no Celery dispatch, no broker interaction, no outbox.
