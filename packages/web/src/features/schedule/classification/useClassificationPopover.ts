@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useClassifySubtree, type ClassificationApply } from '@/hooks/useTaskClassification';
 import { useUndoCascadeClassificationOperation, describeUndo } from '@/hooks/useBatchOperations';
+import { formatDrfErrorSummary } from '@/lib/apiError';
 import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import type { Task } from '@/types';
 
@@ -196,7 +197,11 @@ export function useClassificationPopover({
     (operationId: string) => {
       undoClassifyMut.mutate(operationId, {
         onSuccess: (data) => announce({ message: describeUndo(data.undo), durationMs: 8000 }),
-        onError: () => announce({ message: "Couldn't undo the cascade.", durationMs: 8000 }),
+        onError: (err) =>
+          announce({
+            message: formatDrfErrorSummary(err, "Couldn't undo the cascade."),
+            durationMs: 8000,
+          }),
       });
     },
     [undoClassifyMut, announce],

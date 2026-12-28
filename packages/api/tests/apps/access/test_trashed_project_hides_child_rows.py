@@ -191,6 +191,12 @@ def _paste_many_operation(w: World) -> Any:
     return PasteManyOperation.objects.create(project=w.project)
 
 
+def _bulk_edit_operation(w: World) -> Any:
+    from trueppm_api.apps.projects.models import BulkEditOperation
+
+    return BulkEditOperation.objects.create(project=w.project)
+
+
 def _cascade_operation(w: World) -> Any:
     from trueppm_api.apps.projects.models import CascadeClassificationOperation
 
@@ -261,6 +267,11 @@ CASES: list[tuple[str, Callable[[World], Any], Callable[[World], dict[str, str]]
     (
         "trueppm_api.apps.projects.batch_operation_views.PasteManyOperationViewSet",
         _paste_many_operation,
+        lambda w: {},
+    ),
+    (
+        "trueppm_api.apps.projects.batch_operation_views.BulkEditOperationViewSet",
+        _bulk_edit_operation,
         lambda w: {},
     ),
     (

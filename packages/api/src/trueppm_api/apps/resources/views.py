@@ -92,6 +92,7 @@ from trueppm_api.apps.resources.services import (
     ResourceLinkRefused,
     announce_assignment,
     ensure_project_resource,
+    lock_assignment_tasks,
     record_assignment_event,
     resolve_task_assignee,
     set_resource_rate,
@@ -620,6 +621,7 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
         # TaskResource rows without a corresponding ProjectResource (🔴-8).
         with transaction.atomic():
             unassigned_user_id = instance.resource.user_id
+            lock_assignment_tasks(affected_task_ids)
             TaskResource.objects.filter(
                 resource_id=resource_id,
                 task__project_id=project_id,
@@ -1964,6 +1966,8 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             assert_project_not_archived(task.project_id)
         if task and task_is_summary(task):
             raise ValidationError({"task": "Cannot assign resources to a summary task."})
+        if task:
+            lock_assignment_tasks([task.pk])
         overage = self._ceiling_overage(serializer)
         obj = serializer.save()
         project_id = str(obj.task.project_id)
@@ -2048,6 +2052,8 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
         # Capture pre-save state so the audit row can distinguish a resource re-point
         # (remove old + add new) from an allocation-only change (ADR-0394, #1886).
         pre = serializer.instance
+        if pre is not None:
+            lock_assignment_tasks([pre.task_id])
         old_resource = pre.resource if pre is not None else None
         old_units = pre.units if pre is not None else None
 
@@ -2127,6 +2133,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
 
     def perform_destroy(self, instance: TaskResource) -> None:
         """Delete the assignment and trigger CPM recalculation and broadcast."""
+        lock_assignment_tasks([instance.task_id])
         project_id = str(instance.task.project_id)
         task_id = str(instance.task.pk)
         assignment_id = str(instance.pk)

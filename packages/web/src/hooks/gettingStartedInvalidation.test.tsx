@@ -73,7 +73,12 @@ import {
   useSetDor,
   useSplitStory,
 } from '@/features/project/backlog/hooks/useProductBacklog';
-import { useUndoImportFixOperation, useUndoPasteManyOperation } from '@/hooks/useBatchOperations';
+import {
+  useUndoBatchOperation,
+  useUndoBulkEditOperation,
+  useUndoImportFixOperation,
+  useUndoPasteManyOperation,
+} from '@/hooks/useBatchOperations';
 import {
   useCreateDependency,
   useDeleteDependency,
@@ -176,6 +181,12 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
   ['split backlog story', () => useSplitStory(P) as never, { taskId: 't1' }],
   ['create epic', () => useCreateEpic(P) as never, { name: 'E' }],
   ['undo a paste', () => useUndoPasteManyOperation(P) as never, 'op1'],
+  ['undo a bulk edit', () => useUndoBulkEditOperation(P) as never, 'op1'],
+  [
+    'undo from the batch list',
+    () => useUndoBatchOperation(P) as never,
+    { kind: 'paste', id: 'op1' },
+  ],
   ['undo a CSV import', () => useUndoImportFixOperation(P) as never, 'op1'],
   ['undo a structural change', () => useUndoStructuralOperation(P) as never, 'op1'],
   ['undo a template application', () => useUndoTemplateApplication() as never, 'a1'],

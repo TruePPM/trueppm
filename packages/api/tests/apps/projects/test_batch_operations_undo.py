@@ -27,6 +27,7 @@ from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
 from trueppm_api.apps.csvimport.parser import parse_spreadsheet
 from trueppm_api.apps.msproject.importer import import_project
 from trueppm_api.apps.projects.models import (
+    BulkEditOperation,
     Calendar,
     CascadeClassificationOperation,
     DeliveryMode,
@@ -431,7 +432,9 @@ def test_cascade_undo_skips_a_row_reclassified_since(
     undo_resp = owner_client.post(
         f"/api/v1/cascade-classification-operations/{operation.pk}/undo/", {}, format="json"
     )
-    assert undo_resp.data["undo"] == {"reverted": 0, "kept": 1}
+    assert undo_resp.status_code == 400, "it would reverse nothing"
+    operation.refresh_from_db()
+    assert operation.undone_at is None, "the refused undo stays available"
     root.refresh_from_db()
     assert root.delivery_mode == "kanban"
 
@@ -1428,7 +1431,7 @@ def test_cascade_undo_still_works_when_the_project_is_not_archived(
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "collection",
-    ["paste-many-operations", "cascade-classification-operations"],
+    ["paste-many-operations", "bulk-edit-operations", "cascade-classification-operations"],
 )
 def test_reading_a_ledger_row_still_works_on_an_archived_project(
     owner_client: APIClient, project: Project, collection: str
@@ -1443,6 +1446,8 @@ def test_reading_a_ledger_row_still_works_on_an_archived_project(
         operation_pk = PasteManyOperation.objects.create(
             project=project, created_task_versions={}
         ).pk
+    elif collection == "bulk-edit-operations":
+        operation_pk = BulkEditOperation.objects.create(project=project).pk
     else:
         operation_pk = CascadeClassificationOperation.objects.create(
             project=project, subtree_id=uuid.uuid4(), task_snapshots={}

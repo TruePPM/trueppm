@@ -1,5 +1,6 @@
 /**
- * The Changes ↔ Agents sub-view switch on the project Activity tab (#2481, ADR-0677).
+ * The Changes / Agents / Batches sub-view switch on the project Activity tab (#2481,
+ * ADR-0677; Batches added by #3392).
  *
  * Manual-activation `tablist` (web-rule 167): Arrow/Home/End move DOM focus only,
  * and activation (click / Enter / Space, via the native button) commits. Automatic
@@ -14,6 +15,7 @@ import type { ActivitySubView } from './agentActivityUrl';
 const TABS: { key: ActivitySubView; label: string }[] = [
   { key: 'changes', label: 'Changes' },
   { key: 'agents', label: 'Agents' },
+  { key: 'batches', label: 'Batches' },
 ];
 
 export interface ActivitySubViewTabsProps {

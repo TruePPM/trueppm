@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useBulkUpdateTasks, type TaskBulkResponse } from '@/hooks/useTaskMutations';
+import { useUndoBulkEditOperation, type UndoSummary } from '@/hooks/useBatchOperations';
 import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import type { Task } from '@/types';
 import type { UseScheduleFocusReturn } from '../useScheduleFocus';
@@ -23,6 +24,15 @@ export interface UseBulkEditOptions {
   focusRowById: (id: string) => void;
 }
 
+/** The result phase's undo (#2792), one object so the sheet takes one prop. */
+export interface BulkEditUndo {
+  run: () => void;
+  isPending: boolean;
+  /** Set once the undo has landed. */
+  summary: UndoSummary | null;
+  error: WriteRefusal | null;
+}
+
 export interface UseBulkEditReturn {
   isOpen: boolean;
   /** The selection the sheet is acting on, in visible order. */
@@ -44,6 +54,7 @@ export interface UseBulkEditReturn {
    */
   apply: (spec: BulkEditSpec, ctx?: ProjectionContext) => void;
   reviewFailed: (taskIds: string[]) => void;
+  undo: BulkEditUndo;
   /**
    * `S20` — a clean result clears the selection; a partial one leaves the
    * refused items selected, so `⌘⇧K` *is* the retry.
@@ -64,6 +75,8 @@ export function useBulkEdit({
   const [error, setError] = useState<WriteRefusal | null>(null);
   const mutation = useBulkUpdateTasks(projectId);
   const { mutate } = mutation;
+  const undoMutation = useUndoBulkEditOperation(projectId);
+  const { mutate: mutateUndo, reset: resetUndo } = undoMutation;
 
   const { selectedIds, rowId } = focus.state;
 
@@ -93,8 +106,11 @@ export function useBulkEdit({
     setResult(null);
     setError(null);
     setSkippedLocallyIds([]);
+    // The mutation outlives the sheet: without this the next batch's result opens
+    // showing the last batch's undo.
+    resetUndo();
     setIsOpen(true);
-  }, [readOnly, projectId, selectedIds, rowId]);
+  }, [readOnly, projectId, selectedIds, rowId, resetUndo]);
 
   const close = useCallback(() => {
     setIsOpen(false);
@@ -122,11 +138,11 @@ export function useBulkEdit({
           // server would have returned, not an omission.
           dependencies: { applied: [], rejected: [] },
           operation_id: null,
-          // Nothing was sent, so nothing was created and there is nothing to
-          // reverse. `false` states the same fact the server would (#3353); the
-          // sheet has no Undo of its own, so no affordance reads it.
+          // Nothing was sent, so nothing was written and there is nothing to
+          // reverse. `false` states the same fact the server would (#3353).
           placement: null,
           structural_operation_id: null,
+          bulk_edit_operation_id: null,
           can_undo: false,
         });
         return;
@@ -177,6 +193,20 @@ export function useBulkEdit({
     [focus],
   );
 
+  const operationId = result?.bulk_edit_operation_id ?? null;
+  const undo: BulkEditUndo = {
+    run: () => {
+      if (operationId && !undoMutation.isPending && !undoMutation.isSuccess) {
+        mutateUndo(operationId);
+      }
+    },
+    isPending: undoMutation.isPending,
+    summary: undoMutation.data?.undo ?? null,
+    error: undoMutation.isError
+      ? describeWriteRefusal(undoMutation.error, 'Couldn’t undo the changes.')
+      : null,
+  };
+
   return {
     isOpen,
     selectedTasks,
@@ -188,6 +218,7 @@ export function useBulkEdit({
     close,
     apply,
     reviewFailed,
+    undo,
     done,
   };
 }

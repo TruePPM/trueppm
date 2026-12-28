@@ -1,7 +1,7 @@
 /**
  * Project Activity tab — the project's "what happened here" surface.
  *
- * Two sub-views behind a segmented control (#2481, ADR-0677):
+ * Three sub-views behind a segmented control (#2481, ADR-0677):
  *
  * - **Changes** (default) — the unified changelog (ADR-0201, issue 371): a
  *   read-only, project-wide, newest-first stream aggregated across every
@@ -12,8 +12,10 @@
  *   navigates to the affected object.
  * - **Agents** — the team-facing read of the hash-chained `AgentAction` log
  *   (ADR-0112/0421) scoped to this project.
+ * - **Batches** — pastes, bulk edits, classification changes, applied templates and
+ *   imports, each with its undo while the server still offers one (#3392).
  *
- * The two are separate queries and separate components on purpose: an agent
+ * They are separate queries and separate components on purpose: an agent
  * *read* changed nothing, and folding it into the changelog would render it as
  * though it had.
  */
@@ -31,10 +33,12 @@ import { changeDisplay, foldChangelog, type FoldedChangelogRow } from './changel
 import { clickThroughPath, filtersToSearchParams, searchParamsToFilters } from './changelogUrl';
 import { ActivitySubViewTabs } from './ActivitySubViewTabs';
 import { ProjectAgentActivity } from './ProjectAgentActivity';
+import { ProjectBatchHistory } from './ProjectBatchHistory';
 import {
   AGENT_RANGES,
   agentParams,
   agentRangeFromParams,
+  batchesParams,
   refusalsOnlyFromParams,
   subViewFromParams,
   type ActivitySubView,
@@ -128,7 +132,9 @@ export function ProjectActivityPage() {
     applyParams(
       next === 'agents'
         ? agentParams({ refusalsOnly: false, range: agentRange })
-        : filtersToSearchParams(filters),
+        : next === 'batches'
+          ? batchesParams()
+          : filtersToSearchParams(filters),
     );
 
   const setRefusalsOnly = (next: boolean) =>
@@ -190,7 +196,11 @@ export function ProjectActivityPage() {
           never shifts the feed vertically. The changelog's per-user select is
           deliberately absent on Agents: an AgentAction's actor is a token
           principal, not a project member, so a member list could never match. */}
-      {subView === 'agents' ? (
+      {subView === 'batches' ? (
+        <p className="flex min-h-[44px] items-center border-b border-neutral-border px-4 py-2 text-xs text-neutral-text-secondary">
+          Changes made to many tasks at once. Undo leaves alone any task changed since.
+        </p>
+      ) : subView === 'agents' ? (
         <div
           className="flex flex-wrap items-center gap-2 border-b border-neutral-border px-4 py-2"
           role="group"
@@ -283,7 +293,9 @@ export function ProjectActivityPage() {
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {subView === 'agents' ? (
+        {subView === 'batches' ? (
+          <ProjectBatchHistory projectId={projectId} />
+        ) : subView === 'agents' ? (
           <ProjectAgentActivity
             projectId={projectId}
             refusalsOnly={refusalsOnly}

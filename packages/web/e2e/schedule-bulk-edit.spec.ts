@@ -499,3 +499,67 @@ test.describe('Bulk-edit sheet — read-only demo (#4115)', () => {
     await expect(page.getByTestId('bulk-edit-result')).toHaveCount(0);
   });
 });
+
+test.describe('Undoing a bulk edit (#2792, #3392)', () => {
+  async function editTwoRows(page: Page) {
+    await page.goto(BASE_URL);
+    await selectRows(page, ['t1', 't2']);
+    await page.keyboard.press('ControlOrMeta+Shift+KeyK');
+    await page.getByTestId('bulk_delivery_mode-scrum').click();
+    await page.getByTestId('bulk-edit-apply').click();
+    await expect(page.getByTestId('bulk-edit-result')).toContainText('2 changes applied');
+  }
+  const modes = (store: TaskStoreHandle) =>
+    ['t1', 't2'].map((id) => store.rows().find((r) => r.id === id)?.delivery_mode);
+
+  test('from the sheet, right after applying', async ({ page }) => {
+    const store = await setup(page);
+    await editTwoRows(page);
+    expect(modes(store)).toEqual(['scrum', 'scrum']);
+    await page.getByTestId('bulk-edit-undo').click();
+    await expect(page.getByTestId('bulk-edit-undone')).toContainText('reverted 2 rows');
+    await expect(page.getByTestId('bulk-edit-undo')).toHaveCount(0);
+    expect(modes(store)).toEqual([undefined, undefined]);
+  });
+
+  test('later, from the Activity tab, once the result is gone', async ({ page }) => {
+    const store = await setup(page);
+    await editTwoRows(page);
+    await page.getByTestId('bulk-edit-done').click();
+    await expect(page.getByTestId('bulk-edit-sheet')).toHaveCount(0);
+
+    // A fresh page load: nothing in client memory still knows the operation id.
+    await page.goto(`/projects/${PROJECT_ID}/activity`);
+    await page.getByRole('tab', { name: 'Batches' }).click();
+    await expect(page).toHaveURL(/view=batches/);
+    const list = page.getByTestId('batch-list');
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await list.getByRole('button', { name: /^Undo: Edited 2 tasks/ }).click();
+    await list.getByRole('button', { name: 'Undo now' }).click();
+    await expect(list).toContainText('Undone just now');
+    await expect(list.getByRole('button')).toHaveCount(0);
+    expect(modes(store)).toEqual([undefined, undefined]);
+  });
+
+  test('a project with no batches says so', async ({ page }) => {
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/activity?view=batches`);
+    await expect(page.getByRole('heading', { name: 'No batches yet' })).toBeVisible();
+  });
+
+  test('a failed read is an error with a retry, not an empty list', async ({ page }) => {
+    await setup(page);
+    let fail = true;
+    await page.route('**/api/v1/projects/*/batch-operations/**', (route) =>
+      fail
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+        : route.fallback(),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/activity?view=batches`);
+    await expect(page.getByText("Couldn't load batches.")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('No batches yet')).toHaveCount(0);
+    fail = false;
+    await page.getByRole('button', { name: /retry|try again/i }).click();
+    await expect(page.getByRole('heading', { name: 'No batches yet' })).toBeVisible();
+  });
+});

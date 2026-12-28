@@ -268,6 +268,7 @@ class UnscheduledAcceptView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView)
         },
     )
     def post(self, request: Request, pk: str) -> Response:
+        from trueppm_api.apps.projects.task_batch_services import record_bulk_edit_operation
         from trueppm_api.apps.projects.task_bulk import (
             BulkContext,
             BulkOutcome,
@@ -316,6 +317,8 @@ class UnscheduledAcceptView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView)
                 ),
                 out,
             )
+            # The trays' own Undo lives in the page; this is what is left after a reload.
+            record_bulk_edit_operation(project, caller, out.row_edits)
             _register_bulk_commit_hooks(out, str(project.pk), set())
         starts = {op["id"]: op["data"]["planned_start"] for op in operations}
         return Response(

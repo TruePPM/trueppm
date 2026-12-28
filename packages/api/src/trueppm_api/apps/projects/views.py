@@ -1256,6 +1256,16 @@ class TaskBulkResponseSerializer(serializers.Serializer[Any]):
             "Dependencies a chain created appear in `dependencies.applied`."
         ),
     )
+    bulk_edit_operation_id = serializers.UUIDField(
+        allow_null=True,
+        help_text=(
+            "The undo ledger row for this batch's field edits, `null` when no task's "
+            "values changed — `POST /bulk-edit-operations/{bulk_edit_operation_id}/undo/`. "
+            "Separate from `operation_id`, which covers only tasks the batch created. "
+            "`can_undo` answers for both. Also `null` for a placement that created "
+            "dependency links, which an undo of dates alone would leave behind."
+        ),
+    )
     structural_operation_id = serializers.UUIDField(
         allow_null=True,
         help_text=(
@@ -1275,12 +1285,12 @@ class TaskBulkResponseSerializer(serializers.Serializer[Any]):
     can_undo = serializers.BooleanField(
         help_text=(
             "May THIS caller reverse this batch? (#3353) This endpoint is Member+ minus "
-            "the resource band, while POST /paste-many-operations/{operation_id}/undo/ is "
+            "the resource band, while both undos (`operation_id` and `bulk_edit_operation_id`) are "
             "Admin+ — so a `207` here says the caller cleared the write's gate and nothing "
-            "about the undo's. Independent of `operation_id`, which answers whether there "
+            "about the undo's. Independent of the two ids, which answer whether there "
             "is anything to undo rather than whether you may; a client offering an Undo "
-            "needs both. **Authority only** — a `true` is not a promise the undo will "
-            "succeed: it additionally requires the project to be unarchived and the "
+            "needs an id and a `true`. **Authority only** — a `true` is not a promise the "
+            "undo will succeed: it additionally requires the project to be unarchived and the "
             "ledger row to still be inside the batch-operation retention window "
             "(`TRUEPPM_BATCH_OPERATION_RETENTION_DAYS`, a deployment setting), after "
             "which the undo is a `404`. This endpoint also carries the idempotency "
@@ -13722,6 +13732,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
     ]
 
     def post(self, request: Request, pk: str) -> Response:
+        from trueppm_api.apps.projects.row_identity import find_locked_row
         from trueppm_api.apps.projects.task_bulk import (
             BulkContext,
             InvalidGraphInput,
@@ -13775,6 +13786,12 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             operations = placement_operations(placement_spec)
 
         locked_by_id, foreign_ids = _lock_bulk_targets(project, operations)
+        doomed_rows = [
+            row
+            for op in operations
+            if op.get("op") == "delete"
+            and (row := find_locked_row(op.get("id"), locked_by_id)) is not None
+        ]
         ctx = BulkContext(
             project=project,
             request=request,
@@ -13792,23 +13809,8 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         with transaction.atomic(), collect_recalculates():
             # One edge query for the whole batch, collected before any delete op
             # cascades its edges away (#4592).
-            bulk_cross_edges = cross_project_edge_rows(
-                tasks=task_subtrees(
-                    [
-                        locked_by_id[str(op["id"])]
-                        for op in operations
-                        if op.get("op") == "delete" and str(op.get("id")) in locked_by_id
-                    ]
-                )
-            )
-            delete_snapshot = snapshot_before_delete(
-                project_id,
-                [
-                    locked_by_id[str(op["id"])]
-                    for op in operations
-                    if op.get("op") == "delete" and str(op.get("id")) in locked_by_id
-                ],
-            )
+            bulk_cross_edges = cross_project_edge_rows(tasks=task_subtrees(doomed_rows))
+            delete_snapshot = snapshot_before_delete(project_id, doomed_rows)
             placement: dict[str, Any] | None = None
             chain_denied = False
             if placement_spec is not None:
@@ -13839,10 +13841,20 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             # specifically — the endpoint has no discriminator distinguishing
             # callers, and there is no cost to a caller that never uses the undo.
             from trueppm_api.apps.projects.task_batch_services import (
+                record_bulk_edit_operation,
                 record_paste_many_operation,
             )
 
             paste_many_operation = record_paste_many_operation(project, _caller, out.created_ids)
+
+            # #2792: the same for its field edits, from any caller, for the same reason.
+            # A placement that also linked tasks is left out: undoing its dates would
+            # leave the links, and the schedule would still follow them.
+            bulk_edit_operation = (
+                record_bulk_edit_operation(project, _caller, out.row_edits)
+                if placement_spec is None or not out.dep_applied
+                else None
+            )
 
             # ADR-1477 §2: one bulk/paste-many call is one act — one entry per kind.
             from trueppm_api.apps.projects import amend
@@ -13945,6 +13957,9 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # placeholder id that would 404 on POST .../undo/.
                 "operation_id": (
                     str(paste_many_operation.pk) if paste_many_operation is not None else None
+                ),
+                "bulk_edit_operation_id": (
+                    str(bulk_edit_operation.pk) if bulk_edit_operation is not None else None
                 ),
                 # ADR-1732: the ADR-0880 ledger row for this batch's moves. A field of its
                 # own because it is undone at a different endpoint, at a different floor.

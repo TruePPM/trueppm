@@ -290,3 +290,95 @@ importing the `projects` app's router style for one endpoint. `PasteManyOperatio
 and `CascadeClassificationOperation`'s endpoints keep the router-registered,
 flat-collection shape this ADR originally specified, since that matches
 `template-applications`' own convention in the app they actually live in.
+
+## Amendment — 2026-12-28, a bulk-edit ledger and a list to undo from (#2792, #3392)
+
+This ADR left two gaps. The bulk-edit sheet wrote no ledger row, and every other row could be
+reached only from the toast that followed the write, so an undo the server kept for 30 days
+was usable for about ten seconds.
+
+**`BulkEditOperation`.** A fourth ledger, shaped like `PasteManyOperation`: no
+`server_version`, one row per batch, purged by `purge_expired_batch_operations`. It stores,
+per changed task, the version the batch left and the earlier value of every authored column
+that moved, compared around each save rather than read from the request. A write that sets
+100% also sets a status and a finish date, and an undo built from the request would leave
+those behind. Owners are stored as before-and-after units, because an assignment write does
+not move the task's version. If a task's earlier owners were not read, its entry records no
+owners and the undo leaves them alone: an owner recorded as new is one the undo removes, so
+"unknown" must never be stored as "none".
+
+- **Which calls record one.** Every batch of field edits that goes through
+  `apply_task_operations` and changed an existing task, whoever sent it: the sheet, the story
+  picker, an API client or an agent through `tasks/bulk/`, and accepting the engine's start
+  dates (`unscheduled/accept/`). Paste-many already works this way, and a batch an agent wrote
+  is the one a person most needs to reverse. Two exceptions: a batch that changed nothing, and
+  a placement that also created dependency links, whose dates would be undone while the links
+  kept driving the schedule.
+- **Touched rows are kept whole.** A task counts as touched if its version moved, it is gone,
+  or an owner this batch set no longer holds the units it set. One version move does not
+  count: a recalculation that rolls a phase's status up from its children. Each entry stores a
+  digest of the columns no recalculation writes, `edited_at` included, so a moved version with
+  an equal digest means no person saved the row. If the edit had itself set the status or
+  duration that a roll-up then replaced, the row is kept. The paste, import and cascade
+  ledgers store no digest, so there a rolled-up phase still counts as changed. Restoring the
+  untouched fields of a touched task would mix two people's intentions in one row.
+- **An undo obeys the rules a write obeys.** Values go back through `TaskSerializer`, one
+  savepoint per task. A task the rules refuse (closed sprint, committed-date slip, a
+  `structure_role` of `work` on a row that now has children) is counted as `refused`, not
+  forced.
+- **An undo that would reverse nothing is refused.** All five undos answer `400` and stay
+  available when every row would be kept or refused. They used to mark the ledger row undone,
+  which spent a batch's only undo on a call that did nothing.
+- **Locks.** Tasks first, in id order, then their `TaskResource` rows, which are held from the
+  units check to the write. The endpoints that write only assignments (create, change or
+  delete one, and take a person off the roster) lock the task before the assignment for the
+  same reason: they go on to update `Task.assignee`, and the opposite order could deadlock.
+- **A batch that both edits and moves a task** leaves two ledger rows, one here and one
+  structural. Undo the edit first. Undoing the move writes the task, so the edit's undo then
+  counts it as changed and keeps it, and answers `400` when that is every task. The
+  structural undo compares only the outline, so the edit's undo does not block it.
+- **Sprint scope.** Undoing a move into an active sprint withdraws the pending scope change;
+  undoing a removal withdraws the recorded removal, so the team is not asked to accept its own
+  committed task again. The accept gate (ADR-0102) is not bypassed: nothing enters a sprint
+  that was not already in it before the edit.
+- **Not reversed:** a project start the edit pulled earlier, and a roster entry created for a
+  new owner. Both are project facts that other work may rely on by then.
+
+Recalculation is enqueued through the scheduling outbox, and one `tasks_bulk_mutated` event is
+sent after commit, as for the other undos.
+
+**The list.** `GET /projects/{id}/batch-operations/` merges the five batch ledgers, newest
+first. The merge is on the server because five separately paged collections cannot be merged
+correctly by a client, and because "how many of these tasks would an undo keep" was not
+available from any of them. `would_keep_count` is worked out by the helpers the undos use: a
+delete-style undo also keeps an unchanged row above a surviving one, so counting changed
+versions alone offered an Undo that then removed nothing. Any member may read it. Authority is
+reported per row with the existing `is_undoable` and `undo_blocked_reason`, from the predicate
+the undo endpoints enforce. A new reason, `rows_changed`, appears only here: the undo endpoint
+would answer `400`, and an offer that does nothing is what #3392 asked to avoid. Actor names
+follow the changelog's rule: Admin and above see everyone, others only themselves. The
+ledgers' own `applied_by` follows it too. The template-divergence digest is a deliberate
+exception: `GET /projects/{id}/template-divergence/` still names who applied the template to
+every member, because that page promises the team and its managers the same report (#2743,
+#2971) and a name only some readers see would break the promise. It names one act that set
+the plan up, not a running record of who did what. An import's file name is sent only to Scheduler and
+above, the floor for reading the import (`BatchLedger.label_floor`).
+
+`projects` sits below the importers, so it does not name their models: `csvimport` adds its
+ledger through `add_batch_ledger()` (`apps/projects/batch_ledgers.py`) at start-up.
+
+The list is bounded by the retention setting for all five kinds, so a template or import row
+that outlives the window (neither has a purge) does not appear without its siblings.
+
+**Structural operations stay out.** Their undo is all-or-nothing and newest-first per author
+(ADR-0880), so nearly every row in a list would refuse, and one outlining session writes
+hundreds. They keep the session trail.
+
+**The surface.** A third sub-view of the project Activity tab (`?view=batches`), which exists
+in both shells. Undo there asks once, because the batch can be weeks old and there is no redo.
+The Undo control is left out, not disabled, when the server says no, and the row gives the
+reason in words (web rule 373). The sheet's result phase gets its own Undo, bound to `⌘Z`,
+which it claims from the outline while the result is showing.
+
+**Edition:** OSS. This is one project's own undo history. An immutable record of who changed
+what across projects stays Enterprise.

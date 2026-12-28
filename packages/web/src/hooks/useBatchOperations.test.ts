@@ -7,6 +7,8 @@ import {
   useUndoPasteManyOperation,
   useUndoCascadeClassificationOperation,
   useUndoImportFixOperation,
+  useUndoBatchOperation,
+  useUndoBulkEditOperation,
   describeUndo,
 } from './useBatchOperations';
 
@@ -72,6 +74,54 @@ describe('ADR-0810 undo hooks', () => {
     expect(postMock).toHaveBeenCalledWith('/projects/proj-1/import/csv/import-req-1/undo/', {});
   });
 
+  it('useUndoBulkEditOperation refreshes everything an edit can have changed', async () => {
+    postMock.mockResolvedValue({ data: { undo: { reverted: 2, kept: 0, refused: 0 } } });
+    const spy = vi.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useUndoBulkEditOperation('proj-1'), {
+      wrapper: wrapper(queryClient),
+    });
+    result.current.mutate('op-4');
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(postMock).toHaveBeenCalledWith('/bulk-edit-operations/op-4/undo/', {});
+    for (const key of ['tasks', 'sprints', 'project-resource-pool', 'batch-operations']) {
+      expect(spy).toHaveBeenCalledWith({ queryKey: [key, 'proj-1'] });
+    }
+  });
+
+  it.each([
+    ['paste', '/paste-many-operations/op-5/undo/'],
+    ['bulk_edit', '/bulk-edit-operations/op-5/undo/'],
+    ['classification', '/cascade-classification-operations/op-5/undo/'],
+    ['template', '/template-applications/op-5/undo/'],
+    ['csv_import', '/projects/proj-1/import/csv/op-5/undo/'],
+  ] as const)('useUndoBatchOperation sends a %s batch to its own route', async (kind, url) => {
+    postMock.mockResolvedValue({ data: { undo: { deleted: 1, kept: 0 } } });
+    const { result } = renderHook(() => useUndoBatchOperation('proj-1'), {
+      wrapper: wrapper(queryClient),
+    });
+    result.current.mutate({ kind, id: 'op-5' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(postMock).toHaveBeenCalledWith(url, {});
+  });
+
+  it('useUndoBatchOperation refetches the list when the server refuses', async () => {
+    postMock.mockRejectedValue(new Error('already undone'));
+    const spy = vi.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useUndoBatchOperation('proj-1'), {
+      wrapper: wrapper(queryClient),
+    });
+    result.current.mutate({ kind: 'paste', id: 'op-6' });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['batch-operations', 'proj-1'] });
+  });
+
+  it('describeUndo keeps "changed since" apart from "a rule refused it"', () => {
+    const text = describeUndo({ reverted: 2, kept: 1, refused: 1 });
+    expect(text).toContain('reverted 2 rows');
+    expect(text).toContain('Kept 1 changed since');
+    expect(text).toContain("1 row can't go back");
+  });
+
   it('describeUndo reports a clean revert without mentioning kept rows', () => {
     expect(describeUndo({ deleted: 3, kept: 0 })).toBe('Undone — removed 3 rows.');
     expect(describeUndo({ deleted: 1, kept: 0 })).toBe('Undone — removed 1 row.');
@@ -86,9 +136,9 @@ describe('ADR-0810 undo hooks', () => {
     );
   });
 
-  it('describeUndo says a kept row of a classification revert was touched', () => {
+  it('describeUndo says a kept row of a classification revert has changed', () => {
     expect(describeUndo({ reverted: 2, kept: 1 })).toBe(
-      "Undone — reverted 2 rows, kept 1 you'd already touched.",
+      'Undone — reverted 2 rows, kept 1 changed since.',
     );
   });
 

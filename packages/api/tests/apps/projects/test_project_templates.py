@@ -21,6 +21,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
@@ -2261,15 +2262,10 @@ def test_undo_endpoint_broadcasts_on_the_success_path(
 
 
 @pytest.mark.django_db
-def test_undo_is_silent_when_every_row_was_kept(
+def test_undo_that_would_keep_every_row_is_refused_and_stays_available(
     source_project: Project, target_project: Project
 ) -> None:
-    """No task row changed, so there is nothing to announce.
-
-    This mirrors the forward path's own ``if created`` guard. It is deliberately not
-    the "broadcast on every branch" defect ``broadcast-check`` looks for: this branch
-    commits no write to any task row a collaborator is watching.
-    """
+    """It would reverse nothing, so it must not use up the application's one undo."""
     _, application = _seeded_application(source_project, target_project)
     for task in Task.objects.filter(pk__in=application.created_task_ids):
         task.name = f"{task.name} — our actual scope"
@@ -2279,22 +2275,20 @@ def test_undo_is_silent_when_every_row_was_kept(
         _immediate_on_commit(),
         patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as mock_broadcast,
         patch("trueppm_api.apps.scheduling.services.enqueue_recalculate") as mock_recalc,
+        pytest.raises(ValidationError),
     ):
-        summary = undo_template_application(application)
+        undo_template_application(application)
 
-    assert summary == {"deleted": 0, "kept": 2}
+    application.refresh_from_db()
+    assert application.status == TemplateApplicationStatus.SUCCESS
+    assert application.undone_at is None
     mock_broadcast.assert_not_called()
     mock_recalc.assert_not_called()
 
 
 @pytest.mark.django_db
 def test_undo_of_an_application_that_wrote_nothing_is_silent(target_project: Project) -> None:
-    """The early return is now the one success path that deliberately emits nothing.
-
-    A distinct exit from the every-row-kept case above — it never reaches the
-    ``if deleted:`` guard at all — so it needs its own assertion that the guard is not
-    accidentally hoisted above it later.
-    """
+    """The early return is the one success path that deliberately emits nothing."""
     application = TemplateApplication.objects.create(
         project=target_project,
         status=TemplateApplicationStatus.SUCCESS,

@@ -21,19 +21,33 @@ changed this since the operation", independent of which write path produced the 
 
 from __future__ import annotations
 
+import dataclasses
+import functools
+import hashlib
+import logging
 import uuid
+from collections.abc import Collection, Mapping
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from django.db import transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DatabaseError, transaction
 from django.utils import timezone
+from rest_framework.exceptions import APIException, ValidationError
 
 if TYPE_CHECKING:
+    from rest_framework.request import Request
+
     from trueppm_api.apps.csvimport.models import CsvImportRequest
     from trueppm_api.apps.projects.models import (
+        BulkEditOperation,
         CascadeClassificationOperation,
         PasteManyOperation,
         Project,
+        Task,
     )
+
+logger = logging.getLogger(__name__)
 
 #: Shape shared by every ``created_task_versions``/``task_snapshots`` lookup: the
 #: rows a caller believes an operation touched, mapped to the ``server_version``
@@ -90,6 +104,38 @@ def _partition_touched(
         else:
             untouched.append(task_id)
     return untouched, touched
+
+
+def nothing_to_undo(detail: str) -> ValidationError:
+    """The 400 for an undo that would reverse no task.
+
+    Raised before the ledger row is marked, so the one undo a batch gets is not spent on
+    a call that did nothing: a client acting on an old list can try again later.
+    """
+    return ValidationError({"detail": f"{detail} Nothing was changed."})
+
+
+#: Shared by the three undos that delete rows; each keeps a row for the same two reasons.
+NOTHING_LEFT_TO_DELETE = (
+    "There is nothing left to undo: every task has changed or been deleted since, or has "
+    "a task under it that would go too."
+)
+_NOTHING_LEFT_TO_REVERT = "There is nothing left to undo: every task has changed since."
+
+
+def _rows_to_delete(snapshot: _VersionSnapshot, project_id: Any) -> tuple[list[uuid.UUID], int]:
+    """Split a delete-style undo into the rows it removes and a count of those it keeps.
+
+    Refuses when it would remove none.
+    """
+    from trueppm_api.apps.projects.models import rows_whose_delete_spares_all_others
+
+    untouched, _ = _partition_touched(snapshot, project_id)
+    # A row above a kept one is kept too: its delete cascades (#4941).
+    safe = rows_whose_delete_spares_all_others(untouched)
+    if not safe:
+        raise nothing_to_undo(NOTHING_LEFT_TO_DELETE)
+    return [pk for pk in untouched if pk in safe], len(snapshot) - len(safe)
 
 
 def _broadcast_and_recalc(project_id: Any, task_ids: list[uuid.UUID]) -> None:
@@ -156,7 +202,6 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
         SyncBatchOperationStatus,
         Task,
         cross_project_edge_rows,
-        rows_whose_delete_spares_all_others,
     )
     from trueppm_api.apps.projects.services import (
         fan_out_cross_project_edges,
@@ -178,37 +223,30 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
         if operation.undone_at is not None:
             return dict(operation.result_summary.get("undo") or {"deleted": 0, "kept": 0})
 
-        untouched, touched = _partition_touched(
-            operation.created_task_versions or {}, operation.project_id
-        )
-        # A row above a kept one is kept too: its delete cascades (#4941).
-        safe = rows_whose_delete_spares_all_others(untouched)
-        kept = len(touched) + len(untouched) - len(safe)
-        untouched = [pk for pk in untouched if pk in safe]
-        if untouched:
-            # #5046: a row this undo removes can be the only child of a parent that
-            # was there before it. Refused whole, before any write, when the
-            # recalculation could not survive the removal; the undo stays available.
-            refuse_unschedulable_set_delete(operation.project_id, untouched)
-            cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=untouched))
-            for row in Task.objects.filter(pk__in=untouched, is_deleted=False):
-                # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
-                # injection; undoing it must close that injection REVERTED rather
-                # than leave it on the accept list. Re-checked per row because an
-                # earlier row's cascade may already have removed this one.
-                record_scope_removals_for_delete(row, None)
-                row.soft_delete()
-            with collect_recalculates():
-                _broadcast_and_recalc(operation.project_id, untouched)
-                fan_out_cross_project_edges(
-                    cross_edges, created=False, skip_project_ids={str(operation.project_id)}
-                )
-            # ADR-1477 §3: undoing a paste retracts the `add` it recorded.
-            from . import amend
+        doomed, kept = _rows_to_delete(operation.created_task_versions or {}, operation.project_id)
+        # #5046: a row this undo removes can be the only child of a parent that
+        # was there before it. Refused whole, before any write, when the
+        # recalculation could not survive the removal; the undo stays available.
+        refuse_unschedulable_set_delete(operation.project_id, doomed)
+        cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=doomed))
+        for row in Task.objects.filter(pk__in=doomed, is_deleted=False):
+            # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
+            # injection; undoing it must close that injection REVERTED rather
+            # than leave it on the accept list. Re-checked per row because an
+            # earlier row's cascade may already have removed this one.
+            record_scope_removals_for_delete(row, None)
+            row.soft_delete()
+        with collect_recalculates():
+            _broadcast_and_recalc(operation.project_id, doomed)
+            fan_out_cross_project_edges(
+                cross_edges, created=False, skip_project_ids={str(operation.project_id)}
+            )
+        # ADR-1477 §3: undoing a paste retracts the `add` it recorded.
+        from . import amend
 
-            amend.retract(operation.project_id, list(untouched), kind="add")
+        amend.retract(operation.project_id, list(doomed), kind="add")
 
-        result = {"deleted": len(untouched), "kept": kept}
+        result = {"deleted": len(doomed), "kept": kept}
         operation.status = SyncBatchOperationStatus.UNDONE
         operation.undone_at = timezone.now()
         operation.result_summary = {**(operation.result_summary or {}), "undo": result}
@@ -314,10 +352,10 @@ def undo_cascade_classification_operation(
         version_snapshot = {task_id: entry.get("version") for task_id, entry in snapshots.items()}
         untouched, touched = _partition_touched(version_snapshot, operation.project_id)
 
-        reverted_ids: list[uuid.UUID] = []
-        if untouched:
-            reverted_ids = _revert_classification_rows(untouched, snapshots)
-            _broadcast_and_recalc(operation.project_id, reverted_ids)
+        if not untouched:
+            raise nothing_to_undo(_NOTHING_LEFT_TO_REVERT)
+        reverted_ids = _revert_classification_rows(untouched, snapshots)
+        _broadcast_and_recalc(operation.project_id, reverted_ids)
 
         result = {"reverted": len(reverted_ids), "kept": len(touched)}
         operation.status = SyncBatchOperationStatus.UNDONE
@@ -325,6 +363,490 @@ def undo_cascade_classification_operation(
         operation.result_summary = {**(operation.result_summary or {}), "undo": result}
         operation.save(update_fields=["status", "undone_at", "result_summary"])
     return result
+
+
+# ── Bulk edit (#2792) ───────────────────────────────────────────────────────────
+#
+# The one sibling whose undo writes VALUES back across arbitrary fields. Capture is a
+# column diff around each row's save rather than a copy of the request body: the
+# serializer derives columns the caller never named (status, actuals, estimate state),
+# and an undo that restored only what was sent would strand them.
+
+#: Columns an undo never restores. Three kinds: identity and versioning; the row's place
+#: in the outline, which a field edit cannot change; and values another writer owns (the
+#: CPM pass, container roll-up, sprint acceptance, provenance). Everything else is
+#: authored and is restored by default, so a new authored column is undoable without
+#: touching this list. ``structure_role`` is authored: the serializer refuses to declare
+#: work on a row that has gained children since, so restoring it cannot break the tree.
+_NOT_RESTORED = frozenset(
+    {
+        *("id", "project", "short_id", "server_version", "sync_seq", "edited_at"),
+        *("is_deleted", "deleted_version", "deleted_at", "status_changed_at"),
+        *("wbs_path", "own_status", "own_estimate", "auto_container"),
+        *("is_subtask", "is_recurring", "recurrence_rule", "recurrence_occurrence_date"),
+        *("early_finish", "late_start", "late_finish", "scheduled_start"),
+        *("total_float", "free_float", "is_critical", "milestone_at_day_end"),
+        *("milestone_link_on", "milestone_link_at_day_end", "sprint_pending"),
+        *("source_kind", "source_id", "source_version", "seeded_at"),
+    }
+)
+
+
+#: Task columns a recalculation writes in bulk, without a person's save: the CPM outputs,
+#: and the two values rolled up onto a phase from its children. The phase roll-up also
+#: moves ``server_version`` (``rollup_phase_statuses_detailed``), which is why a moved
+#: version alone does not mean somebody changed the row.
+_ROLLED_UP = ("status", "duration")
+_RECALCULATED = frozenset(
+    {
+        *_ROLLED_UP,
+        *("server_version", "sync_seq"),
+        *("early_start", "early_finish", "late_start", "late_finish", "scheduled_start"),
+        *("total_float", "free_float", "is_critical", "milestone_at_day_end"),
+        *("milestone_link_on", "milestone_link_at_day_end"),
+    }
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class RowState:
+    """What one row holds now, in the two parts that tell a roll-up from an edit."""
+
+    fingerprint: str
+    rolled_up: dict[str, Any]
+
+
+def row_states(task_ids: Collection[Any], project_id: Any) -> dict[str, RowState]:
+    """Read each live row's :class:`RowState`, in one query.
+
+    The fingerprint covers every column a recalculation does not write, ``edited_at``
+    included. ``Task.save()`` stamps that on every write by a person, so equal
+    fingerprints mean nobody has saved the row in between. A column added later changes
+    the digest, which errs toward keeping the row.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    if not task_ids:
+        return {}
+    settled = sorted(
+        f.attname for f in Task._meta.concrete_fields if f.attname not in _RECALCULATED
+    )
+    states: dict[str, RowState] = {}
+    for row in Task.objects.filter(
+        pk__in=list(task_ids), project_id=project_id, is_deleted=False
+    ).values(*settled, *_ROLLED_UP):
+        text = "\x1f".join(f"{name}={row[name]!r}" for name in settled)
+        states[str(row["id"])] = RowState(
+            fingerprint=hashlib.sha256(text.encode()).hexdigest(),
+            rolled_up={name: row[name] for name in _ROLLED_UP},
+        )
+    return states
+
+
+def _only_recalculated(entry: dict[str, Any], state: RowState | None) -> bool:
+    """Did only a recalculation move this row's version since the edit?
+
+    A status or duration the edit itself wrote must still hold: once a roll-up has
+    replaced it, the undo has nothing of its own left there to take back.
+    """
+    if state is None or entry.get("fingerprint") != state.fingerprint:
+        return False
+    after = entry.get("after") or {}
+    return all(after[n] == value for n, value in state.rolled_up.items() if n in after)
+
+
+@dataclasses.dataclass(frozen=True)
+class RowBaseline:
+    """One row's authored columns, and its sprint-acceptance state, before an edit."""
+
+    columns: dict[str, Any]
+    sprint_pending: bool
+
+
+def _authored_columns(task: Task) -> dict[str, Any]:
+    return {
+        f.name: f.value_from_object(task)
+        for f in task._meta.concrete_fields
+        if f.name not in _NOT_RESTORED
+    }
+
+
+def begin_row_edit(task: Task) -> RowBaseline:
+    """Snapshot a locked row immediately before its serializer save mutates it."""
+    return RowBaseline(columns=_authored_columns(task), sprint_pending=bool(task.sprint_pending))
+
+
+def capture_row_edit(
+    task: Task,
+    baseline: RowBaseline,
+    *,
+    left_active_sprint: bool,
+    owner_units: dict[str, str] | None,
+) -> dict[str, Any] | None:
+    """Describe what one row edit replaced, or ``None`` when it changed nothing.
+
+    Args:
+        task: The row after its save, before anything else touches it.
+        baseline: What :func:`begin_row_edit` returned for it.
+        left_active_sprint: What ``maybe_record_scope_removal`` returned.
+        owner_units: The row's assignments before the edit, ``{}`` when it had none.
+            ``None`` when the edit named no owners or they could not be read, and then
+            the undo leaves the row's owners alone.
+    """
+    after = _authored_columns(task)
+    changed = [name for name, value in after.items() if baseline.columns[name] != value]
+    if not changed and owner_units is None:
+        return None
+    scope_removal: str | None = None
+    if left_active_sprint and not baseline.sprint_pending:
+        scope_removal = _newest_scope_removal(task, baseline.columns["sprint"])
+    return {
+        "task": task.pk,
+        "before": {name: baseline.columns[name] for name in changed},
+        "after": {name: after[name] for name in changed},
+        "owner_units": owner_units,
+        "scope_removal": scope_removal,
+    }
+
+
+def _newest_scope_removal(task: Task, sprint_id: Any) -> str | None:
+    """The REMOVAL row this edit just wrote, so its undo can withdraw exactly that one."""
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+    )
+
+    pk = (
+        SprintScopeChange.objects.filter(
+            task=task,
+            sprint_id=sprint_id,
+            kind=ScopeChangeKind.REMOVAL,
+            status=ScopeChangeStatus.RECORDED,
+        )
+        .order_by("-added_at")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    return str(pk) if pk else None
+
+
+def record_bulk_edit_operation(
+    project: Project, applied_by: Any, row_edits: list[dict[str, Any]]
+) -> BulkEditOperation | None:
+    """Write the undo ledger row for one batch's field edits.
+
+    Call inside the batch's transaction, after its last task write, so the version
+    recorded for each row is the one the batch leaves behind. Returns ``None`` when no
+    row changed: a ledger row that reverses nothing would only offer a dead Undo.
+    """
+    from trueppm_api.apps.projects.models import BulkEditOperation
+    from trueppm_api.apps.resources.services import assignment_units
+
+    if not row_edits:
+        return None
+    units_now = assignment_units([e["task"] for e in row_edits if e["owner_units"] is not None])
+    ids = [e["task"] for e in row_edits]
+    versions = _snapshot_versions(ids, project.pk)
+    states = row_states(ids, project.pk)
+    snapshots: dict[str, Any] = {}
+    for edit in row_edits:
+        task_id = str(edit["task"])
+        owners: list[dict[str, Any]] = []
+        if edit["owner_units"] is not None:
+            owners = [
+                {"resource": rid, "before": edit["owner_units"].get(rid), "after": units}
+                for rid, units in units_now.get(task_id, {}).items()
+                if edit["owner_units"].get(rid) != units
+            ]
+        if not edit["before"] and not owners:
+            continue
+        state = states.get(task_id)
+        snapshots[task_id] = {
+            "version": versions.get(task_id),
+            "fingerprint": state.fingerprint if state else None,
+            "before": edit["before"],
+            "after": edit["after"],
+            "owners": owners,
+            "scope_removal": edit["scope_removal"],
+        }
+    if not snapshots:
+        return None
+    return BulkEditOperation.objects.create(
+        project=project, applied_by=applied_by, task_snapshots=snapshots
+    )
+
+
+def bulk_edit_fields(snapshots: dict[str, Any]) -> list[str]:
+    """The fields an edit changed on any row, for display. ``early_start`` is the engine's
+    column, recorded only so the bar does not jump before the recalculation lands."""
+    names = {name for entry in snapshots.values() for name in entry.get("before") or {}}
+    if any(entry.get("owners") for entry in snapshots.values()):
+        names.add("owners")
+    return sorted(names - {"early_start"})
+
+
+def bulk_edit_touched_ids(
+    snapshots: dict[str, Any],
+    versions: Mapping[str, int],
+    units: Mapping[str, dict[str, str]],
+    states: Mapping[str, RowState],
+) -> set[str]:
+    """Rows changed since the edit, which the undo keeps as they are.
+
+    A row counts as changed when it is gone, when its ``server_version`` moved for any
+    reason but a recalculation, or when an assignment the edit wrote no longer holds the
+    units the edit left. The last test is separate because a ``TaskResource`` write does
+    not move the task's version, so the version alone would let an undo overwrite a
+    colleague's re-allocation. ``states`` need only cover the rows whose version moved.
+    """
+    touched: set[str] = set()
+    for task_id, entry in snapshots.items():
+        held = units.get(task_id, {})
+        version = versions.get(task_id)
+        moved = version is None or version != entry.get("version")
+        if (moved and not _only_recalculated(entry, states.get(task_id))) or any(
+            held.get(o["resource"]) != o["after"] for o in entry.get("owners") or []
+        ):
+            touched.add(task_id)
+    return touched
+
+
+class _RowRestoreRefused(Exception):
+    """One row's earlier values can no longer be written back."""
+
+
+def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> dict[str, int]:
+    """Reverse one bulk edit — put each unchanged row's earlier values and owners back.
+
+    Values go back through ``TaskSerializer``, not a raw column write, so every rule a
+    hand edit meets still holds: the commitment-slip guard, a closed sprint's freeze,
+    the recalculation-feed check. A row a rule refuses is left alone and counted under
+    ``refused``; it does not stop the others. When nothing at all could be restored the
+    whole undo is refused and stays available.
+
+    Returns ``{"reverted", "kept", "refused"}``. Idempotent and row-locked for the same
+    reason as :func:`undo_paste_many_operation`.
+    """
+    from trueppm_api.apps.access.permissions import _membership_role, assert_project_not_archived
+    from trueppm_api.apps.projects.models import (
+        BulkEditOperation,
+        SyncBatchOperationStatus,
+        Task,
+    )
+    from trueppm_api.apps.projects.services import CommitmentSlipDeferred
+    from trueppm_api.apps.resources.services import assignment_units
+    from trueppm_api.apps.scheduling.services import collect_recalculates
+    from trueppm_api.apps.sync.broadcast import broadcast_board_event
+
+    # Same lifecycle floor as `undo_paste_many_operation` — see its comment (#3354).
+    assert_project_not_archived(operation.project_id)
+
+    with transaction.atomic(), collect_recalculates():
+        operation = BulkEditOperation.objects.select_for_update().get(pk=operation.pk)
+        if operation.undone_at is not None:
+            return dict(
+                operation.result_summary.get("undo") or {"reverted": 0, "kept": 0, "refused": 0}
+            )
+        snapshots: dict[str, Any] = operation.task_snapshots or {}
+        rows = {
+            str(t.pk): t
+            for t in Task.objects.select_for_update(of=("self",))
+            .select_related("sprint", "project")
+            .filter(pk__in=list(snapshots), project_id=operation.project_id, is_deleted=False)
+            .order_by("pk")
+        }
+        versions = {pk: t.server_version for pk, t in rows.items()}
+        touched = bulk_edit_touched_ids(
+            snapshots,
+            versions,
+            # Locked, so a re-allocation cannot land between this check and the write
+            # that puts the old units back. After the task rows, as every writer does.
+            assignment_units([pk for pk, e in snapshots.items() if e.get("owners")], lock=True),
+            row_states(
+                [pk for pk, v in versions.items() if v != snapshots[pk].get("version")],
+                operation.project_id,
+            ),
+        )
+        context = {
+            "request": request,
+            "caller_role": _membership_role(request, operation.project_id),
+            # One `tasks_bulk_mutated` below covers every row (#3643).
+            "suppress_owner_broadcast": True,
+        }
+        reverted: list[uuid.UUID] = []
+        refusals: list[str] = []
+        start_shifted = False
+        for task_id, entry in snapshots.items():
+            if task_id in touched:
+                continue
+            task = rows[task_id]
+            try:
+                with transaction.atomic():
+                    _restore_bulk_edit_row(task, entry, request.user, context)
+            except (
+                APIException,
+                CommitmentSlipDeferred,
+                DatabaseError,
+                DjangoValidationError,
+                _RowRestoreRefused,
+            ) as exc:
+                logger.info("bulk edit undo %s kept task %s: %s", operation.pk, task_id, exc)
+                refusals.append(task_id)
+                continue
+            reverted.append(task.pk)
+            start_shifted |= getattr(task, "_project_start_shifted_from", None) is not None
+
+        if not reverted:
+            raise nothing_to_undo(
+                "None of these tasks can go back to their earlier values: the plan has "
+                "changed around them, for example a sprint has closed."
+                if refusals
+                else _NOTHING_LEFT_TO_REVERT
+            )
+        _broadcast_and_recalc(operation.project_id, reverted)
+        if start_shifted:
+            # #867: a restored start pulled the project start earlier, which
+            # `tasks_bulk_mutated` does not carry.
+            project_id = str(operation.project_id)
+            transaction.on_commit(
+                lambda: broadcast_board_event(project_id, "project_updated", {"id": project_id})
+            )
+
+        result = {"reverted": len(reverted), "kept": len(touched), "refused": len(refusals)}
+        operation.status = SyncBatchOperationStatus.UNDONE
+        operation.undone_at = timezone.now()
+        operation.result_summary = {**(operation.result_summary or {}), "undo": result}
+        operation.save(update_fields=["status", "undone_at", "result_summary"])
+    return result
+
+
+def _restore_bulk_edit_row(
+    task: Task, entry: dict[str, Any], actor: Any, context: dict[str, Any]
+) -> None:
+    """Write one row's earlier columns, sprint and owners back. Raises to refuse the row."""
+    before: dict[str, Any] = entry.get("before") or {}
+    fields = {f.name: f for f in task._meta.concrete_fields}
+    # What every authored column must read afterwards: as now, except what is restored.
+    target = {
+        **_authored_columns(task),
+        **{name: fields[name].to_python(v) for name, v in before.items() if name in fields},
+    }
+    version = task.server_version
+    old_sprint_id = task.sprint_id
+    if "sprint" in before:
+        _check_sprint_restorable(task, before["sprint"])
+        if task.sprint_pending:
+            # The edit proposed this row to an ACTIVE sprint and nobody has decided yet.
+            # The serializer lets only accept/reject change that link; undoing the write
+            # that made the proposal withdraws it, as undoing a paste does (#5282).
+            _move_to_sprint(task, target["sprint"], entry, old_sprint_id, actor)
+            old_sprint_id = task.sprint_id
+
+    _save_restored_columns(task, before, target, context)
+    if task.sprint_id != old_sprint_id:
+        _settle_sprint_scope(task, entry, old_sprint_id, actor)
+    _restore_owners(task, entry.get("owners") or [], actor)
+    if task.server_version == version:
+        # Owners alone changed. The forward edit moved the task's version, so the undo
+        # does too, or a client holding the edited row would never learn it changed.
+        task.save(update_fields=["edited_at"], known_exists=True)
+
+
+@functools.cache
+def _task_writable_fields() -> frozenset[str]:
+    """``TaskSerializer``'s writable names. Cached: building the fields per row is slow."""
+    from trueppm_api.apps.projects.serializers import TaskSerializer
+
+    return frozenset(n for n, f in TaskSerializer().fields.items() if not f.read_only)
+
+
+def _save_restored_columns(
+    task: Task, before: dict[str, Any], target: dict[str, Any], context: dict[str, Any]
+) -> None:
+    """Restore columns through the serializer, then settle what it derived."""
+    from trueppm_api.apps.projects.models import TaskStatus
+    from trueppm_api.apps.projects.serializers import TaskSerializer
+
+    writable = _task_writable_fields()
+    data = {n: v for n, v in before.items() if n in writable and n != "sprint"}
+    if "sprint" in before and task.sprint_id != target["sprint"]:
+        data["sprint"] = before["sprint"]
+    if data and "status" not in data and task.status == TaskStatus.NOT_STARTED:
+        # Otherwise a restored past start or non-zero progress would start the task.
+        data["status"] = task.status
+    if data:
+        ser = TaskSerializer(task, data=data, partial=True, context=context)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+    # Read-only columns, and any the serializer derived afresh from this write.
+    drifted = [n for n, v in _authored_columns(task).items() if v != target[n]]
+    if drifted:
+        columns = {f.name: f.attname for f in task._meta.concrete_fields}
+        for name in drifted:
+            setattr(task, columns[name], target[name])
+        task.save(update_fields=drifted, known_exists=True)
+
+
+def _check_sprint_restorable(task: Task, sprint_id: Any) -> None:
+    """Refuse to rewrite a finished sprint's membership, in either direction."""
+    from trueppm_api.apps.projects.models import Sprint, SprintState
+
+    ids = [i for i in (task.sprint_id, sprint_id) if i]
+    live = Sprint.objects.filter(
+        pk__in=ids, is_deleted=False, state__in=(SprintState.PLANNED, SprintState.ACTIVE)
+    ).count()
+    if live != len(ids):
+        raise _RowRestoreRefused("sprint is closed or gone")
+
+
+def _move_to_sprint(
+    task: Task, sprint_id: Any, entry: dict[str, Any], old_sprint_id: Any, actor: Any
+) -> None:
+    from trueppm_api.apps.projects.models import Sprint
+
+    task.sprint = Sprint.objects.get(pk=sprint_id) if sprint_id else None
+    task.save(update_fields=["sprint"], known_exists=True)
+    _settle_sprint_scope(task, entry, old_sprint_id, actor)
+
+
+def _settle_sprint_scope(task: Task, entry: dict[str, Any], old_sprint_id: Any, actor: Any) -> None:
+    """Make the sprint-scope log agree with a restored sprint link.
+
+    A row the edit took out of an ACTIVE sprint goes back as committed by withdrawing
+    the recorded removal, with no second acceptance: it never really left. If that
+    removal can no longer be withdrawn, the return is new scope and goes to the gate.
+    """
+    from trueppm_api.apps.projects.services import (
+        maybe_record_scope_injection,
+        maybe_record_scope_removal,
+        undo_sprint_scope_removals,
+    )
+
+    maybe_record_scope_removal(task, old_sprint_id, actor)
+    removal = entry.get("scope_removal")
+    if removal and undo_sprint_scope_removals([removal]):
+        return
+    maybe_record_scope_injection(task, old_sprint_id, actor)
+
+
+def _restore_owners(task: Task, owners: list[dict[str, Any]], actor: Any) -> None:
+    """Take back the owners the edit added and the units it changed."""
+    from trueppm_api.apps.resources.models import Resource
+    from trueppm_api.apps.resources.services import apply_task_owners, remove_task_owners
+
+    added = [o["resource"] for o in owners if o["before"] is None]
+    if added:
+        remove_task_owners(task, added, actor=actor)
+    changed = {o["resource"]: o["before"] for o in owners if o["before"] is not None}
+    if changed:
+        resources = Resource.objects.filter(pk__in=list(changed))
+        apply_task_owners(
+            task,
+            [{"resource": r, "units": Decimal(changed[str(r.pk)])} for r in resources],
+            actor=actor,
+            broadcast=False,
+        )
 
 
 # ── Import-fix (#2732) ──────────────────────────────────────────────────────────
@@ -376,7 +898,6 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
     from trueppm_api.apps.projects.models import (
         Task,
         cross_project_edge_rows,
-        rows_whose_delete_spares_all_others,
     )
     from trueppm_api.apps.projects.services import (
         fan_out_cross_project_edges,
@@ -398,41 +919,36 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
         if csv_import_request.status != CsvImportStatus.DONE:
             return dict(csv_import_request.result_summary.get("undo") or {"deleted": 0, "kept": 0})
 
-        untouched, touched = _partition_touched(
+        doomed, kept = _rows_to_delete(
             csv_import_request.created_task_versions or {}, csv_import_request.project_id
         )
-        # A row above a kept one is kept too: its delete cascades (#4941).
-        safe = rows_whose_delete_spares_all_others(untouched)
-        kept = len(touched) + len(untouched) - len(safe)
-        untouched = [pk for pk in untouched if pk in safe]
-        if untouched:
-            # #5046: a row this undo removes can be the only child of a parent that
-            # was there before it. Refused whole, before any write, when the
-            # recalculation could not survive the removal; the undo stays available.
-            refuse_unschedulable_set_delete(csv_import_request.project_id, untouched)
-            cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=untouched))
-            for row in Task.objects.filter(pk__in=untouched, is_deleted=False):
-                # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
-                # injection; undoing it must close that injection REVERTED rather
-                # than leave it on the accept list. Re-checked per row because an
-                # earlier row's cascade may already have removed this one.
-                record_scope_removals_for_delete(row, None)
-                row.soft_delete()
-            with collect_recalculates():
-                _broadcast_and_recalc(csv_import_request.project_id, untouched)
-                fan_out_cross_project_edges(
-                    cross_edges,
-                    created=False,
-                    skip_project_ids={str(csv_import_request.project_id)},
-                )
-            # ADR-1477 §3: undoing an import retracts the `add` entry
-            # `csvimport.tasks` recorded for it, or the undone rows would keep
-            # blocking Take v2 with nothing left on the plan to explain.
-            from . import amend
+        # #5046: a row this undo removes can be the only child of a parent that
+        # was there before it. Refused whole, before any write, when the
+        # recalculation could not survive the removal; the undo stays available.
+        refuse_unschedulable_set_delete(csv_import_request.project_id, doomed)
+        cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=doomed))
+        for row in Task.objects.filter(pk__in=doomed, is_deleted=False):
+            # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
+            # injection; undoing it must close that injection REVERTED rather
+            # than leave it on the accept list. Re-checked per row because an
+            # earlier row's cascade may already have removed this one.
+            record_scope_removals_for_delete(row, None)
+            row.soft_delete()
+        with collect_recalculates():
+            _broadcast_and_recalc(csv_import_request.project_id, doomed)
+            fan_out_cross_project_edges(
+                cross_edges,
+                created=False,
+                skip_project_ids={str(csv_import_request.project_id)},
+            )
+        # ADR-1477 §3: undoing an import retracts the `add` entry
+        # `csvimport.tasks` recorded for it, or the undone rows would keep
+        # blocking Take v2 with nothing left on the plan to explain.
+        from . import amend
 
-            amend.retract(csv_import_request.project_id, list(untouched), kind="add")
+        amend.retract(csv_import_request.project_id, list(doomed), kind="add")
 
-        result = {"deleted": len(untouched), "kept": kept}
+        result = {"deleted": len(doomed), "kept": kept}
         csv_import_request.status = CsvImportStatus.UNDONE
         csv_import_request.undone_at = timezone.now()
         csv_import_request.result_summary = {

@@ -242,7 +242,7 @@ The list also says how many of these tasks have people assigned. Until you place
 
 ### One change, one Undo
 
-Every action on several rows will be one change: one recalculation, one message with **Undo**, and one entry in the session trail that `⌘Z` can take back.
+Every action on several rows will be one change: one recalculation, one message with **Undo**, and one entry in the session trail that `⌘Z` can take back. Dates you accept from the engine can also be undone later, from [**Activity → Batches**](/features/project-activity/#undoing-a-batch-later).
 
 You can also **drag a row from either list onto the timeline** to commit the date you drop it on. If that date has already arrived, the task also moves to **In progress**.
 

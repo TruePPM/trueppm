@@ -126,6 +126,8 @@ const DETAIL_PATH = /\/api\/v1\/tasks\/([^/]+)\/$/;
 /** Write-only task request keys: the server accepts them and never serializes them back. */
 const WRITE_ONLY_KEYS = new Set(['surface', 'amend_group', 'owners', 'parent', 'slip_reason']);
 
+const BULK_EDIT_OP_ID = '00000000-0000-4000-8000-000000002792';
+
 /** Drop write-only keys before a request body is merged into a row the GETs serve. */
 export function readFields(body: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(body).filter(([key]) => !WRITE_ONLY_KEYS.has(key)));
@@ -144,6 +146,11 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
   // ADR-0810 (#2756): the ids `/paste-many-operations/{id}/undo/` removes —
   // exactly what the most recent `tasks/bulk/` create batch wrote.
   let lastPasteManyUndo: string[] | null = null;
+  let bulkEdit: {
+    before: Record<string, unknown>[];
+    at: string;
+    undoneAt: string | null;
+  } | null = null;
   const applyPatch =
     opts.applyPatch ??
     ((body: Record<string, unknown>, current: TaskRow) => ({
@@ -312,6 +319,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     const rejected: Record<string, unknown>[] = [];
     const createdIds: string[] = [];
     const deletedIds: string[] = [];
+    const editedBefore: Record<string, unknown>[] = [];
     (body.operations ?? []).forEach((op, index) => {
       if (op.op === 'create') {
         const id = op.id ?? `bulk-${rows.length}-${index}`;
@@ -354,6 +362,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
           });
           return;
         }
+        editedBefore.push({ ...rows[idx] });
         rows[idx] = applyPatch(op.data ?? {}, rows[idx]);
         applied.push({ index, id: op.id, op: 'update', outcome: 'updated' });
         return;
@@ -373,6 +382,10 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     if (deletedIds.length > 0) deleteCalls.push(deletedIds);
     const receipt = deletedIds.length > 0 ? removeTasks(deletedIds) : null;
     if (createdIds.length > 0) lastPasteManyUndo = createdIds;
+    // #2792: the bulk edit's own ledger row, holding each row as it was.
+    if (editedBefore.length > 0) {
+      bulkEdit = { before: editedBefore, at: new Date().toISOString(), undoneAt: null };
+    }
     return route.fulfill(
       json(
         // `capabilities_denied` is always present on the real 207 (#3037) — a mock
@@ -383,6 +396,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
           skipped: [],
           capabilities_denied: [],
           operation_id: operationId,
+          bulk_edit_operation_id: editedBefore.length > 0 ? BULK_EDIT_OP_ID : null,
           delete_receipt: receipt,
           // #3353: the caller's authority over `/paste-many-operations/{id}/undo/`,
           // which sits above this endpoint's own floor. Shares the option with the
@@ -407,6 +421,42 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     }
     lastPasteManyUndo = null;
     return route.fulfill(json({ undo: { deleted: ids.length, kept: 0 } }));
+  });
+
+  // #2792 / #3392: undo of the last bulk edit, and the project's batch list naming it.
+  await page.route(/\/api\/v1\/bulk-edit-operations\/[^/]+\/undo\/$/, async (route: Route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const before = bulkEdit?.before ?? [];
+    for (const old of before) {
+      const idx = rows.findIndex((r) => r.id === old.id);
+      if (idx >= 0) rows[idx] = old;
+    }
+    if (bulkEdit) bulkEdit.undoneAt = new Date().toISOString();
+    return route.fulfill(json({ undo: { reverted: before.length, kept: 0, refused: 0 } }));
+  });
+  await page.route(/\/api\/v1\/projects\/[^/]+\/batch-operations\//, (route) => {
+    const canUndo = opts.canUndoBatchOperations ?? true;
+    const undone = bulkEdit?.undoneAt ?? null;
+    const reason = !canUndo ? 'forbidden' : undone ? 'already_undone' : '';
+    const results = bulkEdit
+      ? [
+          {
+            id: BULK_EDIT_OP_ID,
+            kind: 'bulk_edit',
+            label: '',
+            created_at: bulkEdit.at,
+            applied_by: { id: 1, display_name: 'Alice' },
+            task_count: bulkEdit.before.length,
+            would_keep_count: undone ? null : 0,
+            changed_fields: ['delivery_mode'],
+            is_undoable: reason === '',
+            undo_blocked_reason: reason,
+            undone_at: undone,
+            undo_result: undone ? { reversed: bulkEdit.before.length, kept: 0 } : null,
+          },
+        ]
+      : [];
+    return route.fulfill(json({ results, next_cursor: null }));
   });
 
   await page.route(TASK_CLASSIFICATION_PATH, (route) => {

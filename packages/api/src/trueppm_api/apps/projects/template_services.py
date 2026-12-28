@@ -289,9 +289,10 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
     """Reverse one application — a single step from the user's side.
 
     Soft-deletes the rows this application wrote, and **only** those: the undo set
-    is ``created_task_ids``, not a heuristic over the project. When anything was
-    removed it emits its forward path's own ``tasks_restructured`` and enqueues a
-    recalculation, both on commit — see the call at the end.
+    is ``created_task_ids``, not a heuristic over the project. It emits its forward
+    path's own ``tasks_restructured`` and enqueues a recalculation, both on commit — see
+    the call at the end. When it could remove nothing it refuses instead, and the
+    application stays undoable.
 
     It deliberately skips rows a person has since touched, and every row above one in
     the outline, because deleting a parent deletes its subtree (#4941). An undo that discards
@@ -314,6 +315,10 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
         rows_whose_delete_spares_all_others,
     )
     from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
+    from trueppm_api.apps.projects.task_batch_services import (
+        NOTHING_LEFT_TO_DELETE,
+        nothing_to_undo,
+    )
 
     # Lifecycle floor, mirroring `enqueue_template_apply` above and the two
     # `task_batch_services` undos: an undo soft-deletes rows, which is a write, and
@@ -330,16 +335,19 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
     rows = list(Task.objects.filter(pk__in=ids, is_deleted=False))
     safe = rows_whose_delete_spares_all_others(row.pk for row in rows if not _has_been_touched(row))
     to_delete = [row for row in rows if row.pk in safe]
-    kept = len(rows) - len(to_delete)
+    # Counted against everything the template wrote, so a row deleted since is "kept" as
+    # it is in the two sibling undos, and as the project's batch list counts it.
+    kept = len(ids) - len(to_delete)
+    if not to_delete:
+        raise nothing_to_undo(NOTHING_LEFT_TO_DELETE)
     # One set-based cascade for the whole undo set rather than a `soft_delete()` per
     # row (#2765): same edge + WBS-subtree reach, same version/cursor/tombstone
     # stamping, but O(1) queries in the number of rows. Every descendant of a row in
     # `to_delete` is itself in it, so `deleted` counts everything the cascade takes.
-    if to_delete:
-        # #5046: a seeded row can be the only child of a parent the template did not
-        # write. Refused whole, before any write, when the recalculation could not
-        # survive the removal; the application stays undoable.
-        refuse_unschedulable_set_delete(application.project_id, [row.pk for row in to_delete])
+    # #5046: a seeded row can be the only child of a parent the template did not
+    # write. Refused whole, before any write, when the recalculation could not
+    # survive the removal; the application stays undoable.
+    refuse_unschedulable_set_delete(application.project_id, [row.pk for row in to_delete])
     bulk_soft_delete_tasks(to_delete)
     deleted = len(to_delete)
     # ADR-1477 §3: undoing a template apply retracts an `add`.
@@ -355,17 +363,13 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
     }
     application.save(update_fields=["status", "undone_at", "result_summary"])
 
-    if deleted:
-        # The forward path (`template_tasks.apply_template`) emits `tasks_restructured`
-        # and enqueues a recalculation; an undo removes those same rows, so it is the
-        # same kind of mutation and owes collaborators the same event — without it the
-        # rows appear live and never disappear, and the seeded dates never move back
-        # (#3415). Guarded on `deleted` for the same reason the forward path guards on
-        # `created`: when every row was kept, no task row changed and there is nothing
-        # to announce. Deferred to commit inside the helper, and reached only here on
-        # the success path — a broadcast scheduled on a refusal path is discarded
-        # anyway, because DRF's exception handler rolls back under ATOMIC_REQUESTS.
-        broadcast_tasks_restructured_and_recalc(application.project_id)
+    # The forward path (`template_tasks.apply_template`) emits `tasks_restructured` and
+    # enqueues a recalculation; an undo removes those same rows, so it owes collaborators
+    # the same event — without it the rows appear live and never disappear, and the
+    # seeded dates never move back (#3415). Deferred to commit inside the helper, and
+    # reached only on the success path — a broadcast scheduled on a refusal path is
+    # discarded anyway, because DRF's exception handler rolls back under ATOMIC_REQUESTS.
+    broadcast_tasks_restructured_and_recalc(application.project_id)
 
     return {"deleted": deleted, "kept": kept}
 

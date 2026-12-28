@@ -798,8 +798,8 @@ class TemplateApplicationUndoSerializer(TemplateApplicationSerializer):
             "What the undo did to the rows this application wrote.",
             deleted="Rows removed — written by the application and untouched since.",
             kept=(
-                "Rows left in place because someone has edited them since. A non-zero "
-                "value means the project still carries part of the template."
+                "Rows left alone because someone has edited or deleted them since, or "
+                "because they sit above a row that stays."
             ),
         )
     )
@@ -1394,7 +1394,8 @@ class TemplateApplicationViewSet(
                 "``unschedulable_change``, when removing the rows would leave a graph "
                 "the recalculation refuses, such as an FF/SF link into a "
                 "parent that an emptied task puts back in the schedule (#5046). Nothing "
-                "is removed and the undo stays available.",
+                "is removed and the undo stays available. The same is true when the undo "
+                "would remove no row at all.",
                 codes=("unschedulable_change",),
             ),
             403: OpenApiResponse(description=_ARCHIVED_403),

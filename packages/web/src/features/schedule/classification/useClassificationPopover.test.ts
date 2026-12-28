@@ -30,7 +30,7 @@ vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock, post: postMock }
 const TASKS = [{ id: 'p', name: 'Phase 4', parentId: null } as unknown as Task];
 
 /** An axios rejection carrying a DRF error body — what the interceptor rethrows. */
-function refusal(status: number, data: Record<string, unknown>): AxiosError {
+function refusal(status: number, data: Record<string, unknown> | string): AxiosError {
   const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig;
   return new AxiosError('Request failed', String(status), config, undefined, {
     data,
@@ -330,6 +330,29 @@ describe('useClassificationPopover — the Undo the server says you may use', ()
     expect(announcement.message).toContain('Classified:');
     expect(announcement.action?.label).toBe('Undo');
     expect(typeof announcement.action?.onClick).toBe('function');
+  });
+
+  it("announces the server's reason when it refuses the undo", async () => {
+    const { announcement, announce } = await applyAndAnnounce(
+      report({ operation_id: 'op-1', can_undo: true }),
+    );
+    const detail =
+      'There is nothing left to undo: every task has changed since. Nothing was changed.';
+    postMock.mockRejectedValueOnce(refusal(400, { detail }));
+    announcement.action?.onClick();
+    await waitFor(() =>
+      expect(announce).toHaveBeenLastCalledWith({ message: detail, durationMs: 8000 }),
+    );
+  });
+
+  it('announces the generic line when the failed undo carries no reason', async () => {
+    const { announcement, announce } = await applyAndAnnounce(
+      report({ operation_id: 'op-1', can_undo: true }),
+    );
+    postMock.mockRejectedValueOnce(refusal(502, '<html><body>502 Bad Gateway</body></html>'));
+    announcement.action?.onClick();
+    await waitFor(() => expect(announce).toHaveBeenCalledTimes(2));
+    expect(announce.mock.lastCall?.[0].message).toBe("Couldn't undo the cascade.");
   });
 
   it('withholds Undo from a Member — apply cleared its floor, undo would 403', async () => {

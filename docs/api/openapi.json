@@ -3954,6 +3954,303 @@
                 "security": []
             }
         },
+        "/api/v1/bulk-edit-operations/": {
+            "get": {
+                "operationId": "v1_bulk_edit_operations_list",
+                "description": "Adds ``Idempotency-Key`` replay/store semantics to a DRF view.\n\nApply by inheriting before the DRF base (so its ``initial`` /\n``finalize_response`` / ``handle_exception`` overrides precede ``APIView`` in the\nMRO). Set ``idempotency_exempt = True`` to opt a view out (auth/token endpoints,\nalready-deduped outbox entrypoints, streaming/export views).",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedBulkEditOperationList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List bulk edit operations"
+            }
+        },
+        "/api/v1/bulk-edit-operations/{id}/": {
+            "get": {
+                "operationId": "v1_bulk_edit_operations_retrieve",
+                "description": "Adds ``Idempotency-Key`` replay/store semantics to a DRF view.\n\nApply by inheriting before the DRF base (so its ``initial`` /\n``finalize_response`` / ``handle_exception`` overrides precede ``APIView`` in the\nMRO). Set ``idempotency_exempt = True`` to opt a view out (auth/token endpoints,\nalready-deduped outbox entrypoints, streaming/export views).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the bulk edit operation."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BulkEditOperation"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve bulk edit operation"
+            }
+        },
+        "/api/v1/bulk-edit-operations/{id}/undo/": {
+            "post": {
+                "operationId": "v1_bulk_edit_operations_undo_create",
+                "description": "Undo this bulk edit — puts back the values and owners each task had before it, on every task that has not changed since. A project start date that the edit pulled earlier is not moved back.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the bulk edit operation."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BulkEditOperationUndo"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "This edit has already been undone, or no task can go back to its earlier values because each has changed since or a rule refuses it. Nothing is changed, and in the second case the undo stays available."
+                    },
+                    "403": {
+                        "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Undo bulk edit operation"
+            }
+        },
         "/api/v1/calendars/": {
             "get": {
                 "operationId": "v1_calendars_list",
@@ -5741,7 +6038,7 @@
                                 }
                             }
                         },
-                        "description": "This cascade has already been undone. Verified against the status guard in ``undo`` (#3319)."
+                        "description": "This cascade has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused when every row has changed since: nothing is written and the undo stays available."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -14409,7 +14706,7 @@
                                 }
                             }
                         },
-                        "description": "This batch has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
+                        "description": "This batch has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available. The same is true when the undo would remove no row at all."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -42093,6 +42390,95 @@
                 "summary": "Delete baseline"
             }
         },
+        "/api/v1/projects/{project_pk}/batch-operations/": {
+            "get": {
+                "operationId": "v1_projects_batch_operations_retrieve",
+                "description": "A project's batch writes, newest first, with a live undo verdict on each.\n\nGET /api/v1/projects/{project_pk}/batch-operations/?cursor=\n\nAny project member may read it, archived project included. Bounded by the ledger\nretention window, so the list never offers an undo the nightly purge has removed.",
+                "summary": "List a project's batch writes and whether each can be undone",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The last page's `next_cursor`. Opaque."
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectBatchOperationPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{project_pk}/board/activity/": {
             "get": {
                 "operationId": "v1_projects_board_activity_retrieve",
@@ -44945,7 +45331,7 @@
                         }
                     },
                     "400": {
-                        "description": "Import is not in a completed (done) state. Also `{code, detail}` with code `unschedulable_change` when removing the imported rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
+                        "description": "Import is not in a completed (done) state. Also `{code, detail}` with code `unschedulable_change` when removing the imported rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046), or `{detail}` when the undo would remove no row at all. Nothing is removed and the undo stays available."
                     },
                     "403": {
                         "description": "Caller lacks the Admin role on the project."
@@ -75918,7 +76304,7 @@
                                 }
                             }
                         },
-                        "description": "The application is not in a state that can be undone — it never reached SUCCESS, or it has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
+                        "description": "The application is not in a state that can be undone — it never reached SUCCESS, or it has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available. The same is true when the undo would remove no row at all."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below Project Manager (Admin) on the project, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -85467,15 +85853,60 @@
                     "top_slip"
                 ]
             },
+            "BatchOperationActor": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "id"
+                ]
+            },
+            "BatchOperationKindEnum": {
+                "enum": [
+                    "paste",
+                    "bulk_edit",
+                    "classification",
+                    "template",
+                    "csv_import"
+                ],
+                "type": "string",
+                "description": "* `paste` - Pasted tasks\n* `bulk_edit` - Bulk edit\n* `classification` - Classification change\n* `template` - Template applied\n* `csv_import` - Spreadsheet import",
+                "x-trueppm-enum": "open"
+            },
+            "BatchOperationUndoResult": {
+                "type": "object",
+                "properties": {
+                    "reversed": {
+                        "type": "integer",
+                        "description": "Tasks the undo removed, or put back to their earlier values."
+                    },
+                    "kept": {
+                        "type": "integer",
+                        "description": "Tasks the undo left as they were."
+                    }
+                },
+                "required": [
+                    "kept",
+                    "reversed"
+                ]
+            },
             "BatchUndoBlockedReasonEnum": {
                 "enum": [
                     "already_undone",
                     "not_completed",
                     "project_archived",
+                    "rows_changed",
                     "forbidden"
                 ],
                 "type": "string",
-                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                 "x-trueppm-enum": "open"
             },
             "BeatHealthResponse": {
@@ -85932,6 +86363,211 @@
                 "required": [
                     "config",
                     "name"
+                ]
+            },
+            "BulkEditOperation": {
+                "type": "object",
+                "description": "One bulk edit. The recorded values stay server-side: the row names which fields\nchanged and on how many tasks, not a copy of the plan's earlier contents.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "applied_by": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StatusE83Enum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "task_count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Tasks whose values the edit changed.",
+                        "readOnly": true
+                    },
+                    "changed_fields": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Task fields the edit changed on any task, `owners` included, sorted.",
+                        "readOnly": true
+                    },
+                    "result_summary": {
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "undone_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "applied_by",
+                    "changed_fields",
+                    "created_at",
+                    "id",
+                    "is_undoable",
+                    "project",
+                    "result_summary",
+                    "status",
+                    "task_count",
+                    "undo_blocked_reason",
+                    "undone_at"
+                ]
+            },
+            "BulkEditOperationUndo": {
+                "type": "object",
+                "description": "The ledger row **plus** the ``undo`` summary the action returns (#3416).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "applied_by": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StatusE83Enum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "task_count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Tasks whose values the edit changed.",
+                        "readOnly": true
+                    },
+                    "changed_fields": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Task fields the edit changed on any task, `owners` included, sorted.",
+                        "readOnly": true
+                    },
+                    "result_summary": {
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "undone_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "undo": {
+                        "type": "object",
+                        "description": "What the undo did to the tasks this edit changed.",
+                        "properties": {
+                            "reverted": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Tasks put back to their values and owners from before the edit."
+                            },
+                            "kept": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Tasks left alone because they have changed or been deleted since."
+                            },
+                            "refused": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Unchanged tasks left alone because a rule no longer allows their earlier values, for example a sprint that has closed or a date that would slip committed work."
+                            }
+                        },
+                        "required": [
+                            "reverted",
+                            "kept",
+                            "refused"
+                        ],
+                        "additionalProperties": false,
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "applied_by",
+                    "changed_fields",
+                    "created_at",
+                    "id",
+                    "is_undoable",
+                    "project",
+                    "result_summary",
+                    "status",
+                    "task_count",
+                    "undo",
+                    "undo_blocked_reason",
+                    "undone_at"
                 ]
             },
             "BulkFieldsRequestRequest": {
@@ -86597,7 +87233,7 @@
             },
             "CascadeClassificationOperation": {
                 "type": "object",
-                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nAlso ``applied_by``, under the project batch list's rule for naming people, so a\nreader cannot learn from the ledger what the list withholds.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -86611,8 +87247,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "subtree_id": {
                         "type": "string",
@@ -86633,7 +87270,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -86692,8 +87329,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "subtree_id": {
                         "type": "string",
@@ -86714,7 +87352,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -86754,7 +87392,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Rows left as the cascade set them because someone has edited them since."
+                                "description": "Rows left as the cascade set them because they have changed since."
                             }
                         },
                         "required": [
@@ -88565,7 +89203,7 @@
                         "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag."
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this import cannot be undone, from the same closed set the batch ledgers use (#4294). The empty string means it can.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this import cannot be undone, from the same closed set the batch ledgers use (#4294). The empty string means it can.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
@@ -96325,6 +96963,37 @@
                     }
                 }
             },
+            "PaginatedBulkEditOperationList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkEditOperation"
+                        }
+                    }
+                }
+            },
             "PaginatedCalendarExceptionList": {
                 "type": "object",
                 "required": [
@@ -98061,7 +98730,7 @@
             },
             "PasteManyOperation": {
                 "type": "object",
-                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nAlso ``applied_by``, under the project batch list's rule for naming people, so a\nreader cannot learn from the ledger what the list withholds.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -98075,8 +98744,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -98092,7 +98762,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -98150,8 +98820,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -98167,7 +98838,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -98207,7 +98878,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Rows left in place because someone has edited them since the paste."
+                                "description": "Rows left in place because they have changed or been deleted since the paste, or sit above a row that stays."
                             }
                         },
                         "required": [
@@ -105750,6 +106421,119 @@
                 "type": "string",
                 "description": "* `critical_task_late` - critical_task_late\n* `unassigned_approaching` - unassigned_approaching\n* `baseline_drift` - baseline_drift\n* `overallocation` - overallocation",
                 "x-trueppm-enum": "open"
+            },
+            "ProjectBatchOperation": {
+                "type": "object",
+                "description": "One batch write, with everything needed to describe it and offer its undo.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchOperationKindEnum"
+                            }
+                        ],
+                        "description": "Which undo endpoint takes this row's `id`: `paste` → `/paste-many-operations/{id}/undo/`, `bulk_edit` → `/bulk-edit-operations/{id}/undo/`, `classification` → `/cascade-classification-operations/{id}/undo/`, `template` → `/template-applications/{id}/undo/`, `csv_import` → `/projects/{project}/import/csv/{id}/undo/`.\n\n* `paste` - Pasted tasks\n* `bulk_edit` - Bulk edit\n* `classification` - Classification change\n* `template` - Template applied\n* `csv_import` - Spreadsheet import"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "The template or file name; empty for other kinds. An import's file name is also empty below Resource Manager, the role that can read the import."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "applied_by": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchOperationActor"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own name and `null` for anyone else, as in the project changelog. Also `null` when the account is gone."
+                    },
+                    "task_count": {
+                        "type": "integer",
+                        "description": "Tasks the batch created or changed."
+                    },
+                    "would_keep_count": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many of those tasks an undo would leave as they are: changed or deleted since or, when the undo deletes tasks (`paste`, `template`, `csv_import`), above a task that stays. `null` once the batch is undone."
+                    },
+                    "changed_fields": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "For `bulk_edit`, the task fields it changed; empty for other kinds."
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag."
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone; empty when it can. `rows_changed` appears only here: an undo would keep every task, so its endpoint answers `400`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "undone_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "undo_result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchOperationUndoResult"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "applied_by",
+                    "changed_fields",
+                    "created_at",
+                    "id",
+                    "is_undoable",
+                    "kind",
+                    "label",
+                    "task_count",
+                    "undo_blocked_reason",
+                    "undo_result",
+                    "undone_at",
+                    "would_keep_count"
+                ]
+            },
+            "ProjectBatchOperationPage": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectBatchOperation"
+                        }
+                    },
+                    "next_cursor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Pass as `cursor` for the next page; `null` on the last."
+                    }
+                },
+                "required": [
+                    "next_cursor",
+                    "results"
+                ]
             },
             "ProjectBlockedRollup": {
                 "type": "object",
@@ -124854,6 +125638,12 @@
                         "nullable": true,
                         "description": "Set only when the request was a `place_by_dependencies` action, whose results are reported here rather than in `applied`/`rejected`/`skipped`. Dependencies a chain created appear in `dependencies.applied`."
                     },
+                    "bulk_edit_operation_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The undo ledger row for this batch's field edits, `null` when no task's values changed — `POST /bulk-edit-operations/{bulk_edit_operation_id}/undo/`. Separate from `operation_id`, which covers only tasks the batch created. `can_undo` answers for both. Also `null` for a placement that created dependency links, which an undo of dates alone would leave behind."
+                    },
                     "structural_operation_id": {
                         "type": "string",
                         "format": "uuid",
@@ -124871,11 +125661,12 @@
                     },
                     "can_undo": {
                         "type": "boolean",
-                        "description": "May THIS caller reverse this batch? (#3353) This endpoint is Member+ minus the resource band, while POST /paste-many-operations/{operation_id}/undo/ is Admin+ — so a `207` here says the caller cleared the write's gate and nothing about the undo's. Independent of `operation_id`, which answers whether there is anything to undo rather than whether you may; a client offering an Undo needs both. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived and the ledger row to still be inside the batch-operation retention window (`TRUEPPM_BATCH_OPERATION_RETENTION_DAYS`, a deployment setting), after which the undo is a `404`. This endpoint also carries the idempotency mixin, whose request hash does not cover the caller's role — so a repeated `Idempotency-Key` replays the stored body, and a caller demoted since can be served a stale `true`. Harmless: the undo endpoint re-derives the role and still refuses. Treat this field as advisory, never as the gate."
+                        "description": "May THIS caller reverse this batch? (#3353) This endpoint is Member+ minus the resource band, while both undos (`operation_id` and `bulk_edit_operation_id`) are Admin+ — so a `207` here says the caller cleared the write's gate and nothing about the undo's. Independent of the two ids, which answer whether there is anything to undo rather than whether you may; a client offering an Undo needs an id and a `true`. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived and the ledger row to still be inside the batch-operation retention window (`TRUEPPM_BATCH_OPERATION_RETENTION_DAYS`, a deployment setting), after which the undo is a `404`. This endpoint also carries the idempotency mixin, whose request hash does not cover the caller's role — so a repeated `Idempotency-Key` replays the stored body, and a caller demoted since can be served a stale `true`. Harmless: the undo endpoint re-derives the role and still refuses. Treat this field as advisory, never as the gate."
                     }
                 },
                 "required": [
                     "applied",
+                    "bulk_edit_operation_id",
                     "can_undo",
                     "capabilities_denied",
                     "delete_receipt",
@@ -129373,8 +130164,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -129390,7 +130182,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -129499,8 +130291,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -129516,7 +130309,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -129571,7 +130364,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Rows left in place because someone has edited them since. A non-zero value means the project still carries part of the template."
+                                "description": "Rows left alone because someone has edited or deleted them since, or because they sit above a row that stays."
                             }
                         },
                         "required": [

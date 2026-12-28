@@ -480,18 +480,19 @@ On the current release only `StructuralOperation` rows carry this pair, and the
 
 Every undo ledger reports undoability with the same two fields:
 `GET /api/v1/structural-operations/`, `/paste-many-operations/`,
-`/cascade-classification-operations/`, `/template-applications/`, and the CSV import
-status at `GET /api/v1/projects/{id}/import/csv/{import_id}/`.
+`/bulk-edit-operations/` (from 0.5), `/cascade-classification-operations/`,
+`/template-applications/`, and the CSV import status at `GET /api/v1/projects/{id}/import/csv/{import_id}/`.
 
 | Field | Meaning |
 |---|---|
 | `is_undoable` | May **this caller** undo the row right now? `true` exactly when `undo_blocked_reason` is the empty string |
 | `undo_blocked_reason` | Why not, from a closed set. The empty string means it can |
 
-The paste-many, cascade-classification, template-application and CSV import rows
-use `BatchUndoBlockedReasonEnum`: `already_undone`, `not_completed` (a template
+The paste-many, bulk-edit, cascade-classification, template-application and CSV
+import rows use `BatchUndoBlockedReasonEnum`: `already_undone`, `not_completed` (a template
 application or import that never finished), `project_archived` and `forbidden`
-(below Project Manager). Structural rows use `StructuralUndoBlockedReasonEnum` above.
+(below Project Manager). A sixth value, `rows_changed`, will appear only in the
+[project batch list](#listing-a-projects-batches). Structural rows use `StructuralUndoBlockedReasonEnum` above.
 A `true` is not a promise: the undo can still refuse with `unschedulable_change`.
 
 `StructuralOperation.undoable` is a different thing: a capture-time flag that is
@@ -524,16 +525,74 @@ refusal (see [Undoing a cascade](#undoing-a-cascade) below), and it does not pro
 the ledger row still exists: batch operations are purged after the deployment's
 `TRUEPPM_BATCH_OPERATION_RETENTION_DAYS` window, after which the undo is a `404`.
 
+A batch that changed existing tasks will also return `bulk_edit_operation_id` (from
+0.5), a separate ledger row for those edits, or `null` when no task's values changed.
+`POST /api/v1/bulk-edit-operations/{bulk_edit_operation_id}/undo/` will put back the
+values and owners each task had before the batch, on every task nobody has changed
+since. The role floor, the archived-project refusal and the retention window will be
+the same, and `can_undo` will answer for both ids. A batch that both creates and edits
+returns both ids, each with its own undo. `GET /api/v1/bulk-edit-operations/` will list
+the ledger rows and `GET /api/v1/bulk-edit-operations/{id}/` will return one, with the
+names of the fields it changed but not their recorded values. Accepting the engine's
+start dates (`POST /api/v1/projects/{id}/unscheduled/accept/`) will record the same kind
+of row. A recalculation in between does not count as a change, even when it moved a
+phase's status, unless the batch had set that status itself. Three things will not be
+reversed:
+
+- a project start date that the edit pulled earlier;
+- a person added to the project roster because the edit made them an owner;
+- a dependency-based placement that also created links. It records no bulk-edit row at
+  all, because undoing the dates alone would leave the links driving the schedule.
+
+A task whose earlier values a rule now refuses (its sprint has closed, the date would
+slip committed work, or it was a plain task and now has tasks under it) will be left as it is and counted in `refused`. If that is
+every task, the undo answers `400`, changes nothing and stays available.
+
+A batch that both edits and moves a task will return `structural_operation_id` as well.
+Undo the edit first, then the move. Undoing the move changes the task, so the edit's undo
+would then keep it as it is, and answer `400` if that leaves nothing to reverse.
+
+#### Listing a project's batches
+
+:::note[Ships in 0.5]
+Until 0.5, read each ledger's own collection with `?project=`.
+:::
+
+`GET /api/v1/projects/{project_pk}/batch-operations/` will list every batch write on a
+project, newest first: pastes, bulk edits, classification cascades, applied templates
+and spreadsheet imports. Any project member can read it, on an archived project too.
+It will return 25 rows and a `next_cursor`; pass that as `?cursor=` until it is `null`. Rows older than the undo retention window are left out.
+
+| Field | Meaning |
+|---|---|
+| `kind` | `paste`, `bulk_edit`, `classification`, `template` or `csv_import`. It tells you which `undo` endpoint takes the row's `id` |
+| `task_count` | Tasks the batch created or changed |
+| `label` | The template or file name. An import's file name is empty for readers below Resource Manager, who cannot read the import either |
+| `would_keep_count` | How many of them an undo would leave as they are: changed or deleted since or, for the kinds whose undo deletes tasks (`paste`, `template`, `csv_import`), above a task that stays. It equals the `kept` the undo would report. `null` once undone |
+| `changed_fields` | For `bulk_edit`, the task fields it changed |
+| `is_undoable`, `undo_blocked_reason` | The caller's verdict, as on each ledger. `rows_changed` means an undo would keep every task, so its endpoint would answer `400` |
+| `applied_by` | Who ran it. Readers below Project Manager see only their own name, as in the project changelog. [Template divergence](/features/project-templates/#template-divergence) is different on purpose: it names who applied the template to every member |
+| `undo_result` | After an undo, how many tasks were `reversed` and how many `kept` |
+
+Structural operations are not in this list. They undo in order, newest first, and stay
+at `GET /api/v1/structural-operations/`.
+
 #### What an undo reports back
 
 Every `undo` action returns its ledger row **plus an `undo` object** carrying what
-the reversal actually did. Read it: an undo deliberately leaves behind rows a person
-has edited since the batch wrote them, so a non-zero "kept" count means the plan
-still carries part of what you asked to remove.
+the reversal actually did. Read it: an undo deliberately leaves behind rows that have
+changed since the batch wrote them, and any row above one it leaves, so a non-zero
+"kept" count means part of what you asked to reverse is still there.
+
+From 0.5, an undo that would reverse nothing answers `400`, writes nothing and stays
+available, where before it answered `200` with a zero count and could not be used again.
+The ledger rows' `applied_by` will be `null` for a reader below Project Manager, except
+on their own batches.
 
 | Endpoint | `undo` keys |
 |---|---|
 | `POST /api/v1/paste-many-operations/{id}/undo/` | `deleted`, `kept` |
+| `POST /api/v1/bulk-edit-operations/{id}/undo/` (0.5) | `reverted`, `kept`, `refused` |
 | `POST /api/v1/cascade-classification-operations/{id}/undo/` | `reverted`, `kept` |
 | `POST /api/v1/template-applications/{id}/undo/` | `deleted`, `kept` |
 | `POST /api/v1/structural-operations/{id}/undo/` | `restored`, `created_removed`, `deleted_restored`, `dependencies_restored`, `dependencies_skipped` |
@@ -816,7 +875,7 @@ it, read `can_undo_batch_operations` on the **project** resource
 Same caveats as `can_undo`: it is a **role** answer only, so it does not report the
 archived-project refusal, and it does not tell you whether any *particular* operation
 is still reversible — that is `operation_id`. Its scope is the batch-operation ledgers
-(cascade classification and paste-many). It does **not** answer for structural
+(cascade classification, paste-many and, from 0.5, bulk edit). It does **not** answer for structural
 operations, whose undo rule is *actor-or-Admin* rather than a role floor: the person
 who applied one may reverse their own even below Admin.
 

@@ -1002,7 +1002,7 @@ CELERY_BEAT_SCHEDULE = {
         # 04:35 UTC — after the program export purge.
         "schedule": crontab(hour=4, minute=35),
     },
-    # Nightly: delete paste-many/cascade ⌘Z undo ledger rows past
+    # Nightly: delete paste-many/cascade/bulk-edit ⌘Z undo ledger rows past
     # TRUEPPM_BATCH_OPERATION_RETENTION_DAYS, undone or not (ADR-0810, #2756).
     "purge-expired-batch-operations": {
         "task": "projects.purge_expired_batch_operations",
@@ -2450,8 +2450,9 @@ TRUEPPM_IMPORT_RETENTION_DAYS: int | None = env.int("TRUEPPM_IMPORT_RETENTION_DA
 # indefinitely. Set to None to disable expiry/purge (links never lapse).
 TRUEPPM_EXPORT_RETENTION_DAYS: int | None = env.int("TRUEPPM_EXPORT_RETENTION_DAYS", default=7)
 
-# Retention window (days) for the ⌘Z undo ledger rows behind paste-many and
-# cascade classification (ADR-0810, #2756) — undone or not. 30 days comfortably
+# Retention window (days) for the ⌘Z undo ledger rows behind paste-many, cascade
+# classification and bulk edits (ADR-0810, #2756, #2792) — undone or not. Also how far
+# back the project's batch list reaches (#3392). 30 days comfortably
 # exceeds any plausible "wait, I meant to undo that" gap while staying inside
 # the 90-day HISTORY_RETENTION_DAYS these tables sit alongside. Set to None to
 # disable the purge (ledger rows kept indefinitely).
@@ -2898,6 +2899,8 @@ SPECTACULAR_SETTINGS = {
             "trueppm_api.apps.projects.refusal_codes.StructuralUndoBlockedReason"
         ),
         # #4294: the batch ledgers' and CSV import's undo_blocked_reason.
+        # #3392: the project batch list's `kind`.
+        "BatchOperationKindEnum": ("trueppm_api.apps.projects.batch_ledgers.BatchOperationKind"),
         "BatchUndoBlockedReasonEnum": (
             "trueppm_api.apps.projects.refusal_codes.BatchUndoBlockedReason"
         ),

@@ -24,7 +24,9 @@ from trueppm_api.apps.projects.baseline_decision_views import (
     ChangesetView,
 )
 from trueppm_api.apps.projects.baseline_variance_views import BaselineVarianceView
+from trueppm_api.apps.projects.batch_history_views import ProjectBatchOperationListView
 from trueppm_api.apps.projects.batch_operation_views import (
+    BulkEditOperationViewSet,
     CascadeClassificationOperationViewSet,
     PasteManyOperationViewSet,
 )
@@ -177,6 +179,7 @@ router.register(
 router.register(
     r"paste-many-operations", PasteManyOperationViewSet, basename="paste-many-operation"
 )
+router.register(r"bulk-edit-operations", BulkEditOperationViewSet, basename="bulk-edit-operation")
 router.register(
     r"cascade-classification-operations",
     CascadeClassificationOperationViewSet,
@@ -281,6 +284,12 @@ urlpatterns = [
         "projects/<pk>/tasks/<task_id>/reparent/",
         TaskReparentView.as_view(),
         name="project-task-reparent",
+    ),
+    # Every undoable batch write in one list (#3392); each kind keeps its own undo route.
+    path(
+        "projects/<project_pk>/batch-operations/",
+        ProjectBatchOperationListView.as_view(),
+        name="project-batch-operations",
     ),
     # Baseline endpoints — nested under /projects/<project_pk>/baselines/
     path(

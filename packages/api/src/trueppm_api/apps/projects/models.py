@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import re
 import uuid
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import time, timedelta
@@ -16,6 +17,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, router, transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
@@ -3130,22 +3132,48 @@ def rows_whose_delete_spares_all_others(task_ids: Iterable[Any]) -> set[Any]:
     One pass is enough: a row outside the set that survives under a kept row is
     also under every ancestor of that row.
     """
-    ids = set(task_ids)
-    candidates = list(
-        Task.objects.filter(pk__in=ids, is_deleted=False).values_list(
-            "pk", "project_id", "wbs_path"
-        )
-    )
-    held: set[tuple[Any, str]] = set()
-    survivors = Task.objects.filter(
-        project_id__in={project_id for _, project_id, _ in candidates}, is_deleted=False
-    ).exclude(pk__in=ids)
-    for project_id, path in survivors.values_list("project_id", "wbs_path"):
-        labels = str(path or "").split(".")
-        held.update((project_id, ".".join(labels[:depth])) for depth in range(1, len(labels)))
-    return {
-        pk for pk, project_id, path in candidates if not path or (project_id, str(path)) not in held
+    return rows_whose_deletes_spare_all_others([task_ids])[0]
+
+
+def rows_whose_deletes_spare_all_others(id_sets: Iterable[Iterable[Any]]) -> list[set[Any]]:
+    """:func:`rows_whose_delete_spares_all_others` for several separate sets at once.
+
+    Two queries however many sets there are, so a page of undo ledgers can state what
+    each undo would really delete. Each set is judged alone: a row is spared when any
+    live row below it is outside *its own* set.
+    """
+    wanted = [{str(pk) for pk in ids} for ids in id_sets]
+    rows = {
+        str(pk): (pk, project_id, str(path or ""))
+        for pk, project_id, path in Task.objects.filter(
+            pk__in=set().union(*wanted), is_deleted=False
+        ).values_list("pk", "project_id", "wbs_path")
     }
+    live_below: Counter[tuple[Any, str]] = Counter()
+    if rows:
+        for project_id, path in Task.objects.filter(
+            project_id__in={project_id for _, project_id, _ in rows.values()}, is_deleted=False
+        ).values_list("project_id", "wbs_path"):
+            live_below.update(_strict_ancestors(project_id, str(path or "")))
+    result: list[set[Any]] = []
+    for ids in wanted:
+        members = [rows[pk] for pk in ids if pk in rows]
+        own_below: Counter[tuple[Any, str]] = Counter()
+        for _, project_id, path in members:
+            own_below.update(_strict_ancestors(project_id, path))
+        result.append(
+            {
+                pk
+                for pk, project_id, path in members
+                if own_below[(project_id, path)] == live_below[(project_id, path)]
+            }
+        )
+    return result
+
+
+def _strict_ancestors(project_id: Any, path: str) -> list[tuple[Any, str]]:
+    labels = path.split(".")
+    return [(project_id, ".".join(labels[:depth])) for depth in range(1, len(labels))]
 
 
 def cross_project_edge_rows(
@@ -11594,6 +11622,66 @@ class PasteManyOperation(models.Model):
 
     def __str__(self) -> str:
         return f"PasteManyOperation({self.id}, {self.project_id}, {self.status})"
+
+
+class BulkEditOperation(models.Model):
+    """One batch of field edits through ``tasks/bulk/`` — the undo target (ADR-0810, #2792).
+
+    A sibling of :class:`PasteManyOperation`, with one real difference: undoing a
+    create is a delete, so ids are enough, but undoing an edit needs the values the
+    edit replaced. ``task_snapshots`` maps each changed row to::
+
+        {"version": <server_version right after the edit>,
+         "fingerprint": "<digest of the columns no recalculation writes>",
+         "before": {"<field>": <value>}, "after": {"<field>": <value>},
+         "owners": [{"resource": "<id>", "before": "<units>" | null, "after": "<units>"}],
+         "scope_removal": "<SprintScopeChange id>" | null}
+
+    ``before``/``after`` hold every authored column the write changed, including the
+    ones the server derived (``status`` from a past start, ``actual_finish`` from
+    100 %), because restoring only what the caller sent would leave those behind.
+    Owners are recorded separately: a ``TaskResource`` row is not a task column and
+    does not move the task's ``server_version`` when it changes later.
+
+    Plain (non-synced) model, like its siblings: server-side bookkeeping, never a
+    mobile-offline entity.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        PROJECT_MODEL_LABEL,
+        on_delete=models.CASCADE,
+        related_name="bulk_edit_operations",
+    )
+    applied_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bulk_edit_operations",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=SyncBatchOperationStatus.choices,
+        default=SyncBatchOperationStatus.ACTIVE,
+        db_index=True,
+    )
+    task_snapshots = models.JSONField(default=dict, blank=True, encoder=DjangoJSONEncoder)
+    result_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    undone_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "projects_bulk_edit_operation"
+        ordering = ["-created_at"]
+        indexes = [
+            # The nightly purge scan (ADR-0810 §Durable Execution 6).
+            models.Index(fields=["created_at"], name="bulkedit_created_idx"),
+            models.Index(fields=["project", "created_at"], name="bulkedit_proj_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"BulkEditOperation({self.id}, {self.project_id}, {self.status})"
 
 
 class CascadeClassificationOperation(models.Model):

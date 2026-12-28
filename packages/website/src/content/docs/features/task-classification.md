@@ -216,7 +216,8 @@ The toast that reports what the cascade wrote carries an **Undo** action. Applyi
 restores every changed task's prior `governance_class` and `delivery_mode` — but only for
 rows nobody has reclassified again since. A row someone else recascaded, or that you
 changed again yourself, is left as it is rather than being stomped; the undo toast says
-how many it kept. Undo is a single step per cascade — undoing an older cascade once a
+how many it kept. From 0.5, if every row has changed since, the undo will be refused, the
+message will say why, and the undo will stay available instead of doing nothing. Undo is a single step per cascade — undoing an older cascade once a
 newer one has landed on the same subtree is not supported.
 
 **Undo is Project Manager or above.** Applying a cascade and reversing one sit on different roles:

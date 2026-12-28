@@ -55,8 +55,14 @@ from trueppm_api.apps.access.permissions import can_user_edit_task
 from trueppm_api.apps.projects.models import MAX_DEPENDENCY_LAG_DAYS, TaskSource
 from trueppm_api.apps.projects.refusal_codes import BulkRefusalCode
 from trueppm_api.apps.projects.row_identity import (
+    find_locked_row,
     is_tombstoned,
     parse_row_uuid,
+)
+from trueppm_api.apps.projects.task_batch_services import (
+    RowBaseline,
+    begin_row_edit,
+    capture_row_edit,
 )
 
 if TYPE_CHECKING:
@@ -214,6 +220,9 @@ class BulkOutcome:
     #: What the batch's deletes took out of ACTIVE sprints, for the delete receipt.
     sprint_impact: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     project_start_shifted: bool = False
+    #: Per edited row, what the edit replaced — the raw material of the bulk-edit undo
+    #: ledger (ADR-0810, #2792). See ``task_batch_services.capture_row_edit``.
+    row_edits: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     #: ``(wbs_path, rejected entry)`` for each delete refused as unschedulable (#5046),
     #: so a later delete of an ancestor in the same batch can report the row it takes
     #: with it as deleted. See ``_settle_blocked_descendants``.
@@ -344,6 +353,10 @@ class BulkContext:
     #: attribute itself, not mutating what it points to.
     placement_cache: _PlacementCache = dataclasses.field(default_factory=_PlacementCache)
     restructure: _RestructureState = dataclasses.field(default_factory=_RestructureState)
+    #: ``{task id: {resource id: units}}`` for every row whose edit names ``owners``,
+    #: read once before the batch writes. Filled by ``_load_owner_units``. A task that had
+    #: no owners maps to ``{}``; a task that is not here was not read, which is not the same.
+    owner_units: dict[str, dict[str, str]] = dataclasses.field(default_factory=dict)
 
 
 def _row_serializer_context(ctx: BulkContext) -> dict[str, Any]:
@@ -658,13 +671,15 @@ def _apply_recreate_as_edit(
     # place, so reading `sprint_id` afterwards would compare the new value with
     # itself and the injection would never be detected.
     old_sprint_id = str(existing.sprint_id) if existing.sprint_id else None
+    baseline = begin_row_edit(existing)
     ser = TaskSerializer(existing, data=data, partial=True, context=_row_serializer_context(ctx))
     if not _validate_or_reject(ser, index, row_id, out):
         return
     task = ser.save()
     # #5282: removal first — it reads sprint_pending as the old sprint's state.
-    maybe_record_scope_removal(task, old_sprint_id, ctx.request.user)
+    left_active = maybe_record_scope_removal(task, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(task, old_sprint_id, ctx.request.user)
+    _note_row_edit(task, baseline, left_active, data, ctx, out)
     out.updated_ids.append(task.pk)
     out.applied.append({"index": index, "id": str(task.pk), "op": "create", "outcome": "updated"})
     _note_project_start_shift(task, out)
@@ -822,6 +837,7 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
 
     # Snapshot BEFORE the save, for the same reason `_apply_recreate_as_edit` does.
     old_sprint_id = str(task.sprint_id) if task.sprint_id else None
+    baseline = begin_row_edit(task)
 
     ser = TaskSerializer(task, data=data, partial=True, context=_row_serializer_context(ctx))
     if not _validate_or_reject(ser, index, task.pk, out):
@@ -831,11 +847,55 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     # Unconditional: the helper self-guards subtasks, unchanged links, rows that
     # are already pending, and non-ACTIVE targets, so there is no condition to
     # restate here that could drift from the one the other write paths use.
-    maybe_record_scope_removal(saved, old_sprint_id, ctx.request.user)
+    left_active = maybe_record_scope_removal(saved, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(saved, old_sprint_id, ctx.request.user)
+    _note_row_edit(saved, baseline, left_active, data, ctx, out)
     out.updated_ids.append(saved.pk)
     out.applied.append({"index": index, "id": str(saved.pk), "op": "update", "outcome": "updated"})
     _note_project_start_shift(saved, out)
+
+
+def _note_row_edit(
+    task: Task,
+    baseline: RowBaseline,
+    left_active_sprint: bool,
+    data: dict[str, Any],
+    ctx: BulkContext,
+    out: BulkOutcome,
+) -> None:
+    """Remember what one row edit replaced, for the batch's undo ledger row.
+
+    An owner recorded as new is one the undo removes, so a task whose earlier owners were
+    not read records no owners at all. Its undo then leaves an owner behind, which can be
+    put right; taking "not read" for "had none" would remove people the edit never touched.
+    """
+    owner_units: dict[str, str] | None = None
+    if data.get("owners"):
+        owner_units = ctx.owner_units.get(str(task.pk))
+        if owner_units is None:
+            logger.error("bulk edit of task %s: earlier owners unread, not recorded", task.pk)
+    edit = capture_row_edit(
+        task,
+        baseline,
+        left_active_sprint=left_active_sprint,
+        owner_units=owner_units,
+    )
+    if edit is not None:
+        out.row_edits.append(edit)
+
+
+def _load_owner_units(operations: list[dict[str, Any]], ctx: BulkContext) -> None:
+    """Read the current assignments of every row whose edit names ``owners``, once."""
+    from trueppm_api.apps.resources.services import assignment_units
+
+    rows = [
+        find_locked_row(op.get("id"), ctx.locked_by_id)
+        for op in operations
+        if op.get("op") in ("update", "create") and (op.get("data") or {}).get("owners")
+    ]
+    ids = [str(row.pk) for row in rows if row is not None]
+    held = assignment_units(ids)
+    ctx.owner_units.update({task_id: held.get(task_id, {}) for task_id in ids})
 
 
 def _is_shift(value: Any) -> bool:
@@ -1154,6 +1214,7 @@ def apply_task_operations(
 
     A batch that moves rows gets one ledger row for all its moves (ADR-1732).
     """
+    _load_owner_units(operations, ctx)
     capture = _begin_move_capture(operations, ctx)
     if capture is None or not _apply_moves_checked_once(operations, ctx, out):
         _apply_each_operation(operations, ctx, out)
@@ -1282,7 +1343,7 @@ def _begin_move_capture(
     levels: set[str] = set()
     parent_ids: set[uuid.UUID] = set()
     for op in moves:
-        task = ctx.locked_by_id.get(str(parse_row_uuid(op.get("id"))))
+        task = find_locked_row(op.get("id"), ctx.locked_by_id)
         if task is None or task.is_deleted or not task.wbs_path:
             continue
         levels.add(_get_parent_path(str(task.wbs_path)))
@@ -1403,6 +1464,7 @@ def _outcome_lengths(out: BulkOutcome) -> tuple[int, ...]:
         len(out.deleted_ids),
         len(out.sprint_impact),
         len(out.moved_ids),
+        len(out.row_edits),
     )
 
 
@@ -1422,6 +1484,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
         deleted,
         sprint_impact,
         moved,
+        row_edits,
     ) = before
     del out.applied[applied:]
     del out.rejected[rejected:]
@@ -1432,6 +1495,7 @@ def _rollback_bookkeeping(out: BulkOutcome, before: tuple[int, ...]) -> None:
     del out.sprint_impact[sprint_impact:]
     del out.moved_ids[moved:]
     del out.vacated_levels[moved:]
+    del out.row_edits[row_edits:]
 
 
 class InvalidGraphInput(Exception):

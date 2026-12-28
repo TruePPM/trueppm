@@ -16,6 +16,19 @@ interface MutateCallbacks {
 const mutate = vi.fn<(ops: BulkUpdateOperation[], cbs: MutateCallbacks) => void>();
 let isPending = false;
 
+const { undoState } = vi.hoisted(() => ({
+  undoState: {
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+    data: undefined as { undo: { reverted: number; kept: number } } | undefined,
+    error: null as Error | null,
+  },
+}));
+vi.mock('@/hooks/useBatchOperations', () => ({ useUndoBulkEditOperation: () => undoState }));
+
 vi.mock('@/hooks/useTaskMutations', () => ({
   useBulkUpdateTasks: () => ({ mutate, isPending }),
 }));
@@ -150,6 +163,7 @@ describe('useBulkEdit — apply', () => {
       // the same `false` the server would report on such a batch (#3353).
       placement: null,
       structural_operation_id: null,
+      bulk_edit_operation_id: null,
       can_undo: false,
     });
     expect(result.current.skippedLocallyIds).toEqual(['sum']);
@@ -186,6 +200,7 @@ describe('useBulkEdit — apply', () => {
       // CSV wizard do — but the fixture must carry what the server sends.
       placement: null,
       structural_operation_id: null,
+      bulk_edit_operation_id: null,
       can_undo: true,
     };
     mutate.mockImplementation((_ops, opts) => {
@@ -254,5 +269,41 @@ describe('useBulkEdit — reviewFailed', () => {
     const { result } = setup(focus);
     act(() => result.current.reviewFailed([]));
     expect(focus.selectIds).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBulkEdit — undo (#2792)', () => {
+  function applied(over: Record<string, unknown> = {}) {
+    mutate.mockImplementation((_ops, opts) => {
+      opts.onSuccess({
+        bulk_edit_operation_id: 'op-1',
+        can_undo: true,
+        ...over,
+      } as unknown as TaskBulkResponse);
+    });
+    const hook = setup(makeFocus({ rowId: 't1' }));
+    act(() => hook.result.current.open());
+    act(() => hook.result.current.apply({ ...EMPTY_BULK_EDIT_SPEC, deliveryMode: 'scrum' }));
+    return hook;
+  }
+
+  it('sends the ledger id the batch returned', () => {
+    undoState.mutate.mockClear();
+    const { result } = applied();
+    act(() => result.current.undo.run());
+    expect(undoState.mutate).toHaveBeenCalledWith('op-1');
+  });
+
+  it('sends nothing when the batch recorded nothing', () => {
+    undoState.mutate.mockClear();
+    const { result } = applied({ bulk_edit_operation_id: null });
+    act(() => result.current.undo.run());
+    expect(undoState.mutate).not.toHaveBeenCalled();
+  });
+
+  it("forgets the last batch's undo when the sheet opens again", () => {
+    undoState.reset.mockClear();
+    applied();
+    expect(undoState.reset).toHaveBeenCalled();
   });
 });

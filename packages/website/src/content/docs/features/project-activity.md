@@ -11,8 +11,8 @@ object type into one newest-first stream**: tasks, sprints, risks, dependencies,
 recurrence rules, and project-settings policies, all in one place.
 
 :::note[Edition]
-Project Activity is part of the **Community (OSS)** edition. It is a read-only view
-built on the same change-history data as [Change History](/features/change-history) — no new data is
+Project Activity is part of the **Community (OSS)** edition. The change feed is a
+read-only view built on the same change-history data as [Change History](/features/change-history) — no new data is
 recorded. Cross-**portfolio** activity digests and an immutable, cryptographically
 signed audit trail are **Enterprise** features.
 :::
@@ -96,6 +96,48 @@ task cannot be opened.
 in a project's Activity feed — Activity is single-project by design. Per-user or
 team-private data (time entries, retrospectives) never appears, because it isn't
 recorded in the shared history tables at all.
+
+## Undoing a batch later
+
+:::note[Ships in 0.5]
+In the current release a paste, a classification change, an applied template or an import
+can be undone only from the message shown right after it, and a bulk edit not at all.
+:::
+
+The **Batches** view, next to **Changes** and **Agents**, will list every change made to
+many tasks at once: pasted rows, bulk edits, classification changes, applied templates and
+spreadsheet imports. Each row says what the batch did, when, and where it stands now:
+
+| The row says | What it means |
+|---|---|
+| An **Undo** button | You can reverse it. You will be asked once before anything changes |
+| *3 of 12 tasks changed since and will be kept* | An undo reverses the other nine and leaves those three alone |
+| *3 of 12 tasks will be kept: changed since, or above a task that stays* | The same, for a paste, template or import. Undoing one of these removes tasks, and a task cannot be removed without everything under it |
+| *Nothing left to undo*, or *Every task has changed since* | An undo would keep every task, so no button is shown |
+| *Undone 2h ago* | Someone has already reversed it |
+| *Undoing this needs the Project Manager role* | You can see the batch but not reverse it |
+| *The project is archived* | Unarchive the project first |
+
+An undo never overwrites newer work: a task that anyone has edited since keeps all of its
+current values. "Changed" does not always mean by a person. When a phase's status follows
+its tasks, a paste, an import or a classification change counts that phase as changed and
+keeps it; a bulk edit does so only if it had set the phase's status itself.
+
+Start dates you accept from the [unscheduled strip](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline)
+will be listed as a bulk edit.
+
+Project Managers and Owners see who made each batch; other roles see only
+their own name, and roles below Resource Manager do not see the name of an imported file.
+The [template divergence](/features/project-templates/#template-divergence) page still tells
+every member who applied the project's template.
+Batches stay listed for 30 days unless your administrator changes
+[the retention window](/administration/retention/).
+
+Moves, indents and groupings are not listed here. They undo one step at a time from the
+Schedule; see [Undoing a structural change](/features/schedule-build-mode/#undoing-a-structural-change).
+If an integration edited and moved the same tasks in one request, undo the edit here before
+you undo the move: undoing the move counts as a newer change, and the edit's undo then leaves
+those tasks alone.
 
 ## For integrators
 

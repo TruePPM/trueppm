@@ -336,6 +336,24 @@ def test_bulk_delete_is_one_receipt_and_one_undo(
     assert Task.objects.get(pk=t["move"].pk).sprint_pending is False
 
 
+def test_bulk_delete_has_a_receipt_however_the_id_is_spelled(owner: Any, project: Project) -> None:
+    """The delete applies to an uppercase or unhyphenated id, so its undo must exist too."""
+    t = _tree(project)
+    resp = _client(owner).post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {
+            "operations": [
+                {"op": "delete", "id": str(t["frame"].pk).upper()},
+                {"op": "delete", "id": t["move"].pk.hex},
+            ]
+        },
+        format="json",
+    )
+    assert resp.status_code == 207 and not resp.json()["rejected"], resp.content
+    receipt = resp.json()["delete_receipt"]
+    assert [d["name"] for d in receipt["deleted"]] == ["Frame", "Move in"]
+
+
 def test_restoring_one_task_of_a_batch_leaves_the_others_out_of_the_sprint(
     owner: Any, project: Project, sprint: Sprint
 ) -> None:

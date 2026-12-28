@@ -284,6 +284,26 @@ def test_one_bulk_call_undoes_an_accept(project: Project, admin: APIClient) -> N
     assert not Task.objects.filter(pk__in=ids, planned_start__isnull=False).exists()
 
 
+def test_an_accept_can_be_found_and_undone_after_a_reload(
+    project: Project, admin: APIClient
+) -> None:
+    """The trays keep their own Undo in the page; the ledger row outlives it."""
+    ids = [str(r.pk) for r in _placeable_plan(project)][:2]
+    _accept(admin, project, ids, _get(admin, project)["_provenance"])
+    assert Task.objects.filter(pk__in=ids, planned_start__isnull=False).count() == 2
+
+    [row] = admin.get(f"/api/v1/projects/{project.pk}/batch-operations/").json()["results"]
+    assert (row["kind"], row["task_count"], row["changed_fields"], row["is_undoable"]) == (
+        "bulk_edit",
+        2,
+        ["planned_start"],
+        True,
+    )
+    res = admin.post(f"/api/v1/bulk-edit-operations/{row['id']}/undo/")
+    assert res.json()["undo"] == {"reverted": 2, "kept": 0, "refused": 0}
+    assert not Task.objects.filter(pk__in=ids, planned_start__isnull=False).exists()
+
+
 def test_undoing_an_accept_after_progress_keeps_the_task_started(
     project: Project, admin: APIClient
 ) -> None:

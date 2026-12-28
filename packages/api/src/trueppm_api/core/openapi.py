@@ -80,6 +80,7 @@ _TOP_TAG: dict[str, str] = {
     # minting a top-level tag for two small read-only endpoints.
     "keys": "projects",
     "me": "me",
+    "bulk-edit-operations": "projects",
     "paste-many-operations": "projects",
     "poker": "sprints",
     "programs": "programs",
@@ -98,7 +99,7 @@ _TOP_TAG: dict[str, str] = {
     "sprint-task-outcomes": "sprints",
     "sprints": "sprints",
     # ADR-0880 (#2974): the structural undo ledger, folded under `projects` with its
-    # ADR-0810 siblings (`paste-many-operations`, `cascade-classification-operations`)
+    # ADR-0810 siblings (`paste-many-operations` and the rest)
     # rather than minting a top-level tag for one read-only ledger.
     "structural-operations": "projects",
     "task-resources": "resources",
