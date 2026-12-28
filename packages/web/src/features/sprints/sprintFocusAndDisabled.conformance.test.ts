@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { disabledOpacityLines } from '@/test/disabledOpacityReason';
+
 const SOURCES = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], {
   query: '?raw',
   import: 'default',
@@ -56,15 +58,11 @@ describe('sprints focus rings and disabled styles (#5391)', () => {
   });
 
   it('states a reason on every disabled:opacity control (web-rule 122)', () => {
-    const offenders = files.flatMap(([path, src]) => {
-      const lines = src.split('\n');
-      return lines.flatMap((line, i) =>
-        /disabled:opacity-\d/.test(line) &&
-        !lines.slice(Math.max(0, i - 12), i).some((l) => l.includes('rule 122 scope'))
-          ? [`${path}:${i + 1}`]
-          : [],
-      );
-    });
+    const offenders = files.flatMap(([path, src]) =>
+      disabledOpacityLines(src)
+        .filter((f) => !f.stated)
+        .map((f) => `${path}:${f.line}`),
+    );
     expect(offenders).toEqual([]);
   });
 });
