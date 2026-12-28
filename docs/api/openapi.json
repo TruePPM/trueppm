@@ -30547,7 +30547,7 @@
         "/api/v1/projects/{id}/archive/": {
             "post": {
                 "operationId": "v1_projects_archive_create",
-                "description": "Mark the project as archived (read-only) (#530).\n\nIdempotent — archiving an already-archived project succeeds with the\nexisting ``archived_at`` / ``archived_by`` values preserved. Owner only.\nBroadcasts ``project_archived`` so connected clients flip their UI to\nread-only without a manual refresh.",
+                "description": "Mark the project as archived (read-only) (#530).\n\nIdempotent — archiving an already-archived project succeeds with the\nexisting ``archived_at`` / ``archived_by`` values preserved. Owner only.\nAn API token gets a 403 when the project holds a commitment (an active\nbaseline, a commitment date, or its program's target date): archiving hides\nthe project from the My Work health list, so it takes a person (ADR-1464).\nBroadcasts ``project_archived`` so connected clients flip their UI to\nread-only without a manual refresh.",
                 "summary": "Archive a project",
                 "parameters": [
                     {

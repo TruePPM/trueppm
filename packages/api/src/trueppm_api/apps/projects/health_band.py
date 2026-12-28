@@ -489,16 +489,17 @@ def program_holds_commitment(program: Program, *, lock: bool = False) -> bool:
 
 
 def projects_hold_commitment(projects: QuerySet[Project], *, lock: bool = False) -> bool:
-    """Whether any of ``projects`` holds a commitment, for a write that deletes them.
+    """Whether any of ``projects`` holds a commitment, for a write that takes them away.
 
-    Deleting a committed project and creating another in the same program is a way to
-    move the line: the new project is measured against the program's target date, which
-    may be later than the date the deleted one answered for (ADR-1464).
+    Deleting a committed project, or moving it out, and creating another in the same
+    program is a way to move the line: the new project is measured against the program's
+    target date, which may be later than the date the first one answered for. Archiving
+    one hides it from My Work (ADR-1464).
 
     ``lock=True`` takes the programs' rows and then the project rows ``FOR UPDATE`` (the
     order :func:`program_holds_commitment` uses), so a plan committed or a date filed
-    while the caller is deciding is either seen here or lands after the delete. The
-    caller holds the transaction, and the delete must be in the same one.
+    while the caller is deciding is either seen here or lands after the write. The
+    caller holds the transaction, and the write must be in the same one.
     """
     if lock:
         # A project moved to another program before its own row is locked is still

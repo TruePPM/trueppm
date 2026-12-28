@@ -99,7 +99,9 @@ from trueppm_api.apps.access.permissions import (
     can_user_edit_task,
     can_user_undo_batch_operation,
     refuse_token_commitment_move,
+    refuse_token_committed_archive,
     refuse_token_committed_delete,
+    refuse_token_committed_move,
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.access.services import (
@@ -2521,14 +2523,19 @@ class ProjectViewSet(
         transaction.on_commit(lambda: _dispatch_webhooks(project_id, "project.created", payload))
 
     def _refuse_token_program_move(self, serializer: BaseSerializer[Project]) -> None:
-        """Refuse a token whose program change would move this project's commitment.
+        """Refuse a token whose program change moves a commitment or takes one away.
 
-        A project with no baseline and no date of its own is measured against its
-        program's target date, so handing it to a program with a later date (or none)
-        moves that line without touching the date (ADR-1464). Any other program move
-        stays open to a token.
+        A committed project may not leave its program: the program's band would stop
+        counting it. A project with nothing to be measured against may not join a
+        program with a target date, which would give it one (ADR-1464). A token may
+        still move an uncommitted project between undated programs, put a standalone
+        project that has its own commitment into a program, and re-send the program the
+        project is already in.
         """
-        from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
+        from trueppm_api.apps.projects.health_band import (
+            projects_hold_commitment,
+            projects_measured_against_program_date,
+        )
 
         project = serializer.instance
         if (
@@ -2538,9 +2545,20 @@ class ProjectViewSet(
         ):
             return
         target = serializer.validated_data["program"]
-        before = project.program.target_date if project.program is not None else None
-        after = target.target_date if target is not None else None
-        if before != after and projects_measured_against_program_date([project]):
+        row = Project.objects.filter(pk=project.pk)
+        # Take the locks before reading where the project is now: ``project`` was read
+        # without them, and a person may have moved it or committed it since.
+        projects_hold_commitment(row, lock=True)
+        current_program_id = row.values_list("program_id", flat=True).first()
+        if current_program_id == (target.pk if target is not None else None):
+            return
+        if current_program_id is not None:
+            refuse_token_committed_move(self.request, self, row)
+        if (
+            target is not None
+            and target.target_date is not None
+            and projects_measured_against_program_date(row)
+        ):
             refuse_token_commitment_move(self.request, self)
 
     def perform_update(self, serializer: BaseSerializer[Project]) -> None:
@@ -3246,6 +3264,9 @@ class ProjectViewSet(
 
         Idempotent — archiving an already-archived project succeeds with the
         existing ``archived_at`` / ``archived_by`` values preserved. Owner only.
+        An API token gets a 403 when the project holds a commitment (an active
+        baseline, a commitment date, or its program's target date): archiving hides
+        the project from the My Work health list, so it takes a person (ADR-1464).
         Broadcasts ``project_archived`` so connected clients flip their UI to
         read-only without a manual refresh.
         """
@@ -3253,6 +3274,7 @@ class ProjectViewSet(
 
         project = self.get_object()
         if not project.is_archived:
+            refuse_token_committed_archive(request, self, Project.objects.filter(pk=project.pk))
             project.is_archived = True
             project.archived_at = timezone.now()
             project.archived_by = request.user  # type: ignore[assignment]

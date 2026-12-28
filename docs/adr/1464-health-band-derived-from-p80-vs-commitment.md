@@ -9,7 +9,8 @@ Accepted (2026-12-27)
 > the ADR-0088 schedule rollup; and the Work list shows program badges as well as project
 > badges since #5583, from `GET /programs/health-summary/`. That read returns each program's
 > own band and `derivation`, reduced by the same function as the program rollup, for the
-> programs the caller is a member of. It counts and combines nothing across programs.
+> programs the caller is a member of. It counts and combines nothing across programs. The token refusals for moving and archiving a committed
+> project shipped after the rest, also for 0.5 (#5584).
 >
 > **Rulings (2026-12-27, maintainer):**
 > - **The commitment order in Decision 1 stands.** The active baseline comes first, so taking
@@ -17,17 +18,17 @@ Accepted (2026-12-27)
 > - **The per-band counts on My Work's "My projects" strip stay.** They cover only the
 >   reader's own projects, so they are a personal view and not the workspace total that
 >   Decision 5 leaves to Enterprise. The Work list still shows no counts.
-> - **A token may not move the line health is measured against.** Two related paths stay
->   open and are tracked in #5584 (last ruling below). The guard on
+> - **A token may not move the line health is measured against.** The guard on
 >   `Project.commitment_date` was not enough, because sources 1 and 3 were still writable.
 >   Committing a plan, activating a baseline, deleting the active one, writing a program's
 >   `target_date`, and importing an active baseline all take a person. So does moving a
 >   project between programs, or deleting, splitting or restoring a program, when a
 >   project's commitment is that program's date, and deleting a project that holds a
->   commitment (below). A refused attempt is a `refused`
->   `AgentAction`. Left open on purpose, because the date does not move: capturing a
->   comparison baseline, loading a bundled sample, and shifting a sample's dates (the
->   plan, its saved forecasts and its commitment move together).
+>   commitment (below). The move, delete and split rules were widened on 2026-12-28 (last
+>   ruling below). A refused attempt is a `refused` `AgentAction`. Left open on purpose,
+>   because the date does not move: capturing a comparison baseline, loading a bundled
+>   sample, and shifting a sample's dates (the plan, its saved forecasts and its
+>   commitment move together).
 > - **A rebuild is judged by what it replaces, not by what it carries (2026-12-27).** A seed
 >   import with `replace` trashes every project of the old program and builds new ones
 >   from the document. A document with no commitment in it passed the import guard, and
@@ -56,11 +57,19 @@ Accepted (2026-12-27)
 > - **Creating a project in a dated program stays open to a token.** The new project is
 >   measured against the program's date, and the committed one stays beside it with its
 >   own band, so creating alone does not improve the program's worst-child band.
-> - **Two token paths stay open, tracked in #5584 (2026-12-27).** (1) A token can move a
->   project that has its own commitment date or an active baseline out of its program and
->   create a new project there. The program's band can then read on track, while the moved
->   project stays critical. (2) A token can archive a committed project. That hides it from
->   the My Work health list; the bands do not change.
+> - **No token may take a committed project out of its program, or archive one
+>   (2026-12-28, #5584).** This closes the two paths an earlier note here left open.
+>   (1) A token could move a project that has its own commitment date or an active
+>   baseline out of its program and create a new project there. The program's band then
+>   read on track, while the moved project stayed critical. Deleting the program and
+>   splitting the project out are the same move, so they are refused too. (2) A token
+>   could archive a committed project, which hid it from the My Work health list without
+>   changing a band. "Committed" is the predicate the delete rule uses (any of the three
+>   sources), read under the same program and project row locks. Still open to a token: an
+>   uncommitted project, putting a standalone committed project into a program,
+>   unarchiving, and a split that leaves the committed project where it is. Restoring a
+>   program keeps its earlier rule, because it returns projects to the band that counts
+>   them.
 >
 > **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from

@@ -575,18 +575,6 @@ def test_a_token_cannot_detach_a_trashed_project_from_its_commitment() -> None:
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("call", ["program delete", "program move", "leave program"])
-def test_a_token_may_move_a_project_that_has_its_own_commitment(call: str) -> None:
-    """The guard is about the date, not the program: nothing here moves what health reads."""
-    owner = User.objects.create_user(username="hb-own", password="pw")
-    program, project = _commitment_setup(owner)
-    Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
-    method, url, body = _commitment_call(call, program, project, owner)
-    resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
-    assert resp.status_code in (200, 204), resp.data
-
-
-@pytest.mark.django_db(transaction=True)
 def test_a_token_may_still_change_other_program_fields_and_comparison_baselines() -> None:
     owner = User.objects.create_user(username="hb-other", password="pw")
     program, project = _commitment_setup(owner)
@@ -670,22 +658,142 @@ def test_a_token_may_delete_a_project_that_holds_no_commitment(force: bool) -> N
     assert not AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).exists()
 
 
+# ── moving a committed project out of its program, or archiving it ──────────
+
+
+LEAVE_CALLS = ["program move", "leave program", "program delete", "program split"]
+
+
+def _take_away_call(call: str, program: Program, project: Project, owner: Any) -> tuple[Any, ...]:
+    if call == "archive":
+        return "post", f"/api/v1/projects/{project.pk}/archive/", None
+    method, url, body = _commitment_call(call, program, project, owner)
+    if call == "program move":
+        # An undated destination, so only the project's own commitment is in question.
+        Program.objects.filter(pk=body["program"]).update(target_date=None)
+    return method, url, body
+
+
 @pytest.mark.django_db(transaction=True)
-def test_a_commitment_filed_while_a_token_delete_is_deciding_still_refuses_it() -> None:
-    """The delete waits for the row a person is writing, then reads what they wrote."""
-    owner = User.objects.create_user(username="hb-delete-race", password="pw")
-    _program, project = _commitment_setup(owner)
+@pytest.mark.parametrize("call", [*LEAVE_CALLS, "archive"])
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_only_a_person_takes_a_committed_project_away(source: str, call: str) -> None:
+    owner = User.objects.create_user(username="hb-away", password="pw")
+    program, project = _commitment_setup(owner)
+    _commit_to(project, source)
+    method, url, body = _take_away_call(call, program, project, owner)
+
+    def state() -> Any:
+        return (
+            Project.objects.values("program_id", "is_archived", "server_version").get(
+                pk=project.pk
+            ),
+            list(Program.objects.order_by("pk").values("pk", "is_deleted", "is_closed")),
+        )
+
+    before = state()
+    with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast:
+        resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
+    assert resp.status_code == 403, resp.data
+    verb = "Archiving" if call == "archive" else "Moving"
+    assert str(resp.data["detail"]).startswith(f"{verb} a project that holds a commitment")
+    assert state() == before
+    broadcast.assert_not_called()
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+    assert getattr(_client(owner), method)(url, body, format="json").status_code in (200, 204)
+    assert state() != before
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", [*LEAVE_CALLS, "archive"])
+def test_a_token_may_take_away_a_project_that_holds_no_commitment(call: str) -> None:
+    owner = User.objects.create_user(username="hb-away-free", password="pw")
+    program, project = _commitment_setup(owner)
     _commit_to(project, None)
+    method, url, body = _take_away_call(call, program, project, owner)
+    resp = getattr(_bearer(_token(owner)), method)(url, body, format="json")
+    assert resp.status_code in (200, 204), resp.data
+    assert not AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_turn_a_program_green_by_moving_its_late_project_out() -> None:
+    owner = User.objects.create_user(username="hb-moveout", password="pw")
+    program, project = _commitment_setup(owner)
+    _commit_to(project, "project date")
+    client = _bearer(_token(owner))
+    url = f"/api/v1/projects/{project.pk}/"
+    assert client.patch(url, {"program": None}, format="json").status_code == 403
+    assert _rollup(owner, program)["health_band"] == "critical"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_put_a_committed_project_into_a_program_and_resend_it() -> None:
+    """Joining adds the project to a band, and naming the program it is in moves nothing."""
+    owner = User.objects.create_user(username="hb-join", password="pw")
+    program, project = _commitment_setup(owner)
+    _commit_to(project, "project date")
+    Project.objects.filter(pk=project.pk).update(program=None)
+    client = _bearer(_token(owner))
+    url = f"/api/v1/projects/{project.pk}/"
+    for _attempt in ("join", "resend"):
+        resp = client.patch(url, {"program": str(program.pk)}, format="json")
+        assert resp.status_code == 200, resp.data
+    project.refresh_from_db()
+    assert project.program_id == program.pk
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_split_out_the_uncommitted_projects_only() -> None:
+    owner = User.objects.create_user(username="hb-split", password="pw")
+    program, late = _commitment_setup(owner)
+    _commit_to(late, "project date")
+    free = _project(late.calendar, "Free", owner, program=program)
+    resp = _bearer(_token(owner)).post(
+        f"/api/v1/programs/{program.pk}/split/",
+        {"splits": [{"name": "Sub", "project_ids": [str(free.pk)]}]},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.data
+    late.refresh_from_db()
+    assert late.program_id == program.pk
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_may_repeat_an_archive_and_undo_it() -> None:
+    """Nothing is hidden by archiving an archived project, and unarchiving shows it again."""
+    owner = User.objects.create_user(username="hb-rearchive", password="pw")
+    _program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    url = f"/api/v1/projects/{project.pk}/"
+    assert _client(owner).post(f"{url}archive/").status_code == 200
+    assert client.post(f"{url}archive/").status_code == 200
+    assert client.post(f"{url}unarchive/").status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("call", ["project delete", *LEAVE_CALLS, "archive"])
+def test_a_commitment_filed_while_a_token_is_deciding_still_refuses_it(call: str) -> None:
+    """The token waits for the row a person is writing, then reads what they wrote."""
+    owner = User.objects.create_user(username="hb-delete-race", password="pw")
+    program, project = _commitment_setup(owner)
+    _commit_to(project, None)
+    if call == "project delete":
+        method, url, body = "delete", f"/api/v1/projects/{project.pk}/", None
+    else:
+        method, url, body = _take_away_call(call, program, project, owner)
     client = _bearer(_token(owner))
     statuses: list[int] = []
 
-    def delete() -> None:
+    def write() -> None:
         try:
-            statuses.append(client.delete(f"/api/v1/projects/{project.pk}/").status_code)
+            statuses.append(getattr(client, method)(url, body, format="json").status_code)
         finally:
             connection.close()
 
-    worker = threading.Thread(target=delete)
+    worker = threading.Thread(target=write)
     with transaction.atomic():
         Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
         worker.start()
@@ -704,7 +812,8 @@ def test_a_commitment_filed_while_a_token_delete_is_deciding_still_refuses_it() 
     assert blocked
     assert statuses == [403]
     project.refresh_from_db()
-    assert (project.is_deleted, project.commitment_date) == (False, COMMITMENT)
+    assert (project.is_deleted, project.is_archived) == (False, False)
+    assert (project.program_id, project.commitment_date) == (program.pk, COMMITMENT)
 
 
 @pytest.mark.django_db(transaction=True)

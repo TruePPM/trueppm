@@ -59,6 +59,7 @@ from trueppm_api.apps.access.permissions import (
     McpScope,
     refuse_token_commitment_move,
     refuse_token_committed_delete,
+    refuse_token_committed_move,
     workspace_visibility_eligible,
 )
 from trueppm_api.apps.access.services import (
@@ -2802,12 +2803,14 @@ class ProgramViewSet(
     def _refuse_token_moving_program_commitments(
         self, program: Program, projects: QuerySet[Project]
     ) -> None:
-        """Refuse a token when attaching or detaching ``projects`` moves a commitment.
+        """Refuse a token when re-attaching ``projects`` moves a commitment.
 
-        Deleting, splitting or restoring a program changes which program a project
-        belongs to. Where the program has a target date and the project is measured
-        against it, that moves the project's commitment without editing any date
-        (ADR-1464). Without a target date nothing moves and a token may go ahead.
+        Restoring a program puts its detached projects back under it. Where the program
+        has a target date and a project is measured against it, that moves the project's
+        commitment without editing any date (ADR-1464). Without a target date nothing
+        moves, and a project with its own commitment only rejoins the band that counts
+        it, so a token may go ahead. Delete and split take projects *out* of a program:
+        see :meth:`_refuse_token_detaching_commitments`.
         """
         from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
 
@@ -2817,6 +2820,20 @@ class ProgramViewSet(
             and projects_measured_against_program_date(projects)
         ):
             refuse_token_commitment_move(self.request, self)
+
+    def _refuse_token_detaching_commitments(
+        self, program: Program, projects: QuerySet[Project]
+    ) -> None:
+        """Refuse a token whose delete or split takes a committed project out of ``program``.
+
+        The same refusal as moving the project itself (ADR-1464); without it a token
+        would reach the refused move by splitting the program. The program row is locked
+        first, in the mode and order both services use, so no project can join between
+        this check and the write.
+        """
+        if isinstance(self.request.auth, ApiToken):
+            Program.objects.select_for_update().filter(pk=program.pk).first()
+            refuse_token_committed_move(self.request, self, projects)
 
     def _token_replaces_commitments(self, program: Program, *, lock: bool = False) -> bool:
         """Whether the caller is a token about to rebuild a program that holds a commitment.
@@ -2863,9 +2880,8 @@ class ProgramViewSet(
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         instance = self.get_object()
-        self._refuse_token_moving_program_commitments(
-            instance, Project.objects.filter(program=instance)
-        )
+        # Trashed ones too: a restore would bring them back standalone.
+        self._refuse_token_detaching_commitments(instance, Project.objects.filter(program=instance))
         program_id = str(instance.pk)
         try:
             delete_program_cascade(instance.pk, actor=request.user)
@@ -3279,9 +3295,6 @@ class ProgramViewSet(
 
         # Owner-only object check (also confirms the program exists).
         program = self.get_object()
-        self._refuse_token_moving_program_commitments(
-            program, Project.objects.filter(program=program)
-        )
 
         # Guard the top-level body shape first: a non-object JSON body (string/
         # scalar) has no ``.get``, so an unguarded access raises AttributeError →
@@ -3313,6 +3326,13 @@ class ProgramViewSet(
             # ``name`` is stored as-is: a list would persist as its repr and an over-long
             # string is a database error, so bound it by the column before any write.
             split["name"] = require_text(split["name"], "name", Program)
+
+        # Only the projects named in the body leave the program; the rest stay with it.
+        # Compared as text because the ids are not validated until ``split_program``.
+        named = {str(pid) for split in splits for pid in split["project_ids"]}
+        members = Project.objects.filter(program=program, is_deleted=False)
+        leaving = [pk for pk in members.values_list("pk", flat=True) if str(pk) in named]
+        self._refuse_token_detaching_commitments(program, members.filter(pk__in=leaving))
 
         try:
             sub_programs = split_program(program=program, splits=splits, actor=request.user)
