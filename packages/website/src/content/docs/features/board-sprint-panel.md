@@ -136,7 +136,7 @@ on every accepted or rejected row, including [date slips](#commitment-slips):
 |---|---|
 | **Decided by Sam for the team** | The Scrum Master or Product Owner, whatever their project role. An Admin who also holds one of those two is acting for the team. |
 | **Decided by Dana as an admin override** | A project Admin or Owner who was neither at that moment. |
-| **Decided by Ada (team or admin not recorded)** | Someone who decided before TruePPM recorded this. |
+| **Decided by Ada (team or admin not recorded)** | Someone who decided before TruePPM recorded this, or who rejected the addition by closing the sprint and could no longer decide scope when the close ran. |
 
 An override has the same effect as a team decision; nothing is blocked. The log keeps
 what was true at the time, so making Dana the Product Owner later does not turn her

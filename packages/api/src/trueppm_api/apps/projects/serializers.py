@@ -13900,8 +13900,9 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "The capacity the decider acted in, stored when they decided: `team` (Scrum "
             "Master or Product Owner) or `admin_override` (Admin or Owner holding neither). "
-            "Null means not known: undecided, closed by the system, or decided before this "
-            "was recorded. Never read null as either kind."
+            "Null means not known: undecided, closed by the system, decided before this "
+            "was recorded, or rejected at sprint close by a person who could no longer "
+            "decide scope when the close ran. Never read null as either kind."
         ),
     )
     decision_reason = serializers.CharField(read_only=True)
@@ -14436,8 +14437,9 @@ class SprintScopeChangeSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "The capacity the decider acted in, stored when they decided: `team` (Scrum "
             "Master or Product Owner) or `admin_override` (Admin or Owner holding neither). "
-            "Null means not known: undecided, closed by the system, or decided before this "
-            "was recorded. Never read null as either kind."
+            "Null means not known: undecided, closed by the system, decided before this "
+            "was recorded, or rejected at sprint close by a person who could no longer "
+            "decide scope when the close ran. Never read null as either kind."
         ),
     )
 

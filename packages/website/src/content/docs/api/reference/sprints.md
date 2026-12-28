@@ -135,8 +135,9 @@ reject responses. It is recorded when the decision is made and never recomputed:
 
 - `team`: the decider was the team's Scrum Master or Product Owner.
 - `admin_override`: a project Admin or Owner who was neither.
-- `null`: not known. The row is undecided, the system closed it, or it was decided before
-  this was recorded. Do not read `null` as either of the others.
+- `null`: not known. The row is undecided, the system closed it, it was decided before
+  this was recorded, or a sprint close rejected it for someone who could no longer decide
+  scope (below). Do not read `null` as either of the others.
 
 A row rejected by closing the sprint with `pending_disposition: "reject"` carries
 `decided_by_name`, `decided_at` and the `decision_reason` "Rejected when the sprint

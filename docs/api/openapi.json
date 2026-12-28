@@ -122788,7 +122788,7 @@
                     "decided_via": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, decided before this was recorded, or rejected at sprint close by a person who could no longer decide scope when the close ran. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
@@ -122981,7 +122981,7 @@
                     "decided_via": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, decided before this was recorded, or rejected at sprint close by a person who could no longer decide scope when the close ran. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
@@ -123123,7 +123123,7 @@
                     "decided_via": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, decided before this was recorded, or rejected at sprint close by a person who could no longer decide scope when the close ran. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"

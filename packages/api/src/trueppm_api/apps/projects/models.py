@@ -8692,7 +8692,8 @@ class SprintScopeChange(models.Model):
     # The capacity ``decided_by`` acted in, resolved by the gate at decision time.
     # Stored because roles and facets change afterwards: deriving it on read would
     # rewrite history. Null means *not known*, never a kind: the row is undecided, the
-    # system closed it, or it was decided before this was recorded.
+    # system closed it, it was decided before this was recorded, or a sprint close
+    # rejected it for someone who no longer passed the gate when the close ran.
     decided_via = models.CharField(  # noqa: DJ001 — null is "not known", distinct from any choice
         max_length=16,
         choices=ScopeDecisionAuthority.choices,
