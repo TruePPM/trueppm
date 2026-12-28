@@ -878,23 +878,28 @@ def test_a_committed_project_moved_in_while_a_token_splits_it_out_stays() -> Non
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("send", ["name", "program"])
+@pytest.mark.parametrize("send", ["name", "program", "delete"])
 def test_a_token_project_write_does_not_erase_a_commitment_being_filed(send: str) -> None:
-    """The serializer saves every column, so it has to save the person's."""
+    """The write saves every column, so it has to save the person's."""
     owner = User.objects.create_user(username="hb-patch-race", password="pw")
     program, project = _commitment_setup(owner)
-    _commit_to(project, None)
+    # A delete is refused once a date is filed, so there the person takes one away.
+    _commit_to(project, "project date" if send == "delete" else None)
+    filed = None if send == "delete" else COMMITMENT
     client = _bearer(_token(owner))
     body = {"name": "Renamed"} if send == "name" else {"program": str(program.pk)}
+    url = f"/api/v1/projects/{project.pk}/"
 
     status = _race(
-        lambda: Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT),
-        lambda: client.patch(f"/api/v1/projects/{project.pk}/", body, format="json"),
+        lambda: Project.objects.filter(pk=project.pk).update(
+            commitment_date=filed, description="Filed by a person"
+        ),
+        lambda: client.delete(url) if send == "delete" else client.patch(url, body, format="json"),
     )
 
-    assert status == 200
+    assert status == (204 if send == "delete" else 200)
     project.refresh_from_db()
-    assert project.commitment_date == COMMITMENT
+    assert (project.commitment_date, project.description) == (filed, "Filed by a person")
 
 
 @pytest.mark.django_db(transaction=True)

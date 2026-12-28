@@ -2692,6 +2692,8 @@ class ProjectViewSet(
         Either way an API token is refused when the project holds a commitment
         (ADR-1464).
         """
+        # First: the soft delete saves every column, and ``?force`` reads is_archived.
+        self._relock_for_token(instance)
         refuse_token_committed_delete(self.request, self, Project.objects.filter(pk=instance.pk))
         project_id = str(instance.pk)
         force_raw = (self.request.query_params.get("force") or "").lower()
