@@ -79,7 +79,7 @@ const ROWS = [
   row(C, 'Identity Consolidation', { at_risk_count: null }),
 ];
 
-function rollup(projects: unknown[], withoutIds: string[], budget?: unknown) {
+function rollup(projects: unknown[], withoutIds: string[], budget?: unknown, cost?: unknown) {
   const forecast = {
     available: true,
     unit: 'date',
@@ -97,11 +97,17 @@ function rollup(projects: unknown[], withoutIds: string[], budget?: unknown) {
     project_count: projects.length,
     program_health: projects.length ? 'at_risk' : 'unknown',
     program_health_reason: projects.length ? null : 'no_projects',
-    kpis: { p80_completion: forecast, ...(budget ? { budget_utilization: budget } : {}) },
+    kpis: {
+      p80_completion: forecast,
+      ...(budget ? { budget_utilization: budget } : {}),
+      ...(cost ? { cost_variance: cost } : {}),
+    },
     as_of: '2026-11-20T09:12:00Z',
     definitions: {
       program_health: 'Server program health sentence.',
       p80_completion: 'Server program P80 sentence.',
+      cost_variance: 'Server cost variance sentence.',
+      budget_utilization: 'Server budget utilization sentence.',
     },
     projects,
     forecast,
@@ -202,24 +208,46 @@ test.describe('shell v2 program overview', () => {
 
   test('restricted cost says why and who can grant access', async ({ page }) => {
     // The server's restricted entry carries only `available` and `reason`.
-    await open(page, rollup(ROWS, [], { available: false, reason: 'cost_restricted' }));
+    const restricted = { available: false, reason: 'cost_restricted' };
+    await open(page, rollup(ROWS, [], restricted, restricted));
     const note = page.getByTestId('program-cost-access');
     await expect(note).toContainText('ask the Project Admin of each project');
-    await expect(page.getByText('Program budget burn')).toHaveCount(0);
+    await expect(page.getByTestId('program-overview2-cost')).toHaveCount(0);
+  });
+
+  test('cost variance and budget utilization, priced at current rates (#5595)', async ({
+    page,
+  }, testInfo) => {
+    await open(
+      page,
+      rollup(
+        ROWS,
+        [],
+        { available: true, value: 0.42, unit: 'ratio' },
+        { available: true, value: '-1200.00', unit: 'USD' },
+      ),
+    );
+    const cost = page.getByTestId('program-overview2-cost');
+    await expect(cost).toContainText('-$1,200');
+    await expect(cost).toContainText('over budget');
+    await expect(cost).toContainText('42%');
+    await expect(cost).toContainText('Priced at current rates, including past hours.');
+    await expect(cost).toContainText('as of');
+    await cost.getByRole('button', { name: 'Cost variance' }).focus();
+    await expect(page.getByText('Server cost variance sentence.').first()).toBeVisible();
+    await expectNoA11yViolationsBothThemes(page, testInfo);
   });
 
   test('supporting tiles are the server counts; over-allocated is the scoped people-load figure', async ({
     page,
   }) => {
-    await open(
-      page,
-      rollup(ROWS, [], {
-        available: false,
-        reason: 'no_budget',
-        projects_without_budget: 1,
-        projects_without_budget_ids: [C],
-      }),
-    );
+    const noBudget = {
+      available: false,
+      reason: 'no_budget',
+      projects_without_budget: 1,
+      projects_without_budget_ids: [C],
+    };
+    await open(page, rollup(ROWS, [], noBudget, noBudget));
     const tiles = page.getByTestId('program-overview2-tile');
     await expect(tiles).toHaveCount(4);
     await expect(tiles.nth(0)).toContainText('1 of 3');
@@ -229,9 +257,12 @@ test.describe('shell v2 program overview', () => {
     await expect(tiles.filter({ hasText: 'waits on a slipping task' })).toHaveCount(1);
     await expect(tiles.nth(3)).toContainText('1 project withheld');
     const lines = page.getByTestId('not-computable');
-    await expect(lines).toHaveCount(1);
+    await expect(lines).toHaveCount(2);
     await expect(lines.nth(0)).toContainText(
-      'Program budget burn can’t be computed: Identity Consolidation has no budget baseline.',
+      'Cost variance can’t be computed: Identity Consolidation has no budget baseline.',
+    );
+    await expect(lines.nth(1)).toContainText(
+      'Budget utilization can’t be computed: Identity Consolidation has no budget baseline.',
     );
   });
 
@@ -269,7 +300,7 @@ test.describe('shell v2 program overview', () => {
     await open(page, rollup(ROWS, []));
     await expect(page.getByTestId('program-overview2-tile')).toHaveCount(4);
     await expect(page.getByTestId('not-computable')).toHaveCount(0);
-    await expect(page.getByText('Program budget burn')).toHaveCount(0);
+    await expect(page.getByTestId('program-overview2-cost')).toHaveCount(0);
   });
 
   test('over-allocated says why not when the caller schedules no project, or the read fails', async ({

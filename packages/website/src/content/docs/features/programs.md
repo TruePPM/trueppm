@@ -292,9 +292,15 @@ on **Projects on track** is that same set. **Over-allocated** comes from the
 people-load read for this program, so it covers the projects where you hold
 Scheduler or above and the team has shared its capacity; the tile says how many
 of your projects it leaves out. When no project qualifies, or the read fails, the
-figure is stated on one line instead of shown as a zero. The same line appears
-for **Program budget burn** when the budget-utilization KPI is on and you may see
-cost ("Identity Consolidation has no budget baseline").
+figure is stated on one line instead of shown as a zero.
+
+Below them, **Cost variance** and **Budget utilization** appear when the program
+has those KPIs enabled. Each carries the server's definition and an "as of" time,
+and both are priced at current rates, including past hours. A figure that cannot be
+computed says why on one line ("Identity Consolidation has no budget baseline",
+"2 people have no cost rate", "no project is scheduled yet") instead of showing a
+zero. If you may not see program cost, neither figure appears and the overview
+says who can grant access.
 
 The rows come from `GET /programs/{id}/rollup/`, which now carries `projects`
 (one row per project), `forecast` (the program P80 with its P50 and P95 in `forecast.percentiles`,

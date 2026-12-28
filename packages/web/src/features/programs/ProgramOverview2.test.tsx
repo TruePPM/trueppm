@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AtRiskCell,
   Band,
-  budgetBurnMissing,
+  costFigures,
   overAllocatedFigure,
   partialRollupLine,
   percentileNotes,
@@ -128,48 +128,74 @@ describe('Band edge markers', () => {
   });
 });
 
-describe('budgetBurnMissing', () => {
+describe('costFigures (#5595)', () => {
   const projects = [row('a', 'Alpha'), row('b', 'Identity Consolidation')];
-  const kpis = (entry: unknown) => ({ budget_utilization: entry }) as never;
+  const figures = (kpis: unknown) => costFigures({ projects, kpis: kpis as never });
+  const missing = (entry: unknown) => figures({ budget_utilization: entry })[0];
 
-  it('names the one project without a budget baseline', () => {
+  it('states both figures when available, variance first', () => {
     expect(
-      budgetBurnMissing({
-        projects,
-        kpis: kpis({
-          available: false,
-          reason: 'no_budget',
-          projects_without_budget: 1,
-          projects_without_budget_ids: ['b'],
-        }),
+      figures({
+        budget_utilization: { available: true, value: 0.42, unit: 'ratio' },
+        cost_variance: { available: true, value: '-1200.00', unit: 'USD' },
       }),
-    ).toBe('Identity Consolidation has no budget baseline');
+    ).toEqual([
+      {
+        key: 'cost_variance',
+        label: 'Cost variance',
+        kind: 'value',
+        value: '-$1,200',
+        sub: 'over budget',
+      },
+      {
+        key: 'budget_utilization',
+        label: 'Budget utilization',
+        kind: 'value',
+        value: '42%',
+        sub: 'of budget spent',
+      },
+    ]);
   });
 
-  it('falls back to a count when it cannot name them', () => {
-    expect(
-      budgetBurnMissing({
-        projects,
-        kpis: kpis({ available: false, reason: 'no_budget', projects_without_budget: 2 }),
-      }),
-    ).toBe('2 projects have no budget baseline');
+  it('says why for both figures, naming the one project without a budget', () => {
+    const entry = {
+      available: false,
+      reason: 'no_budget',
+      projects_without_budget: 1,
+      projects_without_budget_ids: ['b'],
+    };
+    expect(figures({ cost_variance: entry, budget_utilization: entry })).toMatchObject([
+      { kind: 'missing', missing: 'Identity Consolidation has no budget baseline' },
+      { kind: 'missing', missing: 'Identity Consolidation has no budget baseline' },
+    ]);
   });
 
-  it('names missing rates, not a project, when logged time has no cost rate', () => {
+  it('falls back to a count when it cannot name the projects', () => {
     expect(
-      budgetBurnMissing({
-        projects,
-        kpis: kpis({ available: false, reason: 'missing_rates', missing_rate_count: 3 }),
-      }),
-    ).toBe('some logged time has no cost rate');
+      missing({ available: false, reason: 'no_budget', projects_without_budget: 2 }),
+    ).toMatchObject({ missing: '2 projects have no budget baseline' });
   });
 
-  it('says nothing when restricted, computed, or not configured', () => {
+  it('counts the people without a rate', () => {
     expect(
-      budgetBurnMissing({ projects, kpis: kpis({ available: false, reason: 'cost_restricted' }) }),
-    ).toBeNull();
-    expect(budgetBurnMissing({ projects, kpis: kpis({ available: true, value: 0.4 }) })).toBeNull();
-    expect(budgetBurnMissing({ projects, kpis: {} })).toBeNull();
+      missing({ available: false, reason: 'missing_rates', missing_rate_count: 2 }),
+    ).toMatchObject({ missing: '2 people have no cost rate' });
+  });
+
+  it('says when no project is scheduled, and never turns a null into a zero', () => {
+    expect(
+      figures({ cost_variance: { available: false, reason: 'no_planned_duration' } }),
+    ).toMatchObject([{ kind: 'missing', missing: 'no project is scheduled yet' }]);
+    expect(missing({ available: true, value: null })).toMatchObject({
+      kind: 'missing',
+      missing: 'there is no data yet',
+    });
+  });
+
+  it('shows nothing when restricted or not enabled', () => {
+    const restricted = { available: false, reason: 'cost_restricted' };
+    expect(figures({ cost_variance: restricted, budget_utilization: restricted })).toEqual([]);
+    expect(figures({})).toEqual([]);
   });
 });
 
