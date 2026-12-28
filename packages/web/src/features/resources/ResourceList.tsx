@@ -9,7 +9,9 @@ interface Props {
 export function ResourceList({ resources, selectedId, onSelect }: Props) {
   if (resources.length === 0) {
     return (
-      <p className="px-3 py-4 text-xs text-neutral-text-secondary">No resources found.</p>
+      <p className="px-3 py-4 text-xs text-neutral-text-secondary">
+        No one in the Directory matches.
+      </p>
     );
   }
 

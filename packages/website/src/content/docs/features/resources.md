@@ -347,7 +347,7 @@ schedule has been computed, where the Overview reads 0.
 
 A roster entry's **capacity override** is a statement about *this project*: "this person
 is only half on this project." Since 0.4 every capacity figure scoped to a single project
-measures against it rather than against the resource's catalog-wide max units:
+measures against it rather than against the resource's Directory-wide max units:
 
 - the **resource heatmap** and the **Team summary** (weekly percent, over-allocated count)
 - **daily utilization** and its load bands — on track, at risk, over
@@ -494,7 +494,7 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
 
 - **Load = booked ÷ capacity, time off removed.** Booked is the person's assigned
   units on each working day, summed across those projects. Capacity is their
-  default units (the catalog's capacity, not a per-project override) on each
+  default units (the Directory record's capacity, not a per-project override) on each
   working day of their own calendar, or Monday to Friday when they have none.
   Time off on their calendar removes that day's capacity.
 - Cells are banded **<40 · 40–59 · 60–79 · 80–100 · ▲ 101–115 · ▲ >115** percent.
@@ -670,7 +670,7 @@ projects cannot be checked. It cannot save a booking or accept an overage.
    project's roster (`resource_detail` on `GET /api/v1/project-resources/` expands
    the same serializer) — email is not returned to anyone except a workspace Admin
    and the person the resource represents. Both surfaces are readable by every
-   signed-in user with access to the project or the catalog, so echoing every
+   signed-in user with access to the project or the Directory, so echoing every
    address, or letting any project creator overwrite one, would make either one an
    org-wide address book with no read protection at all. The project and program
    **resource-allocation** views and the project **seed export** build their
@@ -690,7 +690,7 @@ projects cannot be checked. It cannot save a booking or accept an overage.
    Admin will link and unlink a resource in **People › Directory**: select the
    resource, then under **Linked account** choose **Link account** and pick a
    workspace member, or choose **Unlink**. A resource created after the upgrade (in
-   the catalog, through the API, or by MS Project import) starts unlinked and becomes
+   the Directory, through the API, or by MS Project import) starts unlinked and becomes
    "me" for that person once it is linked. A person can have only one linked resource:
    linking someone who already has one is refused and names that resource, so unlink
    it first (a deactivated resource still holds its link, and you can unlink it while
@@ -742,7 +742,7 @@ past a cap the import reuses existing rows, skips the rest and reports a warning
 
 In the web UI, the **+ Add resource** button, the resource edit form, skill tagging,
 and the roster's inline "Create as a new resource" option are shown only to a
-workspace Admin. Everyone else sees the catalog read-only and picks from existing
+workspace Admin. Everyone else sees the Directory read-only and picks from existing
 resources when building a roster. A Project Manager gets workspace Admin from
 **Settings → Members**, granted by an existing workspace Admin (or by your identity
 provider). Rosters and task assignments still need the **Resource Manager** role or
