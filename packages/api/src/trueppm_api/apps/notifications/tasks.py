@@ -757,9 +757,9 @@ def _unsubscribe_headers() -> dict[str, str]:
     """Build the RFC 2369 ``List-Unsubscribe`` header.
 
     Points at the user's notification-preferences page. Only the digest a program manager
-    set up has a signed unsubscribe link (``digest_recipients.email_extras``); for every
-    other email this is "one click to the
-    login-gated preferences page" rather than a true no-auth unsubscribe. That is a
+    set up has a signed unsubscribe link (``digest_recipients.email_extras``, to a page with
+    a button, so it is not One-Click either). For every other email this is "one click to
+    the login-gated preferences page" rather than a true no-auth unsubscribe. That is a
     valid ``List-Unsubscribe`` on its own; RFC 2369 does not require the target to be
     unauthenticated.
 

@@ -10947,14 +10947,21 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
 
 #: The refusal body of the program's "block" slip policy (ADR-1738).
 SLIP_BLOCKED_RESPONSE = OpenApiResponse(
+    # The idempotency layer's own 422, which these operations already declared, stays
+    # first: the breaking-change gate reads a key two branches share from the first one.
     response={
-        "type": "object",
-        "properties": {
-            "code": {"type": "string", "enum": ["cross_project_slip_blocked"]},
-            "detail": {"type": "string"},
-            "threshold_days": {"type": "integer"},
-        },
-        "required": ["code", "detail", "threshold_days"],
+        "anyOf": [
+            {"$ref": "#/components/schemas/IdempotencyKeyError"},
+            {
+                "type": "object",
+                "properties": {
+                    "code": {"type": "string", "enum": ["cross_project_slip_blocked"]},
+                    "detail": {"type": "string"},
+                    "threshold_days": {"type": "integer"},
+                },
+                "required": ["code", "detail", "threshold_days"],
+            },
+        ]
     },
     description=(
         "The two tasks are in different projects, the program's slip policy is ``block``, "

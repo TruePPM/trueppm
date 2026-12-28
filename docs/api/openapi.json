@@ -5996,6 +5996,9 @@
                                 "schema": {
                                     "anyOf": [
                                         {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
                                             "type": "object",
                                             "properties": {
                                                 "code": {
@@ -6017,9 +6020,6 @@
                                                 "detail",
                                                 "threshold_days"
                                             ]
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/IdempotencyKeyError"
                                         }
                                     ]
                                 }
@@ -6283,6 +6283,9 @@
                                 "schema": {
                                     "anyOf": [
                                         {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
                                             "type": "object",
                                             "properties": {
                                                 "code": {
@@ -6304,9 +6307,6 @@
                                                 "detail",
                                                 "threshold_days"
                                             ]
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/IdempotencyKeyError"
                                         }
                                     ]
                                 }
@@ -6473,6 +6473,9 @@
                                 "schema": {
                                     "anyOf": [
                                         {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
                                             "type": "object",
                                             "properties": {
                                                 "code": {
@@ -6494,9 +6497,6 @@
                                                 "detail",
                                                 "threshold_days"
                                             ]
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/IdempotencyKeyError"
                                         }
                                     ]
                                 }
@@ -6767,6 +6767,9 @@
                                 "schema": {
                                     "anyOf": [
                                         {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
                                             "type": "object",
                                             "properties": {
                                                 "code": {
@@ -6788,9 +6791,6 @@
                                                 "detail",
                                                 "threshold_days"
                                             ]
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/IdempotencyKeyError"
                                         }
                                     ]
                                 }
