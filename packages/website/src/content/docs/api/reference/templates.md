@@ -533,7 +533,10 @@ since. The role floor, the archived-project refusal and the retention window wil
 the same, and `can_undo` will answer for both ids. A batch that both creates and edits
 returns both ids, each with its own undo. `GET /api/v1/bulk-edit-operations/` will list
 the ledger rows and `GET /api/v1/bulk-edit-operations/{id}/` will return one, with the
-names of the fields it changed but not their recorded values. Three things will not be
+names of the fields it changed but not their recorded values. Accepting the engine's
+start dates (`POST /api/v1/projects/{id}/unscheduled/accept/`) will record the same kind
+of row. A recalculation in between does not count as a change, even when it moved a
+phase's status, unless the batch had set that status itself. Three things will not be
 reversed:
 
 - a project start date that the edit pulled earlier;
@@ -541,8 +544,8 @@ reversed:
 - a dependency-based placement that also created links. It records no bulk-edit row at
   all, because undoing the dates alone would leave the links driving the schedule.
 
-A task whose earlier values a rule now refuses (its sprint has closed, or the date
-would slip committed work) will be left as it is and counted in `refused`. If that is
+A task whose earlier values a rule now refuses (its sprint has closed, the date would
+slip committed work, or it was a plain task and now has tasks under it) will be left as it is and counted in `refused`. If that is
 every task, the undo answers `400`, changes nothing and stays available.
 
 #### Listing a project's batches
@@ -560,9 +563,10 @@ It will return 25 rows and a `next_cursor`; pass that as `?cursor=` until it is 
 |---|---|
 | `kind` | `paste`, `bulk_edit`, `classification`, `template` or `csv_import`. It tells you which `undo` endpoint takes the row's `id` |
 | `task_count` | Tasks the batch created or changed |
-| `changed_since_count` | How many of them have changed or been deleted since, which an undo would leave alone. `null` once undone |
+| `label` | The template or file name. An import's file name is empty for readers below Resource Manager, who cannot read the import either |
+| `would_keep_count` | How many of them an undo would leave as they are: changed or deleted since or, for the kinds whose undo deletes tasks (`paste`, `template`, `csv_import`), above a task that stays. It equals the `kept` the undo would report. `null` once undone |
 | `changed_fields` | For `bulk_edit`, the task fields it changed |
-| `is_undoable`, `undo_blocked_reason` | The caller's verdict, as on each ledger. `rows_changed` means every task has changed since, so an undo would reverse nothing |
+| `is_undoable`, `undo_blocked_reason` | The caller's verdict, as on each ledger. `rows_changed` means an undo would keep every task, so its endpoint would answer `400` |
 | `applied_by` | Who ran it. Readers below Project Manager see only their own name, as in the project changelog |
 | `undo_result` | After an undo, how many tasks were `reversed` and how many `kept` |
 
@@ -572,9 +576,14 @@ at `GET /api/v1/structural-operations/`.
 #### What an undo reports back
 
 Every `undo` action returns its ledger row **plus an `undo` object** carrying what
-the reversal actually did. Read it: an undo deliberately leaves behind rows a person
-has edited since the batch wrote them, so a non-zero "kept" count means the plan
-still carries part of what you asked to remove.
+the reversal actually did. Read it: an undo deliberately leaves behind rows that have
+changed since the batch wrote them, and any row above one it leaves, so a non-zero
+"kept" count means part of what you asked to reverse is still there.
+
+From 0.5, an undo that would reverse nothing answers `400`, writes nothing and stays
+available, where before it answered `200` with a zero count and could not be used again.
+The ledger rows' `applied_by` will be `null` for a reader below Project Manager, except
+on their own batches.
 
 | Endpoint | `undo` keys |
 |---|---|

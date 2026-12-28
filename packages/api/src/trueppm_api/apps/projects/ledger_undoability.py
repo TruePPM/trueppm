@@ -21,6 +21,7 @@ from drf_spectacular.utils import (
 )
 from rest_framework import serializers
 
+from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role, role_can_undo_batch_operation
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
 
@@ -49,12 +50,16 @@ LEDGER_LIST_SCHEMA = extend_schema_view(
 class BatchLedgerUndoabilityMixin(serializers.Serializer[Any]):
     """Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.
 
+    Also ``applied_by``, under the project batch list's rule for naming people, so a
+    reader cannot learn from the ledger what the list withholds.
+
     Subclasses implement :meth:`status_block_reason` — the one check that differs per
     ledger — and list both field names in ``Meta.fields``. The role and archived
     checks are shared because every batch undo enforces the same two
     (``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).
     """
 
+    applied_by = serializers.SerializerMethodField()
     is_undoable = serializers.SerializerMethodField()
     undo_blocked_reason = serializers.SerializerMethodField()
 
@@ -66,6 +71,24 @@ class BatchLedgerUndoabilityMixin(serializers.Serializer[Any]):
     def status_block_reason(self, obj: Any) -> str:
         """The ledger-specific status reason, or ``""`` when status allows an undo."""
         raise NotImplementedError
+
+    @extend_schema_field(
+        serializers.IntegerField(
+            allow_null=True,
+            help_text=(
+                "Who ran it. Owners and Admins see everyone; below that you see only your "
+                "own id and `null` for anyone else. Also `null` when the account is gone."
+            ),
+        )
+    )
+    def get_applied_by(self, obj: Any) -> int | None:
+        request = self.context.get("request")
+        if request is None or obj.applied_by_id is None:
+            return None
+        role = _membership_role(request, obj.project_id)
+        if obj.applied_by_id == request.user.pk or (role is not None and role >= Role.ADMIN):
+            return int(obj.applied_by_id)
+        return None
 
     def _project_archived(self, project_id: Any) -> bool:
         if project_id not in self._archived_cache:

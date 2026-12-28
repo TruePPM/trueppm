@@ -179,10 +179,10 @@ class BatchUndoBlockedReason(models.TextChoices):
     #: The project is archived. No role clears this; the project must be unarchived.
     PROJECT_ARCHIVED = "project_archived", "Project archived"
 
-    #: Every task the batch wrote has changed since, so an undo would keep them all and
-    #: reverse nothing. Reported only by the project batch history, the one read that
-    #: compares the rows (#3392).
-    ROWS_CHANGED = "rows_changed", "Every task changed since"
+    #: An undo would keep every task and reverse nothing: each has changed since or, when
+    #: the undo deletes, sits above one that stays. Reported only by the project batch
+    #: history, the one read that compares the rows (#3392).
+    ROWS_CHANGED = "rows_changed", "Nothing left to undo"
 
     #: This caller is below the undo role floor (Admin+). Same wire value as
     #: :attr:`StructuralUndoBlockedReason.FORBIDDEN`.

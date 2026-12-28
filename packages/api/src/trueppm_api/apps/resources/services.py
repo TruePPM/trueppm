@@ -375,21 +375,36 @@ def announce_assignment(
     )
 
 
-def assignment_units(task_ids: Collection[Any]) -> dict[str, dict[str, str]]:
+def assignment_units(task_ids: Collection[Any], *, lock: bool = False) -> dict[str, dict[str, str]]:
     """Current assignments of ``task_ids`` as ``{task id: {resource id: units}}``.
 
     Units are strings at the column's own scale, so two reads compare exactly and the
-    result can be stored as JSON.
+    result can be stored as JSON. ``lock`` holds the rows until the transaction ends, for
+    a caller about to write units back; take the task rows' locks first (see
+    :func:`lock_assignment_task`).
     """
     if not task_ids:
         return {}
     held: dict[str, dict[str, str]] = {}
-    rows = TaskResource.objects.filter(task_id__in=list(task_ids)).values_list(
-        "task_id", "resource_id", "units"
-    )
-    for task_id, resource_id, units in rows:
+    rows = TaskResource.objects.filter(task_id__in=list(task_ids)).order_by("pk")
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    for task_id, resource_id, units in rows.values_list("task_id", "resource_id", "units"):
         held.setdefault(str(task_id), {})[str(resource_id)] = str(units)
     return held
+
+
+def lock_assignment_task(task_id: Any) -> None:
+    """Lock the task before writing one of its assignments. Call inside a transaction.
+
+    Every batch write locks its tasks first and then writes ``TaskResource`` rows. A
+    single-assignment write goes on to lock the task as well, to keep
+    ``Task.assignee`` in step, so taking the assignment row first would let the two
+    wait on each other.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    Task.objects.select_for_update(of=("self",)).filter(pk=task_id).values_list("pk").first()
 
 
 def remove_task_owners(task: Task, resource_ids: Collection[Any], *, actor: Any) -> int:

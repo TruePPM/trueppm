@@ -7,6 +7,7 @@ since. The list must agree with the undo endpoints about both.
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, timedelta
 from decimal import Decimal
@@ -393,6 +394,289 @@ def test_undo_recalculates_and_broadcasts_after_commit(
     assert ScheduleRequest.objects.filter(project=project).exists()
 
 
+def test_undo_puts_back_a_declared_structure_role(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    """An edit of that field alone is recorded too, not dropped without a word."""
+    op_id = _edit(admin, project, tasks[:2], {"structure_role": "container"})[
+        "bulk_edit_operation_id"
+    ]
+    [row] = _list(admin, project).data["results"]
+    assert row["changed_fields"] == ["structure_role"]
+    assert _undo(admin, op_id).data["undo"] == {"reverted": 2, "kept": 0, "refused": 0}
+    assert set(Task.objects.values_list("structure_role", flat=True)) == {"work"}
+
+
+def test_undo_does_not_call_a_row_work_once_it_has_children(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    op_id = _edit(admin, project, tasks[:2], {"structure_role": "container"})[
+        "bulk_edit_operation_id"
+    ]
+    Task.objects.create(project=project, name="Child", wbs_path="1.1", duration=1)
+    assert _undo(admin, op_id).data["undo"] == {"reverted": 1, "kept": 0, "refused": 1}
+    roles = dict(
+        Task.objects.filter(pk__in=[t.pk for t in tasks]).values_list("name", "structure_role")
+    )
+    assert roles == {"T1": "container", "T2": "work", "T3": "work"}
+
+
+# ── A recalculation is not somebody's edit ──────────────────────────────────────
+
+
+@pytest.fixture
+def rolled_up_phase(project: Project, admin: Any) -> tuple[Task, str]:
+    """A phase and its child edited together, then recalculated. Finishing the child
+    completes the phase, which moves the phase's version."""
+    from trueppm_api.apps.scheduling.tasks import recalculate_schedule
+
+    phase = Task.objects.create(project=project, name="Phase", wbs_path="1", duration=5)
+    child = Task.objects.create(project=project, name="Child", wbs_path="1.1", duration=5)
+    resp = _client(admin).post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {
+            "operations": [
+                {"op": "update", "id": str(phase.pk), "data": {"notes": "edited"}},
+                {"op": "update", "id": str(child.pk), "data": {"percent_complete": 100}},
+            ]
+        },
+        format="json",
+    )
+    assert not resp.data["rejected"], resp.data
+    before = Task.objects.get(pk=phase.pk)
+    recalculate_schedule.apply(args=[str(project.pk)])
+    after = Task.objects.get(pk=phase.pk)
+    assert after.server_version > before.server_version, "the roll-up must move the version"
+    assert after.status == TaskStatus.COMPLETE
+    return after, resp.data["bulk_edit_operation_id"]
+
+
+def test_a_phase_only_the_roll_up_touched_is_still_undone(
+    project: Project, admin: Any, rolled_up_phase: tuple[Task, str]
+) -> None:
+    phase, op_id = rolled_up_phase
+    assert _list(admin, project).data["results"][0]["would_keep_count"] == 0
+    assert _undo(admin, op_id).data["undo"] == {"reverted": 2, "kept": 0, "refused": 0}
+    assert Task.objects.get(pk=phase.pk).notes == ""
+    assert Task.objects.get(name="Child").percent_complete == 0
+
+
+def test_a_phase_somebody_also_edited_is_kept(
+    project: Project, admin: Any, rolled_up_phase: tuple[Task, str]
+) -> None:
+    phase, op_id = rolled_up_phase
+    phase.notes = "newer"
+    phase.save()
+    assert _list(admin, project).data["results"][0]["would_keep_count"] == 1
+    assert _undo(admin, op_id).data["undo"] == {"reverted": 1, "kept": 1, "refused": 0}
+    assert Task.objects.get(pk=phase.pk).notes == "newer"
+
+
+def test_an_accepted_sprint_move_is_not_mistaken_for_a_recalculation(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    """A write that moves the version without a person's save still counts as a change."""
+    op_id = _edit(admin, project, tasks[:2], {"duration": 12})["bulk_edit_operation_id"]
+    row = Task.objects.get(pk=tasks[0].pk)
+    Task.objects.filter(pk=row.pk).update(
+        sprint=_sprint(project, SprintState.ACTIVE), server_version=row.server_version + 1
+    )
+    assert _undo(admin, op_id).data["undo"] == {"reverted": 1, "kept": 1, "refused": 0}
+
+
+# ── Undos that would reverse nothing ────────────────────────────────────────────
+
+
+def test_a_bulk_edit_undo_with_every_task_changed_is_refused_and_stays_available(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    op_id = _edit(admin, project, tasks[:1], {"duration": 12})["bulk_edit_operation_id"]
+    Task.objects.get(pk=tasks[0].pk).save()
+    assert _undo(admin, op_id).status_code == 400
+    assert BulkEditOperation.objects.get(pk=op_id).undone_at is None
+
+
+def _ledger(kind: str, project: Project, user: Any, rows: list[Task]) -> tuple[Any, str]:
+    """One batch that created ``rows``, and the endpoint that undoes it."""
+    versions = dict(Task.objects.values_list("pk", "server_version"))
+    snapshot = {str(t.pk): versions[t.pk] for t in rows}
+    if kind == "paste":
+        op: Any = PasteManyOperation.objects.create(
+            project=project, applied_by=user, created_task_versions=snapshot
+        )
+        return op, f"/api/v1/paste-many-operations/{op.pk}/undo/"
+    if kind == "template":
+        # A template's rows carry no `edited_at` until somebody saves one.
+        Task.objects.filter(pk__in=snapshot).update(edited_at=None)
+        op = TemplateApplication.objects.create(
+            project=project,
+            applied_by=user,
+            status=TemplateApplicationStatus.SUCCESS,
+            created_task_ids=list(snapshot),
+        )
+        return op, f"/api/v1/template-applications/{op.pk}/undo/"
+    op = CsvImportRequest.objects.create(
+        project=project,
+        initiated_by=user,
+        filename="plan.csv",
+        file_content_b64="",
+        status=CsvImportStatus.DONE,
+        created_task_versions=snapshot,
+    )
+    return op, f"/api/v1/projects/{project.pk}/import/csv/{op.pk}/undo/"
+
+
+DELETE_KINDS = ("paste", "template", "csv_import")
+
+
+@pytest.mark.parametrize("kind", DELETE_KINDS)
+@pytest.mark.parametrize("change", ["edited child", "new child"])
+def test_the_list_offers_no_undo_that_would_delete_nothing(
+    project: Project, admin: Any, kind: str, change: str
+) -> None:
+    """A delete takes the subtree, so an unchanged parent of a surviving row stays too."""
+    parent = Task.objects.create(project=project, name="A", wbs_path="1", duration=1)
+    rows = [parent]
+    if change == "edited child":
+        rows.append(Task.objects.create(project=project, name="B", wbs_path="1.1", duration=1))
+    op, url = _ledger(kind, project, admin, rows)
+    if change == "edited child":
+        Task.objects.get(pk=rows[1].pk).save()
+    else:
+        Task.objects.create(project=project, name="Mine", wbs_path="1.1", duration=1)
+
+    [row] = _list(admin, project).data["results"]
+    assert (row["would_keep_count"], row["undo_blocked_reason"]) == (len(rows), "rows_changed")
+
+    refused = _client(admin).post(url)
+    assert refused.status_code == 400 and "nothing left to undo" in str(refused.data)
+    op.refresh_from_db()
+    assert op.undone_at is None, "a call that did nothing must not use up the undo"
+    assert not Task.objects.filter(is_deleted=True).exists()
+
+
+@pytest.mark.parametrize("kind", DELETE_KINDS)
+def test_the_list_counts_exactly_what_a_delete_undo_keeps(
+    project: Project, admin: Any, kind: str
+) -> None:
+    rows = [
+        Task.objects.create(project=project, name=p, wbs_path=p, duration=1)
+        for p in ("1", "1.1", "1.2", "2", "3", "3.1")
+    ]
+    # Another batch on the page, so a set judged against its neighbor's rows would show.
+    _ledger("paste", project, admin, rows[:1])
+    _, url = _ledger(kind, project, admin, rows)
+    Task.objects.get(pk=rows[1].pk).save()
+    Task.objects.get(pk=rows[3].pk).soft_delete()
+
+    listed = _list(admin, project).data["results"][0]
+    assert (listed["would_keep_count"], listed["is_undoable"]) == (3, True)
+    assert _client(admin).post(url).data["undo"] == {"deleted": 3, "kept": 3}
+    live = set(Task.objects.filter(is_deleted=False).values_list("name", flat=True))
+    assert live == {"1", "1.1"}
+
+
+# ── Who may learn what ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "collection",
+    [
+        "paste-many-operations",
+        "bulk-edit-operations",
+        "cascade-classification-operations",
+        "template-applications",
+    ],
+)
+def test_a_ledger_names_its_author_only_to_admins_and_the_author(
+    project: Project, admin: Any, collection: str
+) -> None:
+    author = _member(project, "author", Role.MEMBER)
+    model, extra = {
+        "paste-many-operations": (PasteManyOperation, {}),
+        "bulk-edit-operations": (BulkEditOperation, {}),
+        "cascade-classification-operations": (
+            CascadeClassificationOperation,
+            {"subtree_id": uuid.uuid4()},
+        ),
+        "template-applications": (TemplateApplication, {}),
+    }[collection]
+    op = model.objects.create(project=project, applied_by=author, **extra)
+    for user, expected in (
+        (admin, author.pk),
+        (author, author.pk),
+        (_member(project, "sched", Role.SCHEDULER), None),
+        (_member(project, "view", Role.VIEWER), None),
+    ):
+        client = _client(user)
+        [listed] = client.get(f"/api/v1/{collection}/").data["results"]
+        detail = client.get(f"/api/v1/{collection}/{op.pk}/").data
+        assert (listed["applied_by"], detail["applied_by"]) == (expected, expected)
+
+
+def test_an_import_file_name_is_shown_only_to_those_who_can_read_the_import(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    _one_of_each(project, admin, Task.objects.get(pk=tasks[0].pk))
+    labels = {}
+    for name, role in (("v", Role.VIEWER), ("m", Role.MEMBER), ("s", Role.SCHEDULER)):
+        rows = _list(_member(project, name, role), project).data["results"]
+        labels[name] = {r["kind"]: r["label"] for r in rows}
+    assert [labels[n]["csv_import"] for n in "vms"] == ["", "", "plan.csv"]
+    assert {labels[n]["template"] for n in "vms"} == {"Skeleton"}
+
+
+# ── Locks ───────────────────────────────────────────────────────────────────────
+
+
+_ROW_LOCK = re.compile(r"FOR (NO KEY )?UPDATE")
+
+
+def _position(queries: CaptureQueriesContext, table: str, verb: str) -> int:
+    """Where the first ``verb`` on ``table`` ran; for ``SELECT``, the first locking one."""
+    return next(
+        i
+        for i, q in enumerate(queries.captured_queries)
+        if re.match(rf'{verb}\b.*?(FROM |UPDATE )?"{table}"', q["sql"])
+        and (verb != "SELECT" or (f'FROM "{table}"' in q["sql"] and _ROW_LOCK.search(q["sql"])))
+    )
+
+
+def test_undo_locks_the_tasks_then_their_assignments_before_reading_units(
+    project: Project, admin: Any, tasks: list[Task]
+) -> None:
+    ana = _resource(project, "Ana")
+    op_id = _edit(
+        admin, project, tasks[:1], {"owners": [{"resource": str(ana.pk), "units": "1.00"}]}
+    )["bulk_edit_operation_id"]
+    table = TaskResource._meta.db_table
+    with CaptureQueriesContext(connection) as queries:
+        assert _undo(admin, op_id).status_code == 200
+    reads = [q["sql"] for q in queries.captured_queries if f'FROM "{table}"' in q["sql"]]
+    assert _ROW_LOCK.search(reads[0]), "the first read of the units must hold the rows"
+    task_lock = _position(queries, Task._meta.db_table, "SELECT")
+    assert task_lock < _position(queries, table, "SELECT")
+
+
+@pytest.mark.parametrize("method", ["patch", "delete"])
+def test_a_single_assignment_write_locks_the_task_first(
+    project: Project, admin: Any, tasks: list[Task], method: str
+) -> None:
+    """The same order as the batch writes, or the two could wait on each other."""
+    row = TaskResource.objects.create(
+        task=tasks[0], resource=_resource(project, "Ana"), units=Decimal("1.00")
+    )
+    with CaptureQueriesContext(connection) as queries:
+        resp = getattr(_client(admin), method)(
+            f"/api/v1/task-resources/{row.pk}/", {"units": "0.50"}, format="json"
+        )
+    assert resp.status_code in (200, 204), resp.content
+    write = _position(
+        queries, TaskResource._meta.db_table, "UPDATE" if method == "patch" else "DELETE"
+    )
+    assert _position(queries, Task._meta.db_table, "SELECT") < write
+
+
 # ── The list ────────────────────────────────────────────────────────────────────
 
 
@@ -460,7 +744,7 @@ def test_list_reports_changed_undone_forbidden_and_archived(
     for task in tasks[:2]:
         Task.objects.get(pk=task.pk).save()
     [row] = _list(admin, project).data["results"]
-    assert (row["task_count"], row["changed_since_count"], row["is_undoable"]) == (3, 2, True)
+    assert (row["task_count"], row["would_keep_count"], row["is_undoable"]) == (3, 2, True)
 
     member = _member(project, "mem", Role.MEMBER)
     [seen] = _list(member, project).data["results"]
@@ -476,7 +760,7 @@ def test_list_reports_changed_undone_forbidden_and_archived(
     [done] = _list(admin, project).data["results"]
     assert done["undo_blocked_reason"] == "already_undone" and done["undone_at"]
     assert done["undo_result"] == {"reversed": 1, "kept": 2}
-    assert done["changed_since_count"] is None
+    assert done["would_keep_count"] is None
 
 
 def test_list_pages_without_loss_and_stops_at_the_retention_window(
@@ -508,6 +792,8 @@ def test_list_query_count_does_not_grow_with_rows(
 ) -> None:
     task = Task.objects.get(pk=tasks[0].pk)
     _one_of_each(project, admin, task)
+    # Moved versions, so the read that tells a roll-up from an edit runs in both.
+    task.save()
     client = _client(admin)
     url = f"/api/v1/projects/{project.pk}/batch-operations/"
     with CaptureQueriesContext(
@@ -516,6 +802,7 @@ def test_list_query_count_does_not_grow_with_rows(
         client.get(url)
     for _ in range(4):
         _one_of_each(project, admin, task)
+        task.save()
     with CaptureQueriesContext(connection) as many:
         client.get(url)
     assert len(many) == len(few)

@@ -92,6 +92,7 @@ from trueppm_api.apps.resources.services import (
     ResourceLinkRefused,
     announce_assignment,
     ensure_project_resource,
+    lock_assignment_task,
     record_assignment_event,
     resolve_task_assignee,
     set_resource_rate,
@@ -2048,6 +2049,8 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
         # Capture pre-save state so the audit row can distinguish a resource re-point
         # (remove old + add new) from an allocation-only change (ADR-0394, #1886).
         pre = serializer.instance
+        if pre is not None:
+            lock_assignment_task(pre.task_id)
         old_resource = pre.resource if pre is not None else None
         old_units = pre.units if pre is not None else None
 
@@ -2127,6 +2130,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
 
     def perform_destroy(self, instance: TaskResource) -> None:
         """Delete the assignment and trigger CPM recalculation and broadcast."""
+        lock_assignment_task(instance.task_id)
         project_id = str(instance.task.project_id)
         task_id = str(instance.task.pk)
         assignment_id = str(instance.pk)

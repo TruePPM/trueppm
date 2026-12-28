@@ -556,7 +556,7 @@ In the current release a bulk edit has no undo: re-open the sheet and set the fi
 
 The result will carry an **Undo** button, and `⌘ Z` will do the same while the result is
 showing. It will put every field and owner the edit changed back to what each item had
-before, not to one shared value. An item somebody has changed since is left alone and
+before, not to one shared value. An item that has changed since is left alone and
 counted. Undo needs the Project Manager role; below that the result says so instead of
 showing the button. Later, the same edit will be listed under
 [**Activity → Batches**](/features/project-activity/#undoing-a-batch-later).

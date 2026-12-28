@@ -136,9 +136,9 @@ describe('ADR-0810 undo hooks', () => {
     );
   });
 
-  it('describeUndo says a kept row of a classification revert was touched', () => {
+  it('describeUndo says a kept row of a classification revert has changed', () => {
     expect(describeUndo({ reverted: 2, kept: 1 })).toBe(
-      "Undone — reverted 2 rows, kept 1 you'd already touched.",
+      'Undone — reverted 2 rows, kept 1 changed since.',
     );
   });
 

@@ -15,14 +15,14 @@ export type BatchUndoBlockedReason =
 export interface ProjectBatchOperation {
   id: string;
   kind: BatchOperationKind;
-  /** Template or file name; empty for other kinds. */
+  /** Template or file name; empty for other kinds, and for a file this reader may not see. */
   label: string;
   created_at: string;
   /** Null when this reader may not see who, or the account is gone. */
   applied_by: { id: number; display_name: string } | null;
   task_count: number;
-  /** Null once the batch is undone. */
-  changed_since_count: number | null;
+  /** Tasks an undo would leave as they are. Null once the batch is undone. */
+  would_keep_count: number | null;
   changed_fields: string[];
   is_undoable: boolean;
   undo_blocked_reason: BatchUndoBlockedReason;

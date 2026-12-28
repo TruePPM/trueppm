@@ -132,7 +132,10 @@ class PasteManyOperationUndoSerializer(PasteManyOperationSerializer):
         undo_summary_schema(
             "What the undo did to the rows this paste created.",
             deleted="Rows removed — created by the paste and untouched since.",
-            kept="Rows left in place because someone has edited them since the paste.",
+            kept=(
+                "Rows left in place because they have changed or been deleted since the "
+                "paste, or sit above a row that stays."
+            ),
         )
     )
     def get_undo(self, obj: PasteManyOperation) -> dict[str, int]:
@@ -179,7 +182,8 @@ class PasteManyOperationViewSet(
                 "when removing the rows would leave a graph the recalculation refuses, "
                 "such as an FF/SF link into a "
                 "parent that an emptied task puts back in the schedule (#5046). Nothing "
-                "is removed and the undo stays available.",
+                "is removed and the undo stays available. The same is true when the undo "
+                "would remove no row at all.",
                 codes=("unschedulable_change",),
             ),
             403: OpenApiResponse(description=ARCHIVED_403),
@@ -276,7 +280,8 @@ class CascadeClassificationOperationViewSet(
             200: CascadeClassificationOperationUndoSerializer,
             400: state_refusal_400(
                 "This cascade has already been undone. Verified against the status "
-                "guard in ``undo`` (#3319)."
+                "guard in ``undo`` (#3319). Also refused when every row has changed since: "
+                "nothing is written and the undo stays available."
             ),
             403: OpenApiResponse(description=ARCHIVED_403),
         },
@@ -387,8 +392,8 @@ class BulkEditOperationViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[B
             200: BulkEditOperationUndoSerializer,
             400: state_refusal_400(
                 "This edit has already been undone, or no task can go back to its earlier "
-                "values because a rule refuses every one of them. Nothing is changed, and in "
-                "the second case the undo stays available."
+                "values because each has changed since or a rule refuses it. Nothing is "
+                "changed, and in the second case the undo stays available."
             ),
             403: OpenApiResponse(description=ARCHIVED_403),
         },

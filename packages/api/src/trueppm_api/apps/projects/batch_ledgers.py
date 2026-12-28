@@ -13,6 +13,7 @@ from typing import Any
 from django.db import models
 from django.db.models import QuerySet
 
+from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.projects.models import (
     BulkEditOperation,
     CascadeClassificationOperation,
@@ -45,6 +46,9 @@ class BatchLedger:
     #: template row, whose ledger stores ids and asks "has a person saved it?" instead.
     versions: Callable[[Any], dict[str, int | None]]
     label: Callable[[Any], str] = lambda obj: ""
+    #: The lowest role shown ``label``: whoever may read the thing it names. Below it the
+    #: list sends an empty label.
+    label_floor: int = Role.VIEWER
 
 
 #: Structural operations (indent, move, group) are not here. Their undo is all-or-nothing

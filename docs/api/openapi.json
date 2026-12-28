@@ -4213,7 +4213,7 @@
                                 }
                             }
                         },
-                        "description": "This edit has already been undone, or no task can go back to its earlier values because a rule refuses every one of them. Nothing is changed, and in the second case the undo stays available."
+                        "description": "This edit has already been undone, or no task can go back to its earlier values because each has changed since or a rule refuses it. Nothing is changed, and in the second case the undo stays available."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -6038,7 +6038,7 @@
                                 }
                             }
                         },
-                        "description": "This cascade has already been undone. Verified against the status guard in ``undo`` (#3319)."
+                        "description": "This cascade has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused when every row has changed since: nothing is written and the undo stays available."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -14706,7 +14706,7 @@
                                 }
                             }
                         },
-                        "description": "This batch has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
+                        "description": "This batch has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available. The same is true when the undo would remove no row at all."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -45331,7 +45331,7 @@
                         }
                     },
                     "400": {
-                        "description": "Import is not in a completed (done) state. Also `{code, detail}` with code `unschedulable_change` when removing the imported rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
+                        "description": "Import is not in a completed (done) state. Also `{code, detail}` with code `unschedulable_change` when removing the imported rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046), or `{detail}` when the undo would remove no row at all. Nothing is removed and the undo stays available."
                     },
                     "403": {
                         "description": "Caller lacks the Admin role on the project."
@@ -76304,7 +76304,7 @@
                                 }
                             }
                         },
-                        "description": "The application is not in a state that can be undone — it never reached SUCCESS, or it has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
+                        "description": "The application is not in a state that can be undone — it never reached SUCCESS, or it has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available. The same is true when the undo would remove no row at all."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below Project Manager (Admin) on the project, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -85906,7 +85906,7 @@
                     "forbidden"
                 ],
                 "type": "string",
-                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                 "x-trueppm-enum": "open"
             },
             "BeatHealthResponse": {
@@ -86381,8 +86381,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -86398,7 +86399,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -86468,8 +86469,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -86485,7 +86487,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -87231,7 +87233,7 @@
             },
             "CascadeClassificationOperation": {
                 "type": "object",
-                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nAlso ``applied_by``, under the project batch list's rule for naming people, so a\nreader cannot learn from the ledger what the list withholds.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -87245,8 +87247,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "subtree_id": {
                         "type": "string",
@@ -87267,7 +87270,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -87326,8 +87329,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "subtree_id": {
                         "type": "string",
@@ -87348,7 +87352,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -89199,7 +89203,7 @@
                         "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag."
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this import cannot be undone, from the same closed set the batch ledgers use (#4294). The empty string means it can.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this import cannot be undone, from the same closed set the batch ledgers use (#4294). The empty string means it can.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
@@ -98726,7 +98730,7 @@
             },
             "PasteManyOperation": {
                 "type": "object",
-                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nAlso ``applied_by``, under the project batch list's rule for naming people, so a\nreader cannot learn from the ledger what the list withholds.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -98740,8 +98744,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -98757,7 +98762,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -98815,8 +98820,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -98832,7 +98838,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -98872,7 +98878,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Rows left in place because someone has edited them since the paste."
+                                "description": "Rows left in place because they have changed or been deleted since the paste, or sit above a row that stays."
                             }
                         },
                         "required": [
@@ -106434,7 +106440,7 @@
                     },
                     "label": {
                         "type": "string",
-                        "description": "The template or file name; empty for other kinds."
+                        "description": "The template or file name; empty for other kinds. An import's file name is also empty below Resource Manager, the role that can read the import."
                     },
                     "created_at": {
                         "type": "string",
@@ -106453,10 +106459,10 @@
                         "type": "integer",
                         "description": "Tasks the batch created or changed."
                     },
-                    "changed_since_count": {
+                    "would_keep_count": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "How many of those tasks have changed or been deleted since. An undo leaves them alone. `null` once the batch is undone."
+                        "description": "How many of those tasks an undo would leave as they are: changed or deleted since or, when the undo deletes tasks (`paste`, `template`, `csv_import`), above a task that stays. `null` once the batch is undone."
                     },
                     "changed_fields": {
                         "type": "array",
@@ -106470,7 +106476,7 @@
                         "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag."
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone; empty when it can. `rows_changed` appears only here: the undo endpoint would accept the call and reverse nothing.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone; empty when it can. `rows_changed` appears only here: an undo would keep every task, so its endpoint answers `400`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
@@ -106497,7 +106503,6 @@
                 "required": [
                     "applied_by",
                     "changed_fields",
-                    "changed_since_count",
                     "created_at",
                     "id",
                     "is_undoable",
@@ -106506,7 +106511,8 @@
                     "task_count",
                     "undo_blocked_reason",
                     "undo_result",
-                    "undone_at"
+                    "undone_at",
+                    "would_keep_count"
                 ]
             },
             "ProjectBatchOperationPage": {
@@ -130158,8 +130164,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -130175,7 +130182,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -130284,8 +130291,9 @@
                     },
                     "applied_by": {
                         "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who ran it. Owners and Admins see everyone; below that you see only your own id and `null` for anyone else. Also `null` when the account is gone.",
+                        "readOnly": true
                     },
                     "status": {
                         "allOf": [
@@ -130301,7 +130309,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Every task changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `rows_changed` - Nothing left to undo\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -130356,7 +130364,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Rows left in place because someone has edited them since. A non-zero value means the project still carries part of the template."
+                                "description": "Rows left alone because someone has edited or deleted them since, or because they sit above a row that stays."
                             }
                         },
                         "required": [

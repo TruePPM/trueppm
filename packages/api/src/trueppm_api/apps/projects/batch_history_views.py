@@ -3,7 +3,7 @@
 Each kind of batch keeps its own ledger table and its own ``undo`` endpoint. A reader
 asking "what can I still take back here?" would otherwise have to page five collections
 and merge them, so this read does that once, on the server, and adds the one fact no
-single ledger reports: how many of the batch's tasks have changed since.
+single ledger reports: how many of the batch's tasks an undo would leave as they are.
 """
 
 from __future__ import annotations
@@ -35,9 +35,14 @@ from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP
 from trueppm_api.apps.projects.models import (
     Project,
     Task,
+    rows_whose_deletes_spare_all_others,
 )
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
-from trueppm_api.apps.projects.task_batch_services import bulk_edit_fields, bulk_edit_touched_ids
+from trueppm_api.apps.projects.task_batch_services import (
+    bulk_edit_fields,
+    bulk_edit_touched_ids,
+    row_states,
+)
 from trueppm_api.core.dateparse import parse_datetime
 from trueppm_api.core.query_params import normalize_instant
 
@@ -72,7 +77,11 @@ class ProjectBatchOperationSerializer(serializers.Serializer[Any]):
         ),
     )
     label = serializers.CharField(  # type: ignore[assignment]  # shadows Field.label
-        allow_blank=True, help_text="The template or file name; empty for other kinds."
+        allow_blank=True,
+        help_text=(
+            "The template or file name; empty for other kinds. An import's file name is "
+            "also empty below Resource Manager, the role that can read the import."
+        ),
     )
     created_at = serializers.DateTimeField()
     applied_by = BatchOperationActorSerializer(
@@ -84,11 +93,12 @@ class ProjectBatchOperationSerializer(serializers.Serializer[Any]):
         ),
     )
     task_count = serializers.IntegerField(help_text="Tasks the batch created or changed.")
-    changed_since_count = serializers.IntegerField(
+    would_keep_count = serializers.IntegerField(
         allow_null=True,
         help_text=(
-            "How many of those tasks have changed or been deleted since. An undo leaves "
-            "them alone. `null` once the batch is undone."
+            "How many of those tasks an undo would leave as they are: changed or deleted "
+            "since or, when the undo deletes tasks (`paste`, `template`, `csv_import`), "
+            "above a task that stays. `null` once the batch is undone."
         ),
     )
     changed_fields = serializers.ListField(
@@ -100,7 +110,7 @@ class ProjectBatchOperationSerializer(serializers.Serializer[Any]):
         choices=BatchUndoBlockedReason.choices,
         help_text=(
             "Why this row cannot be undone; empty when it can. `rows_changed` appears only "
-            "here: the undo endpoint would accept the call and reverse nothing."
+            "here: an undo would keep every task, so its endpoint answers `400`."
         ),
     )
     undone_at = serializers.DateTimeField(allow_null=True)
@@ -196,46 +206,20 @@ def _page(project: Project, after: _Position | None) -> tuple[list[tuple[str, An
 def _describe(
     request: Request, project: Project, page: list[tuple[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Shape a page of ledger rows. Task state is read once for the whole page."""
-    from trueppm_api.apps.resources.services import assignment_units
-
+    """Shape a page of ledger rows."""
     role = _membership_role(request, project.pk)
     may_undo = role_can_undo_batch_operation(role)
     sees_everyone = role is not None and role >= Role.ADMIN
 
     active = [(k, o) for k, o in page if o.status != LEDGERS[k].undone]
-    ids = {task_id for k, o in active for task_id in LEDGERS[k].versions(o)}
-    versions: dict[str, int] = {}
-    edited: set[str] = set()
-    live = Task.objects.filter(pk__in=ids, project=project, is_deleted=False)
-    for pk, version, edited_at in live.values_list("pk", "server_version", "edited_at"):
-        versions[str(pk)] = version
-        if edited_at is not None:
-            edited.add(str(pk))
-    units = assignment_units(
-        {
-            task_id
-            for k, o in active
-            if k == BatchOperationKind.BULK_EDIT
-            for task_id, entry in (o.task_snapshots or {}).items()
-            if entry.get("owners")
-        }
-    )
+    kept = _kept_counts(project, active)
 
     out: list[dict[str, Any]] = []
     for kind, obj in page:
         ledger = LEDGERS[kind]
         recorded = ledger.versions(obj)
         undone = obj.status == ledger.undone
-        changed = 0
-        if undone:
-            pass
-        elif kind == BatchOperationKind.BULK_EDIT:
-            changed = len(bulk_edit_touched_ids(obj.task_snapshots or {}, versions, units))
-        elif kind == BatchOperationKind.TEMPLATE:
-            changed = sum(1 for t in recorded if t not in versions or t in edited)
-        else:
-            changed = sum(1 for t, v in recorded.items() if versions.get(t) != v)
+        would_keep = kept.get((kind, obj.pk), 0)
 
         # Authority, then state, then archived: the order every ledger reports in.
         reason = BatchUndoBlockedReason.NONE
@@ -245,7 +229,7 @@ def _describe(
             reason = BatchUndoBlockedReason.ALREADY_UNDONE
         elif project.is_archived:
             reason = BatchUndoBlockedReason.PROJECT_ARCHIVED
-        elif changed >= len(recorded):
+        elif would_keep >= len(recorded):
             reason = BatchUndoBlockedReason.ROWS_CHANGED
 
         actor = getattr(obj, ledger.actor)
@@ -254,7 +238,9 @@ def _describe(
             {
                 "id": obj.pk,
                 "kind": kind,
-                "label": ledger.label(obj),
+                "label": (
+                    ledger.label(obj) if role is not None and role >= ledger.label_floor else ""
+                ),
                 "created_at": getattr(obj, ledger.created),
                 "applied_by": (
                     {"id": actor.pk, "display_name": actor.get_full_name() or actor.username}
@@ -262,7 +248,7 @@ def _describe(
                     else None
                 ),
                 "task_count": len(recorded),
-                "changed_since_count": None if undone else changed,
+                "would_keep_count": None if undone else would_keep,
                 "changed_fields": (
                     bulk_edit_fields(obj.task_snapshots or {})
                     if kind == BatchOperationKind.BULK_EDIT
@@ -275,6 +261,55 @@ def _describe(
             }
         )
     return out
+
+
+def _kept_counts(
+    project: Project, active: list[tuple[str, Any]]
+) -> dict[tuple[str, uuid.UUID], int]:
+    """How many tasks each row's undo would keep, by the rules the undos themselves use.
+
+    Task state is read once for the whole page, so the query count does not depend on how
+    many rows it has.
+    """
+    from trueppm_api.apps.resources.services import assignment_units
+
+    ids = {task_id for k, o in active for task_id in LEDGERS[k].versions(o)}
+    versions: dict[str, int] = {}
+    edited: set[str] = set()
+    live = Task.objects.filter(pk__in=ids, project=project, is_deleted=False)
+    for pk, version, edited_at in live.values_list("pk", "server_version", "edited_at"):
+        versions[str(pk)] = version
+        if edited_at is not None:
+            edited.add(str(pk))
+
+    counts: dict[tuple[str, uuid.UUID], int] = {}
+    edits = [o for k, o in active if k == BatchOperationKind.BULK_EDIT]
+    entries = [item for o in edits for item in (o.task_snapshots or {}).items()]
+    units = assignment_units({task_id for task_id, entry in entries if entry.get("owners")})
+    moved = {t for t, entry in entries if t in versions and versions[t] != entry.get("version")}
+    states = row_states(moved, project.pk)
+    for obj in edits:
+        touched = bulk_edit_touched_ids(obj.task_snapshots or {}, versions, units, states)
+        counts[(BatchOperationKind.BULK_EDIT, obj.pk)] = len(touched)
+
+    deletes: list[tuple[tuple[str, uuid.UUID], int, list[str]]] = []
+    for kind, obj in active:
+        if kind == BatchOperationKind.BULK_EDIT:
+            continue
+        recorded = LEDGERS[kind].versions(obj)
+        if kind == BatchOperationKind.TEMPLATE:
+            unchanged = [t for t in recorded if t in versions and t not in edited]
+        else:
+            unchanged = [t for t, v in recorded.items() if t in versions and versions[t] == v]
+        counts[(kind, obj.pk)] = len(recorded) - len(unchanged)
+        if kind != BatchOperationKind.CLASSIFICATION:
+            deletes.append(((kind, obj.pk), len(recorded), unchanged))
+    # Those undos delete tasks, and a delete takes the task's whole subtree, so they also
+    # keep every unchanged row that has a surviving one below it.
+    spared = rows_whose_deletes_spare_all_others(unchanged for _, _, unchanged in deletes)
+    for (key, total, _), deletable in zip(deletes, spared, strict=True):
+        counts[key] = total - len(deletable)
+    return counts
 
 
 def _undo_result(obj: Any) -> dict[str, int] | None:

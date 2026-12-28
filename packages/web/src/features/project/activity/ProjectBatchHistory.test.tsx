@@ -21,7 +21,7 @@ function op(over: Partial<ProjectBatchOperation> = {}): ProjectBatchOperation {
     created_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     applied_by: { id: 1, display_name: 'Alice' },
     task_count: 3,
-    changed_since_count: 0,
+    would_keep_count: 0,
     changed_fields: ['duration', 'owners'],
     is_undoable: true,
     undo_blocked_reason: '',
@@ -57,6 +57,7 @@ describe('describeBatch / describeBatchState', () => {
     [op({ kind: 'classification' }), 'Changed the classification of 3 tasks'],
     [op({ kind: 'template', label: 'Kitchen' }), 'Applied the template “Kitchen”: 3 tasks'],
     [op({ kind: 'csv_import', label: 'plan.csv' }), 'Imported “plan.csv”: 3 tasks'],
+    [op({ kind: 'csv_import' }), 'Imported a spreadsheet: 3 tasks'],
   ])('names what the batch did', (row, text) => {
     expect(describeBatch(row)).toBe(text);
   });
@@ -73,13 +74,30 @@ describe('describeBatch / describeBatchState', () => {
       expect(describeBatchState(op({ undo_blocked_reason: reason }))).not.toBe('');
     }
     expect(describeBatchState(op())).toBe('');
-    expect(describeBatchState(op({ changed_since_count: 1 }))).toContain('1 of 3 tasks changed');
+  });
+
+  it('says a task was changed only where that is the one reason to keep it', () => {
+    const blocked = { undo_blocked_reason: 'rows_changed' } as const;
+    expect(describeBatchState(op({ would_keep_count: 1 }))).toBe(
+      '1 of 3 tasks changed since and will be kept',
+    );
+    expect(describeBatchState(op(blocked))).toBe(
+      'Every task has changed since, so there is nothing left to undo',
+    );
+    for (const kind of ['paste', 'template', 'csv_import'] as const) {
+      expect(describeBatchState(op({ kind, would_keep_count: 1 }))).toBe(
+        '1 of 3 tasks will be kept: changed since, or above a task that stays',
+      );
+      expect(describeBatchState(op({ kind, ...blocked, task_count: 1 }))).toBe(
+        'Nothing left to undo: the task has changed since or has a task under it that stays',
+      );
+    }
   });
 });
 
 describe('ProjectBatchHistory', () => {
   it('undoes a days-old batch after one confirmation, and says what happened', async () => {
-    serve([op({ changed_since_count: 1 })]);
+    serve([op({ would_keep_count: 1 })]);
     postMock.mockResolvedValue({ data: { undo: { reverted: 2, kept: 1, refused: 0 } } });
     show();
     await userEvent.click(await screen.findByRole('button', { name: /^Undo: Edited 3 tasks/ }));

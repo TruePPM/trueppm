@@ -447,7 +447,7 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
             created_at: bulkEdit.at,
             applied_by: { id: 1, display_name: 'Alice' },
             task_count: bulkEdit.before.length,
-            changed_since_count: undone ? null : 0,
+            would_keep_count: undone ? null : 0,
             changed_fields: ['delivery_mode'],
             is_undoable: reason === '',
             undo_blocked_reason: reason,

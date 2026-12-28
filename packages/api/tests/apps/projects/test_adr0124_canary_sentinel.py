@@ -304,6 +304,7 @@ _REVIEWED_FIELD_TOUCHPOINTS: dict[str, str] = {
     "apps/history/diff_policy.py": "HISTORY_DIFF_PRIVACY_GATED — the gate list itself",
     "apps/csvimport/views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/integrations/http.py": "unrelated: egress-blocked helper named blocked_reason()",
+    "apps/projects/batch_history_views.py": "unrelated: undo_blocked_reason list field",
     "apps/projects/blocker_services.py": "roll-up reads emptiness only; can_read gate lives here",
     "apps/projects/batch_operation_views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/projects/export_bundle.py": "history rows gated per requester (sentinel: bundle)",

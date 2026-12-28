@@ -32,6 +32,14 @@ function tasks(count: number): string {
 /** Fields named before the rest collapse into "and N more". */
 const MAX_FIELDS = 3;
 
+/**
+ * Kinds whose undo deletes tasks. A delete takes the task's whole subtree, so these also
+ * keep an unchanged task that sits above one that stays, and their copy has to say so.
+ */
+function undoDeletes(kind: ProjectBatchOperation['kind']): boolean {
+  return kind === 'paste' || kind === 'template' || kind === 'csv_import';
+}
+
 /** What the batch did, in one line. */
 export function describeBatch(op: ProjectBatchOperation): string {
   switch (op.kind) {
@@ -42,7 +50,7 @@ export function describeBatch(op: ProjectBatchOperation): string {
     case 'template':
       return `Applied the template “${op.label}”: ${tasks(op.task_count)}`;
     case 'csv_import':
-      return `Imported “${op.label}”: ${tasks(op.task_count)}`;
+      return `Imported ${op.label ? `“${op.label}”` : 'a spreadsheet'}: ${tasks(op.task_count)}`;
     case 'bulk_edit': {
       const names = op.changed_fields.map((f) => (f === 'owners' ? 'Owners' : fieldLabel(f)));
       const more = names.length - MAX_FIELDS;
@@ -60,10 +68,12 @@ export function describeBatchState(op: ProjectBatchOperation): string {
       const kept = op.undo_result?.kept ?? 0;
       return `Undone${when}${kept > 0 ? `, ${tasks(kept)} kept` : ''}`;
     }
-    case 'rows_changed':
-      return op.task_count === 1
-        ? 'The task has changed since, so there is nothing left to undo'
-        : 'Every task has changed since, so there is nothing left to undo';
+    case 'rows_changed': {
+      const subject = op.task_count === 1 ? 'The task' : 'Every task';
+      return undoDeletes(op.kind)
+        ? `Nothing left to undo: ${subject.toLowerCase()} has changed since or has a task under it that stays`
+        : `${subject} has changed since, so there is nothing left to undo`;
+    }
     case 'forbidden':
       return 'Undoing this needs the Project Manager role';
     case 'project_archived':
@@ -71,9 +81,10 @@ export function describeBatchState(op: ProjectBatchOperation): string {
     case 'not_completed':
       return 'This didn’t finish, so there is nothing to undo';
     case '':
-      return op.changed_since_count
-        ? `${op.changed_since_count} of ${tasks(op.task_count)} changed since and will be kept`
-        : '';
+      if (!op.would_keep_count) return '';
+      return undoDeletes(op.kind)
+        ? `${op.would_keep_count} of ${tasks(op.task_count)} will be kept: changed since, or above a task that stays`
+        : `${op.would_keep_count} of ${tasks(op.task_count)} changed since and will be kept`;
   }
 }
 
@@ -189,8 +200,8 @@ function BatchRow({
       : [describeBatchState(op), offered && demoReadOnly ? DEMO_DISABLED_NOTE : '']
           .filter(Boolean)
           .join('. ');
-  const wipes = op.kind === 'paste' || op.kind === 'template' || op.kind === 'csv_import';
-  const affected = op.task_count - (op.changed_since_count ?? 0);
+  const wipes = undoDeletes(op.kind);
+  const affected = op.task_count - (op.would_keep_count ?? 0);
 
   const ask = (open: boolean) => {
     nextFocus.current = open ? 'confirm' : 'undo';

@@ -112,14 +112,23 @@ spreadsheet imports. Each row says what the batch did, when, and where it stands
 |---|---|
 | An **Undo** button | You can reverse it. You will be asked once before anything changes |
 | *3 of 12 tasks changed since and will be kept* | An undo reverses the other nine and leaves those three alone |
-| *Every task has changed since* | There is nothing left to undo, so no button is shown |
+| *3 of 12 tasks will be kept: changed since, or above a task that stays* | The same, for a paste, template or import. Undoing one of these removes tasks, and a task cannot be removed without everything under it |
+| *Nothing left to undo*, or *Every task has changed since* | An undo would keep every task, so no button is shown |
 | *Undone 2h ago* | Someone has already reversed it |
 | *Undoing this needs the Project Manager role* | You can see the batch but not reverse it |
 | *The project is archived* | Unarchive the project first |
 
 An undo never overwrites newer work: a task that anyone has edited since keeps all of its
-current values. Project Managers and Owners see who made each batch; other roles see only
-their own name. Batches stay listed for 30 days unless your administrator changes
+current values. "Changed" does not always mean by a person. When a phase's status follows
+its tasks, a paste, an import or a classification change counts that phase as changed and
+keeps it; a bulk edit does so only if it had set the phase's status itself.
+
+Start dates you accept from the [unscheduled strip](/features/schedule/editing/#put-an-unscheduled-task-on-the-timeline)
+will be listed as a bulk edit.
+
+Project Managers and Owners see who made each batch; other roles see only
+their own name, and roles below Resource Manager do not see the name of an imported file.
+Batches stay listed for 30 days unless your administrator changes
 [the retention window](/administration/retention/).
 
 Moves, indents and groupings are not listed here. They undo one step at a time from the

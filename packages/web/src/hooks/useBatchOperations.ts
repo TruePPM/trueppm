@@ -8,15 +8,15 @@ import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
  * Server-recorded operation ledgers, mirroring `useUndoTemplateApplication`
  * (`useProjectTemplates.ts`) exactly: POST an empty body to the operation's own
  * `/undo/` action, get back how many rows reverted vs. how many were kept because
- * a person touched them since. Idempotent — undoing an already-undone operation
- * is a 400 the caller should treat as "nothing left to do", not retry.
+ * they changed since. Undoing an already-undone operation is a 400, and so is an undo
+ * that would reverse nothing; the second leaves the undo available.
  */
 
 export interface UndoSummary {
   /** Rows the paste/import undo deleted, or the cascade undo reverted. */
   deleted?: number;
   reverted?: number;
-  /** Rows skipped because a person touched them since the original write. */
+  /** Rows skipped because they changed since the original write, or sit above one that stays. */
   kept: number;
   /** Bulk edit only: rows a rule no longer lets go back to their earlier values. */
   refused?: number;
@@ -169,7 +169,7 @@ export function describeUndo(undo: UndoSummary): string {
     return `Undone — ${verb} ${count} ${rowWord}, kept ${undo.kept} ${keptWord} (changed since, or above a row that stays).`;
   }
   if (undo.kept > 0) {
-    return `Undone — ${verb} ${count} ${rowWord}, kept ${undo.kept} you'd already touched.`;
+    return `Undone — ${verb} ${count} ${rowWord}, kept ${undo.kept} changed since.`;
   }
   return `Undone — ${verb} ${count} ${rowWord}.`;
 }

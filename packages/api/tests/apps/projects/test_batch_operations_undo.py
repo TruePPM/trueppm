@@ -432,7 +432,9 @@ def test_cascade_undo_skips_a_row_reclassified_since(
     undo_resp = owner_client.post(
         f"/api/v1/cascade-classification-operations/{operation.pk}/undo/", {}, format="json"
     )
-    assert undo_resp.data["undo"] == {"reverted": 0, "kept": 1}
+    assert undo_resp.status_code == 400, "it would reverse nothing"
+    operation.refresh_from_db()
+    assert operation.undone_at is None, "the refused undo stays available"
     root.refresh_from_db()
     assert root.delivery_mode == "kanban"
 
