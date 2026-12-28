@@ -12201,7 +12201,7 @@
         "/api/v1/me/pinned/": {
             "get": {
                 "operationId": "v1_me_pinned_list",
-                "description": "Returns **only the requesting user's own** pins, most recently pinned first. There is no parameter that selects another user, and no endpoint anywhere reports who pinned an item or how many users pinned it. A pin is a private wayfinding preference.",
+                "description": "Returns **only the requesting user's own** pins, in the order they arranged them. Pins never arranged come after those, most recently pinned first. There is no parameter that selects another user, and no endpoint anywhere reports who pinned an item or how many users pinned it. A pin is a private wayfinding preference.",
                 "summary": "List the requesting user's pinned projects and programs",
                 "tags": [
                     "me"
@@ -12258,6 +12258,165 @@
                         }
                     }
                 }
+            }
+        },
+        "/api/v1/me/pinned/reorder/": {
+            "post": {
+                "operationId": "v1_me_pinned_reorder_create",
+                "description": "Places the pinned item `id` directly before or after another of the caller's own pins, or last. Send exactly one of `before_id`, `after_id` or `to_end: true`. The server computes the order and returns the whole list. An `id` the caller has not pinned is a 404; an anchor they have not pinned is a 400. The order is private to the caller.",
+                "summary": "Move one of the requesting user's pins",
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PinReorderRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PinReorderRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PinReorderRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/PinnedItem"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                                    "example": "Request body must be a JSON object."
+                                                },
+                                                "code": {
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                                    "example": "invalid_body"
+                                                }
+                                            },
+                                            "additionalProperties": {
+                                                "$ref": "#/components/schemas/ValidationErrorDetail"
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Not exactly one anchor, a malformed id, or an anchor the caller has not pinned."
+                    },
+                    "404": {
+                        "description": "`id` is not one of the caller's pins."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ]
             }
         },
         "/api/v1/me/recent-projects/": {
@@ -100890,6 +101049,34 @@
                     "detail"
                 ]
             },
+            "PinReorderRequest": {
+                "type": "object",
+                "description": "Body of ``POST /me/pinned/reorder/`` (ADR-1740): one pin and exactly one anchor.\n\nEvery id is the ``id`` a ``GET /me/pinned/`` row carries, that is the pinned project\nor program. Those are UUIDs, so one id names one row whichever kind it is.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The pinned project or program to move."
+                    },
+                    "before_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Place it directly before this pinned item."
+                    },
+                    "after_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Place it directly after this pinned item."
+                    },
+                    "to_end": {
+                        "type": "boolean",
+                        "description": "True places it last."
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            },
             "PinnedItem": {
                 "type": "object",
                 "description": "One entry in ``GET /me/pinned/`` (and its deprecated ``/auth/me/pinned/`` alias).\n\nA project or a program (#2390).\n\nA merged shape rather than two lists: the rail renders one flat jump group,\nand ``kind`` is what the client switches on for the route and the glyph.\n\n``pinned_at`` appears on this serializer and nowhere else. It is the caller's\nown timestamp on their own pin; putting it on a shared Project/Program\npayload would make \"she hasn't pinned it in weeks\" expressible to a\nteammate, which ADR-0627 §D5 forecloses.",
@@ -100919,6 +101106,11 @@
                     "pinned_at": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "position": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The caller's manual rank, 1 first. Null until the caller arranges their pins; unarranged pins come after arranged ones, most recently pinned first."
                     }
                 },
                 "required": [
@@ -100927,6 +101119,7 @@
                     "kind",
                     "name",
                     "pinned_at",
+                    "position",
                     "program_id",
                     "program_name"
                 ]
@@ -105061,6 +105254,17 @@
                         "description": "Whether **the requesting user** has pinned this (#2390, ADR-0627).\n\nBound positionally to ``request.user`` by the viewset's ``Exists()``\nannotation — there is no parameter, and no code path, by which a caller\ncan ask whether *someone else* pinned it. That is the whole privacy\ndesign: this field can answer \"did I pin it\", never \"who pinned it\" or\n\"how many pinned it\" (ADR-0627 §D5). ``pinned_at`` is deliberately absent\nhere and lives only on the owner's own ``GET /me/pinned/``, because a\nrecency timestamp on a shared payload is what would make \"she hasn't\npinned it in weeks\" expressible.\n\nNote this is the *opposite* privacy semantics from ``TaskNote.pinned`` /\n``TaskAttachment.is_pinned``, which are shared curation any project\nwriter may toggle (ADR-0627 §D1.1). Do not reason by analogy between them.\n\nDefaults to ``False`` rather than ``None`` when unannotated: a missing\nannotation should render an unpinned star, not a broken toggle.",
                         "readOnly": true
                     },
+                    "program_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The program's name, or null when there is none or it is not the caller's to see.\n\nA project member always sees it, as in ``program_detail``. A caller who sees the\nproject only through WORKSPACE visibility gets it only if they could see the\nprogram itself (ADR-1434 §4).",
+                        "readOnly": true
+                    },
+                    "can_open_program": {
+                        "type": "boolean",
+                        "description": "Whether the caller's own program membership lets them use the program's pages.\n\nProject membership does not reach the program (ADR-0070), so a client that links\nthe program from a project row must ask this first. It is membership and not\n\"the program record is readable\": a WORKSPACE program's record is, but its\noverview, project list and backlog refuse a non-member (ADR-1434). False for a\nproject with no program.",
+                        "readOnly": true
+                    },
                     "overdue_count": {
                         "type": "integer",
                         "nullable": true,
@@ -105147,6 +105351,7 @@
                     "at_risk_count",
                     "calendar_source",
                     "can_author",
+                    "can_open_program",
                     "can_subscribe_live",
                     "can_undo_batch_operations",
                     "default_delivery_mode",
@@ -105197,6 +105402,7 @@
                     "open_task_count",
                     "overdue_count",
                     "percent_complete",
+                    "program_name",
                     "server_date",
                     "server_version",
                     "start_date",
@@ -106672,6 +106878,17 @@
                         "description": "Whether **the requesting user** has pinned this (#2390, ADR-0627).\n\nBound positionally to ``request.user`` by the viewset's ``Exists()``\nannotation — there is no parameter, and no code path, by which a caller\ncan ask whether *someone else* pinned it. That is the whole privacy\ndesign: this field can answer \"did I pin it\", never \"who pinned it\" or\n\"how many pinned it\" (ADR-0627 §D5). ``pinned_at`` is deliberately absent\nhere and lives only on the owner's own ``GET /me/pinned/``, because a\nrecency timestamp on a shared payload is what would make \"she hasn't\npinned it in weeks\" expressible.\n\nNote this is the *opposite* privacy semantics from ``TaskNote.pinned`` /\n``TaskAttachment.is_pinned``, which are shared curation any project\nwriter may toggle (ADR-0627 §D1.1). Do not reason by analogy between them.\n\nDefaults to ``False`` rather than ``None`` when unannotated: a missing\nannotation should render an unpinned star, not a broken toggle.",
                         "readOnly": true
                     },
+                    "program_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The program's name, or null when there is none or it is not the caller's to see.\n\nA project member always sees it, as in ``program_detail``. A caller who sees the\nproject only through WORKSPACE visibility gets it only if they could see the\nprogram itself (ADR-1434 §4).",
+                        "readOnly": true
+                    },
+                    "can_open_program": {
+                        "type": "boolean",
+                        "description": "Whether the caller's own program membership lets them use the program's pages.\n\nProject membership does not reach the program (ADR-0070), so a client that links\nthe program from a project row must ask this first. It is membership and not\n\"the program record is readable\": a WORKSPACE program's record is, but its\noverview, project list and backlog refuse a non-member (ADR-1434). False for a\nproject with no program.",
+                        "readOnly": true
+                    },
                     "overdue_count": {
                         "type": "integer",
                         "nullable": true,
@@ -106827,6 +107044,7 @@
                     "at_risk_count",
                     "calendar_source",
                     "can_author",
+                    "can_open_program",
                     "can_subscribe_live",
                     "can_undo_batch_operations",
                     "data_date",
@@ -106881,6 +107099,7 @@
                     "overdue_count",
                     "percent_complete",
                     "program_detail",
+                    "program_name",
                     "recalculated_at",
                     "retired_key_count",
                     "schedule_failed_at",
@@ -109840,6 +110059,17 @@
                         "description": "Whether **the requesting user** has pinned this (#2390, ADR-0627).\n\nBound positionally to ``request.user`` by the viewset's ``Exists()``\nannotation — there is no parameter, and no code path, by which a caller\ncan ask whether *someone else* pinned it. That is the whole privacy\ndesign: this field can answer \"did I pin it\", never \"who pinned it\" or\n\"how many pinned it\" (ADR-0627 §D5). ``pinned_at`` is deliberately absent\nhere and lives only on the owner's own ``GET /me/pinned/``, because a\nrecency timestamp on a shared payload is what would make \"she hasn't\npinned it in weeks\" expressible.\n\nNote this is the *opposite* privacy semantics from ``TaskNote.pinned`` /\n``TaskAttachment.is_pinned``, which are shared curation any project\nwriter may toggle (ADR-0627 §D1.1). Do not reason by analogy between them.\n\nDefaults to ``False`` rather than ``None`` when unannotated: a missing\nannotation should render an unpinned star, not a broken toggle.",
                         "readOnly": true
                     },
+                    "program_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The program's name, or null when there is none or it is not the caller's to see.\n\nA project member always sees it, as in ``program_detail``. A caller who sees the\nproject only through WORKSPACE visibility gets it only if they could see the\nprogram itself (ADR-1434 §4).",
+                        "readOnly": true
+                    },
+                    "can_open_program": {
+                        "type": "boolean",
+                        "description": "Whether the caller's own program membership lets them use the program's pages.\n\nProject membership does not reach the program (ADR-0070), so a client that links\nthe program from a project row must ask this first. It is membership and not\n\"the program record is readable\": a WORKSPACE program's record is, but its\noverview, project list and backlog refuse a non-member (ADR-1434). False for a\nproject with no program.",
+                        "readOnly": true
+                    },
                     "overdue_count": {
                         "type": "integer",
                         "nullable": true,
@@ -109933,6 +110163,7 @@
                     "at_risk_count",
                     "calendar_source",
                     "can_author",
+                    "can_open_program",
                     "can_subscribe_live",
                     "can_undo_batch_operations",
                     "default_delivery_mode",
@@ -109983,6 +110214,7 @@
                     "open_task_count",
                     "overdue_count",
                     "percent_complete",
+                    "program_name",
                     "server_date",
                     "server_version",
                     "skipped_links",

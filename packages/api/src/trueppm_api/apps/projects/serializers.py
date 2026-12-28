@@ -964,6 +964,9 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # (retrieve/create) so no per-row query is triggered.
     open_task_count = serializers.SerializerMethodField()
     is_pinned = serializers.SerializerMethodField()
+    # What a project row may print and link for its program (ADR-1740, #558).
+    program_name = serializers.SerializerMethodField()
+    can_open_program = serializers.SerializerMethodField()
     # Per-project overdue / at-risk task counts (#560) — annotated only on the
     # program-projects list branch (``GET /programs/{id}/projects/``) so the
     # Projects tab reads like a standup dashboard. ``None`` on every other path
@@ -1298,6 +1301,8 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "show_cost_on_share_links",
             "open_task_count",
             "is_pinned",
+            "program_name",
+            "can_open_program",
             "overdue_count",
             "at_risk_count",
             # Caller's own role on this project (ADR-0186 §F, #504). Read-only,
@@ -1568,6 +1573,46 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         annotation should render an unpinned star, not a broken toggle.
         """
         return bool(getattr(obj, "is_pinned", False))
+
+    def get_can_open_program(self, obj: Any) -> bool:
+        """Whether the caller's own program membership lets them use the program's pages.
+
+        Project membership does not reach the program (ADR-0070), so a client that links
+        the program from a project row must ask this first. It is membership and not
+        "the program record is readable": a WORKSPACE program's record is, but its
+        overview, project list and backlog refuse a non-member (ADR-1434). False for a
+        project with no program.
+        """
+        if not obj.program_id:
+            return False
+        annotated = getattr(obj, "_can_open_program", None)
+        if annotated is not None:
+            return bool(annotated)
+        from trueppm_api.apps.access.permissions import effective_program_role
+
+        # Paths with no annotation (a create response). Cached per request and program.
+        request = self.context.get("request")
+        return request is not None and effective_program_role(request, obj.program_id) is not None
+
+    def get_program_name(self, obj: Any) -> str | None:
+        """The program's name, or null when there is none or it is not the caller's to see.
+
+        A project member always sees it, as in ``program_detail``. A caller who sees the
+        project only through WORKSPACE visibility gets it only if they could see the
+        program itself (ADR-1434 §4).
+        """
+        from trueppm_api.apps.projects.models import Visibility
+
+        program = program_of(obj)
+        if program is None or program.is_deleted:
+            return None
+        if (
+            _is_workspace_non_member_read(self.context, obj)
+            and program.visibility != Visibility.WORKSPACE
+            and not self.get_can_open_program(obj)
+        ):
+            return None
+        return program.name
 
     def get_open_task_count(self, obj: Project) -> int | None:
         """Count of non-deleted, not-yet-COMPLETE tasks — annotated only on the
@@ -3053,6 +3098,9 @@ WORKSPACE_NON_MEMBER_PROJECT_FIELDS: frozenset[str] = frozenset(
         # ``ProjectDetailSerializer.get_program_detail``.
         "program",
         "program_detail",
+        # Applies the same rule to itself: null when the name is not the caller's to see.
+        "program_name",
+        "can_open_program",
         # The caller's own facts about the row.
         "my_role",
         "my_role_label",

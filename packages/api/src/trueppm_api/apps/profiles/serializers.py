@@ -267,6 +267,42 @@ class PinnedItemSerializer(serializers.Serializer[Any]):
     program_id = serializers.CharField(allow_null=True)
     program_name = serializers.CharField(allow_null=True)
     pinned_at = serializers.DateTimeField()
+    # Owner-only for the same reason as ``pinned_at`` (ADR-1740).
+    position = serializers.IntegerField(
+        allow_null=True,
+        help_text=(
+            "The caller's manual rank, 1 first. Null until the caller arranges their pins; "
+            "unarranged pins come after arranged ones, most recently pinned first."
+        ),
+    )
+
+
+class PinReorderSerializer(serializers.Serializer[Any]):
+    """Body of ``POST /me/pinned/reorder/`` (ADR-1740): one pin and exactly one anchor.
+
+    Every id is the ``id`` a ``GET /me/pinned/`` row carries, that is the pinned project
+    or program. Those are UUIDs, so one id names one row whichever kind it is.
+    """
+
+    id = serializers.UUIDField(help_text="The pinned project or program to move.")
+    before_id = serializers.UUIDField(
+        required=False, help_text="Place it directly before this pinned item."
+    )
+    after_id = serializers.UUIDField(
+        required=False, help_text="Place it directly after this pinned item."
+    )
+    to_end = serializers.BooleanField(required=False, help_text="True places it last.")
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Require exactly one anchor; ``to_end: false`` counts as not given."""
+        given = [k for k in ("before_id", "after_id") if k in attrs]
+        if attrs.get("to_end"):
+            given.append("to_end")
+        if len(given) != 1:
+            raise serializers.ValidationError(
+                "Provide exactly one of before_id, after_id, or to_end."
+            )
+        return attrs
 
 
 # ---------------------------------------------------------------------------

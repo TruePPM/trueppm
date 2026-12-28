@@ -13,6 +13,7 @@ from typing import Any, cast
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -20,12 +21,13 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.access.permissions import IsProjectMember, McpReadableViewMixin, McpScope
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.profiles import services
+from trueppm_api.apps.profiles import pin_order, services
 from trueppm_api.apps.profiles.models import UserPin, UserProfile
 from trueppm_api.apps.profiles.serializers import (
     ApplySeedRequestSerializer,
     GettingStartedSerializer,
     PinnedItemSerializer,
+    PinReorderSerializer,
     ProjectViewsErrorSerializer,
     ProjectViewSetSerializer,
     ProjectViewsPatchSerializer,
@@ -96,8 +98,9 @@ class MyProfileView(APIView):
 class MyPinnedView(APIView):
     """GET ``/api/v1/me/pinned/`` — the caller's own pinned items (#2390).
 
-    Returns projects and programs in one merged, most-recently-pinned-first list
-    so the rail can render its single flat jump group without two round-trips.
+    Returns projects and programs in one merged list, in the caller's own order
+    (ADR-1740), so the rail can render its single flat jump group without two
+    round-trips.
 
     **Self-scoped by construction.** The queryset filters on ``request.user`` and
     takes no user parameter, so there is no shape of this request that returns
@@ -112,7 +115,8 @@ class MyPinnedView(APIView):
     @extend_schema(
         summary="List the requesting user's pinned projects and programs",
         description=(
-            "Returns **only the requesting user's own** pins, most recently "
+            "Returns **only the requesting user's own** pins, in the order they "
+            "arranged them. Pins never arranged come after those, most recently "
             "pinned first. There is no parameter that selects another user, and "
             "no endpoint anywhere reports who pinned an item or how many users "
             "pinned it. A pin is a private wayfinding preference."
@@ -120,14 +124,66 @@ class MyPinnedView(APIView):
         responses={200: PinnedItemSerializer(many=True)},
     )
     def get(self, request: Request) -> Response:
+        return _pinned_response(cast(User, request.user))
+
+
+class MyPinnedReorderView(IdempotencyMixin, APIView):
+    """POST ``/api/v1/me/pinned/reorder/`` — move one of the caller's own pins (ADR-1740).
+
+    The body names a pin and an anchor, never a number: the rank is computed here under
+    a lock on the caller's pins, so two tabs moving pins at once cannot interleave.
+
+    **Self-scoped by construction**, like :class:`MyPinnedView`: every id is looked up
+    among ``request.user``'s pins. An id that is not one of them is a 404 with the same
+    body whether another person pinned it, nobody did, or it does not exist, so the
+    endpoint cannot be used to ask who pinned what (ADR-0627 §D5).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Move one of the requesting user's pins",
+        description=(
+            "Places the pinned item `id` directly before or after another of the "
+            "caller's own pins, or last. Send exactly one of `before_id`, `after_id` "
+            "or `to_end: true`. The server computes the order and returns the whole "
+            "list. An `id` the caller has not pinned is a 404; an anchor they have "
+            "not pinned is a 400. The order is private to the caller."
+        ),
+        request=PinReorderSerializer,
+        responses={
+            200: PinnedItemSerializer(many=True),
+            400: validation_envelope_400(
+                "Not exactly one anchor, a malformed id, or an anchor the caller has not pinned."
+            ),
+            404: OpenApiResponse(description="`id` is not one of the caller's pins."),
+        },
+    )
+    def post(self, request: Request) -> Response:
         user = cast(User, request.user)
-        pins = (
-            UserPin.objects.filter(user=user)
-            .select_related("project", "project__program", "program")
-            .order_by("-pinned_at")
-        )
-        items = [item for pin in pins if (item := _pinned_item(pin)) is not None]
-        return Response(PinnedItemSerializer(items, many=True).data)
+        body = PinReorderSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        try:
+            pin_order.reorder_pin(
+                user,
+                data["id"],
+                before_id=data.get("before_id"),
+                after_id=data.get("after_id"),
+            )
+        except pin_order.PinNotFound as exc:
+            raise NotFound("That item is not one of your pins.") from exc
+        except pin_order.PinAnchorInvalid as exc:
+            raise ValidationError({exc.field: [exc.message]}) from exc
+        return _pinned_response(user)
+
+
+def _pinned_response(user: User) -> Response:
+    """The caller's pins in their own order; the one body both pin routes return."""
+    items = [
+        item for pin in pin_order.ordered_pins(user) if (item := _pinned_item(pin)) is not None
+    ]
+    return Response(PinnedItemSerializer(items, many=True).data)
 
 
 #: ``/auth/me/pinned/`` was the only per-user collection under ``/auth/me/``; every
@@ -182,6 +238,7 @@ def _pinned_item(pin: UserPin) -> dict[str, Any] | None:
             "program_id": str(program.pk) if program is not None else None,
             "program_name": program.name if program is not None else None,
             "pinned_at": pin.pinned_at,
+            "position": pin.position,
         }
     owning_program = pin.program
     if owning_program is None:
@@ -194,6 +251,7 @@ def _pinned_item(pin: UserPin) -> dict[str, Any] | None:
         "program_id": None,
         "program_name": None,
         "pinned_at": pin.pinned_at,
+        "position": pin.position,
     }
 
 

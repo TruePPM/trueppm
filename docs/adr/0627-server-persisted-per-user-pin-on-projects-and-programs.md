@@ -690,7 +690,7 @@ than no hint.
 
 | Design section | Why deferred |
 |---|---|
-| §4.1 manual drag order inside the rail group (`position` column) | New nullable column + migration + a drag-and-drop surface. Independent of everything above; `pinned_at desc` is the design's own documented fallback |
+| §4.1 manual drag order inside the rail group (`position` column) | **Shipped by [ADR-1740](1740-manual-pin-order-work-grouping-and-program-links.md) (#2663)** as Move up / Move down on the Work page over a server-computed `position`, without drag. `pinned_at desc` stays the order of pins nobody has arranged |
 | §4.5 location-picker pinned group + `indicatorOnly` | There is no "Move task to project" picker with pinned grouping in the tree today; adding the prop now would ship an API with no call site |
 | §5.3 bulk-pin summary toast ("Pinned 4 projects · Undo") | No multi-select on any pinnable surface yet |
 | §7.1 offline queue in IndexedDB | Contradicts **D3** (pins are deliberately outside the sync delta). The shipped behavior — an explicit "you're offline" toast — is the D3-consistent one; revisit only if D3 is revisited |

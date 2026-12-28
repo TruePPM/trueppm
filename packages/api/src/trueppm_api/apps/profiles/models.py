@@ -292,6 +292,16 @@ class UserPin(models.Model):
         auto_now_add=True,
         help_text="When the user pinned this item. Never exposed on a shared payload.",
     )
+    # The owner's manual order (ADR-1740). Null = never arranged: those pins sort after
+    # every explicit position, newest first, so nobody's list moves until they move it.
+    # Written only by ``pin_order.reorder_pin``, never from a client-sent number. No
+    # uniqueness constraint: a dense rewrite would trip it row by row, and the ordering
+    # has its own tie-break. Owner-only, like ``pinned_at``.
+    position = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="The owner's manual rank, 1 first. Null = not arranged. Owner-only.",
+    )
 
     class Meta:
         verbose_name = "user pin"

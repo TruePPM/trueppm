@@ -256,7 +256,7 @@ PROGRAM_READERS: dict[str, Callable[[Project], object]] = {
         SimpleNamespace(project=p)
     ),
     "pinned_project": lambda p: _pinned_item(
-        cast(Any, SimpleNamespace(project=p, program=None, pinned_at=None))
+        cast(Any, SimpleNamespace(project=p, program=None, pinned_at=None, position=None))
     ),
     # The class-level guard: every program read the project payload makes, including
     # resolvers no entry above names.

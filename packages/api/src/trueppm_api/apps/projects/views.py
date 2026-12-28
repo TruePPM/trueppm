@@ -67,7 +67,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.utils.urls import replace_query_param
 from rest_framework.views import APIView
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
     CommitmentSlipAuditMixin,
     IsNotTokenAuthenticated,
@@ -2385,7 +2385,18 @@ class ProjectViewSet(
                 user=user,
                 is_deleted=False,
             ).values("role")[:1]
-            qs = qs.annotate(_my_role=Subquery(my_role_sq))
+            qs = qs.annotate(
+                _my_role=Subquery(my_role_sq),
+                # ProjectSerializer.can_open_program; a semi-join, so no fan-out.
+                _can_open_program=Exists(
+                    ProgramMembership.objects.filter(
+                        program=OuterRef("program_id"),
+                        program__is_deleted=False,
+                        user=user,
+                        is_deleted=False,
+                    )
+                ),
+            )
         if self.action == "retrieve":
             # ProjectDetailSerializer.scheduling_calendar composes base + overlay
             # layers (#4170); the base and program tiers are prefetched on the class
