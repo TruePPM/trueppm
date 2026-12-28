@@ -4136,7 +4136,7 @@
         "/api/v1/bulk-edit-operations/{id}/undo/": {
             "post": {
                 "operationId": "v1_bulk_edit_operations_undo_create",
-                "description": "Undo this bulk edit — puts back the values and owners each task had before it, on every task nobody has changed since. A project start date that the edit pulled earlier is not moved back.",
+                "description": "Undo this bulk edit — puts back the values and owners each task had before it, on every task that has not changed since. A project start date that the edit pulled earlier is not moved back.",
                 "parameters": [
                     {
                         "in": "path",
@@ -86538,7 +86538,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Tasks left alone because someone has changed them since."
+                                "description": "Tasks left alone because they have changed or been deleted since."
                             },
                             "refused": {
                                 "type": "integer",
@@ -87392,7 +87392,7 @@
                             "kept": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Rows left as the cascade set them because someone has edited them since."
+                                "description": "Rows left as the cascade set them because they have changed since."
                             }
                         },
                         "required": [

@@ -247,7 +247,7 @@ class CascadeClassificationOperationUndoSerializer(CascadeClassificationOperatio
         undo_summary_schema(
             "What the undo did to the rows this cascade reclassified.",
             reverted="Rows restored to their pre-cascade classification.",
-            kept="Rows left as the cascade set them because someone has edited them since.",
+            kept="Rows left as the cascade set them because they have changed since.",
         )
     )
     def get_undo(self, obj: CascadeClassificationOperation) -> dict[str, int]:
@@ -359,7 +359,7 @@ class BulkEditOperationUndoSerializer(BulkEditOperationSerializer):
         undo_summary_schema(
             "What the undo did to the tasks this edit changed.",
             reverted="Tasks put back to their values and owners from before the edit.",
-            kept="Tasks left alone because someone has changed them since.",
+            kept="Tasks left alone because they have changed or been deleted since.",
             refused=(
                 "Unchanged tasks left alone because a rule no longer allows their earlier "
                 "values, for example a sprint that has closed or a date that would slip "
@@ -399,7 +399,7 @@ class BulkEditOperationViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[B
         },
         description=(
             "Undo this bulk edit — puts back the values and owners each task had before it, "
-            "on every task nobody has changed since. A project start date that the edit "
+            "on every task that has not changed since. A project start date that the edit "
             "pulled earlier is not moved back."
         ),
     )
