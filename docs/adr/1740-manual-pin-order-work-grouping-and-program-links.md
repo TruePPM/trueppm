@@ -53,6 +53,11 @@ number, so two tabs cannot interleave (the ADR-0217 shape).
   lock, so a request that waited can read fresh ranks in a stale order. This one sorts
   after the lock.
 - The list is capped at `TRUEPPM_MAX_USER_PINS` (100), so returning it whole is cheap.
+- **Pins list only what you can open.** A project follows the rule its detail endpoint uses;
+  a program needs membership (§4). A pin left out keeps its row and its rank, so it returns
+  to its place with access. Reorder ranks every stored pin: the moved one lands directly
+  beside its anchor, so the listed order is the one asked for, and `position` skips the
+  number of a pin that is not listed.
 
 Manual order earns its migration over filter-only: ⌘K already finds a pin by name. The gap
 is a stable place for the few items used every day, which a filter cannot give. Jump keys
@@ -97,7 +102,9 @@ A **Group by** select, remembered per browser, default **Program** (the tree as 
   only when this grouping is on.
 - **Pinned** lists what is not pinned under "Everything else", below the Pinned section. A
   row pinned from there stays put until the next visit (ADR-0627 §D14).
-- In both, a row prints its program and has a pin control. The program tree has no pin
+- In both, a row prints its program, and has a pin control when the reader's `my_role` is
+  not null. Pinning needs membership, so a WORKSPACE project the reader is not in (ADR-1434)
+  opens but shows no pin. Every pin control follows this rule. The program tree has no pin
   control: a button is not a valid child of an ARIA tree, and flattening the tree would
   lose arrow-key navigation.
 - Search filters each group and keeps its order. Arranging is off while searching: "up one"
@@ -115,7 +122,8 @@ A **Group by** select, remembered per browser, default **Program** (the tree as 
 
 This is #558's option (a). A program name with `can_open_program: false` is plain text,
 as is a program row whose own `my_role` is null. The demo strip, the header, the v1 browse
-tree and the project settings "Program" tab follow the same rule.
+tree, the `/programs` cards and the settings "Program" tabs follow the same rule. A picker
+or palette, where a row exists only to be opened, leaves the program out instead.
 A project whose program is not in the reader's list now shows under that program's name.
 **Option (b)**, a read-only grant on the program for project members, is **not** decided
 here. It widens who can read program data and stays open on #558. If it is taken,

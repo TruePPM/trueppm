@@ -501,6 +501,10 @@ those, most recently pinned first. Pin and unpin with
 `POST` / `DELETE /api/v1/projects/{id}/pin/` and `/api/v1/programs/{id}/pin/`.
 No parameter selects another user's pins.
 
+Pins list only what the caller can open: a project by the rule `GET /projects/{id}/`
+uses, a program by membership. A pin that is left out keeps its place and returns when
+the caller can open the item again; `position` skips its number meanwhile.
+
 `POST /api/v1/me/pinned/reorder/` moves one of the caller's pins. Send its `id` (the
 project's or program's id, as the list returns it) and exactly one of `before_id`,
 `after_id` or `to_end: true`:

@@ -100,7 +100,7 @@ class MyPinnedView(APIView):
 
     Returns projects and programs in one merged list, in the caller's own order
     (ADR-1740), so the rail can render its single flat jump group without two
-    round-trips.
+    round-trips. Pins list only what the caller can open (``pin_order.openable_pins``).
 
     **Self-scoped by construction.** The queryset filters on ``request.user`` and
     takes no user parameter, so there is no shape of this request that returns
@@ -117,14 +117,16 @@ class MyPinnedView(APIView):
         description=(
             "Returns **only the requesting user's own** pins, in the order they "
             "arranged them. Pins never arranged come after those, most recently "
-            "pinned first. There is no parameter that selects another user, and "
+            "pinned first. Pins list only what the caller can open: a pin whose "
+            "project or program they cannot open is left out, and returns to its "
+            "place when they can. There is no parameter that selects another user, and "
             "no endpoint anywhere reports who pinned an item or how many users "
             "pinned it. A pin is a private wayfinding preference."
         ),
         responses={200: PinnedItemSerializer(many=True)},
     )
     def get(self, request: Request) -> Response:
-        return _pinned_response(cast(User, request.user))
+        return _pinned_response(request)
 
 
 class MyPinnedReorderView(IdempotencyMixin, APIView):
@@ -147,8 +149,9 @@ class MyPinnedReorderView(IdempotencyMixin, APIView):
             "Places the pinned item `id` directly before or after another of the "
             "caller's own pins, or last. Send exactly one of `before_id`, `after_id` "
             "or `to_end: true`. The server computes the order and returns the whole "
-            "list. An `id` the caller has not pinned is a 404; an anchor they have "
-            "not pinned is a 400. The order is private to the caller."
+            "list, less any pin the caller cannot open. An `id` the caller has not "
+            "pinned is a 404; an anchor they have not pinned is a 400. "
+            "The order is private to the caller."
         ),
         request=PinReorderSerializer,
         responses={
@@ -175,13 +178,13 @@ class MyPinnedReorderView(IdempotencyMixin, APIView):
             raise NotFound("That item is not one of your pins.") from exc
         except pin_order.PinAnchorInvalid as exc:
             raise ValidationError({exc.field: [exc.message]}) from exc
-        return _pinned_response(user)
+        return _pinned_response(request)
 
 
-def _pinned_response(user: User) -> Response:
-    """The caller's pins in their own order; the one body both pin routes return."""
+def _pinned_response(request: Request) -> Response:
+    """The pins the caller can open, in their own order; the body every pin route returns."""
     items = [
-        item for pin in pin_order.ordered_pins(user) if (item := _pinned_item(pin)) is not None
+        item for pin in pin_order.openable_pins(request) if (item := _pinned_item(pin)) is not None
     ]
     return Response(PinnedItemSerializer(items, many=True).data)
 
@@ -236,7 +239,11 @@ def _pinned_item(pin: UserPin) -> dict[str, Any] | None:
             "name": project.name,
             "code": None,
             "program_id": str(program.pk) if program is not None else None,
-            "program_name": program.name if program is not None else None,
+            "program_name": (
+                program.name
+                if program is not None and getattr(pin, "program_name_visible", False)
+                else None
+            ),
             "pinned_at": pin.pinned_at,
             "position": pin.position,
         }

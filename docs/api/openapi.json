@@ -12201,7 +12201,7 @@
         "/api/v1/me/pinned/": {
             "get": {
                 "operationId": "v1_me_pinned_list",
-                "description": "Returns **only the requesting user's own** pins, in the order they arranged them. Pins never arranged come after those, most recently pinned first. There is no parameter that selects another user, and no endpoint anywhere reports who pinned an item or how many users pinned it. A pin is a private wayfinding preference.",
+                "description": "Returns **only the requesting user's own** pins, in the order they arranged them. Pins never arranged come after those, most recently pinned first. Pins list only what the caller can open: a pin whose project or program they cannot open is left out, and returns to its place when they can. There is no parameter that selects another user, and no endpoint anywhere reports who pinned an item or how many users pinned it. A pin is a private wayfinding preference.",
                 "summary": "List the requesting user's pinned projects and programs",
                 "tags": [
                     "me"
@@ -12263,7 +12263,7 @@
         "/api/v1/me/pinned/reorder/": {
             "post": {
                 "operationId": "v1_me_pinned_reorder_create",
-                "description": "Places the pinned item `id` directly before or after another of the caller's own pins, or last. Send exactly one of `before_id`, `after_id` or `to_end: true`. The server computes the order and returns the whole list. An `id` the caller has not pinned is a 404; an anchor they have not pinned is a 400. The order is private to the caller.",
+                "description": "Places the pinned item `id` directly before or after another of the caller's own pins, or last. Send exactly one of `before_id`, `after_id` or `to_end: true`. The server computes the order and returns the whole list, less any pin the caller cannot open. An `id` the caller has not pinned is a 404; an anchor they have not pinned is a 400. The order is private to the caller.",
                 "summary": "Move one of the requesting user's pins",
                 "tags": [
                     "me"
@@ -101110,7 +101110,7 @@
                     "position": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "The caller's manual rank, 1 first. Null until the caller arranges their pins; unarranged pins come after arranged ones, most recently pinned first."
+                        "description": "The caller's manual rank, 1 first. Null until the caller arranges their pins; unarranged pins come after arranged ones, most recently pinned first. A number is skipped where a pin is left out of the list."
                     }
                 },
                 "required": [

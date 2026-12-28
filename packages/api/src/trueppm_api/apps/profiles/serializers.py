@@ -272,7 +272,8 @@ class PinnedItemSerializer(serializers.Serializer[Any]):
         allow_null=True,
         help_text=(
             "The caller's manual rank, 1 first. Null until the caller arranges their pins; "
-            "unarranged pins come after arranged ones, most recently pinned first."
+            "unarranged pins come after arranged ones, most recently pinned first. A number "
+            "is skipped where a pin is left out of the list."
         ),
     )
 
