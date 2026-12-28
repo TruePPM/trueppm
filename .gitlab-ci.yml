@@ -850,7 +850,7 @@ scripts:test:
         - scripts/tests/check-release-images.test.sh
         # Brace-merged: GitLab caps a rules:changes list at 50 entries, and this one sat
         # at exactly 50 before the schema-breaking gate joined it.
-        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,tests/on-stop.test.sh,tests/context-nudge.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
+        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,tests/on-stop.test.sh,tests/context-nudge.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,lib/psa-restricted.sh,tests/psa-restricted.test.sh,helm-openshift-values.py,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
         - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh,on-stop.sh,context-nudge.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md,agents/completeness-check.md}"
@@ -906,7 +906,7 @@ scripts:test:
         - scripts/tests/check-release-images.test.sh
         # Brace-merged: GitLab caps a rules:changes list at 50 entries, and this one sat
         # at exactly 50 before the schema-breaking gate joined it.
-        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,tests/on-stop.test.sh,tests/context-nudge.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
+        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,tests/on-stop.test.sh,tests/context-nudge.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,lib/psa-restricted.sh,tests/psa-restricted.test.sh,helm-openshift-values.py,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
         - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh,on-stop.sh,context-nudge.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md,agents/completeness-check.md}"
@@ -946,6 +946,8 @@ scripts:test:
     - bash scripts/tests/gitlab-issues.test.sh
     - bash scripts/tracker-drift-report.sh --self-test
     - bash scripts/tests/helm-netpol-probe.test.sh
+    - bash scripts/tests/psa-restricted.test.sh
+    - python3 scripts/helm-openshift-values.py --self-test
     - bash scripts/tests/helm-celery-probe-overrides.test.sh
     - bash scripts/tests/helm-install-drill-worker-restart-message.test.sh
     - bash scripts/tests/helm-upgrade-leg-version.test.sh
@@ -2213,6 +2215,14 @@ nginx:headers:
   # add it here or the gate goes silent for edits to that input. bash + awk
   # over four files plus two `helm template` renders; seconds, no cluster.
   stage: lint
+  # A fresh clone, not the runner's reused build directory (#3331): this job
+  # once reported a violation in text present in no ref, on files identical to
+  # main's, with nothing left to blame but the checkout. GIT_CLEAN_FLAGS would
+  # not help (the runner default is already -ffdx, and it leaves tracked files
+  # to `checkout`). Scoped to this job, the one that showed the fault; the
+  # failure dump now says whether a future red read committed bytes.
+  variables:
+    GIT_STRATEGY: clone
   image:
     name: alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca
     entrypoint: [""]
@@ -2232,8 +2242,15 @@ nginx:headers:
     # branch contradicting its own values file is visible in the job log instead
     # of costing a chart hunt. Alpine's package is mikefarah v4, same dialect as
     # the pinned binary helm:template downloads.
-    - apk add --no-cache bash grep sed yq
+    - apk add --no-cache bash grep sed yq git
+    # Root's git refuses a checkout owned by another uid ("dubious ownership"),
+    # and who owns it is up to the runner. Refused, both provenance dumps would
+    # compare nothing.
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
   script:
+    # The dumps run only on failure, where a git refusal is easy to miss. Read
+    # HEAD on every run, unsilenced, so a refusal reds the job and says why.
+    - git cat-file -e HEAD:packages/web/nginx.conf
     # Self-test first: this gate's failure mode is a GREEN pipeline over a
     # silently-unhardened deployment path, so "it passed" is not evidence that it
     # can still fail. The self-test replays both #2849 shapes as fixtures.
@@ -5693,7 +5710,7 @@ web:e2e:soak:
   # to refuse. Blocking: a spec that cannot survive 5 runs is not ready to merge.
   #
   # Scope is the diff only. A source change that destabilizes an UNCHANGED spec is
-  # not covered; that is the proactive nightly run in #3547. Runs on MR pipelines
+  # not covered; web:e2e:flake-hunt (nightly) covers that. Runs on MR pipelines
   # only, so it cannot be exercised on main; an MR that edits no spec file does
   # not create it at all.
   stage: test
@@ -5725,6 +5742,51 @@ web:e2e:soak:
       echo "Soaking: $specs"
       # shellcheck disable=SC2086 -- word-splitting the newline-separated list is intended
       npx playwright test $specs --repeat-each=5 --workers=8 --retries=0 --reporter=line
+
+web:e2e:flake-hunt:
+  # The proactive half of the flake ledger (#3547): web:e2e:soak covers only the
+  # specs an MR touches, so an unchanged spec with a latent race is found when it
+  # reds main. Each night this re-runs one quarter of the spec files three times
+  # with retries off and more workers than the 4-core runner has cores (#2752
+  # needed contention, not repetition alone). The quarter rotates by date, so
+  # every spec is selected every four nights; the job log lists tonight's files.
+  # Selection and flags: packages/web/scripts/flake-hunt.mjs.
+  #
+  # allow_failure: a finding is inventory to triage, and must not be confused
+  # with another failure on the shared nightly. --global-timeout (35m) ends
+  # Playwright before the job timeout so the report and artifacts still exist.
+  # web:flaky-ledger records the failures; there is one ledger.
+  #
+  # Scheduled only, so no MR pipeline runs it. Unproven until the first nightly:
+  # that a quarter of the suite fits the budget, what the runner's real core
+  # count is, and the hand-over of the report to web:flaky-ledger.
+  stage: test
+  image: $CI_REGISTRY_IMAGE/playwright-base:$PLAYWRIGHT_BASE_TAG
+  needs:
+    - job: ci:mirror-playwright-base
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+  allow_failure: true
+  timeout: 45m
+  cache:
+    <<: *web-cache
+    policy: pull
+  before_script:
+    - *retry-fn
+    - cd packages/web
+    - retry npm ci --prefer-offline --no-audit --no-fund --quiet
+  script:
+    - npm run build
+    - node scripts/flake-hunt.mjs
+  artifacts:
+    when: always
+    paths:
+      - packages/web/flake-hunt-report.json
+      - packages/web/flake-hunt-junit.xml
+    reports:
+      junit: packages/web/flake-hunt-junit.xml
+    expire_in: 14 days
 
 web:e2e:report:
   # Stitches the per-shard blob reports into one HTML report. Runs even when a
@@ -5776,8 +5838,8 @@ web:flaky-ledger:
   # a job-level retry — the same job failed and then succeeded for one sha (#2754).
   # Both land in one append-only JSONL ledger, carried between pipelines by
   # downloading the previous main run's artifact (artifacts are per-pipeline, so
-  # there is no other place for it to live). Schema and the contract the nightly
-  # --repeat-each run (#3547) must follow: docs/harness/flaky-ledger.md.
+  # there is no other place for it to live). It also records the failures of the
+  # nightly web:e2e:flake-hunt run. Schema: docs/harness/flaky-ledger.md.
   #
   # main-only and fail-soft (allow_failure + the script never exits non-zero): a
   # ledger problem must never red the merge train. Because it is main-only it can
@@ -5797,6 +5859,9 @@ web:flaky-ledger:
     - job: web:e2e:report
       artifacts: true
       optional: true
+    - job: web:e2e:flake-hunt
+      artifacts: true
+      optional: true
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
   allow_failure: true
@@ -5807,6 +5872,7 @@ web:flaky-ledger:
         "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/main/raw/packages/web/flaky-ledger.jsonl?job=web:flaky-ledger" \
         || { echo "No prior ledger (first run, or expired); starting empty."; : > flaky-ledger.jsonl; }
     - CI_JOB_NAME=web:e2e:report node scripts/flaky-ledger.mjs record-report flaky-report.json flaky-ledger.jsonl
+    - CI_JOB_NAME=web:e2e:flake-hunt node scripts/flaky-ledger.mjs record-repeat flake-hunt-report.json flaky-ledger.jsonl
     - node scripts/flaky-ledger.mjs scan-retries flaky-ledger.jsonl
   artifacts:
     when: always

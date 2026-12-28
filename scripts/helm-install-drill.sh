@@ -12,7 +12,7 @@
 #   4. the settings.prod boot guards fail CLOSED — a deploy missing SECRET_KEY
 #      does not start (negative probe).
 #
-# DRILL_LEG (#3941) selects which of five legs runs:
+# DRILL_LEG (#3941) selects which of six legs runs:
 #   install (default) — `helm install` the HEAD chart straight from a clean
 #     cluster, as above. This is the leg the `helm:install` CI job runs on
 #     every MR and main push.
@@ -121,6 +121,14 @@
 #     shape the chart's render rejects) did. The `helm:walkthrough` CI job
 #     runs this leg on MRs and main pushes that touch the chart, this script,
 #     or deployment.md, and on the nightly schedule.
+#   restricted (#3733): the walkthrough leg's cluster, datastores and checks,
+#     installed with openshift.md's documented values into a namespace that
+#     ENFORCES Pod Security Admission `restricted`. A PARTIAL proxy for
+#     OpenShift's restricted-v2 SCC: it proves the pods' securityContext fields
+#     pass the restricted profile and that the chart boots under a UID that is
+#     not the image's own. It does NOT run an SCC: no UID range is assigned or
+#     validated (the drill sets RESTRICTED_SCC_UID itself to stand in for the
+#     assignment), and there is no Route conversion, SELinux or OpenShift router.
 #
 # The api/web images are built per-commit by ci:build-deploy-images (#2284) and
 # tagged $CI_COMMIT_SHA, so this drills the HEAD chart against the SAME commit's
@@ -161,6 +169,15 @@ DRILL_LEG="${DRILL_LEG:-install}"
 LEG_UPGRADE="upgrade"
 LEG_WALKTHROUGH="walkthrough"
 LEG_DEMO_UPGRADE="demo-upgrade"
+LEG_RESTRICTED="restricted"
+# The UID/fsGroup the restricted leg injects where OpenShift's SCC would assign
+# one from the namespace's range (#3733). Any large id no image declares will do.
+RESTRICTED_SCC_UID="${RESTRICTED_SCC_UID:-1000720000}"
+OPENSHIFT_DOC="${OPENSHIFT_DOC:-packages/website/src/content/docs/administration/openshift.md}"
+# Both legs install into the named namespace against "managed" datastores.
+uses_walkthrough_setup() { [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ] || [ "$DRILL_LEG" = "$LEG_RESTRICTED" ]; }
+# Extra `kubectl run` args for the drill's own throwaway pods (restricted leg only).
+PROBE_POD_ARGS=()
 # The --set value every manual `helm install`/`helm upgrade` below uses to wire
 # the chart's envFrom to the same trueppm-env Secret the chart creates.
 ENVFROM_SECRET_SET='envFrom[0].secretRef.name=trueppm-env'
@@ -944,9 +961,11 @@ EOF
   # the kind node directly: this path is on that container's filesystem, not
   # this job's, the same dind-remote-daemon distinction
   # sync_checkout_to_daemon (scripts/dev-demo-compose-drill.sh) exists for.
-  log "pre-creating the media hostPath directory on the kind node, owned by 1000:1000 (fsGroup does not reach hostPath)"
+  local media_uid=1000
+  [ "$DRILL_LEG" != "$LEG_RESTRICTED" ] || media_uid="$RESTRICTED_SCC_UID"
+  log "pre-creating the media hostPath directory on the kind node, owned by ${media_uid} (fsGroup does not reach hostPath)"
   docker exec "${CLUSTER}-control-plane" mkdir -p /tmp/trueppm-media-walkthrough-drill
-  docker exec "${CLUSTER}-control-plane" chown 1000:1000 /tmp/trueppm-media-walkthrough-drill
+  docker exec "${CLUSTER}-control-plane" chown "${media_uid}:${media_uid}" /tmp/trueppm-media-walkthrough-drill
 
   log "pre-creating a static RWX PersistentVolume for ${WALKTHROUGH_NAMESPACE}/${media_claim} — kind's default StorageClass cannot satisfy ReadWriteMany (#4027)"
   kubectl apply -f - <<PVEOF
@@ -968,6 +987,58 @@ spec:
     namespace: ${WALKTHROUGH_NAMESPACE}
     name: ${media_claim}
 PVEOF
+}
+
+# ---- restricted leg: enforce PSA, then check what would be admitted (#3733) --
+# Runs after setup_walkthrough_datastores(): the namespace exists, and the
+# datastore stand-in sits in its own unlabeled namespace, as a managed service
+# would sit outside the cluster's policy.
+setup_restricted_namespace() {
+  . "$(dirname "${BASH_SOURCE[0]}")/lib/psa-restricted.sh"
+  local helper render
+  helper="$(dirname "${BASH_SOURCE[0]}")/helm-openshift-values.py"
+  render=/tmp/restricted-render.yaml
+  python3 "$helper" values "$OPENSHIFT_DOC" >/tmp/openshift-values.yaml
+  python3 "$helper" datastores "$OPENSHIFT_DOC" >/tmp/openshift-datastore-values.yaml
+  cat >/tmp/openshift-scc-standin.yaml <<EOF
+# Drill-only: what OpenShift's SCC would inject at admission. Not an operator value.
+podSecurityContext:
+  runAsUser: ${RESTRICTED_SCC_UID}
+  fsGroup: ${RESTRICTED_SCC_UID}
+EOF
+
+  log "enforcing Pod Security Admission restricted on ${WALKTHROUGH_NAMESPACE}"
+  psa_enforce_namespace "$WALKTHROUGH_NAMESPACE"
+  psa_assert_enforced "$WALKTHROUGH_NAMESPACE" "$API_IMAGE" \
+    || fail "PodSecurity restricted is not being enforced (#3733)"
+
+  log "server-side dry run: the chart with exactly the documented OpenShift values"
+  helm template "$RELEASE" "$CHART" --namespace "$WALKTHROUGH_NAMESPACE" \
+    -f "${CHART}/values-prod.yaml" -f /tmp/openshift-values.yaml -f "$WALKTHROUGH_VALUES_FILE" \
+    --set image.tag="$RELEASE_IMAGE_TAG" >"$render"
+  # The documented nulls must DELETE the chart's fixed ids, which PSA would not
+  # object to but restricted-v2 refuses.
+  if grep -nE '^[[:space:]]*(runAsUser|runAsGroup|fsGroup):' "$render" >&2; then
+    fail "the documented OpenShift values still render a fixed UID/GID (#3733)"
+  fi
+  psa_assert_admissible "$WALKTHROUGH_NAMESPACE" "$render" \
+    || fail "the documented OpenShift values are not admissible under restricted"
+
+  log "server-side dry run: the bundled datastore subcharts with their documented empty-string ids"
+  helm template "$RELEASE" "$CHART" --namespace "$WALKTHROUGH_NAMESPACE" \
+    -f /tmp/openshift-datastore-values.yaml \
+    --set podSecurityContext.runAsUser=null --set podSecurityContext.fsGroup=null \
+    --set image.tag="$RELEASE_IMAGE_TAG" >"$render"
+  psa_assert_admissible "$WALKTHROUGH_NAMESPACE" "$render" \
+    || fail "the bundled datastores are not admissible under restricted"
+
+  # The drill's own `kubectl run` probe pod has to satisfy the profile too.
+  local overrides
+  overrides=$(cat <<EOF
+{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":${RESTRICTED_SCC_UID},"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"secret-guard-probe","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}
+EOF
+)
+  PROBE_POD_ARGS=(--override-type=strategic --overrides="$overrides")
 }
 
 # ---- walkthrough: admin password via deployment.md's documented retrieval --
@@ -1453,7 +1524,7 @@ except Exception as e:
   # OWN namespace, which the loop above never sees (it only walks the current
   # context's namespace). A TLS misconfiguration on the managed Postgres is
   # exactly the kind of failure that needs its logs, not just "Ready: false".
-  if [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
+  if uses_walkthrough_setup; then
     echo "---- managed-datastore namespace (${WALKTHROUGH_MANAGED_NAMESPACE}): pods ----" >&2
     kubectl get pods -n "$WALKTHROUGH_MANAGED_NAMESPACE" -o wide 2>&1 | sed "$INDENT_SED" >&2 || true
     for p in $(kubectl get pods -n "$WALKTHROUGH_MANAGED_NAMESPACE" -o name 2>/dev/null); do
@@ -1616,8 +1687,9 @@ fi
 # Secret in setup_walkthrough_datastores(), reproducing deployment.md's
 # commands verbatim rather than this generic derived-ALLOWED_HOSTS shape,
 # which the doc's walkthrough never shows an operator running.
-if [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
+if uses_walkthrough_setup; then
   setup_walkthrough_datastores
+  [ "$DRILL_LEG" != "$LEG_RESTRICTED" ] || setup_restricted_namespace
 else
 # The three secrets settings.prod refuses to boot without (#566/#1002) plus the
 # local-storage opt-in (#775). The bundled-postgres DB escape hatch
@@ -1815,6 +1887,18 @@ elif [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
     "${CELERY_PROBE_OVERRIDES[@]}" \
     --wait --timeout "$INSTALL_TIMEOUT"
   log "walkthrough rollout complete"
+elif [ "$DRILL_LEG" = "$LEG_RESTRICTED" ]; then
+  # ---- 4r. openshift.md's install line: values-prod, then openshift-values,
+  # then my-values; the SCC stand-in comes last so nothing above can undo it.
+  log "helm install ${RELEASE} with the documented OpenShift values (#3733)"
+  helm install "$RELEASE" "$CHART" --namespace "$WALKTHROUGH_NAMESPACE" \
+    -f "${CHART}/values-prod.yaml" -f /tmp/openshift-values.yaml -f "$WALKTHROUGH_VALUES_FILE" \
+    -f /tmp/openshift-scc-standin.yaml \
+    --set image.tag="$RELEASE_IMAGE_TAG" \
+    --set 'ingress.hosts[0].host=trueppm.example.com' \
+    "${CELERY_PROBE_OVERRIDES[@]}" \
+    --wait --timeout "$INSTALL_TIMEOUT"
+  log "restricted rollout complete"
 elif [ "$DRILL_LEG" = "demo" ]; then
   # ---- 4c. install the HEAD chart with values-demo.yaml layered on (#4018) -
   # No persistence.media here, unlike the other two branches: values-demo.yaml
@@ -2170,7 +2254,7 @@ helm test "$RELEASE" --timeout 3m
 #   file   (pre-#4043 previous chart): the HEAD chart minted no bootstrap Secret
 #          for an install that already has its superuser;
 #   secret (post-#4043 previous chart): that Secret survived with its value.
-if [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
+if uses_walkthrough_setup; then
   # deployment.md's documented `kubectl get secret` (#4043) — see
   # check_admin_password_documented's own comment.
   check_admin_password_documented
@@ -2225,6 +2309,7 @@ kubectl run secret-guard-probe \
   --env=TRUEPPM_ALLOW_WILDCARD_HOSTS=true \
   --env=INTEGRATION_ENCRYPTION_KEY="$integration_key" \
   --env=TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true \
+  ${PROBE_POD_ARGS[@]+"${PROBE_POD_ARGS[@]}"} \
   --command -- python manage.py migrate --noinput
 # The pod runs to completion (Never restart); wait for a terminal phase.
 kubectl wait --for=jsonpath='{.status.phase}'=Failed pod/secret-guard-probe --timeout=90s \
@@ -2708,6 +2793,8 @@ if [ "$DRILL_LEG" = "$LEG_UPGRADE" ]; then
   log "HELM UPGRADE DRILL GREEN — ${PREV_CHART_VERSION} -> HEAD upgraded cleanly at replicaCount=2 (#4353); admin retrievable pre-upgrade (per the previous chart's own delivery, #3964/#5336), NetworkPolicy transition guard refused then passed (#4000), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
 elif [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
   log "HELM WALKTHROUGH DRILL GREEN (#4027) — named namespace, values-prod.yaml, managed PostgreSQL (TLS, sslmode=require) + Valkey reached via env.*.secretKeyRef all boot per deployment.md; admin password read via the documented kubectl get secret and checked against the only superuser (#4043, #4039), admin denied at edge, worker+beat pinned/Ready/serving, guards fail closed"
+elif [ "$DRILL_LEG" = "$LEG_RESTRICTED" ]; then
+  log "HELM RESTRICTED DRILL GREEN (#3733): documented OpenShift values admissible under PodSecurity restricted (a violating pod was refused in the same namespace), chart boots under UID ${RESTRICTED_SCC_UID}, admin retrievable and denied at edge, worker+beat serving, guards fail closed. NOT proven: a real SCC, its UID range, Route conversion, SELinux"
 elif [ "$DRILL_LEG" = "demo" ]; then
   log "HELM DEMO DRILL GREEN — values-demo.yaml boots, seed hook completed, served assets verified (#4338), allowlist matrix holds (200 on /, /share/*, /api/v1/share/*; 404 elsewhere incl. admin/projects/auth/users/ws/schema; 403 demo_read_only on writes; traversal/double-slash variants 404; case variants fall to the SPA), per-visitor throttle buckets distinct (#4017), admin retrievable, worker pinned+Ready+serving, guards fail closed"
 elif [ "$DRILL_LEG" = "$LEG_DEMO_UPGRADE" ]; then

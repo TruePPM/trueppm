@@ -80,7 +80,9 @@ ci:build-deploy-images:
   # recur for helm:walkthrough, which triggers on that doc changing, and
   # scripts/check-served-assets.sh is added below for the identical reason:
   # helm:demo and helm:demo-upgrade both trigger on it (and both `needs:`
-  # this job), so it must be in this superset too.
+  # this job), so it must be in this superset too. helm:restricted's page,
+  # value extractor and PSA helper are here for the same reason.
+  # scripts/check-main-merge-skip.py fails a list that stops being a superset.
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       allow_failure: true
@@ -95,6 +97,9 @@ ci:build-deploy-images:
         - scripts/helm-valkey-failover-drill.sh
         - scripts/helm-cnpg-failover-drill.sh
         - packages/website/src/content/docs/administration/deployment.md
+        - packages/website/src/content/docs/administration/openshift.md
+        - scripts/helm-openshift-values.py
+        - scripts/lib/psa-restricted.sh
         - docker-compose.prod.yml
         - init-prod.sh
         - .env.example
@@ -647,6 +652,41 @@ helm:walkthrough:
     - until docker info >/dev/null 2>&1; do echo "waiting for dind..."; sleep 2; done
   script:
     - bash scripts/helm-install-drill.sh
+
+helm:restricted:
+  # The chart under Pod Security Admission `restricted`, installed with the
+  # values administration/openshift.md documents (#3733). Reuses the walkthrough
+  # leg's cluster, managed datastores and assertions (DRILL_LEG=restricted), and
+  # reads the values out of the page itself, so the two cannot drift.
+  #
+  # PROVES: the chart's pods pass the restricted profile's securityContext
+  # rules (a violating pod is refused in the same namespace, so the enforcement
+  # is real), the documented nulls drop the fixed UID/fsGroup, the bundled
+  # datastore subcharts are admissible with empty ids (dry run only, not
+  # booted), and the app boots under a UID no image declares.
+  # DOES NOT PROVE: OpenShift compatibility. kind has no SCCs: nothing assigns
+  # or validates a UID range (the drill injects one itself), and Route
+  # conversion, the OpenShift router and SELinux are not exercised.
+  #
+  # Runs on MRs as well as main and nightly: one more kind install, the same
+  # cost as helm:walkthrough, and only when the chart, the drill or the page
+  # changes, which is when the regression it catches can appear.
+  extends: helm:walkthrough
+  variables:
+    DRILL_LEG: "restricted"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: &helm-restricted-paths
+        - packages/helm/**/*
+        - scripts/helm-install-drill.sh
+        - scripts/lib/psa-restricted.sh
+        - scripts/helm-openshift-values.py
+        - packages/website/src/content/docs/administration/openshift.md
+        - .gitlab/ci/deploy-drills.yml
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *helm-restricted-paths
 
 helm:valkey-failover:
   # Valkey primary-failover drill on a real kind cluster (#3404, ADR-1532): the

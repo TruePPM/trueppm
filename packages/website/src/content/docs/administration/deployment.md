@@ -1002,7 +1002,7 @@ generated admin password from its Secret as described in
 [Admin password setup](/administration/admin-password/).
 
 An install-and-`helm test` drill runs in CI on every chart change and on a
-nightly schedule, across five legs, each installing a different configuration on
+nightly schedule, across six legs, each installing a different configuration on
 a fresh kind cluster:
 
 | Leg | Configuration | Namespace |
@@ -1012,12 +1012,13 @@ a fresh kind cluster:
 | `helm:demo` | The public read-only demo overlay (`values-demo.yaml`) | `default` |
 | `helm:demo-upgrade` | Installs the previous published chart WITH the demo overlay, then `helm upgrade`s it to HEAD still with the demo overlay, without `--wait` — the combination that exercises the demo-seed Job's post-upgrade hook re-fire *concurrently* with the rolling-update version-skew window, which neither `helm:upgrade` nor `helm:demo` alone ever runs, polling an in-cluster probe pod against the web Service for mixed old-build/new-build asset serving during that window. Both sides of the upgrade force the web tier to 3 replicas — the demo overlay's own pin of 1 (correct for the real demo, see `values-demo.yaml`) would leave only one pod per generation and never exercise an overlapping rollout at all, so the drill asserts directly that more than one old AND more than one new web pod were Ready at the same time at least once | `default` |
 | `helm:walkthrough` | **This page's production walkthrough, followed step for step**: a named `trueppm` namespace, `values-prod.yaml` + the `my-values.yaml` shown above, bundled datastores disabled, and a managed PostgreSQL (TLS on, `sslmode=require`) + Valkey reached the documented `env.*.secretKeyRef` way | `trueppm` |
+| `helm:restricted` (ships in 0.5) | The walkthrough leg installed with the [OpenShift values](/administration/openshift/#what-ci-checks) into a namespace enforcing Pod Security Admission `restricted`, a partial proxy for an OpenShift SCC | `trueppm` |
 
 `helm:demo-upgrade` is the one leg that does not run on every MR — it pays for
 both an install and an upgrade on top of the demo overlay's own cost, so it
 runs on pushes to `main` and on the nightly schedule only.
 
-All five run `helm test`, retrieve the admin password (`helm:walkthrough` via
+All six run `helm test`, retrieve the admin password (`helm:walkthrough` via
 the per-pod loop shown above, asserting exactly one API pod holds the file), assert
 the Celery worker answers a control-plane ping, and check Celery beat is a
 Running, non-restarting singleton. A static gate (`helm:template`) runs
