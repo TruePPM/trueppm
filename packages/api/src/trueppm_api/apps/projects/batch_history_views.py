@@ -8,15 +8,12 @@ single ledger reports: how many of the batch's tasks have changed since.
 
 from __future__ import annotations
 
-import dataclasses
 import uuid
-from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
 from django.conf import settings
-from django.db import models
-from django.db.models import Q, QuerySet
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -33,17 +30,11 @@ from trueppm_api.apps.access.permissions import (
     _membership_role,
     role_can_undo_batch_operation,
 )
-from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
+from trueppm_api.apps.projects.batch_ledgers import LEDGERS, BatchOperationKind
 from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP
 from trueppm_api.apps.projects.models import (
-    BulkEditOperation,
-    CascadeClassificationOperation,
-    PasteManyOperation,
     Project,
-    SyncBatchOperationStatus,
     Task,
-    TemplateApplication,
-    TemplateApplicationStatus,
 )
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
 from trueppm_api.apps.projects.task_batch_services import bulk_edit_fields, bulk_edit_touched_ids
@@ -51,83 +42,6 @@ from trueppm_api.core.dateparse import parse_datetime
 from trueppm_api.core.query_params import normalize_instant
 
 PAGE_SIZE = 25
-
-
-class BatchOperationKind(models.TextChoices):
-    """Which ledger a row came from, and so which ``undo`` endpoint reverses it."""
-
-    PASTE = "paste", "Pasted tasks"
-    BULK_EDIT = "bulk_edit", "Bulk edit"
-    CLASSIFICATION = "classification", "Classification change"
-    TEMPLATE = "template", "Template applied"
-    CSV_IMPORT = "csv_import", "Spreadsheet import"
-
-
-@dataclasses.dataclass(frozen=True)
-class _Ledger:
-    """How to read one ledger table as rows of the shared list."""
-
-    rows: Callable[[], QuerySet[Any]]
-    created: str
-    actor: str
-    undone: str
-    #: Every task the batch wrote, mapped to the ``server_version`` it left. ``None`` for a
-    #: template row, whose ledger stores ids and asks "has a person saved it?" instead.
-    versions: Callable[[Any], dict[str, int | None]]
-    label: Callable[[Any], str] = lambda obj: ""
-
-
-#: Structural operations (indent, move, group) are not here. Their undo is all-or-nothing
-#: and only the newest act of each author can be reversed, so a list would be rows that
-#: refuse; one outlining session also writes hundreds (ADR-0880).
-_LEDGERS: dict[str, _Ledger] = {
-    BatchOperationKind.PASTE.value: _Ledger(
-        rows=lambda: PasteManyOperation.objects.all(),
-        created="created_at",
-        actor="applied_by",
-        undone=SyncBatchOperationStatus.UNDONE.value,
-        versions=lambda o: dict(o.created_task_versions or {}),
-    ),
-    BatchOperationKind.BULK_EDIT.value: _Ledger(
-        rows=lambda: BulkEditOperation.objects.all(),
-        created="created_at",
-        actor="applied_by",
-        undone=SyncBatchOperationStatus.UNDONE.value,
-        versions=lambda o: {k: v.get("version") for k, v in (o.task_snapshots or {}).items()},
-    ),
-    BatchOperationKind.CLASSIFICATION.value: _Ledger(
-        rows=lambda: CascadeClassificationOperation.objects.all(),
-        created="created_at",
-        actor="applied_by",
-        undone=SyncBatchOperationStatus.UNDONE.value,
-        versions=lambda o: {k: v.get("version") for k, v in (o.task_snapshots or {}).items()},
-    ),
-    # An apply or import that is running or failed wrote nothing to take back.
-    BatchOperationKind.TEMPLATE.value: _Ledger(
-        rows=lambda: TemplateApplication.objects.filter(
-            status__in=(TemplateApplicationStatus.SUCCESS, TemplateApplicationStatus.UNDONE)
-        ).exclude(created_task_ids=[]),
-        created="created_at",
-        actor="applied_by",
-        undone=TemplateApplicationStatus.UNDONE.value,
-        versions=lambda o: {str(pk): None for pk in o.created_task_ids or []},
-        label=lambda o: str(o.template_name),
-    ),
-    BatchOperationKind.CSV_IMPORT.value: _Ledger(
-        rows=lambda: (
-            CsvImportRequest.objects.filter(
-                status__in=(CsvImportStatus.DONE, CsvImportStatus.UNDONE)
-            )
-            .exclude(created_task_versions={})
-            .defer("file_content_b64")
-        ),
-        created="requested_at",
-        actor="initiated_by",
-        undone=CsvImportStatus.UNDONE.value,
-        versions=lambda o: dict(o.created_task_versions or {}),
-        label=lambda o: str(o.filename),
-    ),
-}
 
 
 class BatchOperationActorSerializer(serializers.Serializer[Any]):
@@ -255,7 +169,7 @@ def _page(project: Project, after: _Position | None) -> tuple[list[tuple[str, An
     a ledger row can hold a snapshot of 500 tasks."""
     retention = settings.TRUEPPM_BATCH_OPERATION_RETENTION_DAYS
     keys: list[tuple[datetime, uuid.UUID, str]] = []
-    for kind, ledger in _LEDGERS.items():
+    for kind, ledger in LEDGERS.items():
         qs = ledger.rows().filter(project=project)
         if retention is not None:
             qs = qs.filter(**{f"{ledger.created}__gte": timezone.now() - timedelta(days=retention)})
@@ -270,7 +184,7 @@ def _page(project: Project, after: _Position | None) -> tuple[list[tuple[str, An
     wanted = keys[:PAGE_SIZE]
     loaded: dict[tuple[str, Any], Any] = {}
     for kind in {k for _, _, k in wanted}:
-        ledger = _LEDGERS[kind]
+        ledger = LEDGERS[kind]
         ids = [pk for _, pk, k in wanted if k == kind]
         for obj in ledger.rows().select_related(ledger.actor).filter(pk__in=ids):
             loaded[(kind, obj.pk)] = obj
@@ -289,8 +203,8 @@ def _describe(
     may_undo = role_can_undo_batch_operation(role)
     sees_everyone = role is not None and role >= Role.ADMIN
 
-    active = [(k, o) for k, o in page if o.status != _LEDGERS[k].undone]
-    ids = {task_id for k, o in active for task_id in _LEDGERS[k].versions(o)}
+    active = [(k, o) for k, o in page if o.status != LEDGERS[k].undone]
+    ids = {task_id for k, o in active for task_id in LEDGERS[k].versions(o)}
     versions: dict[str, int] = {}
     edited: set[str] = set()
     live = Task.objects.filter(pk__in=ids, project=project, is_deleted=False)
@@ -310,7 +224,7 @@ def _describe(
 
     out: list[dict[str, Any]] = []
     for kind, obj in page:
-        ledger = _LEDGERS[kind]
+        ledger = LEDGERS[kind]
         recorded = ledger.versions(obj)
         undone = obj.status == ledger.undone
         changed = 0

@@ -2900,9 +2900,7 @@ SPECTACULAR_SETTINGS = {
         ),
         # #4294: the batch ledgers' and CSV import's undo_blocked_reason.
         # #3392: the project batch list's `kind`.
-        "BatchOperationKindEnum": (
-            "trueppm_api.apps.projects.batch_history_views.BatchOperationKind"
-        ),
+        "BatchOperationKindEnum": ("trueppm_api.apps.projects.batch_ledgers.BatchOperationKind"),
         "BatchUndoBlockedReasonEnum": (
             "trueppm_api.apps.projects.refusal_codes.BatchUndoBlockedReason"
         ),

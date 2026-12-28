@@ -9,3 +9,8 @@ class CsvImportConfig(AppConfig):
     name = "trueppm_api.apps.csvimport"
     verbose_name = "CSV Import"
     default_auto_field = "django.db.models.BigAutoField"
+
+    def ready(self) -> None:
+        from trueppm_api.apps.csvimport import batch_ledger
+
+        batch_ledger.register()

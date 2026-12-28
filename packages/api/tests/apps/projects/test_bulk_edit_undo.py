@@ -329,6 +329,27 @@ def test_only_a_batch_that_changed_something_is_recorded(
     assert not BulkEditOperation.objects.exists()
 
 
+@pytest.mark.parametrize("unlinked", ["start_on_floor", "chain_in_list_order"])
+def test_a_placement_is_undoable_unless_it_also_linked_tasks(
+    project: Project, admin: Any, tasks: list[Task], unlinked: str
+) -> None:
+    resp = _client(admin).post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {
+            "place_by_dependencies": {
+                "task_ids": [str(t.pk) for t in tasks],
+                "floor_date": "2030-06-03",
+                "unlinked": unlinked,
+            }
+        },
+        format="json",
+    )
+    assert resp.status_code == 207, resp.content
+    assert len(resp.data["placement"]["placed"]) == 3
+    recorded = resp.data["bulk_edit_operation_id"] is not None
+    assert recorded is (unlinked == "start_on_floor")
+
+
 def test_a_rejected_row_is_not_in_the_ledger(
     project: Project, admin: Any, tasks: list[Task]
 ) -> None:
