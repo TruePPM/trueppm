@@ -252,8 +252,9 @@ function PlacementSheet({
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {datable.length > PLACEMENT_MAX && (
             <p className="pb-2 text-xs text-neutral-text-secondary">
-              One placement takes {PLACEMENT_MAX} tasks. Place these, then run it again for the
-              rest.
+              One placement takes {PLACEMENT_MAX} tasks. Tasks left undated or not placed still
+              count toward the next {PLACEMENT_MAX}. To reach the rest, choose Chain them in list
+              order or Start them on the floor date.
             </p>
           )}
           <PlaceByDependenciesSection

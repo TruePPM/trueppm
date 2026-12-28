@@ -16,7 +16,7 @@ To accept the engine's own dates, or to link several tasks after one, use the [u
 
 There is no selection to make on a phone. Below the two unscheduled cards, people who can edit the plan will see **Place N tasks by dependencies…**, which takes every task under **Can be placed** and **Not linked** (Backlog items and tasks targeted to a sprint are not included). It will open the same form: a date and, for tasks with no dependencies, the choice below. The result will stay on screen until you go back to the plan.
 
-One placement will take 500 tasks. With more than that, place the first 500, then run it again. Without a connection nothing will be sent or queued, and the screen will say so.
+One placement will take 500 tasks. With more than that, the first 500 in the list are sent. Running it again will not by itself move on to the rest: tasks left undated or not placed still count toward the next 500, so choose **Chain them in list order** or **Start them on the floor date** to reach the rest. Without a connection nothing will be sent or queued, and the screen will say so.
 
 ## How placement works
 

@@ -54,7 +54,7 @@ function split(placeable: number, unlinked: number): Unscheduled {
 let answer: Unscheduled;
 
 const onOpenTask = vi.fn();
-function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
+function mount(over: { canEdit?: boolean; canLink?: boolean; tasks?: Task[] } = {}) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -175,6 +175,30 @@ it('places every datable row by dependencies, and no other, with one Idempotency
   expect(body.place_by_dependencies.unlinked).toBe('leave');
   expect(config.headers['Idempotency-Key']).toBeTruthy();
   expect(await screen.findByText(/1 task left undated/)).toBeVisible();
+});
+
+it('sends the first 500 of 501 datable rows and says how to reach the rest', async () => {
+  const many = Array.from({ length: 501 }, (_, i) => ({
+    id: `n${i}`,
+    wbs: `${i + 1}`,
+    name: `Task ${i}`,
+    status: 'NOT_STARTED',
+  })) as Task[];
+  answer = split(0, 1);
+  answer.counts.unlinked = many.length;
+  answer.unlinked_ids = many.map((t) => t.id);
+  post.mockResolvedValue({ data: {} });
+  mount({ tasks: many });
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Place 500 tasks by dependencies…' }),
+  );
+  expect(screen.getByText(/still\s+count toward the next 500/)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Place 500 tasks' }));
+  const [, body] = post.mock.calls[0] as [
+    string,
+    { place_by_dependencies: { task_ids: string[] } },
+  ];
+  expect(body.place_by_dependencies.task_ids).toEqual(many.slice(0, 500).map((t) => t.id));
 });
 
 it('offers no placement to a reader who cannot edit', async () => {
