@@ -2937,6 +2937,8 @@ SPECTACULAR_SETTINGS = {
         # components (a schema-drift regression — project memory
         # project_drf_enum_name_collision). Pin ours to a stable name.
         "ScopeChangeStatusEnum": "trueppm_api.apps.projects.models.ScopeChangeStatus",
+        # SprintScopeChange.decided_via: pinned so a later field of the same name cannot rename it.
+        "ScopeDecisionAuthorityEnum": "trueppm_api.apps.projects.models.ScopeDecisionAuthority",
         # ADR-0789 (#2729): ProjectTemplate.source_kind introduces a SECOND
         # "source_kind" choice set alongside Task.source_kind (ADR-0786). Without
         # a pin drf-spectacular disambiguates both by model prefix, which renames

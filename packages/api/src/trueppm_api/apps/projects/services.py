@@ -12,9 +12,11 @@ See ADR-0037 for the full design.
 from __future__ import annotations
 
 import calendar
+import contextlib
 import logging
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 from decimal import Decimal
 from functools import partial
@@ -3544,7 +3546,26 @@ class ScopeAcceptForbidden(Exception):
     detail = "Sprint scope acceptance is team-owned."
 
 
-def assert_scope_gate_for_project(project_id: Any, by: Any) -> None:
+@dataclass(frozen=True)
+class ScopeAuthority:
+    """Proof that one actor passed the scope gate for one project, and in what capacity.
+
+    Returned by :func:`assert_scope_gate_for_project`. ``decided_via`` is a
+    ``ScopeDecisionAuthority`` value, stored on the row the actor decides. The actor and
+    project travel with it so a bulk caller can hand it to the per-row services without
+    being able to waive the gate for someone else or for another project.
+    """
+
+    project_id: str
+    actor_id: str
+    decided_via: str
+
+    def covers(self, project_id: Any, by: Any) -> bool:
+        """Whether this proof answers the gate for ``by`` on ``project_id``."""
+        return self.project_id == str(project_id) and self.actor_id == str(getattr(by, "pk", None))
+
+
+def assert_scope_gate_for_project(project_id: Any, by: Any) -> ScopeAuthority:
     """Enforce the team-owned scope accept/reject gate (ADR-0102 §3, ADR-0123 §3) for a project.
 
     The actor passes if they are an authenticated user who **either** holds a real,
@@ -3569,12 +3590,21 @@ def assert_scope_gate_for_project(project_id: Any, by: Any) -> None:
     the role arm found nothing, so a revoked member's residual mirrored team row
     (the ADR-0078 §F mirror is create-only) would pass here, and only the caller's
     member-scoped queryset would stop them.
+
+    Returns the :class:`ScopeAuthority` the actor passed with. The facet is read first
+    and wins: an Admin who is also the Scrum Master or Product Owner decides as the
+    team, and only an Admin with neither facet is an ``admin_override``. The order
+    never changes who passes.
     """
     from trueppm_api.apps.access.models import ProjectMembership, Role
+    from trueppm_api.apps.projects.models import ScopeDecisionAuthority
     from trueppm_api.apps.teams.services import user_facets
 
     if by is None or not getattr(by, "is_authenticated", False):
         raise ScopeAcceptForbidden
+    facets = user_facets(by, project_id)
+    if facets["is_scrum_master"] or facets["is_product_owner"]:
+        return ScopeAuthority(str(project_id), str(by.pk), ScopeDecisionAuthority.TEAM)
     role = (
         ProjectMembership.objects.filter(
             project_id=project_id, project__is_deleted=False, user=by, is_deleted=False
@@ -3583,10 +3613,7 @@ def assert_scope_gate_for_project(project_id: Any, by: Any) -> None:
         .first()
     )
     if role is not None and role >= Role.ADMIN:
-        return
-    facets = user_facets(by, project_id)
-    if facets["is_scrum_master"] or facets["is_product_owner"]:
-        return
+        return ScopeAuthority(str(project_id), str(by.pk), ScopeDecisionAuthority.ADMIN_OVERRIDE)
     raise ScopeAcceptForbidden
 
 
@@ -3629,20 +3656,20 @@ def accept_authority_project_ids(user: Any) -> set[Any]:
 
 
 def _assert_scope_gate(
-    scope_change: Any, by: Any, *, gate_verified_for_project: Any = None
-) -> None:
+    scope_change: Any, by: Any, *, authority: ScopeAuthority | None = None
+) -> ScopeAuthority:
     """Enforce the team-owned accept/reject gate (ADR-0102 §3) for a scope change.
 
-    ``gate_verified_for_project`` lets a bulk caller that has ALREADY run
+    ``authority`` lets a bulk caller that has ALREADY run
     :func:`assert_scope_gate_for_project` for this actor and project skip the repeat
-    (it costs two queries per row, #3412). It is honored only when it equals this
-    row's own project, so a caller cannot waive the gate for a row in a different
-    project; the default (``None``) always runs the full check.
+    (it costs two queries per row, #3412). It is honored only when it covers this
+    actor and this row's own project, so a caller cannot waive the gate for a row in a
+    different project; otherwise the full check runs.
     """
     project_id = scope_change.task.project_id
-    if gate_verified_for_project is not None and str(gate_verified_for_project) == str(project_id):
-        return
-    assert_scope_gate_for_project(project_id, by)
+    if authority is not None and authority.covers(project_id, by):
+        return authority
+    return assert_scope_gate_for_project(project_id, by)
 
 
 def record_sprint_scope_change(
@@ -4220,7 +4247,7 @@ def accept_scope_change(
     scope_change: Any,
     by: Any,
     *,
-    gate_verified_for_project: Any = None,
+    authority: ScopeAuthority | None = None,
     reason: str = "",
     notify_requester: bool = True,
 ) -> Any:
@@ -4247,7 +4274,7 @@ def accept_scope_change(
     )
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-    _assert_scope_gate(scope_change, by, gate_verified_for_project=gate_verified_for_project)
+    authority = _assert_scope_gate(scope_change, by, authority=authority)
 
     with transaction.atomic():
         locked, task = _lock_scope_decision(scope_change)
@@ -4256,11 +4283,11 @@ def accept_scope_change(
         if locked.kind == ScopeChangeKind.SLIP:
             # ADR-1485 D1: a slip accept replays the stored proposed dates. It never
             # touches sprint_pending (the task is already committed).
-            _apply_accepted_slip(locked, by, reason=reason)
+            _apply_accepted_slip(locked, by, reason=reason, authority=authority)
             return locked
         locked.status = ScopeChangeStatus.ACCEPTED
-        _stamp_decision(locked, by, reason)
-        locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
+        _stamp_decision(locked, by, reason, authority)
+        locked.save(update_fields=_DECISION_FIELDS)
         task.sprint_pending = False
         task._change_reason = "scope accepted into sprint"
         task.save(update_fields=["sprint_pending"])
@@ -4308,7 +4335,7 @@ def reject_scope_change(
     scope_change: Any,
     by: Any,
     *,
-    gate_verified_for_project: Any = None,
+    authority: ScopeAuthority | None = None,
     reason: str = "",
     notify_requester: bool = True,
 ) -> Any:
@@ -4330,7 +4357,7 @@ def reject_scope_change(
     )
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-    _assert_scope_gate(scope_change, by, gate_verified_for_project=gate_verified_for_project)
+    authority = _assert_scope_gate(scope_change, by, authority=authority)
 
     with transaction.atomic():
         locked, task = _lock_scope_decision(scope_change)
@@ -4340,15 +4367,15 @@ def reject_scope_change(
             # ADR-1485 D1: rejecting a slip discards the proposed dates. The task
             # keeps its committed dates and stays in the sprint.
             locked.status = ScopeChangeStatus.REJECTED
-            _stamp_decision(locked, by, reason)
-            locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
+            _stamp_decision(locked, by, reason, authority)
+            locked.save(update_fields=_DECISION_FIELDS)
             _on_commit_scope_broadcast(locked)
             _signal_slip_decided(locked, locked.task)
             return locked
         sprint = locked.sprint
         locked.status = ScopeChangeStatus.REJECTED
-        _stamp_decision(locked, by, reason)
-        locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
+        _stamp_decision(locked, by, reason, authority)
+        locked.save(update_fields=_DECISION_FIELDS)
         task.sprint = None
         task.sprint_pending = False
         task._change_reason = "scope rejected — removed from sprint"
@@ -4617,19 +4644,16 @@ def guard_commitment_slip(
         return None
     actor = by if by is not None else getattr(request, "user", None)
     via_token = _is_token_request(request)
-    has_authority = False
+    authority: ScopeAuthority | None = None
     if not via_token:
-        try:
-            assert_scope_gate_for_project(task.project_id, actor)
-            has_authority = True
-        except ScopeAcceptForbidden:
-            has_authority = False
+        with contextlib.suppress(ScopeAcceptForbidden):
+            authority = assert_scope_gate_for_project(task.project_id, actor)
     batch_id = commitment_slip_batch_id(request) if request is not None else uuid.uuid4()
-    if has_authority and not (reason or "").strip() and defer_without_reason:
+    if authority is not None and not (reason or "").strip() and defer_without_reason:
         # A caller that cannot prompt for the reason (the sync push) defers the
         # write instead: the PENDING row waits for a decision with a reason.
-        has_authority = False
-    if has_authority:
+        authority = None
+    if authority is not None:
         if not (reason or "").strip():
             raise ValidationError(
                 {
@@ -4647,6 +4671,7 @@ def guard_commitment_slip(
             reason=reason,
             batch_id=batch_id,
             status=ScopeChangeStatus.ACCEPTED,
+            decided_via=authority.decided_via,
         )
     raise CommitmentSlipDeferred({**proposal, "by": actor, "reason": reason, "batch_id": batch_id})
 
@@ -4665,11 +4690,13 @@ def record_commitment_slip(
     reason: str = "",
     batch_id: Any = None,
     status: str = "pending",
+    decided_via: str | None = None,
     request: Any = None,
 ) -> Any:
     """Write one ``slip`` ``SprintScopeChange`` row (ADR-1485 D1) and notify.
 
-    An ACCEPTED row is the authority holder's direct slip (decided by them, now);
+    An ACCEPTED row is the authority holder's direct slip (decided by them, now, in
+    the capacity ``decided_via`` names);
     a PENDING row holds the write that was not applied. ``request``, when given,
     is marked so the agent-action audit records ``requires_approval`` for a token.
     Fires ``sprint_scope_changed`` through ``dispatch_extension_signal`` and a
@@ -4718,6 +4745,7 @@ def record_commitment_slip(
         decided_by=actor if accepted else None,
         decided_at=timezone.now() if accepted else None,
         decision_reason=(reason or "") if accepted else "",
+        decided_via=decided_via if accepted else None,
     )
     setattr(row, _SLIP_CURRENT_FINISH_ATTR, current_finish)
     if accepted:
@@ -4841,8 +4869,12 @@ def record_deferred_slip(exc: CommitmentSlipDeferred, request: Any) -> Any:
     return record_commitment_slip(**exc.proposal, status=ScopeChangeStatus.PENDING, request=request)
 
 
-def _stamp_decision(row: Any, by: Any, reason: str) -> None:
-    """Stamp who decided and why, and feed a reasoned decision to the Decisions view.
+#: Every column a decision on a ``SprintScopeChange`` writes.
+_DECISION_FIELDS = ["status", "decided_by", "decided_at", "decision_reason", "decided_via"]
+
+
+def _stamp_decision(row: Any, by: Any, reason: str, authority: ScopeAuthority) -> None:
+    """Stamp who decided, in what capacity and why, and feed a reason to the Decisions view.
 
     Call after ``row.status`` holds the outcome. ADR-1485 D10: a decision with a
     reason becomes a ``decision=True`` task note, which is what the ADR-0167
@@ -4851,6 +4883,7 @@ def _stamp_decision(row: Any, by: Any, reason: str) -> None:
     row.decided_by = by if (by is not None and getattr(by, "is_authenticated", False)) else None
     row.decided_at = timezone.now()
     row.decision_reason = reason or ""
+    row.decided_via = authority.decided_via
     _record_decision_note(row, row.decided_by, reason)
 
 
@@ -4972,7 +5005,7 @@ def _slip_stale_reason(locked: Any, task: Any) -> str | None:
     return None
 
 
-def _apply_accepted_slip(locked: Any, by: Any, *, reason: str) -> None:
+def _apply_accepted_slip(locked: Any, by: Any, *, reason: str, authority: ScopeAuthority) -> None:
     """Replay a PENDING slip's stored dates onto its task (inside the caller's atomic).
 
     Refuses, leaving the task's dates alone, when the row is stale: the task was
@@ -5007,7 +5040,7 @@ def _apply_accepted_slip(locked: Any, by: Any, *, reason: str) -> None:
         locked.decided_by = None
         locked.decided_at = timezone.now()
         locked.decision_reason = f"Not applied: {stale}"
-        locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
+        locked.save(update_fields=_DECISION_FIELDS)
         setattr(locked, SLIP_STALE_ATTR, stale or "The task was deleted.")
         if task is not None:
             _on_commit_scope_broadcast(locked)
@@ -5019,8 +5052,8 @@ def _apply_accepted_slip(locked: Any, by: Any, *, reason: str) -> None:
     if locked.proposed_duration is not None and locked.proposed_duration != task.duration:
         data["duration"] = locked.proposed_duration
     locked.status = ScopeChangeStatus.ACCEPTED
-    _stamp_decision(locked, by, reason)
-    locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
+    _stamp_decision(locked, by, reason, authority)
+    locked.save(update_fields=_DECISION_FIELDS)
     if data:
         actor = by if (by is not None and getattr(by, "is_authenticated", False)) else None
         serializer = TaskSerializer(
@@ -5064,6 +5097,7 @@ def decide_scope_change_batch(
     batch_id: Any = None,
     reason: str = "",
     failed: list[dict[str, str]] | None = None,
+    authority: ScopeAuthority | None = None,
 ) -> list[Any]:
     """Accept or reject PENDING scope changes in ``sprint``, by rows or by batch.
 
@@ -5074,7 +5108,8 @@ def decide_scope_change_batch(
     reports; the older ones that accept closes are returned too, tagged with
     :data:`SLIP_STALE_ATTR`. Each row is locked and
     re-checked PENDING in its own savepoint, so a double accept is a no-op and a
-    row decided concurrently is skipped. The caller has already run the gate.
+    row decided concurrently is skipped. ``authority`` is what the caller's own gate
+    check returned; without it each row runs the gate itself.
 
     A row whose decision raised (an accepted slip's replay failing the task
     serializer's validation, say) rolls back to PENDING and, when ``failed`` is
@@ -5115,7 +5150,7 @@ def decide_scope_change_batch(
                 decided = service(
                     sc,
                     by,
-                    gate_verified_for_project=sprint.project_id,
+                    authority=authority,
                     reason=reason,
                     notify_requester=False,
                 )
@@ -5448,6 +5483,7 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
                 "reason": r.reason,
                 "decided_by_name": (r.decided_by.get_full_name() if r.decided_by else None),
                 "decided_at": r.decided_at.isoformat() if r.decided_at else None,
+                "decided_via": r.decided_via,
                 "decision_reason": r.decision_reason,
             }
         )

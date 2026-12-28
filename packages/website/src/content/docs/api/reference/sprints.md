@@ -5,9 +5,9 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-Five parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
+Six parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
 the sprint commitment status endpoint, the `pending_slip_count` field on a sprint, the
-live scope totals on a sprint, and the estimation-poker cards accepted on a Linear or T-shirt project.
+live scope totals on a sprint, the `decided_via` field on a scope change, and the estimation-poker cards accepted on a Linear or T-shirt project.
 The current release has none of them; everything else on the page is in it.
 :::
 
@@ -130,6 +130,16 @@ The mid-sprint scope-injection approve-gate (ADR-0102 §5) referenced from
 started lands here pending Scrum Master / Product Owner approval rather than
 silently joining the commitment.
 
+From 0.5, each decided row carries `decided_via`, on the audit list and on the accept and
+reject responses. It is recorded when the decision is made and never recomputed:
+
+- `team`: the decider was the team's Scrum Master or Product Owner.
+- `admin_override`: a project Admin or Owner who was neither.
+- `null`: not known. The row is undecided, the system closed it, or it was decided before
+  this was recorded. Do not read `null` as either of the others.
+
+The `sprint.scope_changed` webhook payload does not carry it.
+
 A sprint (`GET /api/v1/projects/{id}/sprints/`, `GET /api/v1/sprints/{id}/`) carries two
 pending counts, kept apart because they count different requests:
 
@@ -158,7 +168,7 @@ They are not the snapshots. `committed_points` is the scope when the sprint star
 
 Any project member (Viewer and up) can read it, and an `mcp:read` token can too
 (MCP tool `get_sprint_commitment_status`). Accepting or rejecting stays on the
-Admin-and-up routes above. The operation is published `x-experimental`: see
+routes above, for an Admin and up or the team's Scrum Master or Product Owner. The operation is published `x-experimental`: see
 [API stability](/api/stability/).
 
 ```json

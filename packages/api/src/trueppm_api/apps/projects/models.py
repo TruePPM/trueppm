@@ -8491,6 +8491,19 @@ class ScopeChangeKind(models.TextChoices):
     REMOVAL = "removal", "Scope removal"
 
 
+class ScopeDecisionAuthority(models.TextChoices):
+    """In which capacity the decider of a ``SprintScopeChange`` acted (ADR-0102 amendment).
+
+    The accept gate admits two kinds of decider: the team's own Scrum Master or
+    Product Owner, and a project Admin/Owner. Both may decide, but only the first is
+    the team deciding. Someone who is both acts as the team, so ``ADMIN_OVERRIDE``
+    means the decider held *no* team facet when they decided.
+    """
+
+    TEAM = "team", "Team decision"
+    ADMIN_OVERRIDE = "admin_override", "Admin override"
+
+
 class SprintScopeChange(models.Model):
     """Records each item injected into a task's ACTIVE sprint mid-sprint.
 
@@ -8591,6 +8604,16 @@ class SprintScopeChange(models.Model):
         related_name="sprint_scope_changes_decided",
     )
     decided_at = models.DateTimeField(null=True, blank=True)
+    # The capacity ``decided_by`` acted in, resolved by the gate at decision time.
+    # Stored because roles and facets change afterwards: deriving it on read would
+    # rewrite history. Null means *not known*, never a kind: the row is undecided, the
+    # system closed it, or it was decided before this was recorded.
+    decided_via = models.CharField(  # noqa: DJ001 — null is "not known", distinct from any choice
+        max_length=16,
+        choices=ScopeDecisionAuthority.choices,
+        null=True,
+        blank=True,
+    )
     # The task's ``story_points`` when the row was written (#5282). Display only —
     # the removal text and a delete's ``sprint_impact`` read it after the task is
     # gone. Never an input to ``current_points``, which is computed from live

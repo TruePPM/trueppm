@@ -26,6 +26,7 @@ from trueppm_api.apps.projects.models import (
     Calendar,
     Project,
     ScopeChangeStatus,
+    ScopeDecisionAuthority,
     Sprint,
     SprintCloseRequest,
     SprintScopeChange,
@@ -36,8 +37,10 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.services import (
     ScopeAcceptForbidden,
+    ScopeAuthority,
     accept_scope_change,
     apply_pending_disposition,
+    assert_scope_gate_for_project,
     record_sprint_scope_change,
     reject_scope_change,
     snapshot_committed_metrics,
@@ -993,7 +996,7 @@ def test_bulk_hoisted_gate_refuses_past_the_view_layer(
     """The service gate hoisted into ``_bulk_scope_change`` (#3412) is the ONLY
     refusal here: the view-layer permission is forced open, and the actor is a live
     facet-less Member, so removing the hoisted call would let every row through
-    (each row is passed ``gate_verified_for_project``). 403 and nothing decided."""
+    (each row is passed the caller's ``ScopeAuthority``). 403 and nothing decided."""
     a = _task(project, "A", story_points=1)
     b = _task(project, "B", story_points=1)
     _inject(a, sprint, owner)
@@ -1020,15 +1023,16 @@ def test_bulk_hoisted_gate_refuses_past_the_view_layer(
     ) == {ScopeChangeStatus.PENDING}
 
 
-def test_gate_verified_for_other_project_does_not_waive_gate(
+def test_authority_for_another_project_or_actor_does_not_waive_gate(
     project: Project, sprint: Sprint, owner: object, member: object
 ) -> None:
-    """``gate_verified_for_project`` only skips the check for the SAME project."""
-    import uuid
-
+    """A passed-in ``ScopeAuthority`` skips the check only for its own project and actor."""
     sc = _inject(_task(project, "A", story_points=1), sprint, owner)
-    with pytest.raises(ScopeAcceptForbidden):
-        accept_scope_change(sc, member, gate_verified_for_project=uuid.uuid4())
+    other_project = ScopeAuthority(str(uuid.uuid4()), str(member.pk), ScopeDecisionAuthority.TEAM)
+    other_actor = assert_scope_gate_for_project(project.pk, owner)
+    for authority in (other_project, other_actor):
+        with pytest.raises(ScopeAcceptForbidden):
+            accept_scope_change(sc, member, authority=authority)
 
 
 # --------------------------------------------------------------------------- #

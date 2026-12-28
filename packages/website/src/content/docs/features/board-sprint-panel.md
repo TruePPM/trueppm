@@ -101,6 +101,7 @@ Clicking the badge opens a **read-only log** of these changes. Each row shows:
 - How many **points** it was worth when it was added.
 - Its **status** — accepted, pending, or rejected — so you can tell scope the team
   has already absorbed from a proposal still waiting on a decision.
+- From 0.5, **who decided it**, and [whether that was the team or an admin](#team-decisions-and-admin-overrides).
 
 This log is for visibility, not approval — you cannot accept or reject anything
 from here. The same log is also reachable from the milestone side, via the
@@ -119,6 +120,31 @@ From 0.5, whoever added the task will get an in-app notice when it is accepted o
 rejected, with any reject reason. See
 [Commitment notices](/features/notifications/#commitment-notices).
 :::
+
+### Team decisions and admin overrides
+
+:::note[Ships in 0.5]
+The current release does not record whether a decision came from the team or from an
+admin, and the log does not name who decided.
+:::
+
+Scope is the team's call, made by its Scrum Master or Product Owner. A project Admin or
+Owner can still decide when neither is around. From 0.5 the log will tell the two apart
+on every accepted or rejected row, including [date slips](#commitment-slips):
+
+| The row reads | Who decided |
+|---|---|
+| **Decided by Sam for the team** | The Scrum Master or Product Owner, whatever their project role. An Admin who also holds one of those two is acting for the team. |
+| **Decided by Dana as an admin override** | A project Admin or Owner who was neither at that moment. |
+| **Decided by Ada (team or admin not recorded)** | Someone who decided before TruePPM recorded this. |
+
+An override has the same effect as a team decision; nothing is blocked. The log keeps
+what was true at the time, so making Dana the Product Owner later does not turn her
+earlier override into a team decision. If you run scope for the team and your decisions
+show as overrides, ask for the Scrum Master or Product Owner facet on the project's team.
+
+A date slip that TruePPM closed itself names nobody, and neither does an addition
+rejected as part of closing the sprint.
 
 ### Removals from a running sprint
 
@@ -207,7 +233,7 @@ mid-sprint scope-change log. These are the endpoints it reads and writes:
 | `PATCH` | `/api/v1/sprints/{id}/` | Updates the planning-capacity field (gated to the Resource Manager role and above) |
 | `GET`  | `/api/v1/sprints/{id}/burndown/` | Burndown series for the active sprint |
 | `GET`  | `/api/v1/projects/{id}/velocity/` | Rolling 8-sprint velocity for the sparkline |
-| `GET`  | `/api/v1/sprints/{id}/scope-changes/` | Read-only audit of tasks added to the sprint after activation — backs the mid-sprint scope-change badge and drawer *(added in 0.3)* |
+| `GET`  | `/api/v1/sprints/{id}/scope-changes/` | Read-only audit of tasks added to the sprint after activation — backs the mid-sprint scope-change badge and drawer *(added in 0.3)*. From 0.5 each event also carries `decided_via` (`team`, `admin_override`, or `null` when not known) |
 | `GET`  | `/api/v1/projects/{id}/board/activity?sprint={sprintId}` | Board activity feed narrowed to one sprint's scope — backs the "This sprint" activity rail *(shipped in 0.4)* |
 
 The scope-changes endpoint is the one genuinely new addition (added in 0.3); the

@@ -153,7 +153,8 @@ The scope-changed chip is the milestone-side entry point into the same audit
 the team sees on the Board. One click opens a **read-only scope-change audit
 drawer** listing each per-task scope change behind the net delta — who added
 or removed the task, when, the task, its point value, and whether the change
-is `accepted`, `pending`, or `rejected`.
+is `accepted`, `pending`, or `rejected`. From 0.5 it will also say
+[whether the team or an admin decided](/features/board-sprint-panel/#team-decisions-and-admin-overrides).
 
 The chip is rendered identically in all three milestone surfaces — the
 Schedule-view task list, the milestone Overview drawer, and the

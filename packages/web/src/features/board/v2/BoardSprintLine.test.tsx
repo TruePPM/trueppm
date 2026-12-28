@@ -176,6 +176,21 @@ describe('BoardSprintLine', () => {
     );
   });
 
+  it('tells an admin override from a team decision, and implies neither when unknown', async () => {
+    const decided = { ...PENDING, status: 'accepted' };
+    h.events = [
+      { ...decided, id: 'd1', decided_by_name: 'Dana Lee', decided_via: 'admin_override' },
+      { ...decided, id: 'd2', decided_by_name: 'Sam Ortiz', decided_via: 'team' },
+      { ...decided, id: 'd3', decided_by_name: 'Ada Kim', decided_via: null },
+    ];
+    draw();
+    fireEvent.click(await screen.findByRole('button', { name: /^\+3/ }));
+    const rows = within(card()!).getAllByRole('listitem');
+    expect(rows[0].textContent).toContain('Decided by Dana Lee as an admin override');
+    expect(rows[1].textContent).toContain('Decided by Sam Ortiz for the team');
+    expect(rows[2].textContent).toContain('Decided by Ada Kim (team or admin not recorded)');
+  });
+
   it('lists a removal as a record with nothing to decide', async () => {
     h.events = [REMOVED];
     draw();

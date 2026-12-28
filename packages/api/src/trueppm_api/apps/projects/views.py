@@ -20876,9 +20876,10 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         # Resolve the team-owned gate ONCE for this actor and the sprint's project
         # (#3412). Skipped when nothing is pending, so an empty bulk call still
         # answers 200. A refusal fails the whole call closed.
+        authority = None
         try:
             if pending_qs.exists():
-                assert_scope_gate_for_project(sprint.project_id, request.user)
+                authority = assert_scope_gate_for_project(sprint.project_id, request.user)
             # Per-row lock + PENDING re-check lives in the service (P26, ADR-1485 D1),
             # so a double accept is a no-op and a concurrently decided row is skipped.
             failed: list[dict[str, str]] = []
@@ -20890,6 +20891,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 batch_id=batch_id,
                 reason=reason,
                 failed=failed,
+                authority=authority,
             )
         except ScopeAcceptForbidden:
             return Response(
