@@ -448,6 +448,8 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     // …and the two that were already there (registration is additive since #3050).
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projects'] });
+    // A peer's commitment date moves the forecast's delta, which this query carries.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
   });
 
   it('refreshes project-cost on project_updated so a budget edit moves cost variance (#5103)', () => {

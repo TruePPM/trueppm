@@ -58,6 +58,7 @@ from trueppm_api.apps.access.permissions import (
     McpReadableViewMixin,
     McpScope,
     refuse_token_commitment_move,
+    refuse_token_committed_delete,
     workspace_visibility_eligible,
 )
 from trueppm_api.apps.access.services import (
@@ -2730,11 +2731,14 @@ class ProgramViewSet(
     def remove_sample(self, request: Request, pk: str | None = None) -> Response:
         """Tear down a sample program — the "Remove sample data" action (#375).
 
-        Owner-only. Refuses to delete a program that is not sample data, so the
-        teardown can never remove real work. Hard-deletes the *entire* program
-        subtree (all projects, not only is_sample ones — a sample program holds
-        only sample projects). Unlike ``destroy`` this is a hard delete, not a
-        soft delete: sample data is disposable, so it is purged outright. Each
+        Owner-only. Refuses a program that is not sample data. Hard-deletes the
+        *entire* program subtree, including any real project a person moved into it.
+        An API token may remove sample projects whatever they are committed to, as it
+        may reload them, but is refused with 403 when a project that is not sample data
+        holds a commitment (ADR-1464): otherwise moving a project here and removing
+        the sample would be a delete it may not make directly. Unlike ``destroy`` this
+        is a hard delete, not a soft delete: sample data is disposable, so it is purged
+        outright. Each
         deleted project gets its own ``project_hard_deleted`` broadcast (#4374) —
         that is what an open tab actually reconciles on; the program-level
         ``program_deleted`` broadcast below is kept for forward compatibility but
@@ -2766,6 +2770,10 @@ class ProgramViewSet(
             )
             if locked is None:
                 return _program_gone_response()
+            # Trashed ones too: the teardown empties them out of Trash for good.
+            refuse_token_committed_delete(
+                request, self, Project.objects.filter(program=locked, is_sample=False)
+            )
             # hard_delete_program resolves the PROTECT-ing children from _meta rather
             # than listing them here — the hand-written list this replaced covered
             # memberships but not mention groups, so teardown 500'd on any sample

@@ -21,7 +21,8 @@ Accepted (2026-12-27)
 >   Committing a plan, activating a baseline, deleting the active one, writing a program's
 >   `target_date`, and importing an active baseline all take a person. So does moving a
 >   project between programs, or deleting, splitting or restoring a program, when a
->   project's commitment is that program's date. A refused attempt is a `refused`
+>   project's commitment is that program's date, and deleting a project that holds a
+>   commitment (below). A refused attempt is a `refused`
 >   `AgentAction`. Left open on purpose, because the date does not move: capturing a
 >   comparison baseline, loading a bundled sample, and shifting a sample's dates (the
 >   plan, its saved forecasts and its commitment move together).
@@ -37,11 +38,22 @@ Accepted (2026-12-27)
 >   refuse every token reload while remove-then-load still got there, and the rebuild
 >   carries the bundled file's commitments, never the caller's. A commitment a person
 >   changed on a sample project is therefore reset by a token's reload.
-> - **Deleting stays open to a token.** A deleted project leaves every list with its band,
->   keeps its commitment in Trash and returns with it. What a token builds afterward is a
->   new project with no commitment, which reads not computable and is counted as
->   such. Refusing the delete would be a different rule (no token may remove
->   committed work) and is not decided here.
+> - **No token may delete a project that holds a commitment (2026-12-27).** This reverses
+>   an earlier note here that left deleting open, because a new project "has no commitment".
+>   That is false in a program with a target date: one token deleted a critical project
+>   with its own date of June 12, created another in the same program, and the new one was
+>   measured against the program's August 11 and read on track. So deleting a project, to
+>   Trash or for good, takes a person when any of the three sources reaches it. The same
+>   holds for the workspace reset, and for removing a sample program that also holds a
+>   committed project that is not sample data. The check locks the program and project
+>   rows, so a plan committed meanwhile is seen or lands after the delete. A project with
+>   no commitment stays deletable by a token.
+> - **Sample data stays open to a token, reload and removal alike (2026-12-27).** Loading a
+>   sample again, shifting its dates and removing it delete only bundled projects. A
+>   reload never replaces a program that contains a live real project.
+> - **Creating a project in a dated program stays open to a token.** The new project is
+>   measured against the program's date, and the committed one stays beside it with its
+>   own band, so the program's worst-child band does not improve.
 >
 > **Before implementation (2026-11-22):** design only. Verified on `main`:
 > `compute_health_band()` (`projects/views.py`) derives the band from

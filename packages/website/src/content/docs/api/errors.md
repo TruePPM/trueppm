@@ -481,6 +481,15 @@ time without gaining a code: removing a project or program member whose role is
 at or above your own now answers a bare `{"detail": "..."}` `403`, the same shape
 as the not-an-Owner refusal beside it.
 
+#### The commitment `403` for API tokens
+
+From 0.5 an API token will get a `403` with a `detail` ending in "requires a person, not an
+API token." when a call would move the date a project's health is measured against, or
+delete a project that has one. The body will carry no `code`. A different token or a higher
+role does not help: make the change from a signed-in session.
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date)
+lists every call this covers.
+
 #### The archived-project `403`
 
 An **archived** project is read-only, and every write against one answers `403`

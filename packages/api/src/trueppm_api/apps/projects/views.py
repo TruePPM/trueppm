@@ -99,6 +99,7 @@ from trueppm_api.apps.access.permissions import (
     can_user_edit_task,
     can_user_undo_batch_operation,
     refuse_token_commitment_move,
+    refuse_token_committed_delete,
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.access.services import (
@@ -2039,6 +2040,13 @@ def _product_backlog_page(params: Any) -> tuple[int, int]:
         },
     ),
     destroy=extend_schema(
+        description=(
+            "Delete a project (Owner only). It moves to Trash, where the Owner can restore "
+            "it; ``?force=true`` deletes an archived project for good. An API token gets a "
+            "403, and nothing is deleted, when the project holds a commitment: an active "
+            "baseline, a commitment date of its own, or its program's target date "
+            "(ADR-1464)."
+        ),
         parameters=[
             OpenApiParameter(
                 name="force",
@@ -2626,7 +2634,11 @@ class ProjectViewSet(
         delete" pattern matches the UI dialog and prevents accidental
         irreversible loss. Issues a distinct ``project_hard_deleted`` event so
         clients can hard-evict rather than mark-tombstoned.
+
+        Either way an API token is refused when the project holds a commitment
+        (ADR-1464).
         """
+        refuse_token_committed_delete(self.request, self, Project.objects.filter(pk=instance.pk))
         project_id = str(instance.pk)
         force_raw = (self.request.query_params.get("force") or "").lower()
         force = force_raw in ("1", "true", "yes")
@@ -10865,6 +10877,9 @@ class BaselineActivateView(IdempotencyMixin, APIView):
             )
 
         with transaction.atomic():
+            # Serializes with a token's project delete, which judges this baseline under
+            # the same lock (ADR-1464), and with a concurrent activation.
+            Project.objects.select_for_update().filter(pk=project_pk).values_list("pk").first()
             Baseline.objects.filter(project_id=project_pk, is_active=True).update(is_active=False)
             Baseline.objects.filter(pk=baseline_pk).update(is_active=True)
             baseline.refresh_from_db()

@@ -2605,6 +2605,9 @@ class IsNotTokenForScopeDecision(IsNotTokenAuthenticated):
     message = "Accepting or rejecting sprint scope changes requires a person, not an API token."
     #: Read by the OpenAPI schema, so the documented 403 carries this class's reason.
     refuses_as_identity = True
+    #: What the queued row says the token went after, on a view without the audit mixin.
+    audit_object_type = "SprintScopeChange"
+    audit_why = "token cannot decide scope"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         # layering-ok: token-refusal audit (ADR-1485 D10), same edge as the MCP mixin
@@ -2616,7 +2619,9 @@ class IsNotTokenForScopeDecision(IsNotTokenAuthenticated):
             return True
         _mark_identity_refusal(request, RefusalConstraint.TOKEN_IDENTITY)
         if not hasattr(view, "_record_mcp_agent_action"):
-            _queue_scope_decision_refusal(request, view, token)
+            _queue_scope_decision_refusal(
+                request, view, token, object_type=self.audit_object_type, why=self.audit_why
+            )
         return False
 
 
@@ -2651,6 +2656,8 @@ class IsNotTokenForHealthReport(IsNotTokenForScopeDecision):
         "Setting a project's health report or commitment date requires a person, not an API token."
     )
     human_only_fields = frozenset({"health", "health_report_note", "commitment_date"})
+    audit_object_type = "Project"
+    audit_why = "token cannot set a health report or move a commitment"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         from trueppm_api.apps.projects.models import ApiToken
@@ -2677,8 +2684,9 @@ class IsNotTokenForCommitment(IsNotTokenForHealthReport):
     refuses one whose body carries ``target_date``; every other program field stays open.
 
     A write that moves the date only in some states (deleting the active baseline,
-    moving a project that is measured against its program's date) cannot be judged from
-    the route, so its handler calls :func:`refuse_token_commitment_move` instead.
+    moving a project that is measured against its program's date, deleting a project
+    that holds a commitment) cannot be judged from the route, so its handler calls
+    :func:`refuse_token_commitment_move` or :func:`refuse_token_committed_delete`.
     """
 
     message = (
@@ -2689,6 +2697,16 @@ class IsNotTokenForCommitment(IsNotTokenForHealthReport):
     human_only_fields = frozenset({"target_date"})
 
 
+class IsNotTokenForCommittedDelete(IsNotTokenForCommitment):
+    """The same refusal, worded for a delete that takes a commitment with it (ADR-1464)."""
+
+    message = (
+        "Deleting a project that holds a commitment (an active baseline, a commitment "
+        "date, or its program's target date) requires a person, not an API token."
+    )
+    audit_why = "token cannot delete a project that holds a commitment"
+
+
 def refuse_token_commitment_move(request: Request, view: APIView) -> None:
     """Raise the :class:`IsNotTokenForCommitment` refusal if the caller is an API token.
 
@@ -2696,7 +2714,29 @@ def refuse_token_commitment_move(request: Request, view: APIView) -> None:
     the class's body-field check, which reads the route's action and would let these
     through. A person passes untouched.
     """
-    guard = IsNotTokenForCommitment()
+    _raise_if_token(IsNotTokenForCommitment(), request, view)
+
+
+def refuse_token_committed_delete(request: Request, view: APIView, projects: QuerySet[Any]) -> None:
+    """Refuse a token about to delete ``projects`` when one of them holds a commitment.
+
+    Without this, a token could trash a critical project and create a replacement that
+    is measured against its program's later date, and so reads on track (ADR-1464).
+    Call it in the transaction that deletes: it locks the rows it judges, so a
+    commitment filed meanwhile cannot slip in between. A person passes untouched and
+    costs no query.
+    """
+    from trueppm_api.apps.projects.health_band import projects_hold_commitment
+    from trueppm_api.apps.projects.models import ApiToken
+
+    if isinstance(getattr(request, "auth", None), ApiToken) and projects_hold_commitment(
+        projects, lock=True
+    ):
+        _raise_if_token(IsNotTokenForCommittedDelete(), request, view)
+
+
+def _raise_if_token(guard: IsNotTokenForCommitment, request: Request, view: APIView) -> None:
+    """Raise ``guard``'s refusal for a token caller, skipping its body-field check."""
     if not IsNotTokenForScopeDecision.has_permission(guard, request, view):
         raise PermissionDenied(guard.message)
 

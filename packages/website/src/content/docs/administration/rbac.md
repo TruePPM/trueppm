@@ -90,6 +90,8 @@ every other way to move it is closed to API tokens too. The roles below don't ch
 | Delete the active baseline | Project Owner | Refused. Other baselines stay open to a token |
 | Set or change a program's target date | Program Admin | Refused. Other program fields stay open |
 | Move a project to another program, or out of one | Project Admin and Program Admin | Refused when it changes the commitment |
+| Delete a project, to Trash or for good | Project Owner | Refused when the project has an active baseline, a commitment date or a program with a target date |
+| Reset the workspace | Workspace Owner | Refused while any project has one of those |
 | Delete, split or restore a program | Program Owner | Refused when the program's target date is a project's commitment |
 | Import a program document | Any signed-in user | Refused when it sets a health report, a commitment date or an active baseline |
 | Import with `replace` over a program you own | Program Owner | Refused when the program being replaced has a target date, or a live project in it has a commitment date or an active baseline, whatever the document contains |
@@ -103,12 +105,13 @@ again over the copy you have, shift its dates to today and remove it. A reload r
 the sample with the baselines its bundled file states, and a shift moves the plan, its
 saved forecasts and its commitment by the same amount.
 
-Deleting is not covered either. A token whose owner may delete a project, remove
-sample data or delete a program that no project reads its date from can still do so: the
-project leaves the list with its band and its commitment. A deleted project comes back
-from Trash with both unchanged; removed sample data does not come back. A project created
-afterward is a new project with no commitment, so its band reads **Not computable**,
-never **On track**.
+Removing the sample follows the same rule, with one limit: a token is refused when the
+sample's program also holds a project that is not sample data and has a commitment.
+
+Deleting a project is covered because a replacement would not carry the same date. In a
+program with a target date, a new project is measured against that date, so deleting a
+late project and creating it again could read **On track**. A token can still delete a
+project that has no commitment, and can still create projects.
 
 ### The one program fact a project role reaches
 

@@ -16799,7 +16799,7 @@
         "/api/v1/programs/{id}/remove-sample/": {
             "post": {
                 "operationId": "v1_programs_remove_sample_create",
-                "description": "Tear down a sample program — the \"Remove sample data\" action (#375).\n\nOwner-only. Refuses to delete a program that is not sample data, so the\nteardown can never remove real work. Hard-deletes the *entire* program\nsubtree (all projects, not only is_sample ones — a sample program holds\nonly sample projects). Unlike ``destroy`` this is a hard delete, not a\nsoft delete: sample data is disposable, so it is purged outright. Each\ndeleted project gets its own ``project_hard_deleted`` broadcast (#4374) —\nthat is what an open tab actually reconciles on; the program-level\n``program_deleted`` broadcast below is kept for forward compatibility but\nreaches no client today, since no program WS channel exists yet (#836).",
+                "description": "Tear down a sample program — the \"Remove sample data\" action (#375).\n\nOwner-only. Refuses a program that is not sample data. Hard-deletes the\n*entire* program subtree, including any real project a person moved into it.\nAn API token may remove sample projects whatever they are committed to, as it\nmay reload them, but is refused with 403 when a project that is not sample data\nholds a commitment (ADR-1464): otherwise moving a project here and removing\nthe sample would be a delete it may not make directly. Unlike ``destroy`` this\nis a hard delete, not a soft delete: sample data is disposable, so it is purged\noutright. Each\ndeleted project gets its own ``project_hard_deleted`` broadcast (#4374) —\nthat is what an open tab actually reconciles on; the program-level\n``program_deleted`` broadcast below is kept for forward compatibility but\nreaches no client today, since no program WS channel exists yet (#836).",
                 "summary": "Tear down a sample program",
                 "parameters": [
                     {
@@ -28653,7 +28653,7 @@
             },
             "delete": {
                 "operationId": "v1_projects_destroy",
-                "description": "CRUD for projects.\n\nAny authenticated user can create a project; on creation the creator is\nautomatically assigned the Owner role via perform_create().\n\nPermission matrix (issue #11; update tightened in #769):\n  list/retrieve               — any member, plus any active workspace member\n                                 for a WORKSPACE-visible project, read-only\n                                 (IsProjectMemberOrWorkspaceVisible, ADR-1434)\n  create                      — any authenticated user (creator becomes Owner)\n  update/partial_update       — Scheduler+ at the gate (IsProjectScheduler);\n                                 general settings (name/dates/calendar/…) are\n                                 further restricted to Admin+ in the serializer,\n                                 so a Scheduler may change only methodology and\n                                 estimation_mode (ADR-0041, estimation governance)\n  destroy/archive/unarchive/transfer — Project Admin (Owner) only (IsProjectOwner)\n\nReduced shape for non-members: a caller who is not a member of a WORKSPACE-visible\nproject receives a summary record from list and retrieve that omits the member-only\nfields ``agile_features``, ``effective_calendar``, ``lead_detail``, ``member_count``\nand ``open_task_count`` (and, on the detail record, ``unresolved_assignee_count``).\nThe schema lists those fields as required for the full record, so clients must treat\nthem as optional.",
+                "description": "Delete a project (Owner only). It moves to Trash, where the Owner can restore it; ``?force=true`` deletes an archived project for good. An API token gets a 403, and nothing is deleted, when the project holds a commitment: an active baseline, a commitment date of its own, or its program's target date (ADR-1464).",
                 "parameters": [
                     {
                         "in": "query",
@@ -75670,7 +75670,7 @@
             },
             "delete": {
                 "operationId": "v1_workspace_destroy",
-                "description": "Permanently delete the workspace and all its data (factory reset). Owner only. Requires the X-Confirm-Workspace header set to the exact workspace name.",
+                "description": "Permanently delete the workspace and all its data (factory reset). Owner only. Requires the X-Confirm-Workspace header set to the exact workspace name. An API token gets a 403 while any project holds a commitment (ADR-1464).",
                 "tags": [
                     "workspace"
                 ],

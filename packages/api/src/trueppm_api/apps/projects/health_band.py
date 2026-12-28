@@ -24,7 +24,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from drf_spectacular.utils import inline_serializer
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -420,8 +420,6 @@ def program_holds_commitment(program: Program, *, lock: bool = False) -> bool:
     so a commitment a person files while the caller is deciding is either seen here or
     lands after the caller's write. The caller holds the transaction.
     """
-    from trueppm_api.apps.projects.models import Baseline
-
     target_date = program.target_date
     live = Project.objects.filter(program_id=program.pk, is_deleted=False)
     if lock:
@@ -432,13 +430,57 @@ def program_holds_commitment(program: Program, *, lock: bool = False) -> bool:
             .first()
         )
         live = live.select_for_update()
-    if target_date is not None:
+    return target_date is not None or _any_commitment(live)
+
+
+def projects_hold_commitment(projects: QuerySet[Project], *, lock: bool = False) -> bool:
+    """Whether any of ``projects`` holds a commitment, for a write that deletes them.
+
+    Deleting a committed project and creating another in the same program is a way to
+    move the line: the new project is measured against the program's target date, which
+    may be later than the date the deleted one answered for (ADR-1464).
+
+    ``lock=True`` takes the programs' rows and then the project rows ``FOR UPDATE`` (the
+    order :func:`program_holds_commitment` uses), so a plan committed or a date filed
+    while the caller is deciding is either seen here or lands after the delete. The
+    caller holds the transaction, and the delete must be in the same one.
+    """
+    if lock:
+        # A project moved to another program before its own row is locked is still
+        # judged by the program it ends up in; only that program's row is unlocked.
+        program_ids = [pk for pk in projects.values_list("program_id", flat=True) if pk]
+        # ``no_key``: enough to hold off a target-date write, without blocking the
+        # foreign-key check of a writer that already holds one of the project rows.
+        list(
+            Program.objects.select_for_update(no_key=True)
+            .filter(pk__in=program_ids)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        projects = projects.order_by("pk").select_for_update()
+    return _any_commitment(projects)
+
+
+def _any_commitment(projects: QuerySet[Project]) -> bool:
+    """Whether a commitment from any of the three sources reaches one of ``projects``.
+
+    An active baseline counts whether or not it has CPM dates. One that was tombstoned
+    with its project counts too, because a restore brings both back.
+    """
+    from trueppm_api.apps.projects.models import Baseline
+
+    rows = list(projects.values_list("pk", "program_id", "commitment_date"))
+    if any(commitment is not None for _pk, _program, commitment in rows):
         return True
-    stated = list(live.values_list("pk", "commitment_date"))
-    if any(commitment is not None for _pk, commitment in stated):
+    program_ids = {program_id for _pk, program_id, _commitment in rows if program_id}
+    if Program.objects.filter(
+        pk__in=program_ids, target_date__isnull=False, is_deleted=False
+    ).exists():
         return True
     return Baseline.objects.filter(
-        project_id__in=[pk for pk, _commitment in stated], is_active=True, is_deleted=False
+        Q(is_deleted=False) | Q(project__is_deleted=True),
+        project_id__in=[pk for pk, _program, _commitment in rows],
+        is_active=True,
     ).exists()
 
 

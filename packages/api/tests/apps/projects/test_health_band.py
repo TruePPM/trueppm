@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime
 import json
 import secrets
+import threading
+import time
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
@@ -12,7 +14,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import connection
+from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -38,6 +40,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.seed.exporter import export_program
 from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
 
 User = get_user_model()
 COMMITMENT = datetime.date(2026, 6, 12)
@@ -554,11 +557,16 @@ def test_a_person_can_still_move_the_commitment(call: str) -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_a_token_cannot_detach_a_trashed_project_from_its_commitment() -> None:
-    """Trash the project, delete its program, restore it: the same move in three steps."""
+    """Trash the project, delete its program, restore it: the same move in three steps.
+
+    A person takes the first step, since a token may not trash a committed project.
+    The program delete must still see the project while it is in Trash.
+    """
     owner = User.objects.create_user(username="hb-trash", password="pw")
     program, project = _commitment_setup(owner)
     client = _bearer(_token(owner))
-    assert client.delete(f"/api/v1/projects/{project.pk}/").status_code == 204
+    assert client.delete(f"/api/v1/projects/{project.pk}/").status_code == 403
+    assert _client(owner).delete(f"/api/v1/projects/{project.pk}/").status_code == 204
     assert client.delete(f"/api/v1/programs/{program.pk}/").status_code == 403
     assert client.post(f"/api/v1/projects/{project.pk}/restore/").status_code == 200
     project.refresh_from_db()
@@ -591,10 +599,159 @@ def test_a_token_may_still_change_other_program_fields_and_comparison_baselines(
     assert client.delete(f"{baselines}{created.data['id']}/").status_code == 204
 
 
-# ── a rebuild that drops the commitment without naming it ───────────────────
+# ── deleting the committed project itself ───────────────────────────────────
 
 
 REPLACE_SOURCES = ["program date", "active baseline", "project date"]
+
+
+def _commit_to(project: Project, source: str | None) -> None:
+    """Leave ``project`` with a commitment from ``source`` alone, or with none."""
+    if source != "program date":
+        Program.objects.filter(pk=project.program_id).update(target_date=None)
+    if source == "active baseline":
+        _baseline(project, COMMITMENT)
+    elif source == "project date":
+        Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("force", [False, True], ids=["trash", "for good"])
+@pytest.mark.parametrize("source", REPLACE_SOURCES)
+def test_only_a_person_deletes_a_project_that_holds_a_commitment(source: str, force: bool) -> None:
+    owner = User.objects.create_user(username="hb-delete", password="pw")
+    _program, project = _commitment_setup(owner)
+    _commit_to(project, source)
+    Project.objects.filter(pk=project.pk).update(is_archived=force)
+    url = f"/api/v1/projects/{project.pk}/{'?force=true' if force else ''}"
+
+    resp = _bearer(_token(owner)).delete(url)
+
+    assert resp.status_code == 403, resp.data
+    assert "Deleting a project that holds a commitment" in str(resp.data)
+    project.refresh_from_db()
+    assert project.is_deleted is False
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert refused.principal_id == owner.pk
+
+    assert _client(owner).delete(url).status_code == 204
+    assert not Project.objects.filter(pk=project.pk, is_deleted=False).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_turn_a_project_green_by_replacing_it() -> None:
+    """Delete the late project, create one measured against the program's later date."""
+    owner = User.objects.create_user(username="hb-recreate", password="pw")
+    program, project = _commitment_setup(owner)
+    Program.objects.filter(pk=program.pk).update(target_date=LATER)
+    Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+    client = _bearer(_token(owner))
+
+    assert client.delete(f"/api/v1/projects/{project.pk}/").status_code == 403
+    body = {"name": "P again", "start_date": "2026-01-05", "program": str(program.pk)}
+    created = client.post("/api/v1/projects/", body, format="json")
+
+    # Creating stays open. What it cannot do is take the late project's place.
+    assert created.status_code == 201, created.data
+    assert _summary(owner, project).data["health_band"] == "critical"
+    assert _rollup(owner, program)["health_band"] == "critical"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("force", [False, True], ids=["trash", "for good"])
+def test_a_token_may_delete_a_project_that_holds_no_commitment(force: bool) -> None:
+    owner = User.objects.create_user(username="hb-delete-free", password="pw")
+    _program, project = _commitment_setup(owner)
+    _commit_to(project, None)
+    Project.objects.filter(pk=project.pk).update(is_archived=force)
+    url = f"/api/v1/projects/{project.pk}/{'?force=true' if force else ''}"
+    assert _bearer(_token(owner)).delete(url).status_code == 204
+    assert not AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_commitment_filed_while_a_token_delete_is_deciding_still_refuses_it() -> None:
+    """The delete waits for the row a person is writing, then reads what they wrote."""
+    owner = User.objects.create_user(username="hb-delete-race", password="pw")
+    _program, project = _commitment_setup(owner)
+    _commit_to(project, None)
+    client = _bearer(_token(owner))
+    statuses: list[int] = []
+
+    def delete() -> None:
+        try:
+            statuses.append(client.delete(f"/api/v1/projects/{project.pk}/").status_code)
+        finally:
+            connection.close()
+
+    worker = threading.Thread(target=delete)
+    with transaction.atomic():
+        Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+        worker.start()
+        deadline = time.monotonic() + 15
+        blocked = False
+        while not blocked and worker.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_stat_clear_snapshot()")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE"
+                    " datname = current_database() AND wait_event_type = 'Lock')"
+                )
+                blocked = cursor.fetchone()[0]
+    worker.join(timeout=30)
+
+    assert blocked
+    assert statuses == [403]
+    project.refresh_from_db()
+    assert (project.is_deleted, project.commitment_date) == (False, COMMITMENT)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("trashed", [False, True])
+def test_removing_a_sample_cannot_delete_a_committed_real_project(trashed: bool) -> None:
+    """Sample projects stay disposable to a token; a real one moved in beside them is not."""
+    owner = User.objects.create_user(username="hb-unsample", password="pw")
+    program, sample = _commitment_setup(owner)
+    Project.objects.filter(pk=sample.pk).update(is_sample=True)
+    real = _project(sample.calendar, "Real", owner, program=program, commitment_date=COMMITMENT)
+    if trashed:
+        assert _client(owner).delete(f"/api/v1/projects/{real.pk}/").status_code == 204
+    url = f"/api/v1/programs/{program.pk}/remove-sample/"
+    client = _bearer(_token(owner))
+
+    resp = client.post(url)
+    assert resp.status_code == 403, resp.data
+    assert Project.objects.filter(pk__in=[real.pk, sample.pk]).count() == 2
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+    # With only the committed sample left, the same token may remove it.
+    Project.objects.filter(pk=real.pk).update(program=None)
+    assert client.post(url).status_code == 204
+    assert not Project.objects.filter(pk=sample.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_token_cannot_reset_a_workspace_that_holds_a_commitment() -> None:
+    owner = User.objects.create_user(username="hb-reset", password="pw")
+    workspace = Workspace.load()
+    WorkspaceMembership.objects.create(workspace=workspace, user=owner, role=WorkspaceRole.OWNER)
+    _program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    headers = {"X-Confirm-Workspace": workspace.name}
+
+    resp = client.delete("/api/v1/workspace/", headers=headers)
+    assert resp.status_code == 403, resp.data
+    assert "Deleting a project that holds a commitment" in str(resp.data)
+    assert Project.objects.filter(pk=project.pk).exists()
+    refused = AgentAction.objects.get(verdict=AgentActionVerdict.REFUSED)
+    assert (refused.principal_id, refused.object_type) == (owner.pk, "Project")
+
+    _commit_to(project, None)
+    assert client.delete("/api/v1/workspace/", headers=headers).status_code == 204
+    assert not Project.objects.exists()
+
+
+# ── a rebuild that drops the commitment without naming it ───────────────────
 
 
 def _replace_setup(owner: Any, source: str) -> tuple[Program, Project, dict[str, Any]]:
@@ -604,12 +761,7 @@ def _replace_setup(owner: Any, source: str) -> tuple[Program, Project, dict[str,
     only thing that can refuse it is what the program it replaces holds.
     """
     program, project = _commitment_setup(owner)
-    if source != "program date":
-        Program.objects.filter(pk=program.pk).update(target_date=None)
-    if source == "active baseline":
-        _baseline(project, COMMITMENT)
-    elif source == "project date":
-        Project.objects.filter(pk=project.pk).update(commitment_date=COMMITMENT)
+    _commit_to(project, source)
     program.refresh_from_db()
     document = json.loads(json.dumps(export_program(program), default=str))
     for entry in document["projects"]:

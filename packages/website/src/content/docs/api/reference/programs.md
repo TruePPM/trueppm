@@ -27,7 +27,7 @@ A program is a container for related projects (see [Programs](/features/programs
 | GET | `/api/v1/programs/samples/` | List the bundled samples available to the demo loader |
 | POST | `/api/v1/programs/load-sample/` | Load a bundled sample program (the in-app "Load demo data" action); body `{"sample": "<key>"}` |
 | POST | `/api/v1/programs/{id}/shift-sample-dates/` | Re-anchor a bundled sample's dates to today (the in-app "Shift dates to today" action). **No request body** — the offset is always `today - sample_anchor_date` rounded to whole weeks, derived server-side. Owner only, and refused on a closed program. Idempotent: a sample already within a week of today returns `200 {"shifted": false}`, not an error. `400` with `code: not_a_sample` for a real program, or `code: no_anchor_recorded` for a sample loaded before this shipped (reload it instead). `404` if the program is deleted while the request is running; `remove-sample`, `split`, `close`, `reopen`, `transfer-sponsorship` and `DELETE /api/v1/programs/{id}/` answer the same way |
-| POST | `/api/v1/programs/import/` | Import a JSON seed document as a new program (raw JSON body or multipart `file` upload); caller becomes Owner. Returns `202 Accepted` — the program shell is created synchronously, the subtree is built by a worker. Optional `replace` / `expected_program_id` fields confirm a replacement; `409` without them |
+| POST | `/api/v1/programs/import/` | Import a JSON seed document as a new program (raw JSON body or multipart `file` upload); caller becomes Owner. Returns `202 Accepted` — the program shell is created synchronously, the subtree is built by a worker. Optional `replace` / `expected_program_id` fields confirm a replacement; `409` without them. From 0.5 a token that sends `replace` will get a `403` when the program being replaced [holds a commitment](/administration/rbac/#health-report-and-commitment-date) |
 | GET | `/api/v1/programs/{id}/import/jobs/{job_id}/` | Poll one seed import job (Program Manager+). A `job_id` belonging to another program `404`s |
 | POST | `/api/v1/programs/import/validate/` | **Dry run** — validate a JSON seed document and return every diagnostic, **persisting nothing**. Same request shapes and permissions as `import/`. An invalid document is `200 {"valid": false, "errors": [...]}`, not a `400`: the request succeeded, the document is what failed. Also echoes the schema version, program slug/name, project/task/resource counts the file claims, and a `replaces` object naming the program this import would replace (`null` when the slug is free), so you can confirm you grabbed the right file — and see what it would cost — before running the destructive import |
 | GET | `/api/v1/programs/{id}/export/` | Download the program as a canonical JSON seed file (`Content-Disposition: attachment`) — Program Admin+, **signed-in session only** (an API token of any kind gets `403` from 0.5) |
@@ -239,6 +239,11 @@ destroy the wrong program if the collision moved in between; a mismatch is
 refused with `409` and `code: "seed_replace_mismatch"`, carrying the same
 `conflict` object. Only programs on which you hold a live **Owner** membership
 are ever candidates, which is why naming one back to you leaks nothing.
+
+From 0.5 an API token that sends `replace: true` will get a `403`, with nothing replaced,
+when the program has a target date or one of its projects has a commitment date or an
+active baseline; see
+[Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
 
 The replaced program's projects move to project Trash, where each can be
 restored individually as a standalone project — the program shell itself is
