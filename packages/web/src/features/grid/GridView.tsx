@@ -563,8 +563,9 @@ function Toolbar({
 
   return (
     // Mobile (< md): the filter bar takes its own line, so the container must grow to
-    // contain it (`min-h-9` + `py-1`) — a fixed `h-9` clamps the height while the wrapped
-    // rows overflow visibly and land on top of the task list below (the #1708 overlap).
+    // contain it (`min-h-11` + `py-1`, never a fixed height) — a fixed height clamps the
+    // row while the wrapped lines overflow visibly and land on top of the task list
+    // below (the #1708 overlap).
     // Desktop (md:+) is one nowrap row, tall enough for the 36px Filter button.
     <div className="flex items-center gap-2 px-3 py-1 min-h-11 border-b border-neutral-border flex-shrink-0 flex-wrap md:flex-nowrap">
       <ModeToggle mode={mode} onChange={onModeChange} />
@@ -611,10 +612,10 @@ function Toolbar({
         // Same WCAG 2.5.8 treatment as the per-row select box (TaskRow): a
         // transparent centered `before:` overlay enlarges the touch hit-area
         // without resizing the 16px visual box, gated to below `md`. Capped to
-        // 36px (h-9) here — not 44px — because this toolbar row is `h-9` and
-        // `flex-wrap` below `md`: a 44px overlay would bleed past the line and
-        // steal taps from adjacent wrapped controls. 36px still clears the 24px
-        // SC 2.5.8 floor while fitting exactly within the toolbar line.
+        // 36px (h-9) here — not 44px — because this toolbar is `flex-wrap` below
+        // `md`: a 44px overlay could bleed past its own line and steal taps from
+        // controls on the neighboring wrapped line. 36px still clears the 24px
+        // SC 2.5.8 floor.
         <label
           className="
             relative flex items-center justify-center flex-shrink-0 cursor-pointer
