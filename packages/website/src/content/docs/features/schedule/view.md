@@ -101,6 +101,8 @@ pinned at the bottom. Rescheduling and drag-to-plan stay on the desktop canvas. 
 you will also be able to [place every unscheduled task by dependencies](/features/schedule-placement/#on-a-phone)
 from one button under the two cards.
 
+Also from 0.5, the read-only demo will start with those cards behind a single **Unscheduled** line that shows how many tasks have no date. Tap it to show the cards; the choice is not saved.
+
 ### Quick-add on a phone
 
 :::note[Ships in 0.5]

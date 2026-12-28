@@ -8,7 +8,12 @@ import type { Task } from '@/types';
 import { MobileUnscheduled } from './MobileUnscheduled';
 import type { Unscheduled } from './useUnscheduled';
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const { get, post, demo } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  demo: { isDemoReadOnly: false },
+}));
+vi.mock('@/hooks/useDemoMode', () => ({ useDemoMode: () => demo }));
 vi.mock('@/api/client', () => ({ apiClient: { get, post, patch: vi.fn() } }));
 
 const tasks = [
@@ -72,6 +77,7 @@ function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  demo.isDemoReadOnly = false;
   answer = split(1, 1);
   get.mockImplementation((url: string) =>
     Promise.resolve({ data: url.endsWith('/unscheduled/') ? answer : { id: 'p' } }),
@@ -185,4 +191,31 @@ it('opens nothing and writes nothing when offline at press time', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(post).not.toHaveBeenCalled();
   online.mockRestore();
+});
+
+it('starts as one collapsed line in the read-only demo and opens on tap (#4069)', async () => {
+  demo.isDemoReadOnly = true;
+  mount({ canEdit: false });
+  const toggle = await screen.findByRole('button', { name: 'Unscheduled, 2 tasks' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: /^Not linked/ })).not.toBeInTheDocument();
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Not linked, 1 task' })).toBeInTheDocument();
+  await userEvent.click(toggle);
+  expect(screen.queryByRole('button', { name: /^Not linked/ })).not.toBeInTheDocument();
+});
+
+it('renders no line in the demo when nothing is unscheduled', async () => {
+  demo.isDemoReadOnly = true;
+  answer = split(0, 0);
+  mount({ canEdit: false });
+  await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  expect(screen.queryByRole('button', { name: /^Unscheduled/ })).not.toBeInTheDocument();
+});
+
+it('keeps the cards open, with no extra line, on a normal install', async () => {
+  mount();
+  expect(await screen.findByRole('button', { name: 'Not linked, 1 task' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Unscheduled/ })).not.toBeInTheDocument();
 });
