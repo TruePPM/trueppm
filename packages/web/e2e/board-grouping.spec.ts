@@ -33,70 +33,154 @@ const FIXTURE_PROJECTS = [
 // keeping the text assertions collision-free.
 const FIXTURE_TASKS = [
   {
-    id: 'g1', wbs_path: '1', name: 'Alpha Phase',
-    early_start: '2026-01-05', early_finish: '2026-02-14',
-    duration: 30, percent_complete: 40, is_critical: false,
-    is_milestone: false, is_summary: true, parent_id: null,
-    status: 'IN_PROGRESS', assignments: [], total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    id: 'g1',
+    wbs_path: '1',
+    name: 'Alpha Phase',
+    early_start: '2026-01-05',
+    early_finish: '2026-02-14',
+    duration: 30,
+    percent_complete: 40,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: true,
+    parent_id: null,
+    status: 'IN_PROGRESS',
+    assignments: [],
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'g2', wbs_path: '1.1', name: 'Design',
-    early_start: '2026-01-05', early_finish: '2026-01-16', planned_start: '2026-01-05',
-    duration: 10, percent_complete: 30, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: 'g1',
-    status: 'IN_PROGRESS', parent_epic: 'e-checkout',
+    id: 'g2',
+    wbs_path: '1.1',
+    name: 'Design',
+    early_start: '2026-01-05',
+    early_finish: '2026-01-16',
+    planned_start: '2026-01-05',
+    duration: 10,
+    percent_complete: 30,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: 'g1',
+    status: 'IN_PROGRESS',
+    parent_epic: 'e-checkout',
     assignments: [{ resource_id: 'r-1', resource_name: 'Alice', units: '1.00' }],
-    total_float: null, predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'g3', wbs_path: '1.2', name: 'Build',
-    early_start: '2026-01-19', early_finish: '2026-01-30', planned_start: '2026-01-19',
-    duration: 10, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: 'g1',
-    status: 'NOT_STARTED', parent_epic: 'e-checkout',
+    id: 'g3',
+    wbs_path: '1.2',
+    name: 'Build',
+    early_start: '2026-01-19',
+    early_finish: '2026-01-30',
+    planned_start: '2026-01-19',
+    duration: 10,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: 'g1',
+    status: 'NOT_STARTED',
+    parent_epic: 'e-checkout',
     assignments: [{ resource_id: 'r-1', resource_name: 'Alice', units: '1.00' }],
-    total_float: null, predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'g4', wbs_path: '1.3', name: 'Review work',
-    early_start: '2026-02-01', early_finish: '2026-02-05', planned_start: '2026-02-01',
-    duration: 5, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: 'g1',
-    status: 'REVIEW', parent_epic: 'e-onboarding',
+    id: 'g4',
+    wbs_path: '1.3',
+    name: 'Review work',
+    early_start: '2026-02-01',
+    early_finish: '2026-02-05',
+    planned_start: '2026-02-01',
+    duration: 5,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: 'g1',
+    status: 'REVIEW',
+    parent_epic: 'e-onboarding',
     assignments: [{ resource_id: 'r-2', resource_name: 'Bob', units: '1.00' }],
-    total_float: null, predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'g5', wbs_path: '1.4', name: 'Unowned chore',
-    early_start: '2026-01-05', early_finish: '2026-01-20', planned_start: '2026-01-05',
-    duration: 12, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: 'g1',
-    status: 'NOT_STARTED', assignments: [], parent_epic: null,
-    total_float: null, predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    id: 'g5',
+    wbs_path: '1.4',
+    name: 'Unowned chore',
+    early_start: '2026-01-05',
+    early_finish: '2026-01-20',
+    planned_start: '2026-01-05',
+    duration: 12,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: 'g1',
+    status: 'NOT_STARTED',
+    assignments: [],
+    parent_epic: null,
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'e-checkout', wbs_path: '2', name: 'Checkout', type: 'epic',
-    early_start: '2026-01-05', early_finish: '2026-02-14',
-    duration: 30, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: true, parent_id: null,
-    status: 'IN_PROGRESS', assignments: [], total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    id: 'e-checkout',
+    wbs_path: '2',
+    name: 'Checkout',
+    type: 'epic',
+    early_start: '2026-01-05',
+    early_finish: '2026-02-14',
+    duration: 30,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: true,
+    parent_id: null,
+    status: 'IN_PROGRESS',
+    assignments: [],
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'e-onboarding', wbs_path: '3', name: 'Onboarding', type: 'epic',
-    early_start: '2026-01-05', early_finish: '2026-02-14',
-    duration: 30, percent_complete: 0, is_critical: false,
-    is_milestone: false, is_summary: true, parent_id: null,
-    status: 'IN_PROGRESS', assignments: [], total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    id: 'e-onboarding',
+    wbs_path: '3',
+    name: 'Onboarding',
+    type: 'epic',
+    early_start: '2026-01-05',
+    early_finish: '2026-02-14',
+    duration: 30,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: true,
+    parent_id: null,
+    status: 'IN_PROGRESS',
+    assignments: [],
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
 ];
 
@@ -228,5 +312,80 @@ test.describe('Board swimlane grouping (#324)', () => {
     await page.getByRole('radio', { name: 'Phase' }).click();
     await expect(page.getByText('Alpha Phase')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add task to Alpha Phase' })).toBeVisible();
+  });
+});
+
+// Sprint grouping (608) -----------------------------------------------------
+
+function sprintRow(id: string, name: string, state: string, start: string) {
+  return {
+    id,
+    server_version: 1,
+    short_id: id,
+    name,
+    goal: '',
+    start_date: start,
+    finish_date: start,
+    state,
+  };
+}
+
+test.describe('Board sprint swimlanes (#608)', () => {
+  async function open(page: import('@playwright/test').Page, sprints: unknown[]) {
+    await setup(page);
+    const rows = FIXTURE_TASKS.map((t) => ({
+      ...t,
+      sprint: sprints.length === 0 ? null : t.id === 'g2' ? 'sp-1' : t.id === 'g3' ? 'sp-2' : null,
+    }));
+    await page.route('**/api/v1/tasks/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: rows.length, next: null, previous: null, results: rows }),
+      }),
+    );
+    await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/sprints/**`, (route) => {
+      const state = new URL(route.request().url()).searchParams.get('state');
+      const results = state
+        ? sprints.filter((s) => (s as { state: string }).state === state)
+        : sprints;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: results.length, next: null, previous: null, results }),
+      });
+    });
+    await page.goto(`${BASE_URL}/board`);
+    await expect(page.getByText('Alpha Phase')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Group lanes by' }).click();
+    await page.getByRole('radio', { name: 'By sprint' }).click();
+  }
+
+  test('pins the active sprint first, keeps "No sprint", and survives a reload', async ({
+    page,
+  }) => {
+    await open(page, [
+      sprintRow('sp-2', 'Sprint Two', 'PLANNED', '2026-02-01'),
+      sprintRow('sp-1', 'Sprint One', 'ACTIVE', '2026-01-01'),
+    ]);
+    const lanes = page.getByRole('group', { name: /swimlane/ });
+    const expectLanes = async () => {
+      await expect(lanes).toHaveCount(3);
+      await expect(lanes.nth(0)).toHaveAccessibleName('Sprint One swimlane, active');
+      await expect(lanes.nth(1)).toHaveAccessibleName('Sprint Two swimlane');
+      await expect(lanes.nth(2)).toHaveAccessibleName('No sprint swimlane');
+    };
+    await expectLanes();
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Group lanes by' })).toContainText('By sprint');
+    await expectLanes();
+  });
+
+  test('a project with no sprints shows every card in "No sprint"', async ({ page }) => {
+    await open(page, []);
+    const lanes = page.getByRole('group', { name: /swimlane/ });
+    await expect(lanes).toHaveCount(1);
+    await expect(lanes).toHaveAccessibleName('No sprint swimlane');
   });
 });

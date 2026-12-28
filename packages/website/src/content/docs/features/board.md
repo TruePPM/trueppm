@@ -388,7 +388,7 @@ The board toolbar (top of the board) groups its controls into these clusters:
 
 **Log time from a card.** Clicking a card opens its popover; **Log time** (shown only if you can log time on that task) expands an inline form for **Hours** (`1.5` or `1:30`), **Date** (defaults to today) and an optional note. Submitting logs the entry, closes the popover and announces "1.5h logged on *task name*". A refusal from the server appears inline and keeps the form open. **Escape** closes the form first, then the popover. The entry appears on your [Timesheet](/features/timesheet/).
 
-**An empty board will say why it is empty.** When filters hide every card, the board, the queue and the phone columns will say that no tasks match and offer **Clear filters**. A filter will be named only when clearing it would bring a card back. When every card is still in the backlog, a board grouped by epic or assignee will say so instead of "No tasks yet"; a board grouped by phase will keep its empty lane, so you can drop a backlog card there, and will say so once a filter or My tasks is on. If some of those cards are on hold or in a hidden column, the message will say that too. When the project has tasks but all of them are on hold or were completed more than 2 weeks ago, the queue will say it leaves those out. A queue group that a filter or My tasks emptied will say how many tasks are hidden instead of saying the group is empty. On a phone, a status column that is empty only because the selected sprint leaves its cards out will say so and offer **Show all tasks**; a column that is empty either way keeps the plain "Nothing here yet". In 0.4 these cases read as if the project had no tasks.
+**An empty board will say why it is empty.** When filters hide every card, the board, the queue and the phone columns will say that no tasks match and offer **Clear filters**. A filter will be named only when clearing it would bring a card back. When every card is still in the backlog, a board grouped by sprint, epic or assignee will say so instead of "No tasks yet"; a board grouped by phase will keep its empty lane, so you can drop a backlog card there, and will say so once a filter or My tasks is on. If some of those cards are on hold or in a hidden column, the message will say that too. When the project has tasks but all of them are on hold or were completed more than 2 weeks ago, the queue will say it leaves those out. A queue group that a filter or My tasks emptied will say how many tasks are hidden instead of saying the group is empty. On a phone, a status column that is empty only because the selected sprint leaves its cards out will say so and offer **Show all tasks**; a column that is empty either way keeps the plain "Nothing here yet". In 0.4 these cases read as if the project had no tasks.
 
 These additions are on the classic board described on this page. The redesigned board (see below) has no My tasks lens and no card popover, and its cards open the task detail drawer, where a **Log time** section will offer **Log hours** to anyone who can log time on the task. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
 :::
@@ -522,6 +522,21 @@ By default the board shows every committed task in the project. A **scope switch
 - **A sprint** — only tasks committed to the selected sprint. The dropdown lists **active**, **planned**, and **completed** sprints (viewing a closed sprint's board is a legitimate retrospective read).
 
 The selection persists in a `?sprint=` URL parameter, so a sprint-scoped board is a shareable link. The **backlog rail is unaffected** — it stays the intake source you drag from. While viewing an **active** or **planned** sprint, dragging a card from the backlog (or another phase) into a phase column **assigns it to that sprint** — for an active sprint it enters the team's [scope-injection review](/features/sprints/) as a pending item. A completed-sprint view is read-only for assignment.
+
+### Sprint swimlanes
+
+::::note[Ships in 0.5]
+Sprint grouping will arrive in 0.5. In 0.4, **Group** offers phase, assignee and epic.
+::::
+
+**Group → By sprint** will draw one lane per sprint instead of one per phase. The label follows the project's iteration name, so a project that calls them iterations will read **By iteration**.
+
+- The active sprint's lane will sit first and be marked **Active**, even when it holds no cards. Planned sprints will follow, nearest first, then completed sprints, most recent first.
+- Cards in no sprint will collect in a **No sprint** lane at the bottom.
+- Picking **By sprint** will widen the board to every sprint. Choosing one sprint in the sprint view afterwards will narrow the board to that sprint's lane.
+- Dragging a card to another sprint's lane will not change its sprint; open the card to change it. A column change in the same drag will still apply.
+- Like the other groupings, the choice will be remembered for you on this device. Saved views will not record it.
+- The option will be absent on Waterfall projects, which hide sprints.
 
 ## Board cadence
 

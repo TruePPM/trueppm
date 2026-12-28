@@ -34,6 +34,8 @@ export interface LaneMetaProps {
   /** 0–100 average progress across all tasks in this phase. */
   avgProgress: number;
   taskCount: number;
+  /** Short state marker beside the name (the active sprint lane). */
+  badge?: string;
   /**
    * Count of *committed* tasks (plannedStart set or sprint-assigned). This is
    * the sole gate on the progress slot: above zero the slot draws a bar, at
@@ -105,6 +107,7 @@ export function LaneMeta({
   phaseName,
   avgProgress,
   taskCount,
+  badge,
   committedTaskCount,
   railColor,
   onAddTask,
@@ -178,6 +181,11 @@ export function LaneMeta({
           <span className="flex-1 min-w-0 text-xs font-semibold text-neutral-text-primary truncate">
             {phaseName}
           </span>
+          {badge && (
+            <span className="flex-shrink-0 rounded-chip bg-brand-primary/10 px-1.5 text-xs font-medium text-brand-primary">
+              {badge}
+            </span>
+          )}
 
           {/* The add-task affordance is phase-authoring: it parents a new task
               under this lane's summary. Assignee-grouped lanes (324) pass no
