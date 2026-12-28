@@ -202,8 +202,8 @@ def test_latest_update_is_the_newest_of_many(
     for n in range(5):
         status_update_services.post_status_update(project, pm, rag="green", narrative=f"n{n}")
     _get(pm, program)  # warm per-process caches (content types, etc.)
-    # 26: the slipping-link count is one fixed read. Growth with the number of projects is
-    # pinned by test_query_count_does_not_grow_with_project_count.
+    # 26 includes the slipping-link count's one read for a program with no links. Its cost
+    # with links is pinned in test_cross_project_slip_policy.py.
     with django_assert_max_num_queries(26):
         rows = _get(pm, program)["projects"]
     assert rows[0]["latest_update"]["seq"] == 5

@@ -71,17 +71,17 @@ def predecessor_slip_days(task_ids: Iterable[Any]) -> dict[Any, int]:
     ``TaskSerializer.get_baseline_finish_variance_days``, so a refusal never disagrees
     with the chip on the predecessor. A task absent from the map has no measurable slip.
 
-    Two queries whatever the number of tasks; projects with a start-of-day finish on
-    either side add their calendars, and projects with a possibly late phase add the
-    phase readings.
+    A fixed number of queries whatever the number of tasks or projects: two, the phase
+    readings when an unfinished task may be late, and the calendars when a finish on
+    either side is at the start of its day.
     """
     from trueppm_api.apps.projects.models import BaselineTask, Task, TaskStatus
     from trueppm_api.apps.scheduling.calendars import project_sched_calendars
     from trueppm_api.apps.scheduling.finish_reading import (
         FINISH_READING_FIELDS,
-        baseline_summaries_at_day_start,
+        baselines_summaries_at_day_start,
         finish_shift_days,
-        live_summaries_at_day_start,
+        projects_live_summaries_at_day_start,
         task_finish_at_day_start,
     )
 
@@ -113,27 +113,33 @@ def predecessor_slip_days(task_ids: Iterable[Any]) -> dict[Any, int]:
         if (task.project_id, task.pk) in base
     ]
 
+    # A phase's edge of the day is its leaves' and is not on its own row. It can only
+    # shorten or lengthen a slip by a non-working gap, so it is read only for a finish
+    # that is not already earlier than the baseline.
+    may_be_late = {
+        task.pk
+        for task in tasks
+        if not task.is_milestone
+        and task.early_finish is not None
+        and (planned := base[(task.project_id, task.pk)]["finish"]) is not None
+        and task.early_finish >= planned
+    }
     live_phases: dict[Any, set[Any]] = {}
     base_phases: dict[Any, set[Any]] = {}
+    if may_be_late:
+        late = [task for task in tasks if task.pk in may_be_late]
+        live_phases = projects_live_summaries_at_day_start({task.project_id for task in late})
+        base_phases = baselines_summaries_at_day_start(
+            {base[(task.project_id, task.pk)]["baseline_id"] for task in late}
+        )
     readings: list[tuple[Any, Any, Any, Any]] = []
     for task in tasks:
         row = base[(task.project_id, task.pk)]
         base_at_start = row["finish_at_day_start"]
         at_start = task_finish_at_day_start(task)
-        # A phase's edge of the day is its leaves' and is not on its own row. It can only
-        # shorten or lengthen a slip by a non-working gap, so it is read only for a finish
-        # that is not already earlier than the baseline.
-        if (
-            not task.is_milestone
-            and task.early_finish is not None
-            and row["finish"] is not None
-            and task.early_finish >= row["finish"]
-        ):
-            if task.project_id not in live_phases:
-                live_phases[task.project_id] = live_summaries_at_day_start(task.project_id)
-                base_phases[task.project_id] = baseline_summaries_at_day_start(row["baseline_id"])
+        if task.pk in may_be_late:
             at_start = at_start or task.pk in live_phases[task.project_id]
-            if task.pk in base_phases[task.project_id]:
+            if task.pk in base_phases[row["baseline_id"]]:
                 base_at_start = True
         readings.append(
             (

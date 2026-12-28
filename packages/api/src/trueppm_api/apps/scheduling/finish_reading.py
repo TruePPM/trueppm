@@ -160,18 +160,32 @@ def live_summaries_at_day_start(project_id: Any) -> set[Any]:
     Only the days a start-of-day milestone finishes on are read: no other day can
     have such a summary.
     """
+    return projects_live_summaries_at_day_start([project_id])[project_id]
+
+
+def projects_live_summaries_at_day_start(project_ids: Iterable[Any]) -> dict[Any, set[Any]]:
+    """:func:`live_summaries_at_day_start` for many projects, in the same one query.
+
+    Each project is read on its own: WBS paths repeat between projects. A day that only
+    another project's milestone put in the filter adds rows here, never a summary.
+    """
     from trueppm_api.apps.projects.models import Task
 
+    out: dict[Any, set[Any]] = {project_id: set() for project_id in project_ids}
     live = Task.objects.filter(
-        project_id=project_id, is_deleted=False, early_finish__isnull=False
+        project_id__in=list(out), is_deleted=False, early_finish__isnull=False
     ).order_by()
     days = live.filter(is_milestone=True, milestone_at_day_end=False).values("early_finish")
-    return summaries_at_day_start(
-        (row["id"], row["early_finish"], values_finish_at_day_start(row), row["wbs_path"])
-        for row in live.filter(early_finish__in=days).values(
-            "id", "early_finish", "wbs_path", *FINISH_READING_FIELDS
+    rows: dict[Any, list[tuple[Any, Any, Any, Any]]] = {}
+    for row in live.filter(early_finish__in=days).values(
+        "id", "project_id", "early_finish", "wbs_path", *FINISH_READING_FIELDS
+    ):
+        rows.setdefault(row["project_id"], []).append(
+            (row["id"], row["early_finish"], values_finish_at_day_start(row), row["wbs_path"])
         )
-    )
+    for project_id, project_rows in rows.items():
+        out[project_id] = summaries_at_day_start(project_rows)
+    return out
 
 
 def snapshot_summaries_at_day_start(

@@ -464,6 +464,36 @@ def test_overview_cost_does_not_grow_with_links(
         assert slipping_link_count(world["program"], [world["a"].pk, world["b"].pk]) == 6
 
 
+def test_overview_cost_does_not_grow_with_predecessor_projects(
+    world: dict[str, Any], django_assert_max_num_queries: Any
+) -> None:
+    """The phase readings are one read for every predecessor project, not one each."""
+    from trueppm_api.apps.projects.cross_project_slip import slipping_link_count
+
+    ids = [world["a"].pk, world["b"].pk]
+    for i in range(5):
+        project = Project.objects.create(
+            name=f"Up{i}",
+            start_date=START,
+            calendar=world["a"].calendar,
+            program=world["program"],
+        )
+        ids.append(project.pk)
+        baseline = Baseline.objects.create(
+            project=project, name="Plan", is_active=True, has_cpm_dates=True
+        )
+        late = Task.objects.create(
+            project=project, name="late", duration=1, early_finish=PLANNED + timedelta(days=9)
+        )
+        BaselineTask.objects.create(
+            baseline=baseline, task_id=late.pk, task_name="", finish=PLANNED, duration=1
+        )
+        Dependency.objects.create(predecessor=late, successor=world["succ"])
+    world["program"].refresh_from_db()
+    with django_assert_max_num_queries(6):
+        assert slipping_link_count(world["program"], ids) == 5
+
+
 # --- no other door ---------------------------------------------------------------------
 
 #: Every module that builds a ``projects.Dependency`` row without ``DependencySerializer``.
