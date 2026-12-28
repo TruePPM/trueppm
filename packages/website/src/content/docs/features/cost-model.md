@@ -169,6 +169,8 @@ A cost figure that is missing an input says which input is missing instead of sh
 
 The program rollup shows cost only to someone who is **Program Manager** or **Program Admin** on the program **and** **Project Manager** or **Project Admin** on every project in it. This is deliberate: a budget-weighted total reveals how the project budgets compare, so there is no separate role that sees program totals without project access.
 
+That includes a PMO: TruePPM has no PMO role. A PMO lead gets program cost the same way anyone else does, by holding **Program Manager** or **Program Admin** on the program and **Project Manager** or **Project Admin** on every project in it. It is not a read-only grant: on each of those projects it also allows changing the plan, the budget and the expenses, and it shows each person's rate.
+
 When cost is restricted, the program overview says why and how to get access:
 
 - Ask the **Project Admin** of each project in the program to make you a **Project Manager** on it.
@@ -196,6 +198,10 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 - a one-sentence definition of every figure
 
 Amounts are decimal strings in the workspace currency.
+
+:::caution[A role with one person shows that person's rate]
+When a `by_role` line covers one person, its amount divided by its priced hours is that person's hourly rate. Check the people count on each line before you pass a cost-by-role breakdown to anyone who may not see rates.
+:::
 
 ## P50 and P80 cost
 

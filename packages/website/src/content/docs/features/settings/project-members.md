@@ -4,7 +4,7 @@ description: Invite teammates to a project, change their role, and remove or lea
 documentedFor: "0.5"
 ---
 
-The **Project Settings → Members** page is where a project Owner manages who is on a project and what each person can do. Open it at **Project → Settings → Members** (`/projects/:id/settings/members`).
+The **Project Settings → Access** page is where a project Owner manages who is on a project and what each person can do. Open it at **Project → Settings → Access** (`/projects/:id/settings#access`).
 
 It is the management surface for the [5-role RBAC model](/administration/rbac/): the roles and their permissions are defined there; this page is how you assign them.
 
@@ -61,7 +61,7 @@ address on the installation one request at a time.
 
 Every project has a **default role for new members** — the role a person receives when they are added without one chosen. The invite form's role picker starts on this default (Team Member unless you change it), so adding a contributor is a two-click action instead of re-selecting the same role each time. Any role you pick explicitly on the invite form still wins over the default.
 
-It starts on Team Member for every new project; change it any time on **Settings → Members** (a Project Manager, i.e. Admin, or above can edit it) — see [What the Start sheet sets at creation](/administration/project-settings/#what-the-start-sheet-sets-at-creation) for what is and isn't decided when the project is first created.
+It starts on Team Member for every new project; change it any time on **Settings → Access** (a Project Manager, i.e. Admin, or above can edit it) — see [What the Start sheet sets at creation](/administration/project-settings/#what-the-start-sheet-sets-at-creation) for what is and isn't decided when the project is first created.
 
 This is a convenience default only — there are **no locks, no enforcement, and no audit trail**. It never grants Project Admin (Owner) by default, and it does not change the roles of members who are already on the project.
 
