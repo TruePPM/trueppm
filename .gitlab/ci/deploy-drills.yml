@@ -80,7 +80,9 @@ ci:build-deploy-images:
   # recur for helm:walkthrough, which triggers on that doc changing, and
   # scripts/check-served-assets.sh is added below for the identical reason:
   # helm:demo and helm:demo-upgrade both trigger on it (and both `needs:`
-  # this job), so it must be in this superset too.
+  # this job), so it must be in this superset too. helm:restricted's page,
+  # value extractor and PSA helper are here for the same reason.
+  # scripts/check-main-merge-skip.py fails a list that stops being a superset.
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       allow_failure: true
@@ -95,6 +97,9 @@ ci:build-deploy-images:
         - scripts/helm-valkey-failover-drill.sh
         - scripts/helm-cnpg-failover-drill.sh
         - packages/website/src/content/docs/administration/deployment.md
+        - packages/website/src/content/docs/administration/openshift.md
+        - scripts/helm-openshift-values.py
+        - scripts/lib/psa-restricted.sh
         - docker-compose.prod.yml
         - init-prod.sh
         - .env.example

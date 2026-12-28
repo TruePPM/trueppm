@@ -22,8 +22,11 @@ silence around the two ways that contract can still rot:
    the nightly full run is an acceptable backstop.
 
 It also fails when a kept job `needs:` a skipped job without `optional: true`
-(the merge-push pipeline would fail to create), when a KEEP/NARROWED entry is
-stale, and when the workflow rules stop routing the three pipeline kinds the
+(the merge-push pipeline would fail to create), when ANY non-optional `needs:`
+target can be absent from a pipeline that creates the dependent job (MR, main,
+tag, schedule or web run; GitLab then rejects the pipeline with zero jobs), so
+a dependent's `changes:` must be a subset of its target's, when a KEEP/NARROWED
+entry is stale, and when the workflow rules stop routing the three pipeline kinds the
 way the design requires: an MR merge push gets MAIN_MERGE_PUSH, while the
 direct-push release commit, the nightly schedule and a web-triggered run on
 main keep the full set.
@@ -355,6 +358,83 @@ def mr_covers_main(
     return f"main arm also matches {sorted(extra)}" if extra else None
 
 
+TAG_ENV = {
+    "CI_PIPELINE_SOURCE": "push",
+    "CI_COMMIT_TAG": "v1.0.0",
+    "CI_COMMIT_REF_NAME": "v1.0.0",
+    "CI_DEFAULT_BRANCH": "main",
+    "CI_COMMIT_MESSAGE": RELEASE_MSG,
+}
+
+
+def _schedules(
+    job: dict[str, Any], env: dict[str, str], diffed: bool
+) -> bool | set[str]:
+    """When `job` is created: True always, else the `changes:` paths (empty: never).
+
+    `diffed` is False where GitLab evaluates every `changes:` as true.
+    """
+    if job.get("rules") is None:
+        return True
+    paths: set[str] = set()
+    for r in job["rules"]:
+        if "if" in r and not evaluate(r["if"], env):
+            continue
+        never = r.get("when") == "never"
+        p = _paths(r) if diffed else None
+        if p is None:
+            return paths if never else True
+        if not never:
+            paths |= p
+    return paths
+
+
+def _covered(path: str, by: set[str]) -> bool:
+    """Exact entry, or under a `dir/**/*` entry. Anything subtler fails closed."""
+    return path in by or any(
+        q.endswith(("/**/*", "/**")) and path.startswith(q[: q.index("**")]) for q in by
+    )
+
+
+def needs_gaps(doc: dict[str, Any], js: dict[str, dict[str, Any]]) -> list[str]:
+    """Non-optional `needs:` whose target can be absent beside the dependent."""
+    envs = {"tag": TAG_ENV}
+    for ctx in CONTEXTS:
+        env, _ = workflow_env(doc, ctx)
+        if env is not None:
+            envs[ctx] = env
+    found: dict[tuple[str, str, str], list[str]] = {}
+    for n, j in js.items():
+        for need in j.get("needs") or []:
+            if isinstance(need, dict) and ("job" not in need or need.get("optional")):
+                continue
+            name = need if isinstance(need, str) else need["job"]
+            for ctx, env in envs.items():
+                diffed = (
+                    env["CI_PIPELINE_SOURCE"] in ("push", "merge_request_event")
+                    and "CI_COMMIT_TAG" not in env
+                )
+                mine = _schedules(j, env, diffed)
+                theirs = _schedules(js[name], env, diffed) if name in js else set()
+                if not mine or theirs is True:
+                    continue
+                if not theirs:
+                    why = "which is not created there"
+                elif mine is True:
+                    why = "which is path-filtered while the dependent is not"
+                else:
+                    miss = sorted(p for p in mine if not _covered(p, theirs))
+                    if not miss:
+                        continue
+                    why = f"whose changes: lack {miss}"
+                found.setdefault((n, name, why), []).append(ctx)
+    return [
+        f"{n} needs {name} without optional: true, {why} ({', '.join(ctxs)}): "
+        "GitLab would reject that pipeline with zero jobs"
+        for (n, name, why), ctxs in found.items()
+    ]
+
+
 def check(root: Path, report: bool = False) -> list[str]:
     doc = load(root)
     js = jobs(doc)
@@ -441,6 +521,7 @@ def check(root: Path, report: bool = False) -> list[str]:
                 errors.append(
                     f"{n} (kept) needs {name} (skipped) without optional: true"
                 )
+    errors.extend(needs_gaps(doc, js))
     # The release commit is a direct push: it must get exactly what main ran
     # before the skip existed, which is what tag:wait-for-main waits on.
     if {n for n, j in js.items() if runs(j, envs["release_push"])} != on_main:
@@ -498,6 +579,26 @@ api:test:
 """
 
 
+_FIXTURE_NEEDS = """
+.paths:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &build-paths [charts/**/*, scripts/a.sh]
+web:build-images:
+  rules:
+    - !reference [.skip-on-main-merge, rules]
+    - !reference [.paths, rules]
+.drill:
+  needs: [web:build-images]
+web:drill:
+  extends: .drill
+  rules:
+    - !reference [.skip-on-main-merge, rules]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *build-paths
+"""
+
+
 def self_test() -> int:
     global KEEP, NARROWED
     saved = (KEEP, NARROWED)
@@ -541,6 +642,39 @@ def self_test() -> int:
             )
             + _FIXTURE_SKIPPED,
             None,
+        ),
+        (
+            "dependent paths inside the need's (anchor, extends, !reference)",
+            _FIXTURE_WORKFLOW + _FIXTURE_NEEDS,
+            None,
+        ),
+        (
+            "dependent path under the need's glob",
+            _FIXTURE_WORKFLOW
+            + _FIXTURE_NEEDS.replace("changes: *build-paths", "changes: [charts/x/y]"),
+            None,
+        ),
+        (
+            "dependent triggers on a path its need does not",
+            _FIXTURE_WORKFLOW
+            + _FIXTURE_NEEDS.replace("changes: *build-paths", "changes: [docs/x.md]"),
+            "web:drill needs web:build-images without optional: true, "
+            "whose changes: lack ['docs/x.md']",
+        ),
+        (
+            "unfiltered dependent of a path-filtered need",
+            _FIXTURE_WORKFLOW
+            + _FIXTURE_NEEDS.replace("      changes: *build-paths\n", ""),
+            "which is path-filtered while the dependent is not",
+        ),
+        (
+            "need not created where the dependent is",
+            _FIXTURE_WORKFLOW
+            + _FIXTURE_NEEDS.replace(
+                "changes: *build-paths\n",
+                "changes: *build-paths\n    - if: '$CI_COMMIT_TAG'\n",
+            ),
+            "which is not created there (tag)",
         ),
         (
             "merge rule below the plain main rule",

@@ -65,6 +65,9 @@ same guarantee, but they need GitLab Premium, and this group is on the Free plan
     paths the MR rule does not, or the MR rule is manual or absent), unless the
     job is in `NARROWED` with a reason;
   - a kept job `needs:` a skipped job without `optional: true`;
+  - any non-optional `needs:` target can be absent from a pipeline that creates
+    the dependent job (MR, main, tag, schedule, web), including a dependent whose
+    `changes:` is not a subset of its target's;
   - a `KEEP` or `NARROWED` entry is stale, or a `NARROWED` job is not in the
     nightly;
   - the workflow stops routing the five pipeline kinds as described above, or
