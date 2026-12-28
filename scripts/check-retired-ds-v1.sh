@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# scripts/check-retired-ds-v1.sh — retired Design System v1 identifiers stay retired (#2239).
+#
+# check-design-system-v2.sh polices component source; nothing read the skills and
+# docs, so the `brand` skill kept teaching the v1 palette and agents could code
+# from it. This gate fails on the v1 identifiers anywhere an author or agent looks
+# for design guidance. ZERO TOLERANCE, no baseline: the tree holds none.
+#
+# The authoritative description is docs/design/v2-golden-standard.md.
+#
+# Exempt: ADRs (any `adr/` directory, including the website's mirrored copy), which
+# are dated decision records and stay as written. `SFMono-Regular` in a CSS system
+# fallback stack is not the retired "SF Mono" data face and does not match.
+#
+# Usage:
+#   scripts/check-retired-ds-v1.sh              # scan the repo
+#   scripts/check-retired-ds-v1.sh <root>       # scan <root> (self-test fixtures)
+#   scripts/check-retired-ds-v1.sh --self-test  # prove the gate can still fail
+#
+# Runs on alpine/BusyBox in CI: find + grep -E only, no `grep --include`.
+set -euo pipefail
+
+# v1 blues, v1 data faces, "Inter only" typography, and the version name. The
+# leading class keeps "pointer-only" from reading as "inter-only".
+PATTERN='#185FA5|#378ADD|SF Mono|Fira ?(Code|Mono)|(^|[^A-Za-z])Inter[- ]only|Design System v1(\.[0-9]+)?($|[^0-9.]|\.($|[^0-9]))'
+
+if [ "${1:-}" = "--self-test" ]; then
+  tmp="$(mktemp -d)"
+  # shellcheck disable=SC2064  # expand now, not at trap time
+  trap "rm -rf '$tmp'" EXIT
+  rc=0
+  probe() { # <name> <expected exit> <relative path> <content>
+    local dir ec
+    dir="$(mktemp -d "$tmp/case.XXXXXX")"
+    mkdir -p "$dir/$(dirname "$3")"
+    printf '%s\n' "$4" >"$dir/$3"
+    bash "$0" "$dir" >/dev/null 2>&1 && ec=0 || ec=$?
+    if [ "$ec" != "$2" ]; then
+      echo "SELF-TEST FAILED: $1 — expected exit $2, got $ec" >&2
+      rc=1
+    fi
+  }
+  probe "v1 primary hex in a skill" 1 .claude/skills/x/SKILL.md 'Primary is #185FA5.'
+  probe "v1 info hex, lowercase, in web source" 1 packages/web/src/a.ts "const c = '#378add';"
+  probe "v1 data face in docs" 1 docs/x.md 'Monospace: SF Mono'
+  probe "Fira Code in website" 1 packages/website/src/x.css "font-family: 'Fira Code';"
+  probe "Inter-only claim" 1 docs/x.md 'Typography is Inter-only.'
+  probe "v1 version name" 1 .claude/skills/x/SKILL.md 'Design System v1.0 applies.'
+  probe "ADR keeps its history" 0 docs/adr/0001-x.md 'Primary was #185FA5.'
+  probe "pointer-only is not Inter-only" 0 packages/web/src/a.ts '// a pointer-only affordance'
+  probe "system fallback stack" 0 packages/website/src/x.css 'font-family: ui-monospace, SFMono-Regular;'
+  probe "brand identity v1.0 is not DS v1" 0 packages/web/brand/README.md 'Brand & identity system v1.0'
+  probe "installed dependencies are skipped" 0 packages/web/node_modules/p/a.md '#185FA5'
+  [ "$rc" = 0 ] && echo "retired-ds-v1 self-test: OK"
+  exit "$rc"
+fi
+
+cd "${1:-$(dirname "$0")/..}"
+
+roots=()
+for d in .claude docs packages/web packages/website; do
+  if [ -d "$d" ]; then roots+=("$d"); fi
+done
+if [ "${#roots[@]}" = 0 ]; then
+  echo "retired-ds-v1: nothing to scan under $(pwd)" >&2
+  exit 2
+fi
+
+# Generated, installed and per-machine paths are pruned: they are gitignored, and
+# a gate must not turn red on a file no commit can change.
+files="$(find "${roots[@]}" \
+  \( -name node_modules -o -name dist -o -name coverage -o -name playwright-report \
+     -o -name test-results -o -name blob-report -o -name .astro -o -name .vite \
+     -o -name worktrees -o -name adr \) -prune -o \
+  -type f \( -name '*.md' -o -name '*.mdx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' \
+     -o -name '*.mjs' -o -name '*.cjs' -o -name '*.css' -o -name '*.json' -o -name '*.html' \
+     -o -name '*.svg' -o -name '*.sh' \) \
+  ! -name settings.local.json ! -name package-lock.json -print)"
+
+hits=""
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  # grep exits 1 for "no match" and >1 for a real error; only the latter is fatal.
+  out="$(grep -niHE -- "$PATTERN" "$f")" || { [ "$?" = 1 ] || exit 2; }
+  if [ -n "$out" ]; then hits="$hits$out"$'\n'; fi
+done <<<"$files"
+
+if [ -n "$hits" ]; then
+  echo "retired-ds-v1: retired Design System v1 identifiers found:" >&2
+  printf '%s' "$hits" | cut -c1-160 >&2
+  echo "Use the v2 sources instead: docs/design/v2-golden-standard.md (ADR-0126)." >&2
+  exit 1
+fi
+echo "retired-ds-v1: OK"

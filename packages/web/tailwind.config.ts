@@ -4,7 +4,7 @@ const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   darkMode: 'class',
   theme: {
-    // Custom breakpoints matching Design System v1.0 §7.
+    // Custom breakpoints (web rule 12).
     // NOTE: sm overrides Tailwind's default 640px — intentional for mobile-first design.
     // 2xl overrides Tailwind's default 1536px to match the 1440px design breakpoint.
     screens: {

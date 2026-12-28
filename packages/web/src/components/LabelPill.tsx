@@ -4,7 +4,7 @@
  *
  * A pill pairs the tinted background with an AA-safe text token and a leading
  * color dot; the label *name* is always visible, so color is never the sole
- * signal (brand §15 / rule 208). Color comes from the categorical palette in
+ * signal (rule 208). Color comes from the categorical palette in
  * `@/lib/labelColors` via theme-aware CSS custom properties — not an arbitrary
  * Tailwind color class. Pills are presentational (non-interactive on the card
  * face); assignment happens in the label popover.

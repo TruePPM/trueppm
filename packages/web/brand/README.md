@@ -3,6 +3,11 @@
 Brand & identity system **v1.0**. Everything needed to build TruePPM surfaces
 on-brand. Open `brand-guidelines.html` in a browser for the full visual reference.
 
+> **Scope.** This package governs identity assets (logo, mark, wordmark, favicon).
+> For the application UI, Design System v2 (`docs/design/v2-golden-standard.md`,
+> tokens in `packages/web/src/styles/globals.css` and `tailwind.config.ts`) governs:
+> the neutral surfaces here are superseded there by warm paper (ADR-0126).
+
 > **Locked palette** — True Navy `#1B2A4A` · Truth Sage `#4FA884` · Reversed Ink `#E9EDF3`
 > Navy ink reverses to pale on dark; sage holds in both modes.
 
@@ -67,7 +72,7 @@ module.exports = { /* … */ theme: tp.theme };
 // → bg-brand-navy, text-sage-500, font-display, rounded-lg, shadow-md …
 ```
 
-**JSON** — `tokens.json` is the source of truth for any build pipeline
+**JSON** — `tokens.json` is the source of truth for identity-asset pipelines
 (Style Dictionary, Figma sync, codegen).
 
 ## Fonts

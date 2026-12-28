@@ -173,7 +173,7 @@
      8 categorical label colors, each a precomputed {bg, text, border} triad.
      Color is stored server-side as an enum KEY (slate/teal/…), never hex; the
      key maps here so a label pill is theme-aware and WCAG-AA in BOTH themes —
-     a raw hue as pill text fails AA (brand §15). Light = tint bg (hue-100) +
+     a raw hue as pill text fails AA (WCAG 1.4.3). Light = tint bg (hue-100) +
      dark text (hue-800); dark = deep bg (hue-900/800) + light text (hue-300).
      The leading pill dot reuses the -text hue (never color-alone; rule 208).
      Referenced via inline `var(--label-<key>-*)` (not arbitrary Tailwind

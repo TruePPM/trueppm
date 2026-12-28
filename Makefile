@@ -686,6 +686,10 @@ design-system-check: ## Run the lint:design-system-v2 check (in the lint:repo-st
 	@bash scripts/check-design-system-v2.sh --self-test
 	@bash scripts/check-design-system-v2.sh
 
+retired-ds-v1-check: ## Run the lint:retired-ds-v1 check (in the lint:repo-static CI job) locally (#2239)
+	@bash scripts/check-retired-ds-v1.sh --self-test
+	@bash scripts/check-retired-ds-v1.sh
+
 adr-status-check: ## Run the docs:adr-status check (in the docs:static CI job) locally (#2941)
 	@# An ADR cited from shipped source must not say "Proposed", and the ADR index
 	@# statistics on the website must match the tree. Adding any ADR breaks four
@@ -1055,6 +1059,7 @@ pre-push-checks: image-pip-check
 pre-push-checks: web-rule-numbers-check
 pre-push-checks: web-row-vocabulary-check
 pre-push-checks: design-system-check
+pre-push-checks: retired-ds-v1-check
 pre-push-checks: dropdown-scroll-check
 pre-push-checks: hover-reveal-focus-check
 pre-push-checks: dark-text-white-check

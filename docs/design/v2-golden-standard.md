@@ -2,7 +2,9 @@
 
 > ⚠️ **GOLDEN STANDARD.** This is the canonical TruePPM v2 interface. Every new
 > screen, component, bug fix, and feature from this point forward **must conform to
-> the patterns, tokens, and conventions defined here.** When an existing screen
+> the patterns, tokens, and conventions defined here.** This file is the single
+> authoritative description of the design system; skills and brand assets point
+> here. When an existing screen
 > conflicts, the existing screen is wrong and should be migrated. Decision record:
 > **ADR-0126**. Token implementation: `packages/web/src/styles/globals.css` +
 > `packages/web/tailwind.config.ts`. Enforcement: `scripts/check-design-system-v2.sh`

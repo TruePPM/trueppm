@@ -117,7 +117,7 @@ Every wave agent is launched with the `Agent` tool as `subagent_type: "general-p
 | `scheduler-engine` | **Opus** | CPM forward/backward correctness, Monte Carlo sampling assumptions, float math — all algorithm-correctness work. Plus public pip-package surface stability is a multi-year commitment once 1.0 ships. |
 | `architect` (contracts) | **Opus** | "What becomes a public commitment?" is the highest-reasoning question in the audit. Requires holding the API + WS + scheduler + Helm + settings surface in mind simultaneously and judging which inconsistencies are cheap-to-fix vs major-bump. |
 | `migration-check` | **Sonnet** | Pattern audit: scan migration files for destructive ops, NOT NULL without default, missing reverse migrations. Mechanical. |
-| `ux-review` | **Sonnet** | Design system compliance is a checklist against the `brand` skill tokens. Sonnet is well-calibrated for this. |
+| `ux-review` | **Sonnet** | Design system compliance is a checklist against the v2 tokens the `brand` skill points to. Sonnet is well-calibrated for this. |
 | `broadcast-check` | **Sonnet** | Pattern audit: every write path × `broadcast_board_event()` + `transaction.on_commit()`. Mechanical pairing check. |
 | `accessibility` | **Sonnet** | WCAG 2.2 AA is a well-defined rule set (contrast ratios, ARIA, keyboard, focus). Sonnet handles this reliably. |
 | `docs-writer` (audit) | **Sonnet** | Enumerate features in `docs/` vs features in code; flag gaps. Enumeration, not reasoning. |
@@ -289,7 +289,7 @@ Run in parallel:
 
 ### `frontend`
 Run in parallel:
-1. **ux-review** *(Sonnet)* — Full frontend codebase review against the TruePPM design system referenced in `frontend/CLAUDE.md` and in the `brand` skill. Check all components, layouts, modals, pages, and the schedule canvas for design system compliance, mobile-first behaviour, and offline-state handling. Owns design-system/token compliance and interaction-state consistency; defer WCAG SC findings (ARIA semantics, contrast ratios) to `accessibility`.
+1. **ux-review** *(Sonnet)* — Full frontend codebase review against the TruePPM design system in `docs/design/v2-golden-standard.md` and `packages/web/CLAUDE.md` (the `brand` skill points to both). Check all components, layouts, modals, pages, and the schedule canvas for design system compliance, mobile-first behaviour, and offline-state handling. Owns design-system/token compliance and interaction-state consistency; defer WCAG SC findings (ARIA semantics, contrast ratios) to `accessibility`.
 2. **broadcast-check** *(Sonnet)* — Full audit of all write operations (create, update, delete, move, schedule recalculation) on board-scoped and project-scoped resources. Verify `broadcast_board_event()` is correctly wired, deferred with `transaction.on_commit()`, and that the frontend socket handler exists for every event type.
 
 ### `accessibility`

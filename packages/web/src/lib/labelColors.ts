@@ -9,7 +9,7 @@
  * class flips the underlying custom properties, so a pill stays AA in both themes.
  *
  * A full-saturation hue rendered as pill *text* on its own tint fails AA
- * (brand §15), so the pill always pairs the tinted bg with a distinct AA-safe
+ * (WCAG 1.4.3), so the pill always pairs the tinted bg with a distinct AA-safe
  * text token and shows a leading color dot + the always-visible name — color is
  * never the sole signal.
  */
