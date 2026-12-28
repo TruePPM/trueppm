@@ -4,6 +4,7 @@ import { apiClient } from '@/api/client';
 import { useProgram } from '@/hooks/useProgram';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { PinToggle } from '@/components/PinToggle';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { outOfDateForecastIds } from './outOfDateForecasts';
 import { ProgramIdentitySquare } from './ProgramIdentitySquare';
 import { SampleDataBanner } from './SampleDataBanner';
@@ -879,14 +880,16 @@ function ProgramOverviewV1({ programId }: { programId: string | undefined }) {
             {/* Beside the identity, not in an action cluster: pinning is about
                 *this* program rather than an operation on it, and the header has
                 no hover row to reveal from — hence the always-visible preset. */}
-            <PinToggle
-              kind="program"
-              id={program.id}
-              name={program.name}
-              pinned={program.is_pinned}
-              size="lg"
-              reveal="always"
-            />
+            {isMemberProgram(program) && (
+              <PinToggle
+                kind="program"
+                id={program.id}
+                name={program.name}
+                pinned={program.is_pinned}
+                size="lg"
+                reveal="always"
+              />
+            )}
           </div>
         </header>
       )}

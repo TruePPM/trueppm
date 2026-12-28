@@ -116,6 +116,17 @@ describe('ProgramOverviewPage (#713)', () => {
     },
   );
 
+  it('offers a pin to a member and not to a reader without a role', async () => {
+    mockApi(rollup(), { my_role: 100 });
+    const { unmount } = renderPage();
+    expect(await screen.findByRole('button', { name: 'Pin Program One' })).toBeInTheDocument();
+    unmount();
+    mockApi(rollup(), { my_role: null });
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Program One' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pin Program One' })).toBeNull();
+  });
+
   it('admins see the empty state with exactly one configure link (#4506)', async () => {
     mockApi(rollup({ kpis: {}, project_count: 3 }), { my_role: 300 });
     renderPage();

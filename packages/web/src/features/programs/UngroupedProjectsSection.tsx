@@ -3,6 +3,7 @@ import type { HealthState } from '@/types';
 import { useUngroupedProjects, type UngroupedProject } from '@/hooks/useUngroupedProjects';
 import { MoveToProgramModal } from './MoveToProgramModal';
 import { PinToggle } from '@/components/PinToggle';
+import { isMemberProject } from '@/lib/projectMembership';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
 
 /**
@@ -60,13 +61,15 @@ function UngroupedRow({
           so `ml-auto` still pushes a single cluster right rather than splitting
           the two controls to opposite ends of a wrapped row. */}
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        <PinToggle
-          kind="project"
-          id={project.id}
-          name={project.name}
-          pinned={project.isPinned}
-          size="sm"
-        />
+        {isMemberProject(project) && (
+          <PinToggle
+            kind="project"
+            id={project.id}
+            name={project.name}
+            pinned={project.isPinned}
+            size="sm"
+          />
+        )}
         <button
           type="button"
           onClick={() => onMove(project)}

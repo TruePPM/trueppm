@@ -2,6 +2,7 @@ import type { ProgramHealth } from '@/api/types';
 import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
 import { useProgram } from '@/hooks/useProgram';
 import { usePrograms } from '@/hooks/usePrograms';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { useProjects } from '@/hooks/useProjects';
 import {
   SettingsShell,
@@ -60,12 +61,14 @@ export function ProgramSettingsPage() {
     projects?.find((p) => p.programId === programId)?.id ?? projects?.[0]?.id ?? null;
 
   // Sibling-program switcher options (issue 776).
-  const contextOptions: SettingsContextOption[] = (programs ?? []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    health: programHealthDot(p.health),
-    to: `/programs/${p.id}/settings`,
-  }));
+  const contextOptions: SettingsContextOption[] = (programs ?? [])
+    .filter(isMemberProgram)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      health: programHealthDot(p.health),
+      to: `/programs/${p.id}/settings`,
+    }));
 
   const navGroups: SettingsNavGroup[] = buildProgramSettingsNav();
 

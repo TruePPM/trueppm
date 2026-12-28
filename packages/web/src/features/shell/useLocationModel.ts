@@ -6,6 +6,7 @@ import { useProject } from '@/hooks/useProject';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useProgram } from '@/hooks/useProgram';
 import { usePrograms } from '@/hooks/usePrograms';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { useProjects } from '@/hooks/useProjects';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
 import { methodologyStatusLabel } from '@/lib/methodologyLabel';
@@ -159,7 +160,9 @@ export function useLocationModel(): LocationModel {
 
   // A project's program drives the program segment; on a program route the program
   // is itself in context. Chained id keeps the hook call unconditional.
-  const routeProgramId = projectUnavailable ? undefined : (project?.program_detail?.id ?? programId);
+  const routeProgramId = projectUnavailable
+    ? undefined
+    : (project?.program_detail?.id ?? programId);
   // `usePrograms()` is the member-scoped program list (DirectoryPagination,
   // page_size=200 — ADR-0401) that already supplies this segment's own options, so
   // a program absent from it is one the caller holds no membership on and
@@ -173,7 +176,7 @@ export function useLocationModel(): LocationModel {
         // The list also holds WORKSPACE programs the caller is not in (`my_role: null`,
         // ADR-1434). Their pages refuse a non-member, so a project does not link up to
         // one (#558). On the program's own route the person is already there.
-        (p) => p.id === routeProgramId && (p.my_role !== null || p.id === programId),
+        (p) => p.id === routeProgramId && (isMemberProgram(p) || p.id === programId),
       ) ?? null)
     : null;
   const { data: program } = useProgram(memberProgram ? routeProgramId : undefined);
@@ -198,7 +201,9 @@ export function useLocationModel(): LocationModel {
     const targetView = programId
       ? viewSegment(location.pathname, 'program', 'overview')
       : 'overview';
-    const options: LocationSegmentOption[] = (programs ?? []).map((p) => ({
+    // Only programs that open; the current one stays, since the person is already there.
+    const openable = (programs ?? []).filter((p) => isMemberProgram(p) || p.id === programId);
+    const options: LocationSegmentOption[] = openable.map((p) => ({
       id: p.id,
       name: p.name,
       to: programPath(p, targetView),

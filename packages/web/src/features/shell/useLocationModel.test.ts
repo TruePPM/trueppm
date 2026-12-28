@@ -35,7 +35,9 @@ const programFetchArgs: (string | undefined)[] = [];
 vi.mock('@/hooks/useProgram', () => ({
   useProgram: (id: string | undefined) => {
     programFetchArgs.push(id);
-    return id ? { data: { id, name: 'Apollo', color: '#3E8C6D', code: 'APL' } } : { data: undefined };
+    return id
+      ? { data: { id, name: 'Apollo', color: '#3E8C6D', code: 'APL' } }
+      : { data: undefined };
   },
 }));
 // The MEMBER-scoped program list. Mutable so a project member who is not a program
@@ -297,5 +299,18 @@ describe('useLocationModel — WORKSPACE program the caller is not in (#558)', (
     pathname = '/programs/prog-1/overview';
     const { result } = renderHook(() => useLocationModel());
     expect(result.current.program?.current?.name).toBe('Apollo');
+  });
+
+  it('leaves other programs that will not open out of the switcher', () => {
+    programsList = [
+      { id: 'prog-1', name: 'Apollo', my_role: 100 },
+      { id: 'prog-2', name: 'Closed', my_role: null },
+      { id: 'prog-3', name: 'Open', my_role: 1 },
+    ];
+    projectId = undefined;
+    programId = 'prog-1';
+    pathname = '/programs/prog-1/overview';
+    const { result } = renderHook(() => useLocationModel());
+    expect(result.current.program?.options.map((o) => o.name)).toEqual(['Apollo', 'Open']);
   });
 });

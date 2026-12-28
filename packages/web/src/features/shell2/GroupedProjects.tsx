@@ -4,6 +4,7 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { PinToggle } from '@/components/PinToggle';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
+import { isMemberProject } from '@/lib/projectMembership';
 import { programPath, projectPath } from '@/lib/refPath';
 import {
   groupByStatus,
@@ -15,7 +16,7 @@ import {
 const FOCUS = 'focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset';
 
 /**
- * One project: its name, its program, and a pin.
+ * One project: its name, its program, and a pin when this person can pin it (a member).
  *
  * The program is a link only when the server says this person can open it (#558).
  * Project membership does not reach the program, so the name alone promises nothing.
@@ -43,13 +44,15 @@ function ProjectRow({ project }: { project: GroupableProject }) {
         ) : (
           <span className={program}>{programName}</span>
         ))}
-      <PinToggle
-        kind="project"
-        id={project.id}
-        name={project.name}
-        pinned={project.isPinned ?? false}
-        size="sm"
-      />
+      {isMemberProject(project) && (
+        <PinToggle
+          kind="project"
+          id={project.id}
+          name={project.name}
+          pinned={project.isPinned ?? false}
+          size="sm"
+        />
+      )}
     </li>
   );
 }

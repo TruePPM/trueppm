@@ -360,6 +360,9 @@ projects share one order, so a project can sit above a program.
 - The sidebar shows your first seven pins. The Work page shows all of them.
 - You need a connection to change the order.
 
+Pins will list only what you can open. If you leave a project or program, its pin will
+leave the list, and it will return to its place if you rejoin.
+
 The order also applies to the pins in the command palette. The classic sidebar keeps
 programs above projects and follows your order within each. The Programs directory
 keeps using the sort you choose there.
@@ -567,11 +570,13 @@ Other changes you will notice with the flag on:
 - **Grouping on the Work page.** **Group by** will offer three choices, remembered in
   your browser. **Program** is the tree. **Status** lists projects under Critical, At
   risk, On track, Draft and No status, worst first. **Pinned** lists what you have not
-  pinned below your pins. Status and Pinned show each project's program and a pin
-  button on every row.
+  pinned below your pins. Status and Pinned show each project's program, and a pin
+  button on each project you are a member of.
 - **Program names that tell you whether you can go there.** Being on a project does not
   put you in its program. The Work page will list the project under its program's name
-  either way, and the name will be a link only if you are a member of the program.
+  either way, and the name will be a link only if you are a member of the program. On
+  the Programs directory a program you are not in will read **Not a member** and will not
+  be a link, and the command palette will leave it out.
 - **A bottom bar on every phone route.** Home, Inbox, a Log time button, Work
   and Search are always present — including on My Work, which previously had no
   navigation on a phone — and your account menu moves to the top bar. Inside a

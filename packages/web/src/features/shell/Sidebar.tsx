@@ -42,6 +42,7 @@ import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { toast } from '@/components/Toast';
 import { isRateLimited, retryAfterSeconds, waitPhrase } from '@/lib/rateLimit';
 import { PinToggle } from '@/components/PinToggle';
+import { isMemberProgram, isMemberProject } from '@/lib/projectMembership';
 import { AvatarInitials } from '@/components/AvatarInitials';
 import { modifierKeyLabel } from '@/lib/platform';
 import { initialsForUser, labelForUser } from '@/lib/userIdentity';
@@ -327,6 +328,7 @@ function buildPinnedProjects(
         // annotations" — and it errs toward under-claiming rather than labelling a
         // committed project a draft.
         isDraft: loaded?.lifecycle === 'draft',
+        canPin: !loaded || isMemberProject(loaded),
       };
     });
 }
@@ -802,6 +804,7 @@ type PinnedProjectRow = {
   id: string;
   name: string;
   isDraft: boolean;
+  canPin: boolean;
   healthState: HealthState;
   openTaskCount: number | null;
 };
@@ -1248,6 +1251,7 @@ function PinnedTier({
               openTaskCount={p.openTaskCount}
               pinned
               isDraft={p.isDraft}
+              canPin={p.canPin}
               onOpen={() => go(projectPath(p))}
             />
           ))}
@@ -1689,7 +1693,7 @@ function BrowseContent({
               <ProgramIdentitySquare program={prog} size="md" />
               {/* A WORKSPACE program lists for everybody, but its pages refuse a
                   non-member (`my_role: null`, ADR-1434), so it is a heading here (#558). */}
-              {prog.my_role === null ? (
+              {!isMemberProgram(prog) ? (
                 <span className="min-w-0 flex-1 truncate">{prog.name}</span>
               ) : (
                 <button
@@ -1701,17 +1705,22 @@ function BrowseContent({
                 </button>
               )}
               {/* Count hides on hover so the pin toggle can overlay this slot. */}
-              <span className="tppm-mono shrink-0 text-xs text-chrome-text-secondary md:group-hover:hidden">
+              <span
+                className={`tppm-mono shrink-0 text-xs text-chrome-text-secondary ${isMemberProgram(prog) ? 'md:group-hover:hidden' : ''}`}
+              >
                 {countFor(prog.id)}
               </span>
-              <PinToggle
-                kind="program"
-                id={prog.id}
-                name={prog.name}
-                pinned={prog.is_pinned ?? false}
-                size="sm"
-                tone="chrome"
-              />
+              {/* Pinning needs membership too, so a row that is a heading has no pin. */}
+              {isMemberProgram(prog) && (
+                <PinToggle
+                  kind="program"
+                  id={prog.id}
+                  name={prog.name}
+                  pinned={prog.is_pinned ?? false}
+                  size="sm"
+                  tone="chrome"
+                />
+              )}
             </div>
             {isExpanded && (
               <div className="ml-3 border-l border-chrome-border/15 pl-1">
@@ -1729,6 +1738,7 @@ function BrowseContent({
                       openTaskCount={p.openTaskCount}
                       pinned={p.isPinned ?? false}
                       isDraft={p.lifecycle === 'draft'}
+                      canPin={isMemberProject(p)}
                       onOpen={() => go(projectPath(p))}
                     />
                   ))
@@ -1752,6 +1762,7 @@ function BrowseContent({
               openTaskCount={p.openTaskCount}
               pinned={p.isPinned ?? false}
               isDraft={p.lifecycle === 'draft'}
+              canPin={isMemberProject(p)}
               onOpen={() => go(projectPath(p))}
             />
           ))}
@@ -2145,6 +2156,7 @@ function ProjectRow({
   openTaskCount,
   pinned,
   isDraft = false,
+  canPin,
   onOpen,
 }: {
   id: string;
@@ -2160,6 +2172,8 @@ function ProjectRow({
    * mark every project on a stale fixture as a draft.
    */
   isDraft?: boolean;
+  /** False on a WORKSPACE project the person is not a member of: pinning needs membership. */
+  canPin: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -2211,7 +2225,9 @@ function ProjectRow({
           {openTaskCount}
         </span>
       )}
-      <PinToggle kind="project" id={id} name={name} pinned={pinned} size="sm" tone="chrome" />
+      {canPin && (
+        <PinToggle kind="project" id={id} name={name} pinned={pinned} size="sm" tone="chrome" />
+      )}
     </div>
   );
 }

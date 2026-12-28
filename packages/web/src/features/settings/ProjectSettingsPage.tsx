@@ -6,6 +6,7 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useProject } from '@/hooks/useProject';
 import { iterationLabelForms } from '@/lib/iterationLabel';
 import { usePrograms } from '@/hooks/usePrograms';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { useProjects } from '@/hooks/useProjects';
 import {
   SettingsShell,
@@ -83,12 +84,14 @@ export function ProjectSettingsPage() {
   if (!projectId) return null;
 
   // Program scope lands on THIS project's parent program (issue 776) — not an arbitrary
-  // first program. Standalone projects fall through to the first program.
+  // first program. Standalone projects fall through to the first program they can open.
   const listedProject = projects?.find((p) => p.id === projectId);
   const parentProgramId = listedProject?.programId ?? null;
   // A project Admin need not be in the program, and its settings refuse them (#558).
   const programClosedToMe = parentProgramId !== null && project?.can_open_program === false;
-  const programTarget = programClosedToMe ? null : (parentProgramId ?? programs?.[0]?.id ?? null);
+  const programTarget = programClosedToMe
+    ? null
+    : (parentProgramId ?? programs?.find(isMemberProgram)?.id ?? null);
 
   // Sibling-project switcher options (issue 776).
   const contextOptions: SettingsContextOption[] = (projects ?? []).map((p) => ({

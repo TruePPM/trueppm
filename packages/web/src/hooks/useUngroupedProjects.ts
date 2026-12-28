@@ -20,6 +20,8 @@ export interface UngroupedProject {
   memberCount: number | null;
   /** The requesting user's own pin (#2390). */
   isPinned: boolean;
+  /** Null on a WORKSPACE project the caller is not a member of (ADR-1434). */
+  myRole?: number | null;
 }
 
 interface ApiUngroupedProject {
@@ -30,6 +32,7 @@ interface ApiUngroupedProject {
   percent_complete?: number | null;
   member_count?: number | null;
   is_pinned?: boolean;
+  my_role?: number | null;
 }
 
 /**
@@ -59,6 +62,7 @@ function mapUngrouped(p: ApiUngroupedProject): UngroupedProject {
     percentComplete: p.percent_complete ?? null,
     memberCount: p.member_count ?? null,
     isPinned: p.is_pinned ?? false,
+    myRole: p.my_role,
   };
 }
 

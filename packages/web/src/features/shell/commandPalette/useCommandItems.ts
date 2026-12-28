@@ -23,6 +23,7 @@ import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useLabels } from '@/hooks/useLabels';
 import { usePinned, useTogglePin } from '@/hooks/usePins';
+import { isMemberProgram, isMemberProject } from '@/lib/projectMembership';
 import { useShellStore } from '@/stores/shellStore';
 import { useThemeStore, type Theme } from '@/stores/themeStore';
 import { useCommandPaletteStore, type LogTimeTarget } from '@/stores/commandPaletteStore';
@@ -248,8 +249,15 @@ function buildRecentItems(
 // cache the rail does, so the two can never disagree. A project pin opens the bare
 // project URL (rule 499), so it lands on the view last used there; a program has
 // no such memory and opens its Overview.
-function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): CommandItem[] {
+function buildPinnedItems(
+  pinnedEnabled: boolean,
+  pinned: PinnedData,
+  projects: ProjectsData,
+  go: Go,
+): CommandItem[] {
   if (!pinnedEnabled) return [];
+  // A WORKSPACE project opens for a non-member, but its pin needs membership.
+  const readOnly = new Set((projects ?? []).filter((p) => !isMemberProject(p)).map((p) => p.id));
   return (pinned ?? []).map((p) => ({
     id: `pinned:${p.kind}:${p.id}`,
     label: p.name,
@@ -257,7 +265,9 @@ function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): C
     tag: p.kind === 'program' ? 'Program' : 'Project',
     detail: p.program_name ?? undefined,
     keywords: `pinned pin ${p.code ?? ''} ${p.program_name ?? ''}`,
-    pinTarget: { kind: p.kind, id: p.id, name: p.name, pinned: true },
+    pinTarget: readOnly.has(p.id)
+      ? undefined
+      : { kind: p.kind, id: p.id, name: p.name, pinned: true },
     run: go(p.kind === 'program' ? `/programs/${p.id}/overview` : `/projects/${p.id}`),
   }));
 }
@@ -275,13 +285,13 @@ function buildPinActions(
 ): CommandItem[] {
   if (!enabled) return [];
   const targets: PinTarget[] = [
-    ...(projects ?? []).map((p) => ({
+    ...(projects ?? []).filter(isMemberProject).map((p) => ({
       kind: 'project' as const,
       id: p.id,
       name: p.name,
       pinned: p.isPinned ?? false,
     })),
-    ...(programs ?? []).map((p) => ({
+    ...(programs ?? []).filter(isMemberProgram).map((p) => ({
       kind: 'program' as const,
       id: p.id,
       name: p.name,
@@ -328,7 +338,8 @@ function buildJumps(
     },
     { id: 'jump:programs', label: 'Programs', group: 'jump', tag: 'View', run: go('/programs') },
   ];
-  for (const program of programs ?? []) {
+  // A program whose pages refuse this person is left out, not shown dead (ADR-1740 §4).
+  for (const program of (programs ?? []).filter(isMemberProgram)) {
     jumps.push({
       id: `jump:program:${program.id}`,
       label: program.name,
@@ -354,12 +365,14 @@ function buildJumps(
       tag: 'Project',
       // The key (#3888), so typing `PLAT` finds the project as well as its name.
       keywords: project.code,
-      pinTarget: {
-        kind: 'project',
-        id: project.id,
-        name: project.name,
-        pinned: project.isPinned ?? false,
-      },
+      pinTarget: isMemberProject(project)
+        ? {
+            kind: 'project',
+            id: project.id,
+            name: project.name,
+            pinned: project.isPinned ?? false,
+          }
+        : undefined,
       // The bare project URL resolves the view (last used, lens default, Overview).
       run: go(projectPath(project)),
     });
@@ -734,7 +747,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       resolvedRef?.type === 'sprint' ? go : goReachable,
       user?.role_context ?? 'unified',
     );
-    const pinnedRows = buildPinnedItems(pinnedEnabled, pinnedItems, go);
+    const pinnedRows = buildPinnedItems(pinnedEnabled, pinnedItems, projects, go);
     const recentItems = buildRecentItems(recentEnabled, recentProjects, go);
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
     const jumps = buildJumps(programs, projects, isWorkspaceAdmin, go);

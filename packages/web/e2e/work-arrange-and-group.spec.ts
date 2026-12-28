@@ -13,6 +13,7 @@ const CLOSED_PROGRAM = id(2);
 const ATLAS = id(3);
 const HARBOR = id(4);
 const SOLO = id(5);
+const READ_ONLY = id(6);
 
 const project = (over: { id: string; name: string } & Record<string, unknown>) => ({
   description: '',
@@ -48,6 +49,15 @@ const PROJECTS = [
     program_name: null,
     can_open_program: false,
     is_pinned: true,
+  }),
+  // Visible to the whole workspace; this person is not on it, so it opens but has no pin.
+  project({
+    id: READ_ONLY,
+    name: 'Quarry Survey',
+    program: null,
+    program_name: null,
+    can_open_program: false,
+    my_role: null,
   }),
 ];
 
@@ -180,6 +190,25 @@ test.describe('arranging pins (#2663)', () => {
     await expect(railPins(page)).toHaveText([/Solo/, /Platform/, /Atlas/]);
     await expectNoA11yViolations(page, testInfo);
 
+    // Down is its own case: here the browser re-inserts the pressed button's own row,
+    // where moving up re-inserts its neighbor's. Down to the last place and back.
+    const down = pinnedSection(page).getByRole('button', { name: 'Move Solo Cleanup down' });
+    await down.focus();
+    for (const position of [2, 3]) {
+      await page.keyboard.press('Enter');
+      await expect(pinnedSection(page).getByRole('status')).toHaveText(
+        `Solo Cleanup moved to position ${position} of 3.`,
+      );
+      await expect(railPins(page).nth(position - 1)).toHaveText(/Solo/);
+      await expect(down).toBeFocused();
+    }
+    await expect(down).toHaveAttribute('aria-disabled', 'true');
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(railPins(page)).toHaveText([/Solo/, /Platform/, /Atlas/]);
+    await expect(up).toBeFocused();
+
     await page.reload();
     await expect(railPins(page)).toHaveText([/Solo/, /Platform/, /Atlas/], { timeout: 10_000 });
     await expect(pinnedSection(page).getByRole('listitem')).toHaveText([
@@ -246,12 +275,14 @@ test.describe('grouping the Work page (#3893)', () => {
       }),
     ).toBeVisible();
     await expect(page.getByRole('region', { name: 'On track · 1' })).toContainText('Harbor Point');
-    await expect(page.getByRole('region', { name: 'No status · 1' })).toContainText('Solo Cleanup');
+    await expect(page.getByRole('region', { name: 'No status · 2' })).toContainText('Solo Cleanup');
+    await expect(page.getByRole('link', { name: 'Quarry Survey' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pin Quarry Survey' })).toHaveCount(0);
     await expectNoA11yViolations(page, testInfo);
 
     await groupBy.selectOption('pinned');
-    const rest = page.getByRole('region', { name: 'Everything else · 1' });
-    await expect(rest.getByRole('listitem')).toHaveText([/Harbor Point/]);
+    const rest = page.getByRole('region', { name: 'Everything else · 2' });
+    await expect(rest.getByRole('listitem')).toHaveText([/Harbor Point/, /Quarry Survey/]);
     await expect(rest.getByRole('button', { name: 'Pin Harbor Point' })).toBeAttached();
 
     await page.reload();

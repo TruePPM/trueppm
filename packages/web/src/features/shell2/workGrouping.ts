@@ -33,7 +33,15 @@ export function writeWorkGrouping(value: WorkGrouping): void {
 
 export type GroupableProject = Pick<
   Project,
-  'id' | 'name' | 'code' | 'programId' | 'programName' | 'canOpenProgram' | 'isPinned' | 'lifecycle'
+  | 'id'
+  | 'name'
+  | 'code'
+  | 'programId'
+  | 'programName'
+  | 'canOpenProgram'
+  | 'isPinned'
+  | 'lifecycle'
+  | 'myRole'
 >;
 
 export interface ProjectGroup {

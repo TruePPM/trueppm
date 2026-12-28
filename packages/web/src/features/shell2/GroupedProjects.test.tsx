@@ -81,6 +81,18 @@ describe('ProjectsByStatus', () => {
     expect(screen.getByRole('button', { name: 'Pin Beacon' })).toBeInTheDocument();
   });
 
+  it('offers a pin to a member and not to a reader without a role', () => {
+    renderWithRouter(
+      <ProjectsByStatus
+        q=""
+        projects={[project('Atlas', { myRole: 100 }), project('Beacon', { myRole: null })]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Pin Atlas' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Beacon' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pin Beacon' })).toBeNull();
+  });
+
   it('shows a retryable error rather than filing everything under No status', () => {
     const refetch = vi.fn();
     summary.current = { data: undefined, isLoading: false, error: new Error('x'), refetch };

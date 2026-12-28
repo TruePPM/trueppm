@@ -96,19 +96,21 @@ const CP_TASKS_RESPONSE = { count: 0, next: null, previous: null, results: [] };
 // (self membership row). Default to a manual health of AUTO (no reported chip) and a
 // non-Admin role so the common assertions are unaffected; individual tests override.
 const PROJECT_DETAIL = { id: 'proj-1', server_version: 1, name: 'Proj', health: 'AUTO' };
+const roleRef: { current: Record<string, unknown> } = { current: {} };
 // Scheduler by default: Monte Carlo Run/Rerun is Scheduler-and-above.
 const SELF_MEMBERSHIP_MEMBER = [{ id: 'me', role: 200 }];
 const SELF_MEMBERSHIP_VIEWER = [{ id: 'me', role: 1 }];
 
 /** Resolve the two header-hook endpoints; return null for anything else. */
 function headerHookResponse(url: string): { data: unknown } | null {
-  if (url === '/projects/proj-1/') return { data: PROJECT_DETAIL };
+  if (url === '/projects/proj-1/') return { data: { ...PROJECT_DETAIL, ...roleRef.current } };
   if (url.endsWith('/members/')) return { data: SELF_MEMBERSHIP_MEMBER };
   return null;
 }
 
 beforeEach(() => {
   projectIdRef.current = 'proj-1';
+  roleRef.current = {};
   mockedPatch.mockReset();
   mockedPost.mockReset();
   mockedPost.mockResolvedValue({ data: {} });
@@ -143,6 +145,20 @@ describe('ProjectOverviewPage', () => {
     renderPage();
     expect(await screen.findByRole('region', { name: /needs attention/i })).toBeInTheDocument();
     expect(screen.queryByTestId('overview2')).not.toBeInTheDocument();
+  });
+
+  it('offers a pin to a member and not to a reader without a role', async () => {
+    roleRef.current = { my_role: 100 };
+    const { unmount } = renderPage();
+    expect(await screen.findByRole('button', { name: 'Pin Proj' })).toBeInTheDocument();
+    unmount();
+    // Draft, so the chip shows when the project itself has loaded.
+    roleRef.current = { my_role: null, lifecycle: 'draft' };
+    renderPage();
+    expect(
+      await screen.findByRole('img', { name: 'Project lifecycle: Draft' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pin Proj' })).toBeNull();
   });
 
   it('renders burn-up chart section', () => {

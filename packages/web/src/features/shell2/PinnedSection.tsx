@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDownIcon, ChevronUpIcon } from '@/components/Icons';
 import { toast } from '@/components/Toast';
@@ -15,9 +15,8 @@ type Direction = 'up' | 'down';
  * The Work page's Pinned section and the one place pins are arranged (#2663, ADR-1740).
  *
  * Arranging is two buttons per row, not a drag: the same control serves touch, mouse and
- * keyboard. The pressed button keeps focus while its row moves. React may re-insert that
- * row's DOM node, which drops focus, so it is put back after the commit, and only when a
- * press asked for it (rule 280).
+ * keyboard. The pressed button keeps focus while its row moves: rows are keyed by the pin,
+ * and React puts focus back on an element it re-inserts, so nothing here moves it.
  */
 export function PinnedSection({
   rows,
@@ -32,14 +31,6 @@ export function PinnedSection({
 }) {
   const reorder = useReorderPin();
   const [announcement, setAnnouncement] = useState('');
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const refocus = useRef<string | null>(null);
-
-  useLayoutEffect(() => {
-    const key = refocus.current;
-    refocus.current = null;
-    if (key) buttons.current.get(key)?.focus();
-  }, [rows]);
 
   if (rows.length === 0) return null;
   // A search shows part of the list, where "up one" has no honest meaning.
@@ -58,7 +49,6 @@ export function PinnedSection({
       toast.info("You're offline — pins can't be moved right now.");
       return;
     }
-    refocus.current = `${row.id}:${direction}`;
     setAnnouncement(`${row.label} moved to position ${target + 1} of ${rows.length}.`);
     reorder.mutate(
       {
@@ -77,11 +67,6 @@ export function PinnedSection({
     return (
       <button
         type="button"
-        ref={(el) => {
-          const key = `${row.id}:${direction}`;
-          if (el) buttons.current.set(key, el);
-          else buttons.current.delete(key);
-        }}
         aria-label={`Move ${row.label} ${direction}`}
         // Not `disabled`: that would drop focus the moment a row reaches the end.
         aria-disabled={atEnd || undefined}

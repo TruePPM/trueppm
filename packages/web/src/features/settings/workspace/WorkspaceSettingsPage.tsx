@@ -1,5 +1,6 @@
 import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { SettingsShell, SettingsSection } from '../SettingsShell';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import { WorkspaceGeneralPage } from './WorkspaceGeneralPage';
@@ -43,7 +44,7 @@ export function WorkspaceSettingsPage() {
   const { data: ws } = useWorkspaceSettings();
 
   const firstProjectId = projects?.[0]?.id;
-  const firstProgramId = programs?.[0]?.id;
+  const firstProgramId = programs?.find(isMemberProgram)?.id;
 
   return (
     <SettingsShell

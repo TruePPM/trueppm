@@ -51,11 +51,16 @@ vi.mock('@/hooks/useProjects', () => ({
     data: [
       { id: 'p1', name: 'Atlas', methodology: 'HYBRID' },
       { id: 'p2', name: 'Hoover Dam', methodology: 'WATERFALL' },
+      ...extraProjects,
     ],
   }),
 }));
+let extraProjects: object[] = [];
+let extraPrograms: object[] = [];
 vi.mock('@/hooks/usePrograms', () => ({
-  usePrograms: () => ({ data: [{ id: 'prog1', name: 'Platform', code: 'PLT' }] }),
+  usePrograms: () => ({
+    data: [{ id: 'prog1', name: 'Platform', code: 'PLT' }, ...extraPrograms],
+  }),
 }));
 
 // People tier (ADR-0401): server resource search. Default to no results; a test
@@ -236,6 +241,8 @@ afterEach(() => {
   resolvedRef = undefined;
   labelCatalog = [];
   pinnedResults = [];
+  extraProjects = [];
+  extraPrograms = [];
   lastTaskRole = 100;
   window.localStorage.clear();
   vi.clearAllMocks();
@@ -828,6 +835,36 @@ describe('useCommandItems — tier assembly', () => {
       kind: 'program',
       id: 'prog1',
     });
+  });
+
+  it('leaves out a program that will not open, and pins only what the person can pin', () => {
+    extraPrograms = [{ id: 'closed', name: 'Port Expansion', code: 'PORT', my_role: null }];
+    extraProjects = [{ id: 'read', name: 'Read Only', methodology: 'HYBRID', myRole: null }];
+    pinnedResults = [
+      {
+        kind: 'project',
+        id: 'read',
+        name: 'Read Only',
+        code: null,
+        program_id: null,
+        program_name: null,
+        pinned_at: 'z',
+        position: null,
+      },
+    ];
+    const cold = byId(renderHook(() => useCommandItems(true, '')).result.current);
+    expect(cold.has('jump:program:prog1')).toBe(true);
+    expect(cold.has('jump:program:closed')).toBe(false);
+    // The project opens, so it stays; only its pin is withheld.
+    expect(cold.has('jump:project:read')).toBe(true);
+    expect(cold.get('jump:project:read')?.pinTarget).toBeUndefined();
+    expect(cold.has('pinned:project:read')).toBe(true);
+    expect(cold.get('pinned:project:read')?.pinTarget).toBeUndefined();
+
+    const typed = byId(renderHook(() => useCommandItems(true, 'r')).result.current);
+    expect(typed.has('action:pin:project:p1')).toBe(true);
+    expect(typed.has('action:pin:project:read')).toBe(false);
+    expect(typed.has('action:pin:program:closed')).toBe(false);
   });
 
   it('drops Recent and gates its fetch OFF once a query is typed', () => {

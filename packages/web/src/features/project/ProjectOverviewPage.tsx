@@ -400,8 +400,9 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
               about *this* project rather than an operation on it, and it is the
               one a user reaches for repeatedly. Rendered only once the project
               query resolves — a toggle whose `pinned` state is a guess would
-              flip under the user on first paint. */}
-          {project && (
+              flip under the user on first paint. A null role is a WORKSPACE project the
+              person can read but not pin. */}
+          {project && project.my_role !== null && (
             <PinToggle
               kind="project"
               id={projectId}
