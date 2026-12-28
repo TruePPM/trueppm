@@ -363,7 +363,7 @@ function GrantBanner({ grant }: { grant: MyRateEditorGrant }) {
   const on = formatInstantDate(grant.granted_at, 'medium');
   return (
     <Banner tone="info" data-testid="rate-editor-banner">
-      You’re a Rate editor for everyone in the catalog. Granted{' '}
+      You’re a Rate editor for everyone in the Directory. Granted{' '}
       {grant.granted_by_name ? `by ${grant.granted_by_name} ` : ''}on {on}. A new rate re-prices
       hours already logged as well as new ones.
     </Banner>
