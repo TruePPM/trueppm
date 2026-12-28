@@ -18,7 +18,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import { mapTask, type ApiTask } from '@/hooks/useScheduleTasks';
+import { isSlimScheduleCache, mapTask, type ApiTask } from '@/hooks/useScheduleTasks';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
 import type { Task, TaskLink } from '@/types';
 
@@ -40,17 +40,13 @@ export const TASK_SPLICE_MAX_BURST = 20;
 //    sprint, story_points): the serializer overwrites an ANCESTOR summary's (and a
 //    milestone's) percent_complete from its children, but only the edited child is
 //    broadcast, so splicing one row would leave ancestors stale;
-//  - cross-row derived state (blocking_task, blocked_by, assignee, owners): they
-//    change another row's `is_blocked` / `assignee_is_overallocated` (`owners` upserts
-//    TaskResource rows, so the same resource's OTHER tasks can flip overallocated).
+//  - load fields (assignee, owners): they move `assignee_is_overallocated` on other
+//    rows, so they go through LOAD_FIELDS below instead.
 // Rollup inputs (ROLLUP_FIELDS below) are spliced together with their ancestor
 // chain and, for a status change, their dependency successors (#4950).
-// Still full-refetch by design: owners, assignee, blocking_task/blocked_by,
-// sprint, and structural fields (parent, wbs_path, order/rank, structure_role).
-// TODO(#4950): splice owners/assignee/blocker edits. TaskSerializer emits
-// `assignee` (the user id) on each row, though mapTask does not keep it; for
-// `owners` what is missing is the resource-to-user mapping. Overload flags on
-// other rows can also lag a duration or date change until the next full load.
+// Still full-refetch by design: sprint and structural fields (parent, wbs_path,
+// order/rank, structure_role). Overload flags on other rows can also lag a duration
+// or date change until the next full load.
 const SPLICEABLE_FIELDS: ReadonlySet<string> = new Set([
   'name',
   'description',
@@ -60,7 +56,19 @@ const SPLICEABLE_FIELDS: ReadonlySet<string> = new Set([
   'priority',
   'custom_fields',
   'custom_field_values',
+  // The human blocker flag (ADR-0124) is local to the flagged row: `is_blocked`, the
+  // only blocked state another row carries, is computed from dependency predecessor
+  // status alone, and `blocking_task` is a soft link no other row is derived from.
+  'blocked_reason',
+  'blocker_type',
+  'blocking_task',
+  'blocked_since',
+  'blocked_by',
 ]);
+
+// Who carries a task's load. Changing either can flip `assignee_is_overallocated`
+// (and the estimate / capacity fields beside it) on the person's OTHER rows.
+const LOAD_FIELDS: ReadonlySet<string> = new Set(['assignee', 'owners']);
 
 // Fields whose change moves the edited row and (via the serializer's rollup) every
 // ancestor summary above it, and nothing else. `sprint`, `is_milestone` and
@@ -87,6 +95,44 @@ export function isRollupChange(changedFields: unknown): boolean {
       (f) => typeof f === 'string' && (SPLICEABLE_FIELDS.has(f) || ROLLUP_FIELDS.has(f)),
     ) && changedFields.some((f) => ROLLUP_FIELDS.has(f as string))
   );
+}
+
+/**
+ * True when the frame changes who carries the task's load, with every other field
+ * row-local or a rollup input: the other loaded rows must be re-read as well.
+ */
+export function isLoadChange(changedFields: unknown): boolean {
+  if (!Array.isArray(changedFields) || changedFields.length === 0) return false;
+  return (
+    changedFields.every(
+      (f) =>
+        typeof f === 'string' &&
+        (SPLICEABLE_FIELDS.has(f) || ROLLUP_FIELDS.has(f) || LOAD_FIELDS.has(f)),
+    ) && changedFields.some((f) => LOAD_FIELDS.has(f as string))
+  );
+}
+
+/**
+ * Rows other than `taskId` whose overload fields a load change could move. A
+ * deliberate superset: rows carry resource ids and an assignee id but no
+ * resource-to-user map (`Resource.user` is workspace-Admin only), so the client
+ * cannot tell which rows belong to the person who gained or lost the load.
+ * When load can only fall (an assignment removed) only a flagged row can change;
+ * otherwise any row with an owner can.
+ */
+export function cachedLoadPeerIds(
+  rows: readonly Task[],
+  taskId: string,
+  mayIncrease: boolean,
+): string[] {
+  return rows
+    .filter(
+      (t) =>
+        t.id !== taskId &&
+        (t.assigneeIsOverallocated ||
+          (mayIncrease && (t.assignees.length > 0 || t.assigneeId != null))),
+    )
+    .map((t) => t.id);
 }
 
 /** Ancestor ids of `taskId` (nearest first) from the cached list's `parentId` links. */
@@ -149,6 +195,13 @@ export interface TaskRowSplicer {
    * follows their predecessor's status.
    */
   requestWithAncestors(taskId: string, version: number | null, statusChanged?: boolean): void;
+  /**
+   * Queue the OTHER rows a load change on `taskId` can move (see
+   * `cachedLoadPeerIds`). The caller queues `taskId` itself only on true. False
+   * means the full refetch was scheduled instead: the row is not cached, the list
+   * is partial or loading, or the rows outnumber the burst cap.
+   */
+  requestLoadPeers(taskId: string, mayIncrease: boolean): boolean;
   /**
    * A remote single-edge dependency event: read back the successor row(s), whose
    * `is_blocked` / `predecessor_count` moved. A deleted edge is resolved from the
@@ -322,6 +375,29 @@ export function createTaskRowSplicer(opts: {
       }
       enqueue(taskId, version);
       for (const id of [...chain.slice(1), ...successors]) enqueue(id, null);
+    },
+    requestLoadPeers(taskId, mayIncrease) {
+      if (disposed) return false;
+      const projectId = getProjectId();
+      const rows = queryClient.getQueryData<Task[]>(['tasks', projectId]);
+      // A slim first paint carries no owners or flags, and a load in flight would
+      // overwrite a splice: neither can name the affected rows.
+      if (
+        !rows?.some((t) => t.id === taskId) ||
+        isSlimScheduleCache(projectId ?? undefined) ||
+        queryClient.isFetching({ queryKey: ['tasks', projectId] }) > 0
+      ) {
+        fallback();
+        return false;
+      }
+      const peers = cachedLoadPeerIds(rows, taskId, mayIncrease);
+      // +1 for the edited row the caller queues next.
+      if (peers.length + 1 > TASK_SPLICE_MAX_BURST) {
+        fallback();
+        return false;
+      }
+      for (const id of peers) enqueue(id, null);
+      return true;
     },
     requestDependency(dependencyId, deleted) {
       if (disposed) return;
