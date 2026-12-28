@@ -5340,8 +5340,9 @@ web:coverage:
     # Ratchet: raise only on a fresh full-run measurement, never lower to admit a
     # regression. vitest.config.ts now sets `include: ['src/**']` (#3442), so modules
     # no test loads count at 0%: the floor is re-baselined against a full run of that
-    # denominator. TODO-MEASURE total and date.
-    WEB_COVERAGE_MIN: "90"
+    # denominator. Measured 2026-12-28: 93.72% lines over 1,695 files (four local shards,
+    # merged by scripts/merge-coverage.mjs).
+    WEB_COVERAGE_MIN: "93"
     # Full history — check-added-files-covered.mjs diffs against the MR target's
     # merge-base, which a shallow clone may not contain.
     GIT_DEPTH: "0"
