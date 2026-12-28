@@ -649,7 +649,7 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
     // Duration at seven columns, the Links CONTROL at eight (#3023, web rule
     // 327(d)). The row's own dblclick handler opens the Name cell from any
     // inert cell; landing on the Links control opened the picker instead.
-    await rowB.getByRole('gridcell', { name: /^(Duration|Estimate):/ }).dblclick();
+    await rowB.getByRole('gridcell', { name: /^Duration:/ }).dblclick();
 
     const input = nameInput(page);
     await expect(input).toBeVisible();

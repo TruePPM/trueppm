@@ -4,6 +4,7 @@ import { formatChord } from '@/lib/platform';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { ScheduleCoachBar } from './ScheduleCoachBar';
+import { ROW_VOCABULARY } from '../rowVocabulary';
 
 describe('ScheduleCoachBar', () => {
   afterEach(cleanup);
@@ -56,6 +57,13 @@ describe('ScheduleCoachBar', () => {
     expect(screen.getByText(formatChord('alt+ArrowRight'))).toBeInTheDocument();
     expect(screen.getByText('the one above becomes a phase')).toBeInTheDocument();
     expect(screen.getByText('wrap them in a phase')).toBeInTheDocument();
+  });
+
+  it('does not teach the row cluster as the only way to insert (#3264)', () => {
+    render(<ScheduleCoachBar onDismiss={() => {}} onShowCheatsheet={() => {}} />);
+    expect(screen.getByRole('group', { name: 'How the outline works' })).toHaveTextContent(
+      `insert (or “${ROW_VOCABULARY.create.toolbarButton}”), move, milestone`,
+    );
   });
 
   it('groups its lines under a real accessible name, not a discarded aria-label', () => {

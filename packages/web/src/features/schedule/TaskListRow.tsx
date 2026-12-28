@@ -4337,7 +4337,7 @@ function TaskDurationCell({
   const shown = write?.value ?? String(task.duration);
   // Σ — the value is computed, not yours (#2951, ADR-0844).
   //
-  // A container's estimate rolls up from its children and is server-enforced
+  // A container's duration rolls up from its children and is server-enforced
   // (`phase_estimate_rollup_locked`), so the editable cell below was offering a
   // write the API refuses. Rendering the marker instead is not decoration: no
   // screen in this package should present a control that would set a
@@ -4352,7 +4352,7 @@ function TaskDurationCell({
     return (
       <div
         role="gridcell"
-        aria-label={`Estimate: ${task.duration} days, rolled up from ${childCount} ${noun}. Not editable here.`}
+        aria-label={`Duration: ${task.duration} days, rolled up from ${childCount} ${noun}. Not editable here.`}
         title={rollsUpFrom}
         className="flex items-center justify-end shrink-0 border-r border-neutral-border/20
           text-right text-neutral-text-secondary tabular-nums pr-2 gap-1"

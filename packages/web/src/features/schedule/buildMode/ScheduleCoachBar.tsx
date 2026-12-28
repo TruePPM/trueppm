@@ -3,6 +3,7 @@ import { CloseIcon } from '@/components/Icons';
 import { Tooltip } from '@/components/Tooltip';
 import { useFocusHandoff } from '@/hooks/useFocusHandoff';
 import { formatChord } from '@/lib/platform';
+import { ROW_VOCABULARY } from '../rowVocabulary';
 
 interface CoachLine {
   key: string;
@@ -52,7 +53,9 @@ const LINES: readonly CoachLine[] = [
     label: 'row controls',
     before: '',
     bold: '+ ⇤ ⇥ ◆',
-    after: ' — insert, move, milestone',
+    // The row is not the only insert route, so the toolbar button is named beside
+    // "insert" (#3264): a touch user can reach it without hovering.
+    after: ` — insert (or “${ROW_VOCABULARY.create.toolbarButton}”), move, milestone`,
   },
 ];
 
@@ -142,6 +145,9 @@ export function ScheduleCoachBar({ onDismiss, onShowCheatsheet, focusFallbackRef
             // The middle line is the first to go: `hidden lg:flex` on it, while
             // the hover line survives to `md`.
             i === 1 ? 'hidden lg:flex' : 'hidden md:flex',
+            // The hover line does not ellipsize either: the other two give way,
+            // since the hint strip re-teaches their chords (#3264).
+            i === 2 ? 'shrink-0' : '',
           ].join(' ')}
         >
           <kbd className="inline-flex h-4 px-1 items-center rounded-chip border border-neutral-border bg-neutral-surface tppm-mono shrink-0">
