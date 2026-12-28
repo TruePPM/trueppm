@@ -65,7 +65,8 @@ already in use, so one role is not spelled two ways in cost by role. You can sti
 one.
 
 :::note[Ships in 0.5]
-The person links ship in 0.5. In the current release you find a person by searching the Directory.
+The person links, the rate on the record and the job role suggestions ship in 0.5. In the
+current release you find a person by searching the Directory.
 :::
 
 A resource can also carry an **employee ID** — your organization's own reference for the

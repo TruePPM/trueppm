@@ -204,13 +204,12 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
       {target && !rowsQuery.isFetching && !rowsQuery.data.some((r) => r.id === target) && (
         <p className="m-0 text-sm text-p1-text-2">The person you opened isn’t in this list.</p>
       )}
-      {filtering && rows.length > 0 && (
-        <p role="status" className="m-0 text-xs text-p1-text-2">
-          Showing {rows.length} of {rowsQuery.data.length} people.
-        </p>
-      )}
+      {/* Always mounted, so a screen reader hears the count change. */}
+      <p role="status" className="m-0 text-xs text-p1-text-2 empty:hidden">
+        {filtering ? `Showing ${rows.length} of ${rowsQuery.data.length} people.` : ''}
+      </p>
       {rows.length === 0 ? (
-        <p role={filtering ? 'status' : undefined} className="m-0 text-sm text-p1-text-2">
+        <p className="m-0 text-sm text-p1-text-2">
           {filtering
             ? 'No people match these filters.'
             : missingOnly

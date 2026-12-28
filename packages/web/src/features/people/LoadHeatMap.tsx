@@ -195,7 +195,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
             >
               <div
                 role="rowheader"
-                className="flex h-11 min-w-0 items-center gap-2 px-2 text-sm text-p1-text-1"
+                className="relative flex h-11 min-w-0 items-center gap-2 px-2 text-sm text-p1-text-1"
               >
                 <span className="relative inline-flex shrink-0">
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-p1-surface-2 text-xs font-semibold text-p1-text-2">
@@ -206,8 +206,8 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                 <span className="min-w-0">
                   <PersonLink
                     to={links.directory(p.resource_id)}
-                    // The negative margin keeps the row height while widening the target.
-                    className="-my-1 block truncate py-1"
+                    // Stretched over the row header, so the target is the full 44px row.
+                    className="block truncate after:absolute after:inset-0"
                     ref={register(`${r}:-1`)}
                     tabIndex={r === ar && ac === -1 ? 0 : -1}
                     onFocus={() => setActive([r, -1])}
