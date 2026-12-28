@@ -23,6 +23,7 @@ interface RollupShape {
   program_health: string;
   program_health_reason?: string | null;
   kpis: Record<string, unknown>;
+  summary?: Record<string, number | null>;
   critical_project?: { id: string; name: string; health: string } | null;
   next_milestone?: {
     id: string;
@@ -95,6 +96,25 @@ describe('ProgramOverviewPage (#713)', () => {
     // Code appears in the chip (and again as the decorative square label).
     expect(screen.getAllByText('PHX').length).toBeGreaterThanOrEqual(1);
   });
+
+  it.each([
+    [1, '1 cross-project link waits on a slipping task'],
+    [2, '2 cross-project links wait on a slipping task'],
+  ])('says how many cross-project links wait on a slipping task: %i (#676)', async (n, text) => {
+    mockApi(rollup({ summary: { slipping_cross_project_link_count: n } }));
+    renderPage();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each([0, null, undefined])(
+    'is silent when the slipping-link count is %s (#676)',
+    async (n) => {
+      mockApi(rollup(n === undefined ? {} : { summary: { slipping_cross_project_link_count: n } }));
+      renderPage();
+      await screen.findByText('No KPIs are enabled for this rollup.');
+      expect(screen.queryByText(/slipping task/)).not.toBeInTheDocument();
+    },
+  );
 
   it('admins see the empty state with exactly one configure link (#4506)', async () => {
     mockApi(rollup({ kpis: {}, project_count: 3 }), { my_role: 300 });

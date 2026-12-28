@@ -432,18 +432,18 @@ export function AtRiskCell({ count }: Readonly<{ count: number | null | undefine
   );
 }
 
-/**
- * Shell v2 Program Overview (#4799): one lead figure (the program P80, named by the
- * project that sets it), the program's own figures, then one row per project on a
- * shared axis, sorted by slip. Every figure is the server's (`/rollup/`); this
- * component lays them out and computes none. One program, no cross-program scope.
- */
 /** The tile's risk clause; silent at zero and when the program opted out (`null`). */
 function slippingLinks(count: number | null | undefined): string {
   if (!count) return '';
   return `; ${count} ${count === 1 ? 'waits' : 'wait'} on a slipping task`;
 }
 
+/**
+ * Shell v2 Program Overview (#4799): one lead figure (the program P80, named by the
+ * project that sets it), the program's own figures, then one row per project on a
+ * shared axis, sorted by slip. Every figure is the server's (`/rollup/`); this
+ * component lays them out and computes none. One program, no cross-program scope.
+ */
 export function ProgramOverview2({ programId }: { programId: string }) {
   const { data: rollup, isLoading, error, refetch } = useProgramRollup(programId);
   const load = usePeopleLoad(PEOPLE_LOAD_WEEKS, programId);

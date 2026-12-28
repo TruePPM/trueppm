@@ -142,6 +142,9 @@ describe('WorkspaceProgramsPage', () => {
     await user.click(trigger);
 
     const dialog = screen.getByRole('dialog', { name: /Program policy fields/i });
+    expect(dialog).toHaveTextContent('No action, Warn only, or Block new links');
+    expect(dialog).toHaveTextContent('behind its baseline a predecessor must be');
+    expect(dialog).not.toHaveTextContent(/escalat/i);
     const learnMore = within(dialog).getByRole('link', { name: /Learn more/i });
     expect(learnMore).toHaveAttribute('href', expect.stringContaining('workspace-settings'));
   });

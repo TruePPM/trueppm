@@ -172,6 +172,9 @@ would be rejected when you submit.
   soonest milestone due today or later, with its date and project). Both count
   only the projects you are a member of, and each says so when there is nothing
   to name. Program Admins also see a link to configure the rollup.
+  From 0.5 a line under the program health says how many cross-project links wait on
+  a slipping task, when there are any and the
+  [slip policy](/features/settings/program-risk-policy/) is not No action.
 - **Backlog** — a shared pool of cross-project **program backlog items** that
   any project in the program can pull from. Each backlog item carries a type tag
   that bridges PM and product-owner framings — `epic`, `feature`, `story`,
@@ -292,7 +295,7 @@ cost ("Identity Consolidation has no budget baseline").
 
 The rows come from `GET /programs/{id}/rollup/`, which now carries `projects`
 (one row per project), `forecast` (the program P80 with its P50 and P95 in `forecast.percentiles`,
-served whether or not the P80 KPI is enabled), `summary` (the three tile counts),
+served whether or not the P80 KPI is enabled), `summary` (the three tile counts, plus the slipping-link count),
 `critical_project` and `next_milestone` (the no-KPI facts above, each `null` when
 there is nothing to name, over the projects you are a member of), and names the
 projects without a forecast in `projects_without_forecast_ids`, the projects whose
@@ -322,7 +325,7 @@ Deeper program configuration lives under **/programs/:id/settings**:
   schedule health, schedule variance, critical-task counts, risk score, and more.
   Toggles save as you change them.
 - **Risk policy** — program-wide risk rules: which dependency types are allowed
-  (FS / SS / FF / SF), which risk fields are mandatory, and escalation thresholds.
+  (FS / SS / FF / SF), which risk fields are mandatory, and slip thresholds.
 - **Lifecycle** — close or reopen the program, transfer sponsorship to another
   member, and split the program into sub-programs. Transfer sponsorship opens a
   member picker: the chosen member becomes **Program Admin**, you step down to
