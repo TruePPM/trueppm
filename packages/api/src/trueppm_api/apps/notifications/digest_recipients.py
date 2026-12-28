@@ -10,7 +10,7 @@ The rules this module holds, whichever path a row or an email takes:
 * the email says only what that recipient could read in the app (the builder runs with
   them as the viewer);
 * leaving the program, or losing the account, ends delivery, checked both when the digest
-  is built and when the queued email is sent;
+  is built and when the queued email is sent, and rejoining does not start it again;
 * an opt-out is permanent for admins: the row stays as the record of it;
 * no email goes out without a link that stops it and works without signing in.
 """
@@ -27,7 +27,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
 from django.db import transaction
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
@@ -126,13 +126,16 @@ def opt_out(program_id: uuid.UUID, user_id: int) -> None:
             and get_user_model().objects.filter(pk=user_id).exists()
         ):
             return
-        row, created = ProgramDigestRecipient.objects.get_or_create(
+        # Locked, so an admin's removal or the hourly prune cannot delete the row between
+        # this read and the write and leave the refusal unrecorded. Whichever commits
+        # first, the other sees it: a delete that waits re-checks ``opted_out_at``, and a
+        # row deleted first is created here.
+        row, created = ProgramDigestRecipient.objects.select_for_update().get_or_create(
             program_id=program_id, user_id=user_id, defaults={"opted_out_at": now}
         )
-        if not created:
-            ProgramDigestRecipient.objects.filter(pk=row.pk, opted_out_at__isnull=True).update(
-                opted_out_at=now
-            )
+        if not created and row.opted_out_at is None:
+            row.opted_out_at = now
+            row.save(update_fields=["opted_out_at"])
     logger.info("program digest: user %s opted out of program %s", user_id, program_id)
 
 
@@ -153,10 +156,52 @@ def _with_live_membership(
     )
 
 
+def _with_unbroken_membership(
+    rows: QuerySet[ProgramDigestRecipient],
+) -> QuerySet[ProgramDigestRecipient]:
+    """Rows whose person has been a member of the program ever since the row was made.
+
+    Being a member *now* is not enough: someone who left and rejoined between two sweeps
+    looks the same as someone who never left. A revoked membership is revived in place
+    (``reinstated_at``); ``joined_at`` covers one that was deleted and made again.
+
+    For active rows only. An opt-out outlives the membership, so testing one with this
+    would hide it from the list once the person rejoined.
+    """
+    return rows.filter(
+        Exists(
+            ProgramMembership.live().filter(
+                Q(reinstated_at__isnull=True) | Q(reinstated_at__lte=OuterRef("created_at")),
+                program_id=OuterRef("program_id"),
+                user_id=OuterRef("user_id"),
+                joined_at__lte=OuterRef("created_at"),
+            )
+        )
+    )
+
+
+def _delete_ended(active: QuerySet[ProgramDigestRecipient]) -> int:
+    """Delete the rows of ``active`` whose membership ended, even if it has since resumed.
+
+    ``active`` must filter on ``opted_out_at IS NULL``: the DELETE carries that condition,
+    so an opt-out that commits while it waits for the row is kept.
+    """
+    deleted, _ = active.exclude(pk__in=_with_unbroken_membership(active).values("pk")).delete()
+    return deleted
+
+
 def recipients_of(program: Program) -> QuerySet[ProgramDigestRecipient]:
-    """The program's list as an admin sees it: current members, including who opted out."""
+    """The program's list as an admin sees it: current members, including who opted out.
+
+    An active row that ended when its person left is not listed after they rejoin, although
+    the sweep may not have deleted it yet: nothing will be sent for it.
+    """
+    rows = ProgramDigestRecipient.objects.filter(program=program)
     return (
-        _with_live_membership(ProgramDigestRecipient.objects.filter(program=program))
+        _with_live_membership(rows)
+        .filter(
+            Q(opted_out_at__isnull=False) | Q(pk__in=_with_unbroken_membership(rows).values("pk"))
+        )
         .select_related("user", "added_by")
         .order_by("user__username")
     )
@@ -193,9 +238,17 @@ def add_recipient(
             "This person's account is deactivated or has no email address.",
             400,
         )
-    row, created = ProgramDigestRecipient.objects.get_or_create(
-        program=program, user_id=user_id, defaults={"added_by": added_by}
-    )
+    with transaction.atomic():
+        # A row from before the person left is over. Reusing it would answer "already
+        # listed" for a deliberate re-add and then lose it at the next sweep.
+        _delete_ended(
+            ProgramDigestRecipient.objects.filter(
+                program=program, user_id=user_id, opted_out_at__isnull=True
+            )
+        )
+        row, created = ProgramDigestRecipient.objects.get_or_create(
+            program=program, user_id=user_id, defaults={"added_by": added_by}
+        )
     if row.opted_out_at is not None:
         raise DigestRecipientRefused(
             "recipient_opted_out",
@@ -242,7 +295,7 @@ def deliverable_recipients() -> QuerySet[ProgramDigestRecipient]:
     Closed programs are out: their managers cannot change the list, and there is nothing
     left to report.
     """
-    return _with_live_membership(
+    return _with_unbroken_membership(
         ProgramDigestRecipient.objects.filter(
             opted_out_at__isnull=True,
             user__is_active=True,
@@ -253,15 +306,12 @@ def deliverable_recipients() -> QuerySet[ProgramDigestRecipient]:
 
 
 def prune_departed_recipients() -> int:
-    """Delete active rows whose program membership has ended.
+    """Delete active rows whose program membership has ended, rejoined since or not.
 
     Without this, rejoining the program months later would silently resume the email.
     Opt-outs are kept.
     """
-    active = ProgramDigestRecipient.objects.filter(opted_out_at__isnull=True)
-    current = _with_live_membership(active).values("pk")
-    deleted, _ = active.exclude(pk__in=current).delete()
-    return deleted
+    return _delete_ended(ProgramDigestRecipient.objects.filter(opted_out_at__isnull=True))
 
 
 def send_due_program_digests(now: datetime.datetime) -> int:

@@ -1502,10 +1502,20 @@ class _SeedImporter:
             # the tombstoned row still owns the (program, user) slot, so an update
             # that touched only `role` would report success and confer nothing
             # (#3410). A seed grant must always leave the member with access.
+            defaults: dict[str, Any] = {
+                "role": role,
+                "is_deleted": False,
+                "deleted_version": None,
+            }
+            # A revive is recorded as one, as the members endpoint does: it is how a reader
+            # tells "came back" from "never left", and what keeps the weekly program email
+            # from resuming by itself (ADR-1738).
+            if ProgramMembership.objects.filter(
+                program=program, user=user, is_deleted=True
+            ).exists():
+                defaults["reinstated_at"] = timezone.now()
             ProgramMembership.objects.update_or_create(
-                program=program,
-                user=user,
-                defaults={"role": role, "is_deleted": False, "deleted_version": None},
+                program=program, user=user, defaults=defaults
             )
 
     def _grant_project_memberships(self, project: Project, data: dict[str, Any]) -> None:

@@ -350,7 +350,8 @@ members who rarely sign in, such as a sponsor.
   Opening the link changes nothing until the person confirms on the page. After that they
   stay on the list as **Opted out**, and nobody can add them again. They can still turn
   their own digest on. Leaving the program also ends the email, including one that is
-  waiting to be sent. Closing the program pauses it for everyone.
+  waiting to be sent. If the person rejoins, the email will not start again until someone
+  adds them again. Closing the program pauses it for everyone.
 
 The server needs `TRUEPPM_FRONTEND_BASE_URL` set to write that link. Without it nobody can
 be added and nothing is sent.

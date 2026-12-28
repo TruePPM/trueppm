@@ -91,6 +91,21 @@ def _end_membership(world: dict[str, Any]) -> None:
     ProgramMembership.objects.get(program=world["program"], user=world["sponsor"]).soft_delete()
 
 
+def _rejoin(world: dict[str, Any]) -> None:
+    """The owner adds the person back through the members endpoint."""
+    response = _client(world["owner"]).post(
+        f"/api/v1/programs/{world['program'].pk}/members/",
+        {"user": world["sponsor"].pk, "role": int(Role.VIEWER)},
+        format="json",
+    )
+    assert response.status_code == 201, response.content
+
+
+def _listed(world: dict[str, Any]) -> list[Any]:
+    listed = _client(world["owner"]).get(_url(world["program"])).json()
+    return [r["user"] for r in listed["recipients"]]
+
+
 def _token(world: dict[str, Any]) -> str:
     return dr.make_unsubscribe_token(world["program"].pk, world["sponsor"].pk)
 
@@ -290,12 +305,55 @@ def test_the_email_is_not_sent_outside_the_weekly_slot(world: dict[str, Any]) ->
     assert send_due_digests(SUNDAY_1700 + datetime.timedelta(hours=1)) == 0
 
 
-def test_an_ex_member_gets_nothing_and_rejoining_does_not_resume_it(world: dict[str, Any]) -> None:
+@pytest.mark.parametrize("sweep_while_away", [True, False])
+def test_an_ex_member_gets_nothing_and_rejoining_does_not_resume_it(
+    world: dict[str, Any], sweep_while_away: bool
+) -> None:
     _row(world)
     _end_membership(world)
-    send_due_digests(SUNDAY_1700)
+    if sweep_while_away:
+        assert send_due_digests(SUNDAY_1700) == 0
+        assert not ProgramDigestRecipient.objects.exists()
+    _rejoin(world)
+    assert _listed(world) == []
+    assert not dr.deliverable_recipients().exists()
+    assert send_due_digests(SUNDAY_1700) == 0
     assert not Notification.objects.exists()
     assert not ProgramDigestRecipient.objects.exists()
+
+
+def test_a_membership_deleted_and_made_again_does_not_resume_it(world: dict[str, Any]) -> None:
+    _row(world)
+    ProgramMembership.objects.get(program=world["program"], user=world["sponsor"]).delete()
+    ProgramMembership.objects.create(
+        program=world["program"], user=world["sponsor"], role=Role.VIEWER
+    )
+    assert send_due_digests(SUNDAY_1700) == 0
+    assert not ProgramDigestRecipient.objects.exists()
+
+
+def test_adding_someone_again_after_they_rejoined_works(world: dict[str, Any]) -> None:
+    old = _row(world)
+    _end_membership(world)
+    _rejoin(world)
+    assert _add(world).status_code == 201  # a new row, not "already listed"
+    assert ProgramDigestRecipient.objects.get().pk != old.pk
+    assert _listed(world) == [world["sponsor"].pk]
+    assert send_due_digests(SUNDAY_1700) == 1
+    assert ProgramDigestRecipient.objects.count() == 1
+
+
+def test_a_queued_email_is_not_sent_to_someone_who_left_and_rejoined(world: dict[str, Any]) -> None:
+    _row(world)
+    assert send_due_digests(SUNDAY_1700) == 1
+    notif = Notification.objects.get()
+    _end_membership(world)
+    _rejoin(world)
+    assert dr.email_extras(notif) is None  # the check at send time
+    drain_notification_emails()  # and the one when the queue is drained
+    assert not any("digest-unsubscribe" in m.body for m in mail.outbox)
+    notif.refresh_from_db()
+    assert not notif.email_pending
 
 
 def test_a_closed_program_sends_nothing_and_keeps_its_list(world: dict[str, Any]) -> None:
@@ -310,7 +368,12 @@ def test_an_opt_out_survives_leaving_and_rejoining(world: dict[str, Any]) -> Non
     dr.opt_out(world["program"].pk, world["sponsor"].pk)
     _end_membership(world)
     send_due_digests(SUNDAY_1700)
+    assert _listed(world) == []
+    _rejoin(world)
+    assert send_due_digests(SUNDAY_1700) == 0
     assert ProgramDigestRecipient.objects.get().opted_out_at is not None
+    assert _listed(world) == [world["sponsor"].pk]
+    assert _add(world).status_code == 409
 
 
 @pytest.mark.parametrize("stop", ["left", "opted_out", "removed", "deactivated"])

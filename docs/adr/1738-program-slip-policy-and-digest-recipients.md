@@ -117,13 +117,17 @@ for it gains no unread notice.
 
 Membership and account state are checked when the digest is built **and** again when the queued email
 is sent. The hourly sweep also deletes rows whose membership has ended, so rejoining the program does
-not silently resume the email. A closed program sends nothing: its list can no longer be changed.
+not silently resume the email. That holds for someone who rejoins before the sweep runs: every check
+asks for a membership unbroken since the row was made (`reinstated_at` and `joined_at` no later than
+the row's `created_at`), not only a current one. An admin who wants them back adds them again, which
+makes a new row. A closed program sends nothing: its list can no longer be changed.
 
 ### B4. Opting out wins
 
 The email ends with who added the reader and a link to stop. Opting out stamps `opted_out_at`, and
 the row stays as the record of the refusal: an admin cannot remove it, and adding that person again
-is refused with `409 recipient_opted_out`. The person can still turn the digest on themselves.
+is refused with `409 recipient_opted_out`. The opt-out locks the row, so a removal or sweep at the
+same moment cannot erase it. The person can still turn the digest on themselves.
 
 ### B5. The unsubscribe link (threat model)
 
