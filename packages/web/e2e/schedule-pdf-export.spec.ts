@@ -128,9 +128,7 @@ async function setup(
 }
 
 test.describe('Schedule export surfaces (issue 1438)', () => {
-  test('Export opens the options dialog and produces a PDF download (lg)', async ({
-    page,
-  }) => {
+  test('Export opens the options dialog and produces a PDF download (lg)', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await setup(page);
     await page.goto(BASE_URL);
@@ -244,7 +242,9 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await expect(page.getByRole('dialog', { name: 'Export schedule' })).toBeVisible();
   });
 
-  test('Export shows the full "Export PDF" label at the lg breakpoint (#2703)', async ({ page }) => {
+  test('Export shows the full "Export PDF" label at the lg breakpoint (#2703)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await setup(page);
     await page.goto(BASE_URL);
@@ -294,7 +294,12 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     // "Sheet n of N") end to end. The artifact-hardening acceptance is that this
     // does not throw or hang — it produces a valid multi-sheet download (issue 1440).
     const WIDE_TASKS = [
-      { ...FIXTURE_TASKS[0], early_start: '2026-01-05', early_finish: '2026-03-01', planned_start: '2026-01-05' },
+      {
+        ...FIXTURE_TASKS[0],
+        early_start: '2026-01-05',
+        early_finish: '2026-03-01',
+        planned_start: '2026-01-05',
+      },
       {
         ...FIXTURE_TASKS[1],
         id: 'task-wide-b',
@@ -335,4 +340,121 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
       timeout: 30_000,
     });
   });
+
+  /** Route the steering preset's saved-data reads; `active` seeds one baseline. */
+  async function mockSteeringReads(
+    page: import('@playwright/test').Page,
+    active: boolean,
+  ): Promise<string[]> {
+    const variancePaths: string[] = [];
+    const json = (body: unknown) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+    const baseline = {
+      id: 'base-1',
+      project: FIXTURE_PROJECT_ID,
+      name: 'Contract',
+      created_by: null,
+      created_at: '2026-04-01T00:00:00Z',
+      is_active: true,
+      has_cpm_dates: true,
+      task_count: 3,
+    };
+    const results = active ? [baseline] : [];
+    await page.route('**/api/v1/projects/*/baselines/', (route) =>
+      route.fulfill(json({ count: results.length, next: null, previous: null, results })),
+    );
+    await page.route('**/api/v1/projects/*/baselines/base-1/', (route) =>
+      route.fulfill(json({ ...baseline, tasks: [] })),
+    );
+    await page.route('**/api/v1/projects/*/baselines/base-1/variance/', (route) => {
+      variancePaths.push(route.request().url());
+      return route.fulfill(
+        json({
+          count: 1,
+          next: null,
+          previous: null,
+          baseline_id: 'base-1',
+          baseline_name: 'Contract',
+          has_cpm_dates: true,
+          min_days: 1,
+          added: 0,
+          removed: 0,
+          as_of: '2026-04-20T00:00:00Z',
+          causes_unavailable: false,
+          results: [
+            {
+              task_id: 'task-b',
+              task_qualified_id: 'GEP-T-2',
+              task_name: 'Build',
+              is_milestone: false,
+              baseline_start: '2026-04-13',
+              baseline_finish: '2026-04-16',
+              current_start: '2026-04-13',
+              current_finish: '2026-04-24',
+              start_delta_working_days: 0,
+              finish_delta_working_days: 6,
+              cause: "Driven by 'Design' (FS link): 2026-04-13.",
+              derivation_ref: null,
+            },
+          ],
+          summary: {
+            tasks_moved: 1,
+            tasks_finishing_later: 1,
+            tasks_finishing_earlier: 0,
+            finish_slip_working_days_total: 6,
+            top_slip: null,
+            project_finish: {
+              baseline_finish: '2026-04-16',
+              current_finish: '2026-04-24',
+              delta_working_days: 6,
+            },
+          },
+        }),
+      );
+    });
+    await page.route('**/api/v1/projects/*/forecast/', (route) =>
+      route.fulfill(
+        json({
+          velocity: { sprints: [] },
+          remaining_committed_points: null,
+          sprints_to_complete_low: null,
+          sprints_to_complete_high: null,
+          milestones: [],
+          milestone_confidence: [],
+          headline_forecast_kind: 'cpm_monte_carlo',
+          headline_forecast_reason: 'no_sprints',
+        }),
+      ),
+    );
+    return variancePaths;
+  }
+
+  for (const active of [true, false]) {
+    const title = active
+      ? 'Steering snapshot reads the baseline variance and downloads (#2417)'
+      : 'Steering snapshot without a baseline skips the drift read and downloads (#2417)';
+    test(title, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await setup(page);
+      const variancePaths = await mockSteeringReads(page, active);
+      await page.goto(BASE_URL);
+
+      const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
+      await expect(toolbar).toBeVisible({ timeout: 10_000 });
+      await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+
+      const dialog = page.getByRole('dialog', { name: 'Export schedule' });
+      await dialog.getByRole('radio', { name: 'Steering snapshot' }).click();
+      const downloadPromise = page.waitForEvent('download', { timeout: 20_000 });
+      await dialog.getByRole('button', { name: 'Download PDF' }).click();
+      await downloadPromise;
+      await expect(dialog.getByRole('heading', { name: /PDF ready/ })).toBeVisible({
+        timeout: 20_000,
+      });
+      expect(variancePaths.length).toBe(active ? 1 : 0);
+    });
+  }
 });

@@ -252,6 +252,17 @@ export interface ApiBaselineTopSlip {
   derivation_ref: ApiDerivationRef | null;
 }
 
+/** One task's movement against the baseline. Positive deltas are later. */
+export interface ApiBaselineVarianceRow {
+  task_id: string;
+  task_qualified_id: string;
+  task_name: string;
+  baseline_finish: string | null;
+  current_finish: string | null;
+  finish_delta_working_days: number | null;
+  cause: string | null;
+}
+
 /** The server's "what moved" rollup over every variance row, the same on every page. */
 export interface ApiBaselineVarianceSummary {
   tasks_moved: number;
@@ -276,6 +287,9 @@ export interface ApiBaselineVariance {
   removed: number;
   summary: ApiBaselineVarianceSummary;
   as_of: string;
+  next?: string | null;
+  results?: ApiBaselineVarianceRow[];
+  causes_unavailable?: boolean;
 }
 
 /**

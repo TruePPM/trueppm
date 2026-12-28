@@ -376,7 +376,7 @@ earliest the project can finish, not a date to commit to.
 
 ## Export to PDF
 
-To export the schedule as a PDF, open the Schedule toolbar's **Actions** menu — the same menu that holds **Export to MS Project (.xml)** — and choose **Export schedule as PDF**. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
+To export the schedule as a PDF, choose **Export PDF** in the Schedule toolbar, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. On a narrower window the command moves into the toolbar's **Actions** menu. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
 
 In the export dialog you pick a **Destination**: **Download** saves the PDF file, or **Print** sends the *same* rendered pages straight to your browser/OS print dialog — no need to download the file first, open it, and print from there. Both produce byte-identical output, so a printout matches the file exactly. Because we can't tell whether you completed or canceled the system print dialog, the dialog confirms only that it *opened*; if it doesn't appear, an **Open printable PDF** link on the confirmation opens the same document so you can print it manually.
 
@@ -390,7 +390,24 @@ The PDF is **not a screenshot**. It is a light-themed static re-projection of th
 
 **Wide and edge-case schedules.** A timeline too wide to stay legible on one sheet **bands across multiple sheets at week boundaries** — every sheet repeats the activity (label) column so the rows line up when you lay the sheets side by side, and each carries a **"Sheet n of N"** caption. Long activity names ellipsize rather than wrap (the full name stays intact behind the ellipsis), while the mono WBS code is never clipped. An **empty schedule** still prints a dated cover — masthead and KPI strip with `—`/`0` cells and a "No activities to plot" panel — rather than a blank page.
 
-The document is rasterized **entirely in your browser** (html-to-image + jsPDF) — nothing is uploaded, and the export is private to the person who runs it. The action is **desktop-only**: it is hidden below the 768px breakpoint, mirroring the [board PDF export](/features/board/#export-to-pdf). An options dialog (paper-size picker, page setup) and a keyboard shortcut are coming next.
+The document is rasterized **entirely in your browser** (html-to-image + jsPDF) — nothing is uploaded, and the export is private to the person who runs it. The action is **desktop-only**: it is hidden below the 768px breakpoint, mirroring the [board PDF export](/features/board/#export-to-pdf).
+
+### Steering snapshot
+
+:::note[Ships in 0.5]
+The **Steering snapshot** preset is not in TruePPM 0.4.
+:::
+
+In the export dialog, set **Preset** to **Steering snapshot** to get a pack for a client or steering meeting. It will add, above the chart:
+
+1. A forecast sentence that names its kind, for example "Schedule forecast · 80% likely to finish by…" or "Team velocity forecast · …", according to the forecast your project headlines.
+2. How far the scheduled finish has moved from the active baseline, in working days.
+3. The P50, P80 and P95 dates.
+4. **Why the dates moved**: the five largest slips, critical-path tasks first, each with the reason the server worked out from the schedule. Further slips are named on a "+N more" line and listed on appendix pages.
+
+Without an active baseline, the baseline items are left out; no empty section is printed. A forecast that has not been run is left out too.
+
+The preset reads saved data from the server, so it needs a connection, and the footer counts any unsaved changes that are not included. Its legend lists only the marks drawn on the sheet, and the sheet leaves out float figures.
 
 ## Accessibility
 

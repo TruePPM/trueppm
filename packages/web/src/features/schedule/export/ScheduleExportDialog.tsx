@@ -20,6 +20,7 @@ import {
   formatEstimate,
   formatPageCount,
   type ExportDestination,
+  type ExportPresetChoice,
   type ExportLayoutChoice,
   type ExportRangeChoice,
   type ScheduleExportOptions,
@@ -48,6 +49,7 @@ export interface ScheduleExportDialogProps {
 }
 
 const DESC_ID = 'schedule-export-desc';
+const PRESET_HINT_ID = 'schedule-export-preset-hint';
 const LAYOUT_B_HINT_ID = 'schedule-export-layout-b-hint';
 
 const REASSURANCE = 'Renders in your browser · nothing leaves the project';
@@ -123,6 +125,10 @@ export function ScheduleExportDialog({
       describedById: LAYOUT_B_HINT_ID,
     },
   ];
+  const presetOptions: SegmentOption<ExportPresetChoice>[] = [
+    { value: 'chart', label: 'Schedule chart' },
+    { value: 'steering', label: 'Steering snapshot', describedById: PRESET_HINT_ID },
+  ];
   const paperOptions: SegmentOption<SchedulePaper>[] = [
     { value: 'letter', label: 'Letter' },
     { value: 'a4', label: 'A4' },
@@ -182,6 +188,19 @@ export function ScheduleExportDialog({
               >
                 <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
+            </div>
+
+            <div>
+              <ExportSegmentedField
+                legend="Preset"
+                name="preset"
+                options={presetOptions}
+                value={options.preset}
+                onChange={(v) => setOption('preset', v)}
+              />
+              <p id={PRESET_HINT_ID} className="mt-1 text-xs text-neutral-text-secondary">
+                Steering snapshot adds the forecast and why dates moved since the active baseline.
+              </p>
             </div>
 
             <ExportSegmentedField
@@ -323,7 +342,10 @@ export function ScheduleExportDialog({
         {phase === 'success' && result && (
           <div className="flex flex-col gap-4">
             <h2 className="text-[15px] font-semibold text-neutral-text-primary">
-              <CheckIcon className="text-semantic-on-track inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />{' '}
+              <CheckIcon
+                className="text-semantic-on-track inline-block h-3 w-3 align-[-0.125em]"
+                aria-hidden="true"
+              />{' '}
               {result.destination === 'print'
                 ? 'Print dialog opened'
                 : 'PDF ready · download started'}
@@ -401,7 +423,16 @@ export function ScheduleExportDialog({
               />{' '}
               Couldn&rsquo;t generate the PDF
             </h2>
-            <p className="text-sm text-neutral-text-secondary">
+            {error === 'SAVED_DATA_UNAVAILABLE' && (
+              <p className="text-sm text-neutral-text-secondary">
+                The steering snapshot prints saved server data, and it could not be read. Check your
+                connection and try again.
+              </p>
+            )}
+            <p
+              className="text-sm text-neutral-text-secondary"
+              hidden={error === 'SAVED_DATA_UNAVAILABLE'}
+            >
               The schedule may be too large to render in one pass. Try again, or narrow the timeline
               range and hide non-critical tasks.
             </p>

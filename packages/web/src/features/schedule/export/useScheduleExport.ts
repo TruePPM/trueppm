@@ -22,6 +22,7 @@ import {
   estimateRenderMs,
   type ScheduleExportOptions,
 } from './exportOptions';
+import { buildSteeringModel, type SteeringModel, type SteeringSnapshot } from './steeringSnapshot';
 
 export type ExportPhase = 'configuring' | 'generating' | 'success' | 'error';
 
@@ -49,6 +50,8 @@ interface UseScheduleExportArgs {
    *  WYSIWYG on open — hidden dependency lines stay hidden (#2097). Undefined
    *  leaves the default (arrows on). The user can still override in the dialog. */
   initialArrows?: boolean;
+  /** Reads the "Steering snapshot" preset's saved server data (#2417). */
+  loadSteering: () => Promise<SteeringSnapshot>;
 }
 
 export interface UseScheduleExportReturn {
@@ -80,6 +83,8 @@ export interface UseScheduleExportReturn {
   printRef: RefObject<HTMLDivElement | null>;
   printData: SchedulePrintData;
   printDataDate: string;
+  /** Set only while a steering snapshot is being rendered. */
+  steering: SteeringModel | null;
 }
 
 export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExportReturn {
@@ -95,6 +100,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     getVisibleWindow,
     visibleWindowAvailable,
     initialArrows,
+    loadSteering,
   } = args;
 
   const [open, setOpen] = useState(false);
@@ -105,6 +111,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<SteeringSnapshot | null>(null);
 
   const printRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -158,6 +165,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   }, [revokeBlob]);
 
   const startExport = useCallback(() => {
+    setSnapshot(null);
     setError(null);
     setResult(null);
     setProgress({ phase: 'rasterize', done: 0, total: 1 });
@@ -221,11 +229,35 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   const filteredCount = printData.rows.length;
   const estimateMs = estimateRenderMs(filteredCount);
 
+  const isSteering = options.preset === 'steering';
+  const awaitingSnapshot = isSteering && snapshot === null;
+
+  // The steering snapshot reads the server before the print surface can mount.
+  useEffect(() => {
+    if (phase !== 'generating' || !isSteering) return undefined;
+    let cancelled = false;
+    void loadSteering().then(
+      (next) => {
+        if (!cancelled) setSnapshot(next);
+      },
+      () => {
+        if (cancelled) return;
+        setError('SAVED_DATA_UNAVAILABLE');
+        setPhase('error');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // Read once per generation, like the render below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
   // Run the export once per entry into `generating`. Options are frozen while
   // generating (the dialog shows progress, not the form), so the captured values
   // never change under the effect and it never re-fires mid-render.
   useEffect(() => {
-    if (phase !== 'generating') return undefined;
+    if (phase !== 'generating' || awaitingSnapshot) return undefined;
     const node = printRef.current;
     if (!node) return undefined;
     const controller = new AbortController();
@@ -264,9 +296,15 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
       cancelled = true;
     };
     // Options/name/date are captured intentionally at generate-start; re-running
-    // on their change would restart a live export. Keyed on `phase` only.
+    // on their change would restart a live export. Keyed on the phase and on the
+    // snapshot arriving only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [phase, awaitingSnapshot]);
+
+  const steering = useMemo(
+    () => (isSteering && snapshot ? buildSteeringModel(snapshot, tasks, forecast) : null),
+    [isSteering, snapshot, tasks, forecast],
+  );
 
   return {
     open,
@@ -286,9 +324,10 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     cancel,
     reset,
     openInViewer,
-    printSurfaceMounted: open && phase === 'generating',
+    printSurfaceMounted: open && phase === 'generating' && !awaitingSnapshot,
     printRef,
     printData,
     printDataDate,
+    steering,
   };
 }
