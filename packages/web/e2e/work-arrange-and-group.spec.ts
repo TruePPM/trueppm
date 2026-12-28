@@ -251,7 +251,7 @@ test.describe('arranging on a phone (#2663)', () => {
       /Solo/,
     ]);
     await page.getByRole('combobox', { name: 'Group by' }).selectOption('status');
-    await expect(page.getByRole('heading', { name: 'Critical · 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Critical', exact: true })).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -270,12 +270,16 @@ test.describe('grouping the Work page (#3893)', () => {
 
     await groupBy.selectOption('status');
     await expect(
-      page.getByRole('region', { name: 'Critical · 1' }).getByRole('link', {
+      page.getByRole('region', { name: 'Critical', exact: true }).getByRole('link', {
         name: 'Atlas Migration',
       }),
     ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'On track · 1' })).toContainText('Harbor Point');
-    await expect(page.getByRole('region', { name: 'No status · 2' })).toContainText('Solo Cleanup');
+    await expect(page.getByRole('region', { name: 'On track', exact: true })).toContainText(
+      'Harbor Point',
+    );
+    await expect(page.getByRole('region', { name: 'No status', exact: true })).toContainText(
+      'Solo Cleanup',
+    );
     await expect(page.getByRole('link', { name: 'Quarry Survey' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Pin Quarry Survey' })).toHaveCount(0);
     await expectNoA11yViolations(page, testInfo);

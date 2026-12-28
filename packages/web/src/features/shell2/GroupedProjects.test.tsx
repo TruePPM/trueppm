@@ -31,8 +31,10 @@ describe('groupByStatus', () => {
         project('new', { lifecycle: 'draft' }),
         project('unknown'),
         project('watch'),
+        project('undated'),
       ],
       new Map([
+        ['undated', 'not_computable'],
         ['ok', 'on_track'],
         ['late', 'critical'],
         ['watch', 'at_risk'],
@@ -42,6 +44,7 @@ describe('groupByStatus', () => {
       ['Critical', 'late'],
       ['At risk', 'watch'],
       ['On track', 'ok'],
+      ['Not computable', 'undated'],
       ['Draft', 'new'],
       ['No status', 'unknown'],
     ]);
@@ -69,7 +72,7 @@ describe('ProjectsByStatus', () => {
         ]}
       />,
     );
-    expect(headings()).toEqual(['Critical · 1', 'No status · 2']);
+    expect(headings()).toEqual(['Critical', 'No status']);
     expect(screen.getByRole('link', { name: 'Program Open one' })).toHaveAttribute(
       'href',
       '/programs/g1/overview',
@@ -113,6 +116,7 @@ describe('ProjectsNotPinned', () => {
     renderWithRouter(
       <ProjectsNotPinned q="" projects={[project('A', { isPinned: true }), project('B')]} />,
     );
+    expect(headings()).toEqual(['Everything else · 1']);
     const list = screen.getByRole('list');
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     expect(within(list).getByRole('link', { name: 'B' })).toBeInTheDocument();

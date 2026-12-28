@@ -98,8 +98,9 @@ would build on this order and are not part of it.
 A **Group by** select, remembered per browser, default **Program** (the tree as it was).
 
 - **Status** uses the server's `health_band` from `GET /projects/health-summary/`, worst
-  first, then "Draft" and "No status". The client does not derive a band. The request is made
-  only when this grouping is on.
+  first, then "Not computable", "Draft" and "No status". The client does not derive a band. A
+  group does not say how many projects it holds: this list spans programs, and ADR-1464
+  section 5 leaves counts per band across programs to Enterprise.
 - **Pinned** lists what is not pinned under "Everything else", below the Pinned section. A
   row pinned from there stays put until the next visit (ADR-0627 §D14).
 - In both, a row prints its program, and has a pin control when the reader's `my_role` is
@@ -156,7 +157,7 @@ project, phases already nest to any depth.
 - Unpinning drops the position, so **Undo** after an unpin puts the item at the end of an
   arranged list.
 - Every project row costs one more `EXISTS` probe on an indexed membership lookup.
-- Status grouping makes one extra request, and a project missing from that summary reads
+- A project missing from that summary reads
   "No status".
 
 ## Implementation Notes

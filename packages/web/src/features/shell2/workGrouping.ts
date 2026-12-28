@@ -59,7 +59,13 @@ export function matchingProjects(
   return projects.filter((p) => p.name.toLowerCase().includes(needle));
 }
 
-const BAND_ORDER: readonly HealthBand[] = ['critical', 'at_risk', 'on_track'];
+// Every band, or a project wearing the missing one drops out of the grouping altogether.
+const BAND_ORDER = Object.keys({
+  critical: 0,
+  at_risk: 0,
+  on_track: 0,
+  not_computable: 0,
+} satisfies Record<HealthBand, 0>) as HealthBand[];
 
 /**
  * Projects under the server's health band, worst first, with empty groups left out.

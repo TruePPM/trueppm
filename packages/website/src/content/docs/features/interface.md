@@ -571,7 +571,7 @@ Other changes you will notice with the flag on:
   flag off, `/work` sends you to the Programs list.
 - **Grouping on the Work page.** **Group by** will offer three choices, remembered in
   your browser. **Program** is the tree. **Status** lists projects under Critical, At
-  risk, On track, Draft and No status, worst first. **Pinned** lists what you have not
+  risk, On track, Not computable, Draft and No status, worst first. **Pinned** lists what you have not
   pinned below your pins. Status and Pinned show each project's program, and a pin
   button on each project you are a member of.
 - **Program names that tell you whether you can go there.** Being on a project does not

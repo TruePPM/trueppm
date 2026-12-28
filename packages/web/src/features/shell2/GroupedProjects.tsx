@@ -57,7 +57,16 @@ function ProjectRow({ project }: { project: GroupableProject }) {
   );
 }
 
-function Groups({ groups, empty }: { groups: ProjectGroup[]; empty: string }) {
+/** `counted` is for groups that are not health bands: see {@link ProjectsByStatus}. */
+function Groups({
+  groups,
+  empty,
+  counted = false,
+}: {
+  groups: ProjectGroup[];
+  empty: string;
+  counted?: boolean;
+}) {
   if (groups.length === 0) return <p className="px-3 py-4 text-sm text-p1-text-3">{empty}</p>;
   return groups.map((group) => (
     <section key={group.key} aria-labelledby={`work-group-${group.key}`}>
@@ -65,7 +74,7 @@ function Groups({ groups, empty }: { groups: ProjectGroup[]; empty: string }) {
         id={`work-group-${group.key}`}
         className="px-3 pb-1 pt-4 text-xs font-medium text-p1-text-3"
       >
-        {group.label} · {group.projects.length}
+        {counted ? `${group.label} · ${group.projects.length}` : group.label}
       </h2>
       <ul>
         {group.projects.map((project) => (
@@ -83,7 +92,12 @@ interface GroupedProps {
 
 const emptyCopy = (q: string) => (q.trim() ? 'Nothing matches.' : 'No projects yet.');
 
-/** Projects by the server's health band. Mounted only for this grouping, so only it pays the read. */
+/**
+ * Projects by the server's health band.
+ *
+ * No group says how many projects it holds. This list spans programs, and a count per
+ * band across programs is an Enterprise read (ADR-1464 section 5).
+ */
 export function ProjectsByStatus({ projects, q }: GroupedProps) {
   const { data, isLoading, error, refetch } = useProjectsHealthSummary();
   const bands = useMemo(() => new Map((data ?? []).map((r) => [r.id, r.healthBand])), [data]);
@@ -111,6 +125,10 @@ export function ProjectsNotPinned({ projects, q }: GroupedProps) {
   const rest = matchingProjects(projects, q).filter((p) => !(p.isPinned && pinnedAtOpen.has(p.id)));
   const groups = rest.length > 0 ? [{ key: 'rest', label: 'Everything else', projects: rest }] : [];
   return (
-    <Groups groups={groups} empty={q.trim() ? 'Nothing else matches.' : 'Everything is pinned.'} />
+    <Groups
+      counted
+      groups={groups}
+      empty={q.trim() ? 'Nothing else matches.' : 'Everything is pinned.'}
+    />
   );
 }
