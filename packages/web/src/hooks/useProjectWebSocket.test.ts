@@ -376,7 +376,7 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projects'] });
-    // An archive takes a project out of its program's band.
+    // An archive changes only which projects have a badge row; no band changes.
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projectsHealthSummary'] });
   });
