@@ -106,6 +106,7 @@ export const A11Y_ROUTE_MANIFEST: readonly ManifestEntry[] = [
     public: true,
     url: '/reset-password/confirm/uid1/token1',
   },
+  { route: '/digest-unsubscribe', scan: 'table', public: true, url: '/digest-unsubscribe#token=t' },
   { route: '/reset-password/done', scan: 'table', public: true },
   { route: '/reset-password/expired', scan: 'table', public: true },
   { route: '/auth/sso/complete', scan: 'table', public: true },

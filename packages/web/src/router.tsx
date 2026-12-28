@@ -438,6 +438,11 @@ const ResetPasswordDonePage = lazy(() =>
     default: m.ResetPasswordDonePage,
   })),
 );
+const DigestUnsubscribePage = lazy(() =>
+  import('@/features/auth/digestUnsubscribe/DigestUnsubscribePage').then((m) => ({
+    default: m.DigestUnsubscribePage,
+  })),
+);
 const ResetPasswordExpiredPage = lazy(() =>
   import('@/features/auth/passwordReset/ResetPasswordExpiredPage').then((m) => ({
     default: m.ResetPasswordExpiredPage,
@@ -660,6 +665,17 @@ export const routes: RouteObject[] = [
           </Suspense>
         ),
         handle: { title: 'Reset Link Sent' } satisfies RouteHandle,
+      },
+      // Reached from an email, signed out. The token rides in the fragment too.
+      {
+        path: '/digest-unsubscribe',
+        errorElement: <RouteErrorBoundary />,
+        element: (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <DigestUnsubscribePage />
+          </Suspense>
+        ),
+        handle: { title: 'Stop Weekly Email' } satisfies RouteHandle,
       },
       // The credential rides in the URL **fragment**, not the path (#3553): the
       // path is exported by `telemetry.ts`, by `RouteErrorBoundary`, and as

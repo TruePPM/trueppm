@@ -121,7 +121,12 @@ def predecessor_slip_days(task_ids: Iterable[Any]) -> dict[Any, int]:
         # A phase's edge of the day is its leaves' and is not on its own row. It can only
         # shorten or lengthen a slip by a non-working gap, so it is read only for a finish
         # that is not already earlier than the baseline.
-        if not task.is_milestone and task.early_finish >= row["finish"]:
+        if (
+            not task.is_milestone
+            and task.early_finish is not None
+            and row["finish"] is not None
+            and task.early_finish >= row["finish"]
+        ):
             if task.project_id not in live_phases:
                 live_phases[task.project_id] = live_summaries_at_day_start(task.project_id)
                 base_phases[task.project_id] = baseline_summaries_at_day_start(row["baseline_id"])

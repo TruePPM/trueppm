@@ -691,6 +691,18 @@ where each can be restored individually as a standalone project — the program
 shell itself is **not** recoverable, and a restored project does not return to
 it. See [Programs](/api/reference/programs/#programs).
 
+#### Digest recipient refusals
+
+`POST` and `DELETE` on `/api/v1/programs/{id}/digest-recipients/` ship in 0.5. Nothing is
+changed when they answer with one of these.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `not_a_member` | `400` | Not a current member of this program, or no such user |
+| `recipient_unreachable` | `400` | The account is deactivated or has no email address |
+| `recipient_opted_out` | `409` | The person opted out. A manager can neither add nor remove them |
+| `unsubscribe_link_unavailable` | `409` | `TRUEPPM_FRONTEND_BASE_URL` is not set, so the email cannot carry a link to stop it |
+
 #### Set-password link refusals
 
 `POST /api/v1/workspace/members/{user_id}/send-set-password-link/` ships in 0.5. It

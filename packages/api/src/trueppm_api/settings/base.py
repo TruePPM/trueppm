@@ -1943,6 +1943,9 @@ REST_FRAMEWORK = {
         # ADR-0209). 5/min still leaves ample room for a human who mistypes, resends,
         # and retries a confirm a couple of times.
         "password_reset": _STRICTEST_RATE,
+        # The signed-out opt-out from a program digest email (ADR-1738). Anonymous, so it
+        # is bounded per IP; loose enough for several people behind one office address.
+        "digest_unsubscribe": "30/min",
         # JWT refresh (#814). 60/min is loose enough that any realistic
         # web/mobile client (5-minute access-token TTL → ~12 refreshes/hour)
         # never trips it, but tight enough that a stolen/leaked refresh token

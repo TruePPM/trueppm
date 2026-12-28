@@ -84,7 +84,8 @@ tile. Same scope as the tile's own count: only projects the caller is on. `none`
 `ProgramDigestRecipient(program, user, added_by, opted_out_at)`, unique on program and user. Not a
 write to the person's `NotificationPreference`: a preference spans every program they are on and
 belongs to them. Program Manager or above lists, adds and removes, at
-`/programs/{id}/digest-recipients/`.
+`/programs/{id}/digest-recipients/`. Reading has the same floor because the list says who opted out.
+It sits in the existing **Cadence** settings section, not a new one: it is a weekly program rhythm.
 
 Only a **live member of that program** with an **active account** and an email address can be added.
 There is no field for an address (#1675).
@@ -96,11 +97,14 @@ the driving project stay gated on *their* roles, so the email never says more th
 them. It uses their own weekly slot, skips them while Do Not Disturb is on, and is not sent when their
 own subscription already emails them. `NotificationDigestRun` keyed by program makes it once a week.
 
+The queued `Notification` row is the email outbox. It is stored as read, so someone who did not ask
+for it gains no unread notice.
+
 ### B3. Leaving the program ends it
 
 Membership and account state are checked when the digest is built **and** again when the queued email
 is sent. The hourly sweep also deletes rows whose membership has ended, so rejoining the program does
-not silently resume the email.
+not silently resume the email. A closed program sends nothing: its list can no longer be changed.
 
 ### B4. Opting out wins
 

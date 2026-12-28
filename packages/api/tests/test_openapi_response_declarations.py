@@ -87,9 +87,13 @@ def test_no_2xx_without_a_body_schema(schema: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/v1/auth/password/reset/", "/api/v1/auth/password/reset/confirm/"],
+    [
+        "/api/v1/auth/password/reset/",
+        "/api/v1/auth/password/reset/confirm/",
+        "/api/v1/digest-unsubscribe/",
+    ],
 )
-def test_password_reset_is_anonymous_in_the_schema(schema: dict[str, Any], path: str) -> None:
+def test_signed_link_routes_are_anonymous_in_the_schema(schema: dict[str, Any], path: str) -> None:
     assert schema["paths"][path]["post"]["security"] == []
 
 

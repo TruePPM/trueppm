@@ -43,6 +43,7 @@ from trueppm_api.apps.projects.program_rollup import (
 )
 from trueppm_api.apps.projects.utilization import compute_utilization
 
+from .digest_recipients import send_due_program_digests
 from .models import (
     NotificationChannel,
     NotificationDigestRun,
@@ -230,8 +231,14 @@ def week_start_for(local_now: datetime.datetime) -> datetime.date:
 # ---------------------------------------------------------------------------
 
 
-def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tuple[str, str]:
+def build_program_health_digest(
+    user: Any, local_now: datetime.datetime, *, program: Program | None = None
+) -> tuple[str, str]:
     """Build the (subject, body) of *user*'s weekly program-health digest.
+
+    ``program`` limits it to one program, for a recipient that program's managers added
+    (ADR-1738). Everything else is unchanged: *user* is still the reader every figure is
+    gated on, and must still be a live member.
 
     Covers only programs the user *currently* belongs to, and only those whose
     rolled-up health is ``at_risk`` or ``critical``, or whose cost band is, for a
@@ -262,6 +269,8 @@ def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tupl
     # ``program__is_deleted`` term stays here because ``live()`` floors the *membership*
     # only — a live row on a soft-deleted program passes it and confers nothing.
     audience = ProgramMembership.live().filter(user=user, program__is_deleted=False)
+    if program is not None:
+        audience = audience.filter(program=program)
     role_by_program = dict(
         audience.values_list("program_id", "role").order_by("program_id")[:MAX_PROGRAMS_PER_DIGEST]
     )
@@ -269,14 +278,14 @@ def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tupl
 
     lines: list[str] = []
     programs = Program.objects.filter(id__in=list(role_by_program), is_deleted=False)
-    for program in programs.order_by("name"):
+    for member_program in programs.order_by("name"):
         # The health dot stays viewer-less (the plain average for a budget-weighted
         # program, ADR-1324 §3). Only the cost line is computed for the recipient.
-        rollup = compute_program_rollup(program)
+        rollup = compute_program_rollup(member_program)
         health = rollup.get("program_health")
-        role = role_by_program.get(program.id)
+        role = role_by_program.get(member_program.id)
         cost = program_cost_health(
-            program, cost_viewer=user if role is not None and role >= Role.ADMIN else None
+            member_program, cost_viewer=user if role is not None and role >= Role.ADMIN else None
         )
         # A program over budget but on schedule earns a line too — otherwise a sponsor
         # never hears of it. Only a recipient entitled to the band can trigger this,
@@ -284,16 +293,31 @@ def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tupl
         if health not in AT_RISK_BANDS and cost["band"] not in AT_RISK_BANDS:
             continue
         label = _HEALTH_LABELS.get(str(health), str(health))
-        contributor = top_contributing_project(program, user) if health in AT_RISK_BANDS else None
+        contributor = (
+            top_contributing_project(member_program, user) if health in AT_RISK_BANDS else None
+        )
         driver = f" — driven by {contributor['name']}" if contributor else ""
-        text = f"{program.name}: {label}{driver} · Cost: {_cost_text(cost)}"
-        details = [_p80_text(program, rollup)]
+        text = f"{member_program.name}: {label}{driver} · Cost: {_cost_text(cost)}"
+        details = [_p80_text(member_program, rollup)]
         if contributor:
-            details.append(_reason_text(user, program, contributor))
+            details.append(_reason_text(user, member_program, contributor))
         text += "".join(f"\n  {detail}" for detail in details if detail)
-        lines.append(_line(text, _program_url(program.id)))
+        lines.append(_line(text, _program_url(member_program.id)))
 
     week_of = local_now.date().isoformat()
+    if program is not None:
+        # Whitespace collapsed: a line break in a name would make an invalid mail header.
+        name = " ".join(program.name.split())[:150]
+        if not lines:
+            return (
+                f"{name}: nothing at risk (week of {week_of})",
+                f"{name} is not at risk or critical this week.\n\n"
+                "This is a complete report: the check ran and found nothing.\n",
+            )
+        return (
+            f"{name} needs attention (week of {week_of})",
+            "At risk or critical on schedule or cost this week:\n\n" + "\n".join(lines) + "\n",
+        )
     if not lines:
         # The honest empty state. The subject distinguishes it from a digest with
         # findings so an inbox scan alone answers "is anything wrong?".
@@ -502,7 +526,9 @@ def send_due_digests(now: datetime.datetime | None = None) -> int:
     timezone must not deny everyone else their digest.
     """
     now = now or timezone.now()
-    created_total = 0
+    # First, because it holds the fewest rows and an overrun below must not starve the
+    # people who cannot notice a missing email.
+    created_total = send_due_program_digests(now)
 
     for event_type in DIGEST_EVENT_TYPES:
         user_ids = _opted_in_user_ids(event_type)
@@ -545,6 +571,19 @@ def send_due_digests(now: datetime.datetime | None = None) -> int:
     return created_total
 
 
+def due_local_time(
+    user_settings: UserNotificationSettings | None, now: datetime.datetime
+) -> datetime.datetime | None:
+    """*now* in the user's digest time zone when it falls in their weekly slot, else ``None``."""
+    # A user with no settings row uses the model defaults (Sunday 17:00, server tz),
+    # mirroring how an absent NotificationPreference row reads as DEFAULT_PREFERENCES.
+    weekday = user_settings.digest_weekday if user_settings else 6
+    hour = user_settings.digest_hour if user_settings else 17
+    tz_name = user_settings.digest_timezone if user_settings else ""
+    local_now = now.astimezone(resolve_user_timezone(tz_name))
+    return local_now if (local_now.weekday(), local_now.hour) == (weekday, hour) else None
+
+
 def _maybe_send_for_user(
     user_id: Any,
     user_settings: UserNotificationSettings | None,
@@ -552,14 +591,8 @@ def _maybe_send_for_user(
     now: datetime.datetime,
 ) -> int:
     """Send *event_type* to *user_id* iff their slot matches ``now``. Rows created."""
-    # A user with no settings row uses the model defaults (Sunday 17:00, server tz),
-    # mirroring how an absent NotificationPreference row reads as DEFAULT_PREFERENCES.
-    weekday = user_settings.digest_weekday if user_settings else 6
-    hour = user_settings.digest_hour if user_settings else 17
-    tz_name = user_settings.digest_timezone if user_settings else ""
-
-    local_now = now.astimezone(resolve_user_timezone(tz_name))
-    if local_now.weekday() != weekday or local_now.hour != hour:
+    local_now = due_local_time(user_settings, now)
+    if local_now is None:
         return 0
 
     period_start = week_start_for(local_now)

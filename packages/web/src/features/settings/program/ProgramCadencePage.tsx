@@ -18,6 +18,7 @@ import { ROLE_ADMIN } from '@/lib/roles';
 import type { CeremonyTemplate } from '@/api/types';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { useProgramId } from '@/hooks/useProgramId';
+import { ProgramDigestRecipients } from './ProgramDigestRecipients';
 
 const GRID = '1.6fr 1.4fr 90px 1fr 60px 44px';
 
@@ -452,6 +453,13 @@ export function ProgramCadencePage() {
             {canEdit ? 'Configure gate template…' : 'View gate template…'}
           </button>
         </section>
+
+        <ProgramDigestRecipients
+          key={programId}
+          programId={programId}
+          isAdmin={(program?.my_role ?? 0) >= ROLE_ADMIN}
+          canEdit={canEdit}
+        />
       </div>
 
       {addOpen && (

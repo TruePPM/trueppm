@@ -301,6 +301,8 @@ def _iter_view_classes() -> list[tuple[str, str | None, type, set[str]]]:
 #   one-off exporter and reports the outcome. It ignores the request body, mutates no persisted
 #   state, and always responds 200 — replaying it just sends another canary, so there is no
 #   replayable resource to dedup; abuse is bounded by the scoped `telemetry_test` throttle.
+# - digest-unsubscribe (DigestUnsubscribeView POST, ADR-1738 / #2705) is anonymous and sets one
+#   timestamp once: a replay finds it set and changes nothing, answering the same 200.
 EXEMPT_URL_NAMES = frozenset(
     {
         "project-schedule",
@@ -327,6 +329,7 @@ EXEMPT_URL_NAMES = frozenset(
         "auth-me-profile",
         "me-timesheet-submit",
         "telemetry-test-export",
+        "digest-unsubscribe",
     }
 )
 

@@ -62,6 +62,7 @@
 ---++++  DELETE api/v1/programs/<program_pk>/backlog-items/<pk>/::destroy
 -----++  DELETE api/v1/programs/<program_pk>/ceremonies/<pk>/::destroy
 -----++  DELETE api/v1/programs/<program_pk>/decisions/<pk>/::destroy
+-----++  DELETE api/v1/programs/<uuid:program_pk>/digest-recipients/<uuid:pk>/::delete
 -----++  DELETE api/v1/programs/<uuid:program_pk>/external-stakeholders/<uuid:pk>/::destroy
 --+++++  DELETE api/v1/programs/<uuid:program_pk>/members/<uuid:pk>/::destroy
 ------+  DELETE api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/::destroy
@@ -260,6 +261,7 @@
 --+++++  GET api/v1/programs/<program_pk>/label-catalog/::get
 --+++++  GET api/v1/programs/<program_pk>/label-tasks/::list
 --+++++  GET api/v1/programs/<program_pk>/phase-gate-config/::get
+-----++  GET api/v1/programs/<uuid:program_pk>/digest-recipients/::get
 -----++  GET api/v1/programs/<uuid:program_pk>/external-stakeholders/::list
 -----++  GET api/v1/programs/<uuid:program_pk>/external-stakeholders/<uuid:pk>/::retrieve
 --+++++  GET api/v1/programs/<uuid:program_pk>/members/::list
@@ -552,6 +554,7 @@
 +++++++  POST api/v1/auth/token/::post
 +++++++  POST api/v1/auth/token/refresh/::post
 -------  POST api/v1/calendars/<calendar_pk>/exceptions/::create
++++++++  POST api/v1/digest-unsubscribe/::post
 -------  POST api/v1/grants/rate-editor/::create
 -------  POST api/v1/health/retention/runs/::post
 -------  POST api/v1/health/telemetry/test/::post
@@ -577,6 +580,7 @@
 ---++++  POST api/v1/programs/<program_pk>/backlog-items/pull-batch/::pull_batch
 -----++  POST api/v1/programs/<program_pk>/ceremonies/::create
 ---++++  POST api/v1/programs/<program_pk>/decisions/::create
+-----++  POST api/v1/programs/<uuid:program_pk>/digest-recipients/::post
 -----++  POST api/v1/programs/<uuid:program_pk>/external-stakeholders/::create
 ------+  POST api/v1/programs/<uuid:program_pk>/members/::create
 ------+  POST api/v1/programs/<uuid:program_pk>/mention-groups/::create
