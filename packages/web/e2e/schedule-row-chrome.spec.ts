@@ -381,4 +381,31 @@ test.describe('Schedule outline row chrome (#3025, #3026)', () => {
     const opacity = await ink.evaluate((el) => getComputedStyle(el).opacity);
     expect(Number(opacity)).toBeCloseTo(0.32, 2);
   });
+
+  test('the phase edge and its children\u2019s guide draw as one unbroken line (#3262)', async ({
+    page,
+  }) => {
+    // The unit test pins the two `left` strings. Only a browser can say the two
+    // marks actually land on one x once each row's cell has been laid out, and
+    // that no gap opens between the phase row and its first child.
+    const edge = outlineRow(page, 'Mobilization').getByTestId('phase-band-edge');
+    const first = outlineRow(page, 'Survey').locator('[data-depth="1"]');
+    const second = outlineRow(page, 'Permits').locator('[data-depth="1"]');
+    await expect(edge).toBeVisible();
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+
+    const boxes = await Promise.all([edge, first, second].map((l) => l.boundingBox()));
+    const [e, a, b] = boxes.map((box) => {
+      expect(box).not.toBeNull();
+      return box as NonNullable<typeof box>;
+    });
+    expect(a.x).toBeCloseTo(e.x, 0);
+    expect(b.x).toBeCloseTo(e.x, 0);
+    // At most the 1px row rule separates one segment from the next.
+    expect(a.y - (e.y + e.height)).toBeLessThanOrEqual(1.5);
+    expect(b.y - (a.y + a.height)).toBeLessThanOrEqual(1.5);
+    // A root leaf has no ancestor to trace.
+    await expect(outlineRow(page, 'Closeout').getByTestId('depth-guides')).toHaveCount(0);
+  });
 });

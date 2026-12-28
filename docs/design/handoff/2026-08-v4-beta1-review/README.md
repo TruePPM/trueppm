@@ -253,9 +253,22 @@ guard are gone. Each field shows whether it landed, and the shell's status slot 
 of the last write the server acknowledged. Do not draw a Save button for a task field. See
 ADR-1716 and `packages/web/CLAUDE.md` rule 501.
 
+## 7. The indent step stays 16px on the task-name cell, not 18px on the whole cluster
+
+The handoff indents the whole leading cluster (grip, caret, nudges, WBS number, glyph, name)
+by 18px per level. The Schedule indents only the task-name cell, by 16px (`WBS_INDENT`), and
+draws one depth guide per ancestor level. Designer-audit findings S2-1 and Q5 (#3262)
+reported that a two-level plan reads as unindented.
+
+**Ruled in ADR-1746 (Proposed): keep the geometry and strengthen the channel.** The WBS
+number keeps its own column (#3055) and the structural nudges keep their own lane (#3026).
+The depth guides and the phase edge now clear 3:1 on the outline's row backgrounds. Do not
+change the step to 18px from the handoff alone. See
+[ADR-1746](../../../adr/1746-outline-indent-ladder-16px-name-cell.md).
+
 ## If you are writing a spec from the v4 handoff
 
-Cite this file. The five corrections above are invisible to the bundle, invisible to
+Cite this file. The corrections above are invisible to the bundle, invisible to
 CI, and — for items 1 and 3 — invisible to any test of the control being changed, which
 is exactly why they are written down here rather than left in a comment.
 
