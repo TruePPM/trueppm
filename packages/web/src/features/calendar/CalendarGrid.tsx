@@ -441,7 +441,7 @@ export function CalendarGrid({
 
   if (breakpoint === 'sm') {
     return (
-      <div role="region" aria-label={regionLabel} className="flex flex-col h-full overflow-hidden">
+      <section aria-label={regionLabel} className="flex flex-col h-full overflow-hidden">
         <CalendarMobileList
           anchorIso={anchorIso}
           calView={calView}
@@ -450,7 +450,7 @@ export function CalendarGrid({
           onTaskClick={onTaskClick}
         />
         <CalendarLegend />
-      </div>
+      </section>
     );
   }
 
@@ -596,7 +596,7 @@ export function CalendarGrid({
   const firstDayCol = grouped ? 2 : 1;
 
   return (
-    <div role="region" aria-label={regionLabel} className="flex flex-col h-full overflow-hidden">
+    <section aria-label={regionLabel} className="flex flex-col h-full overflow-hidden">
       <div className="relative flex flex-1 min-h-0 flex-col">
         <div
           role="grid"
@@ -897,6 +897,6 @@ export function CalendarGrid({
 
       {/* Legend */}
       <CalendarLegend showWorkingTime workingTimeIncomplete={workingTimeIncomplete} />
-    </div>
+    </section>
   );
 }

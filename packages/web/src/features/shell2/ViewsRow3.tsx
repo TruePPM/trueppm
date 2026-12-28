@@ -43,7 +43,7 @@ export function ViewsRow3({ projectId, viewSet, labelFor, openHiddenView, onCust
 
   if (offer) {
     return (
-      <div role="region" aria-label="View suggestions" className={ROW}>
+      <section aria-label="View suggestions" className={ROW}>
         {diff ? (
           <DiffConfirm
             diff={diff}
@@ -75,7 +75,7 @@ export function ViewsRow3({ projectId, viewSet, labelFor, openHiddenView, onCust
             </button>
           </>
         )}
-      </div>
+      </section>
     );
   }
 

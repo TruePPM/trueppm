@@ -79,8 +79,7 @@ export function NotInSprintStrip({ stories, onSelect }: NotInSprintStripProps) {
   const label = `Not ${itl.lower}-assigned`;
 
   return (
-    <div
-      role="region"
+    <section
       aria-label={label}
       className="mt-3.5 flex-shrink-0 rounded-card border border-neutral-border bg-neutral-surface-sunken"
     >
@@ -139,6 +138,6 @@ export function NotInSprintStrip({ stories, onSelect }: NotInSprintStripProps) {
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }

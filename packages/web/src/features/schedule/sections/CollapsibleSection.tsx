@@ -38,10 +38,7 @@ export function CollapsibleSection({
   const body = typeof children === 'function' ? (isOpen ? children() : null) : children;
 
   return (
-    <div
-      data-section-id={id}
-      className="border-t border-neutral-border first:border-t-0"
-    >
+    <div data-section-id={id} className="border-t border-neutral-border first:border-t-0">
       <h3 className="m-0">
         <button
           type="button"
@@ -70,15 +67,9 @@ export function CollapsibleSection({
         </button>
       </h3>
 
-      <div
-        id={bodyId}
-        role="region"
-        aria-labelledby={headerId}
-        hidden={!isOpen}
-        className="px-4 pb-4"
-      >
+      <section id={bodyId} aria-labelledby={headerId} hidden={!isOpen} className="px-4 pb-4">
         {isOpen && body}
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { FileIcon, FolderIcon } from '@/components/Icons';
 
 /**
@@ -91,7 +91,7 @@ export function ImportDropzone({
     </span>
   );
 
-  function handleDrop(e: DragEvent<HTMLDivElement>) {
+  function handleDrop(e: DragEvent<HTMLButtonElement>) {
     e.preventDefault();
     setDragOver(false);
     if (disabled) return;
@@ -101,15 +101,6 @@ export function ImportDropzone({
 
   function openPicker() {
     if (!disabled) inputRef.current?.click();
-  }
-
-  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    // Keys from a control nested inside belong to that control.
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      openPicker();
-    }
   }
 
   // File-selected state.
@@ -143,20 +134,21 @@ export function ImportDropzone({
   // Empty state.
   return (
     <>
-      <div
-        role="button"
+      {/* aria-disabled, not `disabled`: a disabled button may receive no drag events, and
+          a file dropped on it would then be opened by the browser. */}
+      <button
+        type="button"
         tabIndex={disabled ? -1 : 0}
         aria-label={`Choose file or drag one here, ${acceptLabel}, up to ${maxSizeMb} megabytes`}
         aria-disabled={disabled}
         onClick={openPicker}
-        onKeyDown={handleKeyDown}
         onDragOver={(e) => {
           e.preventDefault();
           if (!disabled) setDragOver(true);
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
-        className={`flex h-56 flex-col items-center justify-center gap-2 rounded-card border-[1.5px]
+        className={`flex h-56 w-full flex-col items-center justify-center gap-2 rounded-card border-[1.5px]
           border-dashed p-6 text-center transition-colors
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary
           ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}
@@ -167,13 +159,13 @@ export function ImportDropzone({
           }`}
       >
         <FolderIcon aria-hidden="true" className="h-8 w-8 shrink-0 text-neutral-text-secondary" />
-        <p className="text-sm font-medium text-neutral-text-primary">
+        <span className="text-sm font-medium text-neutral-text-primary">
           {dragOver ? 'Drop to upload' : 'Drag a file here, or browse…'}
-        </p>
-        <p className="text-xs text-neutral-text-secondary">
+        </span>
+        <span className="text-xs text-neutral-text-secondary">
           {acceptLabel} · up to {maxSizeMb} MB
-        </p>
-      </div>
+        </span>
+      </button>
       <input
         ref={inputRef}
         type="file"

@@ -118,8 +118,7 @@ export function GanttPreview({ tasks }: { tasks: ProjectTemplatePreviewTask[] })
       </div>
       {/* A scroller with nothing focusable inside needs its own tab stop (WCAG 2.1.1). */}
       {/* eslint-disable jsx-a11y/no-noninteractive-tabindex */}
-      <div
-        role="region"
+      <section
         aria-label="Schedule preview"
         tabIndex={0}
         className="mt-2 max-h-96 overflow-auto rounded-card border border-neutral-border bg-neutral-surface focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
@@ -185,7 +184,7 @@ export function GanttPreview({ tasks }: { tasks: ProjectTemplatePreviewTask[] })
             })}
           </tbody>
         </table>
-      </div>
+      </section>
       {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
       {tasks.length > rows.length && (
         <p className="mt-2 text-xs text-neutral-text-secondary">

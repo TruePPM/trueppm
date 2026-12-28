@@ -600,9 +600,7 @@ export function ScheduleDisplayMenu({
               // a role="group" so screen readers announce them as one radio set.
               return (
                 <div key={section.id} role="group" aria-labelledby={headingId}>
-                  {si > 0 && (
-                    <div role="separator" className="my-1 border-t border-neutral-border" />
-                  )}
+                  {si > 0 && <hr className="my-1 border-t border-neutral-border" />}
                   <div id={headingId} className="flex items-baseline gap-2 px-3 pt-1 pb-0.5">
                     <span
                       className="text-xs font-semibold uppercase tracking-[.06em]

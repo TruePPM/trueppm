@@ -188,10 +188,11 @@ export function ToolbarOverflowMenu({
   // Portal + fixed-position + flip/clamp so the popover escapes any
   // `overflow-hidden` ancestor and never clips against the viewport edge
   // (rule 260, #3701) — replaces the old in-flow `absolute right-0`/`left-0`.
-  const { triggerRef: anchorTriggerRef, popoverRef, popoverStyle } = useAnchoredPopover<
-    HTMLButtonElement,
-    HTMLDivElement
-  >({
+  const {
+    triggerRef: anchorTriggerRef,
+    popoverRef,
+    popoverStyle,
+  } = useAnchoredPopover<HTMLButtonElement, HTMLDivElement>({
     open,
     width,
     estimatedHeight,
@@ -309,7 +310,9 @@ export function ToolbarOverflowMenu({
         }
       >
         {triggerLabel === undefined ? (
-          <span aria-hidden="true" className="text-[16px] leading-none">⋯</span>
+          <span aria-hidden="true" className="text-[16px] leading-none">
+            ⋯
+          </span>
         ) : (
           <>
             {triggerLabel}
@@ -345,7 +348,7 @@ export function ToolbarOverflowMenu({
                 aria-label={showHeadings ? section.label : undefined}
               >
                 {showHeadings && sectionIndex > 0 && (
-                  <div role="separator" className="my-1 border-t border-neutral-border" />
+                  <hr className="my-1 border-t border-neutral-border" />
                 )}
                 {showHeadings && (
                   <div aria-hidden="true" className="flex items-baseline gap-2 px-3 pt-1 pb-0.5">
@@ -364,7 +367,7 @@ export function ToolbarOverflowMenu({
             ))}
             {footer && (
               <>
-                <div role="separator" className="my-1 border-t border-neutral-border" />
+                <hr className="my-1 border-t border-neutral-border" />
                 {renderRow(footer)}
               </>
             )}

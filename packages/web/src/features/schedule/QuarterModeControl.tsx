@@ -206,7 +206,7 @@ export function QuarterModeControl() {
             </span>
           </button>
 
-          <div className="my-1 border-t border-neutral-border" role="separator" />
+          <hr className="my-1 border-t border-neutral-border" />
 
           <Link
             ref={(el) => {
