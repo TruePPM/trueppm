@@ -1516,6 +1516,7 @@ export function ScheduleView() {
   // Build tree and compute visible tasks for collapse/expand
   const {
     visibleTasks,
+    countedTasks,
     summaryIds,
     childCountById,
     hiddenByCap,
@@ -1525,6 +1526,7 @@ export function ScheduleView() {
     if (allTasks.length === 0)
       return {
         visibleTasks: allTasks,
+        countedTasks: allTasks,
         summaryIds: new Set<string>(),
         childCountById: new Map<string, { name: string; count: number }>(),
         hiddenByCap: new Map<string, number>(),
@@ -1617,6 +1619,8 @@ export function ScheduleView() {
     let recurringGroups = new Map<string, RecurringGroup>();
     let reachedTemplateId: string | null = null;
     let foldedIds: ReadonlySet<string> = new Set();
+    // Folding is layout, so the summary chip counts the list as it was before it.
+    const unfolded = filtered;
     if (!noStartOnly) {
       // A jump to a folded occurrence opens its series in this same render: the list
       // spends the scroll target on the commit that carries it.
@@ -1647,6 +1651,7 @@ export function ScheduleView() {
     }
     return {
       visibleTasks: filtered,
+      countedTasks: unfolded,
       summaryIds: sIds,
       childCountById: counts,
       hiddenByCap,
@@ -5367,6 +5372,7 @@ export function ScheduleView() {
           pendingCount={pendingTaskIds.size}
           projectDetail={projectDetail}
           visibleTasks={visibleTasks}
+          countedTasks={countedTasks}
           cpmLeafSummaryIds={cpmLeafSummaryIds}
           effectiveViewMode={effectiveViewMode}
           showCpOnly={showCpOnly}
@@ -6855,6 +6861,8 @@ interface ScheduleToolbarProps {
   pendingCount: number;
   projectDetail: ReturnType<typeof useProject>['data'];
   visibleTasks: Task[];
+  /** `visibleTasks` with folded recurring occurrences put back: what the chip counts. */
+  countedTasks: Task[];
   cpmLeafSummaryIds: ReadonlySet<string>;
   effectiveViewMode: 'grid' | 'timeline';
   showCpOnly: boolean;
@@ -6928,6 +6936,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     pendingCount,
     projectDetail,
     visibleTasks,
+    countedTasks,
     cpmLeafSummaryIds,
     effectiveViewMode,
     showCpOnly,
@@ -7006,6 +7015,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     projectId ?? '',
     pendingCount > 0,
     visibleTasks.length,
+    countedTasks.length,
     sidebarCollapsed,
   ].join('|');
   const { step: fitStep } = useToolbarFit(toolbarRef, !isMobile, inventorySignature, ladder);
@@ -7205,7 +7215,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
 
       {/* Project-health summary chip (#248) — standalone read-only status. */}
       <ScheduleSummaryChip
-        visibleTasks={visibleTasks}
+        visibleTasks={countedTasks}
         cpmLeafSummaryIds={cpmLeafSummaryIds}
         density={composition.counts}
         scheduleStale={projectDetail?.schedule_failed_at != null}

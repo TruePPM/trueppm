@@ -1,6 +1,7 @@
 import type { ExternalInputs, MonteCarloWhatIfResponse } from '@/api/types';
 import type { DurationChange } from '@/hooks/useDurationWhatIf';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
+import { isCommittedTask, isDoneTask } from '@/lib/task';
 import type { Task } from '@/types';
 
 /** How the user states the change: by an amount either way, or as a new duration. */
@@ -13,13 +14,24 @@ export const DEFAULT_SHIFT_DAYS = 5;
  * Whether a what-if can be asked about this task.
  *
  * Mirrors what the server refuses: a phase's duration rolls up from its children, a
- * milestone has none, completed work is pinned by its actuals, and a backlog item is
- * not in the schedule. The server still has the last word, and its refusal is shown.
+ * milestone has none, completed work is pinned by its actuals, and a row outside the
+ * committed set (`isCommittedTask`) is not scheduled. The server still has the last
+ * word, and its refusal is shown.
  */
 export function canAskWhatIf(
-  task: Pick<Task, 'isSummary' | 'isMilestone' | 'isComplete' | 'status'>,
+  task: Pick<
+    Task,
+    | 'isSummary'
+    | 'isMilestone'
+    | 'isComplete'
+    | 'actualFinish'
+    | 'status'
+    | 'taskType'
+    | 'hasRecurrence'
+    | 'recurrenceTemplateId'
+  >,
 ): boolean {
-  return !task.isSummary && !task.isMilestone && !task.isComplete && task.status !== 'BACKLOG';
+  return !task.isSummary && !task.isMilestone && !isDoneTask(task) && isCommittedTask(task);
 }
 
 /** The change to send, or the sentence that says why the entry is not one. */

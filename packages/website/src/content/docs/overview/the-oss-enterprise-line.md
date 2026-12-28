@@ -54,7 +54,7 @@ a bug in this page: [open an issue](https://gitlab.com/trueppm/trueppm/-/issues)
 
 None of these is seat-limited or gated by a flag. The compute-heavy ones carry a
 [per-account rate limit](/administration/configuration/limits/) that protects the server,
-set by the operator and the same for everyone. Every one of them works on a single project or within a single program, which is the unit one PM runs.
+the same for everyone (the operator can change the derivation limit). Every one of them works on a single project or within a single program, which is the unit one PM runs.
 
 ## What the enterprise edition is for
 

@@ -56,3 +56,20 @@ export function taskScheduleState(
 export function isDoneTask(task: Pick<Task, 'isComplete' | 'actualFinish'>): boolean {
   return task.isComplete || Boolean(task.actualFinish);
 }
+
+/**
+ * Whether a row can be in the network the server schedules on demand (`Task.committed`):
+ * the duration what-if and the date derivation refuse everything else. Backlog items,
+ * epics, recurring tasks and the occurrences they generate are outside it (ADR-0090,
+ * ADR-0105). Summary rows are a separate test: they roll up rather than being left out.
+ */
+export function isCommittedTask(
+  task: Pick<Task, 'status' | 'taskType' | 'hasRecurrence' | 'recurrenceTemplateId'>,
+): boolean {
+  return (
+    task.status !== 'BACKLOG' &&
+    task.taskType !== 'epic' &&
+    !task.hasRecurrence &&
+    !task.recurrenceTemplateId
+  );
+}

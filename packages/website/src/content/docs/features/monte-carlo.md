@@ -563,8 +563,8 @@ never changes that forecast.
 - **Who can ask.** Any member of the project, Viewers included, and in Read mode too. The
   answer holds only forecast dates, which every member can already read. It carries no
   velocity figure, and unlike running a forecast it never replaces the shared one.
-- **Which tasks.** The section will not appear on phases, milestones, completed tasks or
-  backlog items.
+- **Which tasks.** The section will not appear on phases, milestones, completed tasks,
+  backlog items, epics, or recurring tasks and their occurrences.
 - **It runs when you ask.** Each answer costs two simulations, so the server allows six a
   minute per person. Past that, or when the server is busy, the section will show a countdown
   and wait for you. If the plan is recalculated while an answer is on screen, the section

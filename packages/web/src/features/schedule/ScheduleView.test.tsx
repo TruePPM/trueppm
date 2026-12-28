@@ -811,7 +811,14 @@ vi.mock('./ScheduleForecastBar', () => ({
 vi.mock('./MobileMonteCarloCard', () => ({
   MobileMonteCarloCard: () => <div data-testid="mobile-mc" />,
 }));
-vi.mock('./ScheduleSummaryChip', () => ({ ScheduleSummaryChip: () => null }));
+const chipCounts = vi.hoisted(() => [] as number[]);
+vi.mock('./ScheduleSummaryChip', () => ({
+  ScheduleSummaryChip: ({ visibleTasks }: { visibleTasks: unknown[] }) => {
+    chipCounts.push(visibleTasks.length);
+    return null;
+  },
+}));
+
 vi.mock('./ScheduleViewModeToggle', () => ({ ScheduleViewModeToggle: () => null }));
 vi.mock('./QuarterModeControl', () => ({ QuarterModeControl: () => null }));
 vi.mock('./ZoomControl', () => ({ ZoomControl: () => null }));
@@ -1688,6 +1695,7 @@ describe.each([false, true])('ScheduleView — recurring series (#4503), shell v
 
   beforeEach(() => {
     act(() => setFeatureFlag('shell_v2', v2));
+    chipCounts.length = 0;
     useScheduleStore.setState({ scrollToTaskId: null });
     mockTasks = [root('work', '1'), root('standup', '2'), ...occurrences];
     mockLinks = [];
@@ -1701,6 +1709,9 @@ describe.each([false, true])('ScheduleView — recurring series (#4503), shell v
     await screen.findByText('standup');
     expect(listed()).toEqual(['work', 'standup']);
     expect(useRecurringRowsStore.getState().groupByRowId.get('standup')?.count).toBe(12);
+    // The chip counts items, not drawn rows: folding does not change it.
+    // Only the first shell's toolbar has the chip.
+    if (!v2) expect(chipCounts.at(-1)).toBe(14);
     act(() => useRecurringRowsStore.getState().toggle('standup'));
     expect(listed()).toHaveLength(14);
     act(() => useRecurringRowsStore.getState().toggle('standup'));

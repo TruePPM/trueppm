@@ -26,6 +26,14 @@ describe('canAskWhatIf', () => {
     expect(canAskWhatIf({ ...open, isComplete: true })).toBe(false);
     expect(canAskWhatIf({ ...open, status: 'BACKLOG' })).toBe(false);
   });
+
+  it('refuses work finished by its actual date, and rows the engine never schedules', () => {
+    expect(canAskWhatIf({ ...open, actualFinish: '2027-03-05' })).toBe(false);
+    expect(canAskWhatIf({ ...open, taskType: 'epic' })).toBe(false);
+    expect(canAskWhatIf({ ...open, hasRecurrence: true })).toBe(false);
+    expect(canAskWhatIf({ ...open, recurrenceTemplateId: 'tpl' })).toBe(false);
+    expect(canAskWhatIf({ ...open, taskType: 'story', recurrenceTemplateId: null })).toBe(true);
+  });
 });
 
 describe('parseChange', () => {

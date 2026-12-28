@@ -63,7 +63,8 @@ time. Every project member can ask, Viewers included.
 
 It explains the value **as the plan stands now**, not how it moved: it does not
 know what the date was before, or which edit changed it. Summary tasks, whose
-dates roll up from their subtasks, and backlog items have no explanation.
+dates roll up from their subtasks, have no explanation, and neither do backlog items,
+epics, or recurring tasks and their occurrences.
 
 Nothing is requested until you choose a value. Each request reschedules the
 project and counts against a rate limit; if you reach it, the panel counts down

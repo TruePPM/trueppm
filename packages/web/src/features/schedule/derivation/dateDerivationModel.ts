@@ -11,6 +11,7 @@ import type {
   ScheduleDerivationContribution,
 } from '@/api/types';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
+import { isCommittedTask } from '@/lib/task';
 import type { Task } from '@/types';
 
 export interface DateQuestion {
@@ -33,9 +34,14 @@ export function dateQuestions(task: Pick<Task, 'progress' | 'isComplete'>): Date
   ];
 }
 
-/** Whether the server schedules this row on its own (a summary rolls up, a backlog item is not planned). */
-export function canExplainDates(task: Pick<Task, 'isSummary' | 'status'>): boolean {
-  return !task.isSummary && task.status !== 'BACKLOG';
+/**
+ * Whether the server schedules this row on its own. A summary rolls up, and a row outside
+ * the committed set (`isCommittedTask`) is in no network, so the derivation answers 404.
+ */
+export function canExplainDates(
+  task: Pick<Task, 'isSummary' | 'status' | 'taskType' | 'hasRecurrence' | 'recurrenceTemplateId'>,
+): boolean {
+  return !task.isSummary && isCommittedTask(task);
 }
 
 const KIND_TEXT: Record<string, string> = {

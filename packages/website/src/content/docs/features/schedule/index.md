@@ -136,7 +136,7 @@ moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move).
 
 ## If a date looks wrong
 
-Start with **why this date** on the task, which names the predecessor, lag or constraint that set it. If the date is still wrong, or the schedule will not recalculate, see [A date looks wrong](/administration/troubleshooting/#a-date-looks-wrong) and [A recalculation failed](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused), and [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
+From 0.5, start with [**Why these dates**](/features/schedule/dates/#ask-the-schedule-what-sets-a-date) on the task, which will name the predecessor, lag or constraint that sets a date. If the date is still wrong, or the schedule will not recalculate, see [A date looks wrong](/administration/troubleshooting/#a-date-looks-wrong) and [A recalculation failed](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused), and [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
 
 ## In this section
 

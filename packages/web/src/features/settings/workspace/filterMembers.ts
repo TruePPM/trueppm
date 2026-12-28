@@ -10,8 +10,7 @@ export interface MemberFilter {
  *
  * Matches on `name` and `email` case-insensitively against `query`, and on an
  * exact role match when `role` is non-null. The match is intentionally simple
- * (substring, not fuzzy) so behaviour stays predictable when the hook swaps
- * from fixture data to the real API (#518) — no rework required.
+ * (substring, not fuzzy) so behaviour stays predictable.
  */
 export function filterMembers(
   members: readonly WorkspaceMember[],
@@ -21,8 +20,6 @@ export function filterMembers(
   return members.filter((m) => {
     if (role && m.role !== role) return false;
     if (!q) return true;
-    return (
-      m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)
-    );
+    return m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q);
   });
 }

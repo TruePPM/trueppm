@@ -53,5 +53,10 @@ export function useRetryCountdown(error: unknown): RetryCountdown {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [seconds, error]);
-  return { throttled: seconds !== null, countdown: seconds === null ? 0 : countdown, ready };
+  return {
+    throttled: seconds !== null,
+    countdown: seconds === null ? 0 : countdown,
+    // The wait belonged to the refusal: a later error must not inherit "ready".
+    ready: seconds !== null && ready,
+  };
 }

@@ -162,7 +162,8 @@ function CommitmentForwardSection() {
       <p className="mt-1 text-sm text-neutral-text-disabled">
         When agents can make changes, a write the engine refuses as schedule-infeasible will appear
         here with the binding constraint that fired and the projected impact on your plan — the same
-        &ldquo;why this date?&rdquo; derivation the schedule view uses. No such refusal exists yet.
+        derivation the schedule view shows under &ldquo;Why these dates&rdquo;. No such refusal
+        exists yet.
       </p>
     </section>
   );
