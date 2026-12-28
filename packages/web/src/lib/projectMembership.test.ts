@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isMemberProject } from './projectMembership';
+import { isMemberProgram, isMemberProject } from './projectMembership';
 
 describe('isMemberProject (ADR-1434)', () => {
   it('is false only for an explicit null role', () => {
@@ -28,5 +28,13 @@ describe('isMemberProject (ADR-1434)', () => {
     ];
     expect(listed.filter(isMemberProject).map((p) => p.id)).toEqual(['a', 'c']);
     expect([{ id: 'b', myRole: null }].filter(isMemberProject)).toHaveLength(0);
+  });
+});
+
+describe('isMemberProgram', () => {
+  it('is false only for a null role', () => {
+    expect(isMemberProgram({ my_role: null })).toBe(false);
+    expect(isMemberProgram({ my_role: 1 })).toBe(true);
+    expect(isMemberProgram({})).toBe(true);
   });
 });

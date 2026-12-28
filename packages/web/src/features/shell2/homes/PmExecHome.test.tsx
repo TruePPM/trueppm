@@ -95,6 +95,17 @@ describe('PmHome', () => {
     expect(screen.getByText('No programs yet')).toBeInTheDocument();
   });
 
+  it('skips a program the person cannot open', () => {
+    const closed = { id: 'z', name: 'Aardvark', code: 'aard', my_role: null };
+    h.programs = { data: [closed, ...programs], isLoading: false, error: null, refetch: vi.fn() };
+    const { unmount } = renderWithRouter(<PmHome />);
+    expect(screen.getByRole('heading', { name: /Forecast · Alpha/ })).toBeInTheDocument();
+    expect(screen.queryByText('Aardvark')).toBeNull();
+    unmount();
+    renderWithRouter(<ExecHome initialProgramId="z" />);
+    expect(screen.queryByText('Aardvark')).toBeNull();
+  });
+
   it('renders the forecast hero, focus cards and the project table from server facts', () => {
     h.blocked = {
       data: { count: 2, blocked: [{ title: 'Waiting on vendor' }], truncated: false },

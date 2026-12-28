@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import type { Program, ProgramHealth } from '@/api/types';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { PinToggle } from '@/components/PinToggle';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { ProgramIdentitySquare } from './ProgramIdentitySquare';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
 import { programPath } from '@/lib/refPath';
@@ -52,15 +53,19 @@ function roleChipClasses(role: number | null): string {
   }
 }
 
+const CARD = 'flex h-full flex-col gap-2 rounded-card border bg-neutral-surface p-4';
+
 /**
  * Single program card on the /programs list page.
  *
- * Whole card is a `<Link>` so click anywhere navigates to the program shell.
+ * Whole card is a `<Link>` so click anywhere navigates to the program shell, when the
+ * person can open it.
  * Methodology, project count, and member count render in `tppm-mono` so the
  * row reads consistently with other count surfaces in the app.
  */
 export function ProgramCard({ program, onResort }: Props) {
   const health = program.health !== 'AUTO' ? HEALTH_DOT[program.health] : null;
+  const canOpen = isMemberProgram(program);
   const targetLabel = program.target_date ? fmtUtcShort(program.target_date) : null;
   // The whole card is a single <Link>, so its aria-label REPLACES the inner text
   // for screen readers — fold the role, health, and target into it (rule 6).
@@ -73,6 +78,60 @@ export function ProgramCard({ program, onResort }: Props) {
     .filter(Boolean)
     .join(', ');
 
+  const body = (
+    <>
+      {/* Right padding reserves the pin's corner so a two-line program name —
+            or a wide "Project Manager" role chip — never runs under it. */}
+      <div className={`flex items-start gap-2.5 ${canOpen ? 'pr-9' : ''}`}>
+        <ProgramIdentitySquare program={program} size="lg" showLabel />
+        {/* The name is the card's identifier, so it gets the row's free width first: the
+            chip is shrink-0 and WRAPS under the name when the two do not fit, and the
+            name wraps to two lines before it is ever cut with an ellipsis (#3622). */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          <h2
+            title={program.name}
+            className="line-clamp-2 min-w-0 flex-1 basis-32 break-words text-sm font-semibold text-neutral-text-primary"
+          >
+            {program.name}
+          </h2>
+          {!canOpen && (
+            <span className="shrink-0 text-xs text-neutral-text-secondary">Not a member</span>
+          )}
+          {program.my_role_label && (
+            <span
+              className={`shrink-0 rounded-chip px-1.5 py-0.5 text-xs font-medium ${roleChipClasses(program.my_role)}`}
+            >
+              {program.my_role_label}
+            </span>
+          )}
+        </div>
+      </div>
+      {program.description && (
+        <p className="line-clamp-2 text-xs text-neutral-text-secondary">{program.description}</p>
+      )}
+      <div className="mt-auto flex flex-col gap-1">
+        {health && (
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${health.dot}`} />
+            <span className="text-xs text-neutral-text-secondary">{health.label}</span>
+          </span>
+        )}
+        <p className="tppm-mono text-xs text-neutral-text-secondary">
+          {program.project_count} project{program.project_count === 1 ? '' : 's'} ·{' '}
+          {program.member_count} member{program.member_count === 1 ? '' : 's'} ·{' '}
+          {program.methodology}
+          {targetLabel ? ` · Target ${targetLabel}` : ''}
+        </p>
+      </div>
+    </>
+  );
+
+  // A WORKSPACE program is listed for everybody, but its pages and its pin refuse a
+  // non-member (ADR-1740 §4), so the card is text with no link and no pin.
+  if (!canOpen) {
+    return <li className={`${CARD} border-neutral-border`}>{body}</li>;
+  }
+
   return (
     <li className="group relative">
       <Link
@@ -84,52 +143,13 @@ export function ProgramCard({ program, onResort }: Props) {
         // a way the glyph is not — health on this card is a dot plus a word, and
         // nothing else uses a tinted border, so there is no status to confuse it
         // with.
-        className={`flex h-full flex-col gap-2 rounded-card border bg-neutral-surface p-4
+        className={`${CARD}
           transition-[transform,border-color] duration-fast ease-brand
           motion-safe:hover:-translate-y-px
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
           ${program.is_pinned ? 'border-brand-primary/40' : 'border-neutral-border hover:border-brand-primary/40'}`}
       >
-        {/* Right padding reserves the pin's corner so a two-line program name —
-            or a wide "Project Manager" role chip — never runs under it. */}
-        <div className="flex items-start gap-2.5 pr-9">
-          <ProgramIdentitySquare program={program} size="lg" showLabel />
-          {/* The name is the card's identifier, so it gets the row's free width first: the
-            chip is shrink-0 and WRAPS under the name when the two do not fit, and the
-            name wraps to two lines before it is ever cut with an ellipsis (#3622). */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <h2
-              title={program.name}
-              className="line-clamp-2 min-w-0 flex-1 basis-32 break-words text-sm font-semibold text-neutral-text-primary"
-            >
-              {program.name}
-            </h2>
-            {program.my_role_label && (
-              <span
-                className={`shrink-0 rounded-chip px-1.5 py-0.5 text-xs font-medium ${roleChipClasses(program.my_role)}`}
-              >
-                {program.my_role_label}
-              </span>
-            )}
-          </div>
-        </div>
-        {program.description && (
-          <p className="line-clamp-2 text-xs text-neutral-text-secondary">{program.description}</p>
-        )}
-        <div className="mt-auto flex flex-col gap-1">
-          {health && (
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${health.dot}`} />
-              <span className="text-xs text-neutral-text-secondary">{health.label}</span>
-            </span>
-          )}
-          <p className="tppm-mono text-xs text-neutral-text-secondary">
-            {program.project_count} project{program.project_count === 1 ? '' : 's'} ·{' '}
-            {program.member_count} member{program.member_count === 1 ? '' : 's'} ·{' '}
-            {program.methodology}
-            {targetLabel ? ` · Target ${targetLabel}` : ''}
-          </p>
-        </div>
+        {body}
       </Link>
       {/* Pin toggle is a Link SIBLING (not nested — a button inside an anchor is
           invalid), corner-anchored inside the card's padding box per design

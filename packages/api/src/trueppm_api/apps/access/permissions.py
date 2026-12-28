@@ -1506,6 +1506,27 @@ def workspace_visibility_eligible(request: Request) -> bool:
     return eligible
 
 
+def project_record_q(request: Request) -> Any:
+    """The projects whose record this caller may read, as one ``Q`` on ``Project``.
+
+    Live membership, plus a non-draft ``WORKSPACE`` project for an eligible workspace
+    member (ADR-1434). Project ``list`` and ``retrieve`` filter on this; anything that
+    offers a project to open should use it too, so the two cannot disagree. The caller
+    must be authenticated.
+    """
+    from django.db.models import Q
+
+    member_project_ids = ProjectMembership.objects.filter(
+        user=cast("Any", request.user), is_deleted=False, project__is_deleted=False
+    ).values_list("project_id", flat=True)
+    readable = (
+        ProjectScopedViewSet._workspace_visible_project_q(member_project_ids)
+        if workspace_visibility_eligible(request)
+        else Q(pk__in=member_project_ids)
+    )
+    return readable & Q(is_deleted=False)
+
+
 def _workspace_visible_read(request: Request, obj: Any) -> bool:
     """A safe-method read of a ``WORKSPACE`` record by an eligible workspace member.
 
@@ -3962,12 +3983,8 @@ class ProjectScopedViewSet(IdempotencyMixin, viewsets.GenericViewSet):  # type: 
         # old URL — the same defect the explicit is_deleted=False guard prevents
         # on every other project lookup (#1111).
         if model.__name__ == "Project":
-            if self.action_reads_workspace_visible() and workspace_visibility_eligible(
-                self.request
-            ):
-                return qs.filter(
-                    self._workspace_visible_project_q(member_project_ids), is_deleted=False
-                )
+            if self.action_reads_workspace_visible():
+                return qs.filter(project_record_q(self.request))
             return qs.filter(pk__in=member_project_ids, is_deleted=False)
         # No recognizable project path. Fail closed unless the viewset explicitly
         # declared the model non-project-scoped (Calendars are org-level shared

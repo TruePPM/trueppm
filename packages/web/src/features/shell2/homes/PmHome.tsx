@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { usePrograms } from '@/hooks/usePrograms';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { useProgramProjects } from '@/hooks/useProgramProjects';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
 import { useProjectBlocked } from '@/hooks/useBlockedRollup';
@@ -24,13 +25,14 @@ const LINK =
 /**
  * Shell-v2 PM home (#4769): the program's forecast, the two things to look at
  * first (biggest slip, what is blocked), decisions waiting, and the projects.
- * Opens on the first program the server lists; the switcher changes the view only.
+ * Opens on the first listed program the person can open; the switcher changes the view only.
  */
 export function PmHome() {
   const programsQuery = usePrograms();
   const { isPathOff } = useCapabilities();
   const [chosen, setChosen] = useState<string | null>(null);
-  const program = chooseProgram(programsQuery.data, chosen);
+  const programs = (programsQuery.data ?? []).filter(isMemberProgram);
+  const program = chooseProgram(programs, chosen);
   const forecast = useProgramForecast(program?.id);
   const projectsQuery = useProgramProjects(program?.id);
   const health = useProjectsHealthSummary();
@@ -72,7 +74,6 @@ export function PmHome() {
   }
 
   const slip = slipCard(forecast.mc.data);
-  const programs = programsQuery.data ?? [];
   return (
     <PageFrame
       width="contained"

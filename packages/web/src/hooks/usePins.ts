@@ -17,7 +17,7 @@ export const PINNED_KEY = ['me', 'pinned'] as const;
 
 export type PinKind = 'project' | 'program';
 
-/** The caller's own pinned projects + programs, most recently pinned first. */
+/** The caller's own pinned projects + programs, in the server's order (ADR-1740). */
 export function usePinned() {
   return useQuery<PinnedItem[]>({
     queryKey: PINNED_KEY,
@@ -138,9 +138,11 @@ export function useTogglePin() {
           program_id: null,
           program_name: null,
           pinned_at: new Date().toISOString(),
+          position: null,
         };
-        // Newest-pinned-first, matching the server's ordering.
-        return [optimistic, ...rest];
+        // The server's order: arranged pins first, then the rest newest first.
+        const arranged = rest.filter((p) => p.position != null);
+        return [...arranged, optimistic, ...rest.filter((p) => p.position == null)];
       });
 
       patchIsPinned(qc, listKeys, detailKey, vars.id, vars.next);

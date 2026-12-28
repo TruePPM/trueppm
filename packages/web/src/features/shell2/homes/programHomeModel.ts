@@ -64,7 +64,7 @@ export function forecastHeroState(q: RollupQuery): ForecastHeroState {
   };
 }
 
-/** The program a home opens on: the person's choice if it still exists, else the first the server lists. */
+/** The program a home opens on: the person's choice if it still exists, else the first given. */
 export function chooseProgram(
   programs: ReadonlyArray<Program> | undefined,
   chosenId: string | null,

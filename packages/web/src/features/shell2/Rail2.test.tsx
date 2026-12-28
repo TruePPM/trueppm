@@ -36,6 +36,7 @@ vi.mock('@/hooks/usePins', () => ({
         program_id: null,
         program_name: null,
         pinned_at: '',
+        position: null,
       },
       {
         kind: 'project',
@@ -45,6 +46,7 @@ vi.mock('@/hooks/usePins', () => ({
         program_id: 'pm-1',
         program_name: 'Platform Modernization',
         pinned_at: '',
+        position: null,
       },
     ],
   })),
@@ -59,8 +61,13 @@ vi.mock('@/features/shell/UserMenu', () => ({
 }));
 
 import { useProjectId } from '@/hooks/useProjectId';
+import { usePinned } from '@/hooks/usePins';
 
 const mockUseProjectId = useProjectId as ReturnType<typeof vi.fn>;
+const mockUsePinned = usePinned as unknown as {
+  (): { data: unknown[] };
+  mockReturnValueOnce: (v: { data: unknown[] }) => void;
+};
 
 describe('Rail2', () => {
   beforeEach(() => {
@@ -102,6 +109,20 @@ describe('Rail2', () => {
       'aria-current',
       'true',
     );
+  });
+
+  it('shows pins in the server order, kinds mixed, and links to where they are arranged', () => {
+    const { data } = mockUsePinned();
+    mockUsePinned.mockReturnValueOnce({ data: [...data].reverse() });
+    renderWithRouter(<Rail2 collapsed={false} canExpand />, { initialEntries: ['/me/work'] });
+    const pinned = screen.getByRole('navigation', { name: 'Pinned' });
+    const links = within(pinned).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/work?arrange=pins',
+      '/projects/pr-1',
+      '/programs/pm/overview',
+    ]);
+    expect(links[0]).toHaveAccessibleName('Arrange pins');
   });
 
   it('collapsed: keeps every label in the DOM as sr-only, hides pins, and turns Work into the flyout trigger', () => {

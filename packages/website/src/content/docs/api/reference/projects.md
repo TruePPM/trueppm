@@ -496,13 +496,35 @@ See [RBAC](/administration/rbac/) for the permission matrix and role escalation 
 ## Pinned projects and programs
 
 `GET /api/v1/me/pinned/` lists the caller's own pinned projects and programs in
-one merged list, most recently pinned first. Pin and unpin with
+one merged list, in the order the caller arranged them. Pins never arranged come after
+those, most recently pinned first. Pin and unpin with
 `POST` / `DELETE /api/v1/projects/{id}/pin/` and `/api/v1/programs/{id}/pin/`.
 No parameter selects another user's pins.
 
+Pins list only what the caller can open: a project by the rule `GET /projects/{id}/`
+uses, a program by membership. A pin that is left out keeps its place and returns when
+the caller can open the item again; `position` skips its number meanwhile.
+
+`POST /api/v1/me/pinned/reorder/` moves one of the caller's pins. Send its `id` (the
+project's or program's id, as the list returns it) and exactly one of `before_id`,
+`after_id` or `to_end: true`:
+
+```json
+{"id": "7b1c…", "before_id": "e40a…"}
+```
+
+The server computes the order and returns the whole list. Each item's `position` is its
+rank, starting at 1, or `null` if it was never arranged.
+
+| Status | When |
+|--------|------|
+| 400 | Not exactly one anchor, a malformed id, or an anchor the caller has not pinned |
+| 404 | `id` is not one of the caller's pins, whether or not it exists |
+
 :::note[Ships in 0.5]
 `/me/pinned/` ships in 0.5. On the current release the list is served at
-`GET /api/v1/auth/me/pinned/`. From 0.5 that path is a deprecated alias that returns
+`GET /api/v1/auth/me/pinned/`, without `position`, and there is no reorder route. From
+0.5 that path is a deprecated alias that returns
 the same body plus `Deprecation`, `Sunset` and `Link` headers. Its earliest removal
 is 0.6. See [API stability](/api/stability/#current-deprecations).
 :::

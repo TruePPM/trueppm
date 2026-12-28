@@ -10,3 +10,13 @@ import type { Project } from '@/types';
 export function isMemberProject(project: Pick<Project, 'myRole'>): boolean {
   return project.myRole !== null;
 }
+
+/**
+ * Whether the caller can open `program`'s pages. False for a WORKSPACE program they are
+ * not in (`my_role: null`): it is listed, but its pages refuse a non-member (ADR-1740).
+ *
+ * `undefined` reads as a member, as in {@link isMemberProject}.
+ */
+export function isMemberProgram(program: { my_role?: number | null }): boolean {
+  return program.my_role !== null;
+}

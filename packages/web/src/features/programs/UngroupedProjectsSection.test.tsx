@@ -54,6 +54,21 @@ describe('UngroupedProjectsSection', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('offers a pin to a member and not to a reader without a role', () => {
+    useUngroupedProjects.mockReturnValue({
+      data: [
+        makeProject({ id: 'a', name: 'Mine', myRole: 100 }),
+        makeProject({ id: 'b', name: 'Theirs', myRole: null }),
+      ],
+      isLoading: false,
+      error: null,
+    });
+    render(<UngroupedProjectsSection />);
+    expect(screen.getByRole('button', { name: 'Pin Mine' })).toBeInTheDocument();
+    expect(screen.getByText('Theirs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pin Theirs' })).toBeNull();
+  });
+
   it('renders a header, count pill, and one row per standalone project', () => {
     useUngroupedProjects.mockReturnValue({
       data: [

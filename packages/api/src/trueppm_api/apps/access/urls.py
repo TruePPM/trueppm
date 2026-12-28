@@ -17,6 +17,7 @@ from trueppm_api.apps.access.views import (
 from trueppm_api.apps.profiles.views import (
     LegacyMyPinnedView,
     MyGettingStartedView,
+    MyPinnedReorderView,
     MyPinnedView,
     MyProfileView,
 )
@@ -119,6 +120,7 @@ urlpatterns = [
         name="auth-me-getting-started",
     ),
     path("me/pinned/", MyPinnedView.as_view(), name="me-pinned"),
+    path("me/pinned/reorder/", MyPinnedReorderView.as_view(), name="me-pinned-reorder"),
     # Deprecated alias (#4289); earliest removal 0.6.
     path("auth/me/pinned/", LegacyMyPinnedView.as_view(), name="auth-me-pinned"),
     path("users/search/", UserSearchView.as_view(), name="user-search"),

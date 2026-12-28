@@ -566,6 +566,7 @@
 -++++++  POST api/v1/me/notification-preferences/apply-preset/::apply_preset
 -++++++  POST api/v1/me/notifications/<uuid:pk>/snooze/::snooze
 -++++++  POST api/v1/me/notifications/mark-all-read/::mark_all_read
+-++++++  POST api/v1/me/pinned/reorder/::post
 -++++++  POST api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/approve/::post
 -++++++  POST api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/return/::post
 -++++++  POST api/v1/me/time-entries/::post

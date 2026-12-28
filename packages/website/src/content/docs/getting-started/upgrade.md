@@ -651,6 +651,7 @@ per-million-rows figure.
 | `access.0020` | `access_project_membership`, `access_program_membership` | reads and writes |
 | `integrations.0015` | `integrations_tasklink` | writes |
 | `notifications.0012` | `notifications_notification` | reads and writes |
+| `profiles.0015` | `profiles_userpin` | reads and writes |
 | `projects.0159` | `projects_project` | reads and writes |
 | `projects.0162` | `projects_label` | reads and writes |
 | `projects.0163` | `projects_program`, `projects_historicalprogram`, `projects_project`, `projects_historicalproject` | reads and writes |

@@ -42,7 +42,11 @@ describe('ProjectSampleIndicator', () => {
 
   it('shows the demo cue, program name, and a manage link for a sample project', () => {
     useProject.mockReturnValue({
-      data: { is_sample: true, program_detail: { id: 'prog-9', name: 'Atlas Platform Launch' } },
+      data: {
+        is_sample: true,
+        program_detail: { id: 'prog-9', name: 'Atlas Platform Launch' },
+        can_open_program: true,
+      },
     });
     renderIndicator();
     expect(screen.getByText(/Demo project/)).toBeInTheDocument();
@@ -51,6 +55,19 @@ describe('ProjectSampleIndicator', () => {
       'href',
       '/programs/prog-9',
     );
+  });
+
+  it('names the program without a link for a project member who cannot open it (#558)', () => {
+    useProject.mockReturnValue({
+      data: {
+        is_sample: true,
+        program_detail: { id: 'prog-9', name: 'Atlas Platform Launch' },
+        can_open_program: false,
+      },
+    });
+    renderIndicator();
+    expect(screen.getByText('Atlas Platform Launch')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('shows the cue without a link when the project has no program', () => {
@@ -78,7 +95,11 @@ describe('ProjectSampleIndicator', () => {
   it('shows the manage link outside the read-only demo', () => {
     demoMode.value = { isDemoReadOnly: false, loginHint: null, isLoading: false };
     useProject.mockReturnValue({
-      data: { is_sample: true, program_detail: { id: 'prog-9', name: 'Atlas Platform Launch' } },
+      data: {
+        is_sample: true,
+        program_detail: { id: 'prog-9', name: 'Atlas Platform Launch' },
+        can_open_program: true,
+      },
     });
     renderIndicator();
     expect(screen.getByRole('link', { name: /manage demo data/i })).toHaveAttribute(
@@ -92,6 +113,7 @@ describe('ProjectSampleIndicator', () => {
         data: {
           is_sample: true,
           program_detail: { id: 'prog-9', name: 'Atlas Platform Launch', sample_days_stale },
+          can_open_program: true,
         },
       });
       renderIndicator();

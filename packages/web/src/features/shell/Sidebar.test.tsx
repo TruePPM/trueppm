@@ -578,6 +578,46 @@ describe('Sidebar rail — Tier 3 "Jump"', () => {
     expect(screen.queryByRole('button', { name: /Switch project/ })).not.toBeInTheDocument();
   });
 
+  it('names but does not link a WORKSPACE program the caller is not in (#558)', () => {
+    mockUsePrograms.mockReturnValue({
+      data: [
+        { ...DEFAULT_PROGRAMS[0], id: 'closed', name: 'Closed program', my_role: null },
+        { ...DEFAULT_PROGRAMS[0], id: 'open', name: 'Open program', my_role: 100 },
+      ],
+    });
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse projects and programs' }));
+    expect(screen.getByText('Closed program')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Closed program' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open program' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pin Closed program' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pin Open program' })).toBeInTheDocument();
+  });
+
+  it('offers a project pin to a member and not to a reader without a role', () => {
+    mockUsePrograms.mockReturnValue({ data: DEFAULT_PROGRAMS });
+    const row = { ...DEFAULT_PROJECTS[0], isPinned: false };
+    mockUseProjects.mockReturnValue({
+      data: [
+        { ...row, id: 'a', name: 'Nested member', programId: DEFAULT_PROGRAMS[0].id, myRole: 100 },
+        { ...row, id: 'b', name: 'Nested reader', programId: DEFAULT_PROGRAMS[0].id, myRole: null },
+        { ...row, id: 'c', name: 'Solo member', programId: null, myRole: 100 },
+        { ...row, id: 'd', name: 'Solo reader', programId: null, myRole: null },
+      ],
+    });
+    // Already pinned, then the membership ended: the row opens but cannot be unpinned.
+    mockPinned = [{ kind: 'project', id: 'd', name: 'Solo reader', code: null }];
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse projects and programs' }));
+    const expand = screen.queryByRole('button', { name: `Expand ${DEFAULT_PROGRAMS[0].name}` });
+    if (expand) fireEvent.click(expand);
+    expect(screen.getByRole('button', { name: 'Pin Nested member' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pin Solo member' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Nested reader/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Solo reader/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /pin (Nested|Solo) reader/i })).toBeNull();
+  });
+
   it('closes the Browse switcher on Escape and returns focus to the trigger', () => {
     renderRail();
     const trigger = screen.getByRole('button', { name: 'Browse projects and programs' });

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { usePrograms } from '@/hooks/usePrograms';
+import { isMemberProgram } from '@/lib/projectMembership';
 import { useProgramProjects } from '@/hooks/useProgramProjects';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
 import { PageFrame } from '@/components/page2/PageFrame';
@@ -24,7 +25,7 @@ import { ProgramSwitcher } from './ProgramSwitcher';
 export function ExecHome({ initialProgramId }: { initialProgramId: string | null }) {
   const programsQuery = usePrograms();
   const [chosen, setChosen] = useState<string | null>(initialProgramId);
-  const programs = programsQuery.data ?? [];
+  const programs = (programsQuery.data ?? []).filter(isMemberProgram);
   const program = programs.find((p) => p.id === chosen) ?? null;
   const forecast = useProgramForecast(program?.id);
   const projectsQuery = useProgramProjects(program?.id);

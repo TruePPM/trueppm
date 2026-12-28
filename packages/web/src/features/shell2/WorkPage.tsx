@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { EmptyState } from '@/components/EmptyState';
 import { FolderIcon, SearchIcon } from '@/components/Icons';
@@ -8,8 +8,16 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { HealthBandChip } from '@/components/page2/StatusChip';
 import { ReconfirmHealthNotice } from '@/features/me/ReconfirmHealthNotice';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
+import { ProjectsByStatus, ProjectsNotPinned } from './GroupedProjects';
+import { PinnedSection } from './PinnedSection';
 import { SHELL_V2_FLAG } from './ShellGate';
-import { useWorkModel, type WorkRow } from './workModel';
+import {
+  WORK_GROUPINGS,
+  readWorkGrouping,
+  writeWorkGrouping,
+  type WorkGrouping,
+} from './workGrouping';
+import { ARRANGE_PARAM, useWorkModel, type WorkRow } from './workModel';
 
 // 44px targets everywhere (rule 5). `focus:` not `focus-visible:` on a roving item,
 // because focus arrives from arrow keys, which never match :focus-visible in every engine.
@@ -37,7 +45,8 @@ export function visibleTreeRows(
  * person to the v1 programs list.
  *
  * The tree follows the WAI-ARIA tree pattern. Each row is an `<a role="treeitem">`
- * so Enter follows it natively; exactly one row is tabbable (roving tabindex). The
+ * so Enter follows it natively (a program this person cannot open is a `<div>` and Enter
+ * does nothing); exactly one row is tabbable (roving tabindex). The
  * tabbable row is derived (the remembered key if still visible, else the first), and
  * DOM focus moves only inside the key handler, never in an effect, so typing in
  * the search box above cannot have focus stolen by a re-render (rule 280).
@@ -52,8 +61,21 @@ function WorkPageBody() {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const itemRefs = useRef(new Map<string, HTMLAnchorElement>());
-  const { rows, loading, failed, refetch, isEmpty } = useWorkModel(q);
+  const itemRefs = useRef(new Map<string, HTMLElement>());
+  const { rows, projects, loading, failed, refetch, isEmpty } = useWorkModel(q);
+  const [grouping, setGrouping] = useState<WorkGrouping>(readWorkGrouping);
+  // In the address, so the rail's Arrange link works when the person is already here.
+  const [params, setParams] = useSearchParams();
+  const setArranging = (on: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (on) next.set(ARRANGE_PARAM, 'pins');
+        else next.delete(ARRANGE_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
   // Each project's OWN band, side by side (ADR-1464 §5). Never count or combine them
   // here: this list is the whole workspace, and a health total over it is an Enterprise
   // read. My Work's "My projects" strip does count, because it covers only the reader's
@@ -162,55 +184,73 @@ function WorkPageBody() {
           <div className="-mx-4 mt-3 md:-mx-6">
             <ReconfirmHealthNotice />
           </div>
-          {rows.pinned.length > 0 && (
-            <section aria-labelledby="work-pinned">
-              <h2 id="work-pinned" className={sectionHead}>
-                Pinned
+          <PinnedSection
+            rows={rows.pinned}
+            searching={searching}
+            arranging={params.get(ARRANGE_PARAM) === 'pins'}
+            onArrangingChange={setArranging}
+          />
+          <label className="mt-2 flex h-11 items-center gap-2 px-3 text-xs text-p1-text-3">
+            Group by
+            <select
+              value={grouping}
+              onChange={(e) => {
+                const next = e.target.value as WorkGrouping;
+                setGrouping(next);
+                writeWorkGrouping(next);
+              }}
+              className="h-11 rounded-md border border-p1-hairline bg-p1-surface-0 px-2 text-sm text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus"
+            >
+              {WORK_GROUPINGS.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {grouping === 'status' && <ProjectsByStatus projects={projects} q={q} />}
+          {grouping === 'pinned' && <ProjectsNotPinned projects={projects} q={q} />}
+          {grouping === 'program' && (
+            <>
+              <h2 id="work-programs" className={sectionHead}>
+                Programs
               </h2>
-              <ul>
-                {rows.pinned.map((r) => (
-                  <li key={r.key}>
-                    <Link to={r.to} className={`${ROW} text-p1-text-2`}>
-                      <span className="truncate">{r.label}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <h2 id="work-programs" className={sectionHead}>
-            Programs
-          </h2>
-          {visible.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-p1-text-3">Nothing matches.</p>
-          ) : (
-            <div role="tree" aria-labelledby="work-programs">
-              {visible.map((r, idx) => {
-                const hasKids = r.kind === 'program' && childCount(r.key) > 0;
-                return (
-                  <Link
-                    key={r.key}
-                    ref={(el) => {
-                      if (el) itemRefs.current.set(r.key, el);
-                      else itemRefs.current.delete(r.key);
-                    }}
-                    to={r.to}
-                    role="treeitem"
-                    aria-level={r.parentKey ? 2 : 1}
-                    aria-setsize={visible.length}
-                    aria-posinset={idx + 1}
-                    aria-expanded={hasKids ? searching || !collapsed.has(r.key) : undefined}
-                    tabIndex={r.key === tabbableKey ? 0 : -1}
-                    onFocus={() => setActiveKey(r.key)}
-                    onKeyDown={(e) => onKeyDown(e, r)}
-                    className={`${ROW} ${r.parentKey ? 'pl-8 text-p1-text-2' : 'font-medium text-p1-text-1'}`}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{r.label}</span>{' '}
-                    {bandByKey.has(r.key) && <HealthBandChip band={bandByKey.get(r.key)!} />}
-                  </Link>
-                );
-              })}
-            </div>
+              {visible.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-p1-text-3">Nothing matches.</p>
+              ) : (
+                <div role="tree" aria-labelledby="work-programs">
+                  {visible.map((r, idx) => {
+                    const hasKids = r.kind === 'program' && childCount(r.key) > 0;
+                    const item = {
+                      ref: (el: HTMLElement | null) => {
+                        if (el) itemRefs.current.set(r.key, el);
+                        else itemRefs.current.delete(r.key);
+                      },
+                      role: 'treeitem',
+                      'aria-level': r.parentKey ? 2 : 1,
+                      'aria-setsize': visible.length,
+                      'aria-posinset': idx + 1,
+                      'aria-expanded': hasKids ? searching || !collapsed.has(r.key) : undefined,
+                      tabIndex: r.key === tabbableKey ? 0 : -1,
+                      onFocus: () => setActiveKey(r.key),
+                      onKeyDown: (e: KeyboardEvent) => onKeyDown(e, r),
+                      className: `${ROW} ${r.parentKey ? 'pl-8 text-p1-text-2' : 'font-medium text-p1-text-1'}`,
+                      children: (
+                        <>
+                          <span className="min-w-0 flex-1 truncate">{r.label}</span>{' '}
+                          {bandByKey.has(r.key) && <HealthBandChip band={bandByKey.get(r.key)!} />}
+                        </>
+                      ),
+                    };
+                    return r.to === null ? (
+                      <div key={r.key} {...item} />
+                    ) : (
+                      <Link key={r.key} to={r.to} {...item} />
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </>
       )}

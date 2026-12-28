@@ -117,6 +117,16 @@ describe('ProgramCard name (#3622)', () => {
   });
 });
 
+describe('ProgramCard for a program the person cannot open', () => {
+  it('is text with no link and no pin, and says why', () => {
+    renderCard(makeProgram({ name: 'Port Expansion', my_role: null, my_role_label: null }));
+    expect(screen.getByRole('heading', { name: 'Port Expansion' })).toBeInTheDocument();
+    expect(screen.getByText('Not a member')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
 describe('ProgramCard identity square (#698)', () => {
   it('renders the program code in the square tinted with the accent color', () => {
     renderCard(makeProgram({ code: 'PHX', color: '#7C3AED' }));
