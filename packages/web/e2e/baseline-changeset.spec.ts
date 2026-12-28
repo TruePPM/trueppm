@@ -293,7 +293,13 @@ async function gotoCommittedSchedule(page: Page, store: Store, role = 300, opts:
     // Accept and hold open; hand the socket to a test that pushes events.
     opts.onSocket?.(ws);
   });
+  // A first load can take most of the 5s an assertion gets when the runner is busy, so
+  // wait here for the page's own read (the settings trail, or the schedule's tasks) and
+  // leave each assertion its full 5s.
+  const read = opts.path ? '/baseline-decisions/' : '/api/v1/tasks/';
+  const loaded = page.waitForResponse((res) => res.url().includes(read), { timeout: 15_000 });
   await page.goto(`/projects/${PROJECT_ID}/${opts.path ?? 'schedule'}`);
+  await loaded;
 }
 
 function freshStore(entries: Entry[]): Store {
