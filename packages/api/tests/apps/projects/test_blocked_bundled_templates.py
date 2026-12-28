@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import pytest
-from pytest_django.fixtures import SettingsWrapper
 
 from trueppm_api.apps.projects import bundled_templates
 from trueppm_api.apps.projects.backfill_bundled_templates import (
@@ -68,7 +68,7 @@ def test_both_names_taken_is_logged_and_left_alone(caplog: pytest.LogCaptureFixt
     assert "is not seeded" in caplog.text
 
 
-def test_opt_out_writes_nothing(settings: SettingsWrapper) -> None:
+def test_opt_out_writes_nothing(settings: Any) -> None:
     settings.TRUEPPM_SEED_BUNDLED_TEMPLATES = False
     ProjectTemplate.objects.create(name=STAGE_GATE, source_kind="workspace")
 
