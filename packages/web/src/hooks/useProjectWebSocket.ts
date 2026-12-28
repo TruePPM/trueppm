@@ -131,7 +131,11 @@ import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
 import type { CpmError } from '@/stores/schedulerStore';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
-import { invalidateCommitmentHealth, invalidateGettingStarted } from '@/lib/gettingStartedCache';
+import {
+  invalidateCommitmentHealth,
+  invalidateGettingStarted,
+  invalidateProgramHealth,
+} from '@/lib/gettingStartedCache';
 import { isSameUser } from '@/lib/userId';
 import {
   addHandler,
@@ -294,6 +298,8 @@ function invalidateProjectCaches(
   // Poker rounds are keyed by sprint, so the first predicate misses them too.
   void queryClient.invalidateQueries({ queryKey: ['poker'] });
   void queryClient.invalidateQueries({ queryKey: ['projects'] });
+  // A lost lifecycle frame changes which projects feed a program's band.
+  invalidateProgramHealth(queryClient);
 }
 
 type ScheduleOutcome = 'failed' | 'succeeded';
@@ -1482,7 +1488,7 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
       // filed to remove, back through the write path. (Historical: this sat in one
       // handler because `on()` was last-write-wins until #3050; it is additive now.)
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
-      void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+      invalidateProgramHealth(queryClient);
       // A peer's commitment date or program move arrives as this event too, and the
       // forecast states its P80 against that commitment (ADR-1464).
       void queryClient.invalidateQueries({

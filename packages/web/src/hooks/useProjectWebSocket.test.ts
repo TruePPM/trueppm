@@ -376,6 +376,9 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projects'] });
+    // An archive takes a project out of its program's band.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projectsHealthSummary'] });
   });
 
   it('refetches the project detail and calendars on project_calendar_changed (#4170)', () => {
@@ -2554,6 +2557,7 @@ describe('useProjectWebSocket — event replay sequence handling (ADR-0236, #321
 
     // The projects list is refetched, plus a project-scoped predicate sweep.
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projects'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
     const sawPredicateSweep = invalidateSpy.mock.calls.some(
       (call) => typeof call[0]?.predicate === 'function',
     );
