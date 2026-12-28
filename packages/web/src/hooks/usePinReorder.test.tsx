@@ -77,9 +77,46 @@ describe('useReorderPin', () => {
     postMock.mockRejectedValue(new Error('boom'));
     const result = setup();
     act(() => result.current.mutate({ id: 'c', name: 'C', anchor: { before_id: 'a' } }));
-    await waitFor(() => expect(result.current.isError).toBe(true));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
     expect(cached()).toBe('abc');
     expect(toastError).toHaveBeenCalledWith("Couldn't move C — try again.");
+  });
+
+  it('plans from the live list before anything has re-rendered', () => {
+    postMock.mockReturnValue(new Promise(() => {}));
+    const result = setup();
+    act(() => {
+      expect(result.current.plan('c', 'up')).toEqual({
+        anchor: { before_id: 'b' },
+        position: 2,
+        total: 3,
+      });
+      result.current.mutate({ id: 'c', name: 'C', anchor: { before_id: 'b' } });
+      expect(result.current.plan('c', 'up')).toEqual({
+        anchor: { before_id: 'a' },
+        position: 1,
+        total: 3,
+      });
+    });
+    expect(result.current.plan('c', 'down')).toMatchObject({ anchor: { after_id: 'b' } });
+    expect(result.current.plan('b', 'up')).toMatchObject({ anchor: { before_id: 'c' } });
+    expect(result.current.plan('b', 'down')).toEqual({ anchor: null, position: 3, total: 3 });
+    expect(result.current.plan('x', 'up')).toBeNull();
+  });
+
+  it('cancels a refetch in flight so it cannot overwrite the new order', async () => {
+    let refetched!: (v: PinnedItem[]) => void;
+    const fetching = qc.fetchQuery({
+      queryKey: PINNED_KEY,
+      staleTime: 0,
+      queryFn: () => new Promise<PinnedItem[]>((resolve) => (refetched = resolve)),
+    });
+    postMock.mockReturnValue(new Promise(() => {}));
+    const result = setup();
+    act(() => result.current.mutate({ id: 'c', name: 'C', anchor: { before_id: 'a' } }));
+    refetched(LIST);
+    await fetching;
+    expect(cached()).toBe('cab');
   });
 
   it('sends quick moves in order, and an early answer does not undo a later move', async () => {
@@ -87,7 +124,8 @@ describe('useReorderPin', () => {
     postMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     const result = setup();
     act(() => result.current.mutate({ id: 'c', name: 'C', anchor: { before_id: 'b' } }));
-    await waitFor(() => expect(cached()).toBe('acb'));
+    // Written in the press itself, not after an await.
+    expect(cached()).toBe('acb');
     act(() => result.current.mutate({ id: 'c', name: 'C', anchor: { before_id: 'a' } }));
     await waitFor(() => expect(cached()).toBe('cab'));
     expect(postMock).toHaveBeenCalledTimes(1);

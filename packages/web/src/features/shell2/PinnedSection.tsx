@@ -29,19 +29,21 @@ export function PinnedSection({
   arranging: boolean;
   onArrangingChange: (next: boolean) => void;
 }) {
-  const reorder = useReorderPin();
   const [announcement, setAnnouncement] = useState('');
+  // The toast says it failed; do not leave "moved" as the last word.
+  const reorder = useReorderPin({ onFailure: () => setAnnouncement('') });
 
   if (rows.length === 0) return null;
   // A search shows part of the list, where "up one" has no honest meaning.
   const canArrange = rows.length > 1 && !searching;
   const arranging = canArrange && wantsArranging;
 
-  const move = (index: number, direction: Direction) => {
-    const row = rows[index];
-    const target = direction === 'up' ? index - 1 : index + 1;
-    const neighbor = rows[target];
-    if (!neighbor) {
+  // The neighbor comes from the live list, not from `rows`: a quick second press arrives
+  // before the re-render. Arranging is off while searching, so the two hold the same pins.
+  const move = (row: PinnedRow, direction: Direction) => {
+    const step = reorder.plan(row.id, direction);
+    if (!step) return;
+    if (!step.anchor) {
       setAnnouncement(`${row.label} is already ${direction === 'up' ? 'first' : 'last'}.`);
       return;
     }
@@ -49,16 +51,8 @@ export function PinnedSection({
       toast.info("You're offline — pins can't be moved right now.");
       return;
     }
-    setAnnouncement(`${row.label} moved to position ${target + 1} of ${rows.length}.`);
-    reorder.mutate(
-      {
-        id: row.id,
-        name: row.label,
-        anchor: direction === 'up' ? { before_id: neighbor.id } : { after_id: neighbor.id },
-      },
-      // The toast says it failed; do not leave "moved" as the last word.
-      { onError: () => setAnnouncement('') },
-    );
+    setAnnouncement(`${row.label} moved to position ${step.position} of ${step.total}.`);
+    reorder.mutate({ id: row.id, name: row.label, anchor: step.anchor });
   };
 
   const moveButton = (row: PinnedRow, index: number, direction: Direction) => {
@@ -70,7 +64,7 @@ export function PinnedSection({
         aria-label={`Move ${row.label} ${direction}`}
         // Not `disabled`: that would drop focus the moment a row reaches the end.
         aria-disabled={atEnd || undefined}
-        onClick={() => move(index, direction)}
+        onClick={() => move(row, direction)}
         className={MOVE}
       >
         <Icon className="h-4 w-4" aria-hidden="true" />

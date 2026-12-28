@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PinnedItem } from '@/api/types';
@@ -65,6 +65,7 @@ describe('PinnedSection', () => {
   let server: PinnedItem[];
   beforeEach(() => {
     vi.clearAllMocks();
+    postMock.mockReset();
     server = [pin('g', 'Atlas program', 'program'), pin('b', 'Beacon'), pin('c', 'Cobalt')];
     getMock.mockImplementation(() => Promise.resolve({ data: server }));
     postMock.mockImplementation((_url: string, body: { id: string; before_id?: string }) => {
@@ -100,6 +101,49 @@ describe('PinnedSection', () => {
     expect(up()).toHaveFocus();
     expect(postMock).toHaveBeenNthCalledWith(1, '/me/pinned/reorder/', { id: 'c', before_id: 'b' });
     expect(postMock).toHaveBeenNthCalledWith(2, '/me/pinned/reorder/', { id: 'c', before_id: 'g' });
+  });
+
+  // Two presses inside one `act`, so no render happens between them.
+  const pressTwice = (first: string, second: string) =>
+    act(() => {
+      screen.getByRole('button', { name: first }).click();
+      screen.getByRole('button', { name: second }).click();
+    });
+
+  it('counts two quick presses as two moves', async () => {
+    await arrange();
+    pressTwice('Move Cobalt up', 'Move Cobalt up');
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
+    expect(postMock).toHaveBeenNthCalledWith(1, '/me/pinned/reorder/', { id: 'c', before_id: 'b' });
+    expect(postMock).toHaveBeenNthCalledWith(2, '/me/pinned/reorder/', { id: 'c', before_id: 'g' });
+    await waitFor(() => expect(names()).toEqual(['Cobalt', 'Atlas program', 'Beacon']));
+    expect(screen.getByRole('status')).toHaveTextContent('Cobalt moved to position 1 of 3.');
+  });
+
+  it('takes a quick up then down back to where it started', async () => {
+    await arrange();
+    pressTwice('Move Beacon up', 'Move Beacon down');
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
+    expect(postMock).toHaveBeenNthCalledWith(1, '/me/pinned/reorder/', { id: 'b', before_id: 'g' });
+    expect(postMock).toHaveBeenNthCalledWith(2, '/me/pinned/reorder/', { id: 'b', after_id: 'g' });
+    await waitFor(() => expect(names()).toEqual(['Atlas program', 'Beacon', 'Cobalt']));
+    expect(screen.getByRole('status')).toHaveTextContent('Beacon moved to position 2 of 3.');
+  });
+
+  it('withdraws "moved" when the first of two queued moves fails', async () => {
+    let refuse!: (e: Error) => void;
+    postMock
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    await arrange();
+    pressTwice('Move Cobalt up', 'Move Cobalt up');
+    expect(screen.getByRole('status')).toHaveTextContent('Cobalt moved to position 1 of 3.');
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
+    act(() => refuse(new Error('boom')));
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    // The second move still waits, so the first one's snapshot is not put back over it.
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
   });
 
   it('at the end the button stays focusable, says so and sends nothing', async () => {
