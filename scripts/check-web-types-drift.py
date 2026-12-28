@@ -115,6 +115,7 @@ ALIASES: dict[str, str] = {
     "ProgramMembership": "ProgramMembershipRead",
     "PeopleLoadCell": "_PeopleLoadCell",
     "PeopleLoadPerson": "_PeopleLoadPerson",
+    "CapacityWhatIfResponse": "CapacityWhatIf",
     "PeopleLoadResponse": "PeopleLoad",
     "AllocationRequest": "AllocationRequestRequest",
     "AgentRow": "Agent",

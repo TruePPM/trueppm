@@ -164,7 +164,7 @@ function Inputs({ data, query, set, reset, startRef }: InputsProps) {
   return (
     <section
       aria-label="Inputs"
-      className="flex shrink-0 flex-col gap-4 lg:w-56 lg:border-r lg:border-p1-hairline lg:pr-5"
+      className="flex shrink-0 flex-col gap-4 md:grid md:grid-cols-3 lg:flex lg:w-56 lg:border-r lg:border-p1-hairline lg:pr-5"
     >
       <label className="flex flex-col gap-1 text-xs text-p1-text-2">
         Role
@@ -302,7 +302,7 @@ function emptyCopy(
       return {
         title: 'No job roles to hire for',
         description:
-          'The model moves work between people with the same job role, and nobody on your projects has one. Set job roles in the Directory.',
+          'The model moves work between people with the same job role, and nobody on your projects has one. A workspace admin can set job roles in the Directory.',
       };
     case 'no_people_in_role':
       return {
