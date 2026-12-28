@@ -286,6 +286,7 @@ describe('ProgramOverviewPage (#713)', () => {
     expect(screen.getByTestId('program-cost-access')).toHaveTextContent(
       'ask the Project Admin of each project to make you a Project Manager on it',
     );
+    expect(screen.queryByTestId('cost-rates-note')).not.toBeInTheDocument();
   });
 
   it('shows no access note when cost is merely uncomputable', async () => {
@@ -308,6 +309,10 @@ describe('ProgramOverviewPage (#713)', () => {
     expect(await screen.findByText('over budget')).toBeInTheDocument();
     expect(screen.getByText('42%')).toBeInTheDocument();
     expect(screen.getByText(/1,500/)).toBeInTheDocument();
+    // Once for the block, not once per card (#5592).
+    expect(screen.getByTestId('cost-rates-note')).toHaveTextContent(
+      'Priced at current rates, including past hours.',
+    );
   });
 
   it('renders the deferred-KPI reason as readable copy, not a sub-AA disabled token (rule 169, #3477)', async () => {

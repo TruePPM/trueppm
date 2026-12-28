@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { AxiosError, AxiosHeaders } from 'axios';
@@ -156,6 +156,9 @@ describe('cost on a shared update (#4810)', () => {
     expect(section).not.toHaveTextContent('Not computed');
     expect(section).not.toHaveTextContent('80% chance');
     expect(section).toHaveTextContent('when this link was made. Actual cost is rounded.');
+    expect(within(section).getByTestId('cost-rates-note').textContent).toBe(
+      'Actual cost is priced at the rates set when this link was made.',
+    );
     // The totals are not part of what was frozen with the update.
     expect(screen.getByTestId('share-frozen-note')).toHaveTextContent('Apart from cost');
   });
@@ -165,6 +168,9 @@ describe('cost on a shared update (#4810)', () => {
     const section = await screen.findByTestId('share-cost');
     expect(section).toHaveTextContent('P80 costAbout $40,000');
     expect(section).not.toHaveTextContent('Not shown');
+    expect(within(section).getByTestId('cost-rates-note')).toHaveTextContent(
+      'Forecast cost uses the rates set when the forecast ran.',
+    );
     expect(section).toHaveTextContent(
       /Actual and P80 cost are rounded\. The P80 cost has an 80% chance of not being exceeded, from the forecast of .*2026.*\.$/,
     );
@@ -175,5 +181,6 @@ describe('cost on a shared update (#4810)', () => {
     expect(await screen.findByTestId('share-frozen-note')).toHaveTextContent(/^These facts were/);
     expect(screen.queryByTestId('share-cost')).toBeNull();
     expect(screen.queryByText(/cost/i)).toBeNull();
+    expect(screen.queryByTestId('cost-rates-note')).toBeNull();
   });
 });

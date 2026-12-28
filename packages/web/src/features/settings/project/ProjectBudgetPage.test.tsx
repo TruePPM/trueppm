@@ -53,6 +53,7 @@ const COST = {
   budget: '250000.00',
   actual_cost: '121000.75',
   cost_computable: true,
+  priced_hours: '1240.00',
   missing_rate_count: 0,
   cost_people_count: 3,
 };
@@ -96,6 +97,7 @@ describe('ProjectBudgetPage', () => {
     expect(await screen.findByLabelText('Budget in EUR')).toHaveValue('250000');
     expect(screen.getByTestId('budget-actual')).toHaveTextContent('€121,000.75');
     expect(screen.getByTestId('budget-currency')).toHaveTextContent('EUR');
+    expect(screen.getAllByTestId('cost-rates-note')).toHaveLength(1);
     expect(
       screen.getByText(/Project Managers and Project Admins\. Nobody else/),
     ).toBeInTheDocument();
@@ -139,6 +141,13 @@ describe('ProjectBudgetPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('claims no current rates beside an actual that is expenses alone (#5592)', async () => {
+    h.cost = { ...COST, priced_hours: '0.00' };
+    renderPage();
+    expect(await screen.findByTestId('budget-actual')).toBeInTheDocument();
+    expect(screen.queryByTestId('cost-rates-note')).not.toBeInTheDocument();
+  });
+
   it('names the missing rates instead of an actual cost', async () => {
     h.cost = { ...COST, cost_computable: false, missing_rate_count: 2 };
     renderPage();
@@ -146,6 +155,7 @@ describe('ProjectBudgetPage', () => {
       'no cost rates are set for 2 of 3 people',
     );
     expect(screen.queryByTestId('budget-actual')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cost-rates-note')).not.toBeInTheDocument();
   });
 
   it.each([null, 200])('asks for nothing and says who to ask at project role %s', (role) => {

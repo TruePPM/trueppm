@@ -8,6 +8,7 @@ import { snapshotRows } from '@/features/project/statusUpdates/statusUpdateModel
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { formatMoney, formatMoneyWhole } from '@/lib/formatMoney';
 import { RAG_BAND, asHealthBand, ragLabel } from '@/lib/ragBand';
+import { FORECAST_RATES, RatesNote } from '@/features/project/cost/RatesNote';
 import {
   classifyStatusUpdateShareError,
   fetchPublicStatusUpdate,
@@ -90,6 +91,9 @@ function rounded(amount: string, currency: string): string {
   return `About ${Number(amount) >= 100 ? formatMoneyWhole(amount, currency) : formatMoney(amount, currency)}`;
 }
 
+/** The snapshot's labor was priced when the link was made, not today (#5592). */
+const SNAPSHOT_RATES = 'Actual cost is priced at the rates set when this link was made.';
+
 /**
  * Project totals, apart from the snapshot panel because they were taken at another time:
  * when the link was made, not when the update was posted.
@@ -128,6 +132,9 @@ function CostSection({ cost }: { cost: NonNullable<PublicStatusUpdate['cost']> }
       <p className="text-xs text-p1-text-2">
         Taken on {fmtUtcMedium(cost.as_of)}, when this link was made. {p80Note}
       </p>
+      <RatesNote
+        text={cost.p80_cost === null ? SNAPSHOT_RATES : `${SNAPSHOT_RATES} ${FORECAST_RATES}`}
+      />
     </section>
   );
 }

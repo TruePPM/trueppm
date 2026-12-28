@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { FieldHelp } from '@/components/FieldHelp';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { CostGapLine } from '@/features/project/cost/CostGapLine';
+import { RatesNote } from '@/features/project/cost/RatesNote';
 import { useProjectCost } from '@/features/project/cost/useProjectCost';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
@@ -162,12 +163,17 @@ export function ProjectBudgetPage() {
               hint="Labor plus expenses to date. Computed, not entered."
             >
               {cost.cost_computable ? (
-                <p
-                  className="font-mono text-[13px] tabular-nums text-neutral-text-primary"
-                  data-testid="budget-actual"
-                >
-                  {formatMoney(cost.actual_cost, cost.currency)}
-                </p>
+                <>
+                  <p
+                    className="font-mono text-[13px] tabular-nums text-neutral-text-primary"
+                    data-testid="budget-actual"
+                  >
+                    {formatMoney(cost.actual_cost, cost.currency)}
+                  </p>
+                  {Number(cost.priced_hours) > 0 && (
+                    <RatesNote className="text-xs text-neutral-text-secondary" />
+                  )}
+                </>
               ) : (
                 <CostGapLine
                   projectId={projectId}

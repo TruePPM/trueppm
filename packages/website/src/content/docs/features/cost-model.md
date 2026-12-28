@@ -67,6 +67,10 @@ Each resource has **one current rate**. There is no rate history, and no rate ta
 
 That is deliberate, and it is why every rate change goes through a preview first (see [Changing a rate](#changing-a-rate)). Date-effective rate cards, where a new rate applies only from a given date, are an enterprise-edition feature.
 
+:::note[Ships in 0.5]
+The screens that show cost will say this beside the figures: **Priced at current rates, including past hours.** A [P50 or P80 cost](#p50-and-p80-cost) keeps the rates from when its forecast ran, and the project Overview says so too. A [status-update link that shows cost](#show-cost-on-share-links) says its actual cost uses the rates from when the link was made.
+:::
+
 A rate of `0` is a real rate, for a volunteer or a donated resource, and counts as set. A resource with **no** rate is unrated.
 
 Rates belong to resources, not user accounts, so equipment and other non-human resources can carry one too. Only people log time, so only people produce labor cost. Spend that is not someone's time, such as equipment rental, cloud bills and agent token bills, is recorded as an [expense](#expenses).

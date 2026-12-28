@@ -9,10 +9,12 @@ import { ROLE_ADMIN } from '@/lib/roles';
 import { FieldHelp } from '@/components/FieldHelp';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { useProgramId } from '@/hooks/useProgramId';
+import { RatesNote } from '@/features/project/cost/RatesNote';
 import {
   HEALTH_LABEL,
   HEALTH_VARIANT,
   renderKpi,
+  hasRatePricedKpi,
   CostAccessNote,
   isCostRestricted,
   useProgramRollup,
@@ -300,6 +302,9 @@ function RollupPreview({ programId, policyDirty }: { programId: string; policyDi
                   );
                 })}
               </dl>
+            )}
+            {rollup.project_count > 0 && hasRatePricedKpi(rollup) && (
+              <RatesNote className="text-[12px] text-neutral-text-secondary mt-3" />
             )}
             {rollup.project_count > 0 && isCostRestricted(rollup) && (
               <CostAccessNote className="text-[12px] text-neutral-text-secondary mt-3" />

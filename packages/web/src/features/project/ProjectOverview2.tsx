@@ -27,6 +27,7 @@ import { refusedPollInterval, useWsConnectionStore } from '@/stores/wsConnection
 import { CostGapLine, leadCostGap, type CostGapReason } from '@/features/project/cost/CostGapLine';
 import { CostLead } from '@/features/project/cost/CostLead';
 import { CostToDate } from '@/features/project/cost/CostToDate';
+import { RatesNote } from '@/features/project/cost/RatesNote';
 import { ExpensesPanel } from '@/features/project/cost/ExpensesPanel';
 import { useProjectCost, type ProjectCost } from '@/features/project/cost/useProjectCost';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -580,7 +581,7 @@ function CostVariance({
   if (cv.available && cv.value != null) {
     const n = Number(cv.value);
     return (
-      <div data-testid="overview2-cost-variance">
+      <div className="flex flex-col gap-1" data-testid="overview2-cost-variance">
         <Tile
           term="Cost variance"
           definition={cost.definitions.cost_variance}
@@ -588,6 +589,7 @@ function CostVariance({
           value={formatMoney(cv.value.replace('-', ''), cost.currency)}
           sub={n < 0 ? 'over budget' : n > 0 ? 'under budget' : 'on budget'}
         />
+        {Number(cost.priced_hours) > 0 && <RatesNote />}
       </div>
     );
   }

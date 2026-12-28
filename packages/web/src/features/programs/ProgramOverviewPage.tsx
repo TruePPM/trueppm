@@ -15,6 +15,7 @@ import { useProgramId } from '@/hooks/useProgramId';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
+import { RatesNote } from '@/features/project/cost/RatesNote';
 import { ProgramOverview2 } from './ProgramOverview2';
 
 // ---------------------------------------------------------------------------
@@ -705,6 +706,14 @@ function HealthHero({ rollup }: { rollup: ProgramRollup }) {
 // Restricted cost
 // ---------------------------------------------------------------------------
 
+/** True when a cost KPI is on screen with a value, i.e. a figure priced at rates (#5592). */
+export function hasRatePricedKpi(rollup: Pick<ProgramRollup, 'kpis'>): boolean {
+  return ['cost_variance', 'budget_utilization'].some((key) => {
+    const entry = rollup.kpis?.[key];
+    return entry?.available === true && entry.value !== null;
+  });
+}
+
 /** True when the server withheld a cost figure, or cost weighting, from this caller. */
 export function isCostRestricted(
   rollup: Pick<ProgramRollup, 'kpis' | 'policy_unavailable_reason'>,
@@ -968,6 +977,10 @@ function ProgramOverviewV1({ programId }: { programId: string | undefined }) {
                 })}
               </div>
             </section>
+          )}
+
+          {rollup.project_count > 0 && hasRatePricedKpi(rollup) && (
+            <RatesNote className="text-xs text-neutral-text-secondary" />
           )}
 
           {rollup.project_count > 0 && isCostRestricted(rollup) && (
