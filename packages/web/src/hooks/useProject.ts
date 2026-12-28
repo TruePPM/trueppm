@@ -384,6 +384,11 @@ export interface ApiProjectDetail {
    */
   program_detail: { id: string; name: string; sample_days_stale?: number | null } | null;
   /**
+   * Whether this reader can open the program's pages. `program_detail` names the program
+   * to every project member, so a link needs this as well (#558, ADR-1740).
+   */
+  can_open_program?: boolean;
+  /**
    * The caller's own Scrum-Master / Product-Owner team facets on this project
    * (ADR-0078 / #1095). Drives the render-gates for the sprint-goal edit (SM)
    * and the backlog manage controls (PO) — see `useMyFacets` / `useCanManageBacklog`.

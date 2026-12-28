@@ -46,6 +46,9 @@ interface ApiProject {
   effective_iteration_label?: string;
   /** Optional program FK (ADR-0070). Null for standalone projects. */
   program?: string | null;
+  /** Null when standalone or withheld; `can_open_program` says whether to link it (#558). */
+  program_name?: string | null;
+  can_open_program?: boolean;
   /** The requesting user's own pin (#2390). Absent on pre-0.4 fixtures. */
   is_pinned?: boolean;
   /** PM/rollup health enum — mapped to the row's health dot. */
@@ -93,6 +96,8 @@ function mapProject(p: ApiProject, index: number): Project {
     // pre-methodology behavior — all tabs visible).
     methodology: p.methodology ?? 'HYBRID',
     programId: p.program ?? null,
+    programName: p.program_name ?? null,
+    canOpenProgram: p.can_open_program ?? false,
     isPinned: p.is_pinned ?? false,
     // `GET /projects/` also returns WORKSPACE-visible projects the caller is not a
     // member of (ADR-1434), with `my_role: null`. Carried so callers that mean

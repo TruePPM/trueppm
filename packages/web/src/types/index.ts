@@ -786,9 +786,20 @@ export interface Project {
   /**
    * Program UUID this project belongs to (ADR-0070), or null for standalone.
    * The sidebar badge and project-list grouping switch on the presence of
-   * this field; the program name is fetched on demand via useProgram(id).
+   * this field; `programName` carries the name.
    */
   programId: string | null;
+  /**
+   * The program's name as the server lets this reader see it; null for a standalone
+   * project or a withheld name. Naming a program does not mean it can be opened.
+   */
+  programName?: string | null;
+  /**
+   * Whether this reader can open the program's pages (`can_open_program`). Project
+   * membership does not reach the program (ADR-0070), so link the program from a project
+   * row only when this is true; absent reads as "no" (#558, ADR-1740).
+   */
+  canOpenProgram?: boolean;
   /**
    * The *requesting user's* own role ordinal on this project (Viewer 1 … Owner
    * 400, see `@/lib/roles`), or `null` when they hold no membership. Never 0 —

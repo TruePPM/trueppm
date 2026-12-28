@@ -169,7 +169,12 @@ export function useLocationModel(): LocationModel {
   // bare leading chevron, because `current` stayed undefined and nothing read the
   // error (#3469).
   const memberProgram = routeProgramId
-    ? ((programs ?? []).find((p) => p.id === routeProgramId) ?? null)
+    ? ((programs ?? []).find(
+        // The list also holds WORKSPACE programs the caller is not in (`my_role: null`,
+        // ADR-1434). Their pages refuse a non-member, so a project does not link up to
+        // one (#558). On the program's own route the person is already there.
+        (p) => p.id === routeProgramId && (p.my_role !== null || p.id === programId),
+      ) ?? null)
     : null;
   const { data: program } = useProgram(memberProgram ? routeProgramId : undefined);
   // Fall back to the list row so the segment renders from the first paint rather

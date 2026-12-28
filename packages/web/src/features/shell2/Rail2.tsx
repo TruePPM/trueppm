@@ -12,12 +12,10 @@ import { Tooltip } from '@/components/Tooltip';
 import { resolveRailItems, type RailItem } from './railItems';
 import { WorkFlyout } from './WorkFlyout';
 import { HOME_PATH } from './homeModel';
+import { ARRANGE_PINS_PATH, MAX_RAIL_PINS } from './workModel';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useIntentPrefetch, type IntentHandlers } from '@/hooks/useIntentPrefetch';
 import { railPrefetch } from '@/hooks/destinationPrefetch';
-
-/** Personal pins shown under the five destinations; the design caps it at seven. */
-const MAX_PINS = 7;
 
 /**
  * The item row recipe. 44px tall (rule 5) rather than the design's 32: the floor
@@ -127,7 +125,7 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
     agentsCount: 0,
   }).filter((item) => !isPathOff(item.to));
 
-  const visiblePins = (pins ?? []).slice(0, MAX_PINS);
+  const visiblePins = (pins ?? []).slice(0, MAX_RAIL_PINS);
 
   return (
     <aside
@@ -171,7 +169,18 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
 
       {!collapsed && visiblePins.length > 0 && (
         <nav aria-label="Pinned" className="mt-3 flex flex-col gap-0.5">
-          <div className="px-2.5 pb-1 pt-2 text-xs font-medium text-p1-text-3">Pinned</div>
+          <div className="flex min-h-11 items-center justify-between px-2.5 text-xs font-medium text-p1-text-3">
+            Pinned
+            {visiblePins.length > 1 && (
+              <Link
+                to={ARRANGE_PINS_PATH}
+                aria-label="Arrange pins"
+                className="-mr-2.5 flex h-11 items-center rounded-md px-2.5 text-p1-text-2 no-underline hover:bg-p1-surface-2 hover:text-p1-text-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-p1-focus"
+              >
+                Arrange
+              </Link>
+            )}
+          </div>
           {visiblePins.map((pin) => {
             const to =
               pin.kind === 'program'

@@ -761,6 +761,7 @@ describe('useCommandItems — tier assembly', () => {
         program_id: 'prog1',
         program_name: 'Platform',
         pinned_at: 'z',
+        position: null,
       },
     ];
     recentResults = [
@@ -791,6 +792,7 @@ describe('useCommandItems — tier assembly', () => {
         program_id: null,
         program_name: null,
         pinned_at: 'z',
+        position: null,
       },
     ];
     const { result } = renderHook(() => useCommandItems(true, 'port'));

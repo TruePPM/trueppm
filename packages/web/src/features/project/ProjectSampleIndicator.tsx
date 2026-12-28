@@ -36,6 +36,9 @@ import { useDemoMode } from '@/hooks/useDemoMode';
  * affordance on the very first screen. Hiding it is the same call
  * the demo marker and the shell makes for the whole indicator — nothing to explain because
  * there is nothing to click.
+ *
+ * The link also needs `can_open_program`: a project member who is not in the program
+ * would land on a page that refuses them (#558).
  */
 export function ProjectSampleIndicator({ projectId }: { projectId: string | null }) {
   const { data: project } = useProject(projectId ?? undefined);
@@ -77,7 +80,7 @@ export function ProjectSampleIndicator({ projectId }: { projectId: string | null
           </>
         ) : null}
       </span>
-      {program && !isDemoReadOnly ? (
+      {program && project.can_open_program ? (
         <Link
           to={`/programs/${program.id}`}
           className="underline hover:text-neutral-text-primary focus:outline-none

@@ -139,6 +139,23 @@ describe('useTogglePin — optimistic cache patching', () => {
     });
   });
 
+  it('inserts after the arranged pins, where the server will put it (ADR-1740)', async () => {
+    postMock.mockResolvedValue({ data: {} });
+    const qc = newClient();
+    qc.setQueryData(PINNED_KEY, [
+      { kind: 'project', id: 'first', name: 'First', position: 1 },
+      { kind: 'project', id: 'loose', name: 'Loose', position: null },
+    ]);
+
+    const { result } = renderHook(() => useTogglePin(), { wrapper: makeWrapper(qc) });
+    act(() => result.current.mutate({ kind: 'project', id: 'new', name: 'Newer', next: true }));
+
+    await waitFor(() => {
+      const cached = qc.getQueryData<{ id: string }[]>(PINNED_KEY);
+      expect(cached?.map((p) => p.id)).toEqual(['first', 'new', 'loose']);
+    });
+  });
+
   it('patches a project row keyed under its PROGRAM, not under ["projects"]', async () => {
     // useProgramProjects keys the Program → Projects tab as
     // ['programs', {programId}, 'projects'] — the owning program, not the

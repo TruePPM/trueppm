@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { setFeatureFlag } from '@/lib/featureFlags';
@@ -86,6 +86,49 @@ describe('WorkPage', () => {
     expect(screen.getByRole('treeitem', { name: 'Atlas' })).toHaveFocus();
     fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Atlas' }), { key: 'End' });
     expect(screen.getByRole('treeitem', { name: 'Solo' })).toHaveFocus();
+  });
+
+  it('heads a program the person cannot open with a treeitem that is not a link', () => {
+    model.current = {
+      ...ready,
+      rows: { pinned: [], programs: [{ ...programs[0], to: null }, programs[1]] },
+    };
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    const heading = screen.getByRole('treeitem', { name: 'Platform' });
+    expect(heading.tagName).toBe('DIV');
+    act(() => heading.focus());
+    fireEvent.keyDown(heading, { key: 'ArrowRight' });
+    expect(screen.getByRole('treeitem', { name: 'Atlas' })).toHaveFocus();
+  });
+
+  it('swaps the tree for the chosen grouping and remembers it', () => {
+    model.current = { ...ready, projects: [{ id: 'a', name: 'Atlas', programId: null }] };
+    const { unmount } = renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    const select = screen.getByRole('combobox', { name: 'Group by' });
+    expect(select).toHaveValue('program');
+    fireEvent.change(select, { target: { value: 'pinned' } });
+    expect(screen.queryByRole('tree')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Everything else · 1' })).toBeInTheDocument();
+    unmount();
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('combobox', { name: 'Group by' })).toHaveValue('pinned');
+  });
+
+  it("opens in arranging mode from the rail's link", () => {
+    model.current = {
+      ...ready,
+      rows: {
+        pinned: [
+          { key: 'pin:project:a', id: 'a', label: 'Atlas', to: '/projects/a' },
+          { key: 'pin:project:s', id: 's', label: 'Solo', to: '/projects/s' },
+        ],
+        programs,
+      },
+    };
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work?arrange=pins'] });
+    expect(screen.getByRole('button', { name: 'Move Solo up' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Done arranging pins' }));
+    expect(screen.queryByRole('button', { name: 'Move Solo up' })).toBeNull();
   });
 
   it('shows the skeleton, the retryable error, and the empty state', () => {

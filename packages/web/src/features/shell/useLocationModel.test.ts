@@ -40,7 +40,7 @@ vi.mock('@/hooks/useProgram', () => ({
 }));
 // The MEMBER-scoped program list. Mutable so a project member who is not a program
 // member can be modelled by dropping `prog-1` from it (#3469).
-let programsList: { id: string; name: string }[] = [];
+let programsList: { id: string; name: string; my_role?: number | null }[] = [];
 vi.mock('@/hooks/usePrograms', () => ({
   usePrograms: () => ({ data: programsList }),
 }));
@@ -271,5 +271,31 @@ describe('useLocationModel — project unavailable', () => {
     const { result } = renderHook(() => useLocationModel());
     expect(result.current.project).toBeNull();
     expect(result.current.leaf).toBe('Project unavailable');
+  });
+});
+
+/** A WORKSPACE program lists for everybody (ADR-1434), but its pages refuse a non-member. */
+describe('useLocationModel — WORKSPACE program the caller is not in (#558)', () => {
+  beforeEach(() => {
+    projectUnavailable = false;
+    programsList = [{ id: 'prog-1', name: 'Apollo', my_role: null }];
+    projectsList = [{ id: 'p1', name: 'Launch Site' }];
+  });
+
+  it('omits the program segment on a project route instead of linking to a refusal', () => {
+    projectId = 'p1';
+    programId = undefined;
+    pathname = '/projects/p1/board';
+    const { result } = renderHook(() => useLocationModel());
+    expect(result.current.program).toBeNull();
+    expect(result.current.project?.currentName).toBe('Launch Site');
+  });
+
+  it('keeps it on the program route itself, where the person already is', () => {
+    projectId = undefined;
+    programId = 'prog-1';
+    pathname = '/programs/prog-1/overview';
+    const { result } = renderHook(() => useLocationModel());
+    expect(result.current.program?.current?.name).toBe('Apollo');
   });
 });

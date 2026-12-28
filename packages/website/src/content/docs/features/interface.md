@@ -341,6 +341,29 @@ On a touch device the pin is always visible — you do not need to hover to find
 On a mouse, an unpinned row reveals its pin as you hover, and keyboard focus
 reveals it too.
 
+### Arranging your pins
+
+:::note[Ships in 0.5]
+Arranging pins will ship in 0.5, in [shell v2](#shell-v2-preview-behind-a-flag).
+In earlier releases pins are listed most recently pinned first.
+:::
+
+Until you arrange them, pins are listed most recently pinned first. To choose the order,
+select **Arrange** beside **Pinned** in the sidebar or on the **Work** page. Each pin
+will show **Move up** and **Move down**; select **Done** when you finish. Programs and
+projects share one order, so a project can sit above a program.
+
+- The buttons work with a mouse, by touch and from the keyboard. Focus stays on the
+  button as the row moves, and a screen reader announces the new position.
+- The order is saved to your account, so it is the same on every device.
+- A pin you add later goes to the end. Unpinning gives up the pin's place.
+- The sidebar shows your first seven pins. The Work page shows all of them.
+- You need a connection to change the order.
+
+The order also applies to the pins in the command palette. The classic sidebar keeps
+programs above projects and follows your order within each. The Programs directory
+keeps using the sort you choose there.
+
 ### Where pinned items appear
 
 On the Programs directory, pins are lifted into their own **Pinned** group above
@@ -356,8 +379,8 @@ away if you choose **Re-sort now** in the confirmation.
 
 A pin is **private to you**. It is a personal shortcut, not a signal about the
 project: pinning grants no access, changes nothing for anyone else, and no screen,
-export, or API response tells another person what you have pinned or how many
-people pinned a given project. Teammates cannot see your pins, and you cannot see
+export, or API response tells another person what you have pinned, what order you
+keep it in, or how many people pinned a given project. Teammates cannot see your pins, and you cannot see
 theirs.
 
 You can pin up to 100 items. Past that, unpin something before adding another —
@@ -541,6 +564,14 @@ Other changes you will notice with the flag on:
   the right and left arrows to expand or collapse a program, and Enter to open
   the item. It shows the same items in the same order as the flyout. With the
   flag off, `/work` sends you to the Programs list.
+- **Grouping on the Work page.** **Group by** will offer three choices, remembered in
+  your browser. **Program** is the tree. **Status** lists projects under Critical, At
+  risk, On track, Draft and No status, worst first. **Pinned** lists what you have not
+  pinned below your pins. Status and Pinned show each project's program and a pin
+  button on every row.
+- **Program names that tell you whether you can go there.** Being on a project does not
+  put you in its program. The Work page will list the project under its program's name
+  either way, and the name will be a link only if you are a member of the program.
 - **A bottom bar on every phone route.** Home, Inbox, a Log time button, Work
   and Search are always present — including on My Work, which previously had no
   navigation on a phone — and your account menu moves to the top bar. Inside a

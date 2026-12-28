@@ -1687,13 +1687,19 @@ function BrowseContent({
                   is what actually distinguishes them, so the sub-floor type went
                   rather than the tile (#3475). */}
               <ProgramIdentitySquare program={prog} size="md" />
-              <button
-                type="button"
-                onClick={() => go(programPath(prog, 'overview'))}
-                className="min-w-0 flex-1 truncate rounded-control text-left focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
-              >
-                {prog.name}
-              </button>
+              {/* A WORKSPACE program lists for everybody, but its pages refuse a
+                  non-member (`my_role: null`, ADR-1434), so it is a heading here (#558). */}
+              {prog.my_role === null ? (
+                <span className="min-w-0 flex-1 truncate">{prog.name}</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => go(programPath(prog, 'overview'))}
+                  className="min-w-0 flex-1 truncate rounded-control text-left focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
+                >
+                  {prog.name}
+                </button>
+              )}
               {/* Count hides on hover so the pin toggle can overlay this slot. */}
               <span className="tppm-mono shrink-0 text-xs text-chrome-text-secondary md:group-hover:hidden">
                 {countFor(prog.id)}

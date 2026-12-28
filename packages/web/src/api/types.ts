@@ -1160,7 +1160,8 @@ export interface AgentAuditVerify {
 
 /**
  * One entry from `GET /me/pinned/` — the caller's own pinned items,
- * projects and programs merged, most recently pinned first (#2390, ADR-0627).
+ * projects and programs merged, in the order they arranged them, then the rest most
+ * recently pinned first (#2390, ADR-0627, ADR-1740).
  *
  * `pinned_at` is exposed here and nowhere else: a recency timestamp on a shared
  * payload is what would let a pin be read as an engagement signal.
@@ -1175,6 +1176,8 @@ export interface PinnedItem {
   program_id: string | null;
   program_name: string | null;
   pinned_at: string;
+  /** The caller's own rank, 1 first. Null until they arrange their pins; owner-only like `pinned_at`. */
+  position: number | null;
 }
 
 /** What `GET /api/v1/resolve/` resolved a reference to (ADR-1237 §5). */

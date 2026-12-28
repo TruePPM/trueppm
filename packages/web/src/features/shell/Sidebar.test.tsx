@@ -578,6 +578,20 @@ describe('Sidebar rail — Tier 3 "Jump"', () => {
     expect(screen.queryByRole('button', { name: /Switch project/ })).not.toBeInTheDocument();
   });
 
+  it('names but does not link a WORKSPACE program the caller is not in (#558)', () => {
+    mockUsePrograms.mockReturnValue({
+      data: [
+        { ...DEFAULT_PROGRAMS[0], id: 'closed', name: 'Closed program', my_role: null },
+        { ...DEFAULT_PROGRAMS[0], id: 'open', name: 'Open program', my_role: 100 },
+      ],
+    });
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse projects and programs' }));
+    expect(screen.getByText('Closed program')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Closed program' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open program' })).toBeInTheDocument();
+  });
+
   it('closes the Browse switcher on Escape and returns focus to the trigger', () => {
     renderRail();
     const trigger = screen.getByRole('button', { name: 'Browse projects and programs' });

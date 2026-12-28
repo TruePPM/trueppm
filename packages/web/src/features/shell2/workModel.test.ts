@@ -50,3 +50,55 @@ describe('workRows tree metadata', () => {
     expect(rows[4].parentKey).toBeUndefined();
   });
 });
+
+describe('workRows — programs a person cannot open (#558)', () => {
+  const closed = {
+    id: 'p9',
+    name: 'Harbor',
+    programId: 'hidden',
+    programName: 'Port Program',
+    canOpenProgram: false,
+  };
+
+  it('still lists the project, under its program name as plain text', () => {
+    const { programs: rows } = workRows({ q: '', pins, programs, projects: [...projects, closed] });
+    const heading = rows.find((r) => r.label === 'Port Program');
+    expect(heading).toMatchObject({ kind: 'program', to: null });
+    expect(rows[rows.indexOf(heading!) + 1]).toMatchObject({
+      label: 'Harbor',
+      parentKey: heading!.key,
+    });
+  });
+
+  it('links a program the list missed when the server says it can be opened', () => {
+    const rows = workRows({
+      q: '',
+      pins,
+      programs,
+      projects: [{ ...closed, canOpenProgram: true }],
+    }).programs;
+    expect(rows.find((r) => r.label === 'Port Program')?.to).toBe('/programs/hidden/overview');
+  });
+
+  it('lists a project whose program name is withheld with the standalone ones', () => {
+    const { programs: rows } = workRows({
+      q: '',
+      pins,
+      programs: [],
+      projects: [{ ...closed, programName: null }],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ label: 'Harbor', kind: 'project' });
+    expect(rows[0].parentKey).toBeUndefined();
+  });
+
+  it('does not link a WORKSPACE program the caller is not in', () => {
+    const { programs: rows } = workRows({
+      q: '',
+      pins,
+      programs: [{ ...programs[0], my_role: null }],
+      projects,
+    });
+    expect(rows[0]).toMatchObject({ label: 'Platform Modernization', to: null });
+  });
+});

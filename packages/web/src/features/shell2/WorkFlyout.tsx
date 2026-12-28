@@ -195,15 +195,24 @@ export function WorkFlyout({ item, intent }: { item: RailItem; intent?: IntentHa
                     {q.trim() ? 'Nothing matches.' : 'No programs or projects yet.'}
                   </p>
                 ) : (
-                  rows.programs.map((r) => (
-                    <Link
-                      key={r.key}
-                      to={r.to}
-                      className={`${ROW_LINK} ${r.indent ? 'pl-7 text-p1-text-2' : 'font-medium text-p1-text-1'}`}
-                    >
-                      <span className="truncate">{r.label}</span>
-                    </Link>
-                  ))
+                  rows.programs.map((r) =>
+                    r.to === null ? (
+                      <div
+                        key={r.key}
+                        className="flex h-11 items-center px-2.5 text-sm font-medium text-p1-text-2"
+                      >
+                        <span className="truncate">{r.label}</span>
+                      </div>
+                    ) : (
+                      <Link
+                        key={r.key}
+                        to={r.to}
+                        className={`${ROW_LINK} ${r.indent ? 'pl-7 text-p1-text-2' : 'font-medium text-p1-text-1'}`}
+                      >
+                        <span className="truncate">{r.label}</span>
+                      </Link>
+                    ),
+                  )
                 )}
               </div>
               <Link
