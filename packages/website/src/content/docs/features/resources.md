@@ -60,6 +60,10 @@ week to reach the name.
 The record will also show the person's [hourly rate](/features/cost-model/#people--rates),
 read-only, to workspace admins and Rate editors.
 
+When you type a job role in 0.5, both here and in the add form, TruePPM will suggest the roles
+already in use, so one role is not spelled two ways in cost by role. You can still type a new
+one.
+
 :::note[Ships in 0.5]
 The person links ship in 0.5. In the current release you find a person by searching the Directory.
 :::

@@ -11,6 +11,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { MyRateEditorGrant } from '@/hooks/useCurrentUser';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { formatHours, formatMoney } from '@/lib/formatMoney';
+import { jobRolesInUse } from '../jobRoles';
 import { PersonLink } from '../PersonLink';
 import { usePersonLinks } from '../usePersonLinks';
 import { GrantOnDesktopNote } from './GrantOnDesktopNote';
@@ -24,6 +25,11 @@ import {
 } from './useRates';
 
 const CHIP = `inline-flex h-11 items-center gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 aria-pressed:border-p1-brand aria-pressed:bg-p1-brand-tint ${FOCUS_RING}`;
+
+const FIELD = `h-11 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 ${FOCUS_RING}`;
+/** Job role filter values: `''` is every role, and a role is prefixed so it can't collide. */
+const NO_ROLE = 'none';
+const roleValue = (role: string) => (role.trim() ? `role:${role.trim()}` : NO_ROLE);
 
 export interface RatesPanelProps {
   isAdmin: boolean;
@@ -40,6 +46,9 @@ export interface RatesPanelProps {
 export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
   const phone = useBreakpoint() === 'sm';
   const [missingOnly, setMissingOnly] = useState(false);
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   // "Edit in Rates" on a Directory record names the person (#5590). Read on mount:
   // the filters start clear, so none of them can hide that row.
   const [params] = useSearchParams();
@@ -73,14 +82,34 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
 
   const { currency } = coverage.data;
   const missing = rowsQuery.data.filter((r) => r.cost_rate == null);
-  // A row being edited stays put even if a refetch gives it a rate mid-edit.
-  const rows = missingOnly
-    ? rowsQuery.data.filter((r) => r.cost_rate == null || r.id === editingId)
-    : rowsQuery.data;
+  const needle = search.trim().toLocaleLowerCase();
+  const matches = (r: RateRow) =>
+    r.name.toLocaleLowerCase().includes(needle) && (role === '' || roleValue(r.job_role) === role);
+  // A row being edited stays put, whatever the filters or a refetch now say about it.
+  const rows = rowsQuery.data.filter(
+    (r) => r.id === editingId || (matches(r) && (!missingOnly || r.cost_rate == null)),
+  );
   const editing = rowsQuery.data.find((r) => r.id === editingId);
+  const filtering = needle !== '' || role !== '';
+  const roles = jobRolesInUse(rowsQuery.data).map((name) => ({
+    value: roleValue(name),
+    label: name,
+  }));
+  if (role === NO_ROLE || rowsQuery.data.some((r) => !r.job_role.trim())) {
+    roles.push({ value: NO_ROLE, label: 'No role set' });
+  }
+  // Keep the chosen role listed after the last person leaves it.
+  if (role !== '' && !roles.some((o) => o.value === role)) {
+    roles.push({ value: role, label: role.slice('role:'.length) });
+  }
 
   const close = () => {
-    returnFocusTo.current = editingId;
+    if (editing && !matches(editing)) {
+      // Filtered out while it was open: the row goes, so its button can't take focus.
+      searchRef.current?.focus();
+    } else {
+      returnFocusTo.current = editingId;
+    }
     setEditingId(null);
   };
   const onSaved = (row: RateRow, change: RateChange) => {
@@ -127,6 +156,28 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
       {!isAdmin && grant && <GrantBanner grant={grant} />}
       <CoverageLine coverage={coverage.data} />
       <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={searchRef}
+          type="search"
+          aria-label="Search by name"
+          placeholder="Search by name…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className={`${FIELD} w-full sm:w-56`}
+        />
+        <select
+          aria-label="Job role"
+          value={role}
+          onChange={(e) => setRole(e.target.value)}
+          className={`${FIELD} w-full min-w-0 sm:w-auto sm:max-w-xs`}
+        >
+          <option value="">All job roles</option>
+          {roles.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
         <button
           ref={filterRef}
           type="button"
@@ -153,11 +204,18 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
       {target && !rowsQuery.isFetching && !rowsQuery.data.some((r) => r.id === target) && (
         <p className="m-0 text-sm text-p1-text-2">The person you opened isn’t in this list.</p>
       )}
+      {filtering && rows.length > 0 && (
+        <p role="status" className="m-0 text-xs text-p1-text-2">
+          Showing {rows.length} of {rowsQuery.data.length} people.
+        </p>
+      )}
       {rows.length === 0 ? (
-        <p className="m-0 text-sm text-p1-text-2">
-          {missingOnly
-            ? 'Nobody is missing a rate.'
-            : 'No one is in the Directory yet. Add people there, then set their rates here.'}
+        <p role={filtering ? 'status' : undefined} className="m-0 text-sm text-p1-text-2">
+          {filtering
+            ? 'No people match these filters.'
+            : missingOnly
+              ? 'Nobody is missing a rate.'
+              : 'No one is in the Directory yet. Add people there, then set their rates here.'}
         </p>
       ) : phone ? (
         <ul aria-label="Rates" className="m-0 flex list-none flex-col p-0">

@@ -7,7 +7,6 @@ export const GRANTS_PATH = `${PEOPLE_PATH}?view=grants`;
 /** "What if we hire one more", opened from Capacity. Its inputs live in the query. */
 export const WHAT_IF_PATH = `${PEOPLE_PATH}/what-if`;
 
-
 /**
  * One person's Directory record. With `shell_v2` off, `/people` redirects to
  * `/resources` and drops the query, so the flag-off link goes there directly.

@@ -25,6 +25,7 @@ import { CapacityInput } from '@/features/roster/CapacityInput';
 import { SkillCombobox } from '@/features/roster/SkillCombobox';
 import { ResourceAssignmentsSection } from './ResourceAssignmentsSection';
 import { ResourceRateField } from './ResourceRateField';
+import { JobRoleInput } from './JobRoleInput';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { PROFICIENCY_LABEL } from '@/types';
@@ -204,9 +205,8 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
         </Field>
 
         <Field label="Job role" htmlFor="resource-job-role">
-          <input
+          <JobRoleInput
             id="resource-job-role"
-            type="text"
             value={jobRole}
             onChange={(e) => setJobRole(e.target.value)}
             disabled={resource.isDeleted || !canEdit}
@@ -581,9 +581,8 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
         </Field>
 
         <Field label="Job role" htmlFor="create-resource-job-role">
-          <input
+          <JobRoleInput
             id="create-resource-job-role"
-            type="text"
             value={jobRole}
             onChange={(e) => setJobRole(e.target.value)}
             placeholder="e.g. Senior Engineer"

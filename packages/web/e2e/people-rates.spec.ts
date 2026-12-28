@@ -257,6 +257,20 @@ test.describe('People rates, desktop', () => {
     await expect(page.getByRole('button', { name: 'Edit rate for Jon, $104.00/h' })).toBeFocused();
   });
 
+  test('Rates is searched by name and filtered by job role', async ({ page }) => {
+    await setup(page, { viewer: 'admin' });
+    await page.goto('/people?view=rates');
+    await page.getByRole('searchbox', { name: 'Search by name' }).fill('die');
+    await expect(page.getByRole('link', { name: 'Jon', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Diego' })).toBeVisible();
+
+    await page.getByRole('searchbox', { name: 'Search by name' }).fill('');
+    await page.getByRole('combobox', { name: 'Job role' }).selectOption({ label: 'QA' });
+    await expect(page.getByRole('link', { name: 'Diego' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Missing rate · 1' }).click();
+    await expect(page.getByText('No people match these filters.')).toBeVisible();
+  });
+
   test('an admin grants and revokes Rate editor', async ({ page }, testInfo) => {
     await setup(page, { viewer: 'admin' });
     await page.goto('/people?view=grants');

@@ -233,6 +233,12 @@ With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag)
 A rate has no start date. A new rate re-prices hours already logged, in any period.
 
 - **Missing rate · N** shows only the people with no rate.
+- In 0.5, **Search by name** and the **Job role** filter will narrow the list, and combine with **Missing rate**. **No role set** finds people without a job role.
+
+:::note[Ships in 0.5]
+The name search and job role filter ship in 0.5.
+:::
+
 - **Priced hours** says how many of the workspace's logged project hours have a rate. The rest are in no cost figure.
 - **Show deactivated** (workspace admins only) adds deactivated people, whose past hours still need a rate.
 

@@ -54,9 +54,13 @@ const ROWS = 'resource-rates';
 const COVERAGE = 'rate-coverage';
 const GRANTS = 'rate-editor-grants';
 
-/** Every catalog resource with its rate. `includeDeactivated` works for workspace admins only. */
-export function useRateRows(includeDeactivated: boolean) {
+/**
+ * Every catalog resource with its rate. `includeDeactivated` works for workspace admins only.
+ * Also the source of job role suggestions, which is why `enabled` exists.
+ */
+export function useRateRows(includeDeactivated: boolean, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [ROWS, { includeDeactivated }],
     queryFn: () =>
       fetchAllPages<RateRow>('/resources/', {

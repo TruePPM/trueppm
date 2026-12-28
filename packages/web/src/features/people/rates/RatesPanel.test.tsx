@@ -124,6 +124,50 @@ describe('RatesPanel', () => {
     });
   });
 
+  it('combines name search, job role and Missing rate (#5591)', async () => {
+    const user = userEvent.setup();
+    render();
+    const search = await screen.findByRole('searchbox', { name: 'Search by name' });
+    const role = screen.getByRole('combobox', { name: 'Job role' });
+    expect(
+      within(role)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['All job roles', 'Backend', 'QA', 'No role set']);
+
+    await user.type(search, 'jo');
+    expect(screen.getByText('Jon')).toBeInTheDocument();
+    expect(screen.queryByText('Wei')).toBeNull();
+    expect(screen.getByText('Showing 1 of 3 people.')).toBeInTheDocument();
+
+    // Jon has a rate, so adding Missing rate empties the list without claiming all are rated.
+    await user.click(screen.getByRole('button', { name: 'Missing rate · 2' }));
+    expect(screen.getByText('No people match these filters.')).toBeInTheDocument();
+    expect(screen.queryByText('Nobody is missing a rate.')).toBeNull();
+
+    await user.clear(search);
+    await user.selectOptions(role, 'QA');
+    expect(screen.getByText('Wei')).toBeInTheDocument();
+    expect(screen.queryByText('Diego')).toBeNull();
+
+    await user.selectOptions(role, 'No role set');
+    expect(screen.getByText('No people match these filters.')).toBeInTheDocument();
+  });
+
+  it('keeps the edited row while filters exclude it, then hands focus to the search', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: /Edit rate for Jon/ }));
+    const search = screen.getByRole('searchbox', { name: 'Search by name' });
+    await user.type(search, 'wei');
+    const box = screen.getByRole('textbox', { name: 'Hourly rate (USD)' });
+    expect(screen.getByText('Jon')).toBeInTheDocument();
+    box.focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('Jon')).toBeNull();
+    expect(search).toHaveFocus();
+  });
+
   it('filters to missing rates from the chip', async () => {
     render();
     const chip = await screen.findByRole('button', { name: 'Missing rate · 2' });

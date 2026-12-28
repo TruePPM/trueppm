@@ -788,3 +788,45 @@ describe('ResourceDetailPanel — hourly rate (#5590)', () => {
     expect(screen.queryByText(/85/)).toBeNull();
   });
 });
+
+describe('ResourceDetailPanel — job role suggestions (#5591)', () => {
+  const inUse = [
+    { id: 'a', job_role: 'Senior Engineer' },
+    { id: 'b', job_role: ' Senior Engineer ' },
+    { id: 'c', job_role: '' },
+    { id: 'd', job_role: 'Analyst' },
+  ];
+
+  beforeEach(() => {
+    const base = getMock.getMockImplementation()!;
+    getMock.mockImplementation((url: string, config?: { params?: { search?: string } }) =>
+      url === '/resources/'
+        ? Promise.resolve(paginated(inUse))
+        : (base(url, config) as Promise<unknown>),
+    );
+  });
+
+  const suggestions = (input: HTMLElement) =>
+    [...(input as HTMLInputElement).list!.options].map((o) => o.value);
+
+  it('reads the catalog only on focus, then suggests each role once', async () => {
+    renderPanel();
+    const input = screen.getByLabelText('Job role');
+    expect(getMock).not.toHaveBeenCalledWith('/resources/', expect.anything());
+    fireEvent.focus(input);
+    await waitFor(() => expect(input).toHaveAttribute('list'));
+    expect(suggestions(input)).toEqual(['Analyst', 'Senior Engineer']);
+    // A role nobody has yet is still just text.
+    fireEvent.change(input, { target: { value: 'Data Scientist' } });
+    expect(input).toHaveValue('Data Scientist');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  });
+
+  it('suggests on the create form too', async () => {
+    renderCreate();
+    const input = screen.getByLabelText('Job role');
+    fireEvent.focus(input);
+    await waitFor(() => expect(input).toHaveAttribute('list'));
+    expect(suggestions(input)).toEqual(['Analyst', 'Senior Engineer']);
+  });
+});
