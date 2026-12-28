@@ -12,12 +12,13 @@
 // where `kind` is one of
 //   "retry-pass"  a test failed then passed on a Playwright retry (check-flaky)
 //   "job-retry"   a CI job has both a failed and a success run for one sha
-//   "repeat-fail" a test failed under --repeat-each (reserved for #3547)
+//   "repeat-fail" a test failed under --repeat-each (the nightly flake hunt)
 // Entries are de-duplicated on (kind, sha, pipeline, job, test), so re-running a
 // recorder never double-counts. See docs/harness/flaky-ledger.md.
 //
 // Modes (all fail-soft: a ledger problem must never red a pipeline):
 //   record-report <flaky-report.json> <ledger.jsonl>   tests that passed on retry
+//   record-repeat <flake-hunt-report.json> <ledger.jsonl>   tests that failed under repeat
 //   scan-retries  <ledger.jsonl>                       job-level retries, via the
 //                                                      GitLab jobs API (env-driven)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -68,6 +69,38 @@ export function entriesFromReport(report, ctx) {
     test: f.title,
     file: f.file,
   }));
+}
+
+/** Ledger entries for every test that failed in a `--repeat-each --retries=0` run. */
+export function entriesFromRepeatReport(report, ctx) {
+  const failed = [];
+  const visit = (suite, titlePath) => {
+    const here = suite.title ? [...titlePath, suite.title] : titlePath;
+    for (const spec of suite.specs ?? []) {
+      // `unexpected` alone also covers a run cut off by --global-timeout, so
+      // require a real failed or timed-out attempt.
+      const bad = (spec.tests ?? []).some(
+        (t) =>
+          t.status === 'unexpected' &&
+          (t.results ?? []).some((r) => r.status === 'failed' || r.status === 'timedOut'),
+      );
+      if (bad) {
+        failed.push({
+          schema: SCHEMA,
+          kind: 'repeat-fail',
+          date: ctx.date,
+          sha: ctx.sha,
+          pipeline: ctx.pipeline,
+          job: ctx.job,
+          test: [...here, spec.title].filter(Boolean).join(' › '),
+          file: spec.file ?? suite.file ?? '(unknown)',
+        });
+      }
+    }
+    for (const child of suite.suites ?? []) visit(child, here);
+  };
+  for (const suite of report.suites ?? []) visit(suite, []);
+  return failed;
 }
 
 /**
@@ -127,7 +160,7 @@ async function scanRetries(ledgerPath) {
   for (const e of added) console.warn(`  job-level retry: ${e.job} @ ${e.sha.slice(0, 8)} (pipeline ${e.pipeline})`);
 }
 
-function recordReport(reportPath, ledgerPath) {
+function recordReport(reportPath, ledgerPath, kind = 'retry-pass') {
   if (!existsSync(reportPath)) {
     console.log(`flaky-ledger: no report at ${reportPath} — nothing to record.`);
     return;
@@ -138,18 +171,20 @@ function recordReport(reportPath, ledgerPath) {
     pipeline: Number(process.env.CI_PIPELINE_ID ?? 0),
     job: process.env.CI_JOB_NAME ?? 'local',
   };
-  const fresh = entriesFromReport(JSON.parse(readFileSync(reportPath, 'utf-8')), ctx);
+  const extract = kind === 'repeat-fail' ? entriesFromRepeatReport : entriesFromReport;
+  const fresh = extract(JSON.parse(readFileSync(reportPath, 'utf-8')), ctx);
   const { merged, added } = mergeLedger(load(ledgerPath), fresh);
   save(ledgerPath, merged);
-  console.log(`flaky-ledger: recorded ${added.length} retry-pass entr${added.length === 1 ? 'y' : 'ies'}; ledger has ${merged.length}.`);
+  console.log(`flaky-ledger: recorded ${added.length} ${kind} entr${added.length === 1 ? 'y' : 'ies'}; ledger has ${merged.length}.`);
 }
 
 async function main(argv) {
   const [mode, a, b] = argv;
   try {
     if (mode === 'record-report') recordReport(a, b);
+    else if (mode === 'record-repeat') recordReport(a, b, 'repeat-fail');
     else if (mode === 'scan-retries') await scanRetries(a);
-    else console.error('usage: flaky-ledger.mjs record-report <report> <ledger> | scan-retries <ledger>');
+    else console.error('usage: flaky-ledger.mjs record-report|record-repeat <report> <ledger> | scan-retries <ledger>');
   } catch (err) {
     console.warn(`flaky-ledger: ${err.message} — ledger not updated (non-fatal).`);
   }

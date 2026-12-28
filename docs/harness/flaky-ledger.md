@@ -1,6 +1,6 @@
-# Flake detection harness: ledger, MR soak, semgrep freshness
+# Flake detection harness: ledger, MR soak, nightly flake hunt, semgrep freshness
 
-Three CI additions that turn silent failure modes into recorded or loud ones.
+Four CI additions that turn silent failure modes into recorded or loud ones.
 
 ## `web:e2e:soak` (#2753)
 
@@ -9,7 +9,24 @@ lists them via `scripts/ci/changed-e2e-specs.sh`) with `--repeat-each=5
 --workers=8 --retries=0`. Both exposing variables are deliberate: repetition
 alone did not reproduce #2752, CPU contention did. `--retries=0` because a retry
 would convert a 1-of-5 failure into a pass. Blocking. It does not cover an
-unchanged spec destabilized by a source change; that is the nightly run in #3547.
+unchanged spec destabilized by a source change; `web:e2e:flake-hunt` does.
+
+## `web:e2e:flake-hunt` (#3547)
+
+Scheduled only (the `SONAR_SCHEDULED` nightly), `allow_failure`, 45-minute job
+timeout. `packages/web/scripts/flake-hunt.mjs` picks every fourth spec file,
+starting at (days since the epoch) mod 4, so all files are hunted every four
+nights, prints the list, and runs them with `--repeat-each=3 --workers=10
+--retries=0 --global-timeout` 35 minutes. JUnit and JSON reports are artifacts.
+`web:flaky-ledger` turns the JSON report into `repeat-fail` entries. Run one
+locally with `cd packages/web && node scripts/flake-hunt.mjs e2e/<spec>.spec.ts`
+(build first).
+
+Expect findings on the first runs; triage them before any threshold is turned on.
+Unproven until the first nightly: that the slice fits the time budget on the
+runner, and the artifact hand-over to `web:flaky-ledger`. A run cut off by the
+global timeout records only the tests that really failed, and the files it never
+reached wait four nights.
 
 ## Flaky ledger (#2754)
 
@@ -35,7 +52,8 @@ One JSON object per line:
   "test": "optional title path", "file": "optional spec path" }
 ```
 
-`repeat-fail` is reserved for the nightly `--repeat-each` run. A new writer
+`repeat-fail` is written by `flaky-ledger.mjs record-repeat` from the nightly
+`--repeat-each` run. A new writer
 should import `mergeLedger` / `parseLedger` from `flaky-ledger.mjs` and append to
 the same artifact rather than creating a second one. Entries de-duplicate on
 `(kind, sha, pipeline, job, test)`.

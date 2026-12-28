@@ -5703,7 +5703,7 @@ web:e2e:soak:
   # to refuse. Blocking: a spec that cannot survive 5 runs is not ready to merge.
   #
   # Scope is the diff only. A source change that destabilizes an UNCHANGED spec is
-  # not covered; that is the proactive nightly run in #3547. Runs on MR pipelines
+  # not covered; web:e2e:flake-hunt (nightly) covers that. Runs on MR pipelines
   # only, so it cannot be exercised on main; an MR that edits no spec file does
   # not create it at all.
   stage: test
@@ -5735,6 +5735,51 @@ web:e2e:soak:
       echo "Soaking: $specs"
       # shellcheck disable=SC2086 -- word-splitting the newline-separated list is intended
       npx playwright test $specs --repeat-each=5 --workers=8 --retries=0 --reporter=line
+
+web:e2e:flake-hunt:
+  # The proactive half of the flake ledger (#3547): web:e2e:soak covers only the
+  # specs an MR touches, so an unchanged spec with a latent race is found when it
+  # reds main. Each night this re-runs one quarter of the spec files three times
+  # with retries off and more workers than the 4-core runner has cores (#2752
+  # needed contention, not repetition alone). The quarter rotates by date, so
+  # every spec is hunted every four nights; the job log lists tonight's files.
+  # Selection and flags: packages/web/scripts/flake-hunt.mjs.
+  #
+  # allow_failure: a finding is inventory to triage, and must not be confused
+  # with another failure on the shared nightly. --global-timeout (35m) ends
+  # Playwright before the job timeout so the report and artifacts still exist.
+  # web:flaky-ledger records the failures; there is one ledger.
+  #
+  # Scheduled only, so no MR pipeline runs it. Unproven until the first nightly:
+  # that a quarter of the suite fits the budget, what the runner's real core
+  # count is, and the hand-over of the report to web:flaky-ledger.
+  stage: test
+  image: $CI_REGISTRY_IMAGE/playwright-base:$PLAYWRIGHT_BASE_TAG
+  needs:
+    - job: ci:mirror-playwright-base
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+  allow_failure: true
+  timeout: 45m
+  cache:
+    <<: *web-cache
+    policy: pull
+  before_script:
+    - *retry-fn
+    - cd packages/web
+    - retry npm ci --prefer-offline --no-audit --no-fund --quiet
+  script:
+    - npm run build
+    - node scripts/flake-hunt.mjs
+  artifacts:
+    when: always
+    paths:
+      - packages/web/flake-hunt-report.json
+      - packages/web/flake-hunt-junit.xml
+    reports:
+      junit: packages/web/flake-hunt-junit.xml
+    expire_in: 14 days
 
 web:e2e:report:
   # Stitches the per-shard blob reports into one HTML report. Runs even when a
@@ -5786,8 +5831,8 @@ web:flaky-ledger:
   # a job-level retry — the same job failed and then succeeded for one sha (#2754).
   # Both land in one append-only JSONL ledger, carried between pipelines by
   # downloading the previous main run's artifact (artifacts are per-pipeline, so
-  # there is no other place for it to live). Schema and the contract the nightly
-  # --repeat-each run (#3547) must follow: docs/harness/flaky-ledger.md.
+  # there is no other place for it to live). It also records the failures of the
+  # nightly web:e2e:flake-hunt run. Schema: docs/harness/flaky-ledger.md.
   #
   # main-only and fail-soft (allow_failure + the script never exits non-zero): a
   # ledger problem must never red the merge train. Because it is main-only it can
@@ -5807,6 +5852,9 @@ web:flaky-ledger:
     - job: web:e2e:report
       artifacts: true
       optional: true
+    - job: web:e2e:flake-hunt
+      artifacts: true
+      optional: true
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
   allow_failure: true
@@ -5817,6 +5865,7 @@ web:flaky-ledger:
         "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/main/raw/packages/web/flaky-ledger.jsonl?job=web:flaky-ledger" \
         || { echo "No prior ledger (first run, or expired); starting empty."; : > flaky-ledger.jsonl; }
     - CI_JOB_NAME=web:e2e:report node scripts/flaky-ledger.mjs record-report flaky-report.json flaky-ledger.jsonl
+    - CI_JOB_NAME=web:e2e:flake-hunt node scripts/flaky-ledger.mjs record-repeat flake-hunt-report.json flaky-ledger.jsonl
     - node scripts/flaky-ledger.mjs scan-retries flaky-ledger.jsonl
   artifacts:
     when: always

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectJobRetries,
+  entriesFromRepeatReport,
   entriesFromReport,
   mergeLedger,
   parseLedger,
@@ -21,6 +22,33 @@ describe('detectJobRetries', () => {
     expect(detectJobRetries([job('a', 'failed')], 'd')).toEqual([]);
     expect(detectJobRetries([job('a', 'success')], 'd')).toEqual([]);
     expect(detectJobRetries([job('a', 'failed', 's1'), job('a', 'success', 's2')], 'd')).toEqual([]);
+  });
+});
+
+describe('entriesFromRepeatReport', () => {
+  const spec = (title, status, result) => ({ title, file: 'f.spec.ts', tests: [{ status, results: [{ status: result }] }] });
+
+  it('records failed and timed-out repeats once each, and nothing else', () => {
+    const report = {
+      suites: [
+        {
+          title: 'f.spec.ts',
+          specs: [
+            spec('broke', 'expected', 'passed'),
+            spec('broke', 'unexpected', 'failed'),
+            spec('broke', 'unexpected', 'failed'),
+            spec('slow', 'unexpected', 'timedOut'),
+            spec('cut off', 'unexpected', 'interrupted'),
+            spec('fine', 'expected', 'passed'),
+          ],
+        },
+      ],
+    };
+    const { added } = mergeLedger([], entriesFromRepeatReport(report, ctx));
+    expect(added.map((e) => [e.kind, e.test])).toEqual([
+      ['repeat-fail', 'f.spec.ts › broke'],
+      ['repeat-fail', 'f.spec.ts › slow'],
+    ]);
   });
 });
 

@@ -10,3 +10,7 @@ vite.config.d.ts
 vite.config.js
 vitest.config.d.ts
 vitest.config.js
+
+# Nightly flake hunt output (#3547)
+flake-hunt-report.json
+flake-hunt-junit.xml
