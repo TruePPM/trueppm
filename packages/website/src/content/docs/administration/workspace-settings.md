@@ -796,9 +796,10 @@ a selection of programs in one atomic call.
    - **Iteration label** — the program's iteration-container label; **Reset to inherited**
      clears the override so the program inherits the workspace default again.
    - **Slip propagation** — what each program does when a cross-project dependency slips:
-     **No action**, **Warn only**, or **Block & escalate**.
-   - **Escalation days** — how long a cross-project slip may persist before escalation
-     (1–30 days).
+     **No action**, **Warn only**, or **Block new links**. See
+     [Program risk policy](/features/settings/program-risk-policy/).
+   - **Slip threshold** — how many days behind its baseline a predecessor must be to
+     count as slipping (1–30 days).
 3. Apply. The change is **all-or-nothing** across the selected rows and bumps each
    program's `server_version`. A selection can touch at most **200** programs per call.
 

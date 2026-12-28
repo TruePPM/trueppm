@@ -5990,6 +5990,43 @@
                     "409": {
                         "description": "``conflict``: the request lost a PostgreSQL deadlock to a concurrent change and was rolled back with nothing saved. Retry it."
                     },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "cross_project_slip_blocked"
+                                                    ],
+                                                    "x-trueppm-enum": "open"
+                                                },
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "threshold_days": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "detail",
+                                                "threshold_days"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The two tasks are in different projects, the program's slip policy is ``block``, and the predecessor is at least ``threshold_days`` behind its active baseline. The body never names the predecessor or its dates. Nothing was changed."
+                    },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
                         "content": {
@@ -6038,9 +6075,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -6243,6 +6277,43 @@
                     "409": {
                         "description": "``conflict``: the request lost a PostgreSQL deadlock to a concurrent change and was rolled back with nothing saved. Retry it."
                     },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "cross_project_slip_blocked"
+                                                    ],
+                                                    "x-trueppm-enum": "open"
+                                                },
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "threshold_days": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "detail",
+                                                "threshold_days"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The two tasks are in different projects, the program's slip policy is ``block``, and the predecessor is at least ``threshold_days`` behind its active baseline. The body never names the predecessor or its dates. Nothing was changed."
+                    },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
                         "content": {
@@ -6291,9 +6362,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -6399,6 +6467,43 @@
                     "409": {
                         "description": "``conflict``: the request lost a PostgreSQL deadlock to a concurrent change and was rolled back with nothing saved. Retry it."
                     },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "cross_project_slip_blocked"
+                                                    ],
+                                                    "x-trueppm-enum": "open"
+                                                },
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "threshold_days": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "detail",
+                                                "threshold_days"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The two tasks are in different projects, the program's slip policy is ``block``, and the predecessor is at least ``threshold_days`` behind its active baseline. The body never names the predecessor or its dates. Nothing was changed."
+                    },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
                         "content": {
@@ -6447,9 +6552,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -6659,6 +6761,43 @@
                         },
                         "description": "The dependency is not pending acceptance — it has already been accepted or rejected. The body is a JSON **array** of messages, not an object: ``_resolve_pending`` raises ``ValidationError`` on a bare string and DRF wraps a string detail in a list (#3319)."
                     },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "cross_project_slip_blocked"
+                                                    ],
+                                                    "x-trueppm-enum": "open"
+                                                },
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "threshold_days": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "detail",
+                                                "threshold_days"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The two tasks are in different projects, the program's slip policy is ``block``, and the predecessor is at least ``threshold_days`` behind its active baseline. The body never names the predecessor or its dates. Nothing was changed."
+                    },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
                         "content": {
@@ -6674,9 +6813,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -97956,12 +98092,18 @@
                 "description": "GET/PATCH payload for ``/api/v1/programs/{id}/risk-policy/`` (#529).\n\nWraps the two ``risk_*`` columns on Program. Both fields are partial-\nupdatable. Enum and range are enforced server-side so the UI can stay\nthin — DRF's ``ChoiceField`` rejects unknown values; the explicit\n``min_value``/``max_value`` mirror the model-level validators so a\nwell-formed PATCH never reaches the database with an out-of-range int.",
                 "properties": {
                     "slip_propagation": {
-                        "$ref": "#/components/schemas/SlipPropagationEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SlipPropagationEnum"
+                            }
+                        ],
+                        "description": "What the program does when a cross-project link's predecessor is slipping. none: nothing is measured or shown. warn: links are allowed and the overview counts the ones waiting on a slipping task. block: as warn, and creating or accepting a link onto a slipping predecessor is refused with 422 cross_project_slip_blocked. Existing links are never removed.\n\n* `none` - No action\n* `warn` - Warn only\n* `block` - Block & escalate"
                     },
                     "escalation_days": {
                         "type": "integer",
                         "maximum": 30,
-                        "minimum": 1
+                        "minimum": 1,
+                        "description": "How many calendar days behind its active baseline a predecessor's forecast finish must be to count as slipping."
                     }
                 }
             },
@@ -102517,12 +102659,18 @@
                 "description": "GET/PATCH payload for ``/api/v1/programs/{id}/risk-policy/`` (#529).\n\nWraps the two ``risk_*`` columns on Program. Both fields are partial-\nupdatable. Enum and range are enforced server-side so the UI can stay\nthin — DRF's ``ChoiceField`` rejects unknown values; the explicit\n``min_value``/``max_value`` mirror the model-level validators so a\nwell-formed PATCH never reaches the database with an out-of-range int.",
                 "properties": {
                     "slip_propagation": {
-                        "$ref": "#/components/schemas/SlipPropagationEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SlipPropagationEnum"
+                            }
+                        ],
+                        "description": "What the program does when a cross-project link's predecessor is slipping. none: nothing is measured or shown. warn: links are allowed and the overview counts the ones waiting on a slipping task. block: as warn, and creating or accepting a link onto a slipping predecessor is refused with 422 cross_project_slip_blocked. Existing links are never removed.\n\n* `none` - No action\n* `warn` - Warn only\n* `block` - Block & escalate"
                     },
                     "escalation_days": {
                         "type": "integer",
                         "maximum": 30,
-                        "minimum": 1
+                        "minimum": 1,
+                        "description": "How many calendar days behind its active baseline a predecessor's forecast finish must be to count as slipping."
                     }
                 },
                 "required": [
@@ -102853,6 +103001,11 @@
                         "type": "string",
                         "readOnly": true,
                         "description": "Accepted dependencies, counted once per link, whose predecessor and successor sit in two different projects of this program that you are a member of. Pending proposals and links that leave the program are not counted."
+                    },
+                    "slipping_cross_project_link_count": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Of the accepted cross-project links between projects you are a member of, those whose unfinished predecessor is forecast to finish later than its active baseline by at least the program's slip threshold, and whose successor is not done. Null when the program's slip policy is No action."
                     },
                     "critical_project": {
                         "type": "string",
@@ -103309,13 +103462,20 @@
                         "type": "integer",
                         "readOnly": true,
                         "description": "Accepted dependencies whose predecessor and successor sit in two different projects of this program."
+                    },
+                    "slipping_cross_project_link_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Of the accepted cross-project links between projects you are a member of, those whose unfinished predecessor is forecast to finish later than its active baseline by at least the program's slip threshold, and whose successor is not done. Null when the program's slip policy is No action."
                     }
                 },
                 "required": [
                     "cross_project_link_count",
                     "open_risk_count",
                     "projects_in_scope_count",
-                    "projects_on_track"
+                    "projects_on_track",
+                    "slipping_cross_project_link_count"
                 ]
             },
             "ProgramSchedule": {
@@ -123666,7 +123826,7 @@
                                 "$ref": "#/components/schemas/TaskBulkRefusalCodeEnum"
                             }
                         ],
-                        "description": "Stable machine code, from a closed set (#3037). Retrying the identical row is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`; it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and `tombstoned`, `milestone_gate` and `nothing_to_shift` are documented no-ops rather than failures. `id_unavailable` is deliberately non-asserting — it does not reveal whether the id exists in a project the caller cannot see. `commitment_slip_requires_acceptance` means the row was recorded as a PENDING commitment slip (ADR-1485 D1) instead of applied; the four slip fields below are set only on that code.\n\n* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `nothing_to_shift` - Nothing to shift\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance"
+                        "description": "Stable machine code, from a closed set (#3037). Retrying the identical row is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`; it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and `tombstoned`, `milestone_gate` and `nothing_to_shift` are documented no-ops rather than failures. `id_unavailable` is deliberately non-asserting — it does not reveal whether the id exists in a project the caller cannot see. `commitment_slip_requires_acceptance` means the row was recorded as a PENDING commitment slip (ADR-1485 D1) instead of applied; the four slip fields below are set only on that code.\n\n* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `cross_project_slip_blocked` - Cross-project slip blocked\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `nothing_to_shift` - Nothing to shift\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance"
                     },
                     "message": {
                         "type": "string"
@@ -123707,6 +123867,7 @@
                     "invalid",
                     "conflict",
                     "cyclic_dependency",
+                    "cross_project_slip_blocked",
                     "self_reference",
                     "unresolved_endpoint",
                     "tombstoned",
@@ -123715,7 +123876,7 @@
                     "commitment_slip_requires_acceptance"
                 ],
                 "type": "string",
-                "description": "* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `nothing_to_shift` - Nothing to shift\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance",
+                "description": "* `malformed_id` - Malformed id\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `forbidden` - Forbidden\n* `invalid` - Invalid\n* `conflict` - Conflict\n* `cyclic_dependency` - Cyclic dependency\n* `cross_project_slip_blocked` - Cross-project slip blocked\n* `self_reference` - Self reference\n* `unresolved_endpoint` - Unresolved endpoint\n* `tombstoned` - Tombstoned\n* `milestone_gate` - Milestone gate\n* `nothing_to_shift` - Nothing to shift\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance",
                 "x-trueppm-enum": "open"
             },
             "TaskBulkRequest": {

@@ -96,7 +96,7 @@ describe('ProgramRiskPolicyPage (settings)', () => {
     expect(screen.getByRole('heading', { name: /Risk & deps policy/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Risk matrix/i })).toBeInTheDocument();
     // Block radio is selected (its sr-only input is checked).
-    expect(screen.getByRole('radio', { name: /Block & escalate/i })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Block new links/i })).toBeChecked();
     expect(screen.getByRole('spinbutton')).toHaveValue(7);
   });
 
@@ -139,7 +139,7 @@ describe('ProgramRiskPolicyPage (settings)', () => {
     });
     rerender(tree());
 
-    expect(screen.getByRole('radio', { name: /Block & escalate/i })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Block new links/i })).toBeChecked();
     expect(screen.getByRole('spinbutton')).toHaveValue(14);
   });
 
@@ -162,7 +162,7 @@ describe('ProgramRiskPolicyPage (settings)', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByLabelText(
-        'Auto-escalate after: 5 days, managed by the program manager or above. View only.',
+        'Counts as slipping at: 5 days, managed by the program manager or above. View only.',
       ),
     ).toBeInTheDocument();
   });
@@ -218,7 +218,7 @@ describe('ProgramRiskPolicyPage (settings)', () => {
     renderPage();
 
     expect(useSettingsSaveStore.getState().dirty).toBe(false);
-    await user.click(screen.getByRole('radio', { name: /Block & escalate/i }));
+    await user.click(screen.getByRole('radio', { name: /Block new links/i }));
     expect(useSettingsSaveStore.getState().dirty).toBe(true);
   });
 
@@ -233,7 +233,7 @@ describe('ProgramRiskPolicyPage (settings)', () => {
     });
     renderPage();
 
-    await user.click(screen.getByRole('radio', { name: /Block & escalate/i }));
+    await user.click(screen.getByRole('radio', { name: /Block new links/i }));
     const dayInput = screen.getByRole('spinbutton');
     await user.clear(dayInput);
     await user.type(dayInput, '14');

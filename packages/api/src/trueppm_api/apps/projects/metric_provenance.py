@@ -347,6 +347,12 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "sit in two different projects of this program that you are a member of. "
         "Pending proposals and links that leave the program are not counted."
     ),
+    "rollup.slipping_cross_project_link_count": (
+        "Of the accepted cross-project links between projects you are a member of, those "
+        "whose unfinished predecessor is forecast to finish later than its active "
+        "baseline by at least the program's slip threshold, and whose successor is not "
+        "done. Null when the program's slip policy is No action."
+    ),
     "rollup.critical_project": (
         "The project in this program, of those you are a member of, with the worst "
         "schedule health band (critical, then at risk, then on track), ties broken by "

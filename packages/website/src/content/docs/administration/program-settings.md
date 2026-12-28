@@ -342,10 +342,12 @@ calendar. See [Working calendars](/administration/working-calendars/).
 The **Risk policy** section (its own page header reads **Risk & deps policy**)
 governs cross-project risk within the program (#529):
 
-- **Slip policy** — how a slip on a cross-project dependency propagates to the
-  dependent project (warn or block). Default: **warn**.
-- **Auto-escalate after** — how many days a cross-project dependency risk may go
-  unaddressed before it escalates. Default: **3 days**.
+- **Slip policy** — what happens to links between projects when the task they wait on
+  is late: no action, warn, or block new links. Default: **warn**.
+- **Counts as slipping at** — how many days past its baseline finish that task must be
+  forecast. Default: **3 days**.
+
+Both are described in [Program risk policy](/features/settings/program-risk-policy/).
 
 The risk-scoring matrix shown alongside these controls is a read-only reference.
 These policy values are direct program settings — they are not inherited from the

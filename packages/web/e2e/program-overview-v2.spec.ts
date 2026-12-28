@@ -110,6 +110,7 @@ function rollup(projects: unknown[], withoutIds: string[], budget?: unknown) {
       projects_on_track: 1,
       open_risk_count: 4,
       cross_project_link_count: 2,
+      slipping_cross_project_link_count: 1,
     },
   };
 }

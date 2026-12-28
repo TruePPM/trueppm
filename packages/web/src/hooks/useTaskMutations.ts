@@ -1005,7 +1005,8 @@ export interface BulkAppliedEntry {
  *
  * The distinction this union exists to let a caller make: retrying the identical row
  * is futile for `malformed_id`, `self_reference`, `cyclic_dependency` and `invalid`;
- * it may succeed later for `unresolved_endpoint`, `conflict` and `forbidden`; and
+ * it may succeed later for `unresolved_endpoint`, `conflict`,
+ * `cross_project_slip_blocked` and `forbidden`; and
  * `tombstoned`, `milestone_gate` and `nothing_to_shift` are documented no-ops rather
  * than failures.
  */
@@ -1017,6 +1018,7 @@ export type BulkRefusalCode =
   | 'invalid'
   | 'conflict'
   | 'cyclic_dependency'
+  | 'cross_project_slip_blocked'
   | 'self_reference'
   | 'unresolved_endpoint'
   | 'tombstoned'

@@ -272,7 +272,9 @@ grant access to a project's figures or its status updates.
 
 Between the lead figure and the rows sit supporting tiles: **Projects on
 track** (by schedule health), **Cross-project links** (accepted dependencies
-between two projects of this program, counted once per link), **Open risks**
+between two projects of this program, counted once per link; it also says how many
+wait on a slipping task, unless the
+[slip policy](/features/settings/program-risk-policy/) is No action), **Open risks**
 (open or mitigating, not deleted), and **Over-allocated** (people over 100% in at
 least one week). Each is a count the server returns, not one the page tallies,
 and each carries its definition and an "as of" time.

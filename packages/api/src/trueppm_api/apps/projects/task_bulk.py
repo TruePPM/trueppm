@@ -90,6 +90,7 @@ CODE_FORBIDDEN = BulkRefusalCode.FORBIDDEN.value
 CODE_INVALID = BulkRefusalCode.INVALID.value
 CODE_CONFLICT = BulkRefusalCode.CONFLICT.value
 CODE_CYCLIC_DEPENDENCY = BulkRefusalCode.CYCLIC_DEPENDENCY.value
+CODE_CROSS_PROJECT_SLIP_BLOCKED = BulkRefusalCode.CROSS_PROJECT_SLIP_BLOCKED.value
 CODE_SELF_REFERENCE = BulkRefusalCode.SELF_REFERENCE.value
 CODE_UNRESOLVED_ENDPOINT = BulkRefusalCode.UNRESOLVED_ENDPOINT.value
 CODE_TOMBSTONED = BulkRefusalCode.TOMBSTONED.value
@@ -1842,6 +1843,7 @@ def _write_edges(
         graph: The loaded graph the edges are validated against, or ``None`` to validate
             each from the database.
     """
+    from trueppm_api.apps.projects.cross_project_slip import CrossProjectSlipBlocked
     from trueppm_api.apps.projects.serializers import CycleDetectedError, DependencySerializer
 
     context = {**_row_serializer_context(ctx), "dependency_batch": graph}
@@ -1905,6 +1907,11 @@ def _write_edges(
                 "This dependency would create a cycle.",
                 offending=[node["id"] for node in exc.cycle],
             )
+        except CrossProjectSlipBlocked as exc:
+            # An ``APIException`` that is not a ``ValidationError``: without this clause one
+            # blocked link would refuse the whole batch instead of its own row.
+            del out.dep_applied[before[0] :]
+            out.dep_reject(index, CODE_CROSS_PROJECT_SLIP_BLOCKED, exc.detail["detail"])
         except DRFValidationError as exc:
             del out.dep_applied[before[0] :]
             out.dep_reject(index, CODE_INVALID, _first_error_message(exc))

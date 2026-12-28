@@ -4311,6 +4311,11 @@ class ProgramRollupDefinitionsSerializer(serializers.Serializer[dict[str, str]])
         required=False,
         help_text=METRIC_DEFINITIONS["rollup.cross_project_link_count"],
     )
+    slipping_cross_project_link_count = serializers.CharField(
+        read_only=True,
+        required=False,
+        help_text=METRIC_DEFINITIONS["rollup.slipping_cross_project_link_count"],
+    )
     critical_project = serializers.CharField(
         read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.critical_project"]
     )
@@ -4343,6 +4348,11 @@ class ProgramRollupSummarySerializer(serializers.Serializer[dict[str, Any]]):
             "Accepted dependencies whose predecessor and successor sit in two different "
             "projects of this program."
         ),
+    )
+    slipping_cross_project_link_count = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text=METRIC_DEFINITIONS["rollup.slipping_cross_project_link_count"],
     )
 
 
@@ -4662,11 +4672,22 @@ class ProgramRiskPolicySerializer(serializers.ModelSerializer[Program]):
     slip_propagation = serializers.ChoiceField(
         source="risk_slip_propagation",
         choices=[],  # populated in __init__ to avoid import-cycle at class build
+        help_text=(
+            "What the program does when a cross-project link's predecessor is slipping. "
+            "none: nothing is measured or shown. warn: links are allowed and the overview "
+            "counts the ones waiting on a slipping task. block: as warn, and creating or "
+            "accepting a link onto a slipping predecessor is refused with 422 "
+            "cross_project_slip_blocked. Existing links are never removed."
+        ),
     )
     escalation_days = serializers.IntegerField(
         source="risk_escalation_days",
         min_value=1,
         max_value=30,
+        help_text=(
+            "How many calendar days behind its active baseline a predecessor's forecast "
+            "finish must be to count as slipping."
+        ),
     )
 
     class Meta:
@@ -11283,6 +11304,15 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             self._check_no_live_duplicate(predecessor, successor, attrs)
             if not cross_project:
                 self._validate_span_with_lag(attrs, predecessor)
+            elif self._endpoints_repointed(predecessor, successor):
+                # The program's "block" slip policy (ADR-1738). Last, so only a caller
+                # already authorized on both ends can be told the predecessor is late.
+                # A lag or type edit is not a new link and is never refused here.
+                from trueppm_api.apps.projects.cross_project_slip import (
+                    refuse_slipping_predecessor,
+                )
+
+                refuse_slipping_predecessor(predecessor, successor)
         return attrs
 
     def _check_no_live_duplicate(

@@ -1,3 +1,4 @@
+import { AxiosError } from 'axios';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -120,6 +121,23 @@ describe('PendingCrossProjectReview (ADR-0120 D2, #1480)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Provision cluster')).toBeInTheDocument();
     expect(screen.getByText(/in Platform/)).toBeInTheDocument();
+  });
+
+  it('shows the server’s reason when the program blocks the link (#676)', async () => {
+    mockList([pendingDep]);
+    const detail = 'This program blocks new cross-project links onto a late task.';
+    postMock.mockRejectedValueOnce(
+      new AxiosError('422', undefined, undefined, undefined, {
+        status: 422,
+        data: { code: 'cross_project_slip_blocked', detail, threshold_days: 3 },
+      } as never),
+    );
+    render(<PendingCrossProjectReview projectId="proj-b" currentRole={ROLE_SCHEDULER} />, {
+      wrapper,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept/ }));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(detail));
   });
 
   it('states a lag in calendar days (#3882)', async () => {

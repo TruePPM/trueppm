@@ -169,6 +169,12 @@ export interface ProgramRollupSummary {
   projects_on_track: number;
   open_risk_count: number;
   cross_project_link_count: number;
+  /**
+   * Of those links, the ones waiting on a predecessor behind its baseline by the
+   * program's slip threshold; `null` when the slip policy is No action (#676).
+   * Absent for an agent that may not read Baselines or Dependencies.
+   */
+  slipping_cross_project_link_count?: number | null;
 }
 
 /** The worst-placed project the caller is a member of (#4855). */

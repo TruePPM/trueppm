@@ -438,6 +438,12 @@ export function AtRiskCell({ count }: Readonly<{ count: number | null | undefine
  * shared axis, sorted by slip. Every figure is the server's (`/rollup/`); this
  * component lays them out and computes none. One program, no cross-program scope.
  */
+/** The tile's risk clause; silent at zero and when the program opted out (`null`). */
+function slippingLinks(count: number | null | undefined): string {
+  if (!count) return '';
+  return `; ${count} ${count === 1 ? 'waits' : 'wait'} on a slipping task`;
+}
+
 export function ProgramOverview2({ programId }: { programId: string }) {
   const { data: rollup, isLoading, error, refetch } = useProgramRollup(programId);
   const load = usePeopleLoad(PEOPLE_LOAD_WEEKS, programId);
@@ -647,7 +653,9 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                         definition={rollup.definitions?.cross_project_link_count}
                         asOf={rollup.as_of}
                         value={String(rollup.summary.cross_project_link_count)}
-                        sub={`accepted dependencies between projects${notCounted}`}
+                        sub={`accepted dependencies between projects${slippingLinks(
+                          rollup.summary.slipping_cross_project_link_count,
+                        )}${notCounted}`}
                         to={`/programs/${programId}/schedule`}
                       />
                       <ProgramTile

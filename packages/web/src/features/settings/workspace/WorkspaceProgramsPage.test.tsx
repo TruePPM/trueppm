@@ -104,7 +104,7 @@ describe('WorkspaceProgramsPage', () => {
       'Methodology',
       'Iteration label',
       'Slip propagation',
-      'Escalation days',
+      'Slip threshold',
     ]);
   });
 
@@ -117,7 +117,7 @@ describe('WorkspaceProgramsPage', () => {
       .getAllByRole('option')
       .map((o) => o.textContent);
     expect(options).not.toContain('Methodology');
-    expect(options).toEqual(['Iteration label', 'Slip propagation', 'Escalation days']);
+    expect(options).toEqual(['Iteration label', 'Slip propagation', 'Slip threshold']);
     // Methodology is still shown as a read-only column header (not in the picker).
     expect(screen.getByText('Methodology')).toBeInTheDocument();
   });

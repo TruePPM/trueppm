@@ -42,17 +42,17 @@ const SLIP_OPTIONS: SlipOption[] = [
   {
     id: 'none',
     label: 'No action',
-    hint: 'Slip is visible in the schedule but no notification or gate fires.',
+    hint: 'Late predecessors are not flagged, and nobody is told when their linked work moves.',
   },
   {
     id: 'warn',
     label: 'Warn only',
-    hint: 'Notify the successor PM and the program manager via in-app alert.',
+    hint: 'Links are allowed. The program overview counts the ones waiting on a slipping task, and people whose own work moves are notified.',
   },
   {
     id: 'block',
-    label: 'Block & escalate',
-    hint: 'Lock the successor task from starting and open an escalation ticket.',
+    label: 'Block new links',
+    hint: 'Also refuses to create or accept a link onto a slipping task. Existing links stay.',
   },
 ];
 
@@ -162,7 +162,7 @@ export function ProgramRiskPolicyPage() {
     <div>
       <SettingsPageTitle
         title="Risk & deps policy"
-        subtitle="Risk matrix thresholds, cross-project dependency slip propagation rules, and escalation paths."
+        subtitle="Risk matrix thresholds, and what happens to cross-project links when a predecessor slips."
         action={
           !canEdit ? (
             <span
@@ -236,8 +236,8 @@ export function ProgramRiskPolicyPage() {
               Cross-project dependency slip
             </h2>
             <p className="text-[12px] text-neutral-text-secondary mt-0.5">
-              What happens when a predecessor task in one project slips and blocks a successor in
-              another.
+              What happens when a task in one project is late and work in another project depends on
+              it.
             </p>
           </div>
 
@@ -303,8 +303,8 @@ export function ProgramRiskPolicyPage() {
         {/* Escalation */}
         {!isLoading && !isError && policy && (
           <FieldRow
-            label="Auto-escalate after"
-            hint="Days a blocked dependency can sit without resolution before escalating to the program manager."
+            label="Counts as slipping at"
+            hint="How far past its baseline finish a predecessor's forecast must be. A task in a project with no active baseline never counts as slipping."
           >
             {canEdit ? (
               <div className="flex items-center gap-2">
@@ -329,7 +329,7 @@ export function ProgramRiskPolicyPage() {
               </div>
             ) : (
               <ReadOnlyIndicator
-                label="Auto-escalate after"
+                label="Counts as slipping at"
                 value={`${days} days`}
                 provenance={closedToAdmin ? 'program is closed — reopen it to change this' : 'managed by the program manager or above'}
               />

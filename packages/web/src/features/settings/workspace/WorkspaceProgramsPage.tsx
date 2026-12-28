@@ -64,14 +64,14 @@ export function WorkspaceProgramsPage() {
         options: [
           { value: 'none', label: 'No action' },
           { value: 'warn', label: 'Warn only' },
-          { value: 'block', label: 'Block & escalate' },
+          { value: 'block', label: 'Block new links' },
         ],
         read: (p) => ({ effective: p.risk_slip_propagation, overridden: false }),
         resettable: false,
       },
       {
         key: 'risk_escalation_days',
-        label: 'Escalation days',
+        label: 'Slip threshold',
         kind: 'int',
         min: 1,
         max: 30,
@@ -118,7 +118,7 @@ export function WorkspaceProgramsPage() {
                 desc: 'What happens when a task slips past a dependency: take no action, warn only, or block and escalate.',
               },
               {
-                label: 'Escalation days',
+                label: 'Slip threshold',
                 desc: 'How many days a slip must persist before it escalates (1–30).',
               },
             ]}

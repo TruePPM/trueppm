@@ -12,7 +12,7 @@ export type SlipPropagation = 'none' | 'warn' | 'block';
 
 export interface ProgramRiskPolicy {
   slip_propagation: SlipPropagation;
-  /** Days a blocked dependency can sit unresolved before escalating (1–30). */
+  /** Calendar days behind its baseline at which a predecessor counts as slipping (1–30). */
   escalation_days: number;
 }
 

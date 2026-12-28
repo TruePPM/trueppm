@@ -585,7 +585,7 @@ export interface Program {
    *  `warn`), not inheritable, so it carries no effective/inherited pair.
    *  Bulk-editable from the Workspace → Programs matrix (issue 1283). */
   risk_slip_propagation: ProgramSlipPropagation;
-  /** Days a cross-project slip may persist before escalation (issue 529), 1–30
+  /** Days behind baseline at which a cross-project predecessor counts as slipping (issue 529), 1–30
    *  (default 3). Bulk-editable from the Workspace → Programs matrix (issue 1283). */
   risk_escalation_days: number;
   /** Rollup config (ADR-0169, #527) — which KPIs the program overview surfaces.

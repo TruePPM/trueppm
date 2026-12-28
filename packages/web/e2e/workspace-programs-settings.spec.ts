@@ -131,10 +131,10 @@ test.describe('Workspace → Programs bulk matrix', () => {
     await expect(section.getByText('Apollo')).toBeVisible();
     await expect(section.getByText('Gemini')).toBeVisible();
 
-    // Select both programs, switch the field picker to Slip propagation, set Block & escalate.
+    // Select both programs, switch the field picker to Slip propagation, set Block new links.
     await section.getByLabel('Select all rows').check();
     await section.getByLabel('Field to set').selectOption({ label: 'Slip propagation' });
-    await section.getByRole('radio', { name: 'Block & escalate' }).click();
+    await section.getByRole('radio', { name: 'Block new links' }).click();
     await section.getByTestId('bulk-fields-apply').click();
 
     await expect.poll(() => postBody).not.toBeNull();
