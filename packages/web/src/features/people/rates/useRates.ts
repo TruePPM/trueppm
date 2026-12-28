@@ -106,7 +106,8 @@ export function useSaveRate() {
     mutationFn: ({ id, costRate }: { id: string; costRate: string | null }) =>
       postRate(id, costRate, false),
     onSuccess: () => {
-      for (const key of [ROWS, COVERAGE]) {
+      // The Directory record shows the rate too (#5590).
+      for (const key of [ROWS, COVERAGE, 'org-resources', 'org-resource']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       invalidateCost(queryClient);

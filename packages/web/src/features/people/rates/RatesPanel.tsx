@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { Banner } from '@/components/page2/Banner';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { StatusChip } from '@/components/page2/StatusChip';
@@ -39,7 +40,11 @@ export interface RatesPanelProps {
 export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
   const phone = useBreakpoint() === 'sm';
   const [missingOnly, setMissingOnly] = useState(false);
-  const [showDeactivated, setShowDeactivated] = useState(false);
+  // "Edit in Rates" on a Directory record names the person (#5590). Read on mount:
+  // the filters start clear, so none of them can hide that row.
+  const [params] = useSearchParams();
+  const [target] = useState(() => params.get('person'));
+  const [showDeactivated, setShowDeactivated] = useState(() => params.get('deactivated') === '1');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
   const rowsQuery = useRateRows(isAdmin && showDeactivated);
@@ -47,7 +52,7 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
   const filterRef = useRef<HTMLButtonElement>(null);
   // The row's button unmounts while its editor is open, so focus is handed back when
   // the button mounts again rather than at the moment the editor closes.
-  const returnFocusTo = useRef<string | null>(null);
+  const returnFocusTo = useRef<string | null>(target);
 
   if (rowsQuery.isLoading || coverage.isLoading) {
     return <LoadingSkeleton label="Loading rates…" variant="rows" rows={5} />;
@@ -145,6 +150,9 @@ export function RatesPanel({ isAdmin, grant }: RatesPanelProps) {
       <p role="status" className="m-0 text-sm text-p1-text-2 empty:hidden">
         {saved}
       </p>
+      {target && !rowsQuery.isFetching && !rowsQuery.data.some((r) => r.id === target) && (
+        <p className="m-0 text-sm text-p1-text-2">The person you opened isn’t in this list.</p>
+      )}
       {rows.length === 0 ? (
         <p className="m-0 text-sm text-p1-text-2">
           {missingOnly

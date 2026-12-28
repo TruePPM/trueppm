@@ -105,6 +105,25 @@ describe('RatesPanel', () => {
     expect(screen.queryByRole('link', { name: 'Gone' })).toBeNull();
   });
 
+  it('focuses the person named by the link (#5590)', async () => {
+    renderWithRouter(<RatesPanel isAdmin grant={null} />, {
+      initialEntries: ['/people?view=rates&person=r2'],
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Edit rate for Jon/ })).toHaveFocus(),
+    );
+  });
+
+  it('lists deactivated people when the link asks for them', async () => {
+    renderWithRouter(<RatesPanel isAdmin grant={null} />, {
+      initialEntries: ['/people?view=rates&person=r9&deactivated=1'],
+    });
+    expect(await screen.findByText('The person you opened isn’t in this list.')).toBeVisible();
+    expect(h.get).toHaveBeenCalledWith('/resources/', {
+      params: { page_size: 200, include_deleted: 'true' },
+    });
+  });
+
   it('filters to missing rates from the chip', async () => {
     render();
     const chip = await screen.findByRole('button', { name: 'Missing rate · 2' });

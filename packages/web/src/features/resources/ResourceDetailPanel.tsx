@@ -24,6 +24,7 @@ import { SkillChip } from '@/features/roster/SkillChip';
 import { CapacityInput } from '@/features/roster/CapacityInput';
 import { SkillCombobox } from '@/features/roster/SkillCombobox';
 import { ResourceAssignmentsSection } from './ResourceAssignmentsSection';
+import { ResourceRateField } from './ResourceRateField';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { PROFICIENCY_LABEL } from '@/types';
@@ -232,6 +233,9 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
           />
         )}
 
+        {/* Sent only to people who may see rates (ADR-1462). Never on a project screen. */}
+        {resource.costRate !== undefined && <ResourceRateField resource={resource} />}
+
         {/* Skills */}
         <div>
           <p className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-2">
@@ -309,7 +313,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                 <Link to="/settings/members" className="underline text-brand-primary">
                   workspace Members
                 </Link>
-                ; project memberships in each project&rsquo;s Settings &rarr; Members.
+                ; project memberships in each project&rsquo;s Settings &rarr; Access.
               </p>
               <button
                 type="button"

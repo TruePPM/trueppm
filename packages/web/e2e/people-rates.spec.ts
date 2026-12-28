@@ -193,6 +193,13 @@ async function setup(page: Page, { viewer, refuseSave }: Options) {
       body: pj({ count: grants.length, ...PAGE, results: grants }),
     });
   });
+  await page.route('**/api/v1/resources/*/assignments/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ count: 0, ...PAGE, results: [] }),
+    }),
+  );
   return { saves };
 }
 
@@ -233,6 +240,21 @@ test.describe('People rates, desktop', () => {
       page.getByRole('button', { name: 'Edit rate for Diego, $118.00/h' }),
     ).toBeVisible();
     await expect(page.getByTestId('rate-coverage')).toContainText('480 of 480 logged hours');
+  });
+
+  test('a name opens the Directory record, and Edit in Rates comes back to it', async ({
+    page,
+  }) => {
+    await setup(page, { viewer: 'admin' });
+    await page.goto('/people?view=rates');
+    await page.getByRole('link', { name: 'Jon', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`view=directory&person=${JON}`));
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Jon');
+    await expect(page.getByText('$104.00/h')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Edit in Rates' }).click();
+    await expect(page).toHaveURL(new RegExp(`view=rates&person=${JON}`));
+    await expect(page.getByRole('button', { name: 'Edit rate for Jon, $104.00/h' })).toBeFocused();
   });
 
   test('an admin grants and revokes Rate editor', async ({ page }, testInfo) => {

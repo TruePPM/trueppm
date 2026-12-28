@@ -40,6 +40,11 @@ interface ApiResource {
    * unless the caller holds workspace ADMIN; set only through `link-user/`.
    */
   user?: number | null;
+  /**
+   * Hourly rate as a decimal string, or null when unrated. Omitted unless the caller
+   * may see rates: a workspace Admin or a Rate editor (ADR-1462).
+   */
+  cost_rate?: string | null;
   skills: ApiResourceSkill[];
 }
 
@@ -68,6 +73,8 @@ export interface OrgResource {
    * not a workspace Admin). Compare with `isSameUser`, never `===`.
    */
   linkedUserId?: number | null;
+  /** `null` = no rate; `undefined` = withheld, so show no rate field at all. */
+  costRate?: string | null;
   skills: ResourceSkill[];
 }
 
@@ -91,6 +98,7 @@ function mapResource(r: ApiResource): OrgResource {
     maxUnits: Number.parseFloat(r.max_units),
     isDeleted: r.is_deleted ?? false,
     linkedUserId: r.user,
+    costRate: r.cost_rate,
     skills: r.skills.map(mapSkill),
   };
 }
@@ -177,6 +185,7 @@ export function useCreateResource() {
       // The new person may sort past the loaded page; the page renders them from here.
       queryClient.setQueryData(['org-resource', created.id], created);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
+      void queryClient.invalidateQueries({ queryKey: ['resource-rates'] });
     },
   });
 }
@@ -210,6 +219,7 @@ export function useUpdateResource() {
     onSuccess: (updated) => {
       queryClient.setQueryData(['org-resource', updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
+      void queryClient.invalidateQueries({ queryKey: ['resource-rates'] });
     },
   });
 }
@@ -232,6 +242,7 @@ export function useDeactivateResource() {
         old ? { ...old, isDeleted: true } : old,
       );
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
+      void queryClient.invalidateQueries({ queryKey: ['resource-rates'] });
     },
   });
 }
@@ -250,6 +261,7 @@ export function useRestoreResource() {
     onSuccess: (restored) => {
       queryClient.setQueryData(['org-resource', restored.id], restored);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
+      void queryClient.invalidateQueries({ queryKey: ['resource-rates'] });
     },
   });
 }

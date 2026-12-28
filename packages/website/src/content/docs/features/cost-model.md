@@ -238,6 +238,12 @@ A rate has no start date. A new rate re-prices hours already logged, in any peri
 
 On a phone, selecting a rate opens it in a sheet. Granting Rate editor is done on a desktop; the phone offers a link to copy.
 
+In 0.5 the person's **Directory** record will show the same rate, read-only, as **Hourly rate** (or **No rate**) to workspace admins and Rate editors; nobody else will see the field, and no project Team screen shows it. **Edit in Rates** on the record will open this tab at that person. Without the shell v2 preview the record shows the rate with no link.
+
+:::note[Ships in 0.5]
+The rate on the Directory record ships in 0.5.
+:::
+
 If you are neither a workspace admin nor a Rate editor, the tab is not shown. A Project Manager sees the rates of people who logged time on their project in [that project's cost breakdown](#the-project-cost-breakdown), and nowhere else.
 
 ### Through the API

@@ -16,3 +16,12 @@ export function directoryPersonPath(resourceId: string, shellV2: boolean): strin
   const person = `person=${encodeURIComponent(resourceId)}`;
   return shellV2 ? `${PEOPLE_PATH}?view=directory&${person}` : `/resources?${person}`;
 }
+
+/**
+ * The Rates tab at one person. A deactivated person is listed only with
+ * "Show deactivated" on, so the link asks for it.
+ */
+export function ratesPersonPath(resourceId: string, deactivated = false): string {
+  const base = `${RATES_PATH}&person=${encodeURIComponent(resourceId)}`;
+  return deactivated ? `${base}&deactivated=1` : base;
+}

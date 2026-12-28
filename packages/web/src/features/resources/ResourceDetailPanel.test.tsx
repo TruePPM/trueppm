@@ -1,7 +1,7 @@
 import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ResourceDetailPanel } from './ResourceDetailPanel';
 import type { OrgResource } from '@/hooks/useResources';
@@ -339,6 +339,7 @@ describe('ResourceDetailPanel — deactivate/restore', () => {
       'href',
       '/settings/members',
     );
+    expect(note).toHaveTextContent('each project’s Settings → Access');
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Deactivate Alice Nguyen?')).not.toBeInTheDocument();
@@ -724,5 +725,66 @@ describe('ResourceDetailPanel — linked account member-list failure (#5237)', (
     renderPanel({ ...RESOURCE, linkedUserId: null });
     expect(await screen.findByText(/Could not load workspace members/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Link account' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ResourceDetailPanel — hourly rate (#5590)', () => {
+  const panel = (costRate: string | null | undefined, extra: Partial<OrgResource> = {}) =>
+    renderPanel({ ...RESOURCE, costRate, ...extra });
+
+  beforeEach(() => {
+    localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
+    const base = getMock.getMockImplementation()!;
+    getMock.mockImplementation((url: string, config?: { params?: { search?: string } }) =>
+      url === '/resources/rate-coverage/'
+        ? Promise.resolve({ data: { currency: 'EUR' } })
+        : (base(url, config) as Promise<unknown>),
+    );
+  });
+  afterEach(() => localStorage.removeItem('trueppm.featureFlags'));
+
+  it('shows the rate in the workspace currency with a link to Rates at the person', async () => {
+    panel('85.00');
+    expect(await screen.findByText('€85.00/h')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Edit in Rates' })).toHaveAttribute(
+      'href',
+      '/people?view=rates&person=res-1',
+    );
+    // Read-only: no input carries it.
+    expect(screen.queryByDisplayValue(/85/)).toBeNull();
+  });
+
+  it('says "No rate" for an unrated person', () => {
+    panel(null);
+    expect(screen.getByText('No rate')).toBeInTheDocument();
+  });
+
+  it('draws no field, and asks for no currency, when the server withheld the rate', () => {
+    panel(undefined);
+    expect(screen.queryByText('Hourly rate')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Edit in Rates' })).toBeNull();
+    expect(getMock).not.toHaveBeenCalledWith('/resources/rate-coverage/');
+  });
+
+  it('shows the rate with no link when Rates does not exist (shell v2 off)', async () => {
+    localStorage.removeItem('trueppm.featureFlags');
+    panel('85.00');
+    expect(await screen.findByText('€85.00/h')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit in Rates' })).toBeNull();
+  });
+
+  it('asks Rates to list deactivated people when the person is deactivated', () => {
+    panel(null, { isDeleted: true });
+    expect(screen.getByRole('link', { name: 'Edit in Rates' })).toHaveAttribute(
+      'href',
+      '/people?view=rates&person=res-1&deactivated=1',
+    );
+  });
+
+  it('draws no amount when the currency cannot be read', async () => {
+    getMock.mockRejectedValue(new Error('boom'));
+    panel('85.00');
+    expect(await screen.findByText(/load the rate’s currency/)).toBeInTheDocument();
+    expect(screen.queryByText(/85/)).toBeNull();
   });
 });

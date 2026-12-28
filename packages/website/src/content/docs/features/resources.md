@@ -57,6 +57,9 @@ text when the workspace has the Resources area turned off, and on Rates for a de
 person, whose record a link cannot open. In the heat map, press the left arrow from the first
 week to reach the name.
 
+The record will also show the person's [hourly rate](/features/cost-model/#people--rates),
+read-only, to workspace admins and Rate editors.
+
 :::note[Ships in 0.5]
 The person links ship in 0.5. In the current release you find a person by searching the Directory.
 :::
