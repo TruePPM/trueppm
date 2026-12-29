@@ -3187,6 +3187,8 @@ api:analyze:
   # api:type-check and api:openapi-check share one trigger (rules-api), one image
   # and the same fail-fast edge on api:lint, so they run as checks in one job
   # (#5097). The check names are unchanged (`=== CHECK api:type-check`).
+  # #1038 (cache contention between these and api:migration-check, now a check in
+  # api:static) is closed by that fold: both jobs pull the pip cache read-only.
   #
   # Two caches: the inherited pip cache (re-stated via the anchor with its pull
   # policy, since a list cache replaces the template's map rather than merging)
