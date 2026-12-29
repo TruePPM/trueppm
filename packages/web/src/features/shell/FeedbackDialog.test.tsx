@@ -9,6 +9,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FeedbackDialog } from './FeedbackDialog';
+import { saveBlob } from '@/lib/saveBlob';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
@@ -35,14 +36,13 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 vi.mock('@/api/client', () => ({
   apiClient: {
-    get: (...a: unknown[]) => {
-      apiGet(...a);
-    },
+    get: (...a: unknown[]) => apiGet(...a) as unknown,
     post: (...a: unknown[]) => {
       apiPost(...a);
     },
   },
 }));
+vi.mock('@/lib/saveBlob', () => ({ saveBlob: vi.fn() }));
 const RESOLVED_BUILD = {
   edition: 'community',
   version: '0.4.0-beta.1',
@@ -225,5 +225,60 @@ describe('FeedbackDialog — operator control', () => {
       'href',
       expect.stringContaining('helpdesk.internal'),
     );
+  });
+});
+
+describe('FeedbackDialog — diagnostics (#2398)', () => {
+  const BUNDLE = { schema_version: 1, counts: { projects: 3, tasks: null } };
+  const operator = (is_workspace_operator: boolean) => ({
+    key: ['current-user'],
+    data: { is_workspace_operator, can_access_admin_settings: true },
+  });
+  const include = () => screen.queryByRole('button', { name: 'Include diagnostics' });
+
+  it('is offered to the install operator only, and asks for nothing until pressed', () => {
+    const { unmount } = renderDialog(operator(false));
+    expect(include()).toBeNull();
+    unmount();
+    const unknown = renderDialog();
+    expect(include()).toBeNull();
+    unknown.unmount();
+
+    renderDialog(operator(true));
+    expect(include()).toBeVisible();
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('shows the whole payload before saving, saves that text, and requests nothing more', async () => {
+    apiGet.mockResolvedValue({ data: BUNDLE });
+    vi.mocked(saveBlob).mockClear();
+    renderDialog(operator(true));
+    fireEvent.click(include()!);
+
+    const shown = await screen.findByLabelText<HTMLTextAreaElement>('Diagnostics file contents');
+    expect(JSON.parse(shown.value)).toEqual(BUNDLE);
+    expect(shown).toHaveFocus();
+    expect(saveBlob).not.toHaveBeenCalled();
+    expect(apiGet.mock.calls).toEqual([['/health/diagnostics/']]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+    const [blob, name] = vi.mocked(saveBlob).mock.calls[0];
+    expect(await blob.text()).toBe(shown.value);
+    expect(name).toMatch(/^trueppm-diagnostics-\d{4}-\d\d-\d\d\.json$/);
+    expect(screen.getByRole('status')).toHaveTextContent('Attach it to your report yourself');
+    expect(apiGet).toHaveBeenCalledTimes(1);
+    expect(apiPost).not.toHaveBeenCalled();
+    // The report itself is unchanged: nothing carries the bundle to the tracker.
+    expect(
+      screen.getByRole('link', { name: 'Continue to tracker' }).getAttribute('href'),
+    ).not.toContain('schema_version');
+  });
+
+  it('says so when the read fails, and can be tried again', async () => {
+    apiGet.mockRejectedValueOnce(new Error('503'));
+    renderDialog(operator(true));
+    fireEvent.click(include()!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not collect diagnostics');
+    expect(include()).toBeEnabled();
   });
 });

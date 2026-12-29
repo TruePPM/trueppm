@@ -405,6 +405,7 @@ export default defineConfig({
             { slug: "administration/dead-letter-alerting" },
             { slug: "administration/system-health" },
             { slug: "administration/troubleshooting" },
+            { slug: "administration/diagnostics" },
             { slug: "administration/observability" },
             { slug: "administration/retention" },
             { slug: "administration/forecast-calibration" },

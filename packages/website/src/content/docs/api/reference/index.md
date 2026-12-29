@@ -99,6 +99,11 @@ The deliverability path ships in 0.5. In 0.4 the same body is served at
 | GET | `/api/v1/health/email/` | Outbound-email delivery gauges, Prometheus text format. Workspace operator only |
 | GET | `/api/v1/health/email/deliverability/` | SPF, DKIM and DMARC posture of the From-address domain (JSON). Workspace operator only; shares the `email_settings_probe` rate limit |
 
+:::note[Ships in 0.5]
+`GET /api/v1/health/diagnostics/` will return the [diagnostics file](/administration/diagnostics/).
+Workspace operator session only: an API token gets `403`, and so does a read-only demo.
+:::
+
 `GET /api/v1/workspace/email-settings/health/` will be a
 [deprecated alias](/api/stability/#email-deliverability-moves-under-healthemail-4485)
 of the deliverability path.

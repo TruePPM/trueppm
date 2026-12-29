@@ -5,6 +5,7 @@
  * spec watches the network while the control is opened rather than trusting the
  * unit-level mocks.
  */
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from './fixtures/coverage';
 import { paletteSearch, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
@@ -262,3 +263,69 @@ test.describe('Report a bug — project size (#3388)', () => {
     await expect(body).not.toContainText('Project size');
   });
 });
+
+// #2398: building the file reads this instance's own API once. Everything after that has
+// to work with the network gone, which is a stronger claim than counting requests.
+for (const shellV2 of [false, true]) {
+  test(`diagnostics: reviewed in full, saved offline, never sent (${shellV2 ? 'new' : 'current'} shell)`, async ({
+    page,
+    context,
+  }) => {
+    const bundle = { schema_version: 1, counts: { projects: 3, tasks: 1200 }, error_signatures: [] };
+    await setup(page);
+    await page.addInitScript((on) => {
+      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: on }));
+    }, shellV2);
+    await page.route('**/api/v1/auth/me/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: '1',
+          username: 'op',
+          display_name: 'Operator',
+          initials: 'OP',
+          email: 'op@example.com',
+          can_access_admin_settings: true,
+          is_workspace_operator: true,
+          landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' },
+        }),
+      }),
+    );
+    let reads = 0;
+    await page.route('**/api/v1/health/diagnostics/', (route) => {
+      reads += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(bundle),
+      });
+    });
+    await page.goto('/me/work');
+    await openUserMenu(page);
+    await page.getByRole('button', { name: 'Report a bug' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Report a bug or send feedback' });
+    await expect(dialog.getByRole('button', { name: 'Include diagnostics' })).toBeVisible();
+    expect(reads).toBe(0);
+
+    await dialog.getByRole('button', { name: 'Include diagnostics' }).click();
+    const shown = dialog.getByLabel('Diagnostics file contents');
+    await expect(shown).toHaveValue(JSON.stringify(bundle, null, 2));
+
+    const elsewhere: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      const isApp = url.origin === new URL(page.url()).origin || url.protocol === 'blob:';
+      if (!isApp || url.pathname.includes('diagnostics')) elsewhere.push(req.url());
+    });
+    await context.setOffline(true);
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Save file' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^trueppm-diagnostics-.*\.json$/);
+    expect(await readFile(await file.path(), 'utf8')).toBe(await shown.inputValue());
+    await expect(dialog.getByRole('status')).toContainText('Attach it to your report yourself');
+    expect(elsewhere).toEqual([]);
+    expect(reads).toBe(1);
+  });
+}

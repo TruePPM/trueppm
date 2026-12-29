@@ -169,6 +169,12 @@ query parameters in a URL the user can read before submitting, and the link
 carries `rel="noopener noreferrer"` so the tracker is not even handed the page
 URL the user came from.
 
+:::note[Ships in 0.5]
+A workspace operator will also see **Include diagnostics** in this dialog. It builds a
+[diagnostics file](/administration/diagnostics/) to read, save and attach by hand. Opening the
+dialog will still make no request, and the file is never added to the link.
+:::
+
 **What is included** — the minimum that makes a report actionable:
 
 - the TruePPM version, edition, and build SHA;

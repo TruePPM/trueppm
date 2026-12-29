@@ -8032,6 +8032,65 @@
                 }
             }
         },
+        "/api/v1/health/diagnostics/": {
+            "get": {
+                "operationId": "diagnostics_bundle",
+                "description": "A document an operator can read, save and attach to a bug report by hand: versions, migration heads, record counts, queue depths, telemetry export state, recent error signatures (class, module and line only) and a fixed set of boolean and integer settings. Built from an allowlist, so it carries no name, address, URL, credential or work content. The request is answered from this instance's own database and Valkey, and nothing is sent anywhere. A value that could not be read is `null`. Requires a workspace operator (superuser) signed in to the app: every API token is refused, and so is a read-only demo (`code: demo_read_only`).",
+                "summary": "Diagnostic bundle for a bug report",
+                "tags": [
+                    "meta"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DiagnosticsBundle"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "description": "Not a workspace operator, an API token, or a read-only demo."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/health/email/": {
             "get": {
                 "operationId": "v1_health_email_retrieve",
@@ -91083,6 +91142,376 @@
                 "type": "string",
                 "description": "* `early_finish` - early_finish",
                 "x-trueppm-enum": "open"
+            },
+            "DiagnosticsBundle": {
+                "type": "object",
+                "properties": {
+                    "schema_version": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "generated_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "versions": {
+                        "$ref": "#/components/schemas/DiagnosticsBundleVersions"
+                    },
+                    "migrations": {
+                        "$ref": "#/components/schemas/DiagnosticsBundleMigrations"
+                    },
+                    "counts": {
+                        "$ref": "#/components/schemas/DiagnosticsBundleCounts"
+                    },
+                    "queues": {
+                        "$ref": "#/components/schemas/DiagnosticsBundleQueues"
+                    },
+                    "telemetry_export": {
+                        "$ref": "#/components/schemas/DiagnosticsBundleTelemetryExport"
+                    },
+                    "error_signatures": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DiagnosticsBundleErrorSignatures"
+                        }
+                    },
+                    "settings": {
+                        "$ref": "#/components/schemas/DiagnosticsBundleSettings"
+                    }
+                },
+                "required": [
+                    "counts",
+                    "error_signatures",
+                    "generated_at",
+                    "migrations",
+                    "queues",
+                    "schema_version",
+                    "settings",
+                    "telemetry_export",
+                    "versions"
+                ]
+            },
+            "DiagnosticsBundleCounts": {
+                "type": "object",
+                "properties": {
+                    "projects": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "tasks": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "dependencies": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "resources": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "sprints": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "customized_boards": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "customized_boards",
+                    "dependencies",
+                    "projects",
+                    "resources",
+                    "sprints",
+                    "tasks"
+                ]
+            },
+            "DiagnosticsBundleErrorSignatures": {
+                "type": "object",
+                "properties": {
+                    "exception": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "occurrences": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "last_seen_age_seconds": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "frames": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DiagnosticsBundleErrorSignaturesFrames"
+                        }
+                    }
+                },
+                "required": [
+                    "exception",
+                    "frames",
+                    "last_seen_age_seconds",
+                    "occurrences"
+                ]
+            },
+            "DiagnosticsBundleErrorSignaturesFrames": {
+                "type": "object",
+                "properties": {
+                    "module": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "line": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "line",
+                    "module"
+                ]
+            },
+            "DiagnosticsBundleMigrations": {
+                "type": "object",
+                "properties": {
+                    "models_match_migrations": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "database_ahead": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "heads": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DiagnosticsBundleMigrationsHeads"
+                        }
+                    }
+                },
+                "required": [
+                    "database_ahead",
+                    "heads",
+                    "models_match_migrations"
+                ]
+            },
+            "DiagnosticsBundleMigrationsHeads": {
+                "type": "object",
+                "properties": {
+                    "app": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "head": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "unapplied": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "app",
+                    "head",
+                    "unapplied"
+                ]
+            },
+            "DiagnosticsBundleQueues": {
+                "type": "object",
+                "properties": {
+                    "default_queue_depth": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "heavy_queue_depth": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "beat_heartbeat_age_seconds": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "schedule_outbox_pending": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "schedule_outbox_dead": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "workflow_outbox_pending": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "workflow_outbox_dead": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "dead_letter_parked": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "beat_heartbeat_age_seconds",
+                    "dead_letter_parked",
+                    "default_queue_depth",
+                    "heavy_queue_depth",
+                    "schedule_outbox_dead",
+                    "schedule_outbox_pending",
+                    "workflow_outbox_dead",
+                    "workflow_outbox_pending"
+                ]
+            },
+            "DiagnosticsBundleSettings": {
+                "type": "object",
+                "properties": {
+                    "DEBUG": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "RATE_LIMIT_ENABLED": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "VALKEY_SENTINEL_MODE": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "TRUEPPM_MCP_ENABLED": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "TRUEPPM_PUBLIC_BOARD_SHARING_ENABLED": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "TRUEPPM_READYZ_ALLOW_DB_AHEAD": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "SCHEDULER_SELFCHECK_ENABLED": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "MC_SIMULATION_CAP": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "MC_TASK_CAP": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "SCHEDULE_TASK_CEILING": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "WHATIF_RECOMPUTE_MAX_TASKS": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "TRUEPPM_BEAT_STALE_SECONDS": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "TRUEPPM_SYNC_BATCH_MAX_ROWS": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "TRUEPPM_SYNC_PULL_PAGE_SIZE": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "TRUEPPM_PROJECT_SOFT_DELETE_RETENTION_DAYS": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "DEBUG",
+                    "MC_SIMULATION_CAP",
+                    "MC_TASK_CAP",
+                    "RATE_LIMIT_ENABLED",
+                    "SCHEDULER_SELFCHECK_ENABLED",
+                    "SCHEDULE_TASK_CEILING",
+                    "TRUEPPM_BEAT_STALE_SECONDS",
+                    "TRUEPPM_MCP_ENABLED",
+                    "TRUEPPM_PROJECT_SOFT_DELETE_RETENTION_DAYS",
+                    "TRUEPPM_PUBLIC_BOARD_SHARING_ENABLED",
+                    "TRUEPPM_READYZ_ALLOW_DB_AHEAD",
+                    "TRUEPPM_SYNC_BATCH_MAX_ROWS",
+                    "TRUEPPM_SYNC_PULL_PAGE_SIZE",
+                    "VALKEY_SENTINEL_MODE",
+                    "WHATIF_RECOMPUTE_MAX_TASKS"
+                ]
+            },
+            "DiagnosticsBundleTelemetryExport": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "configured": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "traces_last_export_age_seconds": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "metrics_last_export_age_seconds": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "configured",
+                    "enabled",
+                    "metrics_last_export_age_seconds",
+                    "traces_last_export_age_seconds"
+                ]
+            },
+            "DiagnosticsBundleVersions": {
+                "type": "object",
+                "properties": {
+                    "trueppm": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "edition": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "build_sha": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "python": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "postgresql": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "valkey": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "build_sha",
+                    "edition",
+                    "postgresql",
+                    "python",
+                    "trueppm",
+                    "valkey"
+                ]
             },
             "DidntShipItem": {
                 "type": "object",

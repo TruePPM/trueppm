@@ -475,6 +475,11 @@ build SHA, and current route already filled in. It is a link, not a beacon — n
 is transmitted by rendering it, and you can read and edit the context before
 submitting.
 
+:::note[Ships in 0.5]
+If the problem is with the install (slow, stuck, or odd after an upgrade), a workspace operator
+will be able to attach a [diagnostics file](/administration/diagnostics/).
+:::
+
 ### How to report a scheduling bug
 
 :::note[Ships in 0.5]

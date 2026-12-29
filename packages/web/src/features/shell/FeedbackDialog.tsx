@@ -15,6 +15,7 @@ import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useBuildInfo } from '@/hooks/useEdition';
+import type { CurrentUser } from '@/hooks/useCurrentUser';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import {
   DEFAULT_FEEDBACK_URL,
@@ -23,6 +24,7 @@ import {
   collectFeedbackContext,
   extractProjectId,
 } from '@/lib/feedbackContext';
+import { FeedbackDiagnostics } from './FeedbackDiagnostics';
 
 interface FeedbackDialogProps {
   onClose: () => void;
@@ -72,6 +74,11 @@ export function FeedbackDialog({ onClose }: FeedbackDialogProps) {
     [],
   );
 
+  // Read from cache, not through `useCurrentUser`: a stale entry would refetch, and
+  // opening this dialog makes no request. A miss withholds the operator-only step.
+  const isOperator =
+    queryClient.getQueryData<CurrentUser>(['current-user'])?.is_workspace_operator === true;
+
   const context = useMemo(
     () =>
       collectFeedbackContext({
@@ -115,7 +122,7 @@ export function FeedbackDialog({ onClose }: FeedbackDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="feedback-title"
-        className="w-full max-w-lg rounded-card border border-neutral-border bg-neutral-surface p-4 shadow-pop"
+        className="max-h-full w-full max-w-lg overflow-y-auto rounded-card border border-neutral-border bg-neutral-surface p-4 shadow-pop"
       >
         <h2 id="feedback-title" className="text-sm font-semibold text-neutral-text-primary">
           Report a bug or send feedback
@@ -145,6 +152,8 @@ export function FeedbackDialog({ onClose }: FeedbackDialogProps) {
           page. Not included: your name or email, or any task names, dates, or other schedule
           content.
         </p>
+
+        {isOperator && <FeedbackDiagnostics />}
 
         <div className="mt-4 flex items-center justify-end gap-2">
           <button
