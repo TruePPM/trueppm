@@ -58,6 +58,12 @@ export interface MobileScheduleProps {
   projectId: string | null;
   /** True when the current role cannot create/edit — hides the "+ Task" CTA. */
   readOnly: boolean;
+  /**
+   * The reader chose Read mode (ADR-0776 §5). Unlike `readOnly` it says nothing about
+   * permission: a row's own `canEdit` decides who may quick-edit or complete it, and
+   * a Scheduler with the Product Owner facet may edit a story without authoring the plan.
+   */
+  readMode: boolean;
   isLoading: boolean;
   error: Error | null;
   sprints?: ApiSprint[];
@@ -118,6 +124,7 @@ export function MobileSchedule({
   tasks,
   projectId,
   readOnly,
+  readMode,
   isLoading,
   error,
   onAddTask,
@@ -150,12 +157,15 @@ export function MobileSchedule({
   const onlyMatching = v2?.onlyMatching ?? false;
   const rowFilter = v2?.rowFilter;
   // "My tasks" (#2863). Same `is_me` roster facts as the Calendar's toggle; until they
-  // arrive the list is not narrowed, so a slow roster never flashes an empty one.
+  // arrive the list is not narrowed, so a slow roster never flashes an empty one, and a
+  // failed one is said rather than read as "nothing is yours".
   const [mineOnly, setMineOnly] = useState(false);
-  const { resourceIds: myResourceIds, isLoading: mineLoading } = useCurrentUserResourceId(
-    projectId ?? undefined,
-  );
-  const applyMine = mineOnly && !mineLoading;
+  const {
+    resourceIds: myResourceIds,
+    isLoading: mineLoading,
+    isError: mineFailed,
+  } = useCurrentUserResourceId(projectId ?? undefined);
+  const applyMine = mineOnly && !mineLoading && !mineFailed;
   const shownTasks = useMemo(() => {
     let rows = milestonesOnly ? listTasks.filter((t) => t.isSummary || t.isMilestone) : listTasks;
     if (applyMine) rows = keepMyTasks(rows, myResourceIds);
@@ -176,7 +186,7 @@ export function MobileSchedule({
   const closeQuickEdit = useCallback(() => setQuickEditId(null), []);
   const openRow = (task: Task) => {
     const leaf = !task.isSummary && !task.isPhase && !task.isMilestone;
-    if (quickEdits && leaf && !readOnly && task.canEdit === true) setQuickEditId(task.id);
+    if (quickEdits && leaf && !readMode && task.canEdit === true) setQuickEditId(task.id);
     else setSelectedTaskId(task.id);
   };
 
@@ -344,7 +354,7 @@ export function MobileSchedule({
             window={window}
             onOpen={() => openRow(task)}
             onComplete={() => handleComplete(task)}
-            readOnly={readOnly}
+            readMode={readMode}
             completeDisabled={toggleComplete.isPending}
             filterDimmed={rowFilter !== undefined && isRowDimmed(rowFilter, task.id)}
             filterNote={rowFilter && rowFilterDescription(rowFilter, task.id)}
@@ -399,6 +409,11 @@ export function MobileSchedule({
           {v2.legend}
         </div>
       )}
+      {mineOnly && mineFailed && (
+        <p role="alert" className="px-4 py-2 text-sm text-neutral-text-secondary">
+          Couldn&apos;t load the project roster, so every task is shown.
+        </p>
+      )}
       {body}
       {projectId && quickEditTask && (
         <MobileQuickEditSheet
@@ -427,7 +442,7 @@ interface RowProps {
   onOpen: () => void;
   onComplete: () => void;
   /** Read mode (ADR-0776 §5): the row opens the drawer and offers no write. */
-  readOnly: boolean;
+  readMode: boolean;
   completeDisabled: boolean;
   /** Outside the active filter: quieter, still listed and still in the same place. */
   filterDimmed: boolean;
@@ -580,7 +595,7 @@ function MobileScheduleRow({
   window,
   onOpen,
   onComplete,
-  readOnly,
+  readMode,
   completeDisabled,
   filterDimmed,
   filterNote,
@@ -588,7 +603,7 @@ function MobileScheduleRow({
   const [justCompleted, setJustCompleted] = useState(false);
   const isGroup = task.isSummary || task.isPhase;
   const isMilestone = !!task.isMilestone;
-  const canComplete = !isGroup && !isMilestone && !readOnly && !!task.canEdit;
+  const canComplete = !isGroup && !isMilestone && !readMode && !!task.canEdit;
 
   const indentPx = wbsDepth(task.wbs) * 12;
   const geom = barGeometry(task, window);

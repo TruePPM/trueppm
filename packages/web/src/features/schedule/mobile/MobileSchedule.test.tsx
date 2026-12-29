@@ -35,11 +35,13 @@ vi.mock('@/hooks/useProject', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useProject')>()),
   useProject: () => ({ data: { shows_planning_detail: mockShowsPlanningDetail } }),
 }));
+let mockRosterFailed = false;
 vi.mock('@/hooks/useCurrentUserResourceId', () => ({
   useCurrentUserResourceId: () => ({
-    resourceId: 'me',
-    resourceIds: new Set(['me']),
+    resourceId: mockRosterFailed ? null : 'me',
+    resourceIds: new Set(mockRosterFailed ? [] : ['me']),
     isLoading: false,
+    isError: mockRosterFailed,
   }),
 }));
 
@@ -87,6 +89,7 @@ function renderSchedule(props: Partial<ComponentProps<typeof MobileSchedule>> = 
       tasks={[]}
       projectId="p1"
       readOnly={false}
+      readMode={false}
       isLoading={false}
       error={null}
       onAddTask={noop}
@@ -100,6 +103,7 @@ beforeEach(() => {
   patchMock.mockClear();
   postMock.mockClear();
   mockShowsPlanningDetail = undefined;
+  mockRosterFailed = false;
   useScheduleStore.setState({ selectedTaskId: null });
 });
 
@@ -299,6 +303,7 @@ describe('MobileSchedule', () => {
           tasks={tasks}
           projectId="p1"
           readOnly={false}
+          readMode={false}
           isLoading={false}
           error={null}
           onAddTask={noop}
@@ -328,6 +333,7 @@ describe('MobileSchedule', () => {
           tasks={tasks}
           projectId="p1"
           readOnly={false}
+          readMode={false}
           isLoading={false}
           error={null}
           onAddTask={noop}
@@ -371,6 +377,7 @@ describe('MobileSchedule', () => {
         tasks: [past, future],
         projectId: 'p1',
         readOnly: false,
+        readMode: false,
         isLoading: false,
         error: null,
         onAddTask: noop,
@@ -514,6 +521,16 @@ describe('MobileSchedule for a contributor (#2863)', () => {
     );
   });
 
+  it('keeps the whole list and says so when the roster read failed', () => {
+    mockRosterFailed = true;
+    renderSchedule({ tasks: [makeTask({ name: 'Theirs' })] });
+    fireEvent.click(screen.getByRole('button', { name: 'My tasks' }));
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the project roster");
+    expect(screen.getByRole('button', { name: /^Theirs,/ })).toBeInTheDocument();
+    expect(screen.queryByText(/No scheduled tasks are assigned to you/)).toBeNull();
+    expect(screen.getByText('1 task')).toBeInTheDocument();
+  });
+
   it('a tap opens the quick-edit sheet, which leads on to the full drawer', () => {
     mockShowsPlanningDetail = false;
     renderSchedule({ tasks: [makeTask({ id: 'q', name: 'Wire panels', assignees: MINE })] });
@@ -544,10 +561,22 @@ describe('MobileSchedule for a contributor (#2863)', () => {
     renderSchedule({
       tasks: [makeTask({ id: 'r', name: 'Wire panels', assignees: MINE })],
       readOnly: true,
+      readMode: true,
     });
     fireEvent.click(screen.getByRole('button', { name: /^Wire panels,/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: /Mark Wire panels complete/i })).toBeNull();
     expect(useScheduleStore.getState().selectedTaskId).toBe('r');
+  });
+
+  it('keeps both controls on an editable row for someone who cannot author the plan', () => {
+    mockShowsPlanningDetail = false;
+    renderSchedule({
+      tasks: [makeTask({ id: 's', name: 'Wire panels', assignees: MINE })],
+      readOnly: true,
+    });
+    expect(screen.getByRole('button', { name: /Mark Wire panels complete/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Wire panels,/ }));
+    expect(screen.getByRole('dialog', { name: 'Wire panels' })).toBeInTheDocument();
   });
 });

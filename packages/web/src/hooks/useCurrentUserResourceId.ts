@@ -7,6 +7,8 @@ export interface UseCurrentUserResourceIdResult {
   /** Every Resource.id flagged `is_me` (a user can sit on two roster rows). */
   resourceIds: ReadonlySet<string>;
   isLoading: boolean;
+  /** The roster read failed with nothing cached, so the empty ids mean "unknown", not "none". */
+  isError: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface UseCurrentUserResourceIdResult {
 export function useCurrentUserResourceId(
   projectId: string | undefined,
 ): UseCurrentUserResourceIdResult {
-  const { data, isLoading } = useProjectResourcePool(projectId ?? '');
+  const { data, isLoading, isError } = useProjectResourcePool(projectId ?? '');
   const resourceId = useMemo(() => {
     if (!data) return null;
     const mine = data.find((pr) => pr.resource.isMe === true);
@@ -32,5 +34,6 @@ export function useCurrentUserResourceId(
       new Set((data ?? []).filter((pr) => pr.resource.isMe === true).map((pr) => pr.resourceId)),
     [data],
   );
-  return { resourceId, resourceIds, isLoading };
+  // A failed background refetch keeps the cached roster, which is still usable.
+  return { resourceId, resourceIds, isLoading, isError: isError && data === undefined };
 }

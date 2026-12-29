@@ -67,6 +67,19 @@ describe('useCurrentUserResourceId', () => {
     expect(result.current.resourceId).toBeNull();
   });
 
+  it.each([
+    ['with nothing cached', undefined, true],
+    ['with a cached roster', [], false],
+  ])('reports a failed read %s', (_label, data, expected) => {
+    useProjectResourcePoolMock.mockReturnValue({
+      data,
+      isLoading: false,
+      isError: true,
+    } as unknown as ReturnType<typeof useProjectResourcePool>);
+    const { result } = renderHook(() => useCurrentUserResourceId('p1'));
+    expect(result.current.isError).toBe(expected);
+  });
+
   it('returns null while pool is loading', () => {
     useProjectResourcePoolMock.mockReturnValue({
       data: undefined,

@@ -5637,6 +5637,7 @@ export function ScheduleView() {
         allTasks={allTasks}
         projectId={projectId}
         readOnly={readOnly}
+        readMode={authorMode.mode === 'read'}
         canLinkDependencies={!dependenciesReadOnly}
         legendTriggerRef={legendTriggerRef}
         canEditRow={canEditRow}
@@ -7679,6 +7680,8 @@ interface ScheduleMainAreaProps {
   allTasks: Task[];
   projectId: string | null;
   readOnly: boolean;
+  /** The reader chose Read mode; says nothing about permission. */
+  readMode: boolean;
   /**
    * May this reader author a given row? (web rule 302, #2960)
    *
@@ -8025,6 +8028,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     allTasks,
     projectId,
     readOnly,
+    readMode,
     canEditRow,
     outlineRendered,
     scheduleSeeding,
@@ -8139,6 +8143,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         tasks={allTasks}
         projectId={projectId}
         readOnly={readOnly}
+        readMode={readMode}
         isLoading={isLoading}
         error={error}
         onAddTask={() => setShowAddForm(true)}

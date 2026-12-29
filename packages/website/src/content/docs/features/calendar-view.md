@@ -64,7 +64,7 @@ The **Group by assignee** button, shown only in week mode on a desktop-width scr
 
 ## Showing only your tasks
 
-**My tasks only** narrows the Calendar, in either mode and on the phone agenda, to tasks assigned to you. It matches on your roster entry in the project, so if you are not on the project's resource roster the Calendar tells you **"Nothing assigned to you"** and offers **Show all tasks** rather than showing a blank grid. Your own work across every project lives in [My Work](/features/my-work/); this is the same lens applied to one project's calendar.
+**My tasks only** narrows the Calendar, in either mode and on the phone agenda, to tasks assigned to you. It matches on your roster entry in the project, so if you are not on the project's resource roster the Calendar tells you **"Nothing assigned to you"** and offers **Show all tasks** rather than showing a blank grid. Your own work across every project lives in [My Work](/features/my-work/); this is the same lens applied to one project's calendar. From 0.5, if the project's roster cannot be loaded, the Calendar will keep showing every task and say that it could not load the roster.
 
 ## Non-working days and the week start
 

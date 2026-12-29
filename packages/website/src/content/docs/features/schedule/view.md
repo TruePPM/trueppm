@@ -110,10 +110,11 @@ The **My tasks** toggle and the quick-edit sheet ship in 0.5. In the current rel
 phone list shows every task, and a tap opens the full task drawer.
 
 In **Read** mode the phone list will offer no edits: tapping a row will open the full task drawer
-instead of the quick-edit sheet, and the one-tap complete control will be hidden.
+instead of the quick-edit sheet, and the one-tap complete control will be hidden. Outside Read
+mode, both will follow your permission on each task, even if you cannot author the plan.
 :::
 
-In 0.5, **My tasks** at the top of the phone's list will narrow it to tasks assigned to you, keeping the phases above them so you can see where each one sits.
+In 0.5, **My tasks** at the top of the phone's list will narrow it to tasks assigned to you, keeping the phases above them so you can see where each one sits. If the project's roster cannot be loaded, the list will keep every task and say so.
 
 For Team Members, tapping a task they can edit will open a short sheet with its status, progress and duration. Each change will save on its own. **Open full details** will lead to the full drawer. A phase, a milestone or a task you cannot edit will open the drawer directly, as it will for Schedulers and above.
 
