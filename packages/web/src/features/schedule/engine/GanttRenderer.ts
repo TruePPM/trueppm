@@ -538,8 +538,8 @@ export interface ChartRenderOptions {
    *  A presentation toggle, NOT a view switch: turning it off hides the band and
    *  changes nothing else — the same bars, the same links, the same one plan. */
   showSprintBands: boolean;
-  /** Draw the active baseline's ghost bar behind each task bar (#3821). The host
-   *  resolves this to `pref && an active baseline exists`, so the engine never
+  /** Draw the drawn baseline's ghost bar behind each task bar (#3821). The host
+   *  resolves this to `pref && a baseline's dates are loaded`, so the engine never
    *  has to know why it is off. */
   showBaselineBars?: boolean;
   /**
@@ -2539,7 +2539,7 @@ export function baselineGhostRect(
 }
 
 /**
- * Draw the active baseline's ghost bar for a task. Call BEFORE the live bar so
+ * Draw the drawn baseline's ghost bar for a task. Call BEFORE the live bar so
  * the bar sits on top. Uses the same ghostFill/ghostBorder tokens as the drag
  * shadow (contrast-fixed in #2207, mapped to Canvas/GrayText in forced colors).
  * Callers must translate(0, -scrollTop) before invoking.

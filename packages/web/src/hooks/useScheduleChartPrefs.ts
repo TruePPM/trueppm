@@ -52,8 +52,8 @@ export interface ScheduleChartPrefs {
    */
   sprintBandsVisible: boolean;
   /**
-   * Show/hide the active baseline's ghost bars (#3821). Default ON: the
-   * baseline is only drawn when the project HAS an active baseline, so the
+   * Show/hide the drawn baseline's ghost bars (#3821, #5609). Default ON: one
+   * is only drawn when the project HAS a baseline to draw, so the
    * default costs a project without one nothing, and one with one gets the
    * comparison the capture was done for.
    */
@@ -154,7 +154,7 @@ function loadPrefs(): ScheduleChartPrefs {
  * How many chart elements are hidden for a given view — feeds the Display badge.
  *
  * `hasSprintBands` is whether the project has any sprint window to draw at all;
- * see the sprint-band note in the body. `hasActiveBaseline` is the same gate for
+ * see the sprint-band note in the body. `hasBaseline` is the same gate for
  * the baseline ghost bars (#3821).
  *
  * A hidden on-bar task name is deliberately NOT counted on EITHER view. Before
@@ -172,7 +172,7 @@ function loadPrefs(): ScheduleChartPrefs {
 export function hiddenChartCountForView(
   prefs: ScheduleChartPrefs,
   hasSprintBands = false,
-  hasActiveBaseline = false,
+  hasBaseline = false,
 ): number {
   // A hidden sprint window only counts when there IS one to hide (#2738). On a
   // pure waterfall project the badge would otherwise point at the absence of a
@@ -180,8 +180,8 @@ export function hiddenChartCountForView(
   // where it went" intent, applied in reverse.
   const bandsHidden = hasSprintBands && !prefs.sprintBandsVisible;
   // Same reasoning for the baseline: hiding ghost bars that would not exist
-  // (no active baseline) is not a hidden element (#3821).
-  const baselineHidden = hasActiveBaseline && !prefs.baselineBarsVisible;
+  // (no baseline to draw) is not a hidden element (#3821).
+  const baselineHidden = hasBaseline && !prefs.baselineBarsVisible;
   return (
     (baselineHidden ? 1 : 0) +
     (prefs.dependencyLinesVisible ? 0 : 1) +

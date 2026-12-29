@@ -348,9 +348,10 @@ moved away from the plan, so you can see which work moved across the whole sched
 
 In **Actions → Baselines…**, any project member can choose **Show on Gantt** on a baseline.
 This changes only the view. It does not activate the baseline, and project health is still
-measured against the active one.
+measured against the active one. If you had turned baseline bars off, choosing a baseline turns
+them back on, as does following **Show … on the Gantt** from the comparison page.
 
-While another baseline is drawn, a label in the timeline header reads, for example,
+While another baseline is drawn, a label at the bottom right of the chart reads, for example,
 **Showing Baseline 1 · health uses Baseline 2**, and the legend marks it **(not active)**.
 **Show active baseline** switches back. The choice is part of the page address
 (`?baseline=`), so a link to the Schedule carries it. Phones draw no baseline bars.
@@ -382,6 +383,10 @@ Any project member can read it. It works against any baseline of the project, no
   - Summary tasks are not counted, so one slip is not counted twice on the task and on its parent. The rows still list them, so add up `summary`, not the rows.
 
 The MCP server exposes the same read as `get_baseline_variance`.
+
+### Baseline drift on the project Overview
+
+The project Overview shows a **Baseline drift** panel for the active baseline, both on the current Overview and on the redesigned one behind the new shell: how far the project finish moved, how many tasks moved and in which direction, the total finish slip, how many tasks were added and removed since the baseline, and the task that slipped most, with the server's explanation of its current finish. Every figure is the variance `summary` above. With no active baseline, the panel says so and links to the Schedule, where you can set one. When the active baseline was captured before the schedule had computed dates, or no task has dates on both sides, the panel says the baseline can't be compared rather than reporting that nothing moved. The panel is hidden on Agile projects, along with the critical path.
 
 ## Comparing two baselines
 
@@ -417,10 +422,6 @@ Any project member can read it. Neither baseline has to be active, and nothing i
 - Rows are ordered by finish slip, largest first, 50 per page. `min_days` (default `1`) filters tasks present in both; `0` lists them all.
 
 The MCP server exposes the same read as `get_baseline_comparison`.
-
-### Baseline drift on the project Overview
-
-The project Overview shows a **Baseline drift** panel for the active baseline, both on the current Overview and on the redesigned one behind the new shell: how far the project finish moved, how many tasks moved and in which direction, the total finish slip, how many tasks were added and removed since the baseline, and the task that slipped most, with the server's explanation of its current finish. Every figure is the variance `summary` above. With no active baseline, the panel says so and links to the Schedule, where you can set one. When the active baseline was captured before the schedule had computed dates, or no task has dates on both sides, the panel says the baseline can't be compared rather than reporting that nothing moved. The panel is hidden on Agile projects, along with the critical path.
 
 ## Comparing against the plan
 

@@ -33,6 +33,8 @@ interface BaselineManagerModalProps {
   /** Caller's project role ordinal (from useCurrentUserRole); null while loading. */
   currentRole: number | null;
   onClose: () => void;
+  /** A baseline was chosen with "Show on Gantt": the host turns its bars on. */
+  onShowOnGantt?: () => void;
 }
 
 /**
@@ -50,6 +52,7 @@ export function BaselineManagerModal({
   projectId,
   currentRole,
   onClose,
+  onShowOnGantt,
 }: BaselineManagerModalProps) {
   const canCapture = currentRole != null && currentRole >= ROLE_ADMIN;
   const roleCanActivate = canCapture;
@@ -111,6 +114,8 @@ export function BaselineManagerModal({
 
   function handleShowOnGantt(b: ApiBaseline) {
     setSearchParam(setSearchParams, DRAWN_BASELINE_PARAM, b.is_active ? null : b.id);
+    // Choosing a baseline asks to see it, even with its bars switched off.
+    onShowOnGantt?.();
     onClose();
   }
 

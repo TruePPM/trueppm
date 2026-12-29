@@ -229,11 +229,8 @@ export function BaselineComparisonPage() {
               {!phone && (
                 <Link
                   className={`inline-flex min-h-11 items-center ${LINK}`}
-                  to={`/projects/${projectId}/schedule${
-                    first.from_baseline.is_active
-                      ? ''
-                      : `?${DRAWN_BASELINE_PARAM}=${first.from_baseline.id}`
-                  }`}
+                  // Named even when active: the parameter is what turns the bars on.
+                  to={`/projects/${projectId}/schedule?${DRAWN_BASELINE_PARAM}=${first.from_baseline.id}`}
                 >
                   Show {first.from_baseline.name} on the Gantt
                 </Link>

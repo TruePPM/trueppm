@@ -70,7 +70,7 @@ export interface ChartMenuConfig {
   sprintBandsVisible?: boolean;
   setSprintBandsVisible?: (v: boolean) => void;
   /** Baseline ghost bars (#3821). The setter is passed only when the project has
-   *  an active baseline, so an inert checkbox never renders. */
+   *  a baseline to draw, so an inert checkbox never renders. */
   baselineBarsVisible?: boolean;
   setBaselineBarsVisible?: (v: boolean) => void;
   /** Name of a drawn non-active baseline (ADR-1756 U2). */

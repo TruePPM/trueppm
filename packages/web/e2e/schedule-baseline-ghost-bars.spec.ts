@@ -2,7 +2,7 @@
  * Baseline ghost bars on the canvas Gantt (#3821, ADR-0376 follow-up).
  *
  * The bars themselves are canvas pixels, so the observable contract here is the
- * control surface and the legend: with an ACTIVE baseline the Display menu offers
+ * control surface and the legend: with a baseline to draw the Display menu offers
  * "Baseline bars" (a checkbox, default on, keyboard reachable) and the legend
  * names the mark; with no baseline neither exists (no inert control, no legend
  * row for an undrawn mark). Geometry is covered in GanttRenderer.baseline.test.ts.
@@ -219,6 +219,29 @@ test.describe('Baseline ghost bars (#3821)', () => {
     await page.keyboard.press('Escape');
     // Hidden bars => the legend stops naming them.
     await expect(legend.getByText('Baseline (planned)')).toHaveCount(0);
+  });
+
+  test('Show on Gantt draws the chosen baseline, even with the bars saved off (#5609)', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'trueppm.schedule.chartDisplay.v1',
+        JSON.stringify({ baselineBarsVisible: false }),
+      );
+    });
+    await setup(page, [OLD_BASELINE, BASELINE]);
+    const legend = page.getByTestId('schedule-legend-body');
+    await expect(legend).toBeVisible();
+    await expect(page.getByText('Baseline (planned)')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Project actions' }).click();
+    await page.getByRole('menuitem', { name: 'Baselines…' }).click();
+    await page.getByRole('button', { name: 'Show on Gantt: Kickoff plan' }).click();
+
+    await expect(page).toHaveURL(/[?&]baseline=b0/);
+    await expect(legend.getByText('Kickoff plan (not active)')).toBeVisible();
+    await expect(page.getByTestId('drawn-baseline-chip')).toBeVisible();
   });
 
   test('no baselines: no toggle and no legend row', async ({ page }) => {

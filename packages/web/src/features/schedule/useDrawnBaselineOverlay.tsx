@@ -12,9 +12,16 @@ import { DrawnBaselineChip } from './DrawnBaselineChip';
 export function useDrawnBaselineOverlay(
   projectId: string | null | undefined,
   barsVisible: boolean,
+  setBarsVisible: (v: boolean) => void,
 ) {
   const drawn = useDrawnBaseline(projectId);
-  const [, setSearchParams] = usePageSearchParams();
+  const [searchParams, setSearchParams] = usePageSearchParams();
+  // Arriving with `?baseline=` asks to see that baseline, so it beats a saved
+  // "bars off". Keyed on the id: turning the bars off afterwards stays off.
+  const requestedId = searchParams.get(DRAWN_BASELINE_PARAM);
+  useEffect(() => {
+    if (requestedId) setBarsVisible(true);
+  }, [requestedId, setBarsVisible]);
   const showActive = useCallback(
     () => setSearchParam(setSearchParams, DRAWN_BASELINE_PARAM, null),
     [setSearchParams],

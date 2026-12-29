@@ -4,7 +4,7 @@ import { CloseIcon, RadioDotIcon } from '@/components/Icons';
 import { gutterBackground } from './deliveryModePresentation';
 
 interface ScheduleLegendProps {
-  /** The canvas is drawing the active baseline's ghost bars (#3821). Gates the
+  /** The canvas is drawing a baseline's ghost bars (#3821). Gates the
    *  "Baseline" row so the legend only names marks that are on screen. */
   baselineShown?: boolean;
   /** Names a drawn non-active baseline (ADR-1756 U2). */

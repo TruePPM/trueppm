@@ -120,7 +120,7 @@ This section describes the redesigned Schedule page that ships in 0.5 behind the
 In 0.5 the redesigned Schedule page will put a smaller set of controls in its toolbar, and every action of the current toolbar that does not get a control of its own will move into its **More** menu. A few display options are removed rather than moved; they are listed under [Removed from the redesigned page](#removed-from-the-redesigned-page). The redesigned toolbar will hold:
 
 - **Filter**, **Zoom** and **Add task** will always stay in the bar.
-- **Today** and **Baseline** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has an active baseline.
+- **Today** and **Baseline** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has a baseline to draw.
 - **Group**, **Columns**, **Expand all**, **Dependency links** (show or hide the arrows) and **Export** will live in the **More** menu. Its button will say how many actions it holds, and a control that moved there for lack of room will be listed under **Moved here: no room at this width**.
 - The rest of the current toolbar's actions will be in the **More** menu too, each under the same role as today:
   - **Add**: **Add milestone** and **Add phase**.

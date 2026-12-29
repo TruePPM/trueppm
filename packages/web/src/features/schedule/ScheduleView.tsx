@@ -1505,7 +1505,7 @@ export function ScheduleView() {
     drawnBaselineName,
     baselineLabel,
     drawnBaselineChip,
-  } = useDrawnBaselineOverlay(projectId, chartPrefs.baselineBarsVisible);
+  } = useDrawnBaselineOverlay(projectId, chartPrefs.baselineBarsVisible, setBaselineBarsVisible);
 
   // Filter links to critical-path only when showCpOnly is active, and drop them
   // entirely when the Chart menu hides dependency lines (#2097) — passing [] also
@@ -5876,6 +5876,7 @@ export function ScheduleView() {
         canCaptureBaseline={canCaptureBaseline}
         captureBaselineConfirmOpen={captureBaselineConfirmOpen}
         setCaptureBaselineConfirmOpen={setCaptureBaselineConfirmOpen}
+        onShowBaselineBars={() => setBaselineBarsVisible(true)}
         activeBaselineName={activeBaselineName}
         createBaselineMut={createBaselineMut}
         onCaptureBaseline={handleCaptureBaseline}
@@ -6024,6 +6025,7 @@ interface ScheduleOverlayLayerProps {
   activeBaselineName: string | undefined;
   createBaselineMut: ReturnType<typeof useCreateBaseline>;
   onCaptureBaseline: () => void;
+  onShowBaselineBars: () => void;
   isExporting: boolean;
   exportError: string | null;
   depPickerState: { task: Task; direction?: DependencyDirection } | null;
@@ -6098,6 +6100,7 @@ function ScheduleOverlayLayer({
   activeBaselineName,
   createBaselineMut,
   onCaptureBaseline,
+  onShowBaselineBars,
   isExporting,
   exportError,
   depPickerState,
@@ -6331,6 +6334,7 @@ function ScheduleOverlayLayer({
           projectId={projectId}
           currentRole={currentRole}
           onClose={() => setBaselineManagerOpen(false)}
+          onShowOnGantt={onShowBaselineBars}
         />
       )}
 
@@ -6945,7 +6949,7 @@ interface ScheduleToolbarProps {
   setProgressPillsVisible: ChartPrefsHook['setProgressPillsVisible'];
   /** Undefined when the project has no sprint window to draw (#2738). */
   setSprintBandsVisible: ChartPrefsHook['setSprintBandsVisible'] | undefined;
-  /** Undefined when the project has no active baseline (#3821). */
+  /** Undefined when the project has no baseline to draw (#3821, #5609). */
   setBaselineBarsVisible: ChartPrefsHook['setBaselineBarsVisible'] | undefined;
   drawnBaselineName: string | undefined;
   hiddenChartCount: number;

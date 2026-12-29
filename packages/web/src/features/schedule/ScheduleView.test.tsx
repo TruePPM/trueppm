@@ -808,7 +808,11 @@ vi.mock('./ScheduleDisplayMenu', () => ({
     chart?: { setBaselineBarsVisible?: (v: boolean) => void };
   }) => (
     <div data-testid="display-menu">
-      {p.chart?.setBaselineBarsVisible ? <span>Baseline bars</span> : null}
+      {p.chart?.setBaselineBarsVisible ? (
+        <button type="button" onClick={() => p.chart?.setBaselineBarsVisible?.(false)}>
+          Baseline bars
+        </button>
+      ) : null}
       <button type="button" onClick={() => p.setShowCriticalOnly(!p.showCriticalOnly)}>
         toggle-crit
       </button>
@@ -1321,7 +1325,7 @@ describe('ScheduleView — populated desktop', () => {
   });
 
   describe('baseline ghost bars wiring (#3821)', () => {
-    it('names a non-active drawn baseline in the header chip (#5609)', () => {
+    it('names a non-active drawn baseline in the chip (#5609)', () => {
       const drawn = { id: 'bl-0', name: 'Baseline 1', is_active: false };
       mockDrawn = { baseline: drawn, isNonActive: true, dates: new Map() };
       renderSchedule();
@@ -1338,7 +1342,7 @@ describe('ScheduleView — populated desktop', () => {
       );
     });
 
-    it('offers "Baseline bars" only when the project has an active baseline', () => {
+    it('offers "Baseline bars" only when the project has a baseline to draw', () => {
       mockBaselines = [];
       const { unmount } = renderSchedule();
       expect(screen.queryByText('Baseline bars')).not.toBeInTheDocument();
@@ -1349,6 +1353,19 @@ describe('ScheduleView — populated desktop', () => {
       renderSchedule();
       expect(screen.getByText('Baseline bars')).toBeInTheDocument();
       expect(screen.getByTestId('canvas-timeline')).toHaveAttribute('data-baseline-bars', 'on');
+    });
+
+    it('arriving with ?baseline= turns saved-off bars on, and they can be turned off again (#5609)', async () => {
+      const user = userEvent.setup();
+      const key = 'trueppm.schedule.chartDisplay.v1';
+      window.localStorage.setItem(key, JSON.stringify({ baselineBarsVisible: false }));
+      mockBaselines = [{ id: 'bl-1', name: 'Baseline v1', is_active: true }];
+      renderSchedule(['/?baseline=bl-1']);
+      const canvas = screen.getByTestId('canvas-timeline');
+      expect(canvas).toHaveAttribute('data-baseline-bars', 'on');
+      await user.click(screen.getByText('Baseline bars'));
+      expect(canvas).toHaveAttribute('data-baseline-bars', 'off');
+      window.localStorage.removeItem(key);
     });
 
     it('keeps the menu item but draws nothing while the baseline detail is still loading', () => {
