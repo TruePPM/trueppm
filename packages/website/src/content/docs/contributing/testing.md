@@ -65,9 +65,9 @@ per-package floors and diff-coverage are the gates that actually block merges.
 
 ## Complexity limits
 
-Lint gates complexity: ruff `C901` for the Python packages, and ESLint
-`complexity`, `max-depth` and `max-params` for the web app. Each ceiling can only
-move down. Cognitive complexity is **not** gated. The ESLint rule set for it,
+Lint gates complexity: ruff `C901` for the API and scheduler packages, and ESLint
+`complexity`, `max-depth` and `max-params` for the web app. By convention a ceiling
+is only ever lowered. Cognitive complexity is **not** gated. The ESLint rule set for it,
 `eslint-plugin-sonarjs`, is LGPL-3.0-only, which is not on the web license
 allowlist, so it has been declined. The nightly SonarCloud scan reports cognitive
 complexity (rule S3776).
