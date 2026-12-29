@@ -105403,6 +105403,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "max_units": {
                         "type": "string",
                         "format": "decimal",
@@ -105439,6 +105447,7 @@
                     "max_units",
                     "max_units_source",
                     "name",
+                    "resource_kind",
                     "tasks"
                 ]
             },

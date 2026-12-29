@@ -1143,6 +1143,7 @@ async def _get_resource_utilization(
             for k in (
                 "resource_id",
                 "resource_name",
+                "resource_kind",
                 "max_units",
                 "max_units_source",
                 "hours_per_day",
@@ -2166,7 +2167,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
     ) -> dict[str, Any]:
         """Resources' task spans across the projects of one program. Read-only.
 
-        Like ``get_resource_allocation``, with each span tagged by project. Only
+        Like ``get_resource_allocation``, with each span tagged by project.
+        ``resource_kind`` other than ``person`` is an AI agent, machine or crew. Only
         projects you are a member of contribute, so the absence of contention is not
         proof there is none. ``max_units`` is the person's own capacity, not a
         per-project override (``max_units_source`` and ``capacity_periods`` say so).
@@ -2197,7 +2199,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         with work booked and no capacity, where ``load_pct`` reads 0) and,
         for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
         (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
-        the capacity in effect that day) and the task ids. ``max_units`` is the lowest
+        the capacity in effect that day) and the task ids. ``resource_kind`` other than
+        ``person`` is an AI agent, machine or crew, not a member of staff: do not count
+        it as a person, and read its ``max_units`` as tasks held at once. ``max_units`` is the
+        lowest
         capacity in the window and ``max_units_source`` says whether it is this project's
         share of the person (``project_override``), the person's own
         (``resource_default``) or their workspace availability

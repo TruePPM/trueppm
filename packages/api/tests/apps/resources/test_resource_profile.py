@@ -566,3 +566,102 @@ def test_the_list_does_not_query_per_row(admin: Any, reviewer: Resource) -> None
     for i in range(5):
         _bot(name=f"Bot {i}", reviewer=reviewer, agent=agent)
     assert count() == one
+
+
+# --- roster overrides and self-review ----------------------------------------
+
+
+@pytest.fixture
+def rostered() -> Any:
+    calendar = Calendar.objects.create(name="Std")
+    return Project.objects.create(
+        name="Roster", start_date=datetime.date(2026, 1, 5), calendar=calendar
+    )
+
+
+def _scheduler(user: Any, project: Any) -> APIClient:
+    ProjectMembership.objects.create(project=project, user=user, role=Role.SCHEDULER)
+    return _client(user)
+
+
+ROSTER_URL = "/api/v1/project-resources/"
+
+
+def _codes(response: Any, field: str) -> list[str]:
+    return [detail.code for detail in response.data[field]]
+
+
+def test_a_roster_override_on_a_non_human_is_whole(admin: Any, rostered: Any) -> None:
+    client = _scheduler(admin, rostered)
+    bot = _bot()
+    body = {"project": str(rostered.pk), "resource": str(bot.pk)}
+    refused = client.post(ROSTER_URL, {**body, "units_override": "1.50"}, format="json")
+    assert refused.status_code == 400
+    assert _codes(refused, "units_override") == ["concurrency_not_whole"]
+    row = client.post(ROSTER_URL, {**body, "units_override": "3"}, format="json")
+    assert row.status_code == 201, row.data
+    url = f"{ROSTER_URL}{row.data['id']}/"
+    refused = client.patch(url, {"units_override": "1.50"}, format="json")
+    assert _codes(refused, "units_override") == ["concurrency_not_whole"]
+    assert client.patch(url, {"units_override": "0"}, format="json").status_code == 200
+
+
+def test_a_roster_row_cannot_be_repointed_at_a_non_human_with_half_a_task(
+    admin: Any, rostered: Any
+) -> None:
+    client = _scheduler(admin, rostered)
+    person = Resource.objects.create(name="Sam")
+    row = ProjectResource.objects.create(
+        project=rostered, resource=person, units_override=Decimal("0.50")
+    )
+    refused = client.patch(f"{ROSTER_URL}{row.pk}/", {"resource": str(_bot().pk)}, format="json")
+    assert _codes(refused, "units_override") == ["concurrency_not_whole"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "override", "code"),
+    [
+        ("person", "0.50", "concurrency_not_whole"),
+        ("person", "2.00", "capacity_not_restated"),
+        ("machine", "3.00", "capacity_not_restated"),
+    ],
+)
+def test_a_kind_change_never_reinterprets_a_roster_override(
+    admin: Any, rostered: Any, kind: str, override: str, code: str
+) -> None:
+    resource = Resource.objects.create(name="Rig", resource_kind=kind)
+    row = ProjectResource.objects.create(
+        project=rostered, resource=resource, units_override=Decimal(override)
+    )
+    to = "machine" if kind == "person" else "person"
+    body = {"resource_kind": to}
+    refused = _client(admin).patch(f"{URL}{resource.pk}/", body, format="json")
+    assert refused.status_code == 400
+    assert _codes(refused, "resource_kind") == [code]
+    row.units_override = Decimal("1")
+    row.save()
+    assert _client(admin).patch(f"{URL}{resource.pk}/", body, format="json").status_code == 200
+
+
+def test_a_removed_roster_row_loses_its_override_with_the_kind(admin: Any, rostered: Any) -> None:
+    person = Resource.objects.create(name="Sam")
+    row = ProjectResource.objects.create(
+        project=rostered, resource=person, units_override=Decimal("0.50"), is_deleted=True
+    )
+    changed = _client(admin).patch(
+        f"{URL}{person.pk}/", {"resource_kind": "machine"}, format="json"
+    )
+    assert changed.status_code == 200, changed.data
+    row.refresh_from_db()
+    assert row.units_override is None
+
+
+def test_a_person_cannot_become_its_own_reviewer(admin: Any) -> None:
+    person = Resource.objects.create(name="Sam")
+    refused = _client(admin).patch(
+        f"{URL}{person.pk}/",
+        {"resource_kind": "machine", "reviewer": str(person.pk)},
+        format="json",
+    )
+    assert refused.status_code == 400
+    assert _codes(refused, "reviewer") == ["reviewer_not_a_person"]

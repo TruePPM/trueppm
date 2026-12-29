@@ -40,6 +40,7 @@ from trueppm_api.apps.projects.utilization import (
     people_load_cell,
     person_load_row,
 )
+from trueppm_api.apps.resources.profile_rules import NON_HUMAN_KINDS
 
 #: The horizon: 13 weeks, a 90-day look ahead in whole weeks.
 WHATIF_WEEKS = 13
@@ -184,6 +185,9 @@ def model_hire(
         ``remaining.other_roles``, because this hire cannot touch it. ``remaining`` gives
         each person-week still over 100% exactly one cause.
     """
+    # A hire relieves people. An agent or machine with a job role is not one of them: its
+    # tasks at once are not hours a new person could take over.
+    people = [p for p in people if p.resource.resource_kind not in NON_HUMAN_KINDS]
     rows = {id(person): _before_row(person, weeks) for person in people}
     roles = role_options(list(rows.values()))
     if role is None and roles:

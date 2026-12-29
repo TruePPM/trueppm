@@ -63,6 +63,18 @@ async def test_capacity_and_its_source_reach_the_client(settings: Settings, tool
     assert (kept["max_units"], kept["max_units_source"]) == ("0.00", "project_override")
 
 
+@pytest.mark.parametrize(
+    "tool", [_get_resource_allocation, _get_resource_contention, _get_resource_utilization]
+)
+async def test_the_resource_kind_reaches_the_client(settings: Settings, tool: Any) -> None:
+    """An agent told apart from a person, or a model counts it as staff."""
+    row = {**_resource("r1", 1), "resource_kind": "ai_agent"}
+    async with _client(settings, {"resources": [row]}, []) as client:
+        result = await tool(client, ID)
+
+    assert result["resources"][0]["resource_kind"] == "ai_agent"
+
+
 async def test_client_cap_drops_whole_resources_and_says_so(settings: Settings) -> None:
     body = {
         "resources": [_resource("r1", DEFAULT_MAX_ROWS), _resource("r2", 1)],

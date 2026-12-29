@@ -44,6 +44,26 @@ PROFILE_FIELD_KINDS: dict[str, frozenset[str]] = {
 }
 
 
+_NOT_WHOLE = ProfileError(
+    "A non-human resource holds a whole number of tasks at once, 1 or more.",
+    code="concurrency_not_whole",
+)
+
+
+def override_error(kind: str, override: Decimal) -> ProfileError | None:
+    """Why a roster row may not hold this ``units_override`` for a resource of ``kind``.
+
+    On a non-human the override counts tasks at once on that project, so it is whole.
+    0 stays allowed: rostered there with no capacity there.
+    """
+    if kind in NON_HUMAN_KINDS and (override < 0 or override != override.to_integral_value()):
+        return ProfileError(
+            "A non-human resource holds a whole number of tasks at once on a project, 0 or more.",
+            code="concurrency_not_whole",
+        )
+    return None
+
+
 def profile_errors(
     kind: str, values: Mapping[str, Any], max_units: Decimal
 ) -> dict[str, ProfileError]:
@@ -74,8 +94,5 @@ def profile_errors(
             "A usage ceiling needs both a number and a unit.", code="usage_ceiling_incomplete"
         )
     if kind in NON_HUMAN_KINDS and (max_units < 1 or max_units != max_units.to_integral_value()):
-        errors["max_units"] = ProfileError(
-            "A non-human resource holds a whole number of tasks at once, 1 or more.",
-            code="concurrency_not_whole",
-        )
+        errors["max_units"] = _NOT_WHOLE
     return errors

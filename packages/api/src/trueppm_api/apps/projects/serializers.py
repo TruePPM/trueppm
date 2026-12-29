@@ -4800,6 +4800,7 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field(
         "Never `project_override` here: this read spans several projects, so no single "

@@ -99,11 +99,15 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
   another resource, and when it would leave a field on a kind it does not apply to. Send
   `null` for each field to give up. The codes are in [Errors](/api/errors/).
 - A non-human resource takes no user account and no hourly rate.
+- A roster `units_override` for one is a whole number of tasks at once on that project, `0`
+  or more. A kind change is refused while a roster holds an override other than `0` or `1`,
+  because it would read differently afterwards. Removed roster rows lose such an override.
 - `GET /api/v1/resources/?resource_kind=person` returns one kind.
 
 `resource_kind` is also on each row of the roster load, resource allocation, utilization, heat
-map and people load reads. Roster load carries `review` as well. `headcount` in the resources
-summary counts people only.
+map, people load and program contention reads. Roster load carries `review` as well.
+`headcount` in the resources summary counts people only; `over_allocated_count` and
+`under_utilized_count` count every kind. The capacity what-if models people only.
 
 ### Who may read and write
 

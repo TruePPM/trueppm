@@ -457,10 +457,10 @@ When one request trips several of these, `code` names the first.
 | `field_not_for_kind` | `400` | Ships in 0.5. On a resource: the field does not apply to its `resource_kind`; send `null` to clear it ([Resource kinds](/api/reference/resources/#resource-kinds)) |
 | `concurrency_required` | `400` | Ships in 0.5. `concurrency` was `null` on a non-human resource |
 | `concurrency_conflict` | `400` | Ships in 0.5. `concurrency` and `max_units` were both sent and disagree |
-| `concurrency_not_whole` | `400` | Ships in 0.5. `max_units` on a non-human resource is not a whole number of 1 or more |
-| `capacity_not_restated` | `400` | Ships in 0.5. A kind change would give the stored `max_units` a new meaning; send `concurrency` or `max_units` with it |
+| `concurrency_not_whole` | `400` | Ships in 0.5. `max_units` on a non-human resource is not a whole number of 1 or more, or a roster `units_override` for one is not a whole number |
+| `capacity_not_restated` | `400` | Ships in 0.5. A kind change would give the stored `max_units` a new meaning (send `concurrency` or `max_units` with it), or would do so to a roster `units_override` (change that override first) |
 | `usage_ceiling_incomplete` | `400` | Ships in 0.5. `usage_ceiling` and `usage_ceiling_unit` go together |
-| `reviewer_not_a_person` | `400` | Ships in 0.5. The named `reviewer` is not a person |
+| `reviewer_not_a_person` | `400` | Ships in 0.5. The named `reviewer` is not a person, or is the resource itself |
 | `resource_is_reviewer` | `400` | Ships in 0.5. A person who reviews another resource cannot change kind |
 | `resource_linked_to_user` | `400` | Ships in 0.5. A person linked to a user account cannot change kind; unlink it first |
 | `resource_has_rate` | `400` | Ships in 0.5. A person with an hourly rate cannot change kind; clear the rate first |
