@@ -4,6 +4,7 @@ import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
 import type { Task, TaskStatus } from '@/types';
+import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
 import { cardChips, type CardChip } from './board2Model';
 
 export interface Board2CardProps {
@@ -124,6 +125,10 @@ export function Board2Card({
           </span>
         )}
       </button>
+      {/* Beside the card's button, never inside it: a button cannot hold a button. */}
+      {!compact && showFields && (
+        <CriticalDownstreamBadge taskId={task.id} taskName={task.name} className="mt-1" />
+      )}
       {onDelete && (
         <TaskActionsMenu
           taskName={task.name}

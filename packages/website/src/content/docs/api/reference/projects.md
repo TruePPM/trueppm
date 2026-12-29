@@ -368,6 +368,23 @@ linked to it, without the other project's name.
 In the web app, Scheduler and above can download this file from **Settings >
 Diagnostics** in a project (ships in 0.5). See [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
 
+### Critical tasks downstream
+
+:::note[Ships in 0.5]
+Both routes ship in 0.5.
+:::
+
+`GET /api/v1/projects/{id}/critical-downstream/` will return, for each open critical task
+with at least one open critical task after it, `{task_id, downstream_count}` under `tasks`.
+`GET /api/v1/projects/{id}/critical-downstream/{task_id}/` will list those tasks for one
+task: `downstream_count` (always the total), up to 50 `tasks` with `task_id`, `qualified_id`,
+`name`, `finish` and `is_milestone`, earliest finish first, and `truncated`.
+
+The count is reachability over dependency links through open critical tasks, from the last
+recalculation. It is not a slip and runs no schedule calculation; use the schedule what-if
+for days. Both routes need **Scheduler or above** and will answer `403` otherwise, the same
+rule `shows_planning_detail` reports.
+
 ### Driving chain
 
 `GET /api/v1/projects/{id}/schedule/driving-chain/` (query: `task_id`, optional `depth`) returns the

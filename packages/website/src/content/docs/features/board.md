@@ -467,6 +467,30 @@ Board PDF export was added in 0.3.
 
 The export honors your **current view** — the selected sprint scope and any active filters (My tasks, At-risk, Tech debt, search) carry through, because the PDF renders the same filtered card set the live board draws. Tall boards paginate automatically. The whole document is generated **in your browser** — nothing is uploaded, so anyone who can view the board can export it. The action is hidden on phones; export from a desktop.
 
+## Critical tasks downstream
+
+:::note[Ships in 0.5]
+The downstream badge ships in 0.5. In the current release, open the Schedule to see what a
+critical task holds up.
+:::
+
+A card on the critical path will carry a badge such as **3 downstream** when other open
+critical tasks come after it. Clicking the badge will list them with their finish dates,
+earliest first, and offer **View in Schedule**.
+
+The badge counts tasks that follow this one through dependency links, directly or through
+other open critical tasks in the same project. A link on a phase counts for the critical
+tasks inside it. Finished tasks, Backlog cards and phases themselves will not be counted.
+
+It will be a count, not a slip. It says which critical tasks could move if this one finishes
+late, and does not say by how many days, because that needs a new schedule calculation: use
+the what-if in the task drawer on the Schedule for the amount. The count will follow the last
+recalculation.
+
+Schedulers, Project Managers and Project Admins will see the badge. Team Members and Viewers
+will not. On the redesigned board the badge will be hidden in compact cards and when card
+fields are off.
+
 ## Readiness states
 
 Readiness is calculated automatically from the task's own data (not something you set directly), resolved in this order (most specific first):

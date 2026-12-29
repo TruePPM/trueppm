@@ -1069,6 +1069,31 @@ class IsProjectScheduler(BasePermission):
         return role is not None and role >= Role.SCHEDULER
 
 
+class IsPlanningDetailReader(BasePermission):
+    """Allow roles that planning detail opens for by default (ADR-1766).
+
+    For reads that exist only to feed planning detail. Calls the same
+    :func:`role_shows_planning_detail` that ``Project.shows_planning_detail`` emits, so a
+    client that asks only when that field is true is never refused.
+    """
+
+    message = "You need at least Resource Manager role to read planning detail."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if not (request.user and request.user.is_authenticated):
+            return False
+        project_pk, scope = _resolve_project_scope(view)
+        if project_pk is not None:
+            return role_shows_planning_detail(_membership_role(request, project_pk))
+        return _unresolved_scope_allows(request, view, scope)
+
+    def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
+        project_id = _get_project_id_from_obj(obj)
+        return project_id is not None and role_shows_planning_detail(
+            _membership_role(request, project_id)
+        )
+
+
 class IsProjectAdmin(BasePermission):
     """Allow Project Manager (Role.ADMIN) or above."""
 

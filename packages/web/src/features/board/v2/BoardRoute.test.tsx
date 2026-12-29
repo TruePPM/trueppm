@@ -1,9 +1,14 @@
+import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { BoardRoute } from './BoardRoute';
 
+// Reads the project and its counts; it has its own suite.
+vi.mock('../CriticalDownstreamProvider', () => ({
+  CriticalDownstreamProvider: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock('../BoardView', () => ({ BoardView: () => <div>v1 board</div> }));
 vi.mock('./Board2Page', () => ({ Board2Page: () => <div>v2 board</div> }));
 

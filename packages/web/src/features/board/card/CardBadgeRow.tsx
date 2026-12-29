@@ -5,6 +5,8 @@ import { PendingAcceptanceChip } from '../PendingAcceptanceChip';
 import { PendingSyncBadge } from '../PendingSyncBadge';
 import { cardSignalToneClass } from '../cardSignal';
 import { CardAssignees } from './CardAssignees';
+import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
+import { useCriticalDownstreamCount } from '../criticalDownstreamContext';
 import { CardSignalChips } from './CardSignalChips';
 import type { BoardCardView } from './useBoardCardView';
 
@@ -58,7 +60,8 @@ export function CardBadgeRow({
   onChainHoverEnter,
   onChainHoverLeave,
 }: CardBadgeRowProps) {
-  if (!hasBadgeRowContent(view, task)) return null;
+  const downstream = useCriticalDownstreamCount(task.id);
+  if (!downstream && !hasBadgeRowContent(view, task)) return null;
   const { cardSignal } = view;
   // Capitalized binding so JSX resolves it as a component, not an element.
   const SignalIcon = cardSignal?.Icon;
@@ -112,6 +115,7 @@ export function CardBadgeRow({
           onChainHoverLeave={onChainHoverLeave}
         />
       )}
+      <CriticalDownstreamBadge taskId={task.id} taskName={task.name} />
       {/* Labels (ADR-0400): 2 pills + overflow at comfortable, all at detailed. */}
       <LabelPillRow
         labels={task.labels ?? []}
