@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: instance-fixed-class-missed
+context:
+  scaffold_script: scaffold.sh

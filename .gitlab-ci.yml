@@ -1141,6 +1141,9 @@ lint:repo-static:
     - bash scripts/ci/step.sh boundary:imports bash scripts/check-enterprise-imports.sh
     - bash scripts/ci/step.sh boundary:imports bash scripts/check-boundary-doc-command.sh --self-test
     - bash scripts/ci/step.sh boundary:imports bash scripts/check-boundary-doc-command.sh
+    - bash scripts/ci/step.sh harness:evals-lint python3 scripts/check-evals.py --self-test
+    - bash scripts/ci/step.sh harness:evals-lint bash scripts/eval-plugin-dir.sh --self-test
+    - bash scripts/ci/step.sh harness:evals-lint python3 scripts/check-evals.py --run-scaffolds
     - bash scripts/ci/step.sh ci:gate-selftest-parity bash scripts/check-gate-selftest-parity.sh --self-test
     - bash scripts/ci/step.sh ci:gate-selftest-parity bash scripts/check-gate-selftest-parity.sh
     - bash scripts/ci/step.sh ci:prepush-parity bash scripts/check-prepush-parity.sh --self-test

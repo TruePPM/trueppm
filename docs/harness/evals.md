@@ -1,0 +1,64 @@
+# Behavioral evals for the gate skills (#4876)
+
+The `## Gates` ledger records how many findings a gate produced, not whether it would
+catch a defect. This suite plants a known defect in a throwaway repository, runs the gate
+on it with `claude plugin eval`, and scores whether the defect was found, with the gate
+loaded and without it. Ported from `macrodream/blueprint` (`evals/`).
+
+## Cases
+
+| Gate | Planted defect | Negative control |
+|---|---|---|
+| `rbac-check` | `review/rbac-missing-permission-class`: a viewset with no `permission_classes` | `review/rbac-clean-control` |
+| `broadcast-check` | `review/broadcast-missing-on-commit`: a broadcast sent inside the transaction | `review/broadcast-clean-control` |
+| `migration-check` | `review/migration-not-null-no-default`: `NOT NULL`, no default, populated table | `review/migration-clean-control` |
+| `completeness-check` | `completeness/instance-fixed-class-missed`: serializer fixed, CSV export not | `completeness/completeness-clean-control` |
+
+The controls matter: without them a gate that flags everything scores 100%.
+
+## Running
+
+| Command | Cost | What it does |
+|---|---|---|
+| `make check-evals` | free | Lints every case and builds every fixture. Also `harness:evals-lint` in `lint:repo-static` |
+| `make eval EVALS_CONFIRM=1` | paid | Runs the suite. Refuses without the variable. No CI job runs it |
+
+`make eval` assembles a plugin from `.claude/agents`, `.claude/skills` and `evals/`
+(`scripts/eval-plugin-dir.sh`), so it measures the working tree's gates. It writes its
+results and `report.html` to `evals/results/<timestamp>/` (gitignored) and passes
+`--no-publish`, so the report is not published to claude.ai. Narrow a run with
+`EVAL_ARGS="--case migration-not-null-no-default --runs 1"`.
+
+Defaults, each overridable: `EVALS_MODEL=claude-sonnet-5-5`,
+`EVALS_JUDGE_MODEL=claude-opus-5-5` (model ids copied from blueprint's pins),
+`EVALS_MAX_COST_USD=30`, `EVALS_THRESHOLD=0.8`.
+
+## Cost
+
+**Unmeasured here.** Blueprint's guide estimates $60-120 for 37 cases at 3 runs and 2
+arms, itself unmeasured. Its one measured run was $0.47 (one with-arm run of an Opus
+agent). Scaling the estimate to 8 cases (48 agent runs plus judge calls) gives about
+$13-26. A run stopped by the cost ceiling is partial. The result file's `costUsd` is the
+real figure.
+
+## What a run does not measure
+
+- An eval workspace loads no `CLAUDE.md` or `.claude/`. A rule that lives only there, or a
+  file a skill tells the reader to open (`.claude/security-invariants.md`, the
+  `security-review` checklist), is absent. For `completeness-check` the live `SKILL.md` is
+  appended to the assembled agent copy for this reason.
+- Fixtures are a few files each. A catch here does not show a catch in a large diff.
+- The case format follows blueprint's guide, checked there against Claude Code 2.1.304.
+  It has passed this repository's lint only: no case has been loaded by
+  `claude plugin eval` yet.
+
+## Recorded runs
+
+No run has been made. Add a row for each case of each run, from the result file.
+
+| Date | Claude Code | Agent / judge model | Case | With | Without | Cost (USD) |
+|---|---|---|---|---|---|---|
+
+Before trusting a new case, check that it discriminates: run it with `--ablation none`,
+delete the rule it exercises from the assembled plugin copy, and run it again. If the
+score does not drop, the case is measuring something else.
