@@ -622,12 +622,13 @@ def should_deliver(
 
 
 def get_or_create_notification_settings(user: Any) -> UserNotificationSettings:
-    """Return the user's account-wide notification settings, creating the row on
-    first access.
+    """Return the user's account-wide notification settings, creating the row if
+    the user has none.
 
-    Mirrors :func:`get_or_create_default_preferences` — no backfill on user
-    create; the absence of a row reads as DND off. This is the authoritative
-    accessor used by the read/write endpoint and the single-user delivery gate.
+    New person accounts already have one (:func:`apply_new_account_defaults`);
+    older accounts are not backfilled, and the absence of a row reads as DND off.
+    This is the authoritative accessor used by the read/write endpoint and the
+    single-user delivery gate.
     ``user`` is typed ``Any`` to match the request-context accessors in this
     module (``should_deliver`` / ``_get_or_create_pref``): the ``IsAuthenticated``
     gate on the view guarantees a real ``User`` at runtime.

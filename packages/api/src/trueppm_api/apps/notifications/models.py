@@ -506,7 +506,7 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     (NotificationEventType.COMMENT_ON_MY_TASK, NotificationChannel.IN_APP, True),
     (NotificationEventType.COMMENT_ON_MY_TASK, NotificationChannel.EMAIL, False),
     # Blocked signal (#855): in-app ON, email OFF — same opt-in-email rule. This
-    # event is one of the two kept ON by the Signal-only preset below.
+    # event is one of those the Signal-only preset below keeps ON.
     (NotificationEventType.TASK_BLOCKED, NotificationChannel.IN_APP, True),
     (NotificationEventType.TASK_BLOCKED, NotificationChannel.EMAIL, False),
     # #861 — the bridge digest is the deliberate exception to the email-OFF
@@ -642,11 +642,11 @@ SIGNAL_ONLY_EVENTS: frozenset[str] = frozenset(
 # signal-visibility vote opened or resolved, or a milestone forecast shifted.
 #
 # This is deliberately NOT SIGNAL_ONLY_EVENTS: that set is the contributor
-# settings *preset* (task.blocked + task.due_date_changed) and is the wrong
-# membership for a safety bypass — it would let a routine due-date change punch
-# through DND while silencing a signal-ceiling proposal. The two sets are
-# distinct on purpose; keep this membership in step as new critical event types
-# are added (it is the load-bearing safety contract, #1707).
+# settings *preset* (task.blocked, task.due_date_changed and the two mention
+# events) and is the wrong membership for a safety bypass — it would let a
+# routine due-date change punch through DND while silencing a signal-ceiling
+# proposal. The two sets are distinct on purpose; keep this membership in step
+# as new critical event types are added (it is the load-bearing safety contract, #1707).
 DND_BYPASS_EVENTS: frozenset[str] = frozenset(
     {
         NotificationEventType.TASK_BLOCKED,
@@ -1015,11 +1015,14 @@ class UserNotificationSettings(models.Model):
     """Per-user, account-wide notification settings — the Do-Not-Disturb switch
     (#1707, ADR-0292).
 
-    One row per user, lazily created on first access
-    (:func:`services.get_or_create_notification_settings`) — no backfill on user
-    create, mirroring :func:`services.get_or_create_default_preferences`; the
-    absence of a row reads as DND off. Distinct in grain from the per-(event,
-    channel) :class:`NotificationPreference` matrix and the per-project
+    At most one row per user. A newly created person account gets one at creation,
+    marked ``signal_only_default`` (:func:`services.apply_new_account_defaults`,
+    #1137); any other account gets one lazily on first access
+    (:func:`services.get_or_create_notification_settings`). Existing accounts were
+    not backfilled, and the absence of a row reads as DND off and the full defaults.
+
+    Distinct in grain from the per-(event, channel)
+    :class:`NotificationPreference` matrix and the per-project
     :class:`ProjectNotificationPreference`: this is a single account-wide switch
     that silences transient channels (email/push) across every project, exactly
     as quiet hours gate only transient channels — the durable in-app inbox row is
@@ -1028,7 +1031,7 @@ class UserNotificationSettings(models.Model):
     A plain ``Model`` (no ``server_version``): a personal installation preference,
     never synced or broadcast, mirroring ``ProjectNotificationPreference`` and
     ``profiles.UserProfile``. Shaped to grow a scheduled quiet-hours window + a
-    per-user timezone later; only the DND switch ships now (ADR-0292 §4).
+    per-user timezone later; the DND switch shipped first (ADR-0292 §4).
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
