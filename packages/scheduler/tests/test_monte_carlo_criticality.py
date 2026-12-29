@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 import trueppm_scheduler.engine.montecarlo.run as mc_run
+import trueppm_scheduler.engine.montecarlo.sampling as mc_sampling
 from trueppm_scheduler import (
     Calendar,
     DeliveryMode,
@@ -24,6 +25,7 @@ from trueppm_scheduler import (
     DependencyType,
     MonteCarloResult,
     Project,
+    SimulationTimeExceeded,
     Task,
     TaskSensitivity,
     monte_carlo,
@@ -376,9 +378,9 @@ def test_a_part_day_slip_moves_the_finish_exactly_where_a_task_is_critical(
             starts.update(zip(kw["topo_order"], out[0][0].tolist(), strict=True))  # type: ignore[call-overload]
         return out
 
-    def seen_finish(column: object, offsets: np.ndarray, *rest: object) -> object:
+    def seen_finish(column: object, offsets: np.ndarray, *rest: object, **kw: object) -> object:
         finish.append(float(offsets[0]))
-        return tornado(column, offsets, *rest)  # type: ignore[arg-type]
+        return tornado(column, offsets, *rest, **kw)  # type: ignore[arg-type]
 
     monkeypatch.setattr(mc_run, "_mc_forward_pass", held_forward)
     monkeypatch.setattr(mc_run, "_duration_sensitivity", seen_finish)
@@ -493,6 +495,25 @@ def test_shared_capacity_projects_carry_the_index() -> None:
     )
     mc = monte_carlo(project, runs=300, seed=5)
     assert mc.criticality_index == {"S1": 1.0, "W": 1.0}
+
+
+def test_the_deadline_stops_the_measures_between_entries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The measures are computed per ranked task, so the budget is checked inside that loop."""
+    clock = [1000.0]
+    monkeypatch.setattr(mc_run.time, "monotonic", lambda: clock[0])
+    measure = mc_sampling._with_criticality
+    measured: list[str] = []
+
+    def slow(entry: TaskSensitivity, *args: object) -> TaskSensitivity:
+        measured.append(entry.task_id)
+        clock[0] = 2000.0
+        return measure(entry, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(mc_sampling, "_with_criticality", slow)
+    project = _project([_task(f"t{i}", 2, (1, 2, 5)) for i in range(300)], [])
+    with pytest.raises(SimulationTimeExceeded):
+        monte_carlo(project, runs=20, seed=1, sensitivity_cap=300, deadline=1030.0)
+    assert len(measured) == 256
 
 
 def test_an_entry_built_without_the_measures_reads_none() -> None:

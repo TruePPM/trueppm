@@ -39,7 +39,8 @@ const MEASURES: Record<Measure, MeasureInfo> = {
   },
   criticality: {
     label: 'Criticality index',
-    meaning: 'How often the task was on the critical path, as a share of the simulated runs.',
+    meaning:
+      'How often the task was on the critical path, as a share of the simulated runs. Deadlines do not count.',
     spoken: (shown) => `critical in ${shown} of runs`,
   },
   ssi: {
@@ -157,7 +158,11 @@ export function SensitivityList({
         </div>
       )}
       {rows.length === 0 ? (
-        <EmptyRanking measure={measure} forecastDiagnostic={forecastDiagnostic} />
+        <EmptyRanking
+          measure={measure}
+          hasSensitivity={sensitivity.length > 0}
+          forecastDiagnostic={forecastDiagnostic}
+        />
       ) : (
         <ul className="space-y-2.5">
           {rows.map((r) => {
@@ -210,15 +215,22 @@ export function SensitivityList({
  */
 function EmptyRanking({
   measure,
+  hasSensitivity,
   forecastDiagnostic,
 }: {
   measure: Measure;
+  /** Whether the run scored any task: without one, cruciality is empty for the duration reason. */
+  hasSensitivity: boolean;
   forecastDiagnostic?: ForecastDiagnostic;
 }) {
   return (
     <p className="text-xs text-neutral-text-secondary leading-snug">
       {measure === 'criticality' ? (
         <>No task on this schedule was on the critical path in the simulated runs.</>
+      ) : measure === 'ssi' ? (
+        <>This forecast has no schedule sensitivity values.</>
+      ) : measure === 'cruciality' && hasSensitivity ? (
+        <>No task was critical in enough runs to measure.</>
       ) : forecastDiagnostic ? (
         <>No task ranked as a finish-date driver — see the forecast summary above for why.</>
       ) : (

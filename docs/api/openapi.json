@@ -37428,7 +37428,7 @@
         "/api/v1/projects/{id}/status-summary/": {
             "get": {
                 "operationId": "v1_projects_status_summary_retrieve",
-                "description": "Project health summary for the TopBar and StatusBar shell components.\n\nReturns task counts, health signals, and recency metadata in a single\nrequest so the shell avoids waterfall fetches on every project view.\n\nAt-risk: incomplete tasks with total_float <= 5 working days. Negative\nfloat is not computed yet, so late tasks are not singled out.\nCritical: incomplete tasks where is_critical=True.\n\nBoth counts are leaf rows only — a phase's ``total_float`` and\n``is_critical`` are rollups of its children\n(``scheduling.services._rollup_one_summary``), not facts about the phase\nrow itself (ADR-0024/ADR-0293), so counting the phase on top of the leaf\nwhose value it rolled up would double-count that leaf. Drawer subtasks are\nleft out for the same reason (#4277). Same\n:func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the\nproject overview's ``critical_task_count`` (#4238/#4242/#4250).\n\nThe health fields come from :func:`health_band.health_facts_by_project`: the\nPM's report when one is filed, otherwise the P80 against the commitment, with\nthe engine's own band and its derivation beside it (ADR-1464). They are on this\npayload because the shell chip fetches this endpoint and nothing else, and a\nclient cannot work out from a band alone who or what decided it (#3501, #3525).\n\nP80 is the most recent persisted MonteCarloRun's p80 for this project, or\nnull when no run has been recorded. Null means \"no forecast exists\", not\n\"not computed yet\" — a client may render \"P80 —\" for it without having to\nguess which of the two it is looking at.",
+                "description": "Project health summary for the TopBar and StatusBar shell components.\n\nReturns task counts, health signals, and recency metadata in a single\nrequest so the shell avoids waterfall fetches on every project view.\n\nAt-risk: incomplete tasks with total_float <= 5 working days. From 0.5\nthat includes negative float, the working days a task is behind a\ndeadline.\nCritical: incomplete tasks where is_critical=True.\n\nBoth counts are leaf rows only — a phase's ``total_float`` and\n``is_critical`` are rollups of its children\n(``scheduling.services._rollup_one_summary``), not facts about the phase\nrow itself (ADR-0024/ADR-0293), so counting the phase on top of the leaf\nwhose value it rolled up would double-count that leaf. Drawer subtasks are\nleft out for the same reason (#4277). Same\n:func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the\nproject overview's ``critical_task_count`` (#4238/#4242/#4250).\n\nThe health fields come from :func:`health_band.health_facts_by_project`: the\nPM's report when one is filed, otherwise the P80 against the commitment, with\nthe engine's own band and its derivation beside it (ADR-1464). They are on this\npayload because the shell chip fetches this endpoint and nothing else, and a\nclient cannot work out from a band alone who or what decided it (#3501, #3525).\n\nP80 is the most recent persisted MonteCarloRun's p80 for this project, or\nnull when no run has been recorded. Null means \"no forecast exists\", not\n\"not computed yet\" — a client may render \"P80 —\" for it without having to\nguess which of the two it is looking at.",
                 "summary": "Get the project status summary",
                 "parameters": [
                     {
@@ -106339,7 +106339,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float. Negative float is not computed yet, so the count does not single out tasks already late. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. Null when the caller is not a member of the project."
+                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float. From 0.5 that includes negative float, the working days a task is behind a deadline. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. Null when the caller is not a member of the project."
                     },
                     "lead_name": {
                         "type": "string",
@@ -112851,7 +112851,7 @@
                     },
                     "at_risk_count": {
                         "type": "string",
-                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float. Negative float is not computed yet, so the count does not single out tasks already late. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf."
+                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float. From 0.5 that includes negative float, the working days a task is behind a deadline. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf."
                     },
                     "critical_count": {
                         "type": "string",

@@ -174,6 +174,28 @@ describe('SensitivityList measures', () => {
     expect(names()).toEqual(['Structural steel: 90% sensitivity, on the critical path']);
   });
 
+  it.each([
+    ['Schedule sensitivity index', /This forecast has no schedule sensitivity values/],
+    ['Cruciality', /No task was critical in enough runs to measure/],
+  ])('gives %s its own reason when no task has a value', async (measure, reason) => {
+    render(
+      <SensitivityList
+        sensitivity={[{ taskId: 't1', index: 0.9 }]}
+        criticality={CRITICALITY}
+        tasks={ALL}
+      />,
+    );
+    await userEvent.selectOptions(screen.getByRole('combobox'), measure);
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(/No task moved the finish/)).not.toBeInTheDocument();
+  });
+
+  it('says deadlines do not count toward the criticality index', async () => {
+    const select = setup();
+    await userEvent.selectOptions(select, 'Criticality index');
+    expect(screen.getByText(/Deadlines do not count\./)).toBeInTheDocument();
+  });
+
   it('still ranks criticality when no duration varies', async () => {
     render(<SensitivityList sensitivity={[]} criticality={CRITICALITY} tasks={ALL} />);
     expect(screen.getByText(/No task moved the finish enough to rank/i)).toBeInTheDocument();

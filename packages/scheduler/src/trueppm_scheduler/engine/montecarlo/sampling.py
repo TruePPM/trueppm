@@ -55,6 +55,7 @@ from trueppm_scheduler.engine.milestones import (
 from trueppm_scheduler.engine.montecarlo.capacity import (
     _CAPACITY_BLOCK_RUNS,
 )
+from trueppm_scheduler.engine.montecarlo.criticality import _CHECK_EVERY
 from trueppm_scheduler.engine.results import (
     TaskSensitivity,
 )
@@ -528,6 +529,7 @@ def _duration_sensitivity(
     topo_order: list[str],
     cap: int,
     critical: np.ndarray | None = None,
+    check: Callable[[], None] = lambda: None,
 ) -> list[TaskSensitivity]:
     """Rank tasks by how strongly their sampled duration moves the project finish.
 
@@ -553,6 +555,9 @@ def _duration_sensitivity(
     (#4134). Given, each returned entry also carries its criticality index, schedule
     sensitivity index and cruciality. They never change which tasks are returned or their
     order.
+
+    ``check`` is the run's wall-clock budget check. It is called every
+    ``_CHECK_EVERY`` entries of the criticality measures, whose count is ``cap``.
     """
     runs = completion_offsets.shape[0]
     if runs < 2:
@@ -610,7 +615,9 @@ def _duration_sensitivity(
     col_of = {tid: col for col, tid in enumerate(topo_order)}
     finish_std = float(np.std(completion_offsets))
     out = []
-    for entry in top:
+    for done, entry in enumerate(top):
+        if done % _CHECK_EVERY == 0:
+            check()
         col = col_of[entry.task_id]
         out.append(
             _with_criticality(entry, column(col), critical[:, col], completion_offsets, finish_std)

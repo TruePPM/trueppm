@@ -69,7 +69,8 @@ function AgingChip({ view }: { view: BoardCardView }) {
 
 /**
  * Float chip — comfortable + detailed, when CPM data is present (issue 183).
- * CP tasks always show "0d float" (red); non-CP shows totalFloat when defined.
+ * The value is `cardFloatDays`: a critical task reads 0d (red) unless it is behind a
+ * deadline, where it reads its negative float with a warning icon.
  */
 function FloatChip({ view }: { view: BoardCardView }) {
   if (view.isCompact || !view.hasFloatData) return null;

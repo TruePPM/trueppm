@@ -1364,6 +1364,7 @@ def monte_carlo(
         topo_order,
         sensitivity_cap,
         None if criticality is None else criticality.matrix,
+        check=lambda: _check_deadline(deadline),
     )
     target_forecasts = (
         None
