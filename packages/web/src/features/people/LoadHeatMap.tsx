@@ -178,7 +178,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
               role="columnheader"
               className="flex h-11 items-end px-2 pb-1 text-xs font-medium text-p1-text-3"
             >
-              Person
+              Resource
             </div>
             {data.weeks.map((w) => (
               <div

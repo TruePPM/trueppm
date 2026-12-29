@@ -41,9 +41,11 @@ describe('RmHome', () => {
   it('shows the scope line, the over-capacity banner, the heat map and a People link', () => {
     renderWithRouter(<RmHome />, { initialEntries: ['/home'] });
     expect(screen.getByRole('heading', { level: 1, name: 'Team load' })).toBeInTheDocument();
-    expect(screen.getByText('1 person · 2 projects')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('1 person over capacity');
-    expect(screen.getByRole('grid', { name: 'Team load by person and week' })).toBeInTheDocument();
+    expect(screen.getByText('1 resource · 2 projects')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 resource over capacity');
+    expect(
+      screen.getByRole('grid', { name: 'Team load by resource and week' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open People' })).toHaveAttribute('href', '/people');
   });
 
@@ -58,7 +60,7 @@ describe('RmHome', () => {
   it('renders the error state without a scope line', () => {
     load.current = { data: undefined, isLoading: false, isError: true, refetch: vi.fn() };
     renderWithRouter(<RmHome />, { initialEntries: ['/home'] });
-    expect(screen.queryByText('1 person · 2 projects')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 resource · 2 projects')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open People' })).toBeInTheDocument();
   });
 });

@@ -214,8 +214,9 @@ test.describe('shell v2 People destination', () => {
     await destinations.getByRole('link', { name: /People/ }).click();
 
     await expect(page).toHaveURL(/\/people$/);
-    const grid = page.getByRole('grid', { name: 'Load by person and week' });
+    const grid = page.getByRole('grid', { name: 'Load by resource and week' });
     await expect(grid).toBeVisible();
+    await expect(grid.getByRole('columnheader', { name: 'Resource', exact: true })).toBeVisible();
     await expect(destinations.getByRole('link', { name: /People/ })).toHaveAttribute(
       'aria-current',
       /true|page/,
@@ -226,7 +227,7 @@ test.describe('shell v2 People destination', () => {
     );
 
     // The server's over-capacity count, with the glyph.
-    await expect(page.getByTestId('overalloc-banner')).toHaveText(/1 person over capacity/);
+    await expect(page.getByTestId('overalloc-banner')).toHaveText(/1 resource over capacity/);
     // ▲ on the over cell as well as color; a week off is a dash, not 0%.
     const over = grid.getByRole('gridcell', { name: /Alice Lee, .*120% load, over-allocated/ });
     await expect(over).toContainText('▲');
@@ -314,7 +315,7 @@ test.describe('shell v2 People destination', () => {
 
     const destinations = page.getByRole('navigation', { name: 'Destinations' });
     await destinations.getByRole('link', { name: /People/ }).click();
-    await expect(page.getByRole('grid', { name: 'Load by person and week' })).toBeVisible();
+    await expect(page.getByRole('grid', { name: 'Load by resource and week' })).toBeVisible();
     await page.getByRole('tab', { name: 'Directory' }).click();
     await expect(page).toHaveURL(/\/people\?view=directory$/);
     await expect(page.getByRole('searchbox', { name: 'Search the Directory' })).toBeVisible();
@@ -524,7 +525,7 @@ test.describe('shell v2 People destination, dark theme', () => {
   test('cells and legend stay readable (axe) in dark mode', async ({ page }, testInfo) => {
     await setup(page, {});
     await page.goto('/people');
-    await expect(page.getByRole('grid', { name: 'Load by person and week' })).toBeVisible();
+    await expect(page.getByRole('grid', { name: 'Load by resource and week' })).toBeVisible();
     await expectNoA11yViolations(page, testInfo);
   });
 });
@@ -553,8 +554,8 @@ test.describe('shell v2 Resource Manager home', () => {
     await setup(page, { home: 'rm' });
     await page.goto('/home');
     await expect(page.getByRole('heading', { level: 1, name: 'Team load' })).toBeVisible();
-    await expect(page.getByText('2 people · 2 projects')).toBeVisible();
-    const grid = page.getByRole('grid', { name: 'Team load by person and week' });
+    await expect(page.getByText('2 resources · 2 projects')).toBeVisible();
+    const grid = page.getByRole('grid', { name: 'Team load by resource and week' });
     await expect(grid.getByRole('gridcell', { name: /Alice Lee, .*120% load/ })).toContainText('▲');
     await page.getByRole('link', { name: 'Open People' }).click();
     await expect(page).toHaveURL(/\/people$/);

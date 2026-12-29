@@ -106,8 +106,8 @@ describe('PeoplePage', () => {
     renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
     expect(screen.getByRole('heading', { level: 1, name: 'People' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Capacity' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent('1 person over capacity');
-    expect(screen.getByRole('grid', { name: 'Load by person and week' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 resource over capacity');
+    expect(screen.getByRole('grid', { name: 'Load by resource and week' })).toBeInTheDocument();
   });
 
   it('keeps the roster as its own Directory tab', async () => {

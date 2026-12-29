@@ -11,7 +11,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
-import type { PaginatedResponse } from '@/api/types';
+import type { PaginatedResponse, ResourceKind } from '@/api/types';
+import { KindTile } from '@/features/resources/KindTile';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 
@@ -19,6 +20,7 @@ interface ResourceOption {
   id: string;
   name: string;
   job_role: string;
+  resource_kind?: ResourceKind;
 }
 
 function useRosterCandidates(query: string, excludeProjectId: string) {
@@ -173,7 +175,7 @@ export function AddToRosterCombobox({ projectId, onSelect, onDismiss }: AddToRos
         <ul
           id={listboxId}
           role="listbox"
-          aria-label="People to add"
+          aria-label="Resources to add"
           className="absolute left-0 right-0 top-full mt-1 z-50
             max-h-56 overflow-y-auto
             border border-neutral-border rounded-card
@@ -190,16 +192,19 @@ export function AddToRosterCombobox({ projectId, onSelect, onDismiss }: AddToRos
                 onSelect(r.id);
               }}
               className={[
-                'px-3 py-2 text-sm cursor-pointer flex flex-col gap-0.5',
+                'px-3 py-2 text-sm cursor-pointer flex items-center gap-2',
                 i === activeIndex
                   ? 'bg-brand-primary/10 text-brand-primary'
                   : 'text-neutral-text-primary hover:bg-neutral-surface-raised',
               ].join(' ')}
             >
-              <span className="font-medium">{r.name}</span>
-              {r.job_role && (
-                <span className="text-xs text-neutral-text-secondary">{r.job_role}</span>
-              )}
+              <KindTile kind={r.resource_kind} size={22} />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-medium">{r.name}</span>
+                {r.job_role && (
+                  <span className="text-xs text-neutral-text-secondary">{r.job_role}</span>
+                )}
+              </span>
             </li>
           ))}
 

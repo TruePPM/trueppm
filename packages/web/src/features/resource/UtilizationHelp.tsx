@@ -14,7 +14,7 @@ export function UtilizationHelp() {
       body={
         <div className="flex flex-col gap-2">
           <p>
-            Allocated hours as a percentage of the person&apos;s working capacity for the period.
+            Allocated hours as a percentage of the resource&apos;s working capacity for the period.
             Over 100% means more work is assigned than the calendar has room for.
           </p>
           <ul className="flex flex-col gap-1 text-xs text-neutral-text-secondary">

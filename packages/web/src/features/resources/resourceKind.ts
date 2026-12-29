@@ -34,7 +34,26 @@ export function tileKind(kind: ResourceKind | undefined): NonHumanKind | null {
  * hours figure built from it would describe it as a person.
  */
 export function tasksAtOnce(units: number): string {
-  return `${units} ${units === 1 ? 'task' : 'tasks'} at once`;
+  return `${taskCount(units)} at once`;
+}
+
+/** "1 task", "0.5 tasks": a count of tasks, to at most two decimals. */
+export function taskCount(units: number): string {
+  const n = Math.round(units * 100) / 100;
+  return `${n} ${n === 1 ? 'task' : 'tasks'}`;
+}
+
+/**
+ * A day's load in the unit its resource is planned in. The API reports every load as
+ * hours, and a working day of them is one task held at once on a non-human.
+ */
+export function loadAmount(
+  hours: number,
+  hoursPerDay: number,
+  kind: ResourceKind | undefined,
+): string {
+  if (!tileKind(kind)) return `${hours.toFixed(1)}h`;
+  return taskCount(hoursPerDay > 0 ? hours / hoursPerDay : 0);
 }
 
 export type ProfileField =

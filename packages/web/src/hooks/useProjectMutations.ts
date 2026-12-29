@@ -330,12 +330,12 @@ export interface CommitProjectResult {
   /** Rows captured into the baseline. */
   task_count: number;
   /**
-   * How many people hold a resource assignment in the plan just committed.
+   * How many resources (people, and any AI agent, machine or crew) hold an assignment in the plan just committed.
    *
    * The audience the commit **concerns** — it is NOT a count of notifications sent,
    * and committing sends none (#3129). Counted from `TaskResource`, never
    * `Task.assignee`, because a bare assignee carries no tracked units and may never reach the
-   * person. Render it as the baseline's scope ("across N assigned people"), never as
+   * person. Render it as the baseline's scope ("across N assigned resources"), never as
    * a delivery ("N people notified"); the field was called `notified_resource_count`
    * until #3129 and that name asserted something the server does not do.
    */

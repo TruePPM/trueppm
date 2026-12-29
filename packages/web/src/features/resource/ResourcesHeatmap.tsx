@@ -254,6 +254,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
           resourceName={drawer.resourceName}
           resourceInitials={drawer.resourceInitials}
           resourceColor={drawer.resourceColor}
+          resourceKind={drawerResource.resource_kind}
           weekLabel={drawerWeekLabel}
           weekStart={drawerWeekStart}
           weekEnd={drawerWeekEnd}

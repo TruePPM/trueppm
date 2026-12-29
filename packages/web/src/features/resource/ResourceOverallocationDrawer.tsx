@@ -21,10 +21,13 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { statusLabel } from './HeatmapCellDrawer';
 import { dayCapacityHours } from './resourceUtils';
 import type { UtilizationDayEntry } from './resourceUtils';
+import type { ResourceKind } from '@/api/types';
+import { loadAmount, tileKind } from '@/features/resources/resourceKind';
 
 export interface OverallocationTarget {
   resourceId: string;
   resourceName: string;
+  resourceKind?: ResourceKind;
   iso: string; // YYYY-MM-DD
   entry: UtilizationDayEntry;
   hoursPerDay: number;
@@ -73,6 +76,9 @@ function DrawerBody({
   onClose,
 }: DrawerBodyProps) {
   const taskIds = target?.entry.tasks ?? [];
+  const isNonHuman = tileKind(target?.resourceKind) !== null;
+  const amount = (hours: number) =>
+    loadAmount(hours, target?.hoursPerDay ?? 0, target?.resourceKind);
 
   // Batch-resolve the contributing task ids to names/status in one request
   // (#3843) — same idiom as HeatmapCellDrawer's own task fetch, but against
@@ -111,8 +117,8 @@ function DrawerBody({
           {target && (
             <p className="text-xs text-semantic-critical mt-0.5">
               {capacity > 0
-                ? `${Math.round(pct)}% load — ${overHours.toFixed(1)}h over ${capacity.toFixed(1)}h capacity`
-                : `No capacity this day — ${overHours.toFixed(1)}h booked`}
+                ? `${Math.round(pct)}% load — ${amount(overHours)} over ${amount(capacity)}${isNonHuman ? ' at once' : ' capacity'}`
+                : `No capacity this day — ${amount(overHours)} booked`}
             </p>
           )}
         </div>
@@ -147,18 +153,20 @@ function DrawerBody({
               </h3>
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <dt className="text-xs text-neutral-text-secondary">Hours scheduled</dt>
+                  <dt className="text-xs text-neutral-text-secondary">
+                    {isNonHuman ? 'Tasks at once' : 'Hours scheduled'}
+                  </dt>
                   <dd className="font-medium text-neutral-text-primary">
-                    {target.entry.hours.toFixed(1)}h
+                    {amount(target.entry.hours)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-neutral-text-secondary">Capacity</dt>
-                  <dd className="font-medium text-neutral-text-primary">{capacity.toFixed(1)}h</dd>
+                  <dd className="font-medium text-neutral-text-primary">{amount(capacity)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-neutral-text-secondary">Overallocation</dt>
-                  <dd className="font-medium text-semantic-critical">+{overHours.toFixed(1)}h</dd>
+                  <dd className="font-medium text-semantic-critical">+{amount(overHours)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-neutral-text-secondary">Load</dt>
@@ -236,7 +244,7 @@ function DrawerBody({
                 )}
                 <p className="mt-3 text-xs text-neutral-text-secondary">
                   To resolve, reassign or delay one of the contributing tasks so this resource is
-                  not scheduled beyond their daily capacity.
+                  not scheduled beyond its daily capacity.
                 </p>
               </section>
             )}

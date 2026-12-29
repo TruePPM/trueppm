@@ -5,6 +5,9 @@ import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { apiClient } from '@/api/client';
 import { CloseIcon } from '@/components/Icons';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import type { ResourceKind } from '@/api/types';
+import { KindTile } from '@/features/resources/KindTile';
+import { tasksAtOnce, tileKind } from '@/features/resources/resourceKind';
 
 interface Task {
   id: string;
@@ -31,6 +34,7 @@ interface Props {
   resourceName: string;
   resourceInitials: string;
   resourceColor: string;
+  resourceKind?: ResourceKind;
   weekLabel: string; // e.g. "2026-W18"
   weekStart: string; // YYYY-MM-DD Monday
   weekEnd: string; // YYYY-MM-DD Sunday
@@ -68,6 +72,7 @@ export function HeatmapCellDrawer({
   resourceName,
   resourceInitials,
   resourceColor,
+  resourceKind,
   weekLabel,
   weekStart,
   weekEnd,
@@ -128,13 +133,17 @@ export function HeatmapCellDrawer({
 
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-neutral-border shrink-0">
-          <div
-            className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
-            style={{ backgroundColor: resourceColor }}
-            aria-hidden="true"
-          >
-            {resourceInitials}
-          </div>
+          {tileKind(resourceKind) ? (
+            <KindTile kind={resourceKind} size={36} />
+          ) : (
+            <div
+              className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
+              style={{ backgroundColor: resourceColor }}
+              aria-hidden="true"
+            >
+              {resourceInitials}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <h2 id={headerId} className="text-sm font-semibold text-neutral-text-primary truncate">
               {resourceName}
@@ -183,8 +192,10 @@ export function HeatmapCellDrawer({
                 <li key={task.id} className="px-5 py-4">
                   <p className="text-sm font-medium text-neutral-text-primary">{task.name}</p>
                   <p className="mt-0.5 text-xs text-neutral-text-secondary tppm-mono">
-                    {task.hours.toFixed(1)}h · {task.units}× ·{' '}
-                    <span className="capitalize">{statusLabel(task.status)}</span>
+                    {tileKind(resourceKind)
+                      ? tasksAtOnce(Number.parseFloat(task.units))
+                      : `${task.hours.toFixed(1)}h · ${task.units}×`}{' '}
+                    · <span className="capitalize">{statusLabel(task.status)}</span>
                   </p>
                   <p className="mt-0.5 text-xs text-neutral-text-disabled tppm-mono">
                     {formatDateRange(task.scheduled_start ?? task.early_start, task.early_finish)}

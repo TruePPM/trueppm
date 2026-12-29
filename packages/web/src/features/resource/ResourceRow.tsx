@@ -50,6 +50,7 @@ export function ResourceRow({ resource, days, rowIndex, onOpenDrawer }: Props) {
           tooltipId={`tooltip-${resource.resource_id}-${iso}`}
           resourceId={resource.resource_id}
           resourceName={resource.resource_name}
+          resourceKind={resource.resource_kind}
           onOpenDrawer={onOpenDrawer}
         />
       ))}

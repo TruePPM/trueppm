@@ -128,7 +128,7 @@ describe('ProgramResourcesPage (#1149)', () => {
       error: null,
     };
     render(<ProgramResourcesPage />);
-    expect(screen.getByText(/No one is assigned across/)).toBeInTheDocument();
+    expect(screen.getByText(/No resource is assigned across/)).toBeInTheDocument();
   });
 
   it('renders the SPAN start (scheduled_start), not the narrowed early_start, for an in-progress task (#2677)', () => {

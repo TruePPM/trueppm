@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { AxiosError, AxiosHeaders } from 'axios';
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import type { ProjectResource } from '@/types';
 import { RosterDetailPanel } from './RosterDetailPanel';
 
@@ -83,9 +83,28 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
   it('toasts when a capacity save fails', () => {
     render(<RosterDetailPanel projectResource={makeProjectResource()} />);
     fireEvent.click(screen.getByRole('button', { name: 'change-capacity' }));
-    const opts = updateMutate.mock.calls[0][1] as { onError: () => void };
-    opts.onError();
+    const opts = updateMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    opts.onError(new Error('Network Error'));
     expect(toastErrorMock).toHaveBeenCalledWith("Couldn't save the capacity override — try again.");
+  });
+
+  it("shows the server's reason when it refuses a capacity", () => {
+    render(<RosterDetailPanel projectResource={makeProjectResource()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'change-capacity' }));
+    const opts = updateMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    const refuse = (status: number, data: unknown) =>
+      opts.onError(
+        new AxiosError('x', undefined, undefined, undefined, { status, data } as AxiosResponse),
+      );
+    const reason =
+      'A non-human resource holds a whole number of tasks at once on a project, 0 or more.';
+    refuse(400, { units_override: [reason], code: 'concurrency_not_whole' });
+    expect(toastErrorMock).toHaveBeenLastCalledWith(reason);
+    const generic = "Couldn't save the capacity override — try again.";
+    refuse(409, { code: 'conflict', detail: 'Deadlock.' });
+    expect(toastErrorMock).toHaveBeenLastCalledWith(generic);
+    refuse(500, { detail: 'boom' });
+    expect(toastErrorMock).toHaveBeenLastCalledWith(generic);
   });
 
   it('toasts a non-cascade (403/500/network) removal failure', () => {

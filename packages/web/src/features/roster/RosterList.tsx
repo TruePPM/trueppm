@@ -106,7 +106,7 @@ export function RosterList({
         aria-hidden="true"
         className={`hidden border-b border-neutral-border px-4 py-2 text-xs text-p1-text-2 ${asTable ? COLUMNS : ''}`}
       >
-        <span>Person</span>
+        <span>Resource</span>
         <span>This project</span>
         <span>Dates</span>
         <span>Fullest week</span>

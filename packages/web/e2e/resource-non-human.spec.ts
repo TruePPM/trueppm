@@ -200,9 +200,18 @@ test('the Team tab edits an agent as a whole number of tasks at once', async ({ 
     route.fulfill({ json: [{ id: 'mem-1', role: 200 }] }),
   );
   const patched: unknown[] = [];
+  const reason =
+    'A non-human resource holds a whole number of tasks at once on a project, 0 or more.';
   await page.route('**/api/v1/project-resources/**', async (route) => {
     if (route.request().method() === 'PATCH') {
       patched.push(route.request().postDataJSON());
+      if (patched.length === 2) {
+        await route.fulfill({
+          status: 400,
+          json: { units_override: [reason], code: 'concurrency_not_whole' },
+        });
+        return;
+      }
       await route.fulfill({ json: { ...row, units_override: '2.00' } });
       return;
     }
@@ -219,4 +228,9 @@ test('the Team tab edits an agent as a whole number of tasks at once', async ({ 
   await input.fill('2');
   await input.press('Enter');
   await expect.poll(() => patched).toEqual([{ units_override: 2 }]);
+
+  // A refused save says why, not "try again".
+  await input.fill('5');
+  await input.press('Enter');
+  await expect(page.getByText(reason)).toBeVisible();
 });

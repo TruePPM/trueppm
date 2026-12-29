@@ -61,20 +61,21 @@ export function OverallocBadge({ variant = 'chip', value, className = '' }: Over
 }
 
 export interface OverallocBannerProps {
-  /** How many people are over capacity — the server's count, never recounted here. */
+  /** How many resources are over capacity — the server's count, which includes any AI
+   *  agent, machine or crew, so never "people". Never recounted here. */
   count: number;
   /** Optional trailing action, e.g. a link to the capacity view. */
   action?: ReactNode;
 }
 
 /**
- * A one-line over-capacity summary ("▲ 3 people over capacity"). Renders nothing
+ * A one-line over-capacity summary ("▲ 3 resources over capacity"). Renders nothing
  * at zero: a banner announcing that nobody is over is noise, and the heat map
  * beside it already shows the idle weeks.
  */
 export function OverallocBanner({ count, action }: OverallocBannerProps) {
   if (count <= 0) return null;
-  const noun = count === 1 ? 'person' : 'people';
+  const noun = count === 1 ? 'resource' : 'resources';
   return (
     <p
       role="status"

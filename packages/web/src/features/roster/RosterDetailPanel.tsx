@@ -12,6 +12,7 @@ import { TasksAtOnceInput } from './TasksAtOnceInput';
 import { CascadeDeleteDialog } from './CascadeDeleteDialog';
 import { useUpdateProjectResource, useRemoveProjectResource } from '@/hooks/useProjectResourcePool';
 import { toast } from '@/components/Toast/toast';
+import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 import { isRetryableConflict } from '@/lib/retryableConflict';
 import { KindTile } from '@/features/resources/KindTile';
 import { tileKind } from '@/features/resources/resourceKind';
@@ -45,7 +46,15 @@ export function RosterDetailPanel({
     // silently doesn't stick. Surface it so the user knows to retry (#2150).
     updateMutation.mutate(
       { id: projectResource.id, unitsOverride: value },
-      { onError: () => toast.error("Couldn't save the capacity override — try again.") },
+      {
+        onError: (error) => {
+          const generic = "Couldn't save the capacity override — try again.";
+          // Trying a refused number again cannot work, so a refusal says why instead.
+          // A deadlock 409 is safe to repeat and keeps the generic line.
+          const refused = isClientRejection(error) && !isRetryableConflict(error);
+          toast.error(refused ? extractValidationMessage(error, generic) : generic);
+        },
+      },
     );
   }
 
