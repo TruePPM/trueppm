@@ -23,6 +23,7 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: ROLE }),
 }));
+vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: undefined }) }));
 vi.mock('@/hooks/useTaskMutations', () => ({
   useUpdateTask: () => ({ mutate }),
 }));

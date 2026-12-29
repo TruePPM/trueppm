@@ -86,6 +86,21 @@ export function canAuthorPlan(canAuthor: boolean | undefined): boolean {
 }
 
 /**
+ * Should a shared surface start with its planning detail folded away? (#2863, ADR-1766)
+ *
+ * Takes `Project.shows_planning_detail`, the server's own answer, never a role ordinal.
+ * Folds ONLY on an affirmative `false`: an unknown (loading, failed read, older server)
+ * leaves the full surface, because folding on a guess would hide a Project Manager's
+ * working controls on a dropped request.
+ *
+ * This decides where a disclosure starts and nothing else. Whatever it folds must stay
+ * one press away and keep the gates it already had (web rule 507).
+ */
+export function foldsPlanningDetail(showsPlanningDetail: boolean | undefined): boolean {
+  return showsPlanningDetail === false;
+}
+
+/**
  * Should a surface DISCLOSE that this caller cannot reverse a batch write?
  * (#3357, web rule 373(d))
  *

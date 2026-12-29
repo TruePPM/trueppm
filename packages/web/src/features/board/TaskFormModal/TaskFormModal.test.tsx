@@ -20,6 +20,7 @@ let mockProjectAgile = false;
 // pre-existing test that never touches these two is unaffected.
 let mockEffectiveMethodology: Methodology = 'HYBRID';
 let mockBoardCadence: BoardCadence = 'sprint';
+let mockShowsPlanningDetail: boolean | undefined;
 let mockUserRole = 300; // PM by default; tests override to flex permissions
 let mockResourcePool: Array<{ resource: { id: string; name: string }; roleTitle: string }> = [];
 let mockSprints: Array<{ id: string; name: string; state: string }> = [];
@@ -65,6 +66,7 @@ vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
     data: {
       agile_features: mockProjectAgile,
+      shows_planning_detail: mockShowsPlanningDetail,
       effective_methodology: mockEffectiveMethodology,
       default_governance_class: mockEffectiveMethodology === 'WATERFALL' ? 'gated' : 'flow',
       default_delivery_mode:
@@ -439,6 +441,38 @@ describe('TaskFormModal (issue #305)', () => {
       expect(screen.queryByTestId('task-pert-create')).not.toBeInTheDocument();
     });
 
+  });
+
+  it('folds the taxonomy for a contributor and still submits the server defaults (#2863)', async () => {
+    mockShowsPlanningDetail = false;
+    try {
+      render(<TaskFormModal projectId="p1" isMobile={false} onClose={vi.fn()} />);
+      const toggle = screen.getByRole('button', { name: /^Planning details/ });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByLabelText('Governance class')).toBeNull();
+
+      fireEvent.change(screen.getByLabelText(/Task name/), { target: { value: 'Fix login' } });
+      fireEvent.click(screen.getByRole('button', { name: /^(Create|Save)/ }));
+      await waitFor(() => expect(createMutate).toHaveBeenCalled());
+      expect(createMutate.mock.calls.at(-1)![0]).toMatchObject({ governance_class: 'flow' });
+
+      // Folded, never removed.
+      fireEvent.click(toggle);
+      expect(screen.getByLabelText('Governance class')).toBeEnabled();
+    } finally {
+      mockShowsPlanningDetail = undefined;
+    }
+  });
+
+  it('keeps the taxonomy open for someone who runs the plan (#2863)', () => {
+    mockShowsPlanningDetail = true;
+    try {
+      render(<TaskFormModal projectId="p1" isMobile={false} onClose={vi.fn()} />);
+      expect(screen.getByLabelText('Governance class')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Planning details/ })).toBeNull();
+    } finally {
+      mockShowsPlanningDetail = undefined;
+    }
   });
 
   it('suppresses the Classification group in milestone-create mode', () => {

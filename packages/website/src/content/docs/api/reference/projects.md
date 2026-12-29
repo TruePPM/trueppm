@@ -58,6 +58,18 @@ OpenAPI schema. The two that say how current the stored schedule is:
 pass, so a reader cannot tell the stored dates are stale.
 :::
 
+#### Planning detail
+
+:::note[Ships in 0.5]
+`shows_planning_detail` ships in 0.5.
+:::
+
+`shows_planning_detail` will say whether planning detail (classification, dependency
+links, baselines, critical-path consequences) starts open for you. It will be `false` for
+Team Members and Viewers. It is a display default and grants or refuses nothing: when it
+is `false`, fold the detail and keep it reachable. Read it rather than comparing role
+ordinals.
+
 ### Resolved configuration
 
 :::note[Ships in 0.5]

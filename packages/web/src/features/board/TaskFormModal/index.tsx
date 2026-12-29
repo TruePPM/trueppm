@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { TaskStatus, TaskType, GovernanceClass, DeliveryMode } from '@/types';
-import { ROLE_VIEWER, canAuthorDependencies } from '@/lib/roles';
+import { ROLE_VIEWER, canAuthorDependencies, foldsPlanningDetail } from '@/lib/roles';
+import { PlanningDisclosure } from '@/components/PlanningDisclosure';
 import { Button } from '@/components/Button';
 import { FieldHelp } from '@/components/FieldHelp';
 import { toast } from '@/components/Toast';
@@ -144,6 +145,10 @@ const DELIVERY_OPTIONS: Array<TaxonomyOption<DeliveryMode>> = [
 
 function taxonomyDesc<V extends string>(options: Array<TaxonomyOption<V>>, value: V): string {
   return options.find((o) => o.value === value)?.desc ?? '';
+}
+
+function taxonomyLabel<V extends string>(options: Array<TaxonomyOption<V>>, value: V): string {
+  return options.find((o) => o.value === value)?.label ?? value;
 }
 
 /**
@@ -421,6 +426,9 @@ export function TaskFormModal({
   const { tasks: allTasks } = useScheduleTasks(projectId);
   const { sprints } = useSprints(projectId);
   const { data: projectDetail } = useProject(projectId);
+  // A contributor adding a task meets a name and dates first; the taxonomy keeps the
+  // server's defaults and stays one press away (web rule 507, #2863).
+  const foldPlanning = foldsPlanningDetail(projectDetail?.shows_planning_detail);
   // Effective estimation scale drives the points picker/labels (ADR-0510, #2027).
   const estimationScale = projectDetail?.effective_estimation_scale ?? 'fibonacci';
   // Resolved (workspace → program → project) methodology drives the
@@ -712,6 +720,132 @@ export function TaskFormModal({
   // Body — single column.
   // -----------------------------------------------------------------------
   function renderBody(): ReactNode {
+    const classificationFields = (
+      <div
+        role="group"
+        aria-labelledby="task-classification-label"
+        className={`flex flex-col gap-3 ${foldPlanning ? 'pt-1' : 'border-t border-neutral-border pt-4'}`}
+      >
+        <div
+          id="task-classification-label"
+          className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary"
+        >
+          Classification
+        </div>
+
+        <div>
+          <div className="mb-1 flex items-center gap-1">
+            <label htmlFor="task-type" className="text-xs font-medium text-neutral-text-secondary">
+              Type
+            </label>
+            <FieldHelp
+              label="Type"
+              intro="What kind of work this task is."
+              options={TYPE_OPTIONS.map((o) => ({
+                label: o.label,
+                desc: o.desc,
+                selected: o.value === form.type,
+              }))}
+              docHref={TYPE_DOC}
+            />
+          </div>
+          <select
+            id="task-type"
+            disabled={isReadOnly}
+            value={form.type}
+            onChange={(e) => setForm({ ...form, type: e.target.value as TaskType })}
+            aria-describedby="task-type-hint"
+            // not a placeholder (rule 122 scope): disabled without permission to edit
+            className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
+          >
+            {TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <p id="task-type-hint" className="mt-1 text-xs text-neutral-text-secondary">
+            {taxonomyDesc(TYPE_OPTIONS, form.type)}
+          </p>
+        </div>
+
+        <div>
+          <div className="mb-1 flex items-center gap-1">
+            <label
+              htmlFor="task-governance"
+              className="text-xs font-medium text-neutral-text-secondary"
+            >
+              Governance class
+            </label>
+            <FieldHelp
+              label="Governance class"
+              intro="Which overlay governs this task's subtree."
+              options={GOVERNANCE_OPTIONS.map((o) => ({
+                label: o.label,
+                desc: o.desc,
+                selected: o.value === form.governanceClass,
+              }))}
+              docHref={GOVERNANCE_DOC}
+            />
+          </div>
+          <select
+            id="task-governance"
+            disabled={isReadOnly}
+            value={form.governanceClass}
+            onChange={(e) =>
+              setForm({ ...form, governanceClass: e.target.value as GovernanceClass })
+            }
+            aria-describedby="task-governance-hint"
+            // not a placeholder (rule 122 scope): disabled without permission to edit
+            className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
+          >
+            {renderTaxonomyOptions(
+              GOVERNANCE_OPTIONS,
+              governanceOptionGroups,
+              'Other governance classes',
+            )}
+          </select>
+          <p id="task-governance-hint" className="mt-1 text-xs text-neutral-text-secondary">
+            {taxonomyDesc(GOVERNANCE_OPTIONS, form.governanceClass)}
+          </p>
+        </div>
+
+        <div>
+          <div className="mb-1 flex items-center gap-1">
+            <label
+              htmlFor="task-delivery"
+              className="text-xs font-medium text-neutral-text-secondary"
+            >
+              Delivery mode
+            </label>
+            <FieldHelp
+              label="Delivery mode"
+              intro="How this task executes, is estimated, and rolls up."
+              options={DELIVERY_OPTIONS.map((o) => ({
+                label: o.label,
+                desc: o.desc,
+                selected: o.value === form.deliveryMode,
+              }))}
+              docHref={DELIVERY_DOC}
+            />
+          </div>
+          <select
+            id="task-delivery"
+            disabled={isReadOnly}
+            value={form.deliveryMode}
+            onChange={(e) => setForm({ ...form, deliveryMode: e.target.value as DeliveryMode })}
+            aria-describedby="task-delivery-hint"
+            // not a placeholder (rule 122 scope): disabled without permission to edit
+            className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
+          >
+            {renderTaxonomyOptions(DELIVERY_OPTIONS, deliveryOptionGroups, 'Other delivery modes')}
+          </select>
+          <p id="task-delivery-hint" className="mt-1 text-xs text-neutral-text-secondary">
+            {taxonomyDesc(DELIVERY_OPTIONS, form.deliveryMode)}
+          </p>
+        </div>
+      </div>
+    );
     return (
       <form
         id="task-form"
@@ -776,139 +910,23 @@ export function TaskFormModal({
             taxonomy could be seeded but never changed from the UI. Suppressed in
             milestone-create mode: a milestone is a zero-duration marker, not
             typed/governed work (is_milestone is the relevant flag there). */}
-        {!isMilestoneCreate && (
-          <div
-            role="group"
-            aria-labelledby="task-classification-label"
-            className="border-t border-neutral-border pt-4 flex flex-col gap-3"
-          >
-            <div
-              id="task-classification-label"
-              className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary"
+        {!isMilestoneCreate &&
+          (foldPlanning ? (
+            <PlanningDisclosure
+              label="Planning details"
+              summary={[
+                taxonomyLabel(TYPE_OPTIONS, form.type),
+                taxonomyLabel(DELIVERY_OPTIONS, form.deliveryMode),
+                taxonomyLabel(GOVERNANCE_OPTIONS, form.governanceClass),
+              ].join(' · ')}
+              testId="task-form-planning-details"
+              className="border-t border-neutral-border pt-2"
             >
-              Classification
-            </div>
-
-            <div>
-              <div className="mb-1 flex items-center gap-1">
-                <label
-                  htmlFor="task-type"
-                  className="text-xs font-medium text-neutral-text-secondary"
-                >
-                  Type
-                </label>
-                <FieldHelp
-                  label="Type"
-                  intro="What kind of work this task is."
-                  options={TYPE_OPTIONS.map((o) => ({
-                    label: o.label,
-                    desc: o.desc,
-                    selected: o.value === form.type,
-                  }))}
-                  docHref={TYPE_DOC}
-                />
-              </div>
-              <select
-                id="task-type"
-                disabled={isReadOnly}
-                value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value as TaskType })}
-                aria-describedby="task-type-hint"
-                // not a placeholder (rule 122 scope): disabled without permission to edit
-                className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
-              >
-                {TYPE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              <p id="task-type-hint" className="mt-1 text-xs text-neutral-text-secondary">
-                {taxonomyDesc(TYPE_OPTIONS, form.type)}
-              </p>
-            </div>
-
-            <div>
-              <div className="mb-1 flex items-center gap-1">
-                <label
-                  htmlFor="task-governance"
-                  className="text-xs font-medium text-neutral-text-secondary"
-                >
-                  Governance class
-                </label>
-                <FieldHelp
-                  label="Governance class"
-                  intro="Which overlay governs this task's subtree."
-                  options={GOVERNANCE_OPTIONS.map((o) => ({
-                    label: o.label,
-                    desc: o.desc,
-                    selected: o.value === form.governanceClass,
-                  }))}
-                  docHref={GOVERNANCE_DOC}
-                />
-              </div>
-              <select
-                id="task-governance"
-                disabled={isReadOnly}
-                value={form.governanceClass}
-                onChange={(e) =>
-                  setForm({ ...form, governanceClass: e.target.value as GovernanceClass })
-                }
-                aria-describedby="task-governance-hint"
-                // not a placeholder (rule 122 scope): disabled without permission to edit
-                className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
-              >
-                {renderTaxonomyOptions(
-                  GOVERNANCE_OPTIONS,
-                  governanceOptionGroups,
-                  'Other governance classes',
-                )}
-              </select>
-              <p id="task-governance-hint" className="mt-1 text-xs text-neutral-text-secondary">
-                {taxonomyDesc(GOVERNANCE_OPTIONS, form.governanceClass)}
-              </p>
-            </div>
-
-            <div>
-              <div className="mb-1 flex items-center gap-1">
-                <label
-                  htmlFor="task-delivery"
-                  className="text-xs font-medium text-neutral-text-secondary"
-                >
-                  Delivery mode
-                </label>
-                <FieldHelp
-                  label="Delivery mode"
-                  intro="How this task executes, is estimated, and rolls up."
-                  options={DELIVERY_OPTIONS.map((o) => ({
-                    label: o.label,
-                    desc: o.desc,
-                    selected: o.value === form.deliveryMode,
-                  }))}
-                  docHref={DELIVERY_DOC}
-                />
-              </div>
-              <select
-                id="task-delivery"
-                disabled={isReadOnly}
-                value={form.deliveryMode}
-                onChange={(e) => setForm({ ...form, deliveryMode: e.target.value as DeliveryMode })}
-                aria-describedby="task-delivery-hint"
-                // not a placeholder (rule 122 scope): disabled without permission to edit
-                className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
-              >
-                {renderTaxonomyOptions(
-                  DELIVERY_OPTIONS,
-                  deliveryOptionGroups,
-                  'Other delivery modes',
-                )}
-              </select>
-              <p id="task-delivery-hint" className="mt-1 text-xs text-neutral-text-secondary">
-                {taxonomyDesc(DELIVERY_OPTIONS, form.deliveryMode)}
-              </p>
-            </div>
-          </div>
-        )}
+              {() => classificationFields}
+            </PlanningDisclosure>
+          ) : (
+            classificationFields
+          ))}
 
         {/* Parent phase — when there is at least one summary
             task in the project. Native datalist gives free typeahead with no
@@ -996,17 +1014,17 @@ export function TaskFormModal({
                 >
                   Pts
                 </label>
-                  <StoryPointField
-                    id="task-story-points"
-                    scale={estimationScale}
-                    value={form.storyPoints}
-                    onChange={(next) => setForm({ ...form, storyPoints: next })}
-                    // Match the visible "Pts" label (WCAG 2.5.3 label-in-name) rather
-                    // than overriding it with "Story points".
-                    disabled={isReadOnly}
-                    ariaLabel="Pts"
-                    className="w-full"
-                  />
+                <StoryPointField
+                  id="task-story-points"
+                  scale={estimationScale}
+                  value={form.storyPoints}
+                  onChange={(next) => setForm({ ...form, storyPoints: next })}
+                  // Match the visible "Pts" label (WCAG 2.5.3 label-in-name) rather
+                  // than overriding it with "Story points".
+                  disabled={isReadOnly}
+                  ariaLabel="Pts"
+                  className="w-full"
+                />
               </div>
             </div>
           );
@@ -1105,62 +1123,59 @@ export function TaskFormModal({
         )}
 
         {/* Assignees */}
-          <div role="group" aria-labelledby="task-assignees-label">
-            <div
-              id="task-assignees-label"
-              className="block text-xs font-medium text-neutral-text-secondary mb-1"
-            >
-              Assignees
-            </div>
-            <AssigneesEditor
-              rows={form.assignees}
-              pool={resourcePool ?? []}
-              disabled={isReadOnly}
-              onAdd={(r) =>
-                setForm((s) => ({
-                  ...s,
-                  assignees: [
-                    ...s.assignees,
-                    { resourceId: r.id, resourceName: r.name, units: 1.0 },
-                  ],
-                }))
-              }
-              onUpdateUnits={(index, units) =>
-                setForm((s) => {
-                  const next = [...s.assignees];
-                  next[index] = { ...next[index], units, overageReason: undefined };
-                  return { ...s, assignees: next };
-                })
-              }
-              onRemove={(index) =>
-                setForm((s) => ({ ...s, assignees: withoutIndex(s.assignees, index) }))
-              }
-              renderRowNotice={(row) =>
-                row.overageReason ? (
-                  <OverageAccepted
-                    row={row}
-                    disabled={isPending}
-                    onChange={() => setOverageReason(row.resourceId, undefined)}
-                  />
-                ) : (
-                  <div className="px-1.5">
-                    <AssignmentCheckNotice
-                      check={checkByResource.get(row.resourceId)}
-                      personName={row.resourceName}
-                      acceptLabel="Accept the overage"
-                      busy={isPending}
-                      onAccept={(reason) => setOverageReason(row.resourceId, reason)}
-                    />
-                  </div>
-                )
-              }
-            />
-            {!checkTaskId && form.assignees.length > 0 && (
-              <p className="mt-1 text-xs text-neutral-text-secondary">
-                Load not checked: a new task has no scheduled dates until it is saved.
-              </p>
-            )}
+        <div role="group" aria-labelledby="task-assignees-label">
+          <div
+            id="task-assignees-label"
+            className="block text-xs font-medium text-neutral-text-secondary mb-1"
+          >
+            Assignees
           </div>
+          <AssigneesEditor
+            rows={form.assignees}
+            pool={resourcePool ?? []}
+            disabled={isReadOnly}
+            onAdd={(r) =>
+              setForm((s) => ({
+                ...s,
+                assignees: [...s.assignees, { resourceId: r.id, resourceName: r.name, units: 1.0 }],
+              }))
+            }
+            onUpdateUnits={(index, units) =>
+              setForm((s) => {
+                const next = [...s.assignees];
+                next[index] = { ...next[index], units, overageReason: undefined };
+                return { ...s, assignees: next };
+              })
+            }
+            onRemove={(index) =>
+              setForm((s) => ({ ...s, assignees: withoutIndex(s.assignees, index) }))
+            }
+            renderRowNotice={(row) =>
+              row.overageReason ? (
+                <OverageAccepted
+                  row={row}
+                  disabled={isPending}
+                  onChange={() => setOverageReason(row.resourceId, undefined)}
+                />
+              ) : (
+                <div className="px-1.5">
+                  <AssignmentCheckNotice
+                    check={checkByResource.get(row.resourceId)}
+                    personName={row.resourceName}
+                    acceptLabel="Accept the overage"
+                    busy={isPending}
+                    onAccept={(reason) => setOverageReason(row.resourceId, reason)}
+                  />
+                </div>
+              )
+            }
+          />
+          {!checkTaskId && form.assignees.length > 0 && (
+            <p className="mt-1 text-xs text-neutral-text-secondary">
+              Load not checked: a new task has no scheduled dates until it is saved.
+            </p>
+          )}
+        </div>
 
         {/* Predecessors */}
         <div role="group" aria-labelledby="task-predecessors-label">
@@ -1237,7 +1252,11 @@ export function TaskFormModal({
           <div className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-0.5">
             {eyebrow}
           </div>
-          <h2 id={TITLE_ID} className="text-base font-semibold text-neutral-text-primary line-clamp-2 m-0" title={headerTitle}>
+          <h2
+            id={TITLE_ID}
+            className="text-base font-semibold text-neutral-text-primary line-clamp-2 m-0"
+            title={headerTitle}
+          >
             {headerTitle}
           </h2>
         </div>
@@ -1298,11 +1317,7 @@ export function TaskFormModal({
             aria-keyshortcuts="Meta+S Control+S"
             className="min-h-11 md:min-h-0"
           >
-            {isPending
-              ? 'Creating…'
-              : isMilestoneCreate
-                ? 'Create milestone'
-                : 'Create task'}
+            {isPending ? 'Creating…' : isMilestoneCreate ? 'Create milestone' : 'Create task'}
           </Button>
         </div>
       </div>

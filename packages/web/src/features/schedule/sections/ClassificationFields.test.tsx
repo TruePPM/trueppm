@@ -156,11 +156,7 @@ describe('for everyone else', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('term')).toBeNull();
     // Nothing is fetched for a group nobody opened.
-    expect(useState_).toHaveBeenLastCalledWith(
-      'p',
-      't1',
-      expect.objectContaining({ enabled: false }),
-    );
+    expect(useState_).not.toHaveBeenCalled();
 
     await userEvent.click(toggle);
     expect(screen.getByText(/^Waterfall/)).toHaveTextContent('Waterfall · project default');

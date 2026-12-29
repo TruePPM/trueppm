@@ -43,11 +43,13 @@ import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { AuthorModeWord } from './authorModeWord';
+import { useProject } from '@/hooks/useProject';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useLastTaskStore } from '@/stores/lastTaskStore';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { canEditTask } from '@/lib/roles';
+import { canEditTask, foldsPlanningDetail } from '@/lib/roles';
+import { PlanningDisclosure } from '@/components/PlanningDisclosure';
 import { formatChord } from '@/lib/platform';
 import { ABBREVIATIONS } from '@/lib/abbreviations';
 import { Button } from '@/components/Button';
@@ -254,6 +256,7 @@ export function TaskDetailDrawer({
   // (add link, add attachment, edit description) are hidden from Viewers instead
   // of surfacing affordances that 403 on submit. `role` is null while it loads.
   const { role: userRole } = useCurrentUserRole(projectId);
+  const foldPlanning = foldsPlanningDetail(useProject(projectId).data?.shows_planning_detail);
   const navigate = useNavigate();
 
   // Remember the opened task for the ⌘K "Log time on <last task>" action (#1211);
@@ -633,9 +636,17 @@ export function TaskDetailDrawer({
       activity: [],
       files: [],
     };
-    for (const s of sections) map[s.tab ?? 'details'].push(s);
+    for (const s of sections) {
+      if (!(foldPlanning && s.planningDetail)) map[s.tab ?? 'details'].push(s);
+    }
     return map;
-  }, [sections]);
+  }, [sections, foldPlanning]);
+  // Planning detail a contributor did not come for: one closed disclosure at the foot of
+  // Details, never removed (web rule 507, #2863).
+  const advancedSections = useMemo(
+    () => (foldPlanning ? sections.filter((s) => s.planningDetail) : []),
+    [sections, foldPlanning],
+  );
 
   // Subtask done/total for the Subtasks tab badge — derived from the already
   // loaded schedule cache so it costs no extra fetch (an Activity/Files count
@@ -738,6 +749,7 @@ export function TaskDetailDrawer({
             activeTab={activeTab}
             onTabChange={changeTab}
             sectionsByTab={sectionsByTab}
+            advancedSections={advancedSections}
             sectionPopulated={sectionPopulated}
             subtaskStats={subtaskStats}
             nameField={nameField}
@@ -887,6 +899,8 @@ interface DrawerContentProps {
   activeTab: DrawerSectionTab;
   onTabChange: (tab: DrawerSectionTab) => void;
   sectionsByTab: Record<DrawerSectionTab, DrawerSectionRegistration[]>;
+  /** Planning detail folded under "Advanced" for this caller; empty when not folded. */
+  advancedSections: DrawerSectionRegistration[];
   /** Per-section content presence for the current task (ADR-0605, #2315). Keyed
    *  by section id; only sections with an `isPopulated` predicate appear.
    *  `false` collapses the section behind the Details-tab "Add detail" row. */
@@ -960,6 +974,7 @@ function DrawerContent({
   activeTab,
   onTabChange,
   sectionsByTab,
+  advancedSections,
   sectionPopulated,
   subtaskStats,
   nameField,
@@ -1310,6 +1325,16 @@ function DrawerContent({
               id: s.id,
               label: s.id === 'sprint' ? iterationLabel.singular : s.title,
             }));
+            const whatIf = showWhatIf && canAskWhatIf(task, allTasks ?? []) && (
+              <SectionErrorBoundary sectionTitle="Downstream">
+                <WhatIfSection
+                  key={task.id}
+                  projectId={projectId}
+                  task={task}
+                  tasks={allTasks ?? []}
+                />
+              </SectionErrorBoundary>
+            );
             return (
               <div>
                 <div className="px-4 py-4 space-y-5">
@@ -1331,16 +1356,7 @@ function DrawerContent({
                   )}
                   {/* The what-if (#3899) sits directly below Why critical: that says what
                       drives this task, this says what the task drives. */}
-                  {showWhatIf && canAskWhatIf(task, allTasks ?? []) && (
-                    <SectionErrorBoundary sectionTitle="Downstream">
-                      <WhatIfSection
-                        key={task.id}
-                        projectId={projectId}
-                        task={task}
-                        tasks={allTasks ?? []}
-                      />
-                    </SectionErrorBoundary>
-                  )}
+                  {advancedSections.length === 0 && whatIf}
                   <DrawerRecentActivity
                     projectId={projectId}
                     taskId={task.id}
@@ -1394,6 +1410,30 @@ function DrawerContent({
                     firstOpen={false}
                     openIds={openIds}
                   />
+                )}
+                {advancedSections.length > 0 && (
+                  <PlanningDisclosure
+                    // Keyed by task: opening it on one task does not carry to the next.
+                    key={task.id}
+                    label="Advanced"
+                    summary={advancedSections.map((s) => s.title).join(', ')}
+                    testId="drawer-advanced"
+                    className="border-t border-neutral-border [&>button]:px-4"
+                  >
+                    {() => (
+                      <>
+                        {whatIf && <div className="px-4 pb-4">{whatIf}</div>}
+                        <SectionList
+                          sections={advancedSections}
+                          taskId={task.id}
+                          projectId={projectId}
+                          userRole={userRole}
+                          canEdit={canEdit}
+                          firstOpen={false}
+                        />
+                      </>
+                    )}
+                  </PlanningDisclosure>
                 )}
                 <AddDetailRow items={addItems} onReveal={(id) => revealSection(task.id, id)} />
               </div>

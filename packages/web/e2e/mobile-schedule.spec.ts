@@ -288,6 +288,51 @@ test.describe('Mobile Schedule surface (#1671)', () => {
     await expect(sheet).toContainText('Backend build');
   });
 
+  test('a contributor edits one field from a sheet, with the drawer one tap further (#2863)', async ({
+    page,
+  }) => {
+    await gotoMobileSchedule(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: PROJECT_ID,
+          name: 'Mobile Sched',
+          start_date: '2026-01-01',
+          can_author: true,
+          shows_planning_detail: false,
+          methodology: 'HYBRID',
+          effective_methodology: 'HYBRID',
+          server_version: 1,
+        }),
+      });
+    });
+    await setupTaskStore(page, { tasks: TASKS });
+    await page.reload();
+
+    const row = page.getByRole('button', { name: /^Backend build, In progress/ });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+
+    // Nobody here is on the roster, so the toggle says so instead of showing a blank list.
+    await page.getByRole('button', { name: 'My tasks' }).click();
+    await expect(page.getByText('No scheduled tasks are assigned to you')).toBeVisible();
+    await page.getByRole('button', { name: 'My tasks' }).click();
+
+    await row.click();
+    const sheet = page.getByRole('dialog', { name: 'Backend build' });
+    await expect(sheet).toBeVisible();
+    const [request] = await Promise.all([
+      page.waitForRequest((r) => r.url().includes('/tasks/m2/') && r.method() === 'PATCH'),
+      sheet.getByRole('combobox', { name: 'Task status' }).selectOption('REVIEW'),
+    ]);
+    expect(request.postDataJSON()).toMatchObject({ status: 'REVIEW' });
+
+    await sheet.getByRole('button', { name: 'Open full details' }).click();
+    await expect(page.locator('[role="dialog"]:visible')).toContainText('Advanced');
+  });
+
   test('one-tap complete fires the toggle PATCH', async ({ page }) => {
     await gotoMobileSchedule(page);
     await expect(page.getByRole('button', { name: /Backend build, In progress/ })).toBeVisible({

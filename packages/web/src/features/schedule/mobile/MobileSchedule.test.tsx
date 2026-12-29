@@ -30,6 +30,19 @@ vi.mock('@/api/client', () => ({
   apiClient: { patch: patchMock, post: postMock },
 }));
 
+let mockShowsPlanningDetail: boolean | undefined;
+vi.mock('@/hooks/useProject', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useProject')>()),
+  useProject: () => ({ data: { shows_planning_detail: mockShowsPlanningDetail } }),
+}));
+vi.mock('@/hooks/useCurrentUserResourceId', () => ({
+  useCurrentUserResourceId: () => ({
+    resourceId: 'me',
+    resourceIds: new Set(['me']),
+    isLoading: false,
+  }),
+}));
+
 // Fixed forms — the methodology-hidden empty state (#2619) reads these, and no
 // test here exercises relabeling, so a static mock keeps the default suite's
 // existing assertions ("No items yet", etc.) untouched.
@@ -86,6 +99,7 @@ function renderSchedule(props: Partial<ComponentProps<typeof MobileSchedule>> = 
 beforeEach(() => {
   patchMock.mockClear();
   postMock.mockClear();
+  mockShowsPlanningDetail = undefined;
   useScheduleStore.setState({ selectedTaskId: null });
 });
 
@@ -469,5 +483,59 @@ describe('MobileSchedule — apply a template', () => {
   it('offers nothing once there are rows', () => {
     renderSchedule({ tasks: [makeTask()], templateApply });
     expect(offer()).not.toBeInTheDocument();
+  });
+});
+
+describe('MobileSchedule for a contributor (#2863)', () => {
+  const MINE = [{ resourceId: 'me', name: 'Priya', units: 1 }];
+
+  it('My tasks narrows the list to the reader and says how many of how many', () => {
+    renderSchedule({
+      tasks: [
+        makeTask({ id: 'a', wbs: '1', name: 'Mine', assignees: MINE }),
+        makeTask({ id: 'b', wbs: '2', name: 'Theirs' }),
+      ],
+    });
+    const toggle = screen.getByRole('button', { name: 'My tasks' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^Theirs,/ })).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: /^Mine,/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Theirs,/ })).toBeNull();
+    expect(screen.getByText('1 of 2 tasks')).toBeInTheDocument();
+  });
+
+  it('says so when none of the tasks are theirs', () => {
+    renderSchedule({ tasks: [makeTask({ name: 'Theirs' })] });
+    fireEvent.click(screen.getByRole('button', { name: 'My tasks' }));
+    expect(screen.getByTestId('mobile-filter-empty')).toHaveTextContent(
+      'No scheduled tasks are assigned to you in this project.',
+    );
+  });
+
+  it('a tap opens the quick-edit sheet, which leads on to the full drawer', () => {
+    mockShowsPlanningDetail = false;
+    renderSchedule({ tasks: [makeTask({ id: 'q', name: 'Wire panels', assignees: MINE })] });
+    fireEvent.click(screen.getByRole('button', { name: /^Wire panels,/ }));
+
+    expect(screen.getByRole('dialog', { name: 'Wire panels' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Task status' })).toBeInTheDocument();
+    expect(useScheduleStore.getState().selectedTaskId).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open full details' }));
+    expect(screen.queryByRole('dialog', { name: 'Wire panels' })).toBeNull();
+    expect(useScheduleStore.getState().selectedTaskId).toBe('q');
+  });
+
+  it.each([
+    ['a row they may not edit', false, false],
+    ['someone who runs the plan', true, true],
+  ])('opens the drawer directly for %s', (_label, shows, canEdit) => {
+    mockShowsPlanningDetail = shows;
+    renderSchedule({ tasks: [makeTask({ id: 'd', name: 'Wire panels', canEdit })] });
+    fireEvent.click(screen.getByRole('button', { name: /^Wire panels,/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useScheduleStore.getState().selectedTaskId).toBe('d');
   });
 });

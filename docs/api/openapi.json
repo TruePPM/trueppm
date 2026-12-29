@@ -108769,6 +108769,11 @@
                         "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
                         "readOnly": true
                     },
+                    "shows_planning_detail": {
+                        "type": "boolean",
+                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "readOnly": true
+                    },
                     "server_date": {
                         "type": "string",
                         "format": "date",
@@ -108878,6 +108883,7 @@
                     "public_sharing_source",
                     "server_date",
                     "server_version",
+                    "shows_planning_detail",
                     "sprint_picker_ready_only_default_source",
                     "start_date",
                     "surface_consumers",
@@ -110692,6 +110698,11 @@
                         "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
                         "readOnly": true
                     },
+                    "shows_planning_detail": {
+                        "type": "boolean",
+                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "readOnly": true
+                    },
                     "server_date": {
                         "type": "string",
                         "format": "date",
@@ -110878,6 +110889,7 @@
                     "scheduling_calendar",
                     "server_date",
                     "server_version",
+                    "shows_planning_detail",
                     "sprint_picker_ready_only_default_source",
                     "start_date",
                     "start_floor",
@@ -114092,6 +114104,11 @@
                         "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
                         "readOnly": true
                     },
+                    "shows_planning_detail": {
+                        "type": "boolean",
+                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "readOnly": true
+                    },
                     "server_date": {
                         "type": "string",
                         "format": "date",
@@ -114208,6 +114225,7 @@
                     "public_sharing_source",
                     "server_date",
                     "server_version",
+                    "shows_planning_detail",
                     "skipped_links",
                     "sprint_picker_ready_only_default_source",
                     "start_date",

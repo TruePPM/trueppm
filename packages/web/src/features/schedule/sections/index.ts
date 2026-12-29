@@ -175,6 +175,7 @@ export function registerOssDrawerSections(): void {
     component: DependenciesSection,
     priority: 200,
     tab: 'details',
+    planningDetail: true,
     // Populated when any dependency edge touches this task, in either direction.
     // Prefer the warm `links` cache (exact — catches outgoing-only tasks that
     // `predecessorCount`, an incoming-only count, would miss); fall back to
@@ -331,5 +332,6 @@ export function registerOssDrawerSections(): void {
     component: BaselineSection,
     priority: 1000,
     tab: 'activity',
+    planningDetail: true,
   });
 }

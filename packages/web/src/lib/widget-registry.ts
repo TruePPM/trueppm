@@ -341,4 +341,11 @@ export interface DrawerSectionRegistration extends BaseSlotRegistration<
    * in `sections/index.ts`.
    */
   tab?: DrawerSectionTab;
+  /**
+   * Planning detail (web rule 507, #2863): for a caller whose project answers
+   * `shows_planning_detail: false`, the host lists this section under the Details tab's
+   * "Advanced" disclosure instead of its own `tab`. Never removed, never re-gated.
+   * Optional: an unflagged section renders where it always did.
+   */
+  planningDetail?: boolean;
 }

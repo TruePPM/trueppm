@@ -40,11 +40,17 @@ interface SetupOptions {
   /** Sprint/story-point chrome (unrelated to this spec's default assertions) —
    *  kept false to match every pre-existing test's fixture unless overridden. */
   agileFeatures?: boolean;
+  /** The server's display default (#2863); omitted, nothing is folded. */
+  showsPlanningDetail?: boolean;
 }
 
 async function setup(page: import('@playwright/test').Page, options: SetupOptions = {}) {
   const { effectiveMethodology = 'HYBRID', boardCadence = 'sprint', agileFeatures = false } =
     options;
+  const planningDetail =
+    options.showsPlanningDetail === undefined
+      ? {}
+      : { shows_planning_detail: options.showsPlanningDetail };
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -122,6 +128,7 @@ async function setup(page: import('@playwright/test').Page, options: SetupOption
         is_archived: false, archived_at: null, archived_by: null,
         recalculated_at: null, is_sample: false, program_detail: null,
         server_version: 1,
+        ...planningDetail,
       }),
     }),
   );
@@ -244,6 +251,32 @@ test.describe('Task create modal (#305)', () => {
     // Switching delivery mode updates the grounded helper caption.
     await dialog.getByLabel('Delivery mode', { exact: true }).selectOption('kanban');
     await expect(dialog.getByText(/item throughput on a WIP-limited board/)).toBeVisible();
+  });
+
+  test('a contributor adds a task without meeting the taxonomy, and can still open it (#2863)', async ({
+    page,
+  }) => {
+    await setup(page, { showsPlanningDetail: false });
+    const dialog = await openCreateModal(page);
+    await expect(dialog.getByLabel('Task name *')).toBeVisible();
+    const toggle = dialog.getByRole('button', { name: /^Planning details/ });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(dialog.getByLabel('Governance class', { exact: true })).toHaveCount(0);
+
+    await toggle.click();
+    await expect(dialog.getByLabel('Governance class', { exact: true })).toHaveValue('flow');
+    await toggle.click();
+
+    await dialog.getByLabel('Task name *').fill('Fix the login page');
+    const [request] = await Promise.all([
+      page.waitForRequest((r) => r.url().includes('/api/v1/tasks/') && r.method() === 'POST'),
+      dialog.getByRole('button', { name: 'Create task' }).click(),
+    ]);
+    expect(request.postDataJSON()).toMatchObject({
+      name: 'Fix the login page',
+      governance_class: 'flow',
+      delivery_mode: 'waterfall',
+    });
   });
 
   // The two #2667 methodology-default tests that lived here are gone (#2952). The AGILE

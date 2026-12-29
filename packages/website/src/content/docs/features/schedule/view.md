@@ -103,6 +103,17 @@ from one button under the two cards.
 
 Also from 0.5, the read-only demo will start with those cards behind a single **Unscheduled** line that shows how many tasks have no date. Tap it to show the cards; the choice is not saved.
 
+### Your own tasks on a phone
+
+:::note[Ships in 0.5]
+The **My tasks** toggle and the quick-edit sheet ship in 0.5. In the current release the
+phone list shows every task, and a tap opens the full task drawer.
+:::
+
+In 0.5, **My tasks** at the top of the phone's list will narrow it to tasks assigned to you, keeping the phases above them so you can see where each one sits.
+
+For Team Members, tapping a task they can edit will open a short sheet with its status, progress and duration. Each change will save on its own. **Open full details** will lead to the full drawer. A phase, a milestone or a task you cannot edit will open the drawer directly, as it will for Schedulers and above.
+
 ### Quick-add on a phone
 
 :::note[Ships in 0.5]

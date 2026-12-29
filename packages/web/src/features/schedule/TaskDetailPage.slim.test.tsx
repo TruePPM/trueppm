@@ -17,6 +17,7 @@ const { getMock, mutate } = vi.hoisted(() => ({ getMock: vi.fn(), mutate: vi.fn(
 vi.mock('@/api/client', () => ({ apiClient: { get: getMock } }));
 vi.mock('@/hooks/useProjectRef', () => ({ useProjectRef: () => undefined }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({ useCurrentUserRole: () => ({ role: 300 }) }));
+vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: undefined }) }));
 vi.mock('@/hooks/useTaskMutations', () => ({ useUpdateTask: () => ({ mutate }) }));
 vi.mock('./TaskDetailDrawer', () => ({ SectionList: () => <div data-testid="section-list" /> }));
 vi.mock('./TaskScheduleStrip', () => ({ TaskScheduleStrip: () => <div /> }));
