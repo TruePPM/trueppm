@@ -3,10 +3,10 @@
 `setupAuth` + `setupApiMocks` + `setupCatchAll` wrap the boilerplate that
 every e2e spec used to inline. They exist for two reasons:
 
-1. **Kill `ECONNREFUSED 127.0.0.1:8000` log noise.** Without a catch-all,
-   any unmocked endpoint falls through Vite's dev-mode proxy to the API
-   container that isn't running during e2e, flooding traces with proxy
-   errors. After this fixture, an unmocked endpoint returns a typed `404`
+1. **Kill `ECONNREFUSED` proxy log noise.** Without a catch-all, any
+   unmocked endpoint falls through to the `vite preview` proxy, which the
+   mocked configs point at an address nothing answers on, flooding traces
+   with proxy errors. After this fixture, an unmocked endpoint returns a typed `404`
    with a one-line console warning naming the URL — failures are visible
    instead of hidden.
 

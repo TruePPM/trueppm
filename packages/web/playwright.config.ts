@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-import { previewPort } from './e2e/ports';
+import { previewPort, UNANSWERED_API_URL } from './e2e/ports';
 
 /**
  * Playwright E2E configuration.
@@ -103,14 +103,18 @@ export default defineConfig({
     // that is not the one it started.
     command: `npm run preview -- --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: ORIGIN,
+    // Aim the preview proxy at nothing, even if this shell exports API_URL (#5625).
+    env: { API_URL: UNANSWERED_API_URL },
     // Reuse an already-running preview server locally; always start fresh in CI.
     // With PORT per worktree the only server this can ever adopt is THIS
     // worktree's own, which is what makes the reuse safe rather than a lottery.
+    // An adopted server keeps the proxy target it was started with: `env` above
+    // applies only to a server this run starts.
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    // Mocked specs intercept all /api/* and /ws/* at the browser; the vite
-    // preview proxy still attempts to forward stray requests to the backend
-    // and floods the trace with ECONNREFUSED noise when nothing is on :8000.
+    // Mocked specs intercept /api/* and /ws/* at the browser. Whatever a spec
+    // leaves unmocked reaches the preview proxy, which `env` above points at an
+    // address nothing answers on, so it fails with ECONNREFUSED noise.
     // Suppress preview stdout/stderr in CI — real test failures surface
     // through Playwright's own reporting, not vite's proxy log.
     stdout: process.env.CI ? 'ignore' : 'pipe',

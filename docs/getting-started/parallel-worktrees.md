@@ -344,6 +344,12 @@ asserts against another is the same failure in a new coat. `--strictPort` is
 part of that: without it vite quietly increments off a busy port and the config
 then probes a server it did not start.
 
+That preview server is also started with `API_URL` set to an address nothing
+answers on, so a request a spec does not mock never reaches a backend on
+`localhost:8000`, whatever your shell exports. A preview server that is already
+running keeps its old proxy target, because the run reuses it; stop yours if it
+was started without the override.
+
 **Why this exists.** Playwright's `reuseExistingServer: !process.env.CI` is
 right in intent — a local iteration loop should not pay a rebuild per run — but
 "an existing server" is identified by **port alone**, and the port used to be a

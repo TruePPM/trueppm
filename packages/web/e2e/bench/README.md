@@ -72,7 +72,8 @@ Bootstrap and full-walk traffic are recorded separately (`bootstrap`, `fullWalk`
 ## Dry run
 
 `BENCH_DRY_RUN=1 npx playwright test -c playwright.bench.config.ts` needs no stack: it
-starts `vite preview` on the worktree's preview port (after `npm run build`), mocks the
+starts `vite preview` on the worktree's preview port (after `npm run build`), with its
+proxy pointed at an address nothing answers on, mocks the
 API with `BENCH_DRY_TASKS` (default 500) generated tasks and writes
 `schedule-Bench-dry-run-<payload>-dryrun.json` and a `.md` table. It proves the
 measurement code runs end to end. Its numbers are labeled `dryRun: true`, come from a mock

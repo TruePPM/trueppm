@@ -312,8 +312,9 @@ export const EMPTY_CHANGESET = {
 /**
  * Register a final fallthrough route that returns 404 for any /api/v1/* request
  * not matched by a more-specific handler. Without this, unmocked endpoints fall
- * through Vite's dev-mode proxy to localhost:8000 and produce ECONNREFUSED log
- * noise.
+ * through to the `vite preview` proxy, which the mocked configs point at an
+ * address nothing answers on (`UNANSWERED_API_URL`), and produce ECONNREFUSED
+ * log noise.
  *
  * Register BEFORE setupApiMocks so more-specific routes win.
  */

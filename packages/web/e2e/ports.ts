@@ -64,3 +64,14 @@ export function previewPort(): number {
 export function devPort(): number {
   return readPort('TRUEPPM_E2E_DEV_PORT', DEFAULT_DEV_PORT);
 }
+
+/**
+ * `API_URL` for every preview server that serves mocked specs (#5625).
+ *
+ * `vite preview` inherits `server.proxy`, whose default target is
+ * `http://localhost:8000`, so a request no spec mocks would reach whatever holds
+ * that port: the dev stack, or another project's backend. Port 9 (discard) is
+ * privileged and normally unused, so loopback refuses the connection at once.
+ * Set it through `webServer.env`, which overrides the calling shell's value.
+ */
+export const UNANSWERED_API_URL = 'http://127.0.0.1:9';

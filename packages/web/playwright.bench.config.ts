@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-import { previewPort } from './e2e/ports';
+import { previewPort, UNANSWERED_API_URL } from './e2e/ports';
 
 const DRY_RUN = process.env['BENCH_DRY_RUN'] === '1';
 const DRY_ORIGIN = `http://127.0.0.1:${previewPort()}`;
@@ -38,6 +38,8 @@ export default defineConfig({
         webServer: {
           command: `npm run preview -- --host 127.0.0.1 --port ${previewPort()} --strictPort`,
           url: DRY_ORIGIN,
+          // The dry run mocks the API, so its proxy must reach nothing (#5625).
+          env: { API_URL: UNANSWERED_API_URL },
           reuseExistingServer: true,
           timeout: 120_000,
         },
