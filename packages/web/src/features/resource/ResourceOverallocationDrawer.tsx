@@ -15,7 +15,7 @@ import { OverallocBadge } from '@/components/Overalloc';
 import { useRef, type RefObject } from 'react';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { statusLabel } from './HeatmapCellDrawer';
@@ -92,10 +92,10 @@ function DrawerBody({
       [...taskIds].sort((a, b) => a.localeCompare(b)),
     ],
     queryFn: async () => {
-      const res = await apiClient.get<{ results: ResolvedTask[] }>('/tasks/', {
-        params: { project: projectId, id__in: taskIds.join(',') },
+      return fetchAllPages<ResolvedTask>('/tasks/', {
+        project: projectId,
+        id__in: taskIds.join(','),
       });
-      return res.data.results;
     },
     enabled: !!projectId && taskIds.length > 0,
   });

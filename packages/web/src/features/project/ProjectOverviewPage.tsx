@@ -22,9 +22,10 @@ import { ChangesetIndicator } from '@/features/schedule/ChangesetIndicator';
 import { DRAFT_EXCLUSION_SENTENCE } from '@/features/project/draftExclusion';
 import { toast } from '@/components/Toast/toast';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { PinToggle } from '@/components/PinToggle';
-import type { PaginatedResponse, ProjectHealth } from '@/api/types';
+import type { ProjectHealth } from '@/api/types';
 import { UpdateStatusDialog } from '@/features/project/UpdateStatusDialog';
 import { SetCommitmentDialogHost } from '@/features/project/SetCommitmentDialog';
 import {
@@ -171,12 +172,14 @@ export function useCriticalPathTasks(projectId: string | undefined) {
   return useQuery<CpTask[]>({
     queryKey: ['cp-tasks', projectId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<CpTask>>('/tasks/', {
-        params: { project: projectId, is_critical: 'true' },
+      // Every page: the list is re-sorted by float here, so the worst task can be on any.
+      const rows = await fetchAllPages<CpTask>('/tasks/', {
+        project: projectId,
+        is_critical: 'true',
       });
       // Sort by total_float ascending (most negative = longest delay → top of list).
       // Null float tasks are placed after tasks with known float.
-      return [...res.data.results].sort((a, b) => {
+      return rows.sort((a, b) => {
         if (a.total_float === null && b.total_float === null) return 0;
         if (a.total_float === null) return 1;
         if (b.total_float === null) return -1;

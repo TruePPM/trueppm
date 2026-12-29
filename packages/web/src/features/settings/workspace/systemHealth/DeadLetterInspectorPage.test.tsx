@@ -460,3 +460,12 @@ describe('DeadLetterInspectorPage', () => {
     expect(search).toHaveValue('drain');
   });
 });
+
+describe('DeadLetterInspectorPage cut-off list', () => {
+  it('says how many of the total are listed', () => {
+    useFailedTask.mockReturnValue(detailResult());
+    useFailedTasks.mockReturnValue(listResult({ data: { ...makeList([]), count: 80 } }));
+    renderPage();
+    expect(screen.getByText('Showing 0 of 80. Filter to narrow the list.')).toBeInTheDocument();
+  });
+});

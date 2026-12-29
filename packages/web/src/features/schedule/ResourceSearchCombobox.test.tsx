@@ -145,9 +145,7 @@ describe('ResourceSearchCombobox — flat search', () => {
   });
 
   it('caps the list at 20 options even when the API returns more', async () => {
-    mockResources(
-      Array.from({ length: 25 }, (_, i) => resource(`r${i}`, `Person ${String(i)}`)),
-    );
+    mockResources(Array.from({ length: 25 }, (_, i) => resource(`r${i}`, `Person ${String(i)}`)));
     renderCombobox();
 
     const options = await screen.findAllByRole('option');
@@ -208,10 +206,7 @@ describe('ResourceSearchCombobox — keyboard traversal', () => {
   it('starts with no active option', async () => {
     await renderWithTwo();
     expect(input()).not.toHaveAttribute('aria-activedescendant');
-    expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute(
-      'aria-selected',
-      'false',
-    );
+    expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('ArrowDown activates the first option and points aria-activedescendant at it', async () => {
@@ -219,10 +214,7 @@ describe('ResourceSearchCombobox — keyboard traversal', () => {
 
     fireEvent.keyDown(input(), { key: 'ArrowDown' });
 
-    expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute('aria-selected', 'true');
     expect(input().getAttribute('aria-activedescendant')).toMatch(/-option-0$/);
   });
 
@@ -243,10 +235,7 @@ describe('ResourceSearchCombobox — keyboard traversal', () => {
     fireEvent.keyDown(input(), { key: 'ArrowUp' });
     fireEvent.keyDown(input(), { key: 'ArrowUp' });
 
-    expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('Enter selects the active option', async () => {
@@ -418,10 +407,7 @@ describe('ResourceSearchCombobox — skill-fit mode', () => {
     fireEvent.keyDown(input(), { key: 'ArrowDown' });
 
     expect(screen.getByRole('option', { name: /Bob/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('option', { name: /Alice/ })).toHaveAttribute(
-      'aria-selected',
-      'false',
-    );
+    expect(screen.getByRole('option', { name: /Alice/ })).toHaveAttribute('aria-selected', 'false');
 
     fireEvent.keyDown(input(), { key: 'Enter' });
     expect(onSelect).toHaveBeenCalledWith('r2', 'Bob');
@@ -455,5 +441,27 @@ describe('ResourceSearchCombobox — skill-fit mode', () => {
     await waitFor(() => expect(input()).toHaveAttribute('aria-expanded', 'false'));
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(screen.queryByText('Best fit')).toBeNull();
+  });
+});
+
+describe('ResourceSearchCombobox — cut-off list', () => {
+  it('says so in skill mode when the server has another page', async () => {
+    const data = page([resource('r1', 'Alice', { skill_fit: 'exact' })]).data;
+    getMock.mockResolvedValue({ data: { ...data, next: '/api/v1/resources/?page=2' } });
+    renderCombobox({ taskId: 't1' });
+    expect(await screen.findByText(/Showing the first 1\. Type to narrow/)).toBeInTheDocument();
+  });
+
+  it('says so in flat mode past 20 results, and stays quiet otherwise', async () => {
+    mockResources(Array.from({ length: 21 }, (_, i) => resource(`r${i}`, `P ${String(i)}`)));
+    renderCombobox();
+    expect(await screen.findByText(/Showing the first 20\./)).toBeInTheDocument();
+  });
+
+  it('is silent when everything fits', async () => {
+    mockResources([resource('r1', 'Alice')]);
+    renderCombobox();
+    await screen.findByRole('option', { name: 'Alice' });
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
   });
 });

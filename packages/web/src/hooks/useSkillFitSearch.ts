@@ -87,7 +87,8 @@ export function useSkillFitSearch(query: string, taskId: string) {
       for (const r of resources) {
         groups[r.skillFit].push(r);
       }
-      return groups;
+      // Deliberately one page (a picker, not a directory); the caller says so.
+      return { ...groups, isTruncated: Boolean(res.data.next) };
     },
     enabled: Boolean(taskId),
     staleTime: 30_000,

@@ -68,7 +68,9 @@ afterEach(() => vi.clearAllMocks());
 describe('useBacklogItems query', () => {
   it('fetches a defensively large page and maps the array shape to UI items', async () => {
     getMock.mockResolvedValue({ data: [apiItem(), apiItem({ id: 'BI-2', status: 'pulled' })] });
-    const { result } = renderHook(() => useBacklogItems(PROGRAM), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useBacklogItems(PROGRAM), {
+      wrapper: makeWrapper(freshClient()),
+    });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith(`/programs/${PROGRAM}/backlog-items/`, {
@@ -88,13 +90,17 @@ describe('useBacklogItems query', () => {
 
   it('unwraps the paginated { results } shape', async () => {
     getMock.mockResolvedValue({ data: { results: [apiItem()] } });
-    const { result } = renderHook(() => useBacklogItems(PROGRAM), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useBacklogItems(PROGRAM), {
+      wrapper: makeWrapper(freshClient()),
+    });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toHaveLength(1);
   });
 
   it('does not fetch when the program id is missing', () => {
-    const { result } = renderHook(() => useBacklogItems(undefined), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useBacklogItems(undefined), {
+      wrapper: makeWrapper(freshClient()),
+    });
     expect(getMock).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe('idle');
   });
@@ -104,14 +110,18 @@ describe('useBacklogItem derivation', () => {
   it('finds a single item in the cached list with no extra request', async () => {
     const qc = freshClient();
     getMock.mockResolvedValue({ data: [apiItem(), apiItem({ id: 'BI-2', title: 'Second' })] });
-    const { result } = renderHook(() => useBacklogItem(PROGRAM, 'BI-2'), { wrapper: makeWrapper(qc) });
+    const { result } = renderHook(() => useBacklogItem(PROGRAM, 'BI-2'), {
+      wrapper: makeWrapper(qc),
+    });
     await waitFor(() => expect(result.current?.title).toBe('Second'));
     expect(getMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns undefined for a null id', () => {
     getMock.mockResolvedValue({ data: [apiItem()] });
-    const { result } = renderHook(() => useBacklogItem(PROGRAM, null), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useBacklogItem(PROGRAM, null), {
+      wrapper: makeWrapper(freshClient()),
+    });
     expect(result.current).toBeUndefined();
   });
 });
@@ -121,13 +131,17 @@ describe('useMemberProjects', () => {
     projectsQueryMock.mockReturnValue({
       data: [{ id: 'pr-1', name: 'Avionics', colorDot: '#abc' }],
     });
-    const { result } = renderHook(() => useMemberProjects(PROGRAM), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useMemberProjects(PROGRAM), {
+      wrapper: makeWrapper(freshClient()),
+    });
     expect(result.current.data).toEqual([{ id: 'pr-1', name: 'Avionics', color: '#abc' }]);
   });
 
   it('returns an empty list while the projects query is loading', () => {
     projectsQueryMock.mockReturnValue({ data: undefined });
-    const { result } = renderHook(() => useMemberProjects(PROGRAM), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useMemberProjects(PROGRAM), {
+      wrapper: makeWrapper(freshClient()),
+    });
     expect(result.current.data).toEqual([]);
   });
 });
@@ -190,5 +204,18 @@ describe('patchBacklogCache / readBacklogCache', () => {
 
     expect(snapshot).toEqual(seed);
     expect(readBacklogCache(qc, PROGRAM)).toBeUndefined();
+  });
+});
+
+describe('useBacklogItems paging', () => {
+  it('follows next past the server page cap', async () => {
+    getMock
+      .mockResolvedValueOnce({ data: { results: [apiItem()], next: '/api/v1/x/?page=2' } })
+      .mockResolvedValueOnce({ data: { results: [apiItem({ id: 'BI-2' })], next: null } });
+    const { result } = renderHook(() => useBacklogItems(PROGRAM), {
+      wrapper: makeWrapper(freshClient()),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.map((i) => i.id)).toEqual(['BI-1', 'BI-2']);
   });
 });
