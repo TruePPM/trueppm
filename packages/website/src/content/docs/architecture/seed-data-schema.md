@@ -408,6 +408,15 @@ least one decision, so a program without any still exports as 2.0 or 2.1 and
 stays importable by a build that predates 2.2. A link whose target is not in the
 export (a project the caller cannot read) is dropped rather than left dangling.
 
+**v2.3 adds the non-human resource profile** (`schema_version: "2.3"`, same
+`seed_v2.json`; every earlier 2.x document is still valid). It ships in 0.5. An entry in
+`resources` can carry `resource_kind` (`person`, `ai_agent`, `machine` or `crew`; default
+`person`), `throughput`, `review_hours_per_day`, `review_minutes_per_unit`, `usage_ceiling`
+and `usage_ceiling_unit`. On a non-human, `max_units` is the number of tasks held at once, so
+it must be a whole number, and `account` is refused. The exporter will declare 2.3 only when
+the program uses a non-human resource. It leaves out the named reviewer and the linked agent,
+which only a workspace Admin may read.
+
 The v2 exporter round-trips backlog items, ceremonies, criteria, notes,
 threads, reactions, acknowledgements and program decisions. It never exports agent actions,
 share links or `time.log`: the first two are evidence and credentials, and

@@ -209,7 +209,7 @@ function CapacityPanel() {
         isLoading={isLoading}
         isError={isError}
         onRetry={() => void refetch()}
-        label="Load by person and week"
+        label="Load by resource and week"
       />
       {data && data.people.length > 0 && (
         <Link

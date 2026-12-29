@@ -31,6 +31,12 @@ claimed by in-flight worktrees (0185 time-tracking/mobile, 0186 MCP, 0187 SSO,
 > overlay, the roll-off summary, composing the baseline into capacity and the
 > `contractor_count` switch to "has an `engaged_to`" remain open in #5112.
 
+> **Phase 2 profile (2026-12-29, #1836):** the maintainer decided that the kind is
+> `resource_kind` (person, AI agent, machine, crew), not `actor_kind`, and that the profile
+> lives on the workspace `Resource`, not on `ProjectResource`. The "budget-cliff" became
+> `usage_ceiling`, in tokens, iterations or calls and never in money. See ADR-1751.
+> Time-varying ramp curves stay unbuilt.
+
 ## Context
 
 **P3M layer:** Programs and Projects / Operations → **OSS** (confirmed by `enterprise-check`,

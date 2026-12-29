@@ -1,4 +1,6 @@
 import { OverallocBadge } from '@/components/Overalloc';
+import { KindTile } from '@/features/resources/KindTile';
+import { tasksAtOnce, tileKind } from '@/features/resources/resourceKind';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useMemo } from 'react';
 import { useProgramId } from '@/hooks/useProgramId';
@@ -44,8 +46,8 @@ export function ProgramResourcesPage() {
       <header className="mb-4">
         <h1 className="text-lg font-semibold text-neutral-text-primary m-0">Resource contention</h1>
         <p className="mt-1 text-sm text-neutral-text-secondary">
-          People staffed across more than one of this program&rsquo;s projects in overlapping
-          windows. Over-allocation is anyone above their capacity on a given day.
+          Resources assigned across more than one of this program&rsquo;s projects in overlapping
+          windows. Over-allocation is any resource above its capacity on a given day.
         </p>
         <p className="mt-1 text-xs text-neutral-text-secondary">
           Reads resource assignments only; work held only by an assignee is not shown.
@@ -129,7 +131,7 @@ function ContentionList({
         role="status"
         className="rounded-card border border-neutral-border bg-neutral-surface-sunken px-4 py-6 text-center text-sm text-neutral-text-secondary"
       >
-        No one is assigned across this program&rsquo;s projects in the current window.
+        No resource is assigned across this program&rsquo;s projects in the current window.
       </div>
     );
   }
@@ -167,9 +169,10 @@ function ResourceCard({
     <li className="rounded-card border border-neutral-border bg-neutral-surface p-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-baseline gap-2 min-w-0">
+          <KindTile kind={resource.resource_kind} size={22} />
           <span className="font-medium text-neutral-text-primary truncate">{resource.name}</span>
           <span className="tppm-mono text-xs text-neutral-text-secondary">
-            {capacityPct}% capacity
+            {tileKind(resource.resource_kind) ? tasksAtOnce(maxUnits) : `${capacityPct}% capacity`}
           </span>
         </div>
         {weekRange !== null && (

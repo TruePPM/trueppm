@@ -834,6 +834,7 @@ def _group_contention_assignments(
             resources_map[rid] = {
                 "id": rid,
                 "name": resource.name,
+                "resource_kind": resource.resource_kind,
                 # No single project's override applies across several projects (#3574),
                 # and the source says so rather than leaving it to the docs.
                 **capacity_fields(profile.lowest(window_start, window_end)),

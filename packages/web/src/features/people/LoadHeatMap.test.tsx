@@ -71,6 +71,17 @@ function payload(over: Partial<PeopleLoadResponse> = {}): PeopleLoadResponse {
 
 const props = { isLoading: false, isError: false, onRetry: vi.fn(), label: 'Load grid' };
 
+describe('LoadHeatMap — non-human rows', () => {
+  it('draws a square tile instead of initials', () => {
+    const data = payload();
+    data.people[1] = { ...data.people[1], resource_kind: 'machine' };
+    render(<LoadHeatMap {...props} data={data} />);
+    expect(screen.getByRole('img', { name: 'Machine' })).toBeInTheDocument();
+    expect(screen.queryByText('BP')).not.toBeInTheDocument();
+    expect(screen.getByText('AL')).toBeInTheDocument();
+  });
+});
+
 describe('LoadHeatMap — booked in a week with no capacity (#5113)', () => {
   it('marks the cell over-allocated though it has no percent', () => {
     const data = payload();

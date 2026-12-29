@@ -7,6 +7,8 @@
 import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { ResourceSkill } from '@/types';
+import type { ResourceKind, ReviewLimit, UsageCeilingUnit } from '@/api/types';
+import type { ProfileBody } from '@/features/resources/resourceKind';
 
 // ---------------------------------------------------------------------------
 // API shape (snake_case from backend)
@@ -45,6 +47,20 @@ interface ApiResource {
    * may see rates: a workspace Admin or a Rate editor (ADR-1462).
    */
   cost_rate?: string | null;
+  resource_kind?: ResourceKind;
+  throughput?: string | null;
+  concurrency?: number | null;
+  review_hours_per_day?: string | null;
+  review_minutes_per_unit?: string | null;
+  /** Omitted unless the caller may read it (workspace Admin or the reviewer). */
+  reviewer?: string | null;
+  reviewer_name?: string | null;
+  /** Omitted unless the caller is a workspace Admin in a session. */
+  agent?: string | null;
+  agent_name?: string | null;
+  usage_ceiling?: number | null;
+  usage_ceiling_unit?: UsageCeilingUnit | null;
+  review?: ReviewLimit | null;
   skills: ApiResourceSkill[];
 }
 
@@ -75,6 +91,20 @@ export interface OrgResource {
   linkedUserId?: number | null;
   /** `null` = no rate; `undefined` = withheld, so show no rate field at all. */
   costRate?: string | null;
+  /** Absent only on a payload that predates the field; read it as a person. */
+  kind?: ResourceKind;
+  throughput?: string | null;
+  concurrency?: number | null;
+  reviewHoursPerDay?: string | null;
+  reviewMinutesPerUnit?: string | null;
+  /** `null` = none; `undefined` = not shown to this caller. Same for `agentId`. */
+  reviewerId?: string | null;
+  reviewerName?: string | null;
+  agentId?: string | null;
+  agentName?: string | null;
+  usageCeiling?: number | null;
+  usageCeilingUnit?: UsageCeilingUnit | null;
+  review?: ReviewLimit | null;
   skills: ResourceSkill[];
 }
 
@@ -99,6 +129,18 @@ function mapResource(r: ApiResource): OrgResource {
     isDeleted: r.is_deleted ?? false,
     linkedUserId: r.user,
     costRate: r.cost_rate,
+    kind: r.resource_kind ?? 'person',
+    throughput: r.throughput,
+    concurrency: r.concurrency,
+    reviewHoursPerDay: r.review_hours_per_day,
+    reviewMinutesPerUnit: r.review_minutes_per_unit,
+    reviewerId: r.reviewer,
+    reviewerName: r.reviewer_name,
+    agentId: r.agent,
+    agentName: r.agent_name,
+    usageCeiling: r.usage_ceiling,
+    usageCeilingUnit: r.usage_ceiling_unit,
+    review: r.review,
     skills: r.skills.map(mapSkill),
   };
 }
@@ -110,6 +152,7 @@ function mapResource(r: ApiResource): OrgResource {
 interface UseResourcesParams {
   search?: string;
   includeDeleted?: boolean;
+  kind?: ResourceKind;
 }
 
 /**
@@ -120,13 +163,16 @@ interface UseResourcesParams {
 export function resourcesQueryOptions({
   search = '',
   includeDeleted = false,
+  kind,
 }: UseResourcesParams = {}) {
   return queryOptions({
-    queryKey: ['org-resources', { search, includeDeleted }],
+    // `kind` joins the key only when set, so the default read's key is unchanged.
+    queryKey: ['org-resources', { search, includeDeleted, ...(kind && { kind }) }],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       if (includeDeleted) params.set('include_deleted', 'true');
+      if (kind) params.set('resource_kind', kind);
       params.set('page_size', '200');
       const res = await apiClient.get<ApiPaginatedResponse<ApiResource>>(
         `/resources/?${params.toString()}`,
@@ -136,11 +182,36 @@ export function resourcesQueryOptions({
   });
 }
 
-export function useResources({ search = '', includeDeleted = false }: UseResourcesParams = {}) {
-  const query = useQuery(resourcesQueryOptions({ search, includeDeleted }));
+export function useResources({
+  search = '',
+  includeDeleted = false,
+  kind,
+}: UseResourcesParams = {}) {
+  const query = useQuery(resourcesQueryOptions({ search, includeDeleted, kind }));
   // `count` is the server's total; the page returned can be shorter (the server caps
   // `page_size` at 200), so callers surface "N of M" when they differ.
   return { ...query, data: query.data?.resources, count: query.data?.count };
+}
+
+/**
+ * Every live person in the catalog, for a picker: one page stops at 200 and would drop
+ * the rest without saying so. The key shares the `org-resources` prefix, so a catalog
+ * write refreshes it.
+ */
+export function useAllPeople() {
+  return useQuery({
+    queryKey: ['org-resources', 'all-people'],
+    queryFn: async () => {
+      const people: OrgResource[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await apiClient.get<ApiPaginatedResponse<ApiResource>>(
+          `/resources/?resource_kind=person&page_size=200&page=${page}`,
+        );
+        people.push(...res.data.results.map(mapResource));
+        if (!res.data.next) return people;
+      }
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +238,10 @@ export interface CreateResourcePayload {
   email?: string;
   jobRole?: string;
   maxUnits?: number;
+  calendarId?: string | null;
+  kind?: ResourceKind;
+  /** Non-person keys; `concurrency` replaces `max_units`. */
+  profile?: ProfileBody;
 }
 
 export function useCreateResource() {
@@ -177,7 +252,10 @@ export function useCreateResource() {
         name: payload.name,
         email: payload.email ?? '',
         job_role: payload.jobRole ?? '',
-        max_units: payload.maxUnits ?? 1.0,
+        ...(payload.kind && payload.kind !== 'person'
+          ? { resource_kind: payload.kind, ...payload.profile }
+          : { max_units: payload.maxUnits ?? 1.0 }),
+        ...(payload.calendarId && { calendar: payload.calendarId }),
       });
       return mapResource(res.data);
     },
@@ -201,6 +279,7 @@ export interface UpdateResourcePayload {
   jobRole?: string;
   maxUnits?: number;
   calendarId?: string | null;
+  profile?: ProfileBody;
 }
 
 export function useUpdateResource() {
@@ -213,6 +292,7 @@ export function useUpdateResource() {
       if (payload.jobRole !== undefined) body.job_role = payload.jobRole;
       if (payload.maxUnits !== undefined) body.max_units = payload.maxUnits;
       if (payload.calendarId !== undefined) body.calendar = payload.calendarId;
+      Object.assign(body, payload.profile);
       const res = await apiClient.patch<ApiResource>(`/resources/${id}/`, body);
       return mapResource(res.data);
     },

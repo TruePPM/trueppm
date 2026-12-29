@@ -46,6 +46,7 @@ from trueppm_api.apps.projects.utilization import (
     compute_people_load,
     compute_person_week,
 )
+from trueppm_api.apps.resources.models import ResourceKind
 from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.core.dateparse import exceeds_window_ceiling
 
@@ -87,6 +88,7 @@ class _PeopleLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
     resource_id = serializers.UUIDField()
     name = serializers.CharField()
     initials = serializers.CharField()
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices)
     job_role = serializers.CharField()
     overallocated = serializers.BooleanField(help_text="Over-allocated in at least one week.")
     includes_estimate = serializers.BooleanField(

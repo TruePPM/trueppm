@@ -90,6 +90,24 @@ describe('AddToRosterCombobox — dropdown open/closed', () => {
   });
 });
 
+describe('AddToRosterCombobox — a non-human candidate', () => {
+  it('draws its kind tile, and none for a person, in a list that says resources', async () => {
+    getMock.mockResolvedValue({
+      data: {
+        results: [
+          { ...PEOPLE[0], resource_kind: 'person' },
+          { id: 'b1', name: 'Planner bot', job_role: '', resource_kind: 'ai_agent' },
+        ],
+      },
+    });
+    renderCombobox();
+    const list = await screen.findByRole('listbox', { name: 'Resources to add' });
+    const [person, bot] = within(list).getAllByRole('option');
+    expect(within(person).queryByRole('img')).toBeNull();
+    expect(within(bot).getByRole('img', { name: 'AI agent' })).toBeTruthy();
+  });
+});
+
 describe('AddToRosterCombobox — selecting an existing resource', () => {
   it('selects the clicked candidate', async () => {
     resolveWith(PEOPLE);

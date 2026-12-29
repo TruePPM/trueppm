@@ -4,15 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
+from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from rest_framework.exceptions import ErrorDetail
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role
+from trueppm_api.apps.projects.models import ApiToken, TaskStatus
 from trueppm_api.apps.resources.allocation_views import CeilingCheckSerializer
 from trueppm_api.apps.resources.capacity import (
     BaselineAccess,
@@ -23,14 +27,29 @@ from trueppm_api.apps.resources.capacity import (
 from trueppm_api.apps.resources.models import (
     ProjectResource,
     Resource,
+    ResourceKind,
     ResourceSkill,
     Skill,
     TaskResource,
     TaskSkillRequirement,
 )
+from trueppm_api.apps.resources.profile import (
+    ReviewLimitSerializer,
+    linkable_agents,
+    review_limit,
+)
+from trueppm_api.apps.resources.profile_rules import (
+    NON_HUMAN_KINDS,
+    PROFILE_FIELD_KINDS,
+    override_error,
+    profile_errors,
+)
 from trueppm_api.apps.resources.services import MAX_ASSIGNMENT_UNITS, MIN_ASSIGNMENT_UNITS
 from trueppm_api.apps.workspace.permissions import is_workspace_admin
 from trueppm_api.core.schema_fields import DECIMAL_STRING_SCHEMA
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
 
 
 def _active_resource_field() -> serializers.PrimaryKeyRelatedField[Resource]:
@@ -59,6 +78,49 @@ def _active_resource_field() -> serializers.PrimaryKeyRelatedField[Resource]:
     Restoring the resource is what makes these writes available again.
     """
     return serializers.PrimaryKeyRelatedField(queryset=Resource.objects.filter(is_deleted=False))
+
+
+def _reinterpreted_overrides(resource: Resource) -> QuerySet[ProjectResource]:
+    """Roster overrides that read differently for a person and a non-human (not 0 or 1)."""
+    return ProjectResource.objects.filter(resource=resource, units_override__isnull=False).exclude(
+        units_override__in=[Decimal("0"), Decimal("1")]
+    )
+
+
+def _present_or_returning() -> Q:
+    """Roster rows that are live, or that restoring a deactivated resource brings back.
+
+    Without the second half, deactivate, change the kind, restore would revive bookings
+    and overrides that were never checked.
+    """
+    return Q(is_deleted=False) | Q(deactivated_with_resource=True)
+
+
+def _current_work(resource: Resource) -> tuple[int, int]:
+    """Bookings that have not ended and assignments on unfinished tasks, as two counts.
+
+    Finished history is left out on purpose: nobody can remove it, so counting it would
+    make the kind permanent. Work in a deleted project is left out for the same reason.
+    Counts only, because the caller may not be able to see every project behind them.
+    """
+    bookings = (
+        ProjectResource.objects.filter(
+            _present_or_returning(),
+            resource=resource,
+            project__is_deleted=False,
+            share_pct__isnull=False,
+        )
+        .exclude(share_end__lt=timezone.localdate())
+        .count()
+    )
+    assignments = (
+        TaskResource.objects.filter(
+            resource=resource, task__is_deleted=False, task__project__is_deleted=False
+        )
+        .exclude(task__status=TaskStatus.COMPLETE)
+        .count()
+    )
+    return bookings, assignments
 
 
 class SkillSerializer(serializers.ModelSerializer[Skill]):
@@ -158,8 +220,33 @@ class MissingSkillSerializer(serializers.Serializer[dict[str, Any]]):
     actual_label = serializers.CharField()
 
 
+class _ReviewerField(serializers.PrimaryKeyRelatedField[Resource]):
+    """The reviewing resource: an active one, or the one already stored.
+
+    Keeping the stored one valid lets a client send back what it read after the reviewer
+    was deactivated. That it is a person is checked in ``ResourceSerializer.validate``,
+    which can answer with a code.
+    """
+
+    def get_queryset(self) -> Any:
+        stored = getattr(getattr(self.parent, "instance", None), "reviewer_id", None)
+        return Resource.objects.filter(Q(is_deleted=False) | Q(pk=stored))
+
+
+class _AgentField(serializers.PrimaryKeyRelatedField[ApiToken]):
+    """A live agent from the Agents page, or the one already stored."""
+
+    def get_queryset(self) -> Any:
+        return linkable_agents(getattr(getattr(self.parent, "instance", None), "agent_id", None))
+
+
 class ResourceSerializer(serializers.ModelSerializer[Resource]):
-    """Read/write serializer for named resources (people, equipment, or material).
+    """Read/write serializer for named resources (people, AI agents, machines, crews).
+
+    ``resource_kind`` decides which profile fields apply. A person carries none of them;
+    the others carry ``throughput``, ``concurrency`` and the review figures, are linked to
+    no account and have no rate. ``concurrency`` is ``max_units`` read as a whole number of
+    tasks, so writing either sets the same value.
 
     calendar is optional — when null the resource inherits the project's calendar
     for utilization calculations. skills is read-only nested; writes use
@@ -240,6 +327,52 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         ),
     )
 
+    concurrency = serializers.IntegerField(
+        min_value=1,
+        max_value=99,
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Tasks a non-human resource holds at once. The same stored value as "
+            "`max_units` (3 is `3.00`). Null for a person."
+        ),
+    )
+    reviewer = _ReviewerField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "The person whose hours review the output. Present only for workspace Admins "
+            "and for the reviewer."
+        ),
+    )
+    reviewer_name = serializers.CharField(
+        source="reviewer.name",
+        read_only=True,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Present to the same readers as `reviewer`.",
+    )
+    agent = _AgentField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "The agent on the Agents page this resource stands for (`ai_agent` only). "
+            "Present only for a workspace Admin in a signed-in session. Grants nothing."
+        ),
+    )
+    agent_name = serializers.CharField(
+        source="agent.name",
+        read_only=True,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Present to the same readers as `agent`.",
+    )
+    review = serializers.SerializerMethodField(
+        help_text="The review verdict and effective rate. Null for a person."
+    )
+
     class Meta:
         model = Resource
         fields = [
@@ -251,6 +384,18 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "employee_id",
             "calendar",
             "max_units",
+            "resource_kind",
+            "throughput",
+            "concurrency",
+            "review_hours_per_day",
+            "review_minutes_per_unit",
+            "reviewer",
+            "reviewer_name",
+            "agent",
+            "agent_name",
+            "usage_ceiling",
+            "usage_ceiling_unit",
+            "review",
             "cost_rate",
             "user",
             "skills",
@@ -279,6 +424,13 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         # ``user_id`` is the sole identity test. Email is a mutable string, so an
         # unlinked resource (``user`` null) is never "me" even when its email matches.
         return obj.user_id is not None and obj.user_id == request.user.pk
+
+    @extend_schema_field(ReviewLimitSerializer(allow_null=True))
+    def get_review(self, obj: Resource) -> dict[str, Any] | None:
+        return review_limit(obj)
+
+    def _caller_is_token(self) -> bool:
+        return isinstance(getattr(self.context.get("request"), "auth", None), ApiToken)
 
     def _caller_is_rate_editor(self) -> bool:
         """True when the caller holds the Rate editor grant in a session (ADR-1462)."""
@@ -346,6 +498,16 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         # own link is already answered by ``is_me``.
         if "user" in data and not self._caller_is_workspace_admin():
             data.pop("user")
+        # Who reviews whose output is a fact about a person, and the catalog is open to any
+        # account: workspace ADMIN, plus the reviewer, who may see that they are named.
+        if "reviewer" in data and not self._may_read_reviewer(instance):
+            data.pop("reviewer")
+            data.pop("reviewer_name", None)
+        # The Agents page shows a caller only the agents it may see and refuses tokens.
+        # A workspace admin in a session sees every agent there, so this is no wider.
+        if "agent" in data and (self._caller_is_token() or not self._caller_is_workspace_admin()):
+            data.pop("agent")
+            data.pop("agent_name", None)
         # ``employee_id`` is HR data like ``email``: same read floor, same self-view carve-out.
         if "email" not in data and "employee_id" not in data:
             return data
@@ -354,6 +516,197 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         data.pop("email", None)
         data.pop("employee_id", None)
         return data
+
+    def _may_read_reviewer(self, instance: Resource) -> bool:
+        if instance.reviewer_id is not None and instance.reviewer is not None:
+            user_id = getattr(getattr(self.context.get("request"), "user", None), "pk", None)
+            if user_id is not None and instance.reviewer.user_id == user_id:
+                return True
+        return self._caller_is_workspace_admin()
+
+    def _validate_profile(self, attrs: dict[str, Any]) -> None:
+        """Hold the kind and its profile consistent, on the values the row would end with.
+
+        Judged on the merged row, so a kind change that leaves the other kind's fields
+        behind is refused rather than cleared: dropping a stored figure nobody mentioned
+        would be silent data loss. The client sends null for each field to give up.
+        """
+        stored = self.instance if isinstance(self.instance, Resource) else None
+        kind = attrs.get(
+            "resource_kind", stored.resource_kind if stored else ResourceKind.PERSON.value
+        )
+        non_human = kind in NON_HUMAN_KINDS
+        errors: dict[str, ErrorDetail] = {}
+
+        self._merge_concurrency(attrs, non_human, errors)
+
+        default_units = Decimal("1.00")
+        crossed = stored is not None and non_human != (stored.resource_kind in NON_HUMAN_KINDS)
+        if (
+            stored is not None
+            and crossed
+            and "max_units" not in attrs
+            and stored.max_units != default_units
+        ):
+            # The same number changes meaning: 3 tasks at once would become 300% of
+            # full time.
+            field = "concurrency" if non_human else "max_units"
+            errors.setdefault(
+                field,
+                ErrorDetail(
+                    f"Changing the kind changes what {stored.max_units} means. Send {field}.",
+                    code="capacity_not_restated",
+                ),
+            )
+        else:
+            merged = {
+                name: attrs.get(name, getattr(stored, name) if stored else None)
+                for name in PROFILE_FIELD_KINDS
+            }
+            units = attrs.get("max_units", stored.max_units if stored else default_units)
+            for name, error in profile_errors(kind, merged, Decimal(units)).items():
+                errors.setdefault(name, ErrorDetail(error.message, error.code))
+
+        if stored is not None and crossed and non_human:
+            if stored.user_id is not None:
+                errors["resource_kind"] = ErrorDetail(
+                    "This resource is linked to a user account. Unlink it first.",
+                    code="resource_linked_to_user",
+                )
+            elif stored.cost_rate is not None:
+                errors["resource_kind"] = ErrorDetail(
+                    "This resource has an hourly rate, and only people are costed. "
+                    "Clear the rate first.",
+                    code="resource_has_rate",
+                )
+            elif stored.reviews.exists():
+                errors["resource_kind"] = ErrorDetail(
+                    "This person is the named reviewer of another resource. Change that first.",
+                    code="resource_is_reviewer",
+                )
+
+        if stored is not None and crossed and "resource_kind" not in errors:
+            refusal = self._roster_override_refusal(stored, kind) or self._current_work_refusal(
+                stored
+            )
+            if refusal is not None:
+                errors["resource_kind"] = refusal
+
+        if "reviewer" not in errors:
+            refusal = self._reviewer_refusal(attrs.get("reviewer"), stored)
+            if refusal is not None:
+                errors["reviewer"] = refusal
+        if "agent" in attrs and self._caller_is_token():
+            errors["agent"] = ErrorDetail(
+                "An API token cannot set a resource's agent. Sign in to change it.",
+                code="agent_requires_session",
+            )
+        if errors:
+            raise serializers.ValidationError(errors)
+
+    @staticmethod
+    def _merge_concurrency(
+        attrs: dict[str, Any], non_human: bool, errors: dict[str, ErrorDetail]
+    ) -> None:
+        """Fold ``concurrency`` into ``max_units``, its only storage."""
+        sent = "concurrency" in attrs
+        concurrency = attrs.pop("concurrency", None)
+        if concurrency is not None and not non_human:
+            errors["concurrency"] = ErrorDetail(
+                "This field does not apply to the kind Person. Send null to clear it.",
+                code="field_not_for_kind",
+            )
+        elif sent and concurrency is None and non_human:
+            errors["concurrency"] = ErrorDetail(
+                "A non-human resource needs the number of tasks it holds at once.",
+                code="concurrency_required",
+            )
+        elif concurrency is not None:
+            if attrs.get("max_units", concurrency) != concurrency:
+                errors["concurrency"] = ErrorDetail(
+                    "concurrency and max_units are the same value. Send one of them.",
+                    code="concurrency_conflict",
+                )
+            attrs["max_units"] = Decimal(concurrency)
+
+    @staticmethod
+    def _reviewer_refusal(reviewer: Resource | None, stored: Resource | None) -> ErrorDetail | None:
+        """Why this resource may not name ``reviewer``, or None."""
+        if reviewer is None:
+            return None
+        if stored is not None and reviewer.pk == stored.pk:
+            # The row below still reads as a person while this write changes its kind.
+            return ErrorDetail("A resource cannot review itself.", code="reviewer_not_a_person")
+        # Locked and re-read: the reviewer's own kind may be changing right now, and no
+        # database constraint can compare two rows.
+        locked = Resource.objects.select_for_update().get(pk=reviewer.pk)
+        if locked.resource_kind != ResourceKind.PERSON:
+            return ErrorDetail("The reviewer must be a person.", code="reviewer_not_a_person")
+        return None
+
+    @staticmethod
+    def _roster_override_refusal(stored: Resource, kind: str) -> ErrorDetail | None:
+        """Refuse a kind change that would reinterpret a roster override still in force.
+
+        Same rule as ``max_units``: 50% of a person is not half a task, and 2 tasks at
+        once is not 200% of one. 0 and 1 read the same on either side.
+        """
+        # Locks the row so a concurrent roster write cannot add an override unseen.
+        Resource.objects.select_for_update().get(pk=stored.pk)
+        row = _reinterpreted_overrides(stored).filter(_present_or_returning()).first()
+        if row is None or row.units_override is None:
+            return None
+        error = override_error(kind, row.units_override)
+        return ErrorDetail(
+            f"A project roster holds {row.units_override} for this resource, which would "
+            "change meaning. "
+            + ("Restore the resource, then clear" if stored.is_deleted else "Clear")
+            + " or change that project's override first.",
+            code=error.code if error else "capacity_not_restated",
+        )
+
+    @staticmethod
+    def _current_work_refusal(stored: Resource) -> ErrorDetail | None:
+        """Refuse a kind change that would reinterpret work already planned.
+
+        A 60% booking is a share of a person's week but 0.6 of one task at once, so the
+        same row would silently mean something else. Runs after the row lock taken in
+        :meth:`_roster_override_refusal`; writers of bookings and assignments hold the row
+        too (:func:`~trueppm_api.apps.resources.services.hold_resources`), so one that
+        started first is counted here.
+        """
+        bookings, assignments = _current_work(stored)
+        found = [
+            f"{count} {noun}{'' if count == 1 else 's'}"
+            for count, noun in (
+                (bookings, "current booking"),
+                (assignments, "assignment"),
+            )
+            if count
+        ]
+        if not found:
+            return None
+        where = " on unfinished tasks" if assignments else ""
+        return ErrorDetail(
+            f"This resource has {' and '.join(found)}{where}, which would change meaning. "
+            + (
+                "Restore the resource, then remove them."
+                if stored.is_deleted
+                else "Remove them first."
+            ),
+            code="resource_has_current_work",
+        )
+
+    def update(self, instance: Resource, validated_data: dict[str, Any]) -> Resource:
+        was_non_human = instance.resource_kind in NON_HUMAN_KINDS
+        updated = super().update(instance, validated_data)
+        if was_non_human != (updated.resource_kind in NON_HUMAN_KINDS):
+            # A removed roster row cannot be edited, so it must not block the change. A
+            # later booking revives it, so its old override may not survive either.
+            for row in _reinterpreted_overrides(updated).filter(is_deleted=True):
+                row.units_override = None
+                row.save(update_fields=["units_override", "server_version"])
+        return updated
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Reject writing ``email`` below workspace ADMIN (#3625).
@@ -396,6 +749,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             raise serializers.ValidationError(
                 {"employee_id": "Only a workspace admin may set a resource's employee ID."}
             )
+        self._validate_profile(attrs)
         return attrs
 
 
@@ -489,7 +843,25 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
         engaged_to = attrs.get("engaged_to", self.instance.engaged_to if self.instance else None)
         if engaged_from is not None and engaged_to is not None and engaged_from > engaged_to:
             raise serializers.ValidationError({"engaged_to": "Must be on or after engaged_from."})
+        self._validate_override(attrs)
         return attrs
+
+    def _validate_override(self, attrs: dict[str, Any]) -> None:
+        """Hold ``units_override`` to whole tasks on a non-human, on the merged row."""
+        if "units_override" not in attrs and "resource" not in attrs:
+            return
+        stored = self.instance if isinstance(self.instance, ProjectResource) else None
+        resource = attrs.get("resource", stored.resource if stored else None)
+        override = attrs.get("units_override", stored.units_override if stored else None)
+        if resource is None or override is None:
+            return
+        # Locked and re-read: a kind change may be committing right now.
+        locked = Resource.objects.select_for_update().get(pk=resource.pk)
+        error = override_error(locked.resource_kind, override)
+        if error is not None:
+            raise serializers.ValidationError(
+                {"units_override": ErrorDetail(error.message, error.code)}
+            )
 
     def to_representation(self, instance: ProjectResource) -> dict[str, Any]:
         """Withhold the accepted-overage record below Resource Manager.

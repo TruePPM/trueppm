@@ -292,8 +292,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "counts as a full-time estimate, and a week it reaches is marked as including one."
     ),
     "people_load.over_allocated_count": (
-        "People whose load is over 100% in at least one week of the range, or who have "
-        "work booked in a week with no capacity."
+        "Resources (people, and any AI agent, machine or crew) whose load is over 100% in "
+        "at least one week of the range, or that have work booked in a week with no capacity."
     ),
     # ── me/capacity-what-if: one modeled hire over 13 weeks ─────────────
     "capacity_whatif.over_person_weeks": (
@@ -371,7 +371,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
     ),
     # ── project Overview supporting facts (#5103) ──────────────────────
     "over_allocated_count": (
-        "People on this project whose load on this project is over 100% in at least "
+        "Resources on this project (people, and any AI agent, machine or crew) whose load "
+        "on it is over 100% in at least "
         "one week of the next 8 weeks, starting this Monday, time off removed: their "
         "booked days on this project divided by their default units, or their workspace "
         "availability baseline where that is lower, on each of their own working days. "

@@ -418,6 +418,7 @@ def compute_utilization(
         {
           "resource_id": str,
           "resource_name": str,
+          "resource_kind": str,      # person / ai_agent / machine / crew
           # Lowest capacity ON THIS PROJECT on any day of the window: the roster's
           # units_override when one is set, else Resource.max_units, capped by the
           # member's availability baseline. Decimal as string for stable serialization.
@@ -526,6 +527,7 @@ def compute_utilization(
             {
                 "resource_id": row["resource_id"],
                 "resource_name": row["resource_name"],
+                "resource_kind": row["resource_kind"],
                 "max_units": row["max_units"],
                 "max_units_source": row["max_units_source"],
                 # hours_per_day is the effective working hours for this resource
@@ -615,6 +617,7 @@ def aggregate_utilization_weekly(
           "id": str,
           "name": str,
           "initials": str,
+          "resource_kind": str,     # person / ai_agent / machine / crew
           "job_role": str,
           "color": str,
           "calendar_differs_from_project": bool,
@@ -658,6 +661,7 @@ def aggregate_utilization_weekly(
             "id": row["resource_id"],
             "name": row["resource_name"],
             "initials": _initials(row["resource_name"]),
+            "resource_kind": row["resource_kind"],
             "job_role": row["job_role"],
             "color": _resource_color(row["resource_id"]),
             "calendar_differs_from_project": row["calendar_differs_from_project"],
@@ -1051,6 +1055,7 @@ def _init_resource_row(
     return {
         "resource_id": rid,
         "resource_name": resource.name,
+        "resource_kind": resource.resource_kind,
         "job_role": resource.job_role or "",
         "hours_per_day": hrs,
         "calendar_id": str(resource.calendar_id) if resource.calendar_id else None,
@@ -1442,6 +1447,7 @@ def person_load_row(person: PersonWeeks, cells: list[dict[str, Any]]) -> dict[st
         "resource_id": str(res.pk),
         "name": res.name,
         "initials": _initials(res.name),
+        "resource_kind": res.resource_kind,
         "job_role": res.job_role or "",
         "overallocated": any(c["overallocated"] for c in cells),
         "includes_estimate": any(c["includes_estimate"] for c in cells),

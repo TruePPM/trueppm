@@ -1,4 +1,6 @@
 import type { OrgResource } from '@/hooks/useResources';
+import { NonHumanTile } from '@/components/page2/NonHumanTile';
+import { kindLabel, tileKind } from './resourceKind';
 
 interface Props {
   resources: OrgResource[];
@@ -18,12 +20,7 @@ export function ResourceList({ resources, selectedId, onSelect }: Props) {
   return (
     <ul aria-label="Directory" className="divide-y divide-neutral-border">
       {resources.map((r) => (
-        <ResourceRow
-          key={r.id}
-          resource={r}
-          isSelected={r.id === selectedId}
-          onSelect={onSelect}
-        />
+        <ResourceRow key={r.id} resource={r} isSelected={r.id === selectedId} onSelect={onSelect} />
       ))}
     </ul>
   );
@@ -37,6 +34,7 @@ interface RowProps {
 
 function ResourceRow({ resource, isSelected, onSelect }: RowProps) {
   const skillCount = resource.skills.length;
+  const tile = tileKind(resource.kind);
 
   return (
     <li>
@@ -60,13 +58,18 @@ function ResourceRow({ resource, isSelected, onSelect }: RowProps) {
           .filter(Boolean)
           .join(' ')}
       >
-        {/* Avatar placeholder */}
-        <span
-          aria-hidden="true"
-          className="shrink-0 w-7 h-7 rounded-full bg-brand-primary/20 flex items-center justify-center text-xs font-semibold text-brand-primary mt-0.5"
-        >
-          {resource.name.charAt(0).toUpperCase()}
-        </span>
+        {tile ? (
+          <span className="mt-0.5 shrink-0">
+            <NonHumanTile kind={tile} label={kindLabel(resource.kind!)} />
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="shrink-0 w-7 h-7 rounded-full bg-brand-primary/20 flex items-center justify-center text-xs font-semibold text-brand-primary mt-0.5"
+          >
+            {resource.name.charAt(0).toUpperCase()}
+          </span>
+        )}
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
@@ -80,7 +83,7 @@ function ResourceRow({ resource, isSelected, onSelect }: RowProps) {
             )}
           </div>
           <p className="text-xs text-neutral-text-secondary truncate mt-0.5">
-            {[resource.jobRole, resource.email].filter(Boolean).join(' · ')}
+            {[resource.jobRole, tile ? undefined : resource.email].filter(Boolean).join(' · ')}
           </p>
           {skillCount > 0 && (
             <p className="text-xs text-neutral-text-secondary mt-0.5">
@@ -102,10 +105,19 @@ export function ResourceListSkeleton() {
     <ul role="status" aria-label="Loading resources" className="divide-y divide-neutral-border">
       {Array.from({ length: 8 }).map((_, i) => (
         <li key={i} className="px-3 py-2.5 flex items-start gap-3">
-          <div className="w-7 h-7 rounded-full bg-neutral-border motion-safe:animate-pulse shrink-0" aria-hidden="true" />
+          <div
+            className="w-7 h-7 rounded-full bg-neutral-border motion-safe:animate-pulse shrink-0"
+            aria-hidden="true"
+          />
           <div className="flex-1 space-y-1.5">
-            <div className="h-3.5 w-32 rounded bg-neutral-border motion-safe:animate-pulse" aria-hidden="true" />
-            <div className="h-3 w-48 rounded bg-neutral-border motion-safe:animate-pulse" aria-hidden="true" />
+            <div
+              className="h-3.5 w-32 rounded bg-neutral-border motion-safe:animate-pulse"
+              aria-hidden="true"
+            />
+            <div
+              className="h-3 w-48 rounded bg-neutral-border motion-safe:animate-pulse"
+              aria-hidden="true"
+            />
           </div>
         </li>
       ))}

@@ -13,6 +13,8 @@ import { LOAD_BAR_CLASS, isWeekend, loadColorFromHealth } from './resourceUtils'
 import { LoadTooltip } from './LoadTooltip';
 import type { UtilizationDayEntry } from './resourceUtils';
 import type { OverallocationTarget } from './ResourceOverallocationDrawer';
+import type { ResourceKind } from '@/api/types';
+import { loadAmount } from '@/features/resources/resourceKind';
 
 interface Props {
   iso: string;
@@ -22,6 +24,7 @@ interface Props {
   tooltipId: string;
   resourceId: string;
   resourceName: string;
+  resourceKind?: ResourceKind;
   onOpenDrawer?: (target: OverallocationTarget) => void;
 }
 
@@ -33,6 +36,7 @@ export function ResourceCell({
   tooltipId,
   resourceId,
   resourceName,
+  resourceKind,
   onOpenDrawer,
 }: Props) {
   const [showTooltip, setShowTooltip] = useState(false);
@@ -46,7 +50,7 @@ export function ResourceCell({
   const noCapacity = (entry?.overallocated ?? false) && pct <= 100;
   const barHeight = noCapacity ? 120 : Math.min(pct, 120); // capped to stay in bounds
   const loadText = noCapacity
-    ? `No capacity, ${hours.toFixed(1)}h booked on ${fmtUtcMedium(iso)}`
+    ? `No capacity, ${loadAmount(hours, hoursPerDay, resourceKind)} booked on ${fmtUtcMedium(iso)}`
     : `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}`;
 
   const isOverallocated = (entry?.overallocated ?? false) && !!onOpenDrawer && !!entry;
@@ -77,6 +81,7 @@ export function ResourceCell({
           taskIds={entry.tasks}
           hoursPerDay={hoursPerDay}
           maxUnits={maxUnits}
+          resourceKind={resourceKind}
           dayCapacity={entry.capacity_hours}
           loadPct={entry.load_pct}
           loadBand={color}
@@ -108,6 +113,7 @@ export function ResourceCell({
           onOpenDrawer({
             resourceId,
             resourceName,
+            resourceKind,
             iso,
             entry,
             hoursPerDay,

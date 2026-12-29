@@ -130,6 +130,28 @@ def _loads(rows: list[dict[str, Any]], name: str) -> list[int | None]:
 
 
 @pytest.mark.django_db
+def test_an_agent_with_the_role_is_not_counted_or_relieved(
+    client: APIClient, world: dict[str, Any], cal: Calendar
+) -> None:
+    bot = Resource.objects.create(
+        name="Bot",
+        job_role="Backend engineer",
+        resource_kind="ai_agent",
+        max_units="1",
+        calendar=cal,
+    )
+    _book(world["a"], bot, "2.0", 4, 9)
+
+    body = _get(client)
+
+    assert [r["people_count"] for r in body["roles"]] == [2]
+    assert "Bot" not in {r["name"] for r in body["before"] + body["after"]}
+    # Its overflow neither takes the seat nor counts as another role's.
+    assert body["over_person_weeks"] == {"before": 14, "after": 9}
+    assert body["remaining"]["other_roles"] == 0
+
+
+@pytest.mark.django_db
 @pytest.mark.usefixtures("world")
 class TestKnownAnswer:
     def test_overflow_moves_to_the_seat_from_the_start_week(self, client: APIClient) -> None:

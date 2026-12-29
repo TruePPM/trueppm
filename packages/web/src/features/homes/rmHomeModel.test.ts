@@ -62,6 +62,6 @@ describe('rmHomeState', () => {
       withheldProjects: 1,
     });
     if (state.kind === 'ready')
-      expect(rmScopeLine(state)).toBe('1 person · 3 projects · 1 withheld');
+      expect(rmScopeLine(state)).toBe('1 resource · 3 projects · 1 withheld');
   });
 });

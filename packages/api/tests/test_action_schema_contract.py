@@ -284,6 +284,9 @@ _NON_USER_UUID_ALLOWLIST = frozenset(
         "SprintCapacityMember.member_id",  # a Resource id
         "AuditEvent.target_id",  # the audited object, any model
         "ApiTokenAuditEntry.token",  # a token row id
+        "Resource.reviewer",  # a Resource id: the person who reviews a non-human's work
+        "PatchedResourceRequest.reviewer",  # same field, PATCH body
+        "ResourceRequest.reviewer",  # same field, request body
     }
 )
 

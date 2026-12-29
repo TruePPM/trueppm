@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { AxiosError } from 'axios';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
+import type { ResourceKind } from '@/api/types';
 
 export interface HeatmapResource {
+  resource_kind?: ResourceKind;
   id: string;
   name: string;
   initials: string;

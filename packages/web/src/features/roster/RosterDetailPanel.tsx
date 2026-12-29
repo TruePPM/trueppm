@@ -8,10 +8,14 @@ import { PROFICIENCY_LABEL } from '@/types';
 import { PersonLink } from '@/features/people/PersonLink';
 import { usePersonLinks } from '@/features/people/usePersonLinks';
 import { CapacityInput } from './CapacityInput';
+import { TasksAtOnceInput } from './TasksAtOnceInput';
 import { CascadeDeleteDialog } from './CascadeDeleteDialog';
 import { useUpdateProjectResource, useRemoveProjectResource } from '@/hooks/useProjectResourcePool';
 import { toast } from '@/components/Toast/toast';
+import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 import { isRetryableConflict } from '@/lib/retryableConflict';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 
 interface RosterDetailPanelProps {
   projectResource: ProjectResource;
@@ -42,7 +46,15 @@ export function RosterDetailPanel({
     // silently doesn't stick. Surface it so the user knows to retry (#2150).
     updateMutation.mutate(
       { id: projectResource.id, unitsOverride: value },
-      { onError: () => toast.error("Couldn't save the capacity override — try again.") },
+      {
+        onError: (error) => {
+          const generic = "Couldn't save the capacity override — try again.";
+          // Trying a refused number again cannot work, so a refusal says why instead.
+          // A deadlock 409 is safe to repeat and keeps the generic line.
+          const refused = isClientRejection(error) && !isRetryableConflict(error);
+          toast.error(refused ? extractValidationMessage(error, generic) : generic);
+        },
+      },
     );
   }
 
@@ -103,6 +115,7 @@ export function RosterDetailPanel({
       {/* Header */}
       <div className="flex items-start justify-between p-4 border-b border-neutral-border">
         <div>
+          <KindTile kind={resource.kind} size={36} />
           <h2 className="text-base font-semibold text-neutral-text-primary">
             <PersonLink to={links.directory(resource.id)} className="inline-block py-2.5 -my-2.5">
               {resource.name}
@@ -146,12 +159,22 @@ export function RosterDetailPanel({
           </h3>
           {/* Seeded from the stored project capacity, not `effectiveMaxUnits`: that one is
               capped by member availability, which this field does not edit. */}
-          <CapacityInput
-            value={projectResource.unitsOverride ?? resource.maxUnits}
-            onChange={handleCapacityChange}
-            calendarHoursPerDay={calendarHoursPerDay}
-            isOverride={projectResource.unitsOverride !== null}
-          />
+          {tileKind(resource.kind) ? (
+            // Not a person: no percent of a full-time week and no hours a day.
+            <TasksAtOnceInput
+              key={projectResource.id}
+              value={projectResource.unitsOverride ?? resource.maxUnits}
+              onChange={handleCapacityChange}
+              isOverride={projectResource.unitsOverride !== null}
+            />
+          ) : (
+            <CapacityInput
+              value={projectResource.unitsOverride ?? resource.maxUnits}
+              onChange={handleCapacityChange}
+              calendarHoursPerDay={calendarHoursPerDay}
+              isOverride={projectResource.unitsOverride !== null}
+            />
+          )}
           {projectResource.effectiveMaxUnitsSource === 'member_availability' && (
             <p className="mt-2 text-xs text-neutral-text-secondary">
               Capped at {Math.round(projectResource.effectiveMaxUnits * 100)}% today by this

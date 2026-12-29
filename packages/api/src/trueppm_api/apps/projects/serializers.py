@@ -209,7 +209,12 @@ from trueppm_api.apps.resources.capacity import (
     project_user_capacities,
     resolve_capacity,
 )
-from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER, Resource, TaskResource
+from trueppm_api.apps.resources.models import (
+    TASK_ASSIGNMENT_ORDER,
+    Resource,
+    ResourceKind,
+    TaskResource,
+)
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
     MIN_ASSIGNMENT_UNITS,
@@ -4795,6 +4800,7 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field(
         "Never `project_override` here: this read spans several projects, so no single "
@@ -17727,6 +17733,7 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
 
     resource_id = serializers.CharField(read_only=True)
     resource_name = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field()
     hours_per_day = serializers.FloatField(read_only=True)
@@ -17800,6 +17807,7 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field()
     capacity_periods = capacity_periods_field()
@@ -17823,6 +17831,7 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     initials = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     job_role = serializers.CharField(read_only=True, allow_null=True)
     color = serializers.CharField(read_only=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
@@ -17890,7 +17899,8 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
     over_allocated_count = serializers.IntegerField(
         read_only=True,
         help_text=(
-            "People whose load on this project is over 100% in at least one week of the "
+            "Resources (people, and any AI agent, machine or crew) whose load on this "
+            "project is over 100% in at least one week of the "
             "8 weeks from this Monday, as the resource heat map computes it: booked "
             "hours divided by hours per day times the project roster's units override "
             "(default units when none) times the working days of the person's calendar "
@@ -17906,7 +17916,9 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
     over_allocated_weeks = serializers.CharField(read_only=True)
     under_utilized_count = serializers.IntegerField(read_only=True)
     under_utilized_names = serializers.ListField(child=serializers.CharField(), read_only=True)
-    headcount = serializers.IntegerField(read_only=True)
+    headcount = serializers.IntegerField(
+        read_only=True, help_text="People on the roster. AI agents, machines and crews are not."
+    )
     contractor_count = serializers.IntegerField(read_only=True)
 
 

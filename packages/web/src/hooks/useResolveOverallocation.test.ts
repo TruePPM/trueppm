@@ -61,6 +61,25 @@ describe('useResolveOverallocation', () => {
     expect(result.current.ariaMessage).toMatch(/Drawer open/);
   });
 
+  it('announces tasks, not hours, for a non-human', () => {
+    const { result } = renderHook(() => useResolveOverallocation());
+    const target = makeTarget({
+      resourceKind: 'machine',
+      hoursPerDay: 8,
+      maxUnits: 3,
+      entry: {
+        hours: 32,
+        capacity_hours: 24,
+        tasks: [],
+        load_pct: 133,
+        load_health: 'critical',
+        overallocated: true,
+      },
+    });
+    act(() => { result.current.openDrawer(target); });
+    expect(result.current.ariaMessage).toMatch(/1 task over capacity/);
+  });
+
   it('announces no capacity, not 0%, for hours booked on a day with none (#5113)', () => {
     const { result } = renderHook(() => useResolveOverallocation());
     const target = makeTarget({

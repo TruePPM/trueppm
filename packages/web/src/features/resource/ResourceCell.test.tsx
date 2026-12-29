@@ -350,3 +350,44 @@ describe('ResourceCell — booked on a day with no capacity (#5113)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('ResourceCell — a non-human counts tasks at once, not hours', () => {
+  const agent = {
+    ...defaultProps,
+    resourceName: 'Planner bot',
+    maxUnits: 3,
+    resourceKind: 'ai_agent' as const,
+  };
+
+  it('says so in the hover tooltip', () => {
+    const entry: UtilizationDayEntry = {
+      hours: 12,
+      capacity_hours: 24,
+      tasks: [],
+      load_pct: 50,
+      load_health: 'on_track',
+      overallocated: false,
+    };
+    render(<ResourceCell {...agent} entry={entry} />);
+    fireEvent.mouseEnter(screen.getByRole('button'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('1.5 tasks of 3 tasks at once (50%)');
+  });
+
+  it('says so when the day has no capacity, and tells the drawer the kind', async () => {
+    const onOpenDrawer = vi.fn();
+    const entry: UtilizationDayEntry = {
+      hours: 8,
+      capacity_hours: 0,
+      tasks: [],
+      load_pct: 0,
+      load_health: 'critical',
+      overallocated: true,
+    };
+    render(<ResourceCell {...agent} entry={entry} onOpenDrawer={onOpenDrawer} />);
+    const cell = screen.getByRole('button', { name: /No capacity, 1 task booked on/ });
+    await userEvent.click(cell);
+    expect(onOpenDrawer).toHaveBeenCalledWith(
+      expect.objectContaining({ resourceKind: 'ai_agent' }),
+    );
+  });
+});

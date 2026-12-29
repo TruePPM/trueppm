@@ -61,7 +61,7 @@ export function dryRunResult(answer: LinkDryRun): string | null {
   }
   const unnamed = answer.over_allocated_count - answer.over_allocated.length;
   if (unnamed > 0)
-    parts.push(`${unnamed} ${unnamed === 1 ? 'person goes' : 'people go'} over 100%.`);
+    parts.push(`${unnamed} ${unnamed === 1 ? 'resource goes' : 'resources go'} over 100%.`);
   return parts.join(' ');
 }
 

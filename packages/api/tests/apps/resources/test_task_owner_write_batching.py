@@ -129,13 +129,15 @@ def test_apply_task_owners_query_count_is_constant_in_owner_count(
 
 
 @pytest.mark.django_db
-def test_apply_task_owners_costs_at_most_five_statements(project: Project, owner_user: Any) -> None:
+def test_apply_task_owners_costs_at_most_five_when_rostered(
+    project: Project, owner_user: Any
+) -> None:
     """An absolute ceiling, so the equality guard above cannot pass by regressing both arms.
 
-    One read of the task's assignment rows, one upsert, one roster read, one audit
-    insert. The roster insert is the fifth and does not fire here because every owner is
-    already rostered — hence ``<= 5`` rather than an exact count. The unrostered arm
-    below is the one that proves the fifth statement.
+    One read of the task's assignment rows, one hold on the resources, one upsert, one
+    roster read, one audit insert. The roster insert is the sixth and does not fire here
+    because every owner is already rostered, hence ``<= 5``. The unrostered arm below is
+    the one that proves the sixth statement.
     """
     resources = _rostered(project, 6, prefix="C")
     task = Task.objects.create(project=project, name="T", duration=1)
@@ -179,13 +181,13 @@ def test_query_count_is_constant_when_the_owners_still_need_rostering(
 
 
 @pytest.mark.django_db
-def test_rostering_eight_new_owners_costs_exactly_five_statements(
+def test_rostering_eight_new_owners_costs_exactly_six_statements(
     project: Project, owner_user: Any
 ) -> None:
-    """The full five: assignment read, upsert, roster read, roster insert, audit insert.
+    """The full six: assignment read, resource hold, upsert, roster read, roster insert, audit.
 
     An exact count rather than a ceiling, because this is the one arrangement in which
-    every one of the five fires. Also pins ``server_version`` across a multi-row roster
+    every one of the six fires. Also pins ``server_version`` across a multi-row roster
     insert — the single-row case elsewhere cannot see a list comprehension that sets it
     on only the first element.
     """
@@ -201,7 +203,7 @@ def test_rostering_eight_new_owners_costs_exactly_five_statements(
     with CaptureQueriesContext(connection) as ctx:
         apply_task_owners(task, _owners(newcomers), actor=owner_user, broadcast=False)
 
-    assert len(ctx.captured_queries) == 5, [q["sql"] for q in ctx.captured_queries]
+    assert len(ctx.captured_queries) == 6, [q["sql"] for q in ctx.captured_queries]
     rows = ProjectResource.objects.filter(
         project=project, resource_id__in=[r.pk for r in newcomers]
     )
@@ -237,7 +239,7 @@ def test_ceiling_holds_when_the_task_has_no_project_in_its_fk_cache(
     with CaptureQueriesContext(connection) as ctx:
         apply_task_owners(task, _owners(newcomers), actor=owner_user, broadcast=False)
 
-    assert len(ctx.captured_queries) == 5, [q["sql"] for q in ctx.captured_queries]
+    assert len(ctx.captured_queries) == 6, [q["sql"] for q in ctx.captured_queries]
 
 
 @pytest.mark.django_db

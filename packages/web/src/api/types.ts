@@ -1501,6 +1501,7 @@ export interface PeopleLoadCell {
 }
 
 export interface PeopleLoadPerson {
+  resource_kind?: ResourceKind;
   resource_id: string;
   name: string;
   initials: string;
@@ -1747,7 +1748,24 @@ export interface RosterBooking {
   end: string | null;
 }
 
+export type ResourceKind = 'person' | 'ai_agent' | 'machine' | 'crew';
+export type UsageCeilingUnit = 'tokens' | 'iterations' | 'calls';
+
+/** Server-computed review verdict for a non-human resource. Decimals are strings. */
+export interface ReviewLimit {
+  status: 'review_bound' | 'not_review_bound' | 'not_computable';
+  reason: 'no_throughput' | 'no_review_minutes' | 'no_review_hours' | null;
+  throughput: string | null;
+  review_hours_per_day: string | null;
+  review_minutes_per_unit: string | null;
+  review_rate: string | null;
+  effective_rate: string | null;
+}
+
 export interface RosterLoadPerson {
+  resource_kind?: ResourceKind;
+  /** Null for a person. */
+  review?: ReviewLimit | null;
   /** The roster entry (`/project-resources/{id}/`). */
   id: string;
   resource: string;

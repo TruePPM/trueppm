@@ -20,6 +20,8 @@ import {
 import { PersonLink } from './PersonLink';
 import { PersonWeekDrawer } from './PersonWeekDrawer';
 import { usePersonLinks } from './usePersonLinks';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 
 export interface LoadHeatMapProps {
   data: PeopleLoadResponse | undefined;
@@ -176,7 +178,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
               role="columnheader"
               className="flex h-11 items-end px-2 pb-1 text-xs font-medium text-p1-text-3"
             >
-              Person
+              Resource
             </div>
             {data.weeks.map((w) => (
               <div
@@ -201,9 +203,13 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                 className="relative flex h-11 min-w-0 items-center gap-2 px-2 text-sm text-p1-text-1"
               >
                 <span className="relative inline-flex shrink-0">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-p1-surface-2 text-xs font-semibold text-p1-text-2">
-                    {p.initials}
-                  </span>
+                  {tileKind(p.resource_kind) ? (
+                    <KindTile kind={p.resource_kind} />
+                  ) : (
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-p1-surface-2 text-xs font-semibold text-p1-text-2">
+                      {p.initials}
+                    </span>
+                  )}
                   {p.overallocated && <OverallocBadge variant="marker" />}
                 </span>
                 <span className="min-w-0">

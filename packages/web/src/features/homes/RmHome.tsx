@@ -34,7 +34,7 @@ export function RmHome() {
         isLoading={query.isLoading}
         isError={query.isError}
         onRetry={() => void query.refetch()}
-        label="Team load by person and week"
+        label="Team load by resource and week"
       />
     </div>
   );

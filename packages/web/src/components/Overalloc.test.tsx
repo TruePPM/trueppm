@@ -30,9 +30,9 @@ describe('OverallocBadge', () => {
 describe('OverallocBanner', () => {
   it('states the server count with the glyph, singular and plural', () => {
     const { rerender } = render(<OverallocBanner count={1} />);
-    expect(screen.getByRole('status')).toHaveTextContent('▲1 person over capacity');
+    expect(screen.getByRole('status')).toHaveTextContent('▲1 resource over capacity');
     rerender(<OverallocBanner count={3} action={<a href="/people">Review</a>} />);
-    expect(screen.getByRole('status')).toHaveTextContent('3 people over capacity');
+    expect(screen.getByRole('status')).toHaveTextContent('3 resources over capacity');
     expect(screen.getByRole('link', { name: 'Review' })).toBeInTheDocument();
   });
 

@@ -1367,6 +1367,8 @@ export interface ResourceDetail {
   /** True when this resource represents the requesting user — populated
    * server-side from the `Resource.user` FK (issue #198). */
   isMe?: boolean;
+  /** Absent only on a payload that predates the field; read it as a person. */
+  kind?: import('@/api/types').ResourceKind;
 }
 
 export interface ProjectResource {

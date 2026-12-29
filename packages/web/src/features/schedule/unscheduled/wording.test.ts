@@ -85,7 +85,7 @@ describe('dryRunResult', () => {
 
   it('counts people it may not name', () => {
     expect(dryRunResult({ ...answer, over_allocated_count: 2 })).toContain(
-      '2 people go over 100%.',
+      '2 resources go over 100%.',
     );
   });
 

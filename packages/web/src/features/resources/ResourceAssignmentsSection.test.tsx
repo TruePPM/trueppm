@@ -26,7 +26,14 @@ vi.mock('@/hooks/useResourceAssignments', () => ({
 }));
 
 function query(over: Partial<MockQuery>): MockQuery {
-  return { data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn(), ...over };
+  return {
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+    ...over,
+  };
 }
 
 function rows(over: Partial<ResourceAssignment>[]): ResourceAssignment[] {
@@ -102,9 +109,10 @@ describe('ResourceAssignmentsSection (#2047)', () => {
     ).toHaveAttribute('href', '/projects/p1/schedule?task=t0');
     // Project header links to the per-project allocation view (its aria-label
     // spells out the navigation; the "(1)" count span is aria-hidden).
-    expect(
-      screen.getByRole('link', { name: 'Alpha — open allocation view' }),
-    ).toHaveAttribute('href', '/projects/p1/resources/allocation');
+    expect(screen.getByRole('link', { name: 'Alpha — open allocation view' })).toHaveAttribute(
+      'href',
+      '/projects/p1/resources/allocation',
+    );
   });
 
   it('keeps a done task title readable, still struck through', () => {

@@ -62274,6 +62274,21 @@
                         }
                     },
                     {
+                        "in": "query",
+                        "name": "resource_kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "ai_agent",
+                                "crew",
+                                "machine",
+                                "person"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Only resources of this kind."
+                    },
+                    {
                         "name": "search",
                         "required": false,
                         "in": "query",
@@ -62348,7 +62363,7 @@
             },
             "post": {
                 "operationId": "v1_resources_create",
-                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
+                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?resource_kind=      — only this kind (person, ai_agent, machine, crew); 400 on\n                         any other value\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
                 "tags": [
                     "resources"
                 ],
@@ -62494,7 +62509,7 @@
         "/api/v1/resources/{id}/": {
             "get": {
                 "operationId": "v1_resources_retrieve",
-                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
+                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?resource_kind=      — only this kind (person, ai_agent, machine, crew); 400 on\n                         any other value\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
                 "parameters": [
                     {
                         "in": "path",
@@ -62563,7 +62578,7 @@
             },
             "put": {
                 "operationId": "v1_resources_update",
-                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
+                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?resource_kind=      — only this kind (person, ai_agent, machine, crew); 400 on\n                         any other value\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
                 "parameters": [
                     {
                         "in": "path",
@@ -62717,7 +62732,7 @@
             },
             "patch": {
                 "operationId": "v1_resources_partial_update",
-                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
+                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?resource_kind=      — only this kind (person, ai_agent, machine, crew); 400 on\n                         any other value\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
                 "parameters": [
                     {
                         "in": "path",
@@ -62870,7 +62885,7 @@
             },
             "delete": {
                 "operationId": "v1_resources_destroy",
-                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
+                "description": "CRUD for the org-level resource catalog (issue #155).\n\nPermission model (ADR-0034):\n  Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view\n    for team members and the AddToRosterCombobox picker.\n  Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN\n    role (#3583). It was ADMIN+ on any one project, which any account\n    self-granted by creating a throwaway project. ``ResourceSerializer.validate``\n    still enforces the same floor on ``email`` (#3625) as defense in depth.\n  DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:\n    IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —\n    these reach across every project in the install, and the org-admin\n    derivation they used to sit behind is self-grantable by creating a\n    throwaway project.\n\nDELETE is a soft-delete (\"deactivate\"): it sets is_deleted=True, soft-deletes\nthe resource's live ProjectResource roster row in every project, and enqueues a\nschedule recalculation for every project that has open TaskResource rows for the\ndeactivated resource. TaskResource assignment rows are deliberately retained so\nassignment history survives an off-boarding; every roster, capacity, and skill\nread filters the deactivated resource out instead. The resource record is never\nhard-deleted, and POST /resources/{id}/restore/ reverses both halves — including\nthe roster rows, but not a membership that was already removed by hand.\n\nQuery params:\n  ?search=             — filter by name/email (DRF SearchFilter); email is\n                         searchable only for org admins (#892)\n  ?exclude_project=    — exclude resources already in a project's roster;\n                         only honoured for members of that project (#3571)\n  ?task=               — annotate with skill_fit against the task's skill\n                         requirements; groups results into exact/partial/missing.\n                         Only honoured for members of the task's project (#3571)\n  ?resource_kind=      — only this kind (person, ai_agent, machine, crew); 400 on\n                         any other value\n  ?include_deleted=true — include soft-deleted (deactivated) resources;\n                         only honoured for workspace Admin or above\n  ?ordering=           — order by name (DRF OrderingFilter)\n\nEvery parameter that names a project- or task-scoped id is gated on the\ncaller's membership of that project. The catalog read itself is open, so a\nparameter is the only place a project boundary can be crossed here; an\nunauthorized id is treated as absent rather than refused, so no parameter\ndoubles as an existence oracle.",
                 "parameters": [
                     {
                         "in": "path",
@@ -63150,7 +63165,7 @@
                         "description": "Resource not found."
                     },
                     "409": {
-                        "description": "The user already has a linked resource."
+                        "description": "The user already has a linked resource, or the resource is not a person."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -63404,6 +63419,9 @@
                     },
                     "404": {
                         "description": "Resource not found."
+                    },
+                    "409": {
+                        "description": "The resource is not a person, so it has no rate."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -100999,7 +101017,7 @@
             },
             "PatchedResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for named resources (people, equipment, or material).\n\ncalendar is optional — when null the resource inherits the project's calendar\nfor utilization calculations. skills is read-only nested; writes use\n/api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).\nis_me is a request-scoped boolean — true when the resource is linked to the\ncurrent user (``Resource.user``; an unlinked resource is never \"me\", email is\nnot identity).\nDrives the \"My tasks\" Board filter (#198) without leaking other users' IDs.\n\nEmail exposure is gated on the workspace ADMIN role (#891, mirrors #815's\nUserSearchView fix; raised from org-admin in #3569): the resource catalog is\nreadable by any authenticated user, so echoing ``email`` on every row let a\nsingle low-privilege account paginate the catalog to harvest the whole org's\nemail list. ``to_representation`` strips ``email`` for every caller below\nworkspace ADMIN, while still letting the caller see their own email (is_me) so\nself-view is unaffected. ``validate`` mirrors the same floor on the write side\n(#3625): setting ``email`` below workspace ADMIN is rejected outright, closing\nthe asymmetry where a fresh account could overwrite an address it could not\nread back.",
+                "description": "Read/write serializer for named resources (people, AI agents, machines, crews).\n\n``resource_kind`` decides which profile fields apply. A person carries none of them;\nthe others carry ``throughput``, ``concurrency`` and the review figures, are linked to\nno account and have no rate. ``concurrency`` is ``max_units`` read as a whole number of\ntasks, so writing either sets the same value.\n\ncalendar is optional — when null the resource inherits the project's calendar\nfor utilization calculations. skills is read-only nested; writes use\n/api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).\nis_me is a request-scoped boolean — true when the resource is linked to the\ncurrent user (``Resource.user``; an unlinked resource is never \"me\", email is\nnot identity).\nDrives the \"My tasks\" Board filter (#198) without leaking other users' IDs.\n\nEmail exposure is gated on the workspace ADMIN role (#891, mirrors #815's\nUserSearchView fix; raised from org-admin in #3569): the resource catalog is\nreadable by any authenticated user, so echoing ``email`` on every row let a\nsingle low-privilege account paginate the catalog to harvest the whole org's\nemail list. ``to_representation`` strips ``email`` for every caller below\nworkspace ADMIN, while still letting the caller see their own email (is_me) so\nself-view is unaffected. ``validate`` mirrors the same floor on the write side\n(#3625): setting ``email`` below workspace ADMIN is rejected outright, closing\nthe asymmetry where a fresh account could overwrite an address it could not\nread back.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -101027,6 +101045,64 @@
                         "type": "string",
                         "format": "decimal",
                         "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "concurrency": {
+                        "type": "integer",
+                        "maximum": 99,
+                        "minimum": 1,
+                        "nullable": true,
+                        "description": "Tasks a non-human resource holds at once. The same stored value as `max_units` (3 is `3.00`). Null for a person."
+                    },
+                    "review_hours_per_day": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "reviewer": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The person whose hours review the output. Present only for workspace Admins and for the reviewer."
+                    },
+                    "agent": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The agent on the Agents page this resource stands for (`ai_agent` only). Present only for a workspace Admin in a signed-in session. Grants nothing."
+                    },
+                    "usage_ceiling": {
+                        "type": "integer",
+                        "maximum": 1000000000000000,
+                        "minimum": 1,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "usage_ceiling_unit": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/UsageCeilingUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     }
                 }
             },
@@ -102427,7 +102503,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People whose load is over 100% in at least one week of the range, or who have work booked in a week with no capacity."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load is over 100% in at least one week of the range, or that have work booked in a week with no capacity."
                     }
                 },
                 "required": [
@@ -102447,6 +102523,9 @@
                     },
                     "initials": {
                         "type": "string"
+                    },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
                     },
                     "job_role": {
                         "type": "string"
@@ -102485,7 +102564,8 @@
                     "overallocated",
                     "peak_load_pct",
                     "project_count",
-                    "resource_id"
+                    "resource_id",
+                    "resource_kind"
                 ]
             },
             "PeopleLoadReasonEnum": {
@@ -105323,6 +105403,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "max_units": {
                         "type": "string",
                         "format": "decimal",
@@ -105359,6 +105447,7 @@
                     "max_units",
                     "max_units_source",
                     "name",
+                    "resource_kind",
                     "tasks"
                 ]
             },
@@ -110518,7 +110607,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -110654,7 +110743,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -111204,6 +111293,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "max_units": {
                         "type": "string",
                         "format": "decimal",
@@ -111240,6 +111337,7 @@
                     "max_units",
                     "max_units_source",
                     "name",
+                    "resource_kind",
                     "tasks"
                 ]
             },
@@ -111436,6 +111534,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "job_role": {
                         "type": "string",
                         "readOnly": true,
@@ -111515,6 +111621,7 @@
                     "max_units",
                     "max_units_source",
                     "name",
+                    "resource_kind",
                     "util",
                     "util_capacity_hours",
                     "util_hours",
@@ -111582,7 +111689,7 @@
                     "over_allocated_count": {
                         "type": "integer",
                         "readOnly": true,
-                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",
@@ -111601,7 +111708,8 @@
                     },
                     "headcount": {
                         "type": "integer",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "People on the roster. AI agents, machines and crews are not."
                     },
                     "contractor_count": {
                         "type": "integer",
@@ -113748,6 +113856,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "max_units": {
                         "type": "string",
                         "format": "decimal",
@@ -113803,6 +113919,7 @@
                     "max_units_source",
                     "overallocated",
                     "resource_id",
+                    "resource_kind",
                     "resource_name"
                 ]
             },
@@ -115329,7 +115446,7 @@
             },
             "Resource": {
                 "type": "object",
-                "description": "Read/write serializer for named resources (people, equipment, or material).\n\ncalendar is optional — when null the resource inherits the project's calendar\nfor utilization calculations. skills is read-only nested; writes use\n/api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).\nis_me is a request-scoped boolean — true when the resource is linked to the\ncurrent user (``Resource.user``; an unlinked resource is never \"me\", email is\nnot identity).\nDrives the \"My tasks\" Board filter (#198) without leaking other users' IDs.\n\nEmail exposure is gated on the workspace ADMIN role (#891, mirrors #815's\nUserSearchView fix; raised from org-admin in #3569): the resource catalog is\nreadable by any authenticated user, so echoing ``email`` on every row let a\nsingle low-privilege account paginate the catalog to harvest the whole org's\nemail list. ``to_representation`` strips ``email`` for every caller below\nworkspace ADMIN, while still letting the caller see their own email (is_me) so\nself-view is unaffected. ``validate`` mirrors the same floor on the write side\n(#3625): setting ``email`` below workspace ADMIN is rejected outright, closing\nthe asymmetry where a fresh account could overwrite an address it could not\nread back.",
+                "description": "Read/write serializer for named resources (people, AI agents, machines, crews).\n\n``resource_kind`` decides which profile fields apply. A person carries none of them;\nthe others carry ``throughput``, ``concurrency`` and the review figures, are linked to\nno account and have no rate. ``concurrency`` is ``max_units`` read as a whole number of\ntasks, so writing either sets the same value.\n\ncalendar is optional — when null the resource inherits the project's calendar\nfor utilization calculations. skills is read-only nested; writes use\n/api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).\nis_me is a request-scoped boolean — true when the resource is linked to the\ncurrent user (``Resource.user``; an unlinked resource is never \"me\", email is\nnot identity).\nDrives the \"My tasks\" Board filter (#198) without leaking other users' IDs.\n\nEmail exposure is gated on the workspace ADMIN role (#891, mirrors #815's\nUserSearchView fix; raised from org-admin in #3569): the resource catalog is\nreadable by any authenticated user, so echoing ``email`` on every row let a\nsingle low-privilege account paginate the catalog to harvest the whole org's\nemail list. ``to_representation`` strips ``email`` for every caller below\nworkspace ADMIN, while still letting the caller see their own email (is_me) so\nself-view is unaffected. ``validate`` mirrors the same floor on the write side\n(#3625): setting ``email`` below workspace ADMIN is rejected outright, closing\nthe asymmetry where a fresh account could overwrite an address it could not\nread back.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -115365,6 +115482,86 @@
                         "type": "string",
                         "format": "decimal",
                         "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "concurrency": {
+                        "type": "integer",
+                        "maximum": 99,
+                        "minimum": 1,
+                        "nullable": true,
+                        "description": "Tasks a non-human resource holds at once. The same stored value as `max_units` (3 is `3.00`). Null for a person."
+                    },
+                    "review_hours_per_day": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "reviewer": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The person whose hours review the output. Present only for workspace Admins and for the reviewer."
+                    },
+                    "reviewer_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Present to the same readers as `reviewer`."
+                    },
+                    "agent": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The agent on the Agents page this resource stands for (`ai_agent` only). Present only for a workspace Admin in a signed-in session. Grants nothing."
+                    },
+                    "agent_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Present to the same readers as `agent`."
+                    },
+                    "usage_ceiling": {
+                        "type": "integer",
+                        "maximum": 1000000000000000,
+                        "minimum": 1,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "usage_ceiling_unit": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/UsageCeilingUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "review": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewLimit"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The review verdict and effective rate. Null for a person."
                     },
                     "cost_rate": {
                         "type": "string",
@@ -115417,6 +115614,7 @@
                     "is_deleted",
                     "is_me",
                     "name",
+                    "review",
                     "server_version",
                     "skills"
                 ]
@@ -115474,6 +115672,17 @@
                     "task_name",
                     "units"
                 ]
+            },
+            "ResourceKindEnum": {
+                "enum": [
+                    "person",
+                    "ai_agent",
+                    "machine",
+                    "crew"
+                ],
+                "type": "string",
+                "description": "* `person` - Person\n* `ai_agent` - AI agent\n* `machine` - Machine\n* `crew` - Crew",
+                "x-trueppm-enum": "open"
             },
             "ResourceLinkUserRequest": {
                 "type": "object",
@@ -115641,7 +115850,7 @@
             },
             "ResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for named resources (people, equipment, or material).\n\ncalendar is optional — when null the resource inherits the project's calendar\nfor utilization calculations. skills is read-only nested; writes use\n/api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).\nis_me is a request-scoped boolean — true when the resource is linked to the\ncurrent user (``Resource.user``; an unlinked resource is never \"me\", email is\nnot identity).\nDrives the \"My tasks\" Board filter (#198) without leaking other users' IDs.\n\nEmail exposure is gated on the workspace ADMIN role (#891, mirrors #815's\nUserSearchView fix; raised from org-admin in #3569): the resource catalog is\nreadable by any authenticated user, so echoing ``email`` on every row let a\nsingle low-privilege account paginate the catalog to harvest the whole org's\nemail list. ``to_representation`` strips ``email`` for every caller below\nworkspace ADMIN, while still letting the caller see their own email (is_me) so\nself-view is unaffected. ``validate`` mirrors the same floor on the write side\n(#3625): setting ``email`` below workspace ADMIN is rejected outright, closing\nthe asymmetry where a fresh account could overwrite an address it could not\nread back.",
+                "description": "Read/write serializer for named resources (people, AI agents, machines, crews).\n\n``resource_kind`` decides which profile fields apply. A person carries none of them;\nthe others carry ``throughput``, ``concurrency`` and the review figures, are linked to\nno account and have no rate. ``concurrency`` is ``max_units`` read as a whole number of\ntasks, so writing either sets the same value.\n\ncalendar is optional — when null the resource inherits the project's calendar\nfor utilization calculations. skills is read-only nested; writes use\n/api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).\nis_me is a request-scoped boolean — true when the resource is linked to the\ncurrent user (``Resource.user``; an unlinked resource is never \"me\", email is\nnot identity).\nDrives the \"My tasks\" Board filter (#198) without leaking other users' IDs.\n\nEmail exposure is gated on the workspace ADMIN role (#891, mirrors #815's\nUserSearchView fix; raised from org-admin in #3569): the resource catalog is\nreadable by any authenticated user, so echoing ``email`` on every row let a\nsingle low-privilege account paginate the catalog to harvest the whole org's\nemail list. ``to_representation`` strips ``email`` for every caller below\nworkspace ADMIN, while still letting the caller see their own email (is_me) so\nself-view is unaffected. ``validate`` mirrors the same floor on the write side\n(#3625): setting ``email`` below workspace ADMIN is rejected outright, closing\nthe asymmetry where a fresh account could overwrite an address it could not\nread back.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -115669,6 +115878,64 @@
                         "type": "string",
                         "format": "decimal",
                         "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "concurrency": {
+                        "type": "integer",
+                        "maximum": 99,
+                        "minimum": 1,
+                        "nullable": true,
+                        "description": "Tasks a non-human resource holds at once. The same stored value as `max_units` (3 is `3.00`). Null for a person."
+                    },
+                    "review_hours_per_day": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "reviewer": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The person whose hours review the output. Present only for workspace Admins and for the reviewer."
+                    },
+                    "agent": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The agent on the Agents page this resource stands for (`ai_agent` only). Present only for a workspace Admin in a signed-in session. Grants nothing."
+                    },
+                    "usage_ceiling": {
+                        "type": "integer",
+                        "maximum": 1000000000000000,
+                        "minimum": 1,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "usage_ceiling_unit": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/UsageCeilingUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -116124,6 +116391,84 @@
                     "columns",
                     "items"
                 ]
+            },
+            "ReviewLimit": {
+                "type": "object",
+                "description": "Whether review limits a non-human resource, its effective rate, and the inputs.\n\nBuilt from what was entered on the resource. It measures no person's work.",
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/ReviewLimitStatusEnum"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "description": "The input that is missing when `status` is `not_computable`, else null.\n\n* `no_throughput` - No throughput set\n* `no_review_minutes` - No review time per unit set\n* `no_review_hours` - No review hours per day set",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewLimitReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true,
+                        "description": "Units per working day at 100%."
+                    },
+                    "review_hours_per_day": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true
+                    },
+                    "review_rate": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true,
+                        "description": "Units a day the review hours can clear: `review_hours_per_day` x 60 / `review_minutes_per_unit`. Null when not computable, or when a unit needs no review (0 minutes)."
+                    },
+                    "effective_rate": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true,
+                        "description": "The lower of `throughput` and `review_rate`. Null when not computable."
+                    }
+                },
+                "required": [
+                    "effective_rate",
+                    "reason",
+                    "review_hours_per_day",
+                    "review_minutes_per_unit",
+                    "review_rate",
+                    "status",
+                    "throughput"
+                ]
+            },
+            "ReviewLimitReasonEnum": {
+                "enum": [
+                    "no_throughput",
+                    "no_review_minutes",
+                    "no_review_hours"
+                ],
+                "type": "string",
+                "description": "* `no_throughput` - No throughput set\n* `no_review_minutes` - No review time per unit set\n* `no_review_hours` - No review hours per day set",
+                "x-trueppm-enum": "open"
+            },
+            "ReviewLimitStatusEnum": {
+                "enum": [
+                    "review_bound",
+                    "not_review_bound",
+                    "not_computable"
+                ],
+                "type": "string",
+                "description": "* `review_bound` - Review-bound\n* `not_review_bound` - Not review-bound\n* `not_computable` - Not computable",
+                "x-trueppm-enum": "open"
             },
             "ReviewReasonsEnum": {
                 "enum": [
@@ -116664,6 +117009,18 @@
                         "type": "string",
                         "description": "The role on this project, else the person's job role."
                     },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
+                    "review": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewLimit"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Whether review limits a non-human resource. Null for a person. Every project member reads it: it is the resource's own setting, not a load figure."
+                    },
                     "booking": {
                         "allOf": [
                             {
@@ -116725,7 +117082,9 @@
                     "peak_week",
                     "reason",
                     "resource",
+                    "resource_kind",
                     "resource_name",
+                    "review",
                     "role_title",
                     "shares"
                 ]
@@ -117876,12 +118235,13 @@
                 "properties": {
                     "schema_version": {
                         "type": "string",
-                        "description": "Schema major.minor. validate_seed() rejects unsupported majors. 2.1 is an additive minor (#3603): program backlog_items / ceremonies / agent_actions, project share_links, task acceptance_criteria, and the task.note / task.react / task.ack / time.log events. 2.2 is an additive minor (#4776): program decisions. A 2.0 or 2.1 document is valid unchanged.",
+                        "description": "Schema major.minor. validate_seed() rejects unsupported majors. 2.1 is an additive minor (#3603): program backlog_items / ceremonies / agent_actions, project share_links, task acceptance_criteria, and the task.note / task.react / task.ack / time.log events. 2.2 is an additive minor (#4776): program decisions. 2.3 is an additive minor (#1836): the non-human resource profile (resource_kind and its numbers). An earlier 2.x document is valid unchanged.",
                         "enum": [
                             "1.0",
                             "2.0",
                             "2.1",
-                            "2.2"
+                            "2.2",
+                            "2.3"
                         ],
                         "x-trueppm-enum": "open"
                     },
@@ -119200,7 +119560,50 @@
                         "minimum": 0,
                         "exclusiveMinimum": true,
                         "maximum": 99.99,
-                        "description": "Availability fraction. 1.0 = full-time. 0.1 = 10% advisor."
+                        "description": "Availability fraction. 1.0 = full-time. 0.1 = 10% advisor. For a non-human resource_kind: the whole number of tasks held at once."
+                    },
+                    "resource_kind": {
+                        "enum": [
+                            "person",
+                            "ai_agent",
+                            "machine",
+                            "crew"
+                        ],
+                        "description": "v2.3. Default person. A non-person takes no account and carries the figures below.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "throughput": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 99999999.99,
+                        "description": "v2.3. Units per working day at 100%."
+                    },
+                    "review_hours_per_day": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 24,
+                        "description": "v2.3. Human hours a day available to review the output."
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 999999.99,
+                        "description": "v2.3. Review time one unit needs; 0 means none."
+                    },
+                    "usage_ceiling": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000000000,
+                        "description": "v2.3. ai_agent and machine only; needs usage_ceiling_unit."
+                    },
+                    "usage_ceiling_unit": {
+                        "enum": [
+                            "tokens",
+                            "iterations",
+                            "calls"
+                        ],
+                        "description": "v2.3. Neutral units only, never a currency.",
+                        "x-trueppm-enum": "open"
                     },
                     "calendar": {
                         "$ref": "#/components/schemas/SeedDocumentSlug"
@@ -132716,6 +133119,16 @@
                     "plan_version",
                     "stale"
                 ]
+            },
+            "UsageCeilingUnitEnum": {
+                "enum": [
+                    "tokens",
+                    "iterations",
+                    "calls"
+                ],
+                "type": "string",
+                "description": "* `tokens` - Tokens\n* `iterations` - Iterations\n* `calls` - Calls",
+                "x-trueppm-enum": "open"
             },
             "UserDefinedMentionGroupRead": {
                 "type": "object",

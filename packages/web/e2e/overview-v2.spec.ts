@@ -501,7 +501,7 @@ test.describe('shell v2 project overview', () => {
   }, testInfo) => {
     await open(page, 'stale');
     await expect(page.getByTestId('overview2-tiles')).toContainText('Over-allocated');
-    await expect(page.getByTestId('overview2-tiles')).toContainText('people through');
+    await expect(page.getByTestId('overview2-tiles')).toContainText('resources through');
     const changes = page.getByTestId('overview2-changes');
     await expect(changes).toContainText('Beta release');
     await expect(changes).toContainText('changed');

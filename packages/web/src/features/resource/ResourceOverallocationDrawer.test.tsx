@@ -241,3 +241,21 @@ describe('ResourceOverallocationDrawer paged contributing tasks', () => {
     expect(await screen.findByText('Second page task')).toBeInTheDocument();
   });
 });
+
+describe('ResourceOverallocationDrawer for a non-human', () => {
+  it('shows tasks at once, never hours', () => {
+    mockBreakpoint.mockReturnValue('lg');
+    renderDrawer({
+      ...target,
+      resourceName: 'Planner bot',
+      resourceKind: 'ai_agent',
+      maxUnits: 3,
+      entry: { hours: 32, capacity_hours: 24, load_pct: 133.3, tasks: [] },
+    } as unknown as OverallocationTarget);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('133% load — 1 task over 3 tasks at once');
+    expect(screen.getByText('Tasks at once').nextElementSibling).toHaveTextContent('4 tasks');
+    expect(screen.getByText('Overallocation').nextElementSibling).toHaveTextContent('+1 task');
+    expect(dialog).not.toHaveTextContent(/\dh\b/);
+  });
+});

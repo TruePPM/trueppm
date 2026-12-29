@@ -2820,6 +2820,12 @@ SPECTACULAR_SETTINGS = {
         "SpiBasisEnum": ["baseline", "no_baseline"],
         # ADR-1686: published under three field names (max_units_source,
         # effective_max_units_source, assignee_max_units_source); one component.
+        # ADR-1751: read as `resource_kind` on five endpoints; `status` and `reason` are too
+        # generic to leave to a derived name.
+        "ResourceKindEnum": "trueppm_api.apps.resources.models.ResourceKind.choices",
+        "UsageCeilingUnitEnum": "trueppm_api.apps.resources.models.UsageCeilingUnit.choices",
+        "ReviewLimitStatusEnum": ("trueppm_api.apps.resources.profile.ReviewLimitStatus.choices"),
+        "ReviewLimitReasonEnum": ("trueppm_api.apps.resources.profile.ReviewLimitReason.choices"),
         "CapacitySourceEnum": "trueppm_api.apps.resources.capacity.CapacitySource.choices",
         # #5250: a second serializer reads the scope-change `kind`; pinned so the
         # existing OpenScopeChangeKindEnum keeps its name instead of a choices hash.

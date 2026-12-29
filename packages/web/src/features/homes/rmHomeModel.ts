@@ -36,10 +36,11 @@ export function rmHomeState({ data, isLoading, isError }: RmHomeQuery): RmHomeSt
   };
 }
 
-/** The one-line scope summary under the home's heading, e.g. "12 people · 4 projects". */
+/** The one-line scope summary under the home's heading, e.g. "12 resources · 4 projects". */
 export function rmScopeLine(state: Extract<RmHomeState, { kind: 'ready' }>): string {
-  const people = `${state.people} ${state.people === 1 ? 'person' : 'people'}`;
+  // The load rows, which include any AI agent, machine or crew.
+  const rows = `${state.people} ${state.people === 1 ? 'resource' : 'resources'}`;
   const projects = `${state.projects} ${state.projects === 1 ? 'project' : 'projects'}`;
-  const base = `${people} · ${projects}`;
+  const base = `${rows} · ${projects}`;
   return state.withheldProjects > 0 ? `${base} · ${state.withheldProjects} withheld` : base;
 }

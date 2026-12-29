@@ -3,6 +3,7 @@ import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import type { ProjectResource } from '@/types';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
+import type { ResourceKind } from '@/api/types';
 
 interface ApiResourceSkill {
   id: string;
@@ -13,6 +14,7 @@ interface ApiResourceSkill {
 }
 
 interface ApiResourceDetail {
+  resource_kind?: ResourceKind;
   id: string;
   name: string;
   /**
@@ -62,6 +64,7 @@ function mapProjectResource(r: ApiProjectResource): ProjectResource {
         proficiency: s.proficiency,
       })),
       isMe: r.resource_detail.is_me,
+      kind: r.resource_detail.resource_kind ?? 'person',
     },
     roleTitle: r.role_title,
     unitsOverride: r.units_override !== null ? Number.parseFloat(r.units_override) : null,

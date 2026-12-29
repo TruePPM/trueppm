@@ -182,6 +182,7 @@ def test_aggregates_one_resource_across_two_projects(
     assert len(body["resources"]) == 1
     row = body["resources"][0]
     assert row["name"] == "Janus"
+    assert row["resource_kind"] == "person"
     assert row["max_units"] == "1.00"
     assert len(row["tasks"]) == 2
 

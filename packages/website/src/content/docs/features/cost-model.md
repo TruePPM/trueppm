@@ -73,7 +73,7 @@ The screens that show cost will say this beside the figures: **Priced at current
 
 A rate of `0` is a real rate, for a volunteer or a donated resource, and counts as set. A resource with **no** rate is unrated.
 
-Rates belong to resources, not user accounts, so equipment and other non-human resources can carry one too. Only people log time, so only people produce labor cost. Spend that is not someone's time, such as equipment rental, cloud bills and agent token bills, is recorded as an [expense](#expenses).
+Rates belong to resources, not user accounts, and only people have one: a resource marked as an AI agent, machine or crew takes no rate. Only people log time, so only people produce labor cost. Spend that is not someone's time, such as equipment rental, cloud bills and agent token bills, is recorded as an [expense](#expenses).
 
 ### One currency, no conversion
 

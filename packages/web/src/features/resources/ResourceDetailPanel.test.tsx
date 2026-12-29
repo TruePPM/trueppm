@@ -324,6 +324,15 @@ describe('ResourceDetailPanel — view/edit form', () => {
 });
 
 describe('ResourceDetailPanel — deactivate/restore', () => {
+  it('does not describe a machine as a person with a login', async () => {
+    const user = userEvent.setup();
+    renderPanel({ ...RESOURCE, kind: 'machine' });
+    await user.click(screen.getByRole('button', { name: 'Deactivate' }));
+    const note = screen.getByTestId('deactivate-not-revoked-note');
+    expect(note).toHaveTextContent('This removes it from rosters and capacity.');
+    expect(note).not.toHaveTextContent(/person|login/);
+  });
+
   it('requires confirmation before deactivating and can back out', async () => {
     const user = userEvent.setup();
     const { onDeactivated } = renderPanel();
@@ -501,6 +510,42 @@ describe('ResourceDetailPanel — create mode', () => {
       }),
     );
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('res-new'));
+  });
+
+  it('creates an AI agent with concurrency and no capacity units or email', async () => {
+    const user = userEvent.setup();
+    postMock.mockResolvedValue({ data: { id: 'res-bot', max_units: '3.00', skills: [] } });
+    renderCreate();
+
+    await user.click(screen.getByRole('radio', { name: 'AI agent' }));
+    expect(screen.queryByRole('textbox', { name: 'Email' })).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Planner bot');
+    await user.type(screen.getByRole('spinbutton', { name: /Throughput/ }), '12');
+    expect(screen.getByText('The review limit is worked out when you save.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Create resource' }));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/resources/', {
+        name: 'Planner bot',
+        email: '',
+        job_role: '',
+        resource_kind: 'ai_agent',
+        concurrency: 1,
+        throughput: '12',
+      }),
+    );
+  });
+
+  it('says a reviewer the caller was not sent is not shown, rather than none', () => {
+    renderPanel({ ...RESOURCE, kind: 'crew', reviewerId: undefined });
+    expect(screen.getByText('Not shown to you')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Reviewer' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('not-costed')).toBeInTheDocument();
+  });
+
+  it('draws the reviewer picker when the server says there is none', () => {
+    renderPanel({ ...RESOURCE, kind: 'crew', reviewerId: null });
+    expect(screen.getByRole('combobox', { name: 'Reviewer' })).toHaveValue('');
   });
 
   it('surfaces the server message when creation fails', async () => {

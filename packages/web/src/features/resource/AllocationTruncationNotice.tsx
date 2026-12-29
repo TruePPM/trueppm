@@ -36,9 +36,9 @@ export function AllocationTruncationNotice({ resourceCount, shownCount, remedy }
       role="status"
       className="rounded-card border border-semantic-warning/40 bg-semantic-warning-bg px-4 py-3 text-sm text-semantic-warning"
     >
-      Showing {shownCount} of {resourceCount} resources. There are more people assigned here
-      than this view can show at once, so {hidden}{' '}
-      {hidden === 1 ? 'resource is' : 'resources are'} not listed. {remedy}
+      Showing {shownCount} of {resourceCount} resources. There are more assigned here than this view
+      can show at once, so {hidden} {hidden === 1 ? 'resource is' : 'resources are'} not listed.{' '}
+      {remedy}
     </div>
   );
 }

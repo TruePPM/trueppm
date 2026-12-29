@@ -9,8 +9,8 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "description": "Schema major.minor. validate_seed() rejects unsupported majors. 2.1 is an additive minor (#3603): program backlog_items / ceremonies / agent_actions, project share_links, task acceptance_criteria, and the task.note / task.react / task.ack / time.log events. 2.2 is an additive minor (#4776): program decisions. A 2.0 or 2.1 document is valid unchanged.",
-      "enum": ["2.0", "2.1", "2.2"]
+      "description": "Schema major.minor. validate_seed() rejects unsupported majors. 2.1 is an additive minor (#3603): program backlog_items / ceremonies / agent_actions, project share_links, task acceptance_criteria, and the task.note / task.react / task.ack / time.log events. 2.2 is an additive minor (#4776): program decisions. 2.3 is an additive minor (#1836): the non-human resource profile (resource_kind and its numbers). An earlier 2.x document is valid unchanged.",
+      "enum": ["2.0", "2.1", "2.2", "2.3"]
     },
     "anchor": {
       "type": "string",
@@ -522,8 +522,17 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 99.99,
-          "description": "Availability fraction. 1.0 = full-time. 0.1 = 10% advisor."
+          "description": "Availability fraction. 1.0 = full-time. 0.1 = 10% advisor. For a non-human resource_kind: the whole number of tasks held at once."
         },
+        "resource_kind": {
+          "enum": ["person", "ai_agent", "machine", "crew"],
+          "description": "v2.3. Default person. A non-person takes no account and carries the figures below."
+        },
+        "throughput": { "type": "number", "minimum": 0.01, "maximum": 99999999.99, "description": "v2.3. Units per working day at 100%." },
+        "review_hours_per_day": { "type": "number", "minimum": 0, "maximum": 24, "description": "v2.3. Human hours a day available to review the output." },
+        "review_minutes_per_unit": { "type": "number", "minimum": 0, "maximum": 999999.99, "description": "v2.3. Review time one unit needs; 0 means none." },
+        "usage_ceiling": { "type": "integer", "minimum": 1, "maximum": 1000000000000000, "description": "v2.3. ai_agent and machine only; needs usage_ceiling_unit." },
+        "usage_ceiling_unit": { "enum": ["tokens", "iterations", "calls"], "description": "v2.3. Neutral units only, never a currency." },
         "calendar": { "$ref": "#/$defs/slug" },
         "account": {
           "$ref": "#/$defs/slug",

@@ -59,10 +59,10 @@ There is **one currency and no FX**. The workspace setting is a label for amount
 does not convert them. Changing it re-labels existing amounts and converts nothing. The
 docs and the settings help text say so.
 
-The rate lives on `Resource`, not `User`, so a non-human resource can carry one (#754
-2026-09-26). In 0.5 a non-human resource's rate produces no cost, because only people
-log time and non-labor cost is #2557. The rate is stored now so #4809 can price a
-non-human assignment's sampled duration.
+The rate lives on `Resource`, not `User`. A non-human resource cannot carry one: ADR-1751
+superseded that part of this section (2026-12-29). A resource whose `resource_kind` is not
+`person` is not costed in 0.5, and setting a rate on it is refused. A resource nobody has
+given a kind is a person and keeps its rate.
 
 There is no per-role default rate. `job_role` is free text with no entity to hang a rate
 on. This is a recorded VoC concern (David), and the missing-rate count in §3 is the
@@ -342,7 +342,7 @@ unweighted task mean, and whether per-role default rates are needed in 0.5.
 
 | Option | Pros | Cons |
 |---|---|---|
-| Rate on `User` | One rate per person | Non-human resources cannot carry one (#754 scope addition) |
+| Rate on `User` | One rate per person | Ties a rate to an account, and not every person in the catalog has one |
 | `RateCard` model with effective dates | Correct historical cost | enterprise#45's scope (ruled 2026-09-17) |
 | Rate visible to any project Admin+ in the catalog | Simpler | Self-grantable via `POST /projects/` (#3569) |
 | `cost_rate` writable via `PATCH` + separate preview | REST-conventional | Two code paths that can drift. #4810 requires one endpoint |

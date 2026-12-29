@@ -1,3 +1,4 @@
+import type { ResourceKind } from '@/api/types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { AllocationParams } from '@/hooks/useResourceAllocation';
@@ -22,6 +23,7 @@ export interface ProgramAllocationResource {
   id: string;
   name: string;
   /** Decimal string, e.g. "1.00". The lowest capacity on any day of the window. */
+  resource_kind?: ResourceKind;
   max_units: string;
   /** Never `project_override` here: no one project's override applies. */
   max_units_source?: CapacitySource;

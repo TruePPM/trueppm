@@ -241,7 +241,11 @@ test.describe('Commit plan (#3129)', () => {
 
     await dialog.getByRole('button', { name: 'Commit plan' }).click();
 
-    await expect(page.getByText(/Plan committed — Baseline v1 captured/)).toBeVisible();
+    await expect(
+      page.getByText(
+        'Plan committed — Baseline v1 captured from 12 tasks across 4 assigned resources.',
+      ),
+    ).toBeVisible();
     await expect(dialog).toBeHidden();
     expect(state.commitCalls).toBe(1);
 

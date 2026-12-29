@@ -7,6 +7,7 @@
  *   - Default range: rolling ±4 weeks from today, Monday-aligned
  *   - Color thresholds: green <85%, amber 85-100%, red >100%
  */
+import type { ResourceKind } from '@/api/types';
 
 // ---------------------------------------------------------------------------
 // API response types — allocation timeline (issue #85, ADR-0031)
@@ -73,6 +74,7 @@ export interface CapacityPeriod {
 }
 
 export interface AllocationResource {
+  resource_kind?: ResourceKind;
   id: string;
   name: string;
   /** Decimal string, e.g. "1.00". The lowest capacity on any day of the window. */
@@ -133,6 +135,7 @@ export interface UtilizationDayEntry {
 }
 
 export interface UtilizationResource {
+  resource_kind?: ResourceKind;
   resource_id: string;
   resource_name: string;
   /** Decimal string, e.g. "1.00" */

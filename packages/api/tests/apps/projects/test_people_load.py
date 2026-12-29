@@ -519,6 +519,7 @@ class TestPayloadShape:
                     "resource_id": str(ada.pk),
                     "name": "Ada Lovelace",
                     "initials": "AL",
+                    "resource_kind": "person",
                     "job_role": "Analyst",
                     "overallocated": False,
                     "includes_estimate": False,

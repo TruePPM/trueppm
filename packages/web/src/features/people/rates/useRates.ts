@@ -65,6 +65,8 @@ export function useRateRows(includeDeactivated: boolean, enabled = true) {
     queryFn: () =>
       fetchAllPages<RateRow>('/resources/', {
         page_size: 200,
+        // A non-human resource is not costed, so it has no row to rate.
+        resource_kind: 'person',
         ...(includeDeactivated ? { include_deleted: 'true' } : {}),
       }),
   });

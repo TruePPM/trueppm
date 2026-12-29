@@ -32,6 +32,116 @@ The `link-user/` action and the `user` field ship in 0.5. `user` is the integer 
 The `rate/` action and the `cost_rate` field ship in 0.5. When they land, `cost_rate` is read-only on this resource and is returned only to a workspace Admin or a Rate editor in a signed-in session; for everyone else the key is omitted. Sending it on `PUT`/`PATCH` returns `400`. In the current release resources carry no rate.
 :::
 
+### Resource kinds
+
+:::note[Ships in 0.5]
+`resource_kind`, the fields below and the `?resource_kind=` filter ship in 0.5. In the current
+release a resource has no kind.
+:::
+
+`resource_kind` is `person` (the default), `ai_agent`, `machine` or `crew`. The other kinds
+carry a profile:
+
+```json
+{
+  "id": "6f1f7c1e-3a0b-4a41-8d11-2f1f0c0f9a22",
+  "server_version": 1,
+  "name": "Planner bot",
+  "job_role": "",
+  "calendar": null,
+  "max_units": "3.00",
+  "resource_kind": "ai_agent",
+  "throughput": "12.00",
+  "concurrency": 3,
+  "review_hours_per_day": "2.00",
+  "review_minutes_per_unit": "15.00",
+  "usage_ceiling": 2000000,
+  "usage_ceiling_unit": "tokens",
+  "review": {
+    "status": "review_bound",
+    "reason": null,
+    "throughput": "12.00",
+    "review_hours_per_day": "2.00",
+    "review_minutes_per_unit": "15.00",
+    "review_rate": "8.00",
+    "effective_rate": "8.00"
+  },
+  "skills": [],
+  "is_me": false,
+  "is_deleted": false
+}
+```
+
+| Field | Kinds | Meaning |
+|---|---|---|
+| `throughput` | all but person | Units finished per working day at 100%, for the whole resource |
+| `concurrency` | all but person | Tasks held at once, 1 to 99. The same value as `max_units`: send either |
+| `review_hours_per_day` | all but person | Human hours a day available to review the output, 0 to 24 |
+| `review_minutes_per_unit` | all but person | Review time one unit needs. `0` means it needs none |
+| `reviewer`, `reviewer_name` | all but person | The person who reviews. Only `reviewer` is writable |
+| `usage_ceiling`, `usage_ceiling_unit` | `ai_agent`, `machine` | A stated limit in `tokens`, `iterations` or `calls`, never a currency. TruePPM does not count usage against it |
+| `agent`, `agent_name` | `ai_agent` | The agent on the Agents page this resource stands for. Only `agent` is writable. It grants nothing |
+| `review` | all but person | Read-only. Whether review limits the resource, and its effective rate |
+
+On a person every one of these is `null`.
+
+`review.status` is `review_bound` when `review_rate` (`review_hours_per_day` x 60 /
+`review_minutes_per_unit`) is below `throughput`, otherwise `not_review_bound`.
+`effective_rate` is the lower of the two. With an input missing the status is `not_computable`
+and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`.
+
+- **Reading.** Any signed-in user reads the kind, the numbers and `review`. `reviewer` and
+  `reviewer_name` are returned to a workspace Admin and to the reviewer. `agent` and
+  `agent_name` are returned to a workspace Admin in a signed-in session, not to an API token.
+  Otherwise the keys are omitted.
+- **Writing** needs workspace Admin.
+- A non-human resource takes no user account and no hourly rate.
+- A roster `units_override` for one is a whole number of tasks at once on that project, `0`
+  or more.
+- `GET /api/v1/resources/?resource_kind=person` returns one kind.
+
+#### Changing the kind
+
+`PATCH /api/v1/resources/{id}/` with a new `resource_kind`, workspace Admin only. No screen
+offers it. The change returns `400`, with the reason on the field and a code from
+[Errors](/api/errors/), in these cases:
+
+- It would leave a field on a kind it does not apply to. Send `null` for each field to give up.
+- A person has a user account or a rate, or reviews another resource.
+
+Between a person and any other kind, capacity numbers change meaning: 60% of a person's week
+would become 0.6 of one task at once. So that change is also refused when:
+
+- `max_units` is not `1.00` and the request does not send it, or `concurrency`, again.
+- A roster holds a `units_override` other than `0` or `1`. Removed roster rows lose such an
+  override instead. Rows that deactivating the resource took off a roster do not count as
+  removed, because restoring it brings them back.
+- The resource has **current work**: a booking that has not ended, or an assignment on a task
+  that is not complete (`resource_has_current_work`). Remove them first. The message gives
+  counts and names no project or task, because you may not be able to see them all.
+  Work in an archived project counts too, and you must unarchive the project to remove it.
+  Deactivating the resource does not clear its bookings: restore it, then remove them.
+
+```json
+{
+  "resource_kind": [
+    "This resource has 1 current booking and 2 assignments on unfinished tasks, which would change meaning. Remove them first."
+  ],
+  "code": "resource_has_current_work"
+}
+```
+
+Ended bookings, completed tasks, and anything in a deleted project do not block the change.
+They are kept as entered and read in the new unit afterwards. A change between two non-human
+kinds is not refused for current work.
+
+`resource_kind` is also on each row of the roster load, resource allocation, utilization, heat
+map, people load and program contention reads. Roster load carries `review` as well.
+`headcount` in the resources summary counts people only; `over_allocated_count` and
+`under_utilized_count` count every kind. The capacity what-if models people only.
+
+### Who may read and write
+
 Creating and updating Directory records, and every write on `/api/v1/skills/` and
 `/api/v1/resource-skills/`, require the stored **workspace Admin** role; a project role
 does not confer them, because any account can hold Owner on a project of its own. This
@@ -456,6 +566,8 @@ name. `start` (any day; read from its Monday, default this week) and `weeks` (1 
       "resource": "6f1f7c1e-3a0b-4a41-8d11-2f1f0c0f9a22",
       "resource_name": "Aisha Khan",
       "role_title": "Developer",
+      "resource_kind": "person",
+      "review": null,
       "booking": { "share_pct": 60, "start": "2027-01-04", "end": "2027-03-26" },
       "ceiling_pct": 80.0,
       "peak_pct": 120.0,

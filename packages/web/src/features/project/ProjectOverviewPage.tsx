@@ -289,7 +289,7 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
         toast.success(
           `Plan committed — ${result.baseline_name} captured from ${result.task_count} ` +
             `task${result.task_count === 1 ? '' : 's'} across ${result.assigned_resource_count} ` +
-            `assigned ${result.assigned_resource_count === 1 ? 'person' : 'people'}.`,
+            `assigned ${result.assigned_resource_count === 1 ? 'resource' : 'resources'}.`,
         );
       },
       onError: (error) => {

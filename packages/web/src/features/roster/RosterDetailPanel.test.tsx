@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { AxiosError, AxiosHeaders } from 'axios';
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import type { ProjectResource } from '@/types';
 import { RosterDetailPanel } from './RosterDetailPanel';
 
@@ -83,9 +83,28 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
   it('toasts when a capacity save fails', () => {
     render(<RosterDetailPanel projectResource={makeProjectResource()} />);
     fireEvent.click(screen.getByRole('button', { name: 'change-capacity' }));
-    const opts = updateMutate.mock.calls[0][1] as { onError: () => void };
-    opts.onError();
+    const opts = updateMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    opts.onError(new Error('Network Error'));
     expect(toastErrorMock).toHaveBeenCalledWith("Couldn't save the capacity override — try again.");
+  });
+
+  it("shows the server's reason when it refuses a capacity", () => {
+    render(<RosterDetailPanel projectResource={makeProjectResource()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'change-capacity' }));
+    const opts = updateMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    const refuse = (status: number, data: unknown) =>
+      opts.onError(
+        new AxiosError('x', undefined, undefined, undefined, { status, data } as AxiosResponse),
+      );
+    const reason =
+      'A non-human resource holds a whole number of tasks at once on a project, 0 or more.';
+    refuse(400, { units_override: [reason], code: 'concurrency_not_whole' });
+    expect(toastErrorMock).toHaveBeenLastCalledWith(reason);
+    const generic = "Couldn't save the capacity override — try again.";
+    refuse(409, { code: 'conflict', detail: 'Deadlock.' });
+    expect(toastErrorMock).toHaveBeenLastCalledWith(generic);
+    refuse(500, { detail: 'boom' });
+    expect(toastErrorMock).toHaveBeenLastCalledWith(generic);
   });
 
   it('toasts a non-cascade (403/500/network) removal failure', () => {
@@ -187,5 +206,33 @@ describe('RosterDetailPanel Directory link (#5589) and rates (#5590)', () => {
     Object.assign(pr.resource, { cost_rate: '85.00', costRate: '85.00' });
     render(<RosterDetailPanel projectResource={pr} />);
     expect(screen.queryByText(/rate|85/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('RosterDetailPanel: a non-human resource', () => {
+  const bot = () => {
+    const item = makeProjectResource();
+    return { ...item, resource: { ...item.resource, kind: 'ai_agent' as const, maxUnits: 3 } };
+  };
+
+  it('edits a whole number of tasks at once, not a percent or hours', () => {
+    render(<RosterDetailPanel projectResource={bot()} />);
+    expect(screen.queryByTestId('capacity-value')).not.toBeInTheDocument();
+    const input = screen.getByRole('spinbutton', { name: 'Tasks at once' });
+    expect(input).toHaveValue(3);
+
+    fireEvent.change(input, { target: { value: '12' } });
+    expect(updateMutate).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(updateMutate).toHaveBeenCalledWith({ id: 'pr-1', unitsOverride: 12 }, expect.anything());
+  });
+
+  it('refuses half a task without saving', () => {
+    render(<RosterDetailPanel projectResource={bot()} />);
+    const input = screen.getByRole('spinbutton', { name: 'Tasks at once' });
+    fireEvent.change(input, { target: { value: '1.5' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByRole('alert')).toHaveTextContent('whole number');
+    expect(updateMutate).not.toHaveBeenCalled();
   });
 });

@@ -55,7 +55,8 @@ from trueppm_api.apps.resources.allocation import (
     build_verdict,
     whole_weeks,
 )
-from trueppm_api.apps.resources.models import ProjectResource, Resource
+from trueppm_api.apps.resources.models import ProjectResource, Resource, ResourceKind
+from trueppm_api.apps.resources.profile import ReviewLimitSerializer
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
     MIN_ASSIGNMENT_UNITS,
@@ -882,6 +883,14 @@ class RosterLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
     resource_name = serializers.CharField()
     role_title = serializers.CharField(
         allow_blank=True, help_text="The role on this project, else the person's job role."
+    )
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices)
+    review = ReviewLimitSerializer(
+        allow_null=True,
+        help_text=(
+            "Whether review limits a non-human resource. Null for a person. Every project "
+            "member reads it: it is the resource's own setting, not a load figure."
+        ),
     )
     booking = RosterBookingSerializer(
         allow_null=True,

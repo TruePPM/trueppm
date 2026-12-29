@@ -658,7 +658,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           definition={o.definitions?.over_allocated_count}
           asOf={o.as_of}
           value={String(o.over_allocated_count)}
-          sub={`${o.over_allocated_count === 1 ? 'person' : 'people'}${
+          sub={`${o.over_allocated_count === 1 ? 'resource' : 'resources'}${
             o.over_allocated_window ? ` through ${fmtUtcMedium(o.over_allocated_window.end)}` : ''
           }`}
         />

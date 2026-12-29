@@ -225,7 +225,7 @@ export function ResourcesPage() {
               <ResourceList resources={resources} selectedId={selectedId} onSelect={handleSelect} />
               {count !== undefined && count > resources.length && (
                 <p role="status" className="px-3 py-2 text-xs text-neutral-text-secondary">
-                  Showing {resources.length} of {count} people. Search to narrow the list.
+                  Showing {resources.length} of {count} resources. Search to narrow the list.
                 </p>
               )}
             </>
@@ -301,7 +301,7 @@ function EmptyState({ onAdd }: { onAdd?: () => void }) {
       <p className="text-sm font-medium text-neutral-text-primary">The Directory is empty</p>
       <p className="text-xs text-neutral-text-secondary max-w-xs">
         {onAdd
-          ? 'Add the people on your team so they can be assigned to tasks.'
+          ? 'Add the people, agents, machines and crews that take work so they can be assigned to tasks.'
           : 'Ask a workspace Admin to add the people on your team.'}
       </p>
       {onAdd && (

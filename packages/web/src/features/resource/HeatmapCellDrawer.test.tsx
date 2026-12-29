@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -68,7 +69,7 @@ const BASE_PROPS = {
   onClose: vi.fn(),
 };
 
-function renderDrawer(overrides: Partial<typeof BASE_PROPS> = {}) {
+function renderDrawer(overrides: Partial<ComponentProps<typeof HeatmapCellDrawer>> = {}) {
   return renderWithProviders(<HeatmapCellDrawer {...BASE_PROPS} {...overrides} />);
 }
 
@@ -271,5 +272,16 @@ describe('HeatmapCellDrawer', () => {
     renderDrawer({ utilPct: 0, overallocated: true });
     expect(screen.getByText('No capacity')).toBeInTheDocument();
     expect(screen.queryByText(/% over/)).not.toBeInTheDocument();
+  });
+});
+
+describe('HeatmapCellDrawer for a non-human', () => {
+  it('draws the kind tile and shows tasks at once, never hours or initials', async () => {
+    resolveWith([task({ units: '0.50', hours: 4 })]);
+    renderDrawer({ resourceName: 'Planner bot', resourceInitials: 'PB', resourceKind: 'ai_agent' });
+    expect(await screen.findByText(/0\.5 tasks at once/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'AI agent' })).toBeInTheDocument();
+    expect(screen.queryByText('PB')).not.toBeInTheDocument();
+    expect(screen.queryByText(/4\.0h/)).not.toBeInTheDocument();
   });
 });

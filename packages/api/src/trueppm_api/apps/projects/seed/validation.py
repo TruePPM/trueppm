@@ -31,6 +31,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from trueppm_api.apps.projects.actual_date_core import check_resolved_actual_dates
 from trueppm_api.apps.projects.seed.reldates import resolve_date
+from trueppm_api.apps.resources.profile_rules import NON_HUMAN_KINDS, profile_errors
 
 # Schema majors this validator understands. The major component is the
 # compatibility boundary: a payload whose major is unknown is rejected outright.
@@ -387,6 +389,7 @@ def _v21_reference_errors(payload: dict[str, Any], ctx: _RefContext, errors: lis
     _check_backlog_items(program.get("backlog_items", []), ctx, errors)
     _check_ceremonies(program.get("ceremonies", []), errors)
     _check_decisions(payload, ctx, errors)
+    _check_resource_profiles(payload.get("resources", []), errors)
     _check_agent_actions(program.get("agent_actions", []), ctx, errors)
     for i, project in enumerate(payload.get("projects", [])):
         pbase = f"$.projects[{i}]"
@@ -571,6 +574,21 @@ def _check_risk_ref(
         errors.append(f"{path}: no project with slug {project_slug!r} for risk ref {ref!r}")
     elif risk_slug not in risks:
         errors.append(f"{path}: no risk {risk_slug!r} in project {project_slug!r}")
+
+
+def _check_resource_profiles(resources: list[dict[str, Any]], errors: list[str]) -> None:
+    """Hold each resource's kind and figures consistent (v2.3, ADR-1751).
+
+    The API's own rules, so a file that would break a ``Resource`` constraint is refused
+    here with a path, not as a 500 at insert.
+    """
+    for i, res in enumerate(resources):
+        kind = res.get("resource_kind", "person")
+        units = Decimal(str(res.get("max_units", 1)))
+        for name, error in profile_errors(kind, res, units).items():
+            errors.append(f"$.resources[{i}].{name}: {error.message}")
+        if kind in NON_HUMAN_KINDS and res.get("account"):
+            errors.append(f"$.resources[{i}].account: only a person has a user account")
 
 
 def _check_decisions(payload: dict[str, Any], ctx: _RefContext, errors: list[str]) -> None:

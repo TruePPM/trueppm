@@ -84,8 +84,31 @@ describe('RosterList', () => {
 
   it('filters by name', () => {
     const items = [
-      makeProjectResource({ id: 'pr-1', resource: { id: 'r1', name: 'Alice Smith', email: '', jobRole: '', maxUnits: 1, calendarId: null, skills: [] } }),
-      makeProjectResource({ id: 'pr-2', resourceId: 'r2', resource: { id: 'r2', name: 'Bob Jones', email: '', jobRole: '', maxUnits: 1, calendarId: null, skills: [] } }),
+      makeProjectResource({
+        id: 'pr-1',
+        resource: {
+          id: 'r1',
+          name: 'Alice Smith',
+          email: '',
+          jobRole: '',
+          maxUnits: 1,
+          calendarId: null,
+          skills: [],
+        },
+      }),
+      makeProjectResource({
+        id: 'pr-2',
+        resourceId: 'r2',
+        resource: {
+          id: 'r2',
+          name: 'Bob Jones',
+          email: '',
+          jobRole: '',
+          maxUnits: 1,
+          calendarId: null,
+          skills: [],
+        },
+      }),
     ];
     renderList({ items: items, filterQuery: 'alice' });
     expect(screen.getByText('Alice Smith')).toBeInTheDocument();
@@ -113,10 +136,20 @@ describe('RosterList', () => {
     const items = [
       makeProjectResource({
         resource: {
-          id: 'r1', name: 'Alice Smith', email: '', jobRole: '',
-          maxUnits: 1, calendarId: null,
+          id: 'r1',
+          name: 'Alice Smith',
+          email: '',
+          jobRole: '',
+          maxUnits: 1,
+          calendarId: null,
           skills: [
-            { id: 's1', resourceId: 'r1', skillId: 'sk1', skill: { id: 'sk1', name: 'React', normalizedName: 'react', category: '' }, proficiency: 2 },
+            {
+              id: 's1',
+              resourceId: 'r1',
+              skillId: 'sk1',
+              skill: { id: 'sk1', name: 'React', normalizedName: 'react', category: '' },
+              proficiency: 2,
+            },
           ],
         },
       }),
@@ -134,8 +167,31 @@ describe('RosterList', () => {
 
   it('filters by jobRole', () => {
     const items = [
-      makeProjectResource({ id: 'pr-1', resource: { id: 'r1', name: 'Alice Smith', email: '', jobRole: 'Engineer', maxUnits: 1, calendarId: null, skills: [] } }),
-      makeProjectResource({ id: 'pr-2', resourceId: 'r2', resource: { id: 'r2', name: 'Bob Jones', email: '', jobRole: 'Designer', maxUnits: 1, calendarId: null, skills: [] } }),
+      makeProjectResource({
+        id: 'pr-1',
+        resource: {
+          id: 'r1',
+          name: 'Alice Smith',
+          email: '',
+          jobRole: 'Engineer',
+          maxUnits: 1,
+          calendarId: null,
+          skills: [],
+        },
+      }),
+      makeProjectResource({
+        id: 'pr-2',
+        resourceId: 'r2',
+        resource: {
+          id: 'r2',
+          name: 'Bob Jones',
+          email: '',
+          jobRole: 'Designer',
+          maxUnits: 1,
+          calendarId: null,
+          skills: [],
+        },
+      }),
     ];
     renderList({ items: items, filterQuery: 'designer' });
     expect(screen.getByText('Bob Jones')).toBeInTheDocument();
@@ -144,13 +200,23 @@ describe('RosterList', () => {
 
   it('renders "+N more" chip when a resource has more than 3 skills', () => {
     const skills = Array.from({ length: 5 }, (_, i) => ({
-      id: `s${i}`, resourceId: 'r1', skillId: `sk${i}`,
+      id: `s${i}`,
+      resourceId: 'r1',
+      skillId: `sk${i}`,
       skill: { id: `sk${i}`, name: `Skill${i}`, normalizedName: `skill${i}`, category: '' },
       proficiency: 1 as const,
     }));
     const items = [
       makeProjectResource({
-        resource: { id: 'r1', name: 'Alice Smith', email: '', jobRole: '', maxUnits: 1, calendarId: null, skills },
+        resource: {
+          id: 'r1',
+          name: 'Alice Smith',
+          email: '',
+          jobRole: '',
+          maxUnits: 1,
+          calendarId: null,
+          skills,
+        },
       }),
     ];
     renderList({ items: items });
@@ -211,6 +277,33 @@ describe('RosterList: booking and load', () => {
     renderList({ load: load(person({ over: true, peak_pct: 120 })) });
     expect(screen.getByTestId('overalloc-chip')).toHaveTextContent('▲120%');
     expect(screen.getByText('Over, week of Mar 9')).toBeInTheDocument();
+  });
+
+  it('shows the server review-bound verdict in place of the peak percent', () => {
+    const item = makeProjectResource();
+    renderList({
+      items: [{ ...item, resource: { ...item.resource, kind: 'ai_agent' } }],
+      load: load(
+        person({
+          resource_kind: 'ai_agent',
+          review: {
+            status: 'review_bound',
+            reason: null,
+            throughput: '12.00',
+            review_hours_per_day: '2.00',
+            review_minutes_per_unit: '15.00',
+            review_rate: '8.00',
+            effective_rate: '8.00',
+          },
+        }),
+      ),
+    });
+    expect(screen.getByText('◆ review-bound')).toBeInTheDocument();
+    expect(screen.getByText(/tasks? at once$/)).toBeInTheDocument();
+    expect(screen.queryByText(/% available/)).not.toBeInTheDocument();
+    expect(screen.queryByText('70%')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'AI agent' })).toBeInTheDocument();
+    expect(screen.getByTestId('not-costed')).toBeInTheDocument();
   });
 
   it('writes withheld figures as withheld, never as 0 and never blank', () => {
@@ -373,7 +466,9 @@ describe('RosterList: booking someone', () => {
     );
     expect(await screen.findByText('This removes the booking.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove booking' }));
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Removed Alice Smith's booking."));
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Removed Alice Smith's booking."),
+    );
     expect(saves()[0][1]).toMatchObject({ share_pct: 0 });
   });
 
