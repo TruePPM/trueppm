@@ -146,6 +146,7 @@ export function FirstProjectStage({
     const result = await createFromTemplate.run(template.id, {
       ...payload(),
       methodology: template.methodology,
+      methodology_is_default: true,
     });
     if (!result.ok) {
       setFailed(result.message);
@@ -169,10 +170,8 @@ export function FirstProjectStage({
   async function onCreateBlank() {
     setFailed(null);
     try {
-      const project = await createProject.mutateAsync({
-        ...payload(),
-        ...(methodology ? { methodology } : {}),
-      });
+      // No methodology: the server fills the workspace default, and nobody here chose it.
+      const project = await createProject.mutateAsync(payload());
       finish({
         name: name.trim(),
         projectId: project.id,

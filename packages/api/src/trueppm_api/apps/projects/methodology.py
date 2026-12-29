@@ -25,6 +25,9 @@ not override-presence driven. The single switch is the workspace's
   to ``SUGGEST`` (no lock — the per-scope override wins and the methodology PATCH
   is allowed).
 
+Whether anyone chose a value is a separate fact that resolution never reads: see the
+``methodology_set_at`` stamp on Project and Program (ADR-1721, #3430).
+
 OSS never imports enterprise. trueppm-enterprise registers a provider in its
 ``AppConfig.ready()`` — the integrations-registry idiom (ADR-0029/0049), mirroring
 ``iteration_label.register_terminology_enforcement_provider`` and

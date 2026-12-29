@@ -130,7 +130,9 @@ describe('ProjectEffectiveConfigurationPage', () => {
       serve({ methodology });
       renderPage();
       const cells = row('Methodology');
-      expect(cells.getByText('Not changed since the project was created')).toBeInTheDocument();
+      expect(
+        cells.getByText('No choice recorded since the project was created'),
+      ).toBeInTheDocument();
       expect(cells.getByText(/Same as the value a new project here would get/)).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(/nobody|never set|never configured|not set/i);
     });
@@ -139,7 +141,7 @@ describe('ProjectEffectiveConfigurationPage', () => {
       state.provenance = { status: 'changed', setAt: '2026-03-04T10:00:00Z', setBy: 'Ana' };
       serve({ methodology });
       const { rerender } = renderPage();
-      expect(row('Methodology').getByText(/^Last changed on .* by Ana$/)).toBeInTheDocument();
+      expect(row('Methodology').getByText(/^Set on .* by Ana$/)).toBeInTheDocument();
 
       state.provenance = { status: 'changed', setAt: '2026-03-04T10:00:00Z', setBy: null };
       rerender(
@@ -147,7 +149,7 @@ describe('ProjectEffectiveConfigurationPage', () => {
           <ProjectEffectiveConfigurationPage linkToOwners />
         </MemoryRouter>,
       );
-      expect(row('Methodology').getByText(/^Last changed on/)).not.toHaveTextContent(' by ');
+      expect(row('Methodology').getByText(/^Set on/)).not.toHaveTextContent(' by ');
     });
 
     it('says nothing when the server does not know', () => {

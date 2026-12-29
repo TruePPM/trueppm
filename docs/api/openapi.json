@@ -17331,8 +17331,8 @@
         "/api/v1/programs/{id}/methodology-provenance/": {
             "get": {
                 "operationId": "v1_programs_methodology_provenance_retrieve",
-                "description": "The last change to this program's own methodology (ADR-1721, #3297).\n\nURL: ``GET /api/v1/programs/{pk}/methodology-provenance/``\n\nAny program member may read when. ``set_by`` is ``null`` below program Admin, the\nrole that may write the field, and for every API token.",
-                "summary": "Get who last changed this program's methodology, and when",
+                "description": "When this program's own methodology was last set (ADR-1721, #3297).\n\nURL: ``GET /api/v1/programs/{pk}/methodology-provenance/``\n\nAny program member may read when. ``set_by`` is ``null`` below program Admin, the\nrole that may write the field, and for every API token.",
+                "summary": "Get who last set this program's methodology, and when",
                 "parameters": [
                     {
                         "in": "path",
@@ -33859,8 +33859,8 @@
         "/api/v1/projects/{id}/methodology-provenance/": {
             "get": {
                 "operationId": "v1_projects_methodology_provenance_retrieve",
-                "description": "The last change to this project's own methodology (ADR-1721, #3297).\n\nAny project member may read when. ``set_by`` is ``null`` below Scheduler, the role\nthat may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.",
-                "summary": "Get who last changed this project's methodology, and when",
+                "description": "When this project's own methodology was last set (ADR-1721, #3297).\n\nAny project member may read when. ``set_by`` is ``null`` below Scheduler, the role\nthat may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.",
+                "summary": "Get who last set this project's methodology, and when",
                 "parameters": [
                     {
                         "in": "path",
@@ -82462,8 +82462,8 @@
         "/api/v1/workspace/methodology-provenance/": {
             "get": {
                 "operationId": "v1_workspace_methodology_provenance_retrieve",
-                "description": "GET /api/v1/workspace/methodology-provenance/ — last change to the default (ADR-1721).\n\nAny active member may read when. ``set_by`` is ``null`` unless the caller is a workspace\nAdmin signed in as a person, the same rule as ``changed_by`` on an area switch.",
-                "summary": "Get who last changed the workspace default methodology, and when",
+                "description": "GET /api/v1/workspace/methodology-provenance/ — when the default was last set (ADR-1721).\n\nAny active member may read when. ``set_by`` is ``null`` unless the caller is a workspace\nAdmin signed in as a person, the same rule as ``changed_by`` on an area switch.",
+                "summary": "Get who last set the workspace default methodology, and when",
                 "tags": [
                     "workspace"
                 ],
@@ -95845,7 +95845,7 @@
             },
             "MethodologyProvenance": {
                 "type": "object",
-                "description": "The last change to one object's methodology. See the module docstring.\n\nDeclares the response shape only. Do not render a payload through it: DRF turns a\nmissing ``allow_null`` key into ``null``, which would send \"never\" for \"unknown\".",
+                "description": "When one object's methodology was last set. See the module docstring.\n\nDeclares the response shape only. Do not render a payload through it: DRF turns a\nmissing ``allow_null`` key into ``null``, which would send \"never\" for \"unknown\".",
                 "properties": {
                     "created_at": {
                         "type": "string",
@@ -95856,12 +95856,12 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true,
-                        "description": "When the methodology was last changed. `null` means never, since creation. Absent means the server does not know; do not read that as never."
+                        "description": "When the methodology was last set: changed, or first chosen at its current value. `null` means nobody has set it. Absent means the server does not know; do not read that as never."
                     },
                     "set_by": {
                         "type": "string",
                         "nullable": true,
-                        "description": "Who made that change, as named at the time. `null` when the caller may not change the methodology here, when the caller is an API token, or when no signed-in person made the change (an API token, an import or a system write). Absent with `set_at`."
+                        "description": "Who set it, as named at the time. `null` when the caller may not change the methodology here, when the caller is an API token, or when no signed-in person set it (an API token, an import or a system write). Absent with `set_at`."
                     }
                 }
             },
@@ -101389,6 +101389,11 @@
                         "type": "boolean",
                         "writeOnly": true,
                         "description": "Optional, create-only. When true the project is created in the 'draft' lifecycle instead of 'active' — writable, but excluded from rollup, portfolio health, search and notifications until POST /projects/{id}/commit/ captures baseline v1. Rejected on update."
+                    },
+                    "methodology_is_default": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Create only. `true` says the `methodology` in this request is a default the client filled in, such as a template's, so it is stored but not recorded as set by the caller."
                     },
                     "name": {
                         "type": "string",
@@ -112066,6 +112071,11 @@
                         "type": "boolean",
                         "writeOnly": true,
                         "description": "Optional, create-only. When true the project is created in the 'draft' lifecycle instead of 'active' — writable, but excluded from rollup, portfolio health, search and notifications until POST /projects/{id}/commit/ captures baseline v1. Rejected on update."
+                    },
+                    "methodology_is_default": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Create only. `true` says the `methodology` in this request is a default the client filled in, such as a template's, so it is stored but not recorded as set by the caller."
                     },
                     "name": {
                         "type": "string",

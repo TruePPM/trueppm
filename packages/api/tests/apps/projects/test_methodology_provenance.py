@@ -175,9 +175,100 @@ def test_only_a_move_stamps(obj: Any, owner: Any) -> None:
     obj.name = "Renamed"
     obj.save()
     obj.save(update_fields=["methodology"])
-    _flip(obj, owner, "HYBRID")
     obj.refresh_from_db()
     assert obj.methodology_set_at is None
+
+
+# --- naming the stored value (#3430) -----------------------------------------
+
+
+def test_choosing_the_stored_value_is_recorded_once(obj: Any, owner: Any) -> None:
+    _flip(obj, owner, "HYBRID")
+    obj.refresh_from_db()
+    first = obj.methodology_set_at
+    assert first is not None
+    assert obj.methodology_set_by_label == "K. Hair"
+    # A later repeat, by someone else, does not take the attribution.
+    _flip(obj, _join(obj, Role.ADMIN), "HYBRID")
+    obj.refresh_from_db()
+    assert (obj.methodology_set_at, obj.methodology_set_by_label) == (first, "K. Hair")
+
+
+def test_choosing_the_stored_value_settles_an_unknown(obj: Any, owner: Any) -> None:
+    type(obj).objects.filter(pk=obj.pk).update(methodology_origin_unknown=True)
+    _flip(obj, owner, "HYBRID")
+    obj.refresh_from_db()
+    assert obj.methodology_set_at is not None
+    assert obj.methodology_origin_unknown is False
+
+
+def test_an_update_that_omits_methodology_records_nothing(obj: Any, owner: Any) -> None:
+    kind = "programs" if isinstance(obj, Program) else "projects"
+    resp = _client(owner).patch(f"/api/v1/{kind}/{obj.pk}/", {"name": "Renamed"}, format="json")
+    assert resp.status_code == 200, resp.content
+    obj.refresh_from_db()
+    assert obj.methodology_set_at is None
+
+
+def test_the_bulk_matrix_records_the_stored_value(
+    owner: Any, program: Program, project: Project
+) -> None:
+    Project.objects.filter(pk=project.pk).update(program=program)
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/bulk-project-fields/",
+        {"ids": [str(project.pk)], "fields": {"methodology": "HYBRID"}},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    project.refresh_from_db()
+    assert project.methodology_set_by_label == "K. Hair"
+
+
+@pytest.mark.parametrize(
+    ("extra", "stamped"),
+    [
+        ({"methodology": "HYBRID"}, True),
+        ({"methodology": "AGILE"}, True),
+        ({}, False),
+        ({"methodology": "AGILE", "methodology_is_default": True}, False),
+    ],
+)
+def test_a_project_create_records_only_a_named_methodology(
+    owner: Any, project: Project, extra: dict[str, Any], stamped: bool
+) -> None:
+    resp = _client(owner).post(
+        "/api/v1/projects/",
+        {"name": "N", "start_date": "2026-04-01", "calendar": str(project.calendar_id), **extra},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert "methodology_is_default" not in resp.json()
+    made = Project.objects.get(pk=resp.json()["id"])
+    assert (made.methodology_set_at is not None) is stamped
+    assert made.methodology_set_by_label == ("K. Hair" if stamped else "")
+
+
+def test_copying_settings_records_nothing(owner: Any, project: Project) -> None:
+    Project.objects.filter(pk=project.pk).update(methodology="AGILE")
+    resp = _client(owner).post(
+        "/api/v1/projects/",
+        {"name": "Copy", "start_date": "2026-04-01", "copy_settings_from": str(project.pk)},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    made = Project.objects.get(pk=resp.json()["id"])
+    assert made.methodology == "AGILE"
+    assert made.methodology_set_at is None
+
+
+@pytest.mark.parametrize(("extra", "stamped"), [({"methodology": "HYBRID"}, True), ({}, False)])
+def test_a_program_create_records_only_a_named_methodology(
+    owner: Any, extra: dict[str, Any], stamped: bool
+) -> None:
+    resp = _client(owner).post("/api/v1/programs/", {"name": "P2", **extra}, format="json")
+    assert resp.status_code == 201, resp.content
+    made = Program.objects.get(pk=resp.json()["id"])
+    assert (made.methodology_set_at is not None) is stamped
 
 
 def test_the_bulk_matrix_stamps(owner: Any, program: Program, project: Project) -> None:
@@ -300,16 +391,25 @@ def test_workspace_names_the_methodology_change_not_the_last_save(admin: Any) ->
     c = _client(admin)
     assert c.get(WORKSPACE_URL).json() == {"set_at": None, "set_by": None}
 
-    # The page sends all three fields when only the scale moved.
-    page = {"methodology": "HYBRID", "methodology_override_policy": "suggest"}
-    c.patch(WORKSPACE, {**page, "estimation_scale": "hours"}, format="json")
+    c.patch(WORKSPACE, {"estimation_scale": "hours"}, format="json")
     assert c.get(WORKSPACE_URL).json() == {"set_at": None, "set_by": None}
 
-    c.patch(WORKSPACE, {**page, "methodology": "AGILE"}, format="json")
+    c.patch(WORKSPACE, {"methodology": "AGILE"}, format="json")
     changed = c.get(WORKSPACE_URL).json()
     assert changed["set_by"] == "Wes Admin"
     c.patch(WORKSPACE, {"methodology": "AGILE", "estimation_scale": "tshirt"}, format="json")
     assert c.get(WORKSPACE_URL).json() == changed
+
+
+def test_choosing_the_workspace_default_is_recorded_once(admin: Any) -> None:
+    c = _client(admin)
+    c.patch(WORKSPACE, {"methodology": "HYBRID"}, format="json")
+    first = c.get(WORKSPACE_URL).json()
+    assert first["set_by"] == "Wes Admin"
+    c.patch(WORKSPACE, {"methodology": "HYBRID"}, format="json")
+    assert c.get(WORKSPACE_URL).json() == first
+    rows = AuditEvent.objects.filter(event_type=AuditEventType.SETTINGS_CHANGED)
+    assert rows.count() == 1
 
 
 def test_a_row_from_before_the_fix_supports_no_claim(admin: Any) -> None:

@@ -5577,12 +5577,12 @@ class ProjectViewSet(
         return Response(sections, status=status.HTTP_200_OK)
 
     @extend_schema(
-        summary="Get who last changed this project's methodology, and when",
+        summary="Get who last set this project's methodology, and when",
         responses={200: MethodologyProvenanceSerializer},
     )
     @action(detail=True, methods=["get"], url_path="methodology-provenance")
     def methodology_provenance(self, request: Request, pk: str | None = None) -> Response:
-        """The last change to this project's own methodology (ADR-1721, #3297).
+        """When this project's own methodology was last set (ADR-1721, #3297).
 
         Any project member may read when. ``set_by`` is ``null`` below Scheduler, the role
         that may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.

@@ -234,7 +234,7 @@ export type ProgramMethodology = 'WATERFALL' | 'AGILE' | 'HYBRID';
  * `GET /{projects|programs}/{id}/methodology-provenance/` and
  * `GET /workspace/methodology-provenance/` (ADR-1721).
  *
- * `set_at: null` means the methodology was never changed. A missing `set_at` means the
+ * `set_at: null` means nobody has set the methodology. A missing `set_at` means the
  * server does not know, which is not the same thing.
  */
 export interface MethodologyProvenanceResponse {

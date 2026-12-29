@@ -193,19 +193,14 @@ def record_audit_event(
 
 
 #: ``metadata["fields_basis"]`` on a ``SETTINGS_CHANGED`` row whose ``fields`` lists what
-#: changed. A row without it lists what the client sent and proves no change (#3297).
+#: changed (and a methodology first named at its stored value, #3430). A row without it
+#: lists what the client sent and proves no change (#3297).
 FIELDS_BASIS_CHANGED = "changed"
 
 
-def workspace_methodology_provenance(*, show_actor: bool) -> dict[str, Any]:
-    """Last change to the workspace default methodology, for the provenance line (ADR-1721).
-
-    ``set_at`` is left out when the newest row naming the field predates ``fields_basis``:
-    that row says only that a page holding the field was saved, so neither a name nor
-    "never" can be claimed from it. There is no ``created_at``, which the workspace does
-    not record.
-    """
-    row = (
+def _newest_methodology_row() -> AuditEvent | None:
+    """The newest settings row naming the methodology, whatever its basis."""
+    return (
         AuditEvent.objects.filter(
             event_type=AuditEventType.SETTINGS_CHANGED,
             metadata__fields__contains=["methodology"],
@@ -213,6 +208,27 @@ def workspace_methodology_provenance(*, show_actor: bool) -> dict[str, Any]:
         .order_by("-created_at")
         .first()
     )
+
+
+def workspace_methodology_recorded() -> bool:
+    """Whether a row already says who set the default methodology, and when (#3430).
+
+    Decides if a save that repeats the stored value is recorded: the first one is, and
+    a later one must not take the attribution over.
+    """
+    row = _newest_methodology_row()
+    return row is not None and row.metadata.get("fields_basis") == FIELDS_BASIS_CHANGED
+
+
+def workspace_methodology_provenance(*, show_actor: bool) -> dict[str, Any]:
+    """Who last set the workspace default methodology, for the provenance line (ADR-1721).
+
+    ``set_at`` is left out when the newest row naming the field predates ``fields_basis``:
+    that row says only that a page holding the field was saved, so neither a name nor
+    "never" can be claimed from it. There is no ``created_at``, which the workspace does
+    not record.
+    """
+    row = _newest_methodology_row()
     if row is None:
         return {"set_at": None, "set_by": None}
     if row.metadata.get("fields_basis") != FIELDS_BASIS_CHANGED:

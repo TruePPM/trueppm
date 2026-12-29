@@ -3,6 +3,10 @@
 ## Status
 Accepted — status corrected 2026-08-02 after ADR audit (#2685, verified: `effective_methodology` inheritance on Workspace/Program/Project in `apps/projects/models.py`, `services.py`). 
 
+> **Note, 2026-12-29 (#3430):** inheritance stays policy-driven and `methodology` stays
+> NOT NULL. Whether a person chose a value is recorded beside it and is never read by
+> resolution. See the amendment in ADR-1721.
+
 ## Context
 
 TruePPM's adoption wedge is "easier than MS Project": an agile-only team should not be

@@ -369,9 +369,9 @@ A few rows need care:
 - **Workspace** means the value stored on the workspace. It may be the initial value that
   nobody has changed.
 - **Methodology** is stored on every project, so **This project** will decide it unless a
-  workspace policy locks it. The row will also say when it last changed, or that it has not
-  changed since the project was created. It cannot tell you whether someone picked the value
-  when they created the project.
+  workspace policy locks it. The row will also say when it was set, or that no choice has
+  been recorded since the project was created. A project created before 0.5 has no record
+  of a value picked at creation.
 - **Time tracking view** and **Allow guests** will be marked **Not enforced**, because nothing
   in TruePPM reads them.
 - **Public links on this server** and **Agent access on this server** are the operator's

@@ -187,7 +187,9 @@ closed program, where the bulk-edit controls do not.
 Hybrid and a project nobody ever configured are identical on the wire. The marker
 therefore answers *"does this differ from the value it would inherit?"* — which
 is the question a scan is actually asking — and cannot tell you whether anyone
-made a decision. There is no stored provenance for methodology today.
+made a decision. From 0.5 each program's and project's General or Methodology settings
+page will say [who set it](/features/methodology-preset/#who-set-it-and-when); the matrix
+marker will not.
 :::
 
 On a screen narrower than 768px the matrix becomes a read-only card list: the

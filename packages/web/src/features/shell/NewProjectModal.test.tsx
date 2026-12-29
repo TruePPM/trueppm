@@ -661,7 +661,7 @@ describe('NewProjectModal — the Start sheet (#2728)', () => {
     expect(screen.getByText(/waterfall — gantt, wbs, and critical path/i)).toBeInTheDocument();
   });
 
-  it('sends the derived methodology explicitly in the create payload', async () => {
+  it('leaves the methodology out of a blank create, so nobody is recorded as setting it', async () => {
     renderModal();
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: /^program$/i }),
@@ -670,7 +670,19 @@ describe('NewProjectModal — the Start sheet (#2728)', () => {
     await fillName('Waterfall Project');
     await userEvent.click(screen.getByRole('button', { name: /create project/i }));
     expect(mutateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ methodology: 'WATERFALL' }),
+      expect.not.objectContaining({ methodology: expect.anything() as unknown }),
+      expect.anything(),
+    );
+  });
+
+  it('marks a template’s methodology as filled in, not chosen', async () => {
+    templatesResult.data = [makeTemplate({ methodology: 'WATERFALL' })];
+    renderModal();
+    await userEvent.click(screen.getByRole('radio', { name: /^template/i }));
+    await fillName('From template');
+    await userEvent.click(screen.getByRole('button', { name: /create project/i }));
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ methodology: 'WATERFALL', methodology_is_default: true }),
       expect.anything(),
     );
   });

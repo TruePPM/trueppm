@@ -21,11 +21,11 @@ const CELL = 'py-1.5';
 const NOTE = 'mt-0.5 block max-w-[440px] text-xs text-p1-text-2';
 
 /**
- * When this project's own methodology last changed (ADR-1721).
+ * When this project's own methodology was set (ADR-1721).
  *
  * Every project stores a methodology, so "This project" decides it even where nobody ever
- * picked one. "Not changed since the project was created" is as far as the record goes: the
- * value may have been chosen in the create form, so this never says nobody chose it.
+ * picked one. "No choice recorded since the project was created" is as far as the record goes: a value
+ * chosen in an older create form left no record, so this never says nobody chose it.
  */
 function MethodologyNote({ provenance }: { provenance: MethodologyProvenance }) {
   const { formatInstantDate } = useUserDateFormat();
@@ -33,20 +33,20 @@ function MethodologyNote({ provenance }: { provenance: MethodologyProvenance }) 
     case 'changed':
       return (
         <span className={NOTE}>
-          Last changed on {formatInstantDate(provenance.setAt, 'medium')}
+          Set on {formatInstantDate(provenance.setAt, 'medium')}
           {provenance.setBy && ` by ${provenance.setBy}`}
         </span>
       );
     case 'never':
-      return <span className={NOTE}>Not changed since the project was created</span>;
+      return <span className={NOTE}>No choice recorded since the project was created</span>;
     case 'failed':
       return (
         <span className={NOTE}>
-          When it last changed could not be loaded.{' '}
+          When it was set could not be loaded.{' '}
           <button
             type="button"
             onClick={provenance.retry}
-            aria-label="Retry loading when the methodology last changed"
+            aria-label="Retry loading when the methodology was set"
             className={`rounded font-medium text-p1-text-1 underline ${HIT_44} ${FOCUS_RING}`}
           >
             Retry

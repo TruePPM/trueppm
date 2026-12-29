@@ -36,7 +36,7 @@ describe('MethodologyProvenanceLine', () => {
 
   it('withholds the name without implying nobody made the change', () => {
     renderLine({ status: 'changed', setAt: AT, setBy: null });
-    expect(text()).toMatch(/^Set to Waterfall on .*2026\. Who changed it is visible to admins\.$/);
+    expect(text()).toMatch(/^Set to Waterfall on .*2026\. Who set it is visible to admins\.$/);
   });
 
   it('says a value that never moved was never configured, with the creation date', () => {

@@ -146,8 +146,22 @@ settings pages show the value only.
 
 From 0.5, one line under the methodology control on the project, program and workspace
 settings pages will say who set the value and on what date, for example "Set to
-**Waterfall** by K. Hair on 12 Aug 2026". If the value has not changed since the project,
-program or workspace was created, the line will say that instead.
+**Waterfall** by K. Hair on 12 Aug 2026". If nobody has set the value, the line will say it
+was never configured.
+
+A value will count as set when:
+
+- it is changed;
+- a person picks it while creating a project or program, including the value that was
+  already preselected, or an API create names `methodology`;
+- a person or API call names the value already stored and nothing is recorded yet. A later
+  repeat keeps the first name and date.
+
+A default filled in for you, a template, a seed or sample load, an import and
+`copy_settings_from` will not count when they create a project or program. There is no
+screen control for confirming an unchanged value on an existing project; the API or the
+Projects matrix does that. Projects and programs created before the upgrade get no new
+record, even if someone picked the value at the time.
 
 - The line will report the saved value of that project or program. Under a workspace
   **Inherit** lock this can differ from the value in force. It is the value that applies
@@ -161,8 +175,8 @@ program or workspace was created, the line will say that instead.
   for a project whose change records were already removed by the
   [retention schedule](/administration/retention/) before the upgrade, and for a workspace
   default that was last saved before the upgrade.
-- Changing the methodology on several projects from the Projects matrix will count as a
-  change on each project whose value moved.
+- Setting the methodology on several projects from the Projects matrix will count on each
+  project whose value moved, and on each one with nothing recorded yet.
 
 The **effective** methodology is resolved on the server, so every client reads the
 same value. The view-tab matrix above is driven by the *effective*
@@ -208,8 +222,9 @@ To build a hybrid project from nothing, follow [Hybrid setup](/getting-started/h
 From 0.5, `GET /api/v1/projects/{id}/methodology-provenance/`,
 `GET /api/v1/programs/{id}/methodology-provenance/` and
 `GET /api/v1/workspace/methodology-provenance/` will return `created_at`, `set_at` and
-`set_by`. `set_at` will be `null` when the value never changed, and missing when the server
-does not know. `set_by` will be `null` for a reader who may not see the name and for a
+`set_by`. `set_at` will be `null` when nobody has set the value, and missing when the server
+does not know. A create call that has to send a value nobody chose, such as a template's,
+will pass `methodology_is_default: true` so that no one is recorded. `set_by` will be `null` for a reader who may not see the name and for a
 change that no person made.
 
 ## Related ADRs

@@ -122,7 +122,7 @@ for (const [shell, query] of [
     await expect(row(page, /^Public sharing/)).toContainText('Program');
     await expect(row(page, /^Reports view/)).toContainText('Methodology default');
     await expect(row(page, /^Methodology/)).toContainText(
-      'Not changed since the project was created',
+      'No choice recorded since the project was created',
     );
     await expect(row(page, /^Agent read access/)).toContainText('No. The workspace blocked it');
     // The stored-but-unread toggle must not look like its wired siblings (#3400).

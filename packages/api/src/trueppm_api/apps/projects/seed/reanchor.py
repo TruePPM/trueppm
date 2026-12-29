@@ -415,14 +415,14 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
         "auto_now_add bookkeeping: when the row was made here, not a date in the plan."
     ),
     "projects.Project.methodology_set_at": (
-        "When a person changed the setting on this server (ADR-1721), not a date in the plan."
+        "When a person set the setting on this server (ADR-1721), not a date in the plan."
     ),
     "projects.Project.health_reported_at": (
         "When a person filed or confirmed the health report on this server (ADR-1464), "
         "not a date in the plan. The loader leaves it null."
     ),
     "projects.Program.methodology_set_at": (
-        "When a person changed the setting on this server (ADR-1721), not a date in the plan."
+        "When a person set the setting on this server (ADR-1721), not a date in the plan."
     ),
     "projects.Program.created_at": (
         "When the program row was minted. Moving it would claim the demo was "

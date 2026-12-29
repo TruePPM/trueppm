@@ -47,8 +47,13 @@ export interface CreateProjectPayload {
    * the name (`PLAT`, `PLAT2`); the server uppercases what it is sent.
    */
   code?: string;
-  /** Project planning methodology (ADR-0041). Server defaults to HYBRID when omitted. */
+  /**
+   * Project planning methodology (ADR-0041). Omit it to take the program or workspace
+   * default; a sent value is recorded as the user's choice (ADR-1721).
+   */
   methodology?: Methodology;
+  /** The sent `methodology` was derived, not chosen, so no one is recorded as setting it. */
+  methodology_is_default?: boolean;
   // `agile_features` is intentionally not settable: it is derived server-side from
   // effective_methodology (#1766), so it is a read-only field on the project detail,
   // never part of the create payload.

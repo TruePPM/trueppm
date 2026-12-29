@@ -170,6 +170,7 @@ from trueppm_api.apps.projects.models import (
     format_risk_short_id_display,
     format_short_id_display,
     has_full_scope,
+    methodology_stamp,
     refuse_oversized_span,
     three_point_estimates_ordered,
     validate_project_span,
@@ -1046,6 +1047,18 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # a read-only field dropping quietly is defensible for ``lifecycle`` (it matches
     # ``is_archived`` beside it), but this field is new and has no back-compat callers, so
     # a caller who sends it on PATCH should be told it did nothing rather than get a 200.
+    # Says the ``methodology`` sent with a create is not a person's choice (#3430): a
+    # client that must send a derived value, such as a template's, sets it so the
+    # project still reads as never configured. Ignored on update.
+    methodology_is_default = serializers.BooleanField(
+        write_only=True,
+        required=False,
+        help_text=(
+            "Create only. `true` says the `methodology` in this request is a default the "
+            "client filled in, such as a template's, so it is stored but not recorded "
+            "as set by the caller."
+        ),
+    )
     start_as_draft = serializers.BooleanField(
         write_only=True,
         required=False,
@@ -1261,6 +1274,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             # see the field declaration above; never appears in read output.
             "inherit_program_defaults",
             "start_as_draft",
+            "methodology_is_default",
             "server_version",
             "name",
             "description",
@@ -1607,6 +1621,11 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
 
         Both source markers are non-model fields, so they are popped before create.
         """
+        # Read what the request named before any default is copied in below. Save
+        # kwargs (the MS Project door passes a resolved value) are not in
+        # ``self.validated_data``, so they do not count as a choice (#3430).
+        is_default = validated_data.pop("methodology_is_default", False)
+        chosen = "methodology" in self.validated_data and not is_default
         validated_data.update(health_report_changes(None, validated_data, now=timezone.now()))
         start_as_draft = validated_data.pop("start_as_draft", False)
         if start_as_draft:
@@ -1641,6 +1660,8 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             validated_data["methodology"] = resolve_new_project_methodology(
                 validated_data.get("program"), workspace=self._iteration_workspace()
             )
+        if chosen:
+            validated_data.update(methodology_stamp())
         return cast("Project", _create_with_key(self, validated_data))
 
     def update(self, instance: Project, validated_data: dict[str, Any]) -> Project:
@@ -1651,10 +1672,12 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         """
         from trueppm_api.apps.projects.share_services import erase_shared_cost
 
+        validated_data.pop("methodology_is_default", None)
         # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
         # this only makes the lock, the save and the erase one for any other caller.
         with transaction.atomic(savepoint=False):
             relock_for_write(self)
+            instance.methodology_supplied = "methodology" in validated_data
             _assign_key_on_update(self, instance, validated_data)
             validated_data.update(
                 health_report_changes(instance, validated_data, now=timezone.now())
@@ -3668,6 +3691,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
         with transaction.atomic(savepoint=False):
             relock_for_write(self)
+            instance.methodology_supplied = "methodology" in validated_data
             _assign_key_on_update(self, instance, validated_data)
             return super().update(instance, validated_data)
 

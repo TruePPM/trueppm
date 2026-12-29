@@ -7,7 +7,7 @@ import type { Methodology } from '@/types';
 /** A read still unanswered after this long is shown as failed, never as a skeleton. */
 export const PROVENANCE_TIMEOUT_MS = 8_000;
 
-/** What is known about the last change to one object's methodology. */
+/** What is known about the last time one object's methodology was set. */
 export type MethodologyProvenance =
   | { status: 'loading' }
   | { status: 'failed'; retry: () => void }
@@ -18,14 +18,14 @@ export type MethodologyProvenance =
   | { status: 'changed'; setAt: string; setBy: string | null };
 
 function interpret(data: MethodologyProvenanceResponse): MethodologyProvenance {
-  // Absent and null are different answers: absent is "not known", null is "never changed".
+  // Absent and null are different answers: absent is "not known", null is "nobody set it".
   if (data.set_at === undefined) return { status: 'unknown' };
   if (data.set_at === null) return { status: 'never', createdAt: data.created_at ?? null };
   return { status: 'changed', setAt: data.set_at, setBy: data.set_by ?? null };
 }
 
 /**
- * Who last changed the methodology of one project, one program or the workspace (ADR-1721).
+ * Who last set the methodology of one project, one program or the workspace (ADR-1721).
  *
  * `value` is the saved methodology the page is showing. It is part of the query key and
  * nothing is kept once unused, so a value is never paired with the name behind an earlier

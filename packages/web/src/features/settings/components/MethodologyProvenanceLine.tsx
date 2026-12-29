@@ -65,7 +65,7 @@ export function MethodologyProvenanceLine({
         </>
       ) : (
         <>
-          Set to {label} on {date(provenance.setAt)}. Who changed it is visible to admins.
+          Set to {label} on {date(provenance.setAt)}. Who set it is visible to admins.
           {asSentence}
         </>
       );

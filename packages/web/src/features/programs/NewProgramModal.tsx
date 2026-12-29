@@ -17,9 +17,13 @@ const METHODOLOGIES: ReadonlyArray<{
   label: string;
   description: string;
 }> = [
-  { id: 'WATERFALL', label: 'Waterfall', description: 'Phase-gate program with Gantt-led projects' },
-  { id: 'AGILE',     label: 'Agile',     description: 'Sprint-led projects with shared backlog' },
-  { id: 'HYBRID',    label: 'Hybrid',    description: 'Mixed methodologies across projects (default)' },
+  {
+    id: 'WATERFALL',
+    label: 'Waterfall',
+    description: 'Phase-gate program with Gantt-led projects',
+  },
+  { id: 'AGILE', label: 'Agile', description: 'Sprint-led projects with shared backlog' },
+  { id: 'HYBRID', label: 'Hybrid', description: 'Mixed methodologies across projects (default)' },
 ];
 
 /**
@@ -37,6 +41,8 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [methodology, setMethodology] = useState<ProgramMethodology>('HYBRID');
+  // The preselected value is not a choice, so it is not sent (ADR-1721).
+  const [methodologyPicked, setMethodologyPicked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const nameRef = useRef<HTMLInputElement>(null);
@@ -101,7 +107,7 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
       const program = await createProgram.mutateAsync({
         name: name.trim(),
         description: description.trim(),
-        methodology,
+        methodology: methodologyPicked ? methodology : undefined,
         // Blank is legal: the server derives the key from the name (ADR-1237 §1).
         code: keyField.value || undefined,
       });
@@ -142,7 +148,10 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
 
         <form className="mt-4 space-y-4" onSubmit={(e) => void handleSubmit(e)}>
           <div>
-            <label htmlFor="program-name" className="block text-sm font-medium text-neutral-text-primary">
+            <label
+              htmlFor="program-name"
+              className="block text-sm font-medium text-neutral-text-primary"
+            >
               Name <span aria-hidden="true">*</span>
             </label>
             <input
@@ -160,7 +169,10 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
           </div>
 
           <div className="flex flex-col gap-1">
-            <label htmlFor="program-key" className="block text-sm font-medium text-neutral-text-primary">
+            <label
+              htmlFor="program-key"
+              className="block text-sm font-medium text-neutral-text-primary"
+            >
               Key
             </label>
             <input
@@ -191,7 +203,10 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
           </div>
 
           <div>
-            <label htmlFor="program-description" className="block text-sm font-medium text-neutral-text-primary">
+            <label
+              htmlFor="program-description"
+              className="block text-sm font-medium text-neutral-text-primary"
+            >
               Description
             </label>
             <textarea
@@ -205,7 +220,9 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
           </div>
 
           <fieldset>
-            <legend className="block text-sm font-medium text-neutral-text-primary">Methodology</legend>
+            <legend className="block text-sm font-medium text-neutral-text-primary">
+              Methodology
+            </legend>
             <div className="mt-2 space-y-2">
               {METHODOLOGIES.map((m) => (
                 <label
@@ -222,6 +239,8 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
                     value={m.id}
                     checked={methodology === m.id}
                     onChange={() => setMethodology(m.id)}
+                    // A click on the preselected option fires no change event.
+                    onClick={() => setMethodologyPicked(true)}
                     className="mt-0.5 h-4 w-4 text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                   />
                   <span className="flex flex-col">
@@ -246,9 +265,8 @@ export function NewProgramModal({ onClose, onCreated }: Props) {
             className="rounded-card border border-neutral-border bg-neutral-surface-raised p-3 text-xs text-neutral-text-secondary"
           >
             <span aria-hidden="true">ⓘ </span>
-            You will be added as Owner automatically. Project access is managed separately
-            on each project — program members are not added to projects unless you invite
-            them individually.
+            You will be added as Owner automatically. Project access is managed separately on each
+            project — program members are not added to projects unless you invite them individually.
           </p>
 
           {error && (
