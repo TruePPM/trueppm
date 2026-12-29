@@ -192,7 +192,7 @@ function CeremonyRow({
                   items[0]?.focus();
                 } else if (e.key === 'End') {
                   e.preventDefault();
-                  items[items.length - 1]?.focus();
+                  items.at(-1)?.focus();
                 }
               }}
               className="z-50 min-w-[140px] overflow-y-auto rounded-card border border-neutral-border bg-neutral-surface-raised py-1 text-[13px]"

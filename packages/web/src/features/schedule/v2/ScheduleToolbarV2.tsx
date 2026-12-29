@@ -134,7 +134,7 @@ function V2Menu({
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       e.stopPropagation();
-      (e.key === 'Home' ? list[0] : list[list.length - 1])?.focus();
+      (e.key === 'Home' ? list[0] : list.at(-1))?.focus();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

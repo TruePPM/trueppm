@@ -109,7 +109,7 @@ export function RiskTaskPicker({
       e.stopPropagation();
       setListOpen(false);
     } else if (e.key === 'Backspace' && search === '' && selectedIds.length > 0) {
-      remove(selectedIds[selectedIds.length - 1]);
+      remove(selectedIds.at(-1)!);
     }
   }
 

@@ -47,7 +47,7 @@ export function TemplatePhasePicker({
           below: 0,
         });
       } else if (tops.length > 0) {
-        tops[tops.length - 1].below += 1;
+        tops.at(-1)!.below += 1;
       }
     }
     return tops;

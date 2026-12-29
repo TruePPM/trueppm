@@ -80,7 +80,7 @@ export function useScrollSpy({ sectionIds, scrollRef, offset = 96 }: UseScrollSp
     const atBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight <= 2;
     if (atBottom && sectionIds.length > 0) {
-      next = sectionIds[sectionIds.length - 1];
+      next = sectionIds.at(-1)!;
     }
     if (next) setActiveId(next);
   }, [sectionIds, scrollRef, offset]);

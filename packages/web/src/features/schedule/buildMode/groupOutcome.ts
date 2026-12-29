@@ -139,7 +139,7 @@ export function describeLeftAlone(entries: readonly LeftAloneEntry[]): string | 
 /** `a`, `a and b`, `a, b and c` — the list separator every clause list here needs. */
 function joinClauses(clauses: string[]): string {
   if (clauses.length <= 1) return clauses[0] ?? '';
-  return `${clauses.slice(0, -1).join(', ')} and ${clauses[clauses.length - 1]}`;
+  return `${clauses.slice(0, -1).join(', ')} and ${clauses.at(-1)}`;
 }
 
 /**

@@ -1388,7 +1388,7 @@ function dirtySummary(key: string): string {
   const list =
     titles.length === 1
       ? titles[0]
-      : `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`;
+      : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`;
   return `Unsaved changes in ${list}`;
 }
 

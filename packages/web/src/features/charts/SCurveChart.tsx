@@ -124,7 +124,7 @@ export function SCurveChart({
 
   const summary = `${title}. ${series
     .map((s) => {
-      const last = s.points[s.points.length - 1];
+      const last = s.points.at(-1);
       return last
         ? `${s.label} reaches ${Math.round(last.value)}% by ${formatTick(parseDate(last.date))}`
         : `${s.label} has no data`;

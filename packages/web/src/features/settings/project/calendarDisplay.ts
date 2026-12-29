@@ -35,7 +35,7 @@ export function describeWorkingDays(mask: number): string {
   // Contiguous run → "First – Last"; otherwise a comma list.
   const indexes = on.map((d) => WEEKDAY_BITS.indexOf(d));
   const contiguous = indexes.every((v, i) => i === 0 || v === indexes[i - 1] + 1);
-  if (contiguous && on.length > 1) return `${on[0].short} – ${on[on.length - 1].short}`;
+  if (contiguous && on.length > 1) return `${on[0].short} – ${on.at(-1)!.short}`;
   return on.map((d) => d.short).join(', ');
 }
 

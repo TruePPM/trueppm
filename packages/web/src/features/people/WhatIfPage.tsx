@@ -337,7 +337,7 @@ function Results({ data, onPickStart }: { data: CapacityWhatIfResponse; onPickSt
   const peak = data.peak_after_start_pct;
   // A null peak has two causes: no modeled week is at or after the start, or nobody in
   // the role has capacity in those that are. Only the first is fixed by the date.
-  const startsAfterWindow = data.inputs.start_week > data.weeks[data.weeks.length - 1];
+  const startsAfterWindow = data.inputs.start_week > data.weeks.at(-1)!;
   const estimated = data.before.some((p) => p.includes_estimate);
   return (
     <>

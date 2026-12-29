@@ -513,7 +513,7 @@ function buildKpis(
   const starts = dated.map((r) => r.start as string).sort(compareCodeUnits);
   const finishes = dated.map((r) => r.finish as string).sort(compareCodeUnits);
   const projectStart = starts[0] ?? null;
-  const projectFinish = finishes[finishes.length - 1] ?? null;
+  const projectFinish = finishes.at(-1) ?? null;
   const durationDays =
     projectStart && projectFinish ? inclusiveDurationDays(projectStart, projectFinish) : 0;
 

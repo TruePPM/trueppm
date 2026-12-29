@@ -62,7 +62,7 @@ export function foldChangelog(entries: ChangelogEntry[]): FoldedChangelogRow[] {
   let lastKey: string | null = null;
   for (const entry of entries) {
     const key = foldKey(entry);
-    const last = rows[rows.length - 1];
+    const last = rows.at(-1);
     if (last && key === lastKey) {
       last.count += 1;
       continue;

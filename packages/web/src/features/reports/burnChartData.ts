@@ -153,7 +153,7 @@ export function describeBurnSeries(
   trendAhead: number | null,
 ): string {
   const unit = metric === 'points' ? 'story points' : 'tasks';
-  const asOf = points[points.length - 1]?.date;
+  const asOf = points.at(-1)?.date;
   const showBurndown = variant === 'burndown' || variant === 'combined';
   const showBurnup = variant === 'burnup' || variant === 'combined';
 

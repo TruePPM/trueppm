@@ -454,7 +454,7 @@ export function computeCadenceSegments(
     if (!covering.length) continue;
 
     const sprintIds = covering.map((w) => w.id);
-    const prev = segments[segments.length - 1];
+    const prev = segments.at(-1);
     if (
       prev &&
       isoToUtcMs(prev.finishDate) + MS_PER_DAY === cellStart &&

@@ -41,7 +41,7 @@ export function dryRunResult(answer: LinkDryRun): string | null {
   const starts =
     days.length === 1
       ? `${taskCount(n)} ${n === 1 ? 'starts' : 'start'} ${fmtUtcShort(days[0])}.`
-      : `${taskCount(n)} start between ${fmtUtcShort(days[0])} and ${fmtUtcShort(days[days.length - 1])}.`;
+      : `${taskCount(n)} start between ${fmtUtcShort(days[0])} and ${fmtUtcShort(days.at(-1))}.`;
   const parts = [starts];
   const finish = answer.finish_change;
   if (finish?.whatif) {

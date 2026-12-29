@@ -63,8 +63,8 @@ function buildMonthGroups(
     const d = parseUTCDate(iso);
     // date_format exception: month + year axis header, no day order to honor.
     const label = `${MONTH_ABBR[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-    if (groups.length && groups[groups.length - 1].label === label) {
-      groups[groups.length - 1].colSpan++;
+    if (groups.length && groups.at(-1)!.label === label) {
+      groups.at(-1)!.colSpan++;
     } else {
       groups.push({ label, colSpan: 1 });
     }

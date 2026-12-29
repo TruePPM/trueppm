@@ -63,7 +63,7 @@ export function wipTrend(
 ): WipTrend | null {
   if (limit == null) return null;
   if (series.length < 2) return null;
-  const latest = series[series.length - 1];
+  const latest = series.at(-1)!;
   const prior = series[Math.max(0, series.length - 1 - lookback)];
   if (latest === prior) return null;
   const direction: WipTrendDirection = latest > prior ? 'rising' : 'falling';

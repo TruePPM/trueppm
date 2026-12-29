@@ -306,7 +306,7 @@ export function buildWhyCriticalView(
   // Collapse consecutive sprint-bound nodes sharing a sprint id into one card.
   const groups: DrivingChainNode[][] = [];
   for (const n of upstream) {
-    const last = groups[groups.length - 1];
+    const last = groups.at(-1);
     if (n.sprint && last && last[0].sprint && last[0].sprint.id === n.sprint.id) last.push(n);
     else groups.push([n]);
   }

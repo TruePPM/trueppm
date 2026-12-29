@@ -24,7 +24,7 @@ export function scrollerRingOverflow(child: Locator, ringExtent = 3): Promise<nu
     // viewport box. Vertically nothing scrolls, so every child must fit.
     const originLeft = s.left - scroller.scrollLeft;
     const first = items[0];
-    const last = items[items.length - 1];
+    const last = items.at(-1);
     let worst = Math.max(
       originLeft - (first.left - extent),
       last.right + extent - (originLeft + scroller.scrollWidth),

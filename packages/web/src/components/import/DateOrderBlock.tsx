@@ -44,7 +44,7 @@ import { WarningIcon } from '@/components/Icons';
 export function joinColumns(names: string[]): string {
   if (names.length === 0) return 'the mapped date columns';
   if (names.length === 1) return names[0];
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /** Short label for a resolved order, for chips and inline mentions. */

@@ -47,7 +47,7 @@ export function isPokerOutlier(
   const nums = numericVotes(values);
   if (nums.length < 2) return false;
   const sorted = [...nums].sort((a, b) => a - b);
-  const spread = sorted[sorted.length - 1] - sorted[0];
+  const spread = sorted.at(-1)! - sorted[0];
   return spread >= 2 * stepAt(median(sorted), ladderFor(sorted, scale));
 }
 
@@ -62,7 +62,7 @@ export function outlierValue(
   const sorted = [...nums].sort((a, b) => a - b);
   const med = median(sorted);
   const min = sorted[0];
-  const max = sorted[sorted.length - 1];
+  const max = sorted.at(-1)!;
   // Furthest from the median; ties favor the high card (the over-estimate to discuss).
   return max - med >= med - min ? max : min;
 }

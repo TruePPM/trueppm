@@ -328,7 +328,7 @@ function PulseTrend({
     );
   }
 
-  const latest = points[points.length - 1];
+  const latest = points.at(-1)!;
 
   return (
     <div className="flex flex-col gap-2">

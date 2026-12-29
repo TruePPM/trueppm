@@ -197,7 +197,7 @@ function useSelectedSprint(
   );
   useEffect(() => {
     if (selectedSprintId !== null) return;
-    const fallback = activeSprint?.id ?? plannedSprint?.id ?? closed[closed.length - 1]?.id ?? null;
+    const fallback = activeSprint?.id ?? plannedSprint?.id ?? closed.at(-1)?.id ?? null;
     if (fallback) setSelectedSprintId(fallback);
   }, [selectedSprintId, activeSprint, plannedSprint, closed, setSelectedSprintId]);
   const selectedSprint = useMemo(
@@ -1827,7 +1827,7 @@ function SprintModals({
         <PlanSprintModal
           projectId={projectId}
           defaultStart={
-            buckets.planned[buckets.planned.length - 1]?.finish_date ?? activeSprint?.finish_date
+            buckets.planned.at(-1)?.finish_date ?? activeSprint?.finish_date
           }
           onClose={onClosePlan}
         />
@@ -1837,7 +1837,7 @@ function SprintModals({
         <GenerateCadenceModal
           projectId={projectId}
           defaultStart={
-            buckets.planned[buckets.planned.length - 1]?.finish_date ?? activeSprint?.finish_date
+            buckets.planned.at(-1)?.finish_date ?? activeSprint?.finish_date
           }
           onClose={onCloseGenerate}
         />

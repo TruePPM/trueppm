@@ -102,7 +102,7 @@ export function useFocusTrap<T extends HTMLElement>(
         return;
       }
       const first = f[0];
-      const last = f[f.length - 1];
+      const last = f.at(-1)!;
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();

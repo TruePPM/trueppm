@@ -43,7 +43,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
   const summary =
     buckets.length === 0
       ? 'No finish-date distribution.'
-      : `Simulated finish dates, in groups ending ${fmtUtcShort(buckets[0].weekStart)} to ${fmtUtcShort(buckets[buckets.length - 1].weekStart)}.`;
+      : `Simulated finish dates, in groups ending ${fmtUtcShort(buckets[0].weekStart)} to ${fmtUtcShort(buckets.at(-1)!.weekStart)}.`;
 
   return (
     <ChartFrame
@@ -128,7 +128,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
                 {fmtUtcShort(buckets[0].weekStart)}
               </text>
               <text x={W} y={H + 15} fontSize={11} fill={p1('text-2')} textAnchor="end">
-                {fmtUtcShort(buckets[buckets.length - 1].weekStart)}
+                {fmtUtcShort(buckets.at(-1)!.weekStart)}
               </text>
             </>
           )}

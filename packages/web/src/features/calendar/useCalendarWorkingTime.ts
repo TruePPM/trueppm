@@ -122,7 +122,7 @@ export function useCalendarWorkingTime({
   const preview = useCalendarPreview(
     appliedFailed ? projectId : null,
     formatISODate(weeks[0]),
-    formatISODate(addDays(weeks[weeks.length - 1], 6)),
+    formatISODate(addDays(weeks.at(-1)!, 6)),
   );
   const days = preview.data?.days;
 

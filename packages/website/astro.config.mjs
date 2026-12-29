@@ -22,7 +22,7 @@ function rehypeFixMermaidLineBreaks() {
     const lines = [[]];
     for (const c of children) {
       if (c.type === "element" && c.tagName === "br") lines.push([]);
-      else lines[lines.length - 1].push(c);
+      else lines.at(-1).push(c);
     }
     return lines.map((line) => ({
       type: "element",
