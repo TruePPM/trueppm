@@ -26,7 +26,7 @@ to *lock* the workspace value as a hard ceiling that downstream scopes cannot lo
 | Setting | API field | What it controls |
 |---|---|---|
 | **Public sharing** | `public_sharing` | When on, designated read-only views can be shared via link so that **anyone with the link can view, without signing in**. When off, every view requires authentication. |
-| **Guest access** | `allow_guests` | When on, **external collaborators** (users with `guest` status) may be added to projects. When off, only full workspace members may be added. |
+| **Guest access** | `allow_guests` | Whether **external collaborators** (users with `guest` status) are meant to be added to projects. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. |
 
 Both are booleans, both default at the workspace, and both behave the same way under
 inheritance.

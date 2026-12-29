@@ -187,7 +187,6 @@ GET /api/v1/projects/{project_pk}/labels/{id}/
 PATCH /api/v1/projects/{project_pk}/labels/{id}/
 PUT /api/v1/projects/{project_pk}/labels/{id}/
 GET /api/v1/projects/{project_pk}/phases/
-POST /api/v1/projects/{project_pk}/phases/
 DELETE /api/v1/projects/{project_pk}/phases/{id}/
 GET /api/v1/projects/{project_pk}/phases/{id}/
 PATCH /api/v1/projects/{project_pk}/phases/{id}/
