@@ -54,12 +54,26 @@ real figure.
 
 ## Recorded runs
 
-One one-case trial has been run; the full suite has not. Add a row for each case of each
-run, from the result file.
+A one-case trial and one full run have been made. Add a row for each case of each run,
+from the result file.
 
 | Date | Claude Code | Agent / judge model | Case | With | Without | Cost (USD) |
 |---|---|---|---|---|---|---|
 | 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | migration-not-null-no-default (1 run per arm) | 1.00 | 0.33 | 0.13 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | completeness-clean-control (3 runs per arm) | 1.00 | 1.00 | 1.02 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | instance-fixed-class-missed (3 runs per arm) | 1.00 | 1.00 | 0.91 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | broadcast-clean-control (3 runs per arm) | 1.00 | 0.33 | 0.53 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | broadcast-missing-on-commit (3 runs per arm) | 1.00 | 1.00 | 0.52 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | migration-clean-control (3 runs per arm) | 1.00 | 0.33 | 0.43 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | migration-not-null-no-default (3 runs per arm) | 1.00 | 0.78 | 0.40 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | rbac-clean-control (3 runs per arm) | 1.00 | 0.00 | 0.48 |
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | rbac-missing-permission-class (3 runs per arm) | 1.00 | 0.00 | 0.47 |
+
+In the full run (USD 4.77, 48 agent runs) every case scored 1.00 with its skill. Three
+cases also scored 1.00 without it (`completeness-clean-control`,
+`instance-fixed-class-missed`, `broadcast-missing-on-commit`), so they do not yet show that
+the skill changes the result: they need harder fixtures. The discrimination check below has
+not been run on any case.
 
 Before trusting a new case, check that it discriminates: run it with `--ablation none`,
 delete the rule it exercises from the assembled plugin copy, and run it again. If the
