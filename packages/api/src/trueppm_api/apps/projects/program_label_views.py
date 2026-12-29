@@ -38,6 +38,7 @@ from trueppm_api.apps.projects.program_label_services import (
     program_label_catalog,
     tasks_by_label_name,
 )
+from trueppm_api.core.pagination import TotalOrderPageMixin
 
 
 class LabelChipSerializer(serializers.ModelSerializer[Label]):
@@ -134,7 +135,7 @@ def _single_object(serializer: serializers.Serializer[Any]) -> serializers.Seria
 
 
 class ProgramLabelTaskViewSet(
-    ApiReadTokenMixin, mixins.ListModelMixin, viewsets.GenericViewSet[Task]
+    TotalOrderPageMixin, ApiReadTokenMixin, mixins.ListModelMixin, viewsets.GenericViewSet[Task]
 ):
     """Tasks across a program's projects carrying a given label name."""
 

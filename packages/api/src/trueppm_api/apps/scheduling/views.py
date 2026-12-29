@@ -142,6 +142,7 @@ from trueppm_api.apps.scheduling.services import (
 )
 from trueppm_api.apps.scheduling.telemetry import monte_carlo_span
 from trueppm_api.core.dateparse import parse_date, parse_datetime
+from trueppm_api.core.pagination import TotalOrderPageMixin
 from trueppm_api.core.query_alias import INCLUDE
 from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.workflows.consumers.requeue_failed_task import WORKFLOW_NAME as REQUEUE_WORKFLOW
@@ -2860,6 +2861,7 @@ class FailedTaskViewSet(IdempotencyMixin, ListModelMixin, RetrieveModelMixin, Ge
     ),
 )
 class VelocitySuggestionViewSet(
+    TotalOrderPageMixin,
     IdempotencyMixin,
     ListModelMixin,
     RetrieveModelMixin,
