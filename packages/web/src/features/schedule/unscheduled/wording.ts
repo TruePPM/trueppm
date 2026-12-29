@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '@/lib/compareStrings';
 import { fmtUtcRange, fmtUtcShort } from '@/lib/formatUtcDate';
 import type { ApiSprint, Task } from '@/types';
 import { formatLagCalendarDays } from '../deps/linkTypes';
@@ -35,7 +36,7 @@ export function notComputable(data: Unscheduled, byId: ReadonlyMap<string, Task>
 /** "2 tasks start Mar 31. Project finish unchanged (Dec 28). Wei L. reaches 110% …" */
 export function dryRunResult(answer: LinkDryRun): string | null {
   if (answer.reason !== null || answer.starts.length === 0) return null;
-  const days = [...new Set(answer.starts.map((s) => s.start))].sort();
+  const days = [...new Set(answer.starts.map((s) => s.start))].sort(compareCodeUnits);
   const n = answer.starts.length;
   const starts =
     days.length === 1
