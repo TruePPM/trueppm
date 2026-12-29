@@ -396,6 +396,141 @@ describe('StoryPickerModal', () => {
   });
 });
 
+describe('StoryPickerModal — list states and selection (#3106 characterization)', () => {
+  it('shows a named loading skeleton and no list while the backlog is loading', () => {
+    useProductBacklogMock.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+    renderModal();
+    expect(screen.getByRole('status', { name: 'Loading backlog stories…' })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByText('The backlog is empty.')).not.toBeInTheDocument();
+  });
+
+  it('shows an alert when the backlog fails to load, not an empty state', () => {
+    useProductBacklogMock.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    renderModal();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the backlog");
+    expect(screen.queryByText('The backlog is empty.')).not.toBeInTheDocument();
+  });
+
+  it('words the three untruncated empty states apart', async () => {
+    const user = userEvent.setup();
+    useProductBacklogMock.mockReturnValue({
+      data: backlog({ ungrouped: [story({ id: 's3', name: 'Unrefined story C', dor: 'refine' })] }),
+      isLoading: false,
+      isError: false,
+    });
+    renderModal({ readyOnlyDefault: true });
+    expect(screen.getByText('No Ready stories to pull.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Refine a story to Ready, or switch to "Show all" to pull one anyway.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Show all' }));
+    await user.type(screen.getByRole('textbox', { name: /search backlog stories/i }), 'zzzz');
+    expect(screen.getByText('No backlog stories match your search.')).toBeInTheDocument();
+    expect(screen.getByText('Try a different search term, or clear it.')).toBeInTheDocument();
+  });
+
+  it('explains how to add stories when the backlog is empty', () => {
+    useProductBacklogMock.mockReturnValue({
+      data: backlog({ ungrouped: [] }),
+      isLoading: false,
+      isError: false,
+    });
+    renderModal();
+    expect(
+      screen.getByText(
+        'Add stories from the Product Backlog, or create a new task from this sprint.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('seats focus on the search box and matches a story by its epic name', async () => {
+    const user = userEvent.setup();
+    useProductBacklogMock.mockReturnValue({
+      data: backlog({
+        epics: [
+          {
+            epic: { id: 'e1', name: 'Checkout epic' },
+            stories: [story({ id: 'e1s', name: 'Card form' })],
+          },
+        ] as unknown as ProductBacklog['epics'],
+      }),
+      isLoading: false,
+      isError: false,
+    });
+    renderModal();
+    const search = screen.getByRole('textbox', { name: /search backlog stories/i });
+    expect(search).toHaveFocus();
+    await user.type(search, 'checkout');
+    expect(screen.getByText('Card form')).toBeInTheDocument();
+    expect(screen.getByText('Checkout epic')).toBeInTheDocument();
+    expect(screen.queryByText('Ready story A')).not.toBeInTheDocument();
+  });
+
+  it('selects and deselects every visible story from the header checkbox', async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await user.click(screen.getByRole('checkbox', { name: 'Select all visible stories' }));
+    expect(screen.getByText(/2 selected/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select Ready story A' })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: 'Deselect all visible stories' }));
+    expect(screen.getByText(/0 selected/)).toBeInTheDocument();
+  });
+
+  it('renders each row readiness, points and fallback blocker copy', () => {
+    useProductBacklogMock.mockReturnValue({
+      data: backlog({
+        ungrouped: [
+          story({ id: 'r', name: 'Refined', dor: 'ready', storyPoints: 8 }),
+          {
+            ...story({ id: 'i', name: 'Raw idea' }),
+            dor: undefined,
+            storyPoints: null,
+          } as Task,
+        ],
+      }),
+      isLoading: false,
+      isError: false,
+    });
+    renderModal({ readyOnlyDefault: false });
+    const [, readyRow, ideaRow] = screen.getAllByRole('row');
+    expect(readyRow).toHaveTextContent(/Refined.*8.*Ready/);
+    expect(readyRow.className).not.toContain('opacity-70');
+    expect(ideaRow).toHaveTextContent('Not ready — needs refinement');
+    expect(ideaRow).toHaveTextContent('—idea');
+    expect(ideaRow.className).toContain('opacity-70');
+  });
+
+  it('counts hidden and selected not-ready stories in the plural', async () => {
+    useProductBacklogMock.mockReturnValue({
+      data: backlog({
+        ungrouped: [
+          story({ id: 'a', name: 'Idea one', dor: 'idea' }),
+          story({ id: 'b', name: 'Idea two', dor: 'idea' }),
+        ],
+      }),
+      isLoading: false,
+      isError: false,
+    });
+    const user = userEvent.setup();
+    renderModal();
+    expect(screen.getByText(/2 not-ready stories are hidden/)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Show all' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all visible stories' }));
+    expect(
+      screen.getByText(/2 selected stories are not marked Ready — you can still pull them into/),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['Close', 'Cancel', 'Close dialog'])('closes from the "%s" control', async (name) => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await user.click(screen.getByRole('button', { name }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('target milestone (#3606)', () => {
   const MILESTONE = {
     id: 'm1',

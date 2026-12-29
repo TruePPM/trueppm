@@ -65,6 +65,349 @@ function plural(n: number, one: string, many: string): string {
 /** Referenced by the result phase's buttons so the breakdown is announced with them. */
 const RESULT_PANEL_ID = 'story-picker-result-summary';
 
+/** Search box plus the "Ready only / Show all" filter above the story list. */
+function PickerFilterBar({
+  query,
+  onQueryChange,
+  readyOnly,
+  onReadyOnlyChange,
+  searchRef,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+  readyOnly: boolean;
+  onReadyOnlyChange: (value: boolean) => void;
+  searchRef: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-neutral-border">
+      <div className="relative flex-1 min-w-[160px]">
+        <SearchIcon
+          aria-hidden="true"
+          className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-text-disabled"
+        />
+        <input
+          ref={searchRef}
+          type="text"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          placeholder="Search backlog stories…"
+          aria-label="Search backlog stories"
+          className="w-full h-8 pl-7 pr-2 rounded border border-neutral-border bg-neutral-surface
+                  text-sm text-neutral-text-primary placeholder:text-neutral-text-secondary
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+        />
+      </div>
+      <div role="radiogroup" aria-label="Readiness filter" className="flex gap-1 shrink-0">
+        {(
+          [
+            { val: true, label: 'Ready only' },
+            { val: false, label: 'Show all' },
+          ] as const
+        ).map((opt) => (
+          <label
+            key={String(opt.val)}
+            className={[
+              'px-2.5 py-1 rounded border text-xs font-medium cursor-pointer transition-colors',
+              'has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-primary has-[:focus-visible]:ring-offset-1',
+              readyOnly === opt.val
+                ? 'border-2 border-brand-primary bg-brand-primary-light text-brand-primary'
+                : 'border-neutral-border text-neutral-text-secondary hover:bg-neutral-surface-sunken',
+            ].join(' ')}
+          >
+            <input
+              type="radio"
+              name="picker-ready-filter"
+              className="sr-only"
+              checked={readyOnly === opt.val}
+              onChange={() => onReadyOnlyChange(opt.val)}
+            />
+            {opt.label}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Discloses what "Ready only" is hiding, so no story is silently absent. */
+function HiddenNotReadyNotice({ count, onShowAll }: { count: number; onShowAll: () => void }) {
+  return (
+    <p className="px-5 pt-2 text-xs text-neutral-text-secondary">
+      {count} not-ready {count === 1 ? 'story is' : 'stories are'} hidden.{' '}
+      <button
+        type="button"
+        onClick={onShowAll}
+        className="font-medium text-brand-primary hover:text-brand-primary-dark underline
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
+      >
+        Show all
+      </button>
+    </p>
+  );
+}
+
+/**
+ * An empty list has three different causes with three different next steps. The
+ * "among the N loaded" qualifier keeps a truncated backlog from claiming that
+ * nothing matches anywhere (#2344).
+ */
+function emptyListCopy(
+  allRowsEmpty: boolean,
+  readyOnly: boolean,
+  loadedCount: number | undefined,
+): { title: string; hint: string } {
+  if (allRowsEmpty) {
+    return {
+      title: 'The backlog is empty.',
+      hint: 'Add stories from the Product Backlog, or create a new task from this sprint.',
+    };
+  }
+  if (readyOnly) {
+    return {
+      title:
+        loadedCount != null
+          ? `No Ready stories among the ${loadedCount.toLocaleString()} loaded stories.`
+          : 'No Ready stories to pull.',
+      hint: 'Refine a story to Ready, or switch to "Show all" to pull one anyway.',
+    };
+  }
+  return {
+    title:
+      loadedCount != null
+        ? `No backlog stories match your search among the ${loadedCount.toLocaleString()} loaded stories.`
+        : 'No backlog stories match your search.',
+    hint: 'Try a different search term, or clear it.',
+  };
+}
+
+function PickerEmptyState({
+  allRowsEmpty,
+  readyOnly,
+  loadedCount,
+  projectId,
+}: {
+  allRowsEmpty: boolean;
+  readyOnly: boolean;
+  loadedCount: number | undefined;
+  projectId: string;
+}) {
+  const { title, hint } = emptyListCopy(allRowsEmpty, readyOnly, loadedCount);
+  return (
+    <div
+      role="status"
+      className="rounded-card border border-dashed border-neutral-border bg-neutral-surface-raised p-6 text-center flex flex-col items-center gap-2"
+    >
+      <p className="text-sm font-medium text-neutral-text-primary">{title}</p>
+      <p className="text-xs text-neutral-text-secondary max-w-sm">{hint}</p>
+      <Link
+        to={`/projects/${projectId}/product-backlog`}
+        className="text-xs font-medium text-brand-primary hover:text-brand-primary-dark
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
+      >
+        Manage full backlog →
+      </Link>
+    </div>
+  );
+}
+
+function PickerStoryRow({
+  story,
+  epicName,
+  checked,
+  onToggleOne,
+}: PickerRow & { checked: boolean; onToggleOne: (id: string) => void }) {
+  const isReady = story.dor === 'ready';
+  return (
+    <tr className={`border-t border-neutral-border/60 ${!isReady ? 'opacity-70' : ''}`}>
+      <td className="py-2 align-top">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => onToggleOne(story.id)}
+          aria-label={`Select ${story.name}`}
+          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+        />
+      </td>
+      <td className="py-2 align-top pr-2">
+        <button
+          type="button"
+          onClick={() => onToggleOne(story.id)}
+          className="block w-full text-left cursor-pointer rounded
+                              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+        >
+          <span className="block text-sm text-neutral-text-primary truncate" title={story.name}>
+            {story.name}
+          </span>
+          {epicName && (
+            <span className="block text-xs text-neutral-text-disabled truncate">{epicName}</span>
+          )}
+          {!isReady && (
+            <span className="block text-xs text-semantic-at-risk">
+              <WarningIcon
+                className="inline-block h-3 w-3 align-[-0.125em] mr-1"
+                aria-hidden="true"
+              />
+              Not ready — {blockerSummary(story.dorBlockers) || 'needs refinement'}
+            </span>
+          )}
+        </button>
+      </td>
+      <td className="py-2 align-top text-right tppm-mono text-xs text-neutral-text-primary">
+        {story.storyPoints ?? '—'}
+      </td>
+      <td className="py-2 align-top text-xs">
+        {isReady ? (
+          <span className="text-semantic-on-track font-medium">Ready</span>
+        ) : (
+          <span className="text-neutral-text-secondary capitalize">{story.dor ?? 'idea'}</span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function PickerStoryTable({
+  visible,
+  allVisibleSelected,
+  onToggleAllVisible,
+  selected,
+  onToggleOne,
+}: {
+  visible: PickerRow[];
+  allVisibleSelected: boolean;
+  onToggleAllVisible: () => void;
+  selected: Set<string>;
+  onToggleOne: (id: string) => void;
+}) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-left">
+          <th className="w-8 pb-1.5">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={onToggleAllVisible}
+              aria-label={
+                allVisibleSelected ? 'Deselect all visible stories' : 'Select all visible stories'
+              }
+              className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            />
+          </th>
+          <th className="pb-1.5 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
+            Story
+          </th>
+          <th className="pb-1.5 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary text-right w-14">
+            Pts
+          </th>
+          <th className="pb-1.5 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary w-24">
+            Ready
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {visible.map(({ story, epicName }) => (
+          <PickerStoryRow
+            key={story.id}
+            story={story}
+            epicName={epicName}
+            checked={selected.has(story.id)}
+            onToggleOne={onToggleOne}
+          />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The scrollable list area: exactly one of loading, error, empty, or the table. */
+function PickerStoryList({
+  isLoading,
+  isError,
+  allRowsEmpty,
+  readyOnly,
+  loadedCount,
+  projectId,
+  ...table
+}: {
+  isLoading: boolean;
+  isError: boolean;
+  allRowsEmpty: boolean;
+  readyOnly: boolean;
+  loadedCount: number | undefined;
+  projectId: string;
+} & Parameters<typeof PickerStoryTable>[0]) {
+  if (isLoading) {
+    return (
+      <div role="status" aria-label="Loading backlog stories…" className="flex flex-col gap-2">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            aria-hidden="true"
+            className="h-10 motion-safe:animate-pulse rounded bg-neutral-surface-sunken"
+          />
+        ))}
+      </div>
+    );
+  }
+  if (isError) {
+    return (
+      <p role="alert" className="text-sm text-semantic-critical py-4">
+        Couldn&apos;t load the backlog — try closing and reopening this picker.
+      </p>
+    );
+  }
+  if (table.visible.length === 0) {
+    return (
+      <PickerEmptyState
+        allRowsEmpty={allRowsEmpty}
+        readyOnly={readyOnly}
+        loadedCount={loadedCount}
+        projectId={projectId}
+      />
+    );
+  }
+  return <PickerStoryTable {...table} />;
+}
+
+/** The two advisories under the list: not-ready selections and a failed commit. */
+function PickerCommitAlerts({
+  selectedNotReadyCount,
+  iterationLower,
+  commitError,
+}: {
+  selectedNotReadyCount: number;
+  iterationLower: string;
+  commitError: string | null;
+}) {
+  return (
+    <>
+      {selectedNotReadyCount > 0 && (
+        <p
+          role="alert"
+          className="mx-5 mb-2 rounded px-3 py-2 text-xs bg-semantic-at-risk-bg text-semantic-at-risk"
+        >
+          <WarningIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+          {selectedNotReadyCount} selected{' '}
+          {selectedNotReadyCount === 1 ? 'story is' : 'stories are'} not marked Ready — you can
+          still pull {selectedNotReadyCount === 1 ? 'it' : 'them'} into {iterationLower}.
+        </p>
+      )}
+
+      {commitError && (
+        <p
+          role="alert"
+          className="mx-5 mb-2 rounded px-3 py-2 text-xs bg-semantic-critical-bg text-semantic-critical"
+        >
+          <WarningIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+          {commitError}
+        </p>
+      )}
+    </>
+  );
+}
+
 /**
  * The pick phase's main content: search + readiness filter, the hidden-count
  * disclosure, the loading/error/empty/table list area, and the two advisory
@@ -120,233 +463,44 @@ function StoryPickerPickBody({
 }) {
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-neutral-border">
-        <div className="relative flex-1 min-w-[160px]">
-          <SearchIcon
-            aria-hidden="true"
-            className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-text-disabled"
-          />
-          <input
-            ref={searchRef}
-            type="text"
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Search backlog stories…"
-            aria-label="Search backlog stories"
-            className="w-full h-8 pl-7 pr-2 rounded border border-neutral-border bg-neutral-surface
-                  text-sm text-neutral-text-primary placeholder:text-neutral-text-secondary
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-          />
-        </div>
-        <div role="radiogroup" aria-label="Readiness filter" className="flex gap-1 shrink-0">
-          {(
-            [
-              { val: true, label: 'Ready only' },
-              { val: false, label: 'Show all' },
-            ] as const
-          ).map((opt) => (
-            <label
-              key={String(opt.val)}
-              className={[
-                'px-2.5 py-1 rounded border text-xs font-medium cursor-pointer transition-colors',
-                'has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-primary has-[:focus-visible]:ring-offset-1',
-                readyOnly === opt.val
-                  ? 'border-2 border-brand-primary bg-brand-primary-light text-brand-primary'
-                  : 'border-neutral-border text-neutral-text-secondary hover:bg-neutral-surface-sunken',
-              ].join(' ')}
-            >
-              <input
-                type="radio"
-                name="picker-ready-filter"
-                className="sr-only"
-                checked={readyOnly === opt.val}
-                onChange={() => onReadyOnlyChange(opt.val)}
-              />
-              {opt.label}
-            </label>
-          ))}
-        </div>
-      </div>
+      <PickerFilterBar
+        query={query}
+        onQueryChange={onQueryChange}
+        readyOnly={readyOnly}
+        onReadyOnlyChange={onReadyOnlyChange}
+        searchRef={searchRef}
+      />
 
       {readyOnly && hiddenNotReadyCount > 0 && (
-        <p className="px-5 pt-2 text-xs text-neutral-text-secondary">
-          {hiddenNotReadyCount} not-ready {hiddenNotReadyCount === 1 ? 'story is' : 'stories are'}{' '}
-          hidden.{' '}
-          <button
-            type="button"
-            onClick={() => onReadyOnlyChange(false)}
-            className="font-medium text-brand-primary hover:text-brand-primary-dark underline
-                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
-          >
-            Show all
-          </button>
-        </p>
+        <HiddenNotReadyNotice
+          count={hiddenNotReadyCount}
+          onShowAll={() => onReadyOnlyChange(false)}
+        />
       )}
 
       {truncationNotice}
 
       <div className="flex-1 overflow-y-auto px-5 py-2">
-        {isLoading ? (
-          <div role="status" aria-label="Loading backlog stories…" className="flex flex-col gap-2">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                aria-hidden="true"
-                className="h-10 motion-safe:animate-pulse rounded bg-neutral-surface-sunken"
-              />
-            ))}
-          </div>
-        ) : isError ? (
-          <p role="alert" className="text-sm text-semantic-critical py-4">
-            Couldn&apos;t load the backlog — try closing and reopening this picker.
-          </p>
-        ) : visible.length === 0 ? (
-          <div
-            role="status"
-            className="rounded-card border border-dashed border-neutral-border bg-neutral-surface-raised p-6 text-center flex flex-col items-center gap-2"
-          >
-            <p className="text-sm font-medium text-neutral-text-primary">
-              {allRowsEmpty
-                ? 'The backlog is empty.'
-                : readyOnly
-                  ? loadedCount != null
-                    ? `No Ready stories among the ${loadedCount.toLocaleString()} loaded stories.`
-                    : 'No Ready stories to pull.'
-                  : loadedCount != null
-                    ? `No backlog stories match your search among the ${loadedCount.toLocaleString()} loaded stories.`
-                    : 'No backlog stories match your search.'}
-            </p>
-            <p className="text-xs text-neutral-text-secondary max-w-sm">
-              {allRowsEmpty
-                ? 'Add stories from the Product Backlog, or create a new task from this sprint.'
-                : readyOnly
-                  ? 'Refine a story to Ready, or switch to "Show all" to pull one anyway.'
-                  : 'Try a different search term, or clear it.'}
-            </p>
-            <Link
-              to={`/projects/${projectId}/product-backlog`}
-              className="text-xs font-medium text-brand-primary hover:text-brand-primary-dark
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
-            >
-              Manage full backlog →
-            </Link>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left">
-                <th className="w-8 pb-1.5">
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={onToggleAllVisible}
-                    aria-label={
-                      allVisibleSelected
-                        ? 'Deselect all visible stories'
-                        : 'Select all visible stories'
-                    }
-                    className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                  />
-                </th>
-                <th className="pb-1.5 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
-                  Story
-                </th>
-                <th className="pb-1.5 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary text-right w-14">
-                  Pts
-                </th>
-                <th className="pb-1.5 text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary w-24">
-                  Ready
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map(({ story, epicName }) => {
-                const isReady = story.dor === 'ready';
-                const checked = selected.has(story.id);
-                return (
-                  <tr
-                    key={story.id}
-                    className={`border-t border-neutral-border/60 ${!isReady ? 'opacity-70' : ''}`}
-                  >
-                    <td className="py-2 align-top">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => onToggleOne(story.id)}
-                        aria-label={`Select ${story.name}`}
-                        className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                      />
-                    </td>
-                    <td className="py-2 align-top pr-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleOne(story.id)}
-                        className="block w-full text-left cursor-pointer rounded
-                              focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
-                      >
-                        <span
-                          className="block text-sm text-neutral-text-primary truncate"
-                          title={story.name}
-                        >
-                          {story.name}
-                        </span>
-                        {epicName && (
-                          <span className="block text-xs text-neutral-text-disabled truncate">
-                            {epicName}
-                          </span>
-                        )}
-                        {!isReady && (
-                          <span className="block text-xs text-semantic-at-risk">
-                            <WarningIcon
-                              className="inline-block h-3 w-3 align-[-0.125em] mr-1"
-                              aria-hidden="true"
-                            />
-                            Not ready — {blockerSummary(story.dorBlockers) || 'needs refinement'}
-                          </span>
-                        )}
-                      </button>
-                    </td>
-                    <td className="py-2 align-top text-right tppm-mono text-xs text-neutral-text-primary">
-                      {story.storyPoints ?? '—'}
-                    </td>
-                    <td className="py-2 align-top text-xs">
-                      {isReady ? (
-                        <span className="text-semantic-on-track font-medium">Ready</span>
-                      ) : (
-                        <span className="text-neutral-text-secondary capitalize">
-                          {story.dor ?? 'idea'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+        <PickerStoryList
+          isLoading={isLoading}
+          isError={isError}
+          allRowsEmpty={allRowsEmpty}
+          readyOnly={readyOnly}
+          loadedCount={loadedCount}
+          projectId={projectId}
+          visible={visible}
+          allVisibleSelected={allVisibleSelected}
+          onToggleAllVisible={onToggleAllVisible}
+          selected={selected}
+          onToggleOne={onToggleOne}
+        />
       </div>
 
-      {selectedNotReadyCount > 0 && (
-        <p
-          role="alert"
-          className="mx-5 mb-2 rounded px-3 py-2 text-xs bg-semantic-at-risk-bg text-semantic-at-risk"
-        >
-          <WarningIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
-          {selectedNotReadyCount} selected{' '}
-          {selectedNotReadyCount === 1 ? 'story is' : 'stories are'} not marked Ready — you can
-          still pull {selectedNotReadyCount === 1 ? 'it' : 'them'} into {iterationLower}.
-        </p>
-      )}
-
-      {commitError && (
-        <p
-          role="alert"
-          className="mx-5 mb-2 rounded px-3 py-2 text-xs bg-semantic-critical-bg text-semantic-critical"
-        >
-          <WarningIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
-          {commitError}
-        </p>
-      )}
+      <PickerCommitAlerts
+        selectedNotReadyCount={selectedNotReadyCount}
+        iterationLower={iterationLower}
+        commitError={commitError}
+      />
     </>
   );
 }
