@@ -238,7 +238,7 @@ export function overAllocatedFigure(
   }
   const withheld = data.scope?.withheld_project_count ?? 0;
   const counted = data.scope?.project_count ?? 0;
-  const base = `people over 100% in ${counted} ${counted === 1 ? 'project' : 'projects'} you can schedule`;
+  const base = `resources over 100% in ${counted} ${counted === 1 ? 'project' : 'projects'} you can schedule`;
   return {
     kind: 'value',
     count: data.over_allocated_count,

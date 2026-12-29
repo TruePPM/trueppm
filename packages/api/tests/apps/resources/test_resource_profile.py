@@ -737,6 +737,49 @@ def test_finished_history_does_not_block_a_kind_change(admin: Any, rostered: Any
     assert changed.status_code == 200, changed.data
 
 
+@pytest.mark.parametrize(
+    ("override", "code", "told"),
+    [
+        (None, "resource_has_current_work", "Restore the resource, then remove them."),
+        # Any refused override will do; the booking is not reached first.
+        (Decimal("0.50"), None, "Restore the resource, then clear"),
+    ],
+)
+def test_deactivating_does_not_get_round_the_kind_change_refusal(
+    admin: Any, rostered: Any, override: Decimal | None, code: str | None, told: str
+) -> None:
+    person = Resource.objects.create(name="Sam")
+    if override is None:
+        _book(rostered, person, ends_in=30)
+    else:
+        ProjectResource.objects.create(project=rostered, resource=person, units_override=override)
+    client = _client(admin)
+    assert client.delete(f"{URL}{person.pk}/").status_code == 204
+    refused = client.patch(
+        f"{URL}{person.pk}/?include_deleted=true", {"resource_kind": "machine"}, format="json"
+    )
+    assert refused.status_code == 400, refused.data
+    if code is not None:
+        assert _codes(refused, "resource_kind") == [code]
+    assert told in str(refused.data["resource_kind"][0])
+    assert client.post(f"{URL}{person.pk}/restore/").status_code == 200
+    person.refresh_from_db()
+    assert person.resource_kind == "person"
+    row = ProjectResource.objects.get(resource=person)
+    assert not row.is_deleted
+    assert row.units_override == override
+
+
+def test_a_booking_in_an_archived_project_is_current_work(admin: Any, rostered: Any) -> None:
+    person = Resource.objects.create(name="Sam")
+    _book(rostered, person, ends_in=30)
+    _assign(rostered, person)
+    Project.objects.filter(pk=rostered.pk).update(is_archived=True)
+    refused = _change_kind(admin, person, "machine")
+    assert refused.status_code == 400
+    assert "1 current booking and 1 assignment on" in str(refused.data["resource_kind"][0])
+
+
 def test_a_change_between_non_human_kinds_keeps_its_work(admin: Any, rostered: Any) -> None:
     rig = Resource.objects.create(name="Rig", resource_kind="machine")
     _book(rostered, rig, ends_in=30)
@@ -757,7 +800,7 @@ def test_who_may_change_the_kind_is_unchanged(rostered: Any) -> None:
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("path", ["assignment", "owners"])
+@pytest.mark.parametrize("path", ["assignment", "repoint", "owners"])
 def test_a_kind_change_waits_for_an_assignment_being_written(
     admin: Any, rostered: Any, path: str
 ) -> None:
@@ -766,6 +809,10 @@ def test_a_kind_change_waits_for_an_assignment_being_written(
     person = Resource.objects.create(name="Sam")
     ProjectResource.objects.create(project=rostered, resource=person)
     task = Task.objects.create(project=rostered, name="Build", duration=1)
+    moved = None
+    if path == "repoint":
+        other = Resource.objects.create(name="Kim")
+        moved = TaskResource.objects.create(task=task, resource=other, units=Decimal("0.50"))
     written = threading.Event()
     statuses: list[int] = []
 
@@ -783,6 +830,10 @@ def test_a_kind_change_waits_for_an_assignment_being_written(
                 if path == "assignment":
                     body = {"task": str(task.pk), "resource": str(person.pk), "units": "0.50"}
                     resp = client.post("/api/v1/task-resources/", body, format="json")
+                    statuses.append(resp.status_code)
+                elif moved is not None:
+                    url = f"/api/v1/task-resources/{moved.pk}/"
+                    resp = client.patch(url, {"resource": str(person.pk)}, format="json")
                     statuses.append(resp.status_code)
                 else:
                     apply_task_owners(
@@ -802,7 +853,7 @@ def test_a_kind_change_waits_for_an_assignment_being_written(
     assert written.wait(10)
     refused = _change_kind(admin, person, "machine")
     writer.join(10)
-    assert statuses == [201]
+    assert statuses == [200 if path == "repoint" else 201]
     assert refused.status_code == 400, refused.data
     assert _codes(refused, "resource_kind") == ["resource_has_current_work"]
 

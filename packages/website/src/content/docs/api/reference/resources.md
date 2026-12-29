@@ -114,10 +114,13 @@ would become 0.6 of one task at once. So that change is also refused when:
 
 - `max_units` is not `1.00` and the request does not send it, or `concurrency`, again.
 - A roster holds a `units_override` other than `0` or `1`. Removed roster rows lose such an
-  override instead.
+  override instead. Rows that deactivating the resource took off a roster do not count as
+  removed, because restoring it brings them back.
 - The resource has **current work**: a booking that has not ended, or an assignment on a task
   that is not complete (`resource_has_current_work`). Remove them first. The message gives
   counts and names no project or task, because you may not be able to see them all.
+  Work in an archived project counts too, and you must unarchive the project to remove it.
+  Deactivating the resource does not clear its bookings: restore it, then remove them.
 
 ```json
 {

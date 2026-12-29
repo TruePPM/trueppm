@@ -289,7 +289,7 @@ track** (by schedule health), **Cross-project links** (accepted dependencies
 between two projects of this program, counted once per link; it also says how many
 wait on a slipping task, unless the
 [slip policy](/features/settings/program-risk-policy/) is No action), **Open risks**
-(open or mitigating, not deleted), and **Over-allocated** (people over 100% in at
+(open or mitigating, not deleted), and **Over-allocated** (resources (people, and any AI agent, machine or crew) over 100% in at
 least one week). Each is a count the server returns, not one the page tallies,
 and each carries its definition and an "as of" time.
 

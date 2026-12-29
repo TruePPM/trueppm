@@ -87,6 +87,15 @@ def _reinterpreted_overrides(resource: Resource) -> QuerySet[ProjectResource]:
     )
 
 
+def _present_or_returning() -> Q:
+    """Roster rows that are live, or that restoring a deactivated resource brings back.
+
+    Without the second half, deactivate, change the kind, restore would revive bookings
+    and overrides that were never checked.
+    """
+    return Q(is_deleted=False) | Q(deactivated_with_resource=True)
+
+
 def _current_work(resource: Resource) -> tuple[int, int]:
     """Bookings that have not ended and assignments on unfinished tasks, as two counts.
 
@@ -96,8 +105,8 @@ def _current_work(resource: Resource) -> tuple[int, int]:
     """
     bookings = (
         ProjectResource.objects.filter(
+            _present_or_returning(),
             resource=resource,
-            is_deleted=False,
             project__is_deleted=False,
             share_pct__isnull=False,
         )
@@ -637,20 +646,22 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
 
     @staticmethod
     def _roster_override_refusal(stored: Resource, kind: str) -> ErrorDetail | None:
-        """Refuse a kind change that would reinterpret a live roster override.
+        """Refuse a kind change that would reinterpret a roster override still in force.
 
         Same rule as ``max_units``: 50% of a person is not half a task, and 2 tasks at
         once is not 200% of one. 0 and 1 read the same on either side.
         """
         # Locks the row so a concurrent roster write cannot add an override unseen.
         Resource.objects.select_for_update().get(pk=stored.pk)
-        row = _reinterpreted_overrides(stored).filter(is_deleted=False).first()
+        row = _reinterpreted_overrides(stored).filter(_present_or_returning()).first()
         if row is None or row.units_override is None:
             return None
         error = override_error(kind, row.units_override)
         return ErrorDetail(
             f"A project roster holds {row.units_override} for this resource, which would "
-            "change meaning. Clear or change that project's override first.",
+            "change meaning. "
+            + ("Restore the resource, then clear" if stored.is_deleted else "Clear")
+            + " or change that project's override first.",
             code=error.code if error else "capacity_not_restated",
         )
 
@@ -678,7 +689,11 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         where = " on unfinished tasks" if assignments else ""
         return ErrorDetail(
             f"This resource has {' and '.join(found)}{where}, which would change meaning. "
-            "Remove them first.",
+            + (
+                "Restore the resource, then remove them."
+                if stored.is_deleted
+                else "Remove them first."
+            ),
             code="resource_has_current_work",
         )
 

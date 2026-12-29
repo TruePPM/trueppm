@@ -212,7 +212,7 @@ describe('overAllocatedFigure', () => {
     expect(overAllocatedFigure({ over_allocated_count: 3, reason: null, scope }, false)).toEqual({
       kind: 'value',
       count: 3,
-      sub: 'people over 100% in 2 projects you can schedule; 1 project withheld',
+      sub: 'resources over 100% in 2 projects you can schedule; 1 project withheld',
     });
   });
 
@@ -226,7 +226,7 @@ describe('overAllocatedFigure', () => {
         },
         false,
       ),
-    ).toEqual({ kind: 'value', count: 0, sub: 'people over 100% in 1 project you can schedule' });
+    ).toEqual({ kind: 'value', count: 0, sub: 'resources over 100% in 1 project you can schedule' });
   });
 
   it('is not computable, never zero, when no project is in scope or all are withheld', () => {

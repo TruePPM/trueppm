@@ -380,11 +380,11 @@ Clicking the card opens the Team view, which is available to the **Scheduler** r
 and above; for a Member or Viewer the card is a static read rather than a link into
 a permission error.
 
-The Team summary's **over-allocated** count above the heatmap counts the people with a red
-cell in its next 8 weeks, so it uses the same capacity as the grid: the person's units on
-this project's roster and the project calendar when they have no calendar of their own. The
+The Team summary's **over-allocated** count above the heatmap counts the resources with a red
+cell in its next 8 weeks, so it uses the same capacity as the grid: the resource's units on
+this project's roster and the project calendar when it has no calendar of its own. The
 **Over-allocated** tile on the project Overview, shown to Schedulers and above, measures
-against each person's default units and own calendar instead (from 0.5, both counts will use
+against each resource's default units and own calendar instead (from 0.5, both counts will use
 [workspace availability](#workspace-availability) where it is lower), so the two can differ
 for someone on a part-time roster
 slot or in a week with a project holiday. The Team summary is also not shown until the

@@ -66,7 +66,9 @@ the Admin may not be able to see every project behind them.
 
 - **Current** means a live roster row whose booked share (`share_pct`) has not ended, or an
   assignment on a task that is not deleted and not complete. Archived projects count, as they
-  do in the load reads. Work in a deleted project does not.
+  do in the load reads. Work in a deleted project does not. A roster row that deactivating the
+  resource took off counts too, for the booking and for the roster override, because restore
+  brings it back.
 - **Finished history does not block**, because nobody can remove it and the kind would become
   permanent. It is not converted. A past 60% booking then reads as 0.6 of a task at once, so
   load figures for past weeks are in the new unit.
