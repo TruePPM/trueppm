@@ -4,6 +4,7 @@ import {
   AtRiskCell,
   Band,
   costFigures,
+  kpiFigures,
   overAllocatedFigure,
   partialRollupLine,
   percentileNotes,
@@ -314,5 +315,51 @@ describe('AtRiskCell', () => {
     render(<AtRiskCell count={null} />);
     expect(screen.queryByText(/at risk/)).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'At-risk count not available' })).toBeInTheDocument();
+  });
+});
+
+describe('kpiFigures', () => {
+  const figures = (kpis: unknown) => kpiFigures({ kpis: kpis as never }, 'pg1');
+  const ok = (value: unknown) => ({ available: true, value });
+
+  it('states each enabled schedule and risk figure as the server sent it', () => {
+    const result = figures({
+      milestone_health: ok('at_risk'),
+      baseline_variance: ok(4),
+      schedule_variance: ok(0),
+      critical_tasks: ok(3),
+      at_risk_tasks: ok(0),
+      risk_score: ok(12),
+    });
+    expect(result.map((f) => [f.label, f.kind === 'value' ? f.value : f.missing])).toEqual([
+      ['Milestone health', 'At risk'],
+      ['Baseline variance', '+4d'],
+      ['Schedule variance', '0d'],
+      ['Critical tasks', '3'],
+      ['At-risk tasks', '0'],
+      ['Risk score', '12'],
+    ]);
+  });
+
+  it('never reads a missing value as zero, and omits a disabled or cost-restricted KPI', () => {
+    const result = figures({
+      milestone_health: { available: true, value: 'unknown', reason: 'no_milestones' },
+      baseline_variance: ok(null),
+      critical_tasks: { available: false, reason: 'cost_restricted' },
+    });
+    expect(result).toEqual([
+      {
+        key: 'milestone_health',
+        label: 'Milestone health',
+        kind: 'missing',
+        missing: 'no milestones yet',
+      },
+      {
+        key: 'baseline_variance',
+        label: 'Baseline variance',
+        kind: 'missing',
+        missing: 'there is no data yet',
+      },
+    ]);
   });
 });
