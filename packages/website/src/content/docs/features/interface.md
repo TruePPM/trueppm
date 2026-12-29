@@ -628,6 +628,8 @@ Other changes you will notice with the flag on:
   approved. **Save** logs every task you stepped up in one go; a refused
   entry stays on screen with the server's reason, and offers to save again only
   when trying again could work.
+  Offline, if the full list has not loaded, the sheet lists what My Work has
+  loaded or last saved on this device, and says some tasks may be missing.
   Offline, Save queues the entries and the sheet says they will send when you
   are online. Escape or tapping the dimmed page closes the sheet and returns
   focus to the button, and **Open full timesheet** takes you to the full editor.

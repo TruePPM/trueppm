@@ -35,7 +35,9 @@ export interface MyWorkWithSnapshot {
 
 /**
  * The device's saved My Work, read while `wanted` (the live list is out of reach).
- * The one place the copy is bound to its owner: another user's is never returned.
+ * The one place the copy is bound to its owner: another user's is never returned
+ * once the signed-in user is known. Before that (a cold offline launch), the purge
+ * on sign-out and sign-in is what protects it.
  * `checked` goes true once storage has answered, with or without a copy.
  */
 export function useSavedMyWork(wanted: boolean): {
