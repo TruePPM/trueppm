@@ -1,7 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import type { HealthState } from '@/types';
-import type { PaginatedResponse } from '@/api/types';
 
 /**
  * A standalone (program-less) project as rendered in the Programs directory's
@@ -78,11 +77,7 @@ export function useUngroupedProjects(): UseQueryResult<UngroupedProject[]> {
   return useQuery({
     queryKey: ['projects', 'ungrouped'],
     queryFn: async () => {
-      const res = await apiClient.get<
-        PaginatedResponse<ApiUngroupedProject> | ApiUngroupedProject[]
-      >('/projects/?program__isnull=true');
-      const data = res.data;
-      const rows = Array.isArray(data) ? data : data.results;
+      const rows = await fetchAllPages<ApiUngroupedProject>('/projects/?program__isnull=true');
       return rows.map(mapUngrouped);
     },
   });

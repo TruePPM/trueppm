@@ -31,6 +31,7 @@ import {
 } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
 
 /**
@@ -190,12 +191,7 @@ export function useExternalItems(enabled = true) {
     retry: false,
     queryFn: async () => {
       try {
-        const res = await apiClient.get<ExternalWorkItem[] | { results?: ExternalWorkItem[] }>(
-          '/me/external-items/',
-        );
-        // The list view is paginated (`{count,results}`) but a caller could also
-        // receive a bare array from a stub — accept both shapes.
-        return Array.isArray(res.data) ? res.data : (res.data.results ?? []);
+        return await fetchAllPages<ExternalWorkItem>('/me/external-items/');
       } catch {
         return [];
       }

@@ -73,7 +73,7 @@ describe('useTaskComments', () => {
       wrapper: makeWrapper(newQc()),
     });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/comments/');
+    expect(getMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/comments/', { params: undefined });
     expect(result.current.comments).toHaveLength(1);
   });
 
@@ -336,9 +336,7 @@ describe('useReactToComment', () => {
         reactionId: 'r1',
       });
     });
-    expect(deleteMock).toHaveBeenCalledWith(
-      '/projects/p1/tasks/t1/comments/c1/reactions/r1/',
-    );
+    expect(deleteMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/comments/c1/reactions/r1/');
     expect(postMock).not.toHaveBeenCalled();
   });
 });

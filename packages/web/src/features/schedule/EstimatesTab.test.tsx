@@ -522,7 +522,9 @@ describe('EstimatesTab — velocity suggestion banner', () => {
     expect(screen.queryByLabelText(/Velocity calibration suggestion/i)).not.toBeInTheDocument();
     // The project read may fire (label resolution), but the suggestions
     // endpoint must never be hit for a non-admin.
-    expect(getMock).not.toHaveBeenCalledWith(expect.stringContaining('/velocity-suggestions/'));
+    expect(getMock).not.toHaveBeenCalledWith(expect.stringContaining('/velocity-suggestions/'), {
+      params: undefined,
+    });
   });
 
   it('renders the banner when a pending suggestion exists and user is admin', async () => {
@@ -561,7 +563,9 @@ describe('EstimatesTab — velocity suggestion banner', () => {
     );
     // The suggestions query fires (admin), but the banner stays absent.
     await waitFor(() =>
-      expect(getMock).toHaveBeenCalledWith(expect.stringContaining('/velocity-suggestions/')),
+      expect(getMock).toHaveBeenCalledWith(expect.stringContaining('/velocity-suggestions/'), {
+        params: undefined,
+      }),
     );
     expect(screen.queryByLabelText(/Velocity calibration suggestion/i)).not.toBeInTheDocument();
   });

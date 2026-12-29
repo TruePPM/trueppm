@@ -29,7 +29,7 @@ describe('useUngroupedProjects', () => {
     getMock.mockResolvedValue({ data: { results: [] } });
     const { result } = renderHook(() => useUngroupedProjects(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/projects/?program__isnull=true');
+    expect(getMock).toHaveBeenCalledWith('/projects/?program__isnull=true', { params: undefined });
   });
 
   it('maps server fields to the UngroupedProject shape', async () => {

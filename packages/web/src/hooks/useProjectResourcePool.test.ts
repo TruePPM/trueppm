@@ -105,7 +105,9 @@ beforeEach(() => {
 
 describe('useProjectResourcePool', () => {
   it('requests the pool scoped to the project and maps the wire rows', async () => {
-    getMock.mockResolvedValueOnce({ data: { count: 1, next: null, previous: null, results: [wire()] } });
+    getMock.mockResolvedValueOnce({
+      data: { count: 1, next: null, previous: null, results: [wire()] },
+    });
     const { result } = renderHook(() => useProjectResourcePool('p1'), {
       wrapper: makeWrapper(makeQC()),
     });
@@ -133,6 +135,20 @@ describe('useProjectResourcePool', () => {
         notes: '',
       },
     ]);
+  });
+
+  it('follows every page, so roster rows past the first are not dropped', async () => {
+    getMock
+      .mockResolvedValueOnce({
+        data: { next: 'http://x.test/api/v1/project-resources/?page=2', results: [wire()] },
+      })
+      .mockResolvedValueOnce({ data: { next: null, results: [wire({ id: 'pr51' })] } });
+    const { result } = renderHook(() => useProjectResourcePool('p1'), {
+      wrapper: makeWrapper(makeQC()),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.map((r) => r.id)).toEqual(['pr1', 'pr51']);
   });
 
   it('parses a non-null units_override into a number', async () => {

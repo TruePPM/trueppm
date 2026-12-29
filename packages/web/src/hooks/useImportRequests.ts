@@ -11,6 +11,7 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 // ---------------------------------------------------------------------------
@@ -59,8 +60,7 @@ export function useImportRequests(projectId: string | undefined) {
   return useQuery<ImportProvenanceRow[]>({
     queryKey: ['project-imports', projectId],
     queryFn: async () => {
-      const res = await apiClient.get<ListResponse>(`/projects/${projectId}/imports/`);
-      return res.data.results;
+      return fetchAllPages<ImportProvenanceRow>(`/projects/${projectId}/imports/`);
     },
     enabled: !!projectId,
   });

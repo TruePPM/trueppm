@@ -24,6 +24,9 @@ const deleteMock = vi.hoisted(() => vi.fn());
 vi.mock('@/api', () => ({
   apiClient: { get: getMock, post: postMock, patch: patchMock, delete: deleteMock },
 }));
+vi.mock('@/api/client', () => ({
+  apiClient: { get: getMock, post: postMock, patch: patchMock, delete: deleteMock },
+}));
 
 const PROJECT: IntegrationScope = { kind: 'project', id: 'p1' };
 const PROGRAM: IntegrationScope = { kind: 'program', id: 'pg1' };
@@ -88,7 +91,7 @@ describe('useWebhooks / useWebhookDeliveries', () => {
     getMock.mockResolvedValue(paginated([HOOK]));
     const { result } = renderHook(() => useWebhooks(PROGRAM), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/programs/pg1/webhooks/');
+    expect(getMock).toHaveBeenCalledWith('/programs/pg1/webhooks/', { params: undefined });
     expect(result.current.data).toEqual([HOOK]);
   });
 

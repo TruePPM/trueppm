@@ -91,7 +91,9 @@ describe('useTaskAttachments', () => {
       wrapper: makeWrapper(newQc()),
     });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/attachments/');
+    expect(getMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/attachments/', {
+      params: undefined,
+    });
     expect(result.current.attachments).toEqual([baseAttachment]);
   });
 

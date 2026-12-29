@@ -9,6 +9,9 @@ const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
 const deleteMock = vi.hoisted(() => vi.fn());
 vi.mock('@/api', () => ({ apiClient: { get: getMock, post: postMock, delete: deleteMock } }));
+vi.mock('@/api/client', () => ({
+  apiClient: { get: getMock, post: postMock, delete: deleteMock },
+}));
 
 const TOKEN: ApiToken = {
   id: 'tk1',
@@ -42,7 +45,7 @@ describe('useApiTokens', () => {
     getMock.mockResolvedValue({ data: { count: 1, next: null, previous: null, results: [TOKEN] } });
     const { result } = renderHook(() => useApiTokens({ kind: 'program', id: 'pg1' }), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual([TOKEN]));
-    expect(getMock).toHaveBeenCalledWith('/programs/pg1/api-tokens/');
+    expect(getMock).toHaveBeenCalledWith('/programs/pg1/api-tokens/', { params: undefined });
   });
 
   it('is idle without a scope or without an id', () => {

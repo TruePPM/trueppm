@@ -103,9 +103,11 @@ describe('useLabels', () => {
         ],
       },
     });
-    const { result } = renderHook(() => useLabels(PROJECT), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useLabels(PROJECT), {
+      wrapper: makeWrapper(freshClient()),
+    });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/labels/');
+    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/labels/', { params: undefined });
     expect(result.current.data).toEqual([
       { id: 'l1', name: 'Blocked', color: '#DC2626', position: 0, serverVersion: 3, taskCount: 7 },
       {
@@ -121,7 +123,9 @@ describe('useLabels', () => {
 
   it('returns an empty catalog for a project with no labels', async () => {
     getMock.mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } });
-    const { result } = renderHook(() => useLabels(PROJECT), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useLabels(PROJECT), {
+      wrapper: makeWrapper(freshClient()),
+    });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([]);
   });
@@ -137,7 +141,9 @@ describe('useLabels', () => {
 
   it('surfaces a failed catalog read as an error', async () => {
     getMock.mockRejectedValue(new Error('boom'));
-    const { result } = renderHook(() => useLabels(PROJECT), { wrapper: makeWrapper(freshClient()) });
+    const { result } = renderHook(() => useLabels(PROJECT), {
+      wrapper: makeWrapper(freshClient()),
+    });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.data).toBeUndefined();
   });
@@ -355,9 +361,7 @@ describe('useDetachLabel', () => {
     const before = [makeTask({ id: 't1', labels: [RED, BLUE] })];
     qc.setQueryData(TASKS_KEY, before);
     const { result } = renderHook(() => useDetachLabel(PROJECT), { wrapper: makeWrapper(qc) });
-    await expect(
-      result.current.mutateAsync({ taskId: 't1', labelId: RED.id }),
-    ).rejects.toThrow();
+    await expect(result.current.mutateAsync({ taskId: 't1', labelId: RED.id })).rejects.toThrow();
     expect(qc.getQueryData<Task[]>(TASKS_KEY)).toEqual(before);
   });
 
@@ -365,9 +369,7 @@ describe('useDetachLabel', () => {
     deleteMock.mockRejectedValue(new Error('500'));
     const qc = freshClient();
     const { result } = renderHook(() => useDetachLabel(PROJECT), { wrapper: makeWrapper(qc) });
-    await expect(
-      result.current.mutateAsync({ taskId: 't1', labelId: RED.id }),
-    ).rejects.toThrow();
+    await expect(result.current.mutateAsync({ taskId: 't1', labelId: RED.id })).rejects.toThrow();
     expect(qc.getQueryData<Task[]>(TASKS_KEY)).toBeUndefined();
   });
 

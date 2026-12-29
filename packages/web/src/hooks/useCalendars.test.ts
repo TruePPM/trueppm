@@ -42,7 +42,7 @@ describe('useCalendars', () => {
 
     await waitFor(() => expect(result.current.calendars).toHaveLength(2));
     expect(result.current.calendars.map((c) => c.id)).toEqual(['cal-a', 'cal-b']);
-    expect(getMock).toHaveBeenCalledWith('/calendars/');
+    expect(getMock).toHaveBeenCalledWith('/calendars/', { params: undefined });
   });
 
   it('accepts a bare array response (pagination opted out)', async () => {

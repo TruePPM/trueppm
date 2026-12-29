@@ -13,7 +13,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { Task, TaskLabel } from '@/types';
 
 /** A label catalog entry (domain shape). */
@@ -56,10 +56,8 @@ export function useLabels(projectId?: string) {
   return useQuery({
     queryKey: labelsKey(projectId),
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiLabel>>(
-        `/projects/${projectId}/labels/`,
-      );
-      return res.data.results.map(mapLabel);
+      const rows = await fetchAllPages<ApiLabel>(`/projects/${projectId}/labels/`);
+      return rows.map(mapLabel);
     },
     enabled: !!projectId,
   });

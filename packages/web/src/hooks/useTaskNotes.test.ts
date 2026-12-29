@@ -68,7 +68,7 @@ describe('useTaskNotes', () => {
       wrapper: makeWrapper(newQc()),
     });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/notes/');
+    expect(getMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/notes/', { params: undefined });
     expect(result.current.notes).toHaveLength(1);
     expect(result.current.notes[0].body).toBe('first note');
   });

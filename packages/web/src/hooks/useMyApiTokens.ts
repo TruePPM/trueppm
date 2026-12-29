@@ -13,7 +13,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { ApiTokenScope } from '@/hooks/useApiTokens';
 
 export type { ApiTokenScope } from '@/hooks/useApiTokens';
@@ -75,8 +75,7 @@ export function useMyApiTokens() {
   return useQuery<MyApiToken[], Error>({
     queryKey: TOKENS_KEY,
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<MyApiToken>>(BASE_PATH);
-      return res.data.results;
+      return fetchAllPages<MyApiToken>(BASE_PATH);
     },
     retry: false,
   });
