@@ -289,7 +289,7 @@ export function TaskDetailPage() {
               userRole={userRole}
               canEdit={canEdit}
             />
-            {foldPlanning && (
+            {foldPlanning && advancedSections.length > 0 && (
               <PlanningDisclosure
                 label="Advanced"
                 summary={advancedSections.map((s) => s.title).join(', ')}

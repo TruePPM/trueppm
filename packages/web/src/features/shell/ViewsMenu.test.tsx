@@ -33,6 +33,11 @@ vi.mock('@/hooks/useIterationLabel', () => ({
   useIterationLabel: vi.fn(() => ({ singular: 'Sprint', plural: 'Sprints' })),
 }));
 
+const badges = vi.hoisted(() => ({ isError: false }));
+vi.mock('@/hooks/useViewBadges', () => ({
+  useUpdateViewBadges: () => ({ mutate: vi.fn(), isPending: false, isError: badges.isError }),
+}));
+
 const mutate = vi.fn();
 vi.mock('@/hooks/useUpdateHiddenViews', () => ({
   useUpdateHiddenViews: vi.fn(() => ({ mutate })),
@@ -64,6 +69,14 @@ describe('ViewsMenu (ADR-0139)', () => {
       data: { id: 'proj-1', methodology: 'HYBRID', effective_methodology: 'HYBRID' },
       isLoading: false,
     });
+  });
+
+  it('says so when the badge setting cannot be saved', () => {
+    badges.isError = true;
+    renderWithRouter(<ViewsMenu />, { initialEntries: ['/projects/proj-1/board'] });
+    open();
+    expect(screen.getByRole('alert')).toHaveTextContent("That setting couldn't be saved.");
+    badges.isError = false;
   });
 
   it('renders nothing off a project route', () => {

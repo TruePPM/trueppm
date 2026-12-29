@@ -488,7 +488,8 @@ the what-if in the task drawer on the Schedule for the amount. The count will fo
 recalculation.
 
 Schedulers, Project Managers and Project Admins will see the badge. Team Members and Viewers
-will not. On the redesigned board the badge will be hidden in compact cards and when card
+will not. The two boards will differ on compact cards: the current board will still show the
+badge there, and the redesigned board will hide it, both in compact cards and when card
 fields are off.
 
 ## Readiness states
