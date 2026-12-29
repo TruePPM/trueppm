@@ -87,6 +87,79 @@ function modalTitle(created: boolean, isEdit: boolean): string {
   return isEdit ? 'Edit webhook' : 'New webhook';
 }
 
+/**
+ * Whether the form differs from what is saved (web-rule 217). Events compare as a set:
+ * the same count with a different member is still a change.
+ */
+function isFormDirty(
+  webhook: ApiWebhook | undefined,
+  form: {
+    url: string;
+    format: string;
+    secret: string;
+    generateSecret: boolean;
+    events: Set<string>;
+  },
+): boolean {
+  const savedEvents = webhook?.events ?? [];
+  return (
+    form.url !== (webhook?.url ?? '') ||
+    form.format !== (webhook?.format ?? 'slack') ||
+    form.secret !== '' ||
+    form.generateSecret !== !webhook ||
+    form.events.size !== savedEvents.length ||
+    savedEvents.some((id) => !form.events.has(id))
+  );
+}
+
+/** Signing secret input, with the generate-on-create opt-out (invariant 2 above). */
+function SigningSecretField({
+  isEdit,
+  secret,
+  onSecretChange,
+  generateSecret,
+  onGenerateSecretChange,
+}: {
+  isEdit: boolean;
+  secret: string;
+  onSecretChange: (value: string) => void;
+  generateSecret: boolean;
+  onGenerateSecretChange: (value: boolean) => void;
+}) {
+  return (
+    <div>
+      <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
+        {isEdit ? 'Signing secret (leave blank to keep current)' : 'Signing secret'}
+      </div>
+      {!isEdit && (
+        <label className="flex items-center gap-2 text-[12px] text-neutral-text-primary mb-1.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={generateSecret}
+            onChange={(e) => onGenerateSecretChange(e.target.checked)}
+            className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+          />
+          Generate a secret for me (recommended — 256 bits, shown once)
+        </label>
+      )}
+      {!(generateSecret && !isEdit) && (
+        <input
+          type="text"
+          value={secret}
+          onChange={(e) => onSecretChange(e.target.value)}
+          placeholder={isEdit ? '••••••••  (unchanged)' : 'whsec_…'}
+          aria-label="Signing secret"
+          className="tppm-mono w-full h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+        />
+      )}
+      <span className="block text-[11px] text-neutral-text-secondary mt-1">
+        HMAC-SHA256 of the timestamp and body. Minimum {MIN_SECRET_LENGTH} characters. Verify before
+        trusting payloads.
+      </span>
+    </div>
+  );
+}
+
 export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: WebhookEditorModalProps) {
   const isEdit = !!webhook;
   const [url, setUrl] = useState(webhook?.url ?? '');
@@ -114,15 +187,8 @@ export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: Webhook
 
   // Web-rule 217: an edit with nothing changed cannot be saved, and dismissing a
   // changed form asks first. Never dirty in the reveal phase, which has its own gate.
-  const savedEvents = webhook?.events ?? [];
   const dirty =
-    createdSecret === null &&
-    (url !== (webhook?.url ?? '') ||
-      format !== (webhook?.format ?? 'slack') ||
-      secret !== '' ||
-      generateSecret !== !isEdit ||
-      events.size !== savedEvents.length ||
-      savedEvents.some((id) => !events.has(id)));
+    createdSecret === null && isFormDirty(webhook, { url, format, secret, generateSecret, events });
   const { requestClose, guardOpen, keepEditing, discard } = useUnsavedChangesGuard({
     dirty,
     onClose,
@@ -289,36 +355,13 @@ export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: Webhook
                     </div>
                   </Field>
 
-                  <div>
-                    <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
-                      {isEdit ? 'Signing secret (leave blank to keep current)' : 'Signing secret'}
-                    </div>
-                    {!isEdit && (
-                      <label className="flex items-center gap-2 text-[12px] text-neutral-text-primary mb-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={generateSecret}
-                          onChange={(e) => setGenerateSecret(e.target.checked)}
-                          className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                        />
-                        Generate a secret for me (recommended — 256 bits, shown once)
-                      </label>
-                    )}
-                    {!(generateSecret && !isEdit) && (
-                      <input
-                        type="text"
-                        value={secret}
-                        onChange={(e) => setSecret(e.target.value)}
-                        placeholder={isEdit ? '••••••••  (unchanged)' : 'whsec_…'}
-                        aria-label="Signing secret"
-                        className="tppm-mono w-full h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                      />
-                    )}
-                    <span className="block text-[11px] text-neutral-text-secondary mt-1">
-                      HMAC-SHA256 of the timestamp and body. Minimum {MIN_SECRET_LENGTH} characters.
-                      Verify before trusting payloads.
-                    </span>
-                  </div>
+                  <SigningSecretField
+                    isEdit={isEdit}
+                    secret={secret}
+                    onSecretChange={setSecret}
+                    generateSecret={generateSecret}
+                    onGenerateSecretChange={setGenerateSecret}
+                  />
 
                   <div>
                     <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
