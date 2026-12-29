@@ -25,9 +25,12 @@ def view_badge_facts(
     """The sprint, board and schedule facts one project's tabs can badge.
 
     The sprint's day is calendar position and visible to any member. Its trend is
-    points burned against the ideal line, so it follows the ``velocity`` signal
-    ceiling (ADR-0104): a caller below it gets ``trend_points: null``, the same
-    answer as "nothing to measure yet", so the badge cannot reveal which it is.
+    points burned against the ideal line, and it is held to the ``velocity`` signal
+    ceiling: a caller below it gets ``trend_points: null``, the same answer as
+    "nothing to measure yet", so the badge cannot reveal which it is. This is
+    deliberately stricter than ADR-0104 requires, which does not treat burn charts
+    as a governed signal; a pace verdict on a tab is close enough to velocity to
+    gate it anyway.
     """
     today = project_today(project)
 

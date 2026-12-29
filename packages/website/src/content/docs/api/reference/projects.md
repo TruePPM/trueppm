@@ -153,6 +153,30 @@ the band without a report comes from the task counts. In 0.4,
 endpoint after a run that refreshed only the cache.
 :::
 
+#### View badges
+
+:::note[Ships in 0.5]
+`?view_badges=true`, the `view_badges` object and the `view_badges` profile preference
+ship in 0.5.
+:::
+
+Add `?view_badges=true` and the response will also carry a `view_badges` object, the facts
+behind the [live-state badges on view tabs](/features/interface/#live-state-badges-on-view-tabs).
+Without the parameter the key is absent.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sprint` | `object \| null` | The active sprint, `null` when none is active. With more than one, the one that finishes first |
+| `sprint.day` | `integer` | Calendar day within the sprint, held between 1 and `total` |
+| `sprint.total` | `integer` | Sprint length in calendar days, both ends included |
+| `sprint.trend_points` | `integer \| null` | Points ahead (positive) or behind (negative) the ideal line. `null` when there is no burn snapshot or no committed points yet, or when the velocity signal privacy excludes you. The two cases look the same on purpose |
+| `wip_over` | `boolean` | A board column or lane is over its WIP limit |
+| `critical_overdue_count` | `integer` | Incomplete critical leaf tasks past their early finish date |
+
+The badges are a per-user preference, off by default. `GET /api/v1/auth/me/` returns it as
+`view_badges`, and `PATCH /api/v1/auth/me/profile/` with `{"view_badges": true}` turns it on.
+The preference decides only what the web app shows: the query parameter works either way.
+
 #### Read `health_band`, do not re-derive it
 
 `health_band` is the project's health. From 0.5 the server will decide it in this order:
