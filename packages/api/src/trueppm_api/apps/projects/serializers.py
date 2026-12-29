@@ -17899,7 +17899,8 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
     over_allocated_count = serializers.IntegerField(
         read_only=True,
         help_text=(
-            "People whose load on this project is over 100% in at least one week of the "
+            "Resources (people, and any AI agent, machine or crew) whose load on this "
+            "project is over 100% in at least one week of the "
             "8 weeks from this Monday, as the resource heat map computes it: booked "
             "hours divided by hours per day times the project roster's units override "
             "(default units when none) times the working days of the person's calendar "

@@ -9,13 +9,14 @@ from typing import TYPE_CHECKING, Any
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role
-from trueppm_api.apps.projects.models import ApiToken
+from trueppm_api.apps.projects.models import ApiToken, TaskStatus
 from trueppm_api.apps.resources.allocation_views import CeilingCheckSerializer
 from trueppm_api.apps.resources.capacity import (
     BaselineAccess,
@@ -84,6 +85,33 @@ def _reinterpreted_overrides(resource: Resource) -> QuerySet[ProjectResource]:
     return ProjectResource.objects.filter(resource=resource, units_override__isnull=False).exclude(
         units_override__in=[Decimal("0"), Decimal("1")]
     )
+
+
+def _current_work(resource: Resource) -> tuple[int, int]:
+    """Bookings that have not ended and assignments on unfinished tasks, as two counts.
+
+    Finished history is left out on purpose: nobody can remove it, so counting it would
+    make the kind permanent. Work in a deleted project is left out for the same reason.
+    Counts only, because the caller may not be able to see every project behind them.
+    """
+    bookings = (
+        ProjectResource.objects.filter(
+            resource=resource,
+            is_deleted=False,
+            project__is_deleted=False,
+            share_pct__isnull=False,
+        )
+        .exclude(share_end__lt=timezone.localdate())
+        .count()
+    )
+    assignments = (
+        TaskResource.objects.filter(
+            resource=resource, task__is_deleted=False, task__project__is_deleted=False
+        )
+        .exclude(task__status=TaskStatus.COMPLETE)
+        .count()
+    )
+    return bookings, assignments
 
 
 class SkillSerializer(serializers.ModelSerializer[Skill]):
@@ -549,7 +577,9 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
                 )
 
         if stored is not None and crossed and "resource_kind" not in errors:
-            refusal = self._roster_override_refusal(stored, kind)
+            refusal = self._roster_override_refusal(stored, kind) or self._current_work_refusal(
+                stored
+            )
             if refusal is not None:
                 errors["resource_kind"] = refusal
 
@@ -622,6 +652,34 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             f"A project roster holds {row.units_override} for this resource, which would "
             "change meaning. Clear or change that project's override first.",
             code=error.code if error else "capacity_not_restated",
+        )
+
+    @staticmethod
+    def _current_work_refusal(stored: Resource) -> ErrorDetail | None:
+        """Refuse a kind change that would reinterpret work already planned.
+
+        A 60% booking is a share of a person's week but 0.6 of one task at once, so the
+        same row would silently mean something else. Runs after the row lock taken in
+        :meth:`_roster_override_refusal`; writers of bookings and assignments hold the row
+        too (:func:`~trueppm_api.apps.resources.services.hold_resources`), so one that
+        started first is counted here.
+        """
+        bookings, assignments = _current_work(stored)
+        found = [
+            f"{count} {noun}{'' if count == 1 else 's'}"
+            for count, noun in (
+                (bookings, "current booking"),
+                (assignments, "assignment"),
+            )
+            if count
+        ]
+        if not found:
+            return None
+        where = " on unfinished tasks" if assignments else ""
+        return ErrorDetail(
+            f"This resource has {' and '.join(found)}{where}, which would change meaning. "
+            "Remove them first.",
+            code="resource_has_current_work",
         )
 
     def update(self, instance: Resource, validated_data: dict[str, Any]) -> Resource:

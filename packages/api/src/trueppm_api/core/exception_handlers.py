@@ -115,6 +115,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "phase_status_rollup_locked",
         "program_schedule_too_large",
         "reaction_unsupported_emoji",
+        "resource_has_current_work",
         "resource_has_rate",
         "resource_is_reviewer",
         "resource_linked_to_user",

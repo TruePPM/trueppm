@@ -102503,7 +102503,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People whose load is over 100% in at least one week of the range, or who have work booked in a week with no capacity."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load is over 100% in at least one week of the range, or that have work booked in a week with no capacity."
                     }
                 },
                 "required": [
@@ -111689,7 +111689,7 @@
                     "over_allocated_count": {
                         "type": "integer",
                         "readOnly": true,
-                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",

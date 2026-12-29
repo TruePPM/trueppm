@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Collection
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, NamedTuple
+
+from django.db import connection
 
 from trueppm_api.apps.access.models import ProjectMembership
 from trueppm_api.apps.projects.models import Project, TaskActivityEvent, TaskActivityEventType
@@ -412,6 +415,22 @@ def lock_assignment_tasks(task_ids: Collection[Any]) -> None:
     )
 
 
+def hold_resources(resource_ids: Collection[Any]) -> None:
+    """Pin resources until commit, before writing an assignment to them.
+
+    A kind change locks the resource, then refuses if it still has work. The foreign key
+    alone would not make it wait for an assignment being written now: Django defers that
+    check to COMMIT, so the change would count too early and miss the row. ``KEY SHARE`` is
+    the lock the check takes anyway, only sooner. It waits for a kind change and never for
+    another assignment, which ``select_for_update`` would.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM resources_resource WHERE id = ANY(%s) ORDER BY id FOR KEY SHARE",
+            [sorted({uuid.UUID(str(rid)) for rid in resource_ids})],
+        )
+
+
 def remove_task_owners(task: Task, resource_ids: Collection[Any], *, actor: Any) -> int:
     """Remove assignments from one task — the reverse of :func:`apply_task_owners`.
 
@@ -493,9 +512,10 @@ def apply_task_owners(
     row that must commit or roll back with the assignment).
 
     **In-transaction cost is constant in the number of owners, not linear (#3575).** At
-    most five statements for any payload size: one read of the task's existing
-    assignment rows, one upsert of the rows that changed, one read of the roster, one
-    insert of the missing roster rows, one insert of the audit rows. The previous
+    most six statements for any payload size: one read of the task's existing
+    assignment rows, one hold on the resources being assigned, one upsert of the rows
+    that changed, one read of the roster, one insert of the missing roster rows, one
+    insert of the audit rows. The previous
     per-owner loop cost roughly six statements *each* (a redundant ``.first()`` probe
     whose only job was to read ``prior.units``, ``update_or_create``'s savepoint +
     ``SELECT … FOR UPDATE`` + write, a ``get_or_create`` roster probe, and an audit
@@ -570,6 +590,7 @@ def apply_task_owners(
     plan = _plan_owner_writes(task, owners, actor)
 
     if plan.upserts:
+        hold_resources([row.resource_id for row in plan.upserts])
         # One statement for new rows and re-allocations alike. ``TaskResource`` is a
         # plain ``models.Model`` — no ``server_version``, no ``HistoricalRecords``, and
         # no signal receiver anywhere in the codebase — so bypassing ``save()`` here

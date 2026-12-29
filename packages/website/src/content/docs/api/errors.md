@@ -462,6 +462,7 @@ When one request trips several of these, `code` names the first.
 | `usage_ceiling_incomplete` | `400` | Ships in 0.5. `usage_ceiling` and `usage_ceiling_unit` go together |
 | `reviewer_not_a_person` | `400` | Ships in 0.5. The named `reviewer` is not a person, or is the resource itself |
 | `resource_is_reviewer` | `400` | Ships in 0.5. A person who reviews another resource cannot change kind |
+| `resource_has_current_work` | `400` | Ships in 0.5. The resource has a booking that has not ended or an assignment on an unfinished task, which a change between a person and another kind would reinterpret; remove them first ([Changing the kind](/api/reference/resources/#changing-the-kind)) |
 | `resource_linked_to_user` | `400` | Ships in 0.5. A person linked to a user account cannot change kind; unlink it first |
 | `resource_has_rate` | `400` | Ships in 0.5. A person with an hourly rate cannot change kind; clear the rate first |
 | `agent_requires_session` | `400` | Ships in 0.5. An API token cannot set a resource's `agent` |

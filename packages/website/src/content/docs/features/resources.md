@@ -87,8 +87,11 @@ Resource kinds ship in 0.5. In the current release every resource is treated as 
 :::
 
 In 0.5 a resource will have a **kind**: person, AI agent, machine or crew. Resources you
-already have will stay people until a workspace Admin changes them. The other three kinds are
-described by what they can finish, not by hours:
+already have will stay people. A workspace Admin will be able to change the kind of an
+existing resource through the API only; no screen offers it. The change will be refused while
+the resource has a current booking or an assignment on an unfinished task
+([Changing the kind](/api/reference/resources/#changing-the-kind)). The other three kinds
+are described by what they can finish, not by hours:
 
 - **Throughput**: units finished per working day at 100%.
 - **Concurrency**: tasks in progress at once. This is the resource's max units, so three tasks
@@ -543,7 +546,8 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
   Time off on their calendar removes that day's capacity.
 - Cells are banded **<40 · 40–59 · 60–79 · 80–100 · ▲ 101–115 · ▲ >115** percent.
   Over-allocated cells carry a **▲** as well as a color, and a line above the grid
-  says how many people are over capacity in the range.
+  says how many resources are over capacity in the range. That count will include AI agents,
+  machines and crews from 0.5.
 - A week with no capacity (all of it time off, or 0% availability) shows a dash, not 0%.
   If work is booked in it, it is over-allocated and carries the **▲**, and the **≈** when
   that work is an estimate.

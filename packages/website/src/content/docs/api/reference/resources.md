@@ -95,14 +95,42 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
   `agent_name` are returned to a workspace Admin in a signed-in session, not to an API token.
   Otherwise the keys are omitted.
 - **Writing** needs workspace Admin.
-- **Changing the kind** is refused while the resource has a user account, a rate, or reviews
-  another resource, and when it would leave a field on a kind it does not apply to. Send
-  `null` for each field to give up. The codes are in [Errors](/api/errors/).
 - A non-human resource takes no user account and no hourly rate.
 - A roster `units_override` for one is a whole number of tasks at once on that project, `0`
-  or more. A kind change is refused while a roster holds an override other than `0` or `1`,
-  because it would read differently afterwards. Removed roster rows lose such an override.
+  or more.
 - `GET /api/v1/resources/?resource_kind=person` returns one kind.
+
+#### Changing the kind
+
+`PATCH /api/v1/resources/{id}/` with a new `resource_kind`, workspace Admin only. No screen
+offers it. The change returns `400`, with the reason on the field and a code from
+[Errors](/api/errors/), in these cases:
+
+- It would leave a field on a kind it does not apply to. Send `null` for each field to give up.
+- A person has a user account or a rate, or reviews another resource.
+
+Between a person and any other kind, capacity numbers change meaning: 60% of a person's week
+would become 0.6 of one task at once. So that change is also refused when:
+
+- `max_units` is not `1.00` and the request does not send it, or `concurrency`, again.
+- A roster holds a `units_override` other than `0` or `1`. Removed roster rows lose such an
+  override instead.
+- The resource has **current work**: a booking that has not ended, or an assignment on a task
+  that is not complete (`resource_has_current_work`). Remove them first. The message gives
+  counts and names no project or task, because you may not be able to see them all.
+
+```json
+{
+  "resource_kind": [
+    "This resource has 1 current booking and 2 assignments on unfinished tasks, which would change meaning. Remove them first."
+  ],
+  "code": "resource_has_current_work"
+}
+```
+
+Ended bookings, completed tasks, and anything in a deleted project do not block the change.
+They are kept as entered and read in the new unit afterwards. A change between two non-human
+kinds is not refused for current work.
 
 `resource_kind` is also on each row of the roster load, resource allocation, utilization, heat
 map, people load and program contention reads. Roster load carries `review` as well.

@@ -93,6 +93,7 @@ from trueppm_api.apps.resources.services import (
     ResourceLinkRefused,
     announce_assignment,
     ensure_project_resource,
+    hold_resources,
     lock_assignment_tasks,
     record_assignment_event,
     resolve_task_assignee,
@@ -2027,6 +2028,8 @@ class TaskResourceViewSet(
         if task:
             lock_assignment_tasks([task.pk])
         overage = self._ceiling_overage(serializer)
+        target = serializer.validated_data.get("resource", serializer.instance)
+        hold_resources([target.resource_id if isinstance(target, TaskResource) else target.pk])
         obj = serializer.save()
         project_id = str(obj.task.project_id)
         task_id = str(obj.task.pk)
@@ -2116,6 +2119,8 @@ class TaskResourceViewSet(
         old_units = pre.units if pre is not None else None
 
         overage = self._ceiling_overage(serializer)
+        target = serializer.validated_data.get("resource", serializer.instance)
+        hold_resources([target.resource_id if isinstance(target, TaskResource) else target.pk])
         obj = serializer.save()
         project_id = str(obj.task.project_id)
         task_id = str(obj.task.pk)

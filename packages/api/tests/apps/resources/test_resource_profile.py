@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import threading
+import time
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -36,6 +38,7 @@ from trueppm_api.apps.resources.models import (
 )
 from trueppm_api.apps.resources.profile import linkable_agents, review_limit
 from trueppm_api.apps.resources.profile_rules import KIND_LABELS
+from trueppm_api.apps.resources.services import apply_task_owners
 from trueppm_api.apps.timetracking.models import TimeEntry
 from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
 
@@ -654,6 +657,154 @@ def test_a_removed_roster_row_loses_its_override_with_the_kind(admin: Any, roste
     assert changed.status_code == 200, changed.data
     row.refresh_from_db()
     assert row.units_override is None
+
+
+def _book(project: Project, resource: Resource, *, ends_in: int, **extra: Any) -> ProjectResource:
+    today = timezone.localdate()
+    return ProjectResource.objects.create(
+        project=project,
+        resource=resource,
+        share_pct=60,
+        share_start=today - datetime.timedelta(days=30),
+        share_end=today + datetime.timedelta(days=ends_in),
+        **extra,
+    )
+
+
+def _assign(project: Project, resource: Resource, **task: Any) -> TaskResource:
+    row = Task.objects.create(project=project, name="Secret plan", duration=1, **task)
+    return TaskResource.objects.create(task=row, resource=resource, units=Decimal("0.50"))
+
+
+def _change_kind(user: Any, resource: Resource, to: str) -> Any:
+    return _client(user).patch(f"{URL}{resource.pk}/", {"resource_kind": to}, format="json")
+
+
+@pytest.mark.parametrize(("kind", "to"), [("person", "machine"), ("machine", "person")])
+@pytest.mark.parametrize("ends_in", [0, 30])
+def test_a_kind_change_is_refused_while_a_booking_is_current(
+    admin: Any, rostered: Any, kind: str, to: str, ends_in: int
+) -> None:
+    resource = Resource.objects.create(name="Rig", resource_kind=kind)
+    booking = _book(rostered, resource, ends_in=ends_in)
+    refused = _change_kind(admin, resource, to)
+    assert refused.status_code == 400
+    assert _codes(refused, "resource_kind") == ["resource_has_current_work"]
+    message = str(refused.data["resource_kind"][0])
+    assert "1 current booking, which" in message
+    assert rostered.name not in message
+    resource.refresh_from_db()
+    assert resource.resource_kind == kind
+    booking.share_pct = booking.share_start = booking.share_end = None
+    booking.save()
+    assert _change_kind(admin, resource, to).status_code == 200
+
+
+@pytest.mark.parametrize(("kind", "to"), [("person", "machine"), ("machine", "person")])
+def test_a_kind_change_is_refused_while_a_task_is_unfinished(
+    admin: Any, rostered: Any, kind: str, to: str
+) -> None:
+    resource = Resource.objects.create(name="Rig", resource_kind=kind)
+    rows = [_assign(rostered, resource), _assign(rostered, resource, status="IN_PROGRESS")]
+    _book(rostered, resource, ends_in=5)
+    refused = _change_kind(admin, resource, to)
+    assert refused.status_code == 400
+    assert _codes(refused, "resource_kind") == ["resource_has_current_work"]
+    message = str(refused.data["resource_kind"][0])
+    assert "1 current booking and 2 assignments on unfinished tasks" in message
+    assert "Secret plan" not in message
+    ProjectResource.objects.filter(resource=resource).update(share_pct=None)
+    for row in rows:
+        row.delete()
+    assert _change_kind(admin, resource, to).status_code == 200
+
+
+def test_finished_history_does_not_block_a_kind_change(admin: Any, rostered: Any) -> None:
+    person = Resource.objects.create(name="Sam")
+    _book(rostered, person, ends_in=-1)
+    _assign(rostered, person, status="COMPLETE")
+    _assign(rostered, person, is_deleted=True)
+    gone = Project.objects.create(
+        name="Gone", start_date=rostered.start_date, calendar=rostered.calendar, is_deleted=True
+    )
+    _book(gone, person, ends_in=30)
+    _assign(gone, person)
+    removed = Project.objects.create(
+        name="Left", start_date=rostered.start_date, calendar=rostered.calendar
+    )
+    _book(removed, person, ends_in=30, is_deleted=True)
+    changed = _change_kind(admin, person, "machine")
+    assert changed.status_code == 200, changed.data
+
+
+def test_a_change_between_non_human_kinds_keeps_its_work(admin: Any, rostered: Any) -> None:
+    rig = Resource.objects.create(name="Rig", resource_kind="machine")
+    _book(rostered, rig, ends_in=30)
+    _assign(rostered, rig)
+    assert _change_kind(admin, rig, "crew").status_code == 200
+    # Nor does current work block an edit that leaves the kind alone.
+    assert _change_kind(admin, rig, "crew").status_code == 200
+
+
+def test_who_may_change_the_kind_is_unchanged(rostered: Any) -> None:
+    """A caller who may not write is refused before the count of work is computed."""
+    outsider = User.objects.create_user(username="outsider", password="pw")
+    person = Resource.objects.create(name="Sam")
+    _book(rostered, person, ends_in=30)
+    refused = _change_kind(outsider, person, "machine")
+    assert refused.status_code == 403
+    assert "booking" not in str(refused.data)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("path", ["assignment", "owners"])
+def test_a_kind_change_waits_for_an_assignment_being_written(
+    admin: Any, rostered: Any, path: str
+) -> None:
+    """The foreign key check runs only at COMMIT, so the writer has to hold the row."""
+    client = _scheduler(admin, rostered)
+    person = Resource.objects.create(name="Sam")
+    ProjectResource.objects.create(project=rostered, resource=person)
+    task = Task.objects.create(project=rostered, name="Build", duration=1)
+    written = threading.Event()
+    statuses: list[int] = []
+
+    def _blocked() -> bool:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM pg_stat_activity "
+                "WHERE wait_event_type = 'Lock' AND datname = current_database()"
+            )
+            return bool(cursor.fetchone()[0])
+
+    def _write() -> None:
+        try:
+            with transaction.atomic():
+                if path == "assignment":
+                    body = {"task": str(task.pk), "resource": str(person.pk), "units": "0.50"}
+                    resp = client.post("/api/v1/task-resources/", body, format="json")
+                    statuses.append(resp.status_code)
+                else:
+                    apply_task_owners(
+                        task, [{"resource": person, "units": Decimal("0.50")}], actor=None
+                    )
+                    statuses.append(201)
+                written.set()
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not _blocked():
+                    time.sleep(0.02)
+        finally:
+            written.set()
+            connections.close_all()
+
+    writer = threading.Thread(target=_write)
+    writer.start()
+    assert written.wait(10)
+    refused = _change_kind(admin, person, "machine")
+    writer.join(10)
+    assert statuses == [201]
+    assert refused.status_code == 400, refused.data
+    assert _codes(refused, "resource_kind") == ["resource_has_current_work"]
 
 
 def test_a_person_cannot_become_its_own_reviewer(admin: Any) -> None:

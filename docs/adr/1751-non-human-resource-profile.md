@@ -55,6 +55,29 @@ would give `max_units` a new meaning must send it again. A roster `units_overrid
 non-human is a whole number too, and a kind change is refused while a live roster holds an
 override that would read differently (anything but 0 or 1).
 
+### Changing the kind while work is planned
+
+**A change between a person and a non-human is refused while the resource has current work**
+(decided by the maintainer, 2026-12-29). Otherwise a 60% booking stays 60 but turns from 60%
+of a person's week into 0.6 of one task at once, and every load figure moves with no one
+having changed the plan. The refusal is a 400 on `resource_kind`, code
+`resource_has_current_work`, and says to remove the work first. It gives counts only, because
+the Admin may not be able to see every project behind them.
+
+- **Current** means a live roster row whose booked share (`share_pct`) has not ended, or an
+  assignment on a task that is not deleted and not complete. Archived projects count, as they
+  do in the load reads. Work in a deleted project does not.
+- **Finished history does not block**, because nobody can remove it and the kind would become
+  permanent. It is not converted. A past 60% booking then reads as 0.6 of a task at once, so
+  load figures for past weeks are in the new unit.
+- A change between two non-human kinds is allowed: both read capacity as tasks at once.
+- **Concurrent writes.** The kind change locks the resource row. A booking takes the same
+  lock, and an assignment written through the API holds the row until it commits
+  (`hold_resources`). One that started first is therefore counted. One that waited behind the
+  change is saved against the new kind, like a request sent a moment later. Three things can
+  still slip past: an import or sample load in progress, a completed task reopened, and a
+  deleted task or project restored. Their assignments then read in the new unit.
+
 ### Who reads what
 
 | Data | Readers |
@@ -117,3 +140,5 @@ were decided first. On acceptance the maintainer also decided:
 3. The issue's "budget cliff" is named `usage_ceiling`.
 4. A cost rate on a non-human resource is refused, superseding that part of ADR-1324.
 5. Seed schema 2.3 leaves out the reviewer and the agent.
+6. Changing a person to a non-human, or back, is refused while the resource has current
+   bookings or task assignments.
