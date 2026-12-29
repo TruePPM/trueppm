@@ -335,6 +335,29 @@ def test_member_cannot_create_phase(member_client, project):
 
 
 @pytest.mark.django_db
+def test_member_creates_root_rows_through_task_and_bulk_endpoints(member_client, project):
+    """The other two floors on the same rows (#2748, ADR-0773): a root-level task is a
+    phase, and a Member may create one here though ``/phases/`` refuses them above."""
+    single = member_client.post(
+        "/api/v1/tasks/",
+        data={"project": str(project.pk), "name": "Via tasks", "duration": 1},
+        format="json",
+    )
+    assert single.status_code == 201, single.data
+    batch = member_client.post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        data={"operations": [{"op": "create", "data": {"name": "Via bulk", "duration": 1}}]},
+        format="json",
+    )
+    assert batch.status_code == 207, batch.data
+    assert batch.data["rejected"] == []
+
+    paths = Task.objects.filter(project=project).values_list("wbs_path", flat=True)
+    assert len(paths) == 2
+    assert all(path and "." not in str(path) for path in paths)
+
+
+@pytest.mark.django_db
 def test_scheduler_cannot_create_phase(scheduler_client, project):
     """A SCHEDULER cannot create a phase — Admin only (matches Baseline create)."""
     resp = scheduler_client.post(

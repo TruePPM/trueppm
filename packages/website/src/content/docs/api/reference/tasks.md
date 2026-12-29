@@ -125,6 +125,14 @@ band (ordinals 200–299)** — the same rule the batch endpoint enforces. Read
 Resource Manager sits *above* Team Member in the role order and is nonetheless
 refused task content, so `role >= Member` gets exactly that role wrong.
 
+A task created with no parent is a root-level row, which is also what the Board and
+Schedule treat as a [phase](/administration/project-settings/#workflow--fields). The
+two ways of creating one have different floors, on purpose. `POST /api/v1/tasks/` and
+`POST /api/v1/projects/{id}/tasks/bulk/` accept the authoring floor above, so a Team
+Member can create a root-level row. `POST /api/v1/projects/{id}/phases/`, the endpoint
+behind the Workflow settings page, requires **Project Manager** or above. Do not treat
+the phases endpoint's floor as a limit on who can add root-level rows.
+
 ### Placement on create
 
 A task's position in the WBS is **server-derived**. `wbs_path` is read-only on every
