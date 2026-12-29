@@ -38,6 +38,7 @@ from django.db.models.functions import Upper
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import ProjectMembership
+from trueppm_api.apps.access.services import clear_revocation
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
     AuditEventType,
@@ -656,9 +657,7 @@ def _reconcile_pair(
     elif existing.is_deleted:
         # Resurrect a previously-removed row as group-derived (the unique constraint on
         # (project, user) means we cannot insert a second row).
-        existing.is_deleted = False
-        existing.deleted_version = None
-        existing.deleted_at = None
+        clear_revocation(existing)
         existing.role = confer_role
         existing.source_group_id = src_group_id
         existing.role_changed_at = now

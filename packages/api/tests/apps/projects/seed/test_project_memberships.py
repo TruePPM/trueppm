@@ -24,6 +24,7 @@ from django.contrib.auth import get_user_model
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Project
 from trueppm_api.apps.projects.seed import import_seed
+from trueppm_api.apps.projects.seed.importer import _grant_seed_project_membership
 from trueppm_api.apps.projects.seed.validation import SeedValidationError, validate_seed
 
 pytestmark = pytest.mark.django_db
@@ -202,6 +203,30 @@ def test_re_import_revives_a_revoked_program_membership(owner: Any) -> None:
     # Recorded as a revive: readers use this to tell "came back" from "never left".
     assert revived.reinstated_at is not None
     assert ProgramMembership.objects.filter(program=program, user=ada).count() == 1
+
+
+def test_re_import_records_a_revoked_project_membership_as_reinstated(owner: Any) -> None:
+    """``reinstated_at`` is null only for a membership that never lapsed."""
+    program = import_seed(_seed(), owner=owner, create_users=True)
+    project = program.projects.get()
+    ada = User.objects.get(username="mem-ada")
+    pm = ProjectMembership.objects.get(project=project, user=ada)
+    assert pm.reinstated_at is None
+
+    # A grant over a live row is not a revive.
+    _grant_seed_project_membership(project, ada, pm.role)
+    pm.refresh_from_db()
+    assert pm.reinstated_at is None
+
+    pm.soft_delete()
+    _grant_seed_project_membership(project, ada, pm.role)
+
+    revived = ProjectMembership.objects.get(pk=pm.pk)
+    assert revived.is_deleted is False
+    assert revived.deleted_at is None
+    assert revived.deleted_version is None
+    assert revived.reinstated_at is not None
+    assert ProjectMembership.objects.filter(project=project, user=ada).count() == 1
 
 
 # --- the interactive demo's published account (#3925, ADR-1197 D5) -------------

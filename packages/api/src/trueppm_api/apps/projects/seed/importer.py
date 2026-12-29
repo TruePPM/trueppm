@@ -49,7 +49,7 @@ from django.utils import timezone
 from simple_history.utils import bulk_create_with_history
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.access.services import create_program
+from trueppm_api.apps.access.services import clear_revocation, create_program
 from trueppm_api.apps.projects.models import (
     AcceptanceCriterion,
     BacklogItem,
@@ -338,6 +338,13 @@ def _grant_seed_project_membership(project: Project, user: Any, role: Any) -> No
     inside the grace window an offline client relies on. ``source_group`` is
     cleared because a seed grant is a direct grant (see the program-side path).
     """
+    revoked = ProjectMembership.objects.filter(project=project, user=user, is_deleted=True).first()
+    if revoked is not None:
+        clear_revocation(revoked)
+        revoked.role = role
+        revoked.source_group = None
+        revoked.save()
+        return
     ProjectMembership.objects.update_or_create(
         project=project,
         user=user,
@@ -1497,25 +1504,23 @@ class _SeedImporter:
             role = _ROLE_BY_NAME.get(account.get("role", ""))
             if user is None or role is None or user == self.owner:
                 continue  # owner already has OWNER from create_program
-            # is_deleted/deleted_version are in the defaults, not just role: on a
-            # re-import over a program where this account was previously removed,
-            # the tombstoned row still owns the (program, user) slot, so an update
-            # that touched only `role` would report success and confer nothing
-            # (#3410). A seed grant must always leave the member with access.
-            defaults: dict[str, Any] = {
-                "role": role,
-                "is_deleted": False,
-                "deleted_version": None,
-            }
-            # A revive is recorded as one, as the members endpoint does: it is how a reader
-            # tells "came back" from "never left", and what keeps the weekly program email
-            # from resuming by itself (ADR-1738).
-            if ProgramMembership.objects.filter(
+            # A re-import over a program this account was removed from must restore
+            # access: the tombstoned row still owns the (program, user) slot, so an
+            # update that touched only `role` would report success and confer nothing
+            # (#3410). The restore is recorded, which is also what keeps the weekly
+            # program email from resuming by itself (ADR-1738).
+            revoked = ProgramMembership.objects.filter(
                 program=program, user=user, is_deleted=True
-            ).exists():
-                defaults["reinstated_at"] = timezone.now()
+            ).first()
+            if revoked is not None:
+                clear_revocation(revoked)
+                revoked.role = role
+                revoked.save()
+                continue
             ProgramMembership.objects.update_or_create(
-                program=program, user=user, defaults=defaults
+                program=program,
+                user=user,
+                defaults={"role": role, "is_deleted": False, "deleted_version": None},
             )
 
     def _grant_project_memberships(self, project: Project, data: dict[str, Any]) -> None:

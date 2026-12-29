@@ -283,6 +283,15 @@ def test_readd_member_resurrects_soft_deleted_membership(
         format="json",
     )
     original_pk = _membership(project, teammate).pk
+    # A new membership never lapsed, and neither does a role sync over a live one.
+    assert _membership(project, teammate).reinstated_at is None
+    _client(admin).post(
+        f"{GROUPS_URL}{gid}/projects/",
+        {"project": str(project.pk), "role": Role.SCHEDULER},
+        format="json",
+    )
+    assert _membership(project, teammate).role == Role.SCHEDULER
+    assert _membership(project, teammate).reinstated_at is None
 
     # Remove the member → the group-derived row is soft-deleted, not destroyed.
     _client(admin).delete(f"{GROUPS_URL}{gid}/members/{teammate.pk}/")
@@ -302,9 +311,10 @@ def test_readd_member_resurrects_soft_deleted_membership(
     pm = _membership(project, teammate)
     assert pm is not None
     assert pm.pk == original_pk  # resurrected, not re-created
-    assert pm.role == Role.MEMBER
+    assert pm.role == Role.SCHEDULER
     assert str(pm.source_group_id) == gid
     assert pm.deleted_at is None
+    assert pm.reinstated_at is not None
     assert (
         ProjectMembership.objects.filter(project=project, user=teammate).count() == 1
     )  # exactly one row throughout — never a second insert
