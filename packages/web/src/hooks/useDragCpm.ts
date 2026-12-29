@@ -106,7 +106,7 @@ export function projectFinishDelta(
   draggedTaskId: string,
   previewMaxFinish: string | null,
 ): number | null {
-  if (!subgraph || subgraph.taskId !== draggedTaskId || previewMaxFinish === null) return null;
+  if (subgraph?.taskId !== draggedTaskId || previewMaxFinish === null) return null;
   let outside: string | null = null;
   let before: string | null = null;
   for (const t of tasks) {

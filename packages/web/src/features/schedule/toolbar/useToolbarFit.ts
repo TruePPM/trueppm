@@ -125,7 +125,7 @@ export function useToolbarFit(
     }
 
     const prev = lastMeasure.current;
-    if (prev && prev.step === step - 1 && costs.current[step - 1] === undefined) {
+    if (prev?.step === step - 1 && costs.current[step - 1] === undefined) {
       const saved = prev.content - content;
       // Only trust a saving that actually happened; a rung measured as free
       // (or negative, mid-transition) keeps its estimate rather than teaching

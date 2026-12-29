@@ -79,7 +79,7 @@ export function RetroActionItems({
             // point one row's Promote at the other's item. A row whose text was
             // edited since the save still shows "Save to promote", as before.
             const byId = item.id ? persistedById.get(item.id) : undefined;
-            const persisted = byId && byId.text === item.text ? byId : undefined;
+            const persisted = byId?.text === item.text ? byId : undefined;
             const isPromoted = persisted?.promoted_task_id != null;
             return (
               <li

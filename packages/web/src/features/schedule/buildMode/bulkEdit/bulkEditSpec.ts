@@ -565,7 +565,7 @@ function projectOwner(t: Task, spec: BulkEditSpec, acc: ProjectionAccumulator): 
   }
   const units = spec.owner.percent / 100;
   const held = (t.assignees ?? []).find((a) => a.resourceId === spec.owner.resourceId);
-  acc.byTask[t.id] = held && held.units === units ? 'unchanged' : 'updated';
+  acc.byTask[t.id] = held?.units === units ? 'unchanged' : 'updated';
   acc.valueByTask[t.id] = [{ resource: spec.owner.resourceId as string, units }];
   return sentence;
 }

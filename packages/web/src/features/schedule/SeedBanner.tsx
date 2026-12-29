@@ -149,7 +149,7 @@ export function SeedBanner({
     });
   }, [confirmingDelete, deleteMutation, projectId, queryClient]);
 
-  if (!application || application.status !== 'success') return null;
+  if (application?.status !== 'success') return null;
 
   const summary = application.result_summary;
   const calendarName = projectDetail?.effective_calendar?.name ?? 'the default calendar';

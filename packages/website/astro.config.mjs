@@ -69,7 +69,7 @@ function rehypeFixMermaidLineBreaks() {
       `and an arrow joins the two ends the link constrains. Panels: ${titles.join("; ")}.`;
   };
   const walk = (node, inMermaid) => {
-    if (!node || !node.children) return;
+    if (!node?.children) return;
     const isMermaidSvg =
       node.type === "element" &&
       node.tagName === "svg" &&

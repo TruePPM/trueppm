@@ -306,7 +306,7 @@ function dateOrderStatement({
       </>
     );
   }
-  if (evidence && evidence.reason === 'non_slash_layout') {
+  if (evidence?.reason === 'non_slash_layout') {
     return (
       <>
         <b>Auto read this file as ISO 8601 (YYYY-MM-DD).</b> All {matched} values in{' '}

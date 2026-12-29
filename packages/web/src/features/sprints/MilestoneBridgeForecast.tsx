@@ -75,7 +75,7 @@ export function MilestoneBridgeForecast({
 
   const milestone = forecast.milestones.find((m) => m.milestone_id === targetMilestoneId);
   // No matching snapshot, or no CPM anchor to prove the velocity estimate against.
-  if (!milestone || !milestone.cpm_finish) return null;
+  if (!milestone?.cpm_finish) return null;
 
   const { sprints_to_complete_low: stcLow, sprints_to_complete_high: stcHigh } = forecast;
   const remaining = forecast.remaining_committed_points;
@@ -101,7 +101,7 @@ export function MilestoneBridgeForecast({
       : typeof serverShift === 'number'
         ? serverShift
         : daysBetween(prev.cpm_finish, milestone.cpm_finish);
-  const showDelta = prev != null && prev.cpm_finish != null && signedDays !== 0;
+  const showDelta = prev?.cpm_finish != null && signedDays !== 0;
 
   return (
     <div

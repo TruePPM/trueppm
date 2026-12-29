@@ -52,7 +52,7 @@ export function BacklogList({ controller }: BacklogListProps) {
     // A null rank (an item created before #2668 wired priority_rank into
     // create, or never re-ranked) has no numeric position to hand over —
     // skip rather than reorder onto a meaningless value.
-    if (!neighbor || neighbor.priorityRank === null) return;
+    if (neighbor?.priorityRank == null) return;
     void controller.reorderItem(item.id, neighbor.priorityRank);
     setReorderMsg(
       `${item.title} moved ${delta === -1 ? 'up' : 'down'} to position ${index + delta + 1}.`,

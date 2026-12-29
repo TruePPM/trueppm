@@ -307,7 +307,7 @@ export function buildWhyCriticalView(
   const groups: DrivingChainNode[][] = [];
   for (const n of upstream) {
     const last = groups.at(-1);
-    if (n.sprint && last && last[0].sprint && last[0].sprint.id === n.sprint.id) last.push(n);
+    if (n.sprint && last?.[0].sprint?.id === n.sprint.id) last.push(n);
     else groups.push([n]);
   }
 

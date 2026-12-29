@@ -34,7 +34,7 @@ export function useLadderFit(
       return;
     }
     const prev = lastMeasure.current;
-    if (prev && prev.step === step - 1 && costs.current[step - 1] === undefined) {
+    if (prev?.step === step - 1 && costs.current[step - 1] === undefined) {
       const saved = prev.content - content;
       if (saved > 0) costs.current[step - 1] = saved;
     }

@@ -430,7 +430,7 @@ function buildUnscheduled(
         key: sprintId,
         sprintName: s?.name ?? 'Sprint',
         windowLabel:
-          s && s.start_date && s.finish_date
+          s?.start_date && s.finish_date
             ? `${fmtUtcShort(s.start_date)} – ${fmtUtcShort(s.finish_date)}`
             : null,
         stateLabel: s?.state ? s.state.charAt(0) + s.state.slice(1).toLowerCase() : null,

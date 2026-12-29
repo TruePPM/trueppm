@@ -373,7 +373,7 @@ export function ProgramProjectsPage() {
           </p>
         )}
 
-        {!isLoading && !error && projects && projects.length === 0 && (
+        {!isLoading && !error && projects?.length === 0 && (
           <div className="mt-4 rounded-card border border-neutral-border bg-neutral-surface-raised p-6 text-center">
             <p className="text-sm text-neutral-text-secondary">
               No projects in this program yet.

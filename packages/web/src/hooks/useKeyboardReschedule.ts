@@ -206,7 +206,7 @@ export function useKeyboardReschedule({
       if (msg.seq < seqRef.current) return;
 
       const pending = pendingCommitRef.current;
-      if (pending && msg.seq === pending.seq) {
+      if (msg.seq === pending?.seq) {
         // The gesture is over, so only the summary is kept: there is no bar to preview.
         updatePreview([], null, 0, cascadeSummary(msg, null));
         pending.save();

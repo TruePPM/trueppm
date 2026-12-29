@@ -195,7 +195,7 @@ export function ResourceAssignmentSection({
         <AssignmentSkeleton />
       ) : (
         <>
-          {assignments && assignments.length === 0 && (
+          {assignments?.length === 0 && (
             <p className="text-xs text-neutral-text-secondary mb-2">None</p>
           )}
 

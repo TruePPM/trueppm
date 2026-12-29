@@ -738,7 +738,7 @@ export function SprintsView() {
     if (!wants || !linkReady) return;
     if (canManageLifecycle) {
       if (wants === 'plan') setPlanOpen(true);
-      else if (activeSprint && activeSprint.id === linkSprint) setCloseDialogOpen(true);
+      else if (activeSprint?.id === linkSprint) setCloseDialogOpen(true);
     }
     setLinkParams(
       (prev) => {

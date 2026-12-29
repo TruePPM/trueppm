@@ -328,7 +328,7 @@ export function useUpsertPulse(sprintId: string | null | undefined) {
       return { snapshot };
     },
     onError: (_err, _vars, context) => {
-      if (context && context.snapshot !== undefined) {
+      if (context?.snapshot !== undefined) {
         queryClient.setQueryData(['sprint', sprintId, 'pulse'], context.snapshot);
       }
     },

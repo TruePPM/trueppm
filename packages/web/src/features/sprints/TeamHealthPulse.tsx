@@ -52,7 +52,7 @@ export function TeamHealthPulse({ sprintId, canRespond }: Props) {
         Team health
       </h3>
       <PulsePoll sprintId={sprintId} canRespond={canRespond} />
-      {trend.data && trend.data.gated === false && (
+      {trend.data?.gated === false && (
         <PulseTrend
           points={trend.data.points}
           energyDeclining={trend.data.energy_declining}

@@ -298,7 +298,7 @@ export function WorkspaceSsoPage() {
             void del.mutateAsync({ slug, confirmLockout }).then(() => {
               setConfirmRemove(null);
               setPanel((prev) =>
-                prev && prev.mode === 'edit' && prev.provider.slug === slug ? null : prev,
+                prev?.mode === 'edit' && prev.provider.slug === slug ? null : prev,
               );
             });
           }}

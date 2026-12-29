@@ -83,8 +83,7 @@ export function useKeyStatus(
     return { status: slow ? { state: 'checking' } : { state: 'none' }, blocksSubmit: false };
   }
   const data = availability.data;
-  if (!data || data.available === undefined)
-    return { status: { state: 'none' }, blocksSubmit: false };
+  if (data?.available === undefined) return { status: { state: 'none' }, blocksSubmit: false };
   if (data.available) return { status: { state: 'available' }, blocksSubmit: false };
   if (data.reason === 'reserved') return { status: { state: 'reserved' }, blocksSubmit: false };
   if (data.reason === 'invalid') {

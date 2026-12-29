@@ -56,7 +56,7 @@ export function BookingEditor({
   const { verdict } = check;
   const breaks = verdict !== undefined && !verdict.fits;
   const removing = draft.share === 0;
-  const canSave = changed && !dateError && !saving && verdict !== undefined && verdict.fits;
+  const canSave = changed && !dateError && !saving && verdict?.fits === true;
 
   let status = '';
   if (saving) status = 'Saving…';

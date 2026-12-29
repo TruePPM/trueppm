@@ -103,7 +103,7 @@ export function ProgramListPage() {
   const resort = useCallback(() => setGroupedPinnedIds(livePinnedIds), [livePinnedIds]);
 
   const hasPrograms = !isLoading && !error && !!programs && programs.length > 0;
-  const isEmpty = !isLoading && !error && programs && programs.length === 0;
+  const isEmpty = !isLoading && !error && programs?.length === 0;
 
   const visible = useMemo(
     () => (programs ? filterAndSortPrograms(programs, { query, methodology, sortKey }) : []),

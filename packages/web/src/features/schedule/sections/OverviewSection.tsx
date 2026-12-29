@@ -405,7 +405,7 @@ function MilestoneRollupReadOnly({
   totalFloatDays: number | null;
 }) {
   const itl = useIterationLabel();
-  if (!rollup || rollup.percent_complete == null) return null;
+  if (rollup?.percent_complete == null) return null;
   const pct = Math.round(rollup.percent_complete);
   const basis = rollup.rollup_basis === 'tasks' ? 'tasks' : 'points';
   const variance = rollup.variance_days;

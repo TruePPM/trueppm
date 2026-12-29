@@ -1650,7 +1650,7 @@ export class GanttEngineImpl implements GanttEngine {
   private _paintTaskAt(ctx: CanvasRenderingContext2D, rowIndex: number, skipLabel = false): void {
     if (!this._scales) return;
     const task = this._tasks[rowIndex];
-    if (!task || !task.start || !task.finish) return;
+    if (!task?.start || !task.finish) return;
 
     const isSelected = this._selectedTaskIds.has(task.id);
 
@@ -2087,7 +2087,7 @@ export class GanttEngineImpl implements GanttEngine {
       this._linkFSM.setTarget(null, null);
       // Over the source bar itself → not-allowed (self-link is rejected);
       // over empty space → keep the crosshair (still hunting for a target).
-      this._ixCanvas.style.cursor = zone && zone.taskId === sourceId ? 'not-allowed' : 'crosshair';
+      this._ixCanvas.style.cursor = zone?.taskId === sourceId ? 'not-allowed' : 'crosshair';
     }
     this._requestRepaint();
     return true;

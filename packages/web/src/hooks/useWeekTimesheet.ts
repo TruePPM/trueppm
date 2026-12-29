@@ -97,7 +97,7 @@ export function useTimesheetCell(mondayIso: string) {
     mutationFn: async ({ meta, date, minutes, entryId }: CellEditVars): Promise<void> => {
       const cellKey = cellKeyOf(meta, date);
       let id = entryId;
-      if (id !== null && id.startsWith(OPTIMISTIC_PREFIX)) {
+      if (id?.startsWith(OPTIMISTIC_PREFIX)) {
         // A second edit of a cell whose create has not landed (offline, or a fast double edit)
         // carries the client-side placeholder id from the optimistic cache. It is not a server
         // id, so wait for the create and use the id it returned; if there is none (the create

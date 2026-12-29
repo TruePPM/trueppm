@@ -426,7 +426,7 @@ export function useScheduleCommit({
   const findActiveSprintName = useCallback((task: Task): string | null => {
     if (!task.sprintId) return null;
     const sprint = sprintsRef.current.find((s) => s.id === task.sprintId);
-    return sprint && sprint.state === 'ACTIVE' ? sprint.name : null;
+    return sprint?.state === 'ACTIVE' ? sprint.name : null;
   }, []);
 
   // Drag-end → open popover (or commit on no-op).

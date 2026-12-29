@@ -53,7 +53,7 @@ function calendarSummaryLine(
     return effective ? summarizeWorkingCalendar(effective) : SYSTEM_DEFAULT_SUMMARY;
   }
   if (displayCalendarRow) return summarizeWorkingCalendar(displayCalendarRow);
-  if (effective && effective.id === displayCalendarId) return summarizeWorkingCalendar(effective);
+  if (effective?.id === displayCalendarId) return summarizeWorkingCalendar(effective);
   return null;
 }
 
@@ -69,7 +69,7 @@ function readOnlyCalendarLabel(
 ): string {
   if (displayCalendarId === null) return inheritedFrom(INHERIT_SOURCE.workspace);
   if (displayCalendarRow?.name != null) return displayCalendarRow.name;
-  if (effective && effective.id === displayCalendarId) return effective.name;
+  if (effective?.id === displayCalendarId) return effective.name;
   return 'Workspace calendar';
 }
 

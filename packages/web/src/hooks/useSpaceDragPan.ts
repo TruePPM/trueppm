@@ -197,13 +197,13 @@ export function useSpaceDragPan({ enabled = true }: UseSpaceDragPanOptions = {})
     }
 
     function onPointerMove(e: PointerEvent) {
-      if (!start || e.pointerId !== start.pointerId || !el) return;
+      if (e.pointerId !== start?.pointerId || !el) return;
       el.scrollLeft = start.left - (e.clientX - start.x);
       el.scrollTop = start.top - (e.clientY - start.y);
     }
 
     function endPan(e: PointerEvent) {
-      if (!start || e.pointerId !== start.pointerId) return;
+      if (e.pointerId !== start?.pointerId) return;
       try {
         el?.releasePointerCapture?.(start.pointerId);
       } catch {

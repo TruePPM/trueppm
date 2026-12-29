@@ -109,7 +109,7 @@ export function SeedFailureBanner({
 
   // Gate on the terminal value EXPLICITLY (rule 301): an unmapped future status must
   // fall through to the ordinary empty state, never into a red failure banner.
-  if (!application || application.status !== 'failed') return null;
+  if (application?.status !== 'failed') return null;
 
   const templateName = application.template_name;
   // Defensive despite `error_detail: string` on the type — several suites stub this

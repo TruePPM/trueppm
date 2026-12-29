@@ -1524,7 +1524,7 @@ export function HealthCluster({ onTaskNavigate }: Props) {
             <span>—</span>
           </span>
         )}
-        {chip && forecastSeg && forecastSeg.p80 != null && (
+        {chip && forecastSeg?.p80 != null && (
           // P80 value stays neutral even inside an amber/red chip (rule 172).
           // Held to md+ (tablet and up, #1562): on a phone the fixed-width right
           // cluster can't compress (TopBar rule 174), so the extra "P80 {date}"

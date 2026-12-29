@@ -144,7 +144,7 @@ export function WorkspaceProgramsPage() {
           </p>
         )}
 
-        {!isLoading && !error && programs && programs.length === 0 && (
+        {!isLoading && !error && programs?.length === 0 && (
           <div className="mt-4 rounded-card border border-neutral-border bg-neutral-surface-raised p-6 text-center">
             <p className="text-sm text-neutral-text-secondary">No programs in this workspace yet.</p>
           </div>
