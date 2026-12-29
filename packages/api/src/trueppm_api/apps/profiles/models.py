@@ -164,6 +164,17 @@ class UserProfile(models.Model):
         db_default=False,
         help_text="The user dismissed the shell's getting-started checklist.",
     )
+    # The one-time "what moved" notice for people who used the shell before the shell v2
+    # default. Named for being pending, and False by default, so that "who is a returning
+    # user" is decided once: a data migration raises it for every account that exists when
+    # it runs (creating the missing rows), and an account created later never has it. The
+    # client can only clear it, so a browser with empty storage cannot bring it back and a
+    # new account cannot acquire it. ``db_default`` for the same reason as above.
+    shell_change_notice_pending = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="The user has yet to dismiss the notice about what moved in the new shell.",
+    )
     # Credential cutoff (#4499). Not a preference: security state that lives here
     # because this is the one per-user row the JWT authenticator can load for free
     # (``select_related("profile")`` on the query it already runs). Set by

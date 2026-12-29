@@ -12,7 +12,6 @@ demo-landing-dashboard.spec.ts
 mobile-schedule.spec.ts
 msproject-import-export.spec.ts
 overview.spec.ts
-phone-quick-log-sheet.spec.ts
 program-decisions.spec.ts
 program-overview-empty-rollup.spec.ts
 program-overview-v2.spec.ts

@@ -1642,6 +1642,18 @@ describe('ScheduleView — shared filter (shell v2)', () => {
     expect(screen.getByTestId('canvas-timeline').textContent).toBe(all);
   });
 
+  it('remembers for the Board that Mine was cleared here (#5614)', async () => {
+    window.localStorage.removeItem('trueppm.boardFilter.mine.test-user-1.project-1');
+    renderSchedule(['/?owner=me']);
+    await screen.findByText('Frontend Build');
+    await userEvent.keyboard('m');
+    await waitFor(() =>
+      expect(window.localStorage.getItem('trueppm.boardFilter.mine.test-user-1.project-1')).toBe(
+        '0',
+      ),
+    );
+  });
+
   it('removes rows only behind "Only matching rows"', async () => {
     renderSchedule(['/?critical=1']);
     await screen.findByText('Frontend Build');

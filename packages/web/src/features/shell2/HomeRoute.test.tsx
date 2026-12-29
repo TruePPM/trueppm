@@ -20,6 +20,9 @@ vi.mock('./homes/ExecHome', () => ({
 vi.mock('@/features/homes/RmHome', () => ({
   RmHome: () => <div>rm-home-surface</div>,
 }));
+vi.mock('./HomeGettingStarted', () => ({
+  HomeGettingStarted: () => <div data-testid="home-checklist" />,
+}));
 
 function withLanding(landing: Record<string, unknown>) {
   me.current = { user: { landing }, isLoading: false, isError: false, refetch: vi.fn() };
@@ -48,10 +51,13 @@ describe('HomeRoute', () => {
     ['contributor', 'contributor-surface'],
     ['pm', 'pm-surface'],
     ['rm', 'rm-home-surface'],
-  ])('renders the %s home in place', async (home, text) => {
+    ['exec', 'exec-surface:none'],
+  ])('renders the %s home in place, under one checklist slot', async (home, text) => {
     withLanding({ home });
     renderWithRouter(<HomeRoute />, { initialEntries: ['/home'] });
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    const surface = await screen.findByText(text);
+    const slot = screen.getByTestId('home-checklist');
+    expect(slot.compareDocumentPosition(surface)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('renders the exec home on the server-chosen program', async () => {
@@ -72,5 +78,6 @@ describe('HomeRoute', () => {
     renderWithRouter(<HomeRoute />, { initialEntries: ['/home'] });
     expect(screen.queryByText('pm-surface')).toBeNull();
     expect(screen.queryByText('contributor-surface')).toBeNull();
+    expect(screen.queryByTestId('home-checklist')).toBeNull();
   });
 });

@@ -53,6 +53,8 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
     ``getting_started_dismissed`` persists the shell checklist's dismissal per user
     (#1413 D6); the web client only offers it to a workspace admin (#3272), but the
     flag is the caller's own preference, so no role gate applies to writing it.
+    ``shell_change_notice_pending`` can only be cleared here: the server decides who is a
+    returning user, so raising it is a 400 (see ``validate_shell_change_notice_pending``).
     """
 
     # max_length on both the list and the child bound the payload so a worker can
@@ -102,6 +104,7 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
             "date_format",
             "home_override",
             "getting_started_dismissed",
+            "shell_change_notice_pending",
         ]
 
     def validate_timezone(self, value: str) -> str:
@@ -122,6 +125,14 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
             raise serializers.ValidationError("Unknown IANA timezone.") from exc
+        return value
+
+    def validate_shell_change_notice_pending(self, value: bool) -> bool:
+        # Sending back the value a GET returned is not raising the flag, so a client that
+        # reads the profile and writes it whole still works while the notice is pending.
+        already = self.instance is not None and self.instance.shell_change_notice_pending
+        if value and not already:
+            raise serializers.ValidationError("This can be cleared, not set.")
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -202,6 +213,11 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
         if "getting_started_dismissed" in validated_data:
             instance.getting_started_dismissed = validated_data["getting_started_dismissed"]
             update_fields.append("getting_started_dismissed")
+        # Only ever written as False, so a stale echo of True cannot undo a dismissal
+        # another tab made between this request's read and its write.
+        if validated_data.get("shell_change_notice_pending") is False:
+            instance.shell_change_notice_pending = False
+            update_fields.append("shell_change_notice_pending")
         if update_fields:
             instance.save(update_fields=update_fields)
         return instance

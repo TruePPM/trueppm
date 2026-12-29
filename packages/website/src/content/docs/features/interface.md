@@ -519,14 +519,23 @@ Other changes you will notice with the flag on:
     **Blocked** card (both cover only the project driving the program's P80
     date, not a maximum across the whole program), the decisions waiting on an answer, and a table of the
     program's projects with the server's health word and at-risk and overdue
-    task counts. If a forecast behind the program P80 is out of date, the
+    task counts. Under each agile or hybrid project, the table also states the
+    running sprint: its goal, the days left, and how many items were added after
+    it started, with any still waiting to be accepted counted apart. Select it to
+    open that sprint on the project's Board. A sprint past its finish date reads
+    "ended, still open" until someone closes it, and a project with none says so.
+    A waterfall project says nothing about sprints. The wording follows the
+    project's own name for a sprint. For a project on the program's list that you
+    aren't a member of, the row says sprint details are for its members. Rows stay
+    in the same order, and no velocity, points or comparison between teams is
+    shown. If a forecast behind the program P80 is out of date, the
     forecast card says so; the date still counts it. It opens on the first
     program the server lists for you; when you see more than one, a **Program**
     switcher changes what is shown.
   - **Executive home**: the same forecast, decisions and projects for **one
     program at a time**. It opens on the program the server chose, and the
     **Program** switcher lists the programs you can see and changes only the
-    view. If the server chose no program it opens on a "Choose a program"
+    view. Its project table has no sprint lines. If the server chose no program it opens on a "Choose a program"
     message. There is no view across programs. **Share status** lists, for each project
     in the selected program, the public links that are live (name, what it
     shows, when it expires and how often it was opened), each with a **Revoke**
@@ -542,10 +551,14 @@ Other changes you will notice with the flag on:
     off. **Make this my home** on the People page sets the same choice in one
     step, and then reads "Capacity is your home screen." With the flag off,
     `/home` sends you to your usual landing page.
+- **The getting-started checklist is on Home.** Workspace admins will see the
+  [getting-started checklist](/features/getting-started-checklist/#in-shell-v2) at the
+  top of Home, not in the rail.
 - **People is the capacity view.** The rail's **People** item opens `/people` on
   a load-by-person-by-week heat map, with the [Directory](/features/resources/#people-directory-team-and-members) as its
   second tab. See
   [Load across your projects](/features/resources/#load-across-your-projects-people).
+  Open a cell to see the projects and tasks behind that person's week.
 - **A forecast view.** `/projects/<project>/forecast` shows the project's
   Monte Carlo finish-date curve with its P50, P80 and P95 dates, when the
   forecast was run, and a **Run forecast** button. A project that has never been
@@ -605,10 +618,18 @@ Other changes you will notice with the flag on:
   project the tab row and its layout toggles scroll sideways as the lens
   switcher.
 - **A quick-log sheet on the phone.** The center **Log time** button opens a
-  sheet listing the tasks due today, each with a **−** and **+** stepper in
-  half-hour steps. **Save** logs every task you stepped up in one go; a refused
+  sheet listing your tasks that are due today or overdue, plus your tasks in
+  progress even when they are due later. Each row says which it is, and has a
+  **−** and **+** stepper in half-hour steps. **Today** / **Yesterday** chooses
+  the day the hours are logged on; the sheet opens on **Today**, and hours you
+  have already entered move to the day you choose. The day is fixed when you
+  press **Save**, so an entry saved offline keeps it when it is sent after midnight.
+  Yesterday is refused like any other entry if that week's timesheet is already
+  approved. **Save** logs every task you stepped up in one go; a refused
   entry stays on screen with the server's reason, and offers to save again only
   when trying again could work.
+  Offline, if the full list has not loaded, the sheet lists what My Work has
+  loaded or last saved on this device, and says some tasks may be missing.
   Offline, Save queues the entries and the sheet says they will send when you
   are online. Escape or tapping the dimmed page closes the sheet and returns
   focus to the button, and **Open full timesheet** takes you to the full editor.
@@ -622,7 +643,44 @@ options on purpose. They will be revisited only if users ask for them:
 - Schedule: Focus mode, CP only, task-name placement, progress pills and sprint
   bands. See
   [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
-- Board: saved views, epic grouping, density, the standup and activity panels, and the
-  card popover. See
+- Board: saved views, epic grouping, the At risk toggle, the Detailed card density, the
+  standup and activity panels, and the card popover. See
   [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
 
+### What moved and what was removed
+
+People who already had an account when an install upgrades to 0.5 will see a short notice
+the first time they open shell v2: **The layout has changed**. It lists the main moves and
+links here. Dismiss it once and it stays dismissed on every device; an account created
+after the upgrade never sees it. The read-only demo does not show it.
+
+| In the current shell | In shell v2 |
+|---|---|
+| **My Work** in the sidebar | **Home** opens the home for your role; the contributor home is your assigned work. **My Work** itself is in your account menu. |
+| **Notifications** in the sidebar | **Inbox** in the rail. |
+| **Browse projects and programs** in the sidebar | **Work** in the rail. |
+| **Resources catalog** in the sidebar | **People**, on the **Directory** tab. |
+| **Dashboard** | The **Overview** tab. |
+| **Schedule**, **Grid**, **Calendar** | The **Plan** tab. |
+| **Board**, **Sprints**, **Backlog** | The **Deliver** tab. |
+| **Risks** | The **Risks** tab. |
+| **Team** | The **People** tab. |
+| **Today**, **Reports**, **Activity**, **Assets**, **Settings** in a project | **More**, at the end of the tab row. |
+| A program's **Backlog** and **Resources** | The **Deliver** and **People** tabs. |
+| A program's **Projects**, **Labels**, **Agents**, **Members**, **Assets**, **Settings** | **More**, at the end of the tab row. |
+| **Customize views** | **More › Customize views…** |
+| The settings gear in the sidebar | Your account menu: **Workspace settings** for an admin, **General** for your own. |
+| **My Assets** in the sidebar | The link at the top of **My Work**, or ⌘K. |
+| **Timesheet** in the sidebar and top bar | On a phone, **Log time › Open full timesheet**. On a desktop there is no menu entry; open `/me/timesheet`. |
+| Sprint, forecast and critical counts in the top bar | The project header shows the health band and the P80 finish. |
+
+Removed, with no replacement planned:
+
+- **Board**: saved views, epic grouping, the At risk toggle, the Detailed card density, and the
+  standup and activity panels. A card opens in the task drawer instead of a popover. See
+  [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
+- **Schedule**: Focus chain, CP only, task-name placement, progress pills and sprint bands. See
+  [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
+
+The notice's state is the `shell_change_notice_pending` field on `GET /api/v1/auth/me/`.
+`PATCH /api/v1/auth/me/profile/` can clear it but not set it.

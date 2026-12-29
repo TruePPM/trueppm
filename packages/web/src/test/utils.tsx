@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode } from 'react';
+import { type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { render, type RenderOptions } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, MemoryRouter } from 'react-router';
@@ -33,7 +33,9 @@ export function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptio
  */
 export function renderWithProvidersAndRouter(
   ui: ReactElement,
-  { initialEntries = ['/'] }: { initialEntries?: string[] } = {},
+  {
+    initialEntries = ['/'],
+  }: { initialEntries?: ComponentProps<typeof MemoryRouter>['initialEntries'] } = {},
 ) {
   const testQueryClient = createTestQueryClient();
   function Wrapper({ children }: { children: ReactNode }) {

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
-import { PEOPLE_LOAD_WEEKS, usePeopleLoad } from './usePeopleLoad';
+import { PEOPLE_LOAD_WEEKS, usePeopleLoad, usePeopleLoadWeek } from './usePeopleLoad';
 
 const getMock = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ apiClient: { get: getMock } }));
@@ -49,5 +49,21 @@ describe('usePeopleLoad', () => {
     getMock.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => usePeopleLoad(), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+});
+
+describe('usePeopleLoadWeek', () => {
+  beforeEach(() => getMock.mockReset());
+
+  it.each([
+    [null, { week_start: '2026-03-02' }],
+    ['prog-1', { week_start: '2026-03-02', program: 'prog-1' }],
+  ])('reads one week of one person, in program %s', async (program, params) => {
+    getMock.mockResolvedValue({ data: { projects: [] } });
+    const { result } = renderHook(() => usePeopleLoadWeek('r1', '2026-03-02', program), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(getMock).toHaveBeenCalledWith('/me/people-load/r1/', { params });
   });
 });

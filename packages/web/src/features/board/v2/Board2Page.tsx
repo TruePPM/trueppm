@@ -22,6 +22,9 @@ import { useProject } from '@/hooks/useProject';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { boardFilters } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
+import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
+import { useMineSeed } from './useMineSeed';
+import { UNASSIGNED } from '../boardFacets';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
 import { isModalOpen } from '@/lib/dialogKeys';
 import { ClosedSprintBanner } from '../ClosedSprintBanner';
@@ -253,7 +256,11 @@ export function Board2Page() {
   const { formatInstantTime } = useUserDateFormat();
   const isDesktop = useMinWidth(768);
   const [searchParams, setSearchParams] = usePageSearchParams();
-  const local = useBoardLocalFilters(projectIdOrNull, searchParams, setSearchParams);
+  // The "My tasks" preference of the older board, same storage key.
+  const mine = useMyTasksFilter(projectIdOrNull ?? undefined);
+  const { setEnabled: setMine } = mine;
+  const dropMine = useCallback(() => setMine(false), [setMine]);
+  const local = useBoardLocalFilters(projectIdOrNull, searchParams, setSearchParams, dropMine);
   const { matches: matchesLocal } = local;
   // Sprint scope is the v1 hook: `?sprint=`, the smart default and the closed-sprint write
   // lock all come from it so the two boards never disagree. Here the default stays out of
@@ -356,6 +363,16 @@ export function Board2Page() {
     capability: boardFilters(selectedSprintId !== null),
     rows: tasks,
     drawn,
+    onMineChange: setMine,
+  });
+  const seedingMine = useMineSeed({
+    projectId: projectIdOrNull,
+    mine,
+    searchParams,
+    setSearchParams,
+    status: view.status,
+    online,
+    unassignedOnly: local.facets.assignees.includes(UNASSIGNED),
   });
   const { ids: matchIds, setPanelOpen } = view;
   const activeFilters = view.entries.length + local.count;
@@ -851,7 +868,7 @@ export function Board2Page() {
   const gridStyle = { gridTemplateColumns: columnTemplate(statuses, doneCollapsed) };
 
   // A filter that arrived with the page has no answer yet; cards drawn now would be a guess.
-  if ((isLoading && !tasks) || (tasks && !error && view.status === 'first-load')) {
+  if ((isLoading && !tasks) || (tasks && !error && (view.status === 'first-load' || seedingMine))) {
     return (
       <PageFrame width="bleed" header={header} toolbar={toolbar} titleHidden>
         <div

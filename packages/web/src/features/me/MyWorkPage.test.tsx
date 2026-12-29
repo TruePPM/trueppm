@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { setFeatureFlag } from '@/lib/featureFlags';
 import { MyWorkPage } from './MyWorkPage';
 
 // Only the header is under test, so the self-contained panels render nothing.
@@ -13,7 +15,7 @@ vi.mock('./ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null })
 vi.mock('./MyCommitmentRequestsPanel', () => ({ MyCommitmentRequestsPanel: () => null }));
 vi.mock('@/features/pwa/OfflineChangesPanel', () => ({ OfflineChangesPanel: () => null }));
 vi.mock('@/features/shell/gettingStarted/GettingStartedPhoneRow', () => ({
-  GettingStartedPhoneRow: () => null,
+  GettingStartedPhoneRow: () => <div data-testid="phone-row" />,
 }));
 vi.mock('@/hooks/useHasAnyProjects', () => ({ useHasAnyProjects: () => false }));
 vi.mock('@/hooks/useProjects', () => ({ useProjects: () => ({ data: [] }) }));
@@ -47,6 +49,19 @@ function renderPage() {
     </MemoryRouter>,
   );
 }
+
+describe('MyWorkPage getting-started row', () => {
+  afterEach(() => localStorage.clear());
+
+  it('is on My Work in the v1 shell only; shell v2 has it on /home', () => {
+    const v1 = renderPage();
+    expect(screen.getByTestId('phone-row')).toBeInTheDocument();
+    v1.unmount();
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    renderPage();
+    expect(screen.queryByTestId('phone-row')).toBeNull();
+  });
+});
 
 describe('MyWorkPage header link to My Assets (#5568)', () => {
   beforeEach(() => {

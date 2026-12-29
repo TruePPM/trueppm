@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { expectNoA11yViolations, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore, type TaskRow } from './fixtures/task-store';
+import { E2E_ME_RESOURCE } from './fixtures/task-match';
 
 /**
  * Shell v2 Board page, behind `?ff=shell_v2`. One toolbar row, phase lanes, equal
@@ -229,6 +230,7 @@ async function open(
   tasks: TaskRow[] = TASKS,
   theme?: 'dark',
   extraRoutes?: () => Promise<void>,
+  selfRole?: number,
 ) {
   if (theme) await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
   await setupAuth(page);
@@ -237,6 +239,7 @@ async function open(
     projects: PROJECTS,
     projectId: PID,
     tasks,
+    selfRole,
     statusSummary: { task_count: tasks.length },
   });
   await page.route('**/api/v1/programs/', (route) =>
@@ -256,6 +259,37 @@ async function open(
 test.describe('shell v2 board', () => {
   test.describe('desktop 1440', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('a Member starts on Mine, and clearing it survives a reload', async ({ page }) => {
+      const mine = card(1, 'Write brief', 'NOT_STARTED', {
+        assignments: [{ resource_id: E2E_ME_RESOURCE, resource_name: 'Me', units: '1.00' }],
+      });
+      await open(
+        page,
+        [PHASE, mine, card(2, 'Interview users', 'IN_PROGRESS')],
+        undefined,
+        undefined,
+        100,
+      );
+      const chip = page.getByRole('button', { name: 'Remove Owner: Me filter' });
+      await expect(chip).toBeVisible();
+      await expect(page).toHaveURL(/[?&]owner=me/);
+      await expect(page.getByText('Write brief')).toBeVisible();
+      await expect(page.getByText('Interview users')).toHaveCount(0);
+
+      await chip.click();
+      await expect(page.getByText('Interview users')).toBeVisible();
+      await page.goto(`${BASE}/board?ff=shell_v2`);
+      await expect(page.getByText('Interview users')).toBeVisible();
+      await expect(chip).toHaveCount(0);
+    });
+
+    test('a Member with no cards is told Mine is on and can clear it', async ({ page }) => {
+      await open(page, TASKS, undefined, undefined, 100);
+      await expect(page.getByText(/0 of 4 cards match Owner: Me/)).toBeVisible();
+      await page.getByRole('button', { name: 'Clear 1 filter' }).click();
+      await expect(page.getByText('Write brief')).toBeVisible();
+    });
 
     test('four columns fit without horizontal scroll and the first card starts above the fold', async ({
       page,

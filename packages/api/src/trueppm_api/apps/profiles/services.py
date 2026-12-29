@@ -280,14 +280,17 @@ def get_hidden_views(user: Any) -> list[str]:
     return list(profile.hidden_views) if profile is not None else []
 
 
-def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | None, bool]:
+def get_profile_prefs(
+    user: Any,
+) -> tuple[str, list[str], str, str, str, str | None, bool, bool]:
     """All app preferences in one row read — ``(default_landing, hidden_views,
-    role_context, timezone, date_format, home_override, getting_started_dismissed)``.
+    role_context, timezone, date_format, home_override, getting_started_dismissed,
+    shell_change_notice_pending)``.
 
-    ``/auth/me/`` surfaces all seven fields, so reading them together (one
+    ``/auth/me/`` surfaces all eight fields, so reading them together (one
     ``.only()`` query) avoids extra ``UserProfile`` lookups per response. Returns
     the defaults (``AUTO``, ``[]``, ``UNIFIED``, ``"auto"``, ``AUTO``, ``None``,
-    ``False``) when the user has no profile row yet — ``role_context`` defaults to
+    ``False``, ``False``) when the user has no profile row yet — ``role_context`` defaults to
     the neutral dual-hat lens (#412, ADR-0162), and ``timezone`` / ``date_format``
     to the ``"auto"`` sentinel (#1953, ADR-0410) that resolves client-side to the
     browser's zone/locale — matching the model defaults so an unconfigured user
@@ -308,11 +311,21 @@ def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | N
             "date_format",
             "home_override",
             "getting_started_dismissed",
+            "shell_change_notice_pending",
         )
         .first()
     )
     if profile is None:
-        return DefaultLanding.AUTO, [], RoleContext.UNIFIED, "auto", DateFormat.AUTO, None, False
+        return (
+            DefaultLanding.AUTO,
+            [],
+            RoleContext.UNIFIED,
+            "auto",
+            DateFormat.AUTO,
+            None,
+            False,
+            False,
+        )
     return (
         profile.default_landing,
         effective_hidden_views(user, list(profile.hidden_views)),
@@ -321,6 +334,7 @@ def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | N
         profile.date_format,
         profile.home_override,
         profile.getting_started_dismissed,
+        profile.shell_change_notice_pending,
     )
 
 

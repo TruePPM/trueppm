@@ -5416,7 +5416,11 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
     rejected injections plus ``removal`` rows (#5282: a committed task deleted,
     unassigned or moved out, summed from the row's ``points`` snapshot because the
     task may be gone). ``reverted`` rows no longer apply and count toward neither.
-    ``added_mid_sprint_count`` counts the still-in rows — the #543 badge number.
+    ``added_mid_sprint_count`` counts the still-in rows, pending and accepted together
+    — the #543 badge number. "Added after start" on a project's sprint state is the
+    accepted half only, with pending stated apart. This read and health-summary take a
+    row's effect from :func:`~trueppm_api.apps.projects.sprint_state.scope_change_effect`;
+    the Board counts the rows itself on the client.
     Rows are cleared on sprint close, so this is the live in-sprint picture, not a
     cross-sprint history. ``slip`` rows (ADR-1485 D1) are listed in ``events``
     with their ``kind`` but excluded from every scope total;
@@ -5431,6 +5435,7 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
         ScopeChangeStatus,
         SprintScopeChange,
     )
+    from trueppm_api.apps.projects.sprint_state import scope_change_effect
 
     rows = (
         SprintScopeChange.objects.filter(sprint_id=sprint.pk)
@@ -5449,7 +5454,7 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
     calendar: Any = None
     for r in rows:
         points = (r.task.story_points or 0) if r.task_id is not None else 0
-        rejected = r.status == ScopeChangeStatus.REJECTED
+        effect = scope_change_effect(r.kind, r.status)
         # A slip row (ADR-1485 D1) moves dates on committed work; it adds and
         # removes no scope, so it is listed but never counted.
         is_slip = r.kind == ScopeChangeKind.SLIP
@@ -5463,16 +5468,13 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
                 calendar = compose_project_calendar(sprint.project)
             current_start = r.task.planned_start
             current_finish = _slip_finish(r.task, calendar, new_start=None, new_duration=None)
-        elif r.status == ScopeChangeStatus.REVERTED:
-            pass
-        elif r.kind == ScopeChangeKind.REMOVAL:
+        elif effect == "removed":
             points_removed += r.points or 0
-        else:
-            if rejected:
-                points_removed += points
-            else:
-                points_added += points
-                added_mid_sprint_count += 1
+        elif effect == "rejected":
+            points_removed += points
+        elif effect in ("added", "pending"):
+            points_added += points
+            added_mid_sprint_count += 1
         events.append(
             {
                 "id": str(r.pk),

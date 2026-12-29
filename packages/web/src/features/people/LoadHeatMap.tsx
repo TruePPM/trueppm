@@ -18,6 +18,7 @@ import {
   type LoadBand,
 } from './loadBand';
 import { PersonLink } from './PersonLink';
+import { PersonWeekDrawer } from './PersonWeekDrawer';
 import { usePersonLinks } from './usePersonLinks';
 
 export interface LoadHeatMapProps {
@@ -110,7 +111,8 @@ function cellName(
  * tabbable element (roving tabindex); focus moves only inside the key handler, never
  * in an effect (rule 280). A linked name is column -1 of that pattern: ArrowLeft
  * from the first week reaches it, so the links add no tab stops. Rows are 44px tall
- * (rule 5).
+ * (rule 5). A click, Enter or Space on a cell opens the projects and tasks behind it
+ * (`PersonWeekDrawer`), which returns focus to the cell.
  */
 export function LoadHeatMap({ data, isLoading, isError, onRetry, label }: LoadHeatMapProps) {
   if (isError) {
@@ -130,6 +132,7 @@ export function LoadHeatMap({ data, isLoading, isError, onRetry, label }: LoadHe
 
 function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) {
   const [active, setActive] = useState<[number, number]>([0, 0]);
+  const [opened, setOpened] = useState<{ person: PeopleLoadPerson; week: string } | null>(null);
   const cellRefs = useRef(new Map<string, HTMLElement>());
   const links = usePersonLinks();
   const rows = data.people.length;
@@ -231,6 +234,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                     key={cell.week_start}
                     ref={register(`${r}:${c}`)}
                     role="gridcell"
+                    aria-haspopup="dialog"
                     aria-label={cellName(
                       p,
                       cell.week_start,
@@ -240,9 +244,15 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                     )}
                     tabIndex={isActive ? 0 : -1}
                     onFocus={() => setActive([r, c])}
-                    onKeyDown={(e) => onKeyDown(e, r, c)}
+                    onClick={() => setOpened({ person: p, week: cell.week_start })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setOpened({ person: p, week: cell.week_start });
+                      } else onKeyDown(e, r, c);
+                    }}
                     data-band={band}
-                    className="chart-heat flex h-11 items-center justify-center rounded-sm text-xs font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset"
+                    className="chart-heat flex cursor-pointer h-11 items-center justify-center rounded-sm text-xs font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset"
                     style={{ background: heatFill(heat), color: heatInk(heat) }}
                   >
                     {isOverBand(band) && <span aria-hidden="true">▲&nbsp;</span>}
@@ -256,12 +266,24 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
         </div>
       </div>
       <HeatLegendLine />
+      <p className="text-xs text-p1-text-2">Open a week to see the projects and tasks in it.</p>
       <p className="text-xs text-p1-text-2">
         {data.definitions.load_pct}{' '}
         <span className="text-p1-text-3">· as of {formatRelative(new Date(data.as_of))}</span>
       </p>
       <p className="text-xs text-p1-text-2">{LOAD_ESTIMATE_NOTE}</p>
       {withheld && <p className="text-xs text-p1-text-2">{withheld}</p>}
+      {opened && (
+        <PersonWeekDrawer
+          resourceId={opened.person.resource_id}
+          name={opened.person.name}
+          initials={opened.person.initials}
+          weekStart={opened.week}
+          programId={data.scope.program_id}
+          withheld={withheld}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </div>
   );
 }

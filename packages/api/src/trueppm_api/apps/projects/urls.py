@@ -44,7 +44,7 @@ from trueppm_api.apps.projects.expense_views import ExpenseViewSet
 from trueppm_api.apps.projects.key_views import KeySuggestionView, ResolveView
 from trueppm_api.apps.projects.my_commitment_requests_views import MyCommitmentRequestsView
 from trueppm_api.apps.projects.note_search_views import ProjectNoteSearchView
-from trueppm_api.apps.projects.people_load_views import MePeopleLoadView
+from trueppm_api.apps.projects.people_load_views import MePeopleLoadView, MePeopleLoadWeekView
 from trueppm_api.apps.projects.poker_views import (
     PokerCancelView,
     PokerCommitView,
@@ -913,6 +913,12 @@ urlpatterns = [
         "me/people-load/",
         MePeopleLoadView.as_view(),
         name="me-people-load",
+    ),
+    # The projects and tasks behind one cell of it
+    path(
+        "me/people-load/<uuid:resource_id>/",
+        MePeopleLoadWeekView.as_view(),
+        name="me-people-load-week",
     ),
     # "What if we hire one more": a stateless model over the same population
     path(

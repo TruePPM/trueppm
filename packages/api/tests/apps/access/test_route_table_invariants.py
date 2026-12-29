@@ -1116,6 +1116,9 @@ ARCHIVED_BODY_ENTRIES: frozenset[str] = frozenset(
 )
 
 
+# Walks every route and reads its source: 88-155s under coverage in CI, against the
+# 180s ceiling in pyproject.toml, which kills the xdist worker without naming itself.
+@pytest.mark.timeout(600)
 def test_every_project_scoped_write_route_enforces_archived_state() -> None:
     """A write that touches one project must be refusable when that project is archived.
 
@@ -1145,6 +1148,9 @@ def test_every_project_scoped_write_route_enforces_archived_state() -> None:
     )
 
 
+# Walks every route and reads its source: 88-155s under coverage in CI, against the
+# 180s ceiling in pyproject.toml, which kills the xdist worker without naming itself.
+@pytest.mark.timeout(600)
 def test_body_enforced_archived_entries_keep_their_check() -> None:
     """The entries that can only be gated in the body are an inventory, not an accident.
 

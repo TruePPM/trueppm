@@ -36,6 +36,7 @@ import { TopBar2 } from './TopBar2';
 import { ContextHeader2 } from './ContextHeader2';
 import { BottomBar2 } from './BottomBar2';
 import { useMinWidth } from './useMinWidth';
+import { WhatMovedNotice } from './whatMoved/WhatMovedNotice';
 
 /** The rail expands at and above this width; below it is the 64px icon rail with the Work flyout. */
 const RAIL_EXPAND_MIN_WIDTH = 1280;
@@ -123,6 +124,7 @@ export function AppShell2() {
               className="min-h-0 min-w-0 flex-1 overflow-auto outline-none"
             >
               <StartExploringCallout />
+              <WhatMovedNotice />
               <Outlet />
             </main>
           </div>

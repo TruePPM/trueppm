@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from decimal import Decimal
 from functools import partial
@@ -1061,6 +1061,8 @@ def _init_resource_row(
         "_exc_ranges": exc_ranges,
         # ``estimated`` is True on a day a bare-assignee estimate contributes to.
         "_days": defaultdict(lambda: {"hours": 0.0, "tasks": [], "estimated": False}),
+        # ``{task_id: (units, estimated)}``: what each task in ``_days`` draws per day.
+        "_tasks": {},
     }
 
 
@@ -1114,6 +1116,10 @@ def _accumulate_assignment(
         )
 
     daily_hours = hrs * float(assignment.units)
+    resource_rows[rid]["_tasks"][str(task.pk)] = (
+        float(assignment.units),
+        isinstance(assignment, _Estimate),
+    )
     _accumulate_days(
         resource_rows[rid]["_days"],
         task_start,
@@ -1264,6 +1270,7 @@ def _project_engine_rows(
     window_start: datetime.date,
     window_end: datetime.date,
     span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
+    resource_id: Any = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Run the daily engine over many projects in a constant number of queries.
 
@@ -1280,11 +1287,15 @@ def _project_engine_rows(
     the move would produce through this same engine. An overridden task is read
     whatever its stored dates, since a move can bring an unscheduled or
     out-of-window task into the window; nothing is written.
+
+    ``resource_id`` reads only the tasks that can load that one person: those they hold
+    a row on, and those assigned to the user linked to them. The person's own rows are
+    then the same as without it. Other people's rows are incomplete, so ignore them.
     """
     from trueppm_api.apps.projects.models import Project, Task
 
     overrides = dict(span_overrides or {})
-    from trueppm_api.apps.resources.models import TaskResource
+    from trueppm_api.apps.resources.models import Resource, TaskResource
 
     projects = {
         str(p.pk): p
@@ -1310,6 +1321,15 @@ def _project_engine_rows(
             "assignments__resource__calendar__exceptions",
         )
     )
+    if resource_id is not None:
+        tasks = tasks.filter(
+            Q(pk__in=TaskResource.objects.filter(resource_id=resource_id).values("task_id"))
+            | Q(
+                assignee_id__in=Resource.objects.filter(
+                    pk=resource_id, user_id__isnull=False
+                ).values("user_id")
+            )
+        )
     rows: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     bare: list[tuple[str, Any, datetime.date, datetime.date]] = []
     for task in tasks:
@@ -1451,12 +1471,30 @@ def people_weeks(
     The read under :func:`compute_people_load`, which documents the arithmetic and the
     parameters. *project_ids* must not be empty and *week_dates* must be consecutive.
     """
-    from trueppm_api.apps.resources.capacity import member_baselines, own_capacity
-    from trueppm_api.apps.resources.models import ProjectResource, Resource
+    from trueppm_api.apps.resources.models import ProjectResource
 
     ids = list(project_ids)
-    rows_by_project = _project_engine_rows(ids, week_dates[0][0], week_dates[-1][1], span_overrides)
+    unit_days, by_project = _unit_days_by_person(
+        _project_engine_rows(ids, week_dates[0][0], week_dates[-1][1], span_overrides)
+    )
 
+    # The population: everyone booked in the window plus the live roster of every
+    # scoped project, so an idle person shows as idle rather than not at all.
+    roster_ids = set(
+        ProjectResource.objects.active()
+        .filter(project_id__in=ids)
+        .values_list("resource_id", flat=True)
+    )
+    people_ids = {str(r) for r in roster_ids} | set(unit_days)
+    if resource_ids is not None:
+        people_ids &= {str(r) for r in resource_ids}
+    return _person_weeks(people_ids, ids, week_dates, unit_days, by_project, access)
+
+
+def _unit_days_by_person(
+    rows_by_project: Mapping[str, Mapping[str, dict[str, Any]]],
+) -> tuple[dict[str, dict[str, dict[str, Any]]], dict[str, dict[str, dict[str, float]]]]:
+    """Engine rows as unit-days: per person per day, and per person per project per day."""
     # Booked unit-days per person per day, and the projects that booked them.
     # Shaped like an engine row's ``_days`` (``{iso: {"hours": n}}``) so the weekly
     # sum reuses :func:`_sum_week_hours`; the "hours" here are unit-days.
@@ -1475,17 +1513,21 @@ def people_weeks(
                 if day["estimated"]:
                     unit_days[rid][iso]["estimated"] = True
             by_project[rid][pid] = share
+    return unit_days, by_project
 
-    # The population: everyone booked in the window plus the live roster of every
-    # scoped project, so an idle person shows as idle rather than not at all.
-    roster_ids = set(
-        ProjectResource.objects.active()
-        .filter(project_id__in=ids)
-        .values_list("resource_id", flat=True)
-    )
-    people_ids = {str(r) for r in roster_ids} | set(unit_days)
-    if resource_ids is not None:
-        people_ids &= {str(r) for r in resource_ids}
+
+def _person_weeks(
+    people_ids: Collection[str],
+    ids: Sequence[Any],
+    week_dates: Sequence[tuple[datetime.date, datetime.date]],
+    unit_days: Mapping[str, dict[str, dict[str, Any]]],
+    by_project: Mapping[str, Mapping[str, Mapping[str, float]]],
+    access: BaselineAccess,
+) -> list[PersonWeeks]:
+    """The live resources among *people_ids*, with their booked and available unit-days."""
+    from trueppm_api.apps.resources.capacity import member_baselines, own_capacity
+    from trueppm_api.apps.resources.models import Resource
+
     resources = (
         Resource.objects.filter(pk__in=people_ids, is_deleted=False)
         .select_related("calendar")
@@ -1602,4 +1644,148 @@ def compute_people_load(
         "people": people,
         "over_allocated_count": sum(1 for p in people if p["overallocated"]),
         "reason": None if people else PEOPLE_LOAD_NO_PEOPLE,
+    }
+
+
+#: Most tasks one person-week lists. The totals cover every task, listed or not.
+PERSON_WEEK_TASK_LIMIT = 200
+
+
+def _has_load_in_scope(project_ids: Sequence[Any], resource: Any) -> bool:
+    """Whether ``/me/people-load/`` could show *resource* for these projects in some range.
+
+    On a live roster, or loaded by a dated task: a row of theirs, or the estimate for a
+    task their linked user is assigned to.
+    """
+    from trueppm_api.apps.projects.models import Task, TaskStatus
+    from trueppm_api.apps.resources.models import ProjectResource, TaskResource
+
+    dated = Q(early_start__isnull=False, early_finish__isnull=False, project_id__in=project_ids)
+    if (
+        ProjectResource.objects.active()
+        .filter(project_id__in=project_ids, resource_id=resource.pk)
+        .exists()
+        or TaskResource.objects.filter(
+            resource_id=resource.pk, task__in=Task.objects.filter(dated, is_deleted=False)
+        ).exists()
+    ):
+        return True
+    if resource.user_id is None:
+        return False
+    landing = _estimate_resources({resource.user_id}).get(resource.user_id)
+    return (
+        landing is not None
+        and landing.pk == resource.pk
+        # The open set of :func:`_is_bare_assignee_task`, as a query.
+        and Task.committed.filter(dated, ~_own_assignment_exists(), assignee_id=resource.user_id)
+        .exclude(status=TaskStatus.COMPLETE)
+        .exists()
+    )
+
+
+def compute_person_week(
+    project_ids: Sequence[Any],
+    week_start: datetime.date,
+    resource_id: Any,
+    *,
+    access: BaselineAccess,
+) -> dict[str, Any] | None:
+    """The projects and tasks behind one :func:`compute_people_load` cell.
+
+    Reads the same engine rows over the same week, so the tasks add up to the cell:
+    ``booked_days`` is a task's units on each working day it covers, and
+    ``load_pct = round(100 × Σ booked_days ÷ capacity_days)``. They are unit-days for the
+    reason the cell is (a 10-hour and an 8-hour project calendar both count a full-time
+    day as one), so hours are not reported: they would not add up across projects.
+
+    ``None`` when the person is not in the population of *project_ids*, whether or not
+    they exist, so a caller can answer both the same way. Someone in the population with
+    nothing booked that week has an empty ``projects``. ``week_start`` must be a Monday.
+    """
+    from trueppm_api.apps.projects.models import Project, Task
+    from trueppm_api.apps.resources.models import Resource
+
+    ids = list(project_ids)
+    rid = str(resource_id)
+    resource = Resource.objects.filter(pk=resource_id, is_deleted=False).first() if ids else None
+    if resource is None:
+        return None
+    week = week_ranges(week_start, 1)
+    rows = _project_engine_rows(ids, week[0][0], week[0][1], resource_id=resource.pk)
+    unit_days, by_project = _unit_days_by_person(rows)
+    if rid not in unit_days and not _has_load_in_scope(ids, resource):
+        return None
+    people = _person_weeks([rid], ids, week, unit_days, by_project, access)
+    if not people:  # deactivated since the read above
+        return None
+    person = people[0]
+
+    # ``(project_id, days, units, estimated)`` of every task that adds to the week.
+    drawn: dict[str, tuple[str, int, float, bool]] = {}
+    for pid in by_project.get(rid, {}):
+        row = rows[pid][rid]
+        days = Counter(task_id for day in row["_days"].values() for task_id in day["tasks"])
+        for task_id, count in days.items():
+            units, estimated = row["_tasks"][task_id]
+            if units > 0:
+                drawn[task_id] = (pid, count, units, estimated)
+
+    def booked(task_id: str) -> float:
+        _pid, count, units, _estimated = drawn[task_id]
+        return count * units
+
+    listed = sorted(drawn, key=lambda t: (-booked(t), t))[:PERSON_WEEK_TASK_LIMIT]
+    tasks_by_project: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    details = (
+        # Dated again here: a recalculation can clear a task between the two reads.
+        Task.objects.filter(pk__in=listed, early_start__isnull=False, early_finish__isnull=False)
+        .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
+        .values_list("pk", "name", "status", "_span_start", "early_finish")
+    )
+    for pk, name, status, start, finish in details:
+        pid, count, units, estimated = drawn[str(pk)]
+        tasks_by_project[pid].append(
+            {
+                "id": str(pk),
+                "name": name,
+                "status": status,
+                "start": start.isoformat(),
+                "finish": cast("datetime.date", finish).isoformat(),
+                "units": units,
+                "working_days": count,
+                "booked_days": round(booked(str(pk)), 2),
+                "is_estimate": estimated,
+            }
+        )
+    in_project: dict[str, list[str]] = defaultdict(list)
+    for task_id, (pid, *_rest) in drawn.items():
+        in_project[pid].append(task_id)
+    projects: list[dict[str, Any]] = [
+        {
+            "id": str(pk),
+            "name": name,
+            "code": code,
+            "booked_days": round(sum(booked(t) for t in in_project[str(pk)]), 2),
+            "task_count": len(in_project[str(pk)]),
+            "tasks": sorted(
+                tasks_by_project[str(pk)], key=lambda t: (-t["booked_days"], t["name"].lower())
+            ),
+        }
+        for pk, name, code in Project.objects.filter(pk__in=list(in_project)).values_list(
+            "pk", "name", "code"
+        )
+    ]
+    projects.sort(key=lambda p: (-p["booked_days"], p["name"].lower()))
+    return {
+        "window": {"start": week[0][0].isoformat(), "end": week[0][1].isoformat()},
+        "resource_id": rid,
+        "name": person.resource.name,
+        "initials": _initials(person.resource.name),
+        "cell": people_load_cell(
+            week_start, person.booked[0], person.capacity[0], person.estimated[0]
+        ),
+        "booked_days": round(person.booked[0], 2),
+        "capacity_days": round(person.capacity[0], 2),
+        "task_count": len(drawn),
+        "projects": projects,
     }

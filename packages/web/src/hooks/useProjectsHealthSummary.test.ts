@@ -38,6 +38,61 @@ describe('useProjectsHealthSummary', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('asks for sprint state only when told to, and keeps null apart from absent', async () => {
+    const base = { health_band: 'on_track', at_risk_count: 0, critical_count: 0 };
+    const sprint = {
+      id: 's1',
+      name: 'Sprint 7',
+      goal: 'Ship it',
+      finish_date: '2026-06-18',
+      days_left: 3,
+      ended_not_closed: false,
+      added_after_start: 2,
+      pending_additions: 1,
+    };
+    getMock.mockResolvedValue({
+      data: [
+        {
+          ...base,
+          id: 'p1',
+          name: 'A',
+          sprint_state: { iteration_label: 'PI', active_sprints: [sprint] },
+        },
+        { ...base, id: 'p2', name: 'B', sprint_state: null },
+        { ...base, id: 'p3', name: 'C' },
+      ],
+    });
+    const { result } = renderHook(() => useProjectsHealthSummary({ sprintState: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(getMock).toHaveBeenCalledWith('/projects/health-summary/', {
+      params: { include_sprint_state: true },
+    });
+    expect(result.current.data?.map((r) => r.sprintState)).toEqual([
+      {
+        iterationLabel: 'PI',
+        activeSprints: [
+          {
+            id: 's1',
+            name: 'Sprint 7',
+            goal: 'Ship it',
+            finishDate: '2026-06-18',
+            daysLeft: 3,
+            endedNotClosed: false,
+            addedAfterStart: 2,
+            pendingAdditions: 1,
+          },
+        ],
+      },
+      null,
+      undefined,
+    ]);
+    // Under the shared prefix, so whatever refreshes health refreshes this too.
+    expect(qc.getQueryData(['projectsHealthSummary', 'sprintState'])).toBeDefined();
+    expect(qc.getQueryData(['projectsHealthSummary'])).toBeUndefined();
+  });
+
   it('surfaces the error after a settled fetch failure', async () => {
     getMock.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => useProjectsHealthSummary(), { wrapper: makeWrapper(qc) });

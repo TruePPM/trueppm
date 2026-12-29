@@ -159,7 +159,7 @@ async function setup(page: Page, home: Home, opts: { flag: boolean }): Promise<v
       }),
     }),
   );
-  await page.route('**/api/v1/projects/health-summary/', (r) =>
+  await page.route('**/api/v1/projects/health-summary/**', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj([]) }),
   );
   await page.route(`**/api/v1/programs/${GID}/decisions/**`, (r) =>

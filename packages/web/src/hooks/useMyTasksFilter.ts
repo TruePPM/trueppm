@@ -12,6 +12,11 @@ export interface UseMyTasksFilterResult {
    * filter yet.
    */
   isLoading: boolean;
+  /**
+   * True only while an answer is still on its way. Unlike `isLoading` it goes
+   * false when the user read fails, so a caller can hold rendering on it.
+   */
+  isResolving: boolean;
   setEnabled: (next: boolean) => void;
 }
 
@@ -53,14 +58,18 @@ function writeStored(userId: string, projectId: string, value: boolean): void {
  * in this project yet." An explicit stored preference (a visitor who opted in
  * themselves) still wins over this, same as it wins over the role default.
  */
-export function useMyTasksFilter(
-  projectId: string | undefined,
-): UseMyTasksFilterResult {
+export function useMyTasksFilter(projectId: string | undefined): UseMyTasksFilterResult {
   const { user, isLoading: userLoading } = useCurrentUser();
   const { role, isLoading: roleLoading } = useCurrentUserRole(projectId);
   const { isDemoReadOnly, isLoading: demoModeLoading } = useDemoMode();
-  const [enabled, setEnabledState] = useState<boolean>(false);
-  const [hydrated, setHydrated] = useState(false);
+  // Keyed by user and project: a project switch without a remount must hydrate
+  // again instead of carrying the previous project's choice.
+  const key = user && projectId ? storageKey(user.id, projectId) : null;
+  const [state, setState] = useState<{ key: string | null; value: boolean }>({
+    key: null,
+    value: false,
+  });
+  const hydrated = key !== null && state.key === key;
 
   useEffect(() => {
     // Wait for explicit loading flags to clear; `role` may resolve to null
@@ -76,38 +85,25 @@ export function useMyTasksFilter(
     if (userLoading || roleLoading || demoModeLoading) return;
     if (hydrated) return;
     const stored = readStored(user.id, projectId);
-    if (stored !== null) {
-      setEnabledState(stored);
-    } else if (isDemoReadOnly) {
-      setEnabledState(false);
-    } else {
-      setEnabledState(role === ROLE_MEMBER);
-    }
-    setHydrated(true);
-  }, [
-    user,
-    projectId,
-    role,
-    userLoading,
-    roleLoading,
-    demoModeLoading,
-    hydrated,
-    isDemoReadOnly,
-  ]);
+    const value = stored ?? (isDemoReadOnly ? false : role === ROLE_MEMBER);
+    setState({ key: storageKey(user.id, projectId), value });
+  }, [user, projectId, role, userLoading, roleLoading, demoModeLoading, hydrated, isDemoReadOnly]);
 
   const setEnabled = useCallback(
     (next: boolean) => {
-      setEnabledState(next);
       if (user && projectId) {
+        setState({ key: storageKey(user.id, projectId), value: next });
         writeStored(user.id, projectId, next);
       }
     },
     [user, projectId],
   );
 
+  const resolving = userLoading || roleLoading || demoModeLoading;
   return {
-    enabled,
-    isLoading: userLoading || roleLoading || demoModeLoading || !hydrated,
+    enabled: hydrated && state.value,
+    isLoading: resolving || !hydrated,
+    isResolving: resolving || (key !== null && !hydrated),
     setEnabled,
   };
 }

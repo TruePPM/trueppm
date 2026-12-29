@@ -2,17 +2,22 @@ import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useMyWork } from '@/hooks/useMyWork';
+import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
+import { isNetworkFailure } from '@/lib/pwa/pwaStore';
+import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import { useCreateTimeEntry } from '@/hooks/useCreateTimeEntry';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { toast } from '@/components/Toast';
 import { describeWriteRefusal } from '@/lib/writeRefusal';
-import { localTodayIso } from '@/lib/localDate';
+import { localTodayIso, localYesterdayIso } from '@/lib/localDate';
 import {
   buildEntries,
   formatHours,
+  loggableTasks,
   spokenHours,
   stepHours,
   type HoursByTask,
+  type QuickLogDay,
 } from './quickLogModel';
 
 // not a placeholder (rule 122 scope): disabled at zero or with nothing to log (boundary), or while pending
@@ -27,21 +32,32 @@ export interface QuickLogSheetProps {
 
 /**
  * The phone bottom bar's quick-log sheet (shell v2, Pass 1 `phoneLog`): the
- * viewer's tasks due today, one half-hour stepper each, one Save.
+ * viewer's tasks that are due today or overdue, plus the ones in progress, one
+ * half-hour stepper each, a Today / Yesterday choice and one Save.
  *
- * "Due today" is the server's `group === 'today'` My Work bucket, not a client
- * date comparison. Writes go through `useCreateTimeEntry` (the same endpoint and
- * Undo toast as every other capture surface). Offline, TanStack pauses those
- * mutations and they replay on reconnect, so Save does not wait on them: it
- * hands them to the queue and closes. Online, Save waits so a refused entry can
- * stay on screen with the server's reason (`describeWriteRefusal`) in a sibling
- * `role="alert"` (rule 372); "Save again" is offered only when a replay could succeed.
+ * The list is read with the timesheet's bounded `?open=1` page walk: My Work is
+ * ordered by group, so an in-progress task due later can sit past the first page.
+ * "Due today" is the server's `group === 'today'` bucket, not a client date
+ * comparison. Offline with no walked list, the already loaded My Work pages are used,
+ * and after an offline restart the copy My Work saved on this device.
+ *
+ * Writes go through `useCreateTimeEntry` (the same endpoint and Undo toast as every
+ * other capture surface). The entry date is resolved when Save is pressed and travels
+ * with the write, so an entry queued offline keeps it when sent later. Online,
+ * Save waits so a refused entry can stay on screen with the server's reason
+ * (`describeWriteRefusal`) in a sibling `role="alert"` (rule 372); "Save again" is
+ * offered only when a replay could succeed, and it keeps the refused entry's date.
  */
 export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
   const headingId = useId();
   const online = useOnlineStatus();
   // Read only while open: the bar is mounted on every phone route and the sheet is rare.
-  const { data, isError, isPending } = useMyWork({ enabled: isOpen });
+  const open = useTimesheetAssignments({ enabled: isOpen });
+  // Never fetches: only what My Work has already loaded, for when the walk cannot run.
+  const myWork = useMyWork({ enabled: false });
+  const [day, setDay] = useState<QuickLogDay>('today');
+  // The date of a refused write, so its retry lands on that day even after midnight.
+  const [retryDate, setRetryDate] = useState<string | null>(null);
   const create = useCreateTimeEntry({ toastErrors: false });
   const [hours, setHours] = useState<HoursByTask>({});
   const [announcement, setAnnouncement] = useState('');
@@ -50,14 +66,31 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
   );
   const [saving, setSaving] = useState(false);
 
+  const walked = open.data?.tasks;
+  const unreachable = open.fetchStatus === 'paused' || open.isError;
   // Mounted on every phone route, so tolerate an unexpected payload (`p?.results`).
-  const tasks = useMemo(
-    () =>
-      (data?.pages ?? [])
-        .flatMap((p) => p?.results ?? [])
-        .filter((t) => t.group === 'today' && !t.is_phase),
-    [data],
+  const cached = useMemo(
+    () => (myWork.data?.pages ?? []).flatMap((p) => p?.results ?? []),
+    [myWork.data],
   );
+  const usingCache = walked === undefined && unreachable && cached.length > 0;
+  // After an offline restart memory is empty; the device copy My Work saved is not.
+  const wantsSaved =
+    isOpen &&
+    walked === undefined &&
+    cached.length === 0 &&
+    (!online || open.fetchStatus === 'paused' || isNetworkFailure(open.error));
+  const saved = useSavedMyWork(wantsSaved);
+  const savedRows = useMemo(
+    () => (saved.snapshot?.data.pages ?? []).flatMap((p) => p?.results ?? []),
+    [saved.snapshot],
+  );
+  const usingSaved = wantsSaved && savedRows.length > 0;
+  const source = walked ?? (usingCache ? cached : usingSaved ? savedRows : undefined);
+  // Not yet known: the read is in flight, or the device copy has not answered.
+  const pending = source === undefined && (!unreachable || (wantsSaved && !saved.checked));
+  const tasks = useMemo(() => loggableTasks(source ?? []), [source]);
+  const incomplete = usingCache || usingSaved || open.data?.partial === true;
   const taskIds = tasks.map((t) => t.id);
   const entries = buildEntries(taskIds, hours);
   const total = entries.reduce((sum, e) => sum + e.minutes / 60, 0);
@@ -72,8 +105,18 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
     setRefused([]);
   }
 
+  function chooseDay(next: QuickLogDay) {
+    setDay(next);
+    setRetryDate(null);
+    setRefused([]);
+    // Typed hours are kept; Save names the day, and so does this.
+    setAnnouncement(`Logging for ${next}.`);
+  }
+
   function close(restoreFocus = true) {
     setHours({});
+    setDay('today');
+    setRetryDate(null);
     setAnnouncement('');
     setRefused([]);
     onClose(restoreFocus);
@@ -83,7 +126,7 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
     if (entries.length === 0 || saving) return;
     const nameOf = (id: string) => tasks.find((t) => t.id === id)?.name ?? 'a task';
     const labelOf = (id: string) => nameOf(id);
-    const entryDate = localTodayIso();
+    const entryDate = retryDate ?? (day === 'today' ? localTodayIso() : localYesterdayIso());
     const send = (e: (typeof entries)[number]) =>
       create.mutateAsync({
         taskId: e.taskId,
@@ -130,6 +173,7 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
       return;
     }
     // Keep only the refused rows' values so Save retries just those.
+    setRetryDate(entryDate);
     setHours(Object.fromEntries(failed.map((e) => [e.taskId, e.minutes / 60])));
     setRefused(
       entries.flatMap((e, i) => {
@@ -153,22 +197,46 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
         <h2 id={headingId} className="text-base font-semibold text-p1-text-1">
           Log time
         </h2>
-        <p className="-mt-2 text-xs text-p1-text-2">Tasks due today</p>
+        <p className="-mt-2 text-xs text-p1-text-2">
+          Tasks due today or overdue, and tasks in progress
+        </p>
 
-        {isPending && !isError ? (
+        <fieldset className="flex gap-2">
+          <legend className="sr-only">Day to log</legend>
+          {(['today', 'yesterday'] as const).map((value) => (
+            <label
+              key={value}
+              className="flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-p1-hairline text-sm text-p1-text-1 focus-within:ring-2 focus-within:ring-p1-focus has-[:checked]:border-p1-brand has-[:checked]:font-medium"
+            >
+              <input
+                type="radio"
+                name={`${headingId}-day`}
+                value={value}
+                checked={day === value}
+                onChange={() => chooseDay(value)}
+                className="accent-p1-brand"
+              />
+              {value === 'today' ? 'Today' : 'Yesterday'}
+            </label>
+          ))}
+        </fieldset>
+
+        {pending ? (
           <p role="status" className="text-sm text-p1-text-2" data-testid="quicklog-loading">
-            Loading today&apos;s tasks…
+            Loading your tasks…
           </p>
-        ) : isError ? (
+        ) : source === undefined ? (
           <p className="text-sm text-p1-text-2">
-            Could not load today&apos;s tasks.{' '}
+            Could not load your tasks.{' '}
             <Link to="/me/timesheet" onClick={() => close(false)} className="underline">
               Open the timesheet
             </Link>
           </p>
         ) : tasks.length === 0 ? (
           <p className="text-sm text-p1-text-2" data-testid="quicklog-empty">
-            Nothing is due today.{' '}
+            {incomplete
+              ? 'No task due today or in progress is in the part of your list that loaded.'
+              : 'Nothing is due today or in progress.'}{' '}
             <Link to="/me/timesheet" onClick={() => close(false)} className="font-medium underline">
               Log time on the timesheet
             </Link>
@@ -182,6 +250,9 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm text-p1-text-1">{t.name}</div>
                     <div className="truncate text-xs text-p1-text-2">{t.project_name}</div>
+                    <div className="text-xs text-p1-text-2" data-testid={`quicklog-why-${t.id}`}>
+                      {t.group === 'today' ? 'Due today or overdue' : 'In progress'}
+                    </div>
                   </div>
                   <div
                     role="group"
@@ -218,6 +289,12 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
           </ul>
         )}
 
+        {incomplete && tasks.length > 0 && (
+          <p className="text-xs text-p1-text-2" data-testid="quicklog-partial">
+            Some tasks may be missing from this list. The full timesheet has every task.
+          </p>
+        )}
+
         {/* Transition announcements and the refusal live in SIBLING regions (rule 372). */}
         <p role="status" className="sr-only">
           {announcement}
@@ -247,7 +324,11 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
               // not a placeholder (rule 122 scope): disabled with nothing to log (boundary) or while pending
               className="h-11 w-full rounded-md bg-p1-brand text-sm font-medium text-p1-on-brand focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-offset-2 aria-disabled:opacity-50"
             >
-              {saving ? 'Saving…' : entries.length > 0 ? `Save ${formatHours(total)}` : 'Save'}
+              {saving
+                ? 'Saving…'
+                : entries.length > 0
+                  ? `Save ${formatHours(total)}${day === 'yesterday' ? ' for yesterday' : ''}`
+                  : 'Save'}
             </button>
           )}
           <button

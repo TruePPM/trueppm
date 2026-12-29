@@ -303,6 +303,12 @@ Before you roll back, stop new imports and exports and keep the 0.5 workers (or
 one started with `-Q heavy`) running until the `heavy` queue is empty:
 `redis-cli -n <db> LLEN heavy` reads `0`.
 
+### Existing accounts get a one-time layout notice
+
+The upgrade will mark every account that exists at that moment, so that person sees a short
+[what moved](/features/interface/#what-moved-and-what-was-removed) notice once, the first time
+they open shell v2. Accounts created later will not see it. No operator step is needed.
+
 ### Project health compares the forecast with a commitment
 
 In 0.5 a project's health band will come from its P80 finish measured against its

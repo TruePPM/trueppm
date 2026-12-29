@@ -220,8 +220,9 @@ function MenuContent({
 
       {/* Getting started re-open (#1413 D6) — directly above Keyboard shortcuts,
           the same "using the app" register. Renders nothing for a non-admin or a
-          zero-project workspace (#3272, #3134 T7), and nothing on a phone route
-          other than My Work, the only one that shows the checklist (D7). */}
+          zero-project workspace (#3272, #3134 T7), and nothing where no checklist
+          can show: a phone route other than My Work (D7), or, in shell v2, any
+          route other than `/home`. */}
       <GettingStartedMenuRow onClose={onClose} className={rowInteractive} />
 
       {/* Keyboard shortcuts row */}

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SetURLSearchParams } from 'react-router';
 import { FilterCheck } from '@/components/filters/shared/FilterPanel';
-import { parseSharedFilters, withSharedFilters } from '@/components/filters/shared/sharedFilters';
+import {
+  OWNER_ME,
+  parseSharedFilters,
+  withSharedFilters,
+} from '@/components/filters/shared/sharedFilters';
 import { noticeDroppedFilters } from '@/components/filters/shared/useViewFilters';
 import type { Task } from '@/types';
 import {
@@ -107,6 +111,8 @@ export function useBoardLocalFilters(
   projectId: string | null,
   searchParams: URLSearchParams,
   setSearchParams: SetURLSearchParams,
+  /** Picking "Unassigned only" removed Mine from the shared filters. */
+  onDropMine?: () => void,
 ): BoardLocalFilters {
   // Not mirrored to the URL on mount: a restored preference is not something the person
   // put in this link, and the shared filter also writes this URL on mount.
@@ -166,6 +172,7 @@ export function useBoardLocalFilters(
           const picked = sharedSide(params);
           if ((dropOwner && picked.owner !== '') || (dropOverdue && picked.overdue)) {
             const { filters } = parseSharedFilters(params);
+            if (dropOwner && filters.owner.includes(OWNER_ME)) onDropMine?.();
             params = withSharedFilters(params, {
               ...filters,
               owner: dropOwner ? [] : filters.owner,
@@ -181,7 +188,7 @@ export function useBoardLocalFilters(
         { replace: true },
       );
     },
-    [store, setSearchParams],
+    [store, setSearchParams, onDropMine],
   );
   const toggle = useCallback(
     <K extends keyof FacetFilters>(group: K, value: FacetFilters[K][number]) =>

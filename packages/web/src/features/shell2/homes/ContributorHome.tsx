@@ -79,7 +79,7 @@ export function ContributorHome() {
 
   const now = new Date();
   return (
-    <section aria-label="My Work" className="flex h-full flex-col overflow-y-auto bg-app-canvas">
+    <section aria-label="My Work" className="flex flex-1 flex-col bg-app-canvas">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-5 md:px-6">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="font-display text-2xl font-semibold tracking-tight text-neutral-text-primary">

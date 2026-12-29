@@ -66,6 +66,7 @@ import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusa
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
+import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
 import { FilterCheck } from '@/components/filters/shared/FilterPanel';
 import { SCHEDULE_FILTERS } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
@@ -1464,11 +1465,15 @@ export function ScheduleView() {
     () => (showMilestonesOnly ? allTasks.filter((t) => t.isSummary || t.isMilestone) : allTasks),
     [allTasks, showMilestonesOnly],
   );
+  // Turning Mine on or off here is remembered for the Board, which carried it in
+  // (#5614). The filter below is off in v1, so this is never called there.
+  const { setEnabled: setMine } = useMyTasksFilter(projectId ?? undefined);
   const filter = useViewFilters({
     projectId: shellV2 ? (projectId ?? null) : null,
     capability: SCHEDULE_FILTERS,
     rows: rawTasks ?? undefined,
     drawn: filterableRows,
+    onMineChange: setMine,
   });
   const rowFilter = useMemo(
     () => classifyScheduleRows(filterableRows, shellV2 ? filter.ids : null),

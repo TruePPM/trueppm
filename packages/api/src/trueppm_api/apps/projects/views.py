@@ -536,6 +536,49 @@ HEALTH_BASIS_PARAMETER = OpenApiParameter(
 )
 
 
+INCLUDE_SPRINT_STATE_PARAMETER = OpenApiParameter(
+    name="include_sprint_state",
+    type=OpenApiTypes.BOOL,
+    location=OpenApiParameter.QUERY,
+    required=False,
+    description=(
+        "When truthy (true/1/yes), each row also carries `sprint_state`. Omitted by "
+        "default, so a caller that only wants health does not pay for it."
+    ),
+)
+
+
+def _running_sprint_fields() -> dict[str, Any]:
+    """Schema of one ``sprint_state.active_sprints`` entry (``sprint_state_by_project``)."""
+    return {
+        "id": serializers.UUIDField(),
+        "name": serializers.CharField(),
+        "goal": serializers.CharField(
+            allow_blank=True, help_text="The sprint goal; an empty string when none is set."
+        ),
+        "finish_date": serializers.DateField(),
+        "days_left": serializers.IntegerField(
+            allow_null=True,
+            help_text=(
+                "Calendar days until finish_date on the project's own clock, 0 on the last "
+                "day. Null once that day has passed; never negative."
+            ),
+        ),
+        "ended_not_closed": serializers.BooleanField(
+            help_text="finish_date has passed and nobody has closed the sprint."
+        ),
+        "added_after_start": serializers.IntegerField(
+            help_text=(
+                "Items added since the sprint started and accepted into it. Pending, "
+                "rejected and reverted additions are not counted, nor are date slips."
+            )
+        ),
+        "pending_additions": serializers.IntegerField(
+            help_text="Items added since the sprint started that nobody has accepted or rejected."
+        ),
+    }
+
+
 def health_schema_fields(prefix: str) -> dict[str, Any]:
     """The response fields one ``health_facts_by_project`` row publishes, for the schema.
 
@@ -5128,6 +5171,7 @@ class ProjectViewSet(
         parameters=[
             *UNDECLARE_FILTER_PARAMS,
             HEALTH_BASIS_PARAMETER,
+            INCLUDE_SPRINT_STATE_PARAMETER,
             OpenApiParameter(
                 name="program__isnull",
                 type=OpenApiTypes.BOOL,
@@ -5158,6 +5202,27 @@ class ProjectViewSet(
                     ),
                     "at_risk_count": serializers.IntegerField(),
                     "critical_count": serializers.IntegerField(),
+                    "sprint_state": inline_serializer(
+                        name="ProjectSprintState",
+                        required=False,
+                        allow_null=True,
+                        help_text=(
+                            "Present only with include_sprint_state. Null when the project "
+                            "runs no sprints (effective methodology WATERFALL); an empty "
+                            "active_sprints means it does and none is running."
+                        ),
+                        fields={
+                            "iteration_label": serializers.CharField(
+                                help_text="What the project calls a sprint, resolved."
+                            ),
+                            "active_sprints": inline_serializer(
+                                name="ProjectRunningSprint",
+                                many=True,
+                                help_text="Normally one; every active sprint is listed.",
+                                fields=_running_sprint_fields(),
+                            ),
+                        },
+                    ),
                 },
             )
         },
@@ -5194,9 +5259,15 @@ class ProjectViewSet(
         the single-project status-summary publishes, so the two cannot disagree about
         one project (#3501). Rows sit side by side and nothing is computed across them:
         a count per band here would be a cross-program figure (ADR-1464 Decision 5).
+
+        ``?include_sprint_state=true`` adds each project's running sprint for the
+        delivery home. It is opt-in because My Work and the Work page read this route
+        too and show no sprint facts. Nothing is compared or ordered by sprint, and no
+        velocity, points or completion is returned; see :mod:`.sprint_state`.
         """
         from trueppm_api.apps.projects.lifecycle import visible_projects
         from trueppm_api.apps.projects.program_rollup import risk_counts_by_project
+        from trueppm_api.apps.projects.sprint_state import sprint_state_by_project
 
         # Drafts are excluded (#2962/#3128). This is the health figure the
         # exclusion list names: a "which of mine is on fire?" triage row for a
@@ -5217,6 +5288,10 @@ class ProjectViewSet(
         )
         counts = risk_counts_by_project([row.pk for row in rows])
         health = health_facts_by_project(rows, basis=basis, counts=counts)
+        flag = request.query_params.get("include_sprint_state", "")
+        sprint_states = (
+            sprint_state_by_project(rows) if flag.lower() in ("true", "1", "yes") else None
+        )
 
         results: list[dict[str, Any]] = []
         for row in rows:
@@ -5230,6 +5305,8 @@ class ProjectViewSet(
                 "at_risk_count": at_risk_count,
                 "critical_count": critical_count,
             }
+            if sprint_states is not None:
+                result["sprint_state"] = sprint_states[row.pk]
             results.append(apply_agent_strips(result, request, self.agent_strips["health_summary"]))
 
         return Response(results, status=status.HTTP_200_OK, headers=basis_headers(basis))

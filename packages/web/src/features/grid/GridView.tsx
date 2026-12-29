@@ -41,6 +41,9 @@ import { awaitingFirstMatch, keepMatching } from './filters';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { GRID_FILTERS } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
+import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
+import { useFeatureFlag } from '@/lib/featureFlags';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { setChangesetSurface } from '@/lib/changesetHints';
 
 
@@ -207,10 +210,15 @@ export function GridView() {
   // The shared filter lives in the URL under the same keys as on the Board and Schedule;
   // `?task=` (the open drawer, #2031) and the flat-mode sort ride the same params object.
   const [searchParams, setSearchParams] = usePageSearchParams();
+  // Turning Mine on or off here is remembered for the Board, which carried it in
+  // (#5614). Shell v2 only: the classic board owns that preference in v1.
+  const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
+  const { setEnabled: setMine } = useMyTasksFilter(projectId ?? undefined);
   const view = useViewFilters({
     projectId,
     capability: GRID_FILTERS,
     rows: tasks ?? undefined,
+    onMineChange: shellV2 ? setMine : undefined,
   });
   const { overdue, leaf } = view.filters;
   // `leaf` is what a count's drill-down carries, and an outline has no rows without phases.

@@ -13,9 +13,10 @@ import {
 } from './useGettingStarted';
 
 /**
- * The getting-started checklist (#1413) — shell furniture in the left rail, above
+ * The getting-started checklist (#1413) — shell furniture in the v1 left rail, above
  * the Jump tier and outside the `<nav>` (`D1`), so it is on every route at no
- * cost to any canvas and never counts as a nav item.
+ * cost to any canvas and never counts as a nav item. Shell v2 has no room for it in
+ * its rail and shows it at the top of `/home` instead (`placement="home"`).
  *
  * A named `<section aria-labelledby>` — not `complementary`, `dialog`, or a
  * `role="status"` container. It owns NO live region (#3134 `T8`): the rail's
@@ -27,7 +28,8 @@ import {
  * dismissed — all in `showChecklist`. Items are links to destinations, never
  * in-place actions (`D2`); rows never reorder or leave (`D8`).
  */
-export function GettingStartedChecklist() {
+export function GettingStartedChecklist({ placement = 'rail' }: { placement?: 'rail' | 'home' }) {
+  const onHome = placement === 'home';
   const { visible, items } = useGettingStarted();
   const dismiss = useDismissGettingStarted();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -51,27 +53,31 @@ export function GettingStartedChecklist() {
       ref={panelRef}
       aria-labelledby={headingId}
       data-testid="getting-started-checklist"
-      className="mx-2 mb-2 shrink-0 rounded-card border border-neutral-border bg-chrome-surface-raised px-3 py-2"
+      className={
+        onHome
+          ? 'mx-4 my-4 shrink-0 rounded-card border border-p1-hairline bg-p1-surface-2 px-4 py-3 md:mx-5 lg:mx-6 2xl:mx-8'
+          : 'mx-2 mb-2 shrink-0 rounded-card border border-neutral-border bg-chrome-surface-raised px-3 py-2'
+      }
     >
       <h2
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
-        className="text-xs font-semibold text-neutral-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+        className={`${onHome ? 'text-sm' : 'text-xs'} font-semibold text-neutral-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary`}
       >
         Getting started
       </h2>
       <p className="mt-0.5 text-xs text-neutral-text-secondary">{progressText(items)}</p>
-      <ul className="mt-1 flex flex-col">
+      <ul className={onHome ? 'mt-1 grid gap-x-8 lg:grid-cols-2' : 'mt-1 flex flex-col'}>
         {items.map((item) => (
-          <ChecklistRow key={item.key} item={item} />
+          <ChecklistRow key={item.key} item={item} touch={onHome} />
         ))}
       </ul>
       {/* `D10`: dismiss is the LAST tab stop. Esc does nothing — nothing here is modal. */}
       <button
         type="button"
         onClick={dismiss}
-        className="mt-1 min-h-6 text-xs text-neutral-text-secondary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+        className={`${onHome ? 'min-h-11 text-sm' : 'mt-1 min-h-6 text-xs'} text-neutral-text-secondary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control`}
       >
         Dismiss
       </button>
@@ -122,7 +128,7 @@ function StateGlyph({ state }: { state: ChecklistItem['state'] }) {
  * disabled) — except that a row whose link currently holds focus is NOT torn
  * out when it self-completes (`D8`): it keeps its element until focus leaves,
  * then re-renders as text. The link fills the row, so the target is 24px in the
- * rail (WCAG 2.5.8) and 44px on the phone (`touch`).
+ * rail (WCAG 2.5.8) and 44px on the phone and the shell v2 home card (`touch`).
  */
 export function ChecklistRow({ item, touch = false }: { item: ChecklistItem; touch?: boolean }) {
   const [focused, setFocused] = useState(false);

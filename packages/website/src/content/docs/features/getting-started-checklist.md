@@ -1,6 +1,6 @@
 ---
 title: Getting started checklist
-description: The four-item checklist a workspace admin sees in the left rail after creating the first project.
+description: The four-item checklist a workspace admin sees after creating the first project, in the left rail or on Home.
 documentedFor: "0.5"
 ---
 
@@ -58,6 +58,16 @@ On a phone the checklist will not be in the navigation drawer. It will appear as
 collapsed row at the top of **My Work**, showing how many items are done. Tap the row to
 see the items and **Dismiss**. After you dismiss it, the account menu will offer **Getting
 started** while you are on My Work.
+
+## In shell v2
+
+With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on, the
+checklist will sit at the top of **Home** instead of in the left rail, whichever home your
+role gives you. On a phone it will be the same collapsed row, at the top of Home rather than
+My Work. The items, who sees them and how dismissal is saved do not change.
+
+The account menu will offer **Getting started** while you are on Home. Reopening from there
+leaves the left rail as you had it.
 
 ## Setting a commitment
 

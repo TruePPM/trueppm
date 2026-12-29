@@ -414,6 +414,7 @@ PEOPLE_LOAD_DEFINED: dict[str, str] = {
     "load_pct": "people_load.load_pct",
     "over_allocated_count": "people_load.over_allocated_count",
 }
+PEOPLE_LOAD_WEEK_DEFINED: dict[str, str] = {"load_pct": "people_load.load_pct"}
 CAPACITY_WHATIF_DEFINED: dict[str, str] = {
     "load_pct": "people_load.load_pct",
     "over_person_weeks": "capacity_whatif.over_person_weeks",

@@ -1533,6 +1533,50 @@ export interface PeopleLoadResponse {
   definitions: { load_pct: string; over_allocated_count: string };
 }
 
+/** One task's part of a person-week (`GET /me/people-load/{resource_id}/`). */
+export interface PeopleLoadWeekTask {
+  id: string;
+  name: string;
+  status: string;
+  /** The task's own dates, which can reach outside the week. */
+  start: string;
+  finish: string;
+  units: number;
+  /** Working days of the week the task covers. */
+  working_days: number;
+  /** `units` times `working_days`. */
+  booked_days: number;
+  /** Counted as full time: the person is the assignee with no resource assignment. */
+  is_estimate: boolean;
+}
+
+export interface PeopleLoadWeekProject {
+  id: string;
+  name: string;
+  code: string;
+  booked_days: number;
+  /** Tasks that add to the week; `tasks` can hold fewer. */
+  task_count: number;
+  tasks: PeopleLoadWeekTask[];
+}
+
+/** The projects and tasks behind one `PeopleLoadCell`. */
+export interface PeopleLoadWeek {
+  as_of: string;
+  window: { start: string; end: string };
+  resource_id: string;
+  name: string;
+  initials: string;
+  cell: PeopleLoadCell;
+  /** `cell.load_pct` is `booked_days` divided by `capacity_days`. */
+  booked_days: number;
+  capacity_days: number;
+  task_count: number;
+  projects: PeopleLoadWeekProject[];
+  scope: PeopleLoadResponse['scope'];
+  definitions: { load_pct: string };
+}
+
 /** Why the capacity what-if has no grid (`GET /me/capacity-what-if/`, #4807). */
 export type CapacityWhatIfReason = PeopleLoadReason | 'no_roles' | 'no_people_in_role';
 

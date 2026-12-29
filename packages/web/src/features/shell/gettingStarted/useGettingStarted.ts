@@ -115,10 +115,10 @@ interface FocusRequestState {
   requestFocus: () => void;
   clearFocusRequest: () => void;
   /**
-   * Mounted surfaces that can show the checklist: the v1 rail from `md` up, and
-   * the My Work summary row below it. The shell-v2 rail, the phone drawer and
-   * every other phone route host nothing, so the menu row stays hidden there
-   * rather than restoring a panel that will not render.
+   * Mounted surfaces that can show the checklist, never more than one: the v1 rail
+   * from `md` up and the My Work summary row below it, or, in shell v2, `/home` at
+   * every width. Every other route and the phone drawer host nothing, so the menu
+   * row stays hidden there rather than restoring a panel that will not render.
    */
   hosts: number;
   addHost: () => () => void;
@@ -126,7 +126,7 @@ interface FocusRequestState {
 
 /**
  * Cross-column focus hand-off for `D6`: the re-open row lives in the account
- * menu, the panel in the rail, and neither imports the other.
+ * menu, the panel in the rail or on `/home`, and neither imports the other.
  */
 export const useGettingStartedFocusStore = create<FocusRequestState>((set) => ({
   focusRequested: false,

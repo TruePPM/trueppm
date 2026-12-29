@@ -519,6 +519,33 @@ booked in it. Capacity is the person's
 Directory-wide `max_units`, or their availability baseline on the days it is lower, not a
 roster override.
 
+### One person's week
+
+`GET /api/v1/me/people-load/{resource_id}/` will return, from 0.5, the projects and tasks
+behind one cell of that view. Parameters: `week_start` (any date in the week; default this
+week) and `program`, as above. Send the same `program` you read the grid with, or the two
+figures count different projects.
+
+The response carries `as_of`, `window`, `resource_id`, `name`, `initials`, `cell` (the same
+object as in `people[].cells[]`), `booked_days`, `capacity_days`, `task_count`, `projects`,
+`scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `task_count`
+and `tasks[]`. Each task has `id`, `name`, `status`, `start`, `finish`, `units`,
+`working_days`, `booked_days` and `is_estimate`.
+
+- `booked_days` on a task is `units` times `working_days`. The tasks add up to the project's
+  and the week's `booked_days`, and `cell.load_pct` is `booked_days` divided by
+  `capacity_days`. The unit is a full-time day, not hours, because projects can have
+  different hours per day.
+- `is_estimate` marks an open task counted as full time because the person is its assignee
+  and has no resource assignment on it.
+- At most 200 tasks are listed, the largest first. `booked_days` and `task_count` cover them
+  all.
+- `scope` is that of `/me/people-load/`. A project whose load you may not read adds to the
+  counts there and to nothing else.
+- A person who is not on those projects is a `404`, the same answer as an unknown id. A week
+  with nothing booked is a `200` with no `projects`.
+- Agent (`mcp:read`) tokens are refused, as on `/me/people-load/`.
+
 ### What if we hire one more
 
 `GET /api/v1/me/capacity-what-if/` will return, from 0.5, 13 weeks of load from this Monday

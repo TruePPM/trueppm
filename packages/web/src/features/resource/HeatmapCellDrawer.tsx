@@ -49,7 +49,8 @@ export function statusLabel(s: string): string {
     .replace(/^\w/, (c) => c.toUpperCase());
 }
 
-function formatDateRange(start: string | null, end: string | null): string {
+// Also the People drawer's (`PersonWeekDrawer`).
+export function formatDateRange(start: string | null, end: string | null): string {
   if (!start && !end) return '—';
   const fmt = fmtUtcShort;
   if (start && end) return `${fmt(start)} → ${fmt(end)}`;

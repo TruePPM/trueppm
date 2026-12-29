@@ -39,7 +39,7 @@ In 0.5, `POST /api/v1/projects/{project_pk}/labels/copy/` with `{"source_project
 | GET | `/api/v1/projects/{project_pk}/expenses/{id}/` | Retrieve one expense (same field rule as the list) |
 | PATCH | `/api/v1/projects/{project_pk}/expenses/{id}/` | Update an expense — **Project Manager or Owner, signed-in session only** |
 | DELETE | `/api/v1/projects/{project_pk}/expenses/{id}/` | Soft-delete an expense, so it stops counting in cost — **Project Manager or Owner, signed-in session only** |
-| GET | `/api/v1/projects/health-summary/` | One health row per project the caller is a member of: `id`, `name`, `health_band`, `health_band_source`, `at_risk_count`, `critical_count`. Same `health_band` and `health_band_source` rules as the status summary below |
+| GET | `/api/v1/projects/health-summary/` | One health row per project the caller is a member of: `id`, `name`, `health_band`, `health_band_source`, `at_risk_count`, `critical_count`. Same `health_band` and `health_band_source` rules as the status summary below. From 0.5, `?include_sprint_state=true` will add the [running sprint](#ask-for-the-running-sprint) |
 
 ### Project detail
 
@@ -167,6 +167,45 @@ project is judged on its own, so the response is 200 with one result per id:
 `status` is `reconfirmed`, `no_report` (its health is `AUTO`), `forbidden` (you aren't an
 Admin or Owner), `archived`, or `not_found` (no such project, or you aren't a member).
 It is safe to repeat. API tokens are refused here too.
+
+#### Ask for the running sprint
+
+From 0.5, `GET /api/v1/projects/health-summary/?include_sprint_state=true` will add
+`sprint_state` to every row. Without the parameter the key is absent.
+
+```json
+{
+  "iteration_label": "Sprint",
+  "active_sprints": [
+    {
+      "id": "…",
+      "name": "Sprint 7",
+      "goal": "Ship checkout",
+      "finish_date": "2026-06-18",
+      "days_left": 3,
+      "ended_not_closed": false,
+      "added_after_start": 2,
+      "pending_additions": 1
+    }
+  ]
+}
+```
+
+- `sprint_state` is `null` when the project runs no sprints (its effective methodology is
+  `WATERFALL`). An empty `active_sprints` means it does and none is running.
+- `days_left` counts calendar days on the **project's own time zone**, 0 on the last day.
+  It is `null`, never negative, once `finish_date` has passed; `ended_not_closed` is then
+  `true`.
+- `added_after_start` counts additions **accepted** into the sprint. `pending_additions`
+  are waiting for a decision. Rejected and reverted additions and date slips count in
+  neither. `added_mid_sprint_count` on `GET /api/v1/sprints/{id}/scope-changes/` is the
+  two added together.
+- `active_sprints` normally holds one sprint. Activation refuses a second, but imported
+  data can carry two, and then both are listed.
+
+Rows cover only projects you are a member of, and any member, Viewer included, can already
+read the goal and scope changes on the sprint itself. No velocity, points or completion
+rate is returned, and rows are ordered by project name.
 
 #### The old rule, until 0.6
 

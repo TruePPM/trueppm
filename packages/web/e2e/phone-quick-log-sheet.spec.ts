@@ -3,15 +3,17 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 /**
  * E2E for the shell v2 phone quick-log sheet (#4762, Pass 1 `phoneLog`): the bottom
- * bar's center button opens a sheet of tasks due today with half-hour steppers.
+ * bar's center button opens a sheet of tasks due today or in progress, with half-hour
+ * steppers and a Today / Yesterday choice.
  * Golden path at 390px, the empty state, a refused write, and the offline-queued state.
  */
 
 const PROJECT_ID = 'e2e-qlsheet-0000-0000-0000-000000000001';
 const TASK_A = 'task-qls-aaaa';
 const TASK_B = 'task-qls-bbbb';
+const TASK_C = 'task-qls-cccc';
 
-const task = (id: string, name: string, group: string) => ({
+const task = (id: string, name: string, group: string, status = 'IN_PROGRESS') => ({
   id,
   short_id: '00000001',
   short_id_display: 'T-1',
@@ -23,7 +25,7 @@ const task = (id: string, name: string, group: string) => ({
   program_color: null,
   sprint_id: null,
   sprint_name: null,
-  status: 'IN_PROGRESS',
+  status,
   story_points: null,
   remaining_points: null,
   due: '2026-11-07',
@@ -85,7 +87,7 @@ test.describe('phone quick-log sheet (#4762)', () => {
   }) => {
     await setup(page, [
       task(TASK_A, 'Write the spec', 'today'),
-      task(TASK_B, 'Later thing', 'upcoming'),
+      task(TASK_B, 'Later thing', 'upcoming', 'NOT_STARTED'),
     ]);
     const posts: Record<string, unknown>[] = [];
     await page.route(`**/api/v1/tasks/${TASK_A}/time-entries/`, async (route) => {
@@ -227,5 +229,64 @@ test.describe('phone quick-log sheet (#4762)', () => {
     await context.setOffline(false);
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toMatchObject({ minutes: 30 });
+  });
+
+  test('logs an in-progress task from page 2 for yesterday, queued offline', async ({
+    page,
+    context,
+  }) => {
+    await setup(page, []);
+    await page.route('**/api/v1/me/work/**', (route) => {
+      const second = new URL(route.request().url()).searchParams.has('offset');
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: second
+            ? [task(TASK_C, 'Due next month', 'upcoming')]
+            : [task(TASK_B, 'Later thing', 'upcoming', 'NOT_STARTED')],
+          next: second ? null : 'http://localhost/api/v1/me/work/?limit=200&offset=200&open=1',
+          previous: null,
+          active_sprints: [],
+          due_today_count: 0,
+        }),
+      });
+    });
+    const posts: Record<string, unknown>[] = [];
+    await page.route(`**/api/v1/tasks/${TASK_C}/time-entries/`, async (route) => {
+      posts.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'te-3',
+          task: TASK_C,
+          minutes: 30,
+          entry_date: '2026-11-06',
+          note: '',
+          source: 'manual',
+          server_version: 1,
+          created_at: '2026-11-07T10:00:00Z',
+        }),
+      });
+    });
+    await page.clock.setFixedTime(new Date(2026, 10, 7, 12, 0));
+    await page.goto('/me/work');
+    await bar(page).click();
+    const sheet = page.getByRole('dialog', { name: 'Log time' });
+    await expect(sheet.getByTestId(`quicklog-why-${TASK_C}`)).toHaveText('In progress');
+    await expect(sheet.getByText('Later thing')).toHaveCount(0);
+    await context.setOffline(true);
+    await expect(sheet.getByTestId('quicklog-offline')).toBeVisible();
+    const day = sheet.getByRole('group', { name: 'Day to log' });
+    await day.getByRole('radio', { name: 'Yesterday' }).check();
+    await sheet.getByRole('button', { name: 'Increase hours on Due next month' }).click();
+    await sheet.getByRole('button', { name: 'Save 0.5h for yesterday' }).click();
+    await expect(sheet).toHaveCount(0);
+    expect(posts).toHaveLength(0);
+    await page.clock.setFixedTime(new Date(2026, 10, 8, 0, 30));
+    await context.setOffline(false);
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toMatchObject({ minutes: 30, entry_date: '2026-11-06' });
   });
 });

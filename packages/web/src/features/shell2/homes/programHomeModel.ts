@@ -4,8 +4,14 @@ import { outOfDateForecastIds } from '@/features/programs/outOfDateForecasts';
 import { staleForecastLine } from '@/features/programs/ProgramOverview2';
 import type { ProgramRollup } from '@/features/programs/ProgramOverviewPage';
 import { noValueReason } from '@/features/programs/ProgramOverviewPage';
-import type { ProjectHealthRow } from '@/hooks/useProjectsHealthSummary';
+import type {
+  ProjectHealthRow,
+  ProjectSprintState,
+  RunningSprint,
+} from '@/hooks/useProjectsHealthSummary';
+import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
+import { iterationLabelForms, type IterationLabelForms } from '@/lib/iterationLabel';
 import { projectPath } from '@/lib/refPath';
 
 /**
@@ -91,6 +97,26 @@ export function slipCard(
   return d > 0 ? { kind: 'past', days: d } : { kind: 'within', days: Math.abs(d) };
 }
 
+/** One running sprint in words. Every figure in it is the server's. */
+export interface SprintRowItem {
+  id: string;
+  title: string;
+  /** Time left, or that it ended and is still open. */
+  timing: string;
+  overdue: boolean;
+  /** Scope added since the start, and what is still waiting to be accepted. */
+  scope: string[];
+  goal: string;
+  /** The Board on this sprint, or null when the Agile area is off. */
+  to: string | null;
+}
+
+export type ProjectSprints =
+  | { kind: 'running'; label: IterationLabelForms; items: SprintRowItem[] }
+  | { kind: 'none'; label: IterationLabelForms; to: string }
+  /** On the program's list but not this person's project, so the server sent no sprint. */
+  | { kind: 'not_member'; label: IterationLabelForms };
+
 export interface ProjectRow {
   id: string;
   name: string;
@@ -99,23 +125,89 @@ export interface ProjectRow {
   health: string | null;
   atRisk: number | null;
   overdue: number | null;
+  /** Null says nothing about sprints: a waterfall project, or a fact not loaded. */
+  sprints: ProjectSprints | null;
 }
 
-/** Join the program roster with the health summary by id. Order is the server's. */
+const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
+
+function sprintItem(
+  s: RunningSprint,
+  label: IterationLabelForms,
+  boardPath: string | null,
+): SprintRowItem {
+  const named = s.name.toLowerCase().includes(label.lower.toLowerCase());
+  const timing = s.endedNotClosed
+    ? `ended ${fmtUtcShort(s.finishDate)}, still open`
+    : s.daysLeft === null
+      ? `ends ${fmtUtcShort(s.finishDate)}`
+      : s.daysLeft === 0
+        ? 'last day'
+        : `${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'} left`;
+  return {
+    id: s.id,
+    title: named ? s.name : `${label.singular}: ${s.name}`,
+    timing,
+    overdue: s.endedNotClosed,
+    scope: [
+      s.addedAfterStart === 0
+        ? 'nothing added after start'
+        : `${items(s.addedAfterStart)} added after start`,
+      ...(s.pendingAdditions > 0 ? [`${items(s.pendingAdditions)} waiting to be accepted`] : []),
+    ],
+    goal: s.goal.trim(),
+    to: boardPath && `${boardPath}?sprint=${encodeURIComponent(s.id)}`,
+  };
+}
+
+/** What a row says about sprints. Null is silence, never "none running". */
+export function projectSprints(
+  project: Project,
+  state: ProjectSprintState | null | undefined,
+  isPathOff: (path: string) => boolean,
+): ProjectSprints | null {
+  const board = projectPath(project, 'board');
+  const boardOff = isPathOff(board);
+  if (state) {
+    const label = iterationLabelForms(state.iterationLabel);
+    if (state.activeSprints.length > 0) {
+      return {
+        kind: 'running',
+        label,
+        items: state.activeSprints.map((s) => sprintItem(s, label, boardOff ? null : board)),
+      };
+    }
+    // With the Agile area off, nobody here plans sprints: a missing one is not news.
+    return boardOff ? null : { kind: 'none', label, to: board };
+  }
+  // `myRole` is null only when the server says this person is not on the project.
+  if (state === undefined && project.myRole === null && !boardOff) {
+    if ((project.effectiveMethodology ?? project.methodology) === 'WATERFALL') return null;
+    return { kind: 'not_member', label: iterationLabelForms(project.effectiveIterationLabel) };
+  }
+  return null;
+}
+
+/**
+ * Join the program roster with the health summary by id. Order is the server's, never
+ * by sprint. `sprints` is given only by the home that shows them (the delivery home).
+ */
 export function projectRows(
   projects: ReadonlyArray<Project> | undefined,
   health: ReadonlyArray<ProjectHealthRow> | undefined,
+  sprints?: { isPathOff: (path: string) => boolean },
 ): ProjectRow[] {
-  const bands = new Map((health ?? []).map((h) => [h.id, h.healthBand]));
+  const facts = new Map((health ?? []).map((h) => [h.id, h]));
   return (projects ?? []).map((p) => {
-    const band = bands.get(p.id);
+    const row = facts.get(p.id);
     return {
       id: p.id,
       name: p.name,
       to: projectPath(p),
-      health: band ? HEALTH_BAND_LABEL[band] : null,
+      health: row ? HEALTH_BAND_LABEL[row.healthBand] : null,
       atRisk: p.atRiskCount ?? null,
       overdue: p.overdueCount ?? null,
+      sprints: sprints ? projectSprints(p, row?.sprintState, sprints.isPathOff) : null,
     };
   });
 }
