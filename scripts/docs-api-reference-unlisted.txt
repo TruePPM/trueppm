@@ -16,9 +16,7 @@ POST /api/v1/admin/failed-tasks/requeue-all/
 GET /api/v1/admin/failed-tasks/{id}/
 POST /api/v1/admin/failed-tasks/{id}/drop/
 POST /api/v1/admin/failed-tasks/{id}/requeue/
-GET /api/v1/auth/me/
 GET /api/v1/auth/me/profile/
-PATCH /api/v1/auth/me/profile/
 POST /api/v1/auth/password/reset/
 POST /api/v1/auth/password/reset/confirm/
 GET /api/v1/calendars/{calendar_pk}/exceptions/
