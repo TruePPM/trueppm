@@ -113,7 +113,7 @@ def test_update_does_not_fail_a_run_adopted_after_selection(project: Project) ->
     TaskRun.objects.filter(pk=run.pk).update(
         status=TaskRunStatus.RUNNING, started_at=timezone.now()
     )
-    n = _fail_if_still_stale(run.pk, cutoff, timezone.now(), "simulation_abandoned", "d", {})
+    n = _fail_if_still_stale(run.pk, cutoff, timezone.now(), "d", {})
     assert n == 0
     run.refresh_from_db()
     assert run.status == TaskRunStatus.RUNNING

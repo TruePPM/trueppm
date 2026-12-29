@@ -275,7 +275,6 @@ def _load_moves(changed: dict[str, tuple[date, date]]) -> dict[str, tuple[date, 
 
 
 def _newly_over(
-    project: Any,
     successor_ids: Sequence[str],
     moved: dict[str, tuple[date, date]],
     access: Any,
@@ -380,7 +379,7 @@ def dry_run_links(
             project, db_tasks, predecessor_id, successor_ids, dep_type, lag
         )
     moved = _load_moves({tid: span for tid, span in after.items() if before.get(tid) != span})
-    count, named = _newly_over(project, successor_ids, moved, access)
+    count, named = _newly_over(successor_ids, moved, access)
     return {
         "starts": [
             {

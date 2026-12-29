@@ -861,7 +861,7 @@ class _Exporter:
         sprint_blocks = [self._sprint_block(s) for s in sprints]
         task_blocks = [self._task_block(t) for t in tasks]
         dep_blocks = self._dependency_blocks(project, pslug)
-        baseline_blocks = self._baseline_blocks(project, pslug)
+        baseline_blocks = self._baseline_blocks(project)
         risk_blocks = self._risk_blocks(project, pslug)
         # Insertion order IS the emitted key order, and the export contract is a
         # byte-identical export -> import -> export fixpoint (see
@@ -1353,7 +1353,7 @@ class _Exporter:
             blocks.append(block)
         return blocks
 
-    def _baseline_blocks(self, project: Project, pslug: str) -> list[dict[str, Any]]:
+    def _baseline_blocks(self, project: Project) -> list[dict[str, Any]]:
         blocks = []
         for baseline in Baseline.objects.filter(project=project).order_by("created_at", "pk"):
             task_rows = []

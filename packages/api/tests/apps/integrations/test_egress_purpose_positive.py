@@ -77,7 +77,7 @@ def test_pat_verify_gets_past_the_guard_with_host_on_the_integrations_list(
     opener = _Opener(json.dumps({"login": "octo"}).encode())
     with patch.object(egress, "_opener_for", lambda purpose: opener):
         result = providers._verify_via_user_endpoint(
-            "tok", url=f"https://{HOST}/user", headers={}, username_key="login"
+            url=f"https://{HOST}/user", headers={}, username_key="login"
         )
     assert result.ok is True
     assert opener.opened == 1
@@ -89,7 +89,7 @@ def test_pat_verify_refuses_a_host_listed_only_for_sso(settings: Any) -> None:
     opener = _Opener(b"{}")
     with patch.object(egress, "_opener_for", lambda purpose: opener):
         result = providers._verify_via_user_endpoint(
-            "tok", url=f"https://{HOST}/user", headers={}, username_key="login"
+            url=f"https://{HOST}/user", headers={}, username_key="login"
         )
     assert result.ok is False
     assert result.reason == "blocked_host"

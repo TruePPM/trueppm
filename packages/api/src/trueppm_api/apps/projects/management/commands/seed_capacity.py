@@ -128,9 +128,9 @@ class Command(BaseCommand):
         member = self._resolve_member(member_email)
 
         if options["reset"]:
-            self._reset(owner)
+            self._reset()
 
-        program = self._build_program(owner)
+        program = self._build_program()
         # The program list is membership-scoped like every other read. Without this row
         # the harness times an empty page and calls it the program list (#5536).
         if member is not None:
@@ -249,7 +249,7 @@ class Command(BaseCommand):
             )
         return member
 
-    def _reset(self, owner: Any) -> None:
+    def _reset(self) -> None:
         """Hard-delete the capacity program's *projects*, so a co-resident dev DB survives.
 
         Deleting the Program alone is not enough and silently does the wrong
@@ -293,7 +293,7 @@ class Command(BaseCommand):
         with connection.cursor() as cursor:
             cursor.execute("ANALYZE")
 
-    def _build_program(self, owner: Any) -> Program:
+    def _build_program(self) -> Program:
         # ``Program.code`` is unique case-insensitively since ADR-1237, so this
         # lookup is constraint-backed. The harness writes the code directly and
         # records no ObjectKey row; ``assign_key`` heals that on the next rename.

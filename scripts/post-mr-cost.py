@@ -1479,7 +1479,6 @@ def plan(
     runner,
     cwd,
     sid,
-    gitdir,
     branch,
     explicit,
     opts,
@@ -1902,7 +1901,7 @@ def _reconcile_locked(runner, cwd, sid, branch, seen, opts, project, tu, iid=Non
     if not end:
         return None
     _, _, sdir, ids, state, _, err, _f = plan(
-        runner, cwd, sid, None, branch, [], opts, end, project=project
+        runner, cwd, sid, branch, [], opts, end, project=project
     )
     if err:
         return None
@@ -2041,7 +2040,6 @@ def process(
             runner,
             cwd,
             sid,
-            gitdir,
             branch,
             [],
             opts,
@@ -2181,7 +2179,6 @@ def process_round(iid, sid, cwd, opts=None, runner=run, explicit=(), project=Non
             runner,
             cwd,
             sid,
-            gitdir,
             branch,
             explicit,
             opts,
@@ -2397,7 +2394,6 @@ def process_measure(sid, cwd, branch, opts=None, runner=run, explicit=(), pin=Fa
             runner,
             cwd,
             sid,
-            gitdir,
             branch,
             explicit,
             opts,
@@ -3966,7 +3962,7 @@ def golden_cases(check):
             finally:
                 globals()["write_state"] = real_ws
 
-        def unposted(t, mr, fn):
+        def unposted(t, fn):
             """cost-table fails before anything is posted."""
             at(t)
 
@@ -4062,7 +4058,7 @@ def golden_cases(check):
             repr((m, st_now())),
         )
         n0 = len(notes_of(11))
-        m = unposted("13:57:00", 11, lambda r: process_round(11, sid, repo, opts, r))
+        m = unposted("13:57:00", lambda r: process_round(11, sid, repo, opts, r))
         check(
             "golden pending (c): cost-table fails before the POST: no record, `pending` stays",
             m.startswith("Record skipped")
@@ -4081,7 +4077,7 @@ def golden_cases(check):
             repr((m, st_now())),
         )
         n0 = len(notes_of(11))
-        unposted("14:10:00", 11, lambda r: process_round(11, sid, repo, opts, r))
+        unposted("14:10:00", lambda r: process_round(11, sid, repo, opts, r))
         real_ac = globals()["already_commented"]
         globals()["already_commented"] = lambda iid, cwd, project: None
         try:

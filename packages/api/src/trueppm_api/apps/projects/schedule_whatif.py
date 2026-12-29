@@ -233,7 +233,7 @@ def caller_access(request: Any, project: Any) -> CallerAccess:
 
 
 def people_load(
-    project: Any, tasks: dict[str, Any], moves: Sequence[Move], access: CallerAccess
+    tasks: dict[str, Any], moves: Sequence[Move], access: CallerAccess
 ) -> dict[str, Any]:
     """Weekly load of the moved tasks' resources with the moves applied.
 
@@ -773,7 +773,7 @@ def compute_verdict(
         )
     else:
         cp_change = _evaluate_critical_path_change(tasks, moves, count)
-    load = people_load(project, tasks, moves, access)
+    load = people_load(tasks, moves, access)
     commitment = sprint_commitment(tasks, moves, calendar, durations, access)
     commit_mode, reasons = classify(
         critical_path_change=cp_change, load=load, commitment=commitment

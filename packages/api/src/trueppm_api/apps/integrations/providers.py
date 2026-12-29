@@ -136,7 +136,6 @@ def _credential_secret(credential: Any) -> str | None:
 
 
 def _verify_via_user_endpoint(
-    plaintext: str,
     *,
     url: str,
     headers: dict[str, str],
@@ -237,7 +236,6 @@ class GitLabTaskLinkProvider(TaskLinkProvider):
             return VerifyResult(ok=False, reason="blocked_host")
         api_root = base_url.rstrip("/") if base_url else "https://gitlab.com"
         return _verify_via_user_endpoint(
-            plaintext,
             url=f"{api_root}/api/v4/user",
             headers={"PRIVATE-TOKEN": plaintext, "Accept": "application/json"},
             username_key="username",
@@ -313,7 +311,6 @@ class GitHubTaskLinkProvider(TaskLinkProvider):
             return VerifyResult(ok=False, reason="blocked_host")
         api_root = f"{base_url.rstrip('/')}/api/v3" if base_url else "https://api.github.com"
         return _verify_via_user_endpoint(
-            plaintext,
             url=f"{api_root}/user",
             headers={
                 "Authorization": f"Bearer {plaintext}",
