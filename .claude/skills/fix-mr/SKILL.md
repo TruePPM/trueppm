@@ -437,6 +437,8 @@ follows and the never-loop ceiling live in that skill's
 `## Fix-diff re-check — narrow audit of the fix commits only` and `## § After round 1 — composing round 2 and the fix-diff re-check`;
 this skill points there and does not restate them. The brief, and nothing wider:
 
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
+
 > Fix-diff re-check of MR !<N> (<MR URL>), issue <link>. Read-only: no commits, no
 > pushes, no tracker changes, no subagents, no command over about five minutes. The
 > branch is already pushed and the MR is open; only `<BEFORE>..HEAD` is the unpushed

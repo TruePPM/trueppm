@@ -80,6 +80,8 @@ minutes. Give it the worktree path, the issue number(s), the original MR if this
 follow-up, and any user decisions the branch implements — then let it find things. Do
 not hand it your own list of what you checked; that is how an audit turns into an echo.
 
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
+
 ### Turn bound and budget
 
 Each pass (round 1, round 2, the fix-diff re-check) has a budget of **40 tool calls and 30

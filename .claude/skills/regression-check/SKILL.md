@@ -52,6 +52,10 @@ audit dimension, each scoped to the changed files only. Use the `Agent` tool wit
 `subagent_type: "Explore"` and `model: "sonnet"` in a single message. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 Spawn at most 4 (dimensions 1 and 3–5); dimension 2 is not a spawn.
 
+**State the expected cost in each prompt:** *"Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover."* No band has been measured for these scans; 170k is the top of the measured `/pre-release` wave-agent band (2026-06-09), and these are scoped narrower.
+
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
+
 1. **Stale mocks**: "For these changed exports `<list>`, find every test file that
    imports/mocks them. Verify the mock surface matches the current export shape. Report
    only mismatches."

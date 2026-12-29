@@ -49,6 +49,10 @@ Count a finding once, under the checklist whose item caught it.
 
 Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
+**State the expected cost in each prompt:** *"Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover."* No band has been measured for these scans; 170k is the top of the measured `/pre-release` wave-agent band (2026-06-09), and these are scoped narrower.
+
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
+
 1. **Auth & permission scan**: "Search all viewsets and views in packages/api/src/ for `permission_classes`, `authentication_classes`, `IsAuthenticated`, and any custom permission class. For each view, report the file, class name, and the permission/auth classes applied. Flag any viewset missing explicit `permission_classes`."
 
 2. **Input handling scan**: "Search packages/api/src/ for: `request.data` used outside serializer validation, `raw` SQL queries, `RawSQL`, `extra()`, `dangerouslySetInnerHTML` in packages/web/src/, and file upload handlers. Also report: (a) outbound HTTP clients (`requests.`, `httpx.`, `urllib.request`, `aiohttp`) and the source of each URL/host argument — flag any whose destination derives from user input (webhooks, callbacks, link/preview fetchers, import-from-URL); (b) XML / structured-document parsing of untrusted input (`etree`, `minidom`, `xml.sax`, `lxml`, `xmltodict`) and whether it routes through `defusedxml`. Report file paths and line numbers for each finding."

@@ -278,6 +278,8 @@ named. Include:
   open the MR (Step 6) — so that resumption reads as the plan, not as scope being
   added to a finished task.
 
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
+
 Tell each agent explicitly:
 
 - **Do not re-delegate.** A subagent must execute, not spawn more agents.
