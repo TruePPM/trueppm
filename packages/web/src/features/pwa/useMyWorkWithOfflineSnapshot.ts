@@ -34,36 +34,31 @@ export interface MyWorkWithSnapshot {
 }
 
 /**
- * `useMyWork`, plus the offline fallback: saves each successful load and, when
- * the network is unreachable and there is no live data, serves the saved copy.
+ * The device's saved My Work, read while `wanted` (the live list is out of reach).
+ * The one place the copy is bound to its owner: another user's is never returned.
+ * `checked` goes true once storage has answered, with or without a copy.
  */
-export function useMyWorkWithOfflineSnapshot(): MyWorkWithSnapshot {
-  const query = useMyWork();
-  const online = useOnlineStatus();
+export function useSavedMyWork(wanted: boolean): {
+  snapshot: MyWorkSnapshot | null;
+  checked: boolean;
+} {
   const { user } = useCurrentUser();
   const userId = user ? String(user.id) : null;
   const [snapshot, setSnapshot] = useState<MyWorkSnapshot | null>(null);
   const [checked, setChecked] = useState(false);
-
-  // Save every live load for the signed-in user.
-  useEffect(() => {
-    if (query.data && userId) void saveMyWorkSnapshot(userId, query.data);
-  }, [query.data, userId]);
+  const foreign = !!userId && !!snapshot && !isSameUser(snapshot.userId, userId);
 
   // A different signed-in user must never see the previous user's copy.
   useEffect(() => {
-    if (userId && snapshot && !isSameUser(snapshot.userId, userId)) {
-      setSnapshot(null);
-      // The outbox stays: the replayer deletes the previous user's entries once this
-      // user is confirmed, and a full purge here could take this user's own with it.
-      void purgePwaUserData({ keepOutbox: true });
-    }
-  }, [userId, snapshot]);
-
-  const unreachable = !query.data && (!online || isNetworkFailure(query.error));
+    if (!foreign) return;
+    setSnapshot(null);
+    // The outbox stays: the replayer deletes the previous user's entries once this
+    // user is confirmed, and a full purge here could take this user's own with it.
+    void purgePwaUserData({ keepOutbox: true });
+  }, [foreign]);
 
   useEffect(() => {
-    if (!unreachable || checked) return;
+    if (!wanted) return;
     let cancelled = false;
     void loadMyWorkSnapshot().then((snap) => {
       if (cancelled) return;
@@ -73,7 +68,28 @@ export function useMyWorkWithOfflineSnapshot(): MyWorkWithSnapshot {
     return () => {
       cancelled = true;
     };
-  }, [unreachable, checked]);
+  }, [wanted]);
+
+  return { snapshot: foreign ? null : snapshot, checked };
+}
+
+/**
+ * `useMyWork`, plus the offline fallback: saves each successful load and, when
+ * the network is unreachable and there is no live data, serves the saved copy.
+ */
+export function useMyWorkWithOfflineSnapshot(): MyWorkWithSnapshot {
+  const query = useMyWork();
+  const online = useOnlineStatus();
+  const { user } = useCurrentUser();
+  const userId = user ? String(user.id) : null;
+
+  // Save every live load for the signed-in user.
+  useEffect(() => {
+    if (query.data && userId) void saveMyWorkSnapshot(userId, query.data);
+  }, [query.data, userId]);
+
+  const unreachable = !query.data && (!online || isNetworkFailure(query.error));
+  const { snapshot, checked } = useSavedMyWork(unreachable);
 
   const base = {
     fetchNextPage: query.fetchNextPage,

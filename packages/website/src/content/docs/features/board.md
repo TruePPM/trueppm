@@ -318,7 +318,7 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   is and does not change what is remembered. Turning **Mine** on or off yourself, including with
   **Clear all** or its **Undo**, does. In the shared read-only demo it will not be on by default.
   Offline, the board opens unfiltered. Like any filter, **Mine** follows you to the Grid and the
-  Schedule.
+  Schedule, and turning it on or off there is remembered too.
 - **A filter this board can't apply stays visible.** With one sprint selected, a **Status:
   Backlog** filter shows as a dashed chip, "not in a sprint", and hides nothing.
 - **Priority**, **Due this week** and **Unassigned** are the board's own filters, listed under
@@ -372,6 +372,7 @@ have no replacement. The board above still has them.
 - **Saved views**.
 - **Epic grouping**. **Group** offers phase, person or none.
 - **The At risk toggle** for cards linked to a risk.
+- The **Detailed** card density. **Density** offers Comfortable or Compact.
 - The **standup** and **activity** panels.
 - The **card popover**. A card opens in the task drawer instead.
 

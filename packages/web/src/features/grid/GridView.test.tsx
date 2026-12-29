@@ -11,6 +11,7 @@ import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
 import { useWbsStore } from '@/stores/wbsStore';
 import { ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
+import { setFeatureFlag } from '@/lib/featureFlags';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { Task, Methodology } from '@/types';
 
@@ -191,6 +192,10 @@ vi.mock('@/hooks/useProject', () => ({
 // Grid write controls (#2145) gate on the project role. Default to MEMBER so the
 // authoring assertions below still apply; the viewer-gating tests override it.
 let currentRoleMock: number | null = ROLE_MEMBER;
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { id: 'test-user-1' }, isLoading: false }),
+}));
+
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: currentRoleMock, roleLabel: null, isLoading: false }),
 }));
@@ -645,7 +650,6 @@ describe('GridView — extra coverage', () => {
     expect(await screen.findByRole('dialog', { name: /task form/i })).toBeInTheDocument();
   });
 
-
   it('Expand/Collapse all buttons are visible in outline mode and clickable', async () => {
     projectMethodology = 'HYBRID'; // outline default
     const user = userEvent.setup();
@@ -902,8 +906,6 @@ describe('GridView — no project in scope', () => {
     await user.click(await screen.findByRole('button', { name: /export tasks as csv/i }));
     expect(exportTasksToCsv).toHaveBeenCalledWith(expect.any(Array), 'tasks-view-export.csv');
   });
-
-
 });
 
 describe('GridView — project not yet loaded', () => {
@@ -1242,7 +1244,9 @@ describe('GridView — shared filter', () => {
   it('draws no rows until an opening filter is answered, but shows its chip', async () => {
     matchStatusMock = 'first-load';
     await renderGrid(['/projects/proj-1/grid?critical=1']);
-    expect(await screen.findByRole('button', { name: 'Remove Critical filter' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Remove Critical filter' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Planning')).not.toBeInTheDocument();
   });
 
@@ -1251,5 +1255,29 @@ describe('GridView — shared filter', () => {
     await renderGrid(['/projects/proj-1/grid?critical=1']);
     expect(await screen.findByText('Planning')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Filter not applied, showing all');
+  });
+});
+
+describe('GridView — Mine is remembered for the Board (#5614)', () => {
+  const KEY = 'trueppm.boardFilter.mine.test-user-1.proj-1';
+  beforeEach(() => {
+    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
+    projectMethodology = 'HYBRID';
+  });
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
+
+  it.each([
+    ['shell v2 stores', true, '0', '1'],
+    ['shell v1 stores nothing', false, null, null],
+  ])('%s a by-hand change', async (_name, v2, cleared, turnedOn) => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    const { search } = await renderGridWithRouter(['/projects/proj-1/grid?owner=me']);
+    await screen.findByRole('button', { name: /^Filter/ });
+    await userEvent.keyboard('m');
+    await waitFor(() => expect(search()).not.toContain('owner=me'));
+    expect(window.localStorage.getItem(KEY)).toBe(cleared);
+    await userEvent.keyboard('m');
+    await waitFor(() => expect(search()).toContain('owner=me'));
+    expect(window.localStorage.getItem(KEY)).toBe(turnedOn);
   });
 });

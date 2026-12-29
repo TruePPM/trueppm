@@ -40,7 +40,7 @@ const TASKS = [
   row(3, 'Someday idea', { status: 'BACKLOG', assignments: MINE }),
 ];
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, selfRole?: number) {
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
@@ -48,6 +48,7 @@ async function open(page: Page, path: string) {
       { id: PID, name: 'Carry', description: '', start_date: '2026-04-01', calendar: 'default' },
     ],
     projectId: PID,
+    selfRole,
     tasks: TASKS,
     statusSummary: { task_count: TASKS.length },
   });
@@ -70,6 +71,25 @@ test('a filter set on the Grid follows to the Board and back', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Remove Owner: Me filter' })).toBeVisible();
   await expect(page.locator('[data-board2-card="c1"]')).toBeVisible();
   await expect(page.locator('[data-board2-card="c2"]')).toHaveCount(0);
+});
+
+test('a Member who clears Mine on the Grid does not get it back on the Board', async ({ page }) => {
+  await open(page, '/board', 100);
+  // The Member default seeds Mine, and the Grid receives it.
+  await expect(page).toHaveURL(/[?&]owner=me/);
+  await tab(page, 'Plan').click();
+  await page
+    .getByRole('link', { name: 'Grid', exact: true })
+    .or(page.getByRole('tab', { name: 'Grid', exact: true }))
+    .click();
+  await expect(page).toHaveURL(/\/grid\?.*owner=me/);
+  await page.getByRole('button', { name: 'Remove Owner: Me filter' }).click();
+  await expect(page.getByText('Interview users')).toBeVisible();
+
+  await tab(page, 'Deliver').click();
+  await expect(page.locator('[data-board2-card="c2"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Owner: Me filter' })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/owner=me/);
 });
 
 test('Status: Backlog is dashed on a sprint-scoped Board and hides nothing', async ({ page }) => {

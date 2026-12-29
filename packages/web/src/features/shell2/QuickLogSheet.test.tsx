@@ -19,6 +19,13 @@ const { useMyWorkMock, useOpenMock, mutateAsync, onlineMock, toastInfo, toastErr
   }),
 );
 vi.mock('@/hooks/useMyWork', () => ({ useMyWork: useMyWorkMock }));
+const device = vi.hoisted(() => ({ load: vi.fn(), purge: vi.fn() }));
+vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: { id: '42' } }) }));
+vi.mock('@/lib/pwa/pwaStore', async (orig) => ({
+  ...(await orig<typeof import('@/lib/pwa/pwaStore')>()),
+  loadMyWorkSnapshot: device.load,
+  purgePwaUserData: device.purge,
+}));
 vi.mock('@/hooks/useTimesheetAssignments', () => ({ useTimesheetAssignments: useOpenMock }));
 vi.mock('@/hooks/useCreateTimeEntry', () => ({
   useCreateTimeEntry: () => ({ mutateAsync }),
@@ -53,6 +60,8 @@ beforeEach(() => {
   onlineMock.mockReturnValue(true);
   useMyWorkMock.mockReturnValue({ data: undefined });
   mutateAsync.mockResolvedValue({});
+  device.load.mockResolvedValue(null);
+  device.purge.mockResolvedValue(undefined);
 });
 
 describe('QuickLogSheet', () => {
@@ -80,6 +89,30 @@ describe('QuickLogSheet', () => {
     renderSheet();
     expect(screen.getByText('Write spec')).toBeInTheDocument();
     expect(screen.getByTestId('quicklog-partial')).toBeInTheDocument();
+  });
+
+  const savedCopy = (userId: string) => ({
+    key: 'me',
+    userId,
+    savedAt: Date.now(),
+    data: { pages: [{ results: [task('a', 'Write spec')] }], pageParams: [null] },
+  });
+
+  it('after an offline restart, lists the copy saved on this device', async () => {
+    useOpenMock.mockReturnValue({ data: undefined, isError: false, fetchStatus: 'paused' });
+    device.load.mockResolvedValue(savedCopy('42'));
+    renderSheet();
+    expect(await screen.findByText('Write spec')).toBeInTheDocument();
+    expect(screen.getByTestId('quicklog-partial')).toBeInTheDocument();
+  });
+
+  it("ignores and removes another user's saved copy", async () => {
+    useOpenMock.mockReturnValue({ data: undefined, isError: false, fetchStatus: 'paused' });
+    device.load.mockResolvedValue(savedCopy('7'));
+    renderSheet();
+    expect(await screen.findByText(/Could not load your tasks/)).toBeInTheDocument();
+    expect(screen.queryByText('Write spec')).not.toBeInTheDocument();
+    expect(device.purge).toHaveBeenCalledWith({ keepOutbox: true });
   });
 
   describe('day choice', () => {

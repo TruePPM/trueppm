@@ -5417,9 +5417,10 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
     unassigned or moved out, summed from the row's ``points`` snapshot because the
     task may be gone). ``reverted`` rows no longer apply and count toward neither.
     ``added_mid_sprint_count`` counts the still-in rows, pending and accepted together
-    — the #543 badge number. "Added after start" on the Board and on a project's sprint
-    state is the accepted half only, with pending stated apart; every surface reads a
-    row's effect from :func:`~trueppm_api.apps.projects.sprint_state.scope_change_effect`.
+    — the #543 badge number. "Added after start" on a project's sprint state is the
+    accepted half only, with pending stated apart. This read and health-summary take a
+    row's effect from :func:`~trueppm_api.apps.projects.sprint_state.scope_change_effect`;
+    the Board counts the rows itself on the client.
     Rows are cleared on sprint close, so this is the live in-sprint picture, not a
     cross-sprint history. ``slip`` rows (ADR-1485 D1) are listed in ``events``
     with their ``kind`` but excluded from every scope total;

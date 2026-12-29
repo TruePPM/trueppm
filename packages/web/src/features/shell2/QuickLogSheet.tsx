@@ -2,6 +2,8 @@ import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useMyWork } from '@/hooks/useMyWork';
+import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
+import { isNetworkFailure } from '@/lib/pwa/pwaStore';
 import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import { useCreateTimeEntry } from '@/hooks/useCreateTimeEntry';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -36,7 +38,8 @@ export interface QuickLogSheetProps {
  * The list is read with the timesheet's bounded `?open=1` page walk: My Work is
  * ordered by group, so an in-progress task due later can sit past the first page.
  * "Due today" is the server's `group === 'today'` bucket, not a client date
- * comparison. Offline with no walked list, the already loaded My Work pages are used.
+ * comparison. Offline with no walked list, the already loaded My Work pages are used,
+ * and after an offline restart the copy My Work saved on this device.
  *
  * Writes go through `useCreateTimeEntry` (the same endpoint and Undo toast as every
  * other capture surface). The entry date is resolved when Save is pressed and travels
@@ -71,9 +74,23 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
     [myWork.data],
   );
   const usingCache = walked === undefined && unreachable && cached.length > 0;
-  const source = walked ?? (usingCache ? cached : undefined);
+  // After an offline restart memory is empty; the device copy My Work saved is not.
+  const wantsSaved =
+    isOpen &&
+    walked === undefined &&
+    cached.length === 0 &&
+    (!online || open.fetchStatus === 'paused' || isNetworkFailure(open.error));
+  const saved = useSavedMyWork(wantsSaved);
+  const savedRows = useMemo(
+    () => (saved.snapshot?.data.pages ?? []).flatMap((p) => p?.results ?? []),
+    [saved.snapshot],
+  );
+  const usingSaved = wantsSaved && savedRows.length > 0;
+  const source = walked ?? (usingCache ? cached : usingSaved ? savedRows : undefined);
+  // Not yet known: the read is in flight, or the device copy has not answered.
+  const pending = source === undefined && (!unreachable || (wantsSaved && !saved.checked));
   const tasks = useMemo(() => loggableTasks(source ?? []), [source]);
-  const incomplete = usingCache || open.data?.partial === true;
+  const incomplete = usingCache || usingSaved || open.data?.partial === true;
   const taskIds = tasks.map((t) => t.id);
   const entries = buildEntries(taskIds, hours);
   const total = entries.reduce((sum, e) => sum + e.minutes / 60, 0);
@@ -204,7 +221,7 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
           ))}
         </fieldset>
 
-        {source === undefined && !unreachable ? (
+        {pending ? (
           <p role="status" className="text-sm text-p1-text-2" data-testid="quicklog-loading">
             Loading your tasks…
           </p>

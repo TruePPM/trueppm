@@ -1,12 +1,16 @@
 """What a project's running sprint looks like today: goal, days left, scope added since it began.
 
-One owner for two rules that several surfaces state:
+One owner, among the server reads, for two rules:
 
-* **Days left** is counted on the project's own clock (``project_today``), never the
-  server's or the reader's, so two people in different zones read the same number.
-* **What a scope-change row did to the sprint** (:func:`scope_change_effect`). "Added
-  after start" is an *accepted* injection. A pending one is not in the commitment yet
-  (ADR-0102), so it is counted apart and never folded in.
+* **Days left** (health-summary and My Work) is counted on the project's own clock
+  (``project_today``), never the server's or the reader's, so two people in different
+  zones read the same number from those reads.
+* **What a scope-change row did to the sprint** (:func:`scope_change_effect`, used by
+  health-summary and scope-changes). "Added after start" is an *accepted* injection. A
+  pending one is not in the commitment yet (ADR-0102), so it is counted apart and never
+  folded in.
+
+The Board does not read these: it counts on the client, with the reader's date.
 
 Deliberately absent: velocity, points, completion and any figure computed across
 projects. These facts are for finding the sprint that needs attention, not for
