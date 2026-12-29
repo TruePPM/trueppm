@@ -249,7 +249,7 @@ A **first-login prompt** on My Work lets you make the same choice without huntin
 
 Two changes landed in 0.3 to make the contributor experience quieter and less PM-heavy:
 
-- **Signal-only notifications.** Your notification preferences will offer a one-click **Signal-only** profile — you'll only hear about blocked work and deadline changes, with everything else turned off. A "Show all notification types" link expands the full matrix if you want finer control. Project managers keep the full matrix by default.
+- **Signal-only notifications.** Your notification preferences will offer a one-click **Signal-only** profile — you'll only hear about blocked work and deadline changes, with everything else turned off. A "Show all notification types" link expands the full matrix if you want finer control. Project managers keep the full matrix by default. From 0.5, [new non-admin accounts will start on signal-only](/features/notifications/#new-accounts-start-on-signal-only).
 - **A focused settings view.** If you don't administer any project or workspace, Settings will show just **Notifications** and **Profile** — the methodology, workflow, roles, and groups pages stay with the people who manage them.
 
 ## What's planned

@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import BooleanField, Exists, ExpressionWrapper, OuterRef, Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -44,6 +45,7 @@ from .models import (
     DEFAULT_PREFERENCES,
     DND_BYPASS_EVENTS,
     PROJECT_NOTIFICATION_DEFAULT_MATRIX,
+    SIGNAL_ONLY_EVENTS,
     UNMUTABLE_IN_APP_EVENTS,
     Mention,
     MentionScope,
@@ -193,8 +195,105 @@ MENTION_HOURLY_BURST = 100
 # ---------------------------------------------------------------------------
 
 
+_FULL_DEFAULTS: dict[tuple[str, str], bool] = {
+    (event_type, channel): enabled for event_type, channel, enabled in DEFAULT_PREFERENCES
+}
+
+
+def default_enabled(event_type: str, channel: str, *, quiet: bool) -> bool:
+    """The value of a preference cell the user has no stored row for (ADR-1768).
+
+    The one place the two default profiles are told apart. Seeding and every delivery
+    path must resolve a missing cell through here, so what the settings page shows and
+    what is delivered cannot diverge. ``quiet`` comes from
+    :func:`quiet_default_user_ids`.
+    """
+    if quiet:
+        # The unmutable in-app rows are written whatever the cell says, so the cell
+        # must not read as muted.
+        return channel == NotificationChannel.IN_APP and (
+            event_type in SIGNAL_ONLY_EVENTS or event_type in UNMUTABLE_IN_APP_EVENTS
+        )
+    return _FULL_DEFAULTS.get((event_type, channel), False)
+
+
+def quiet_default_user_ids(user_ids: Any) -> set[Any]:
+    """Which of ``user_ids`` currently resolve missing cells to signal-only (#1137).
+
+    A user qualifies when their account carries the marker and they are not an admin
+    now: not a superuser, not Admin+ on any live project, not workspace Admin+. That is
+    the same population ``/auth/me``'s ``can_access_admin_settings`` calls admin. The
+    role is read at resolution time, so promoting someone restores the full defaults
+    for every cell they have not stored.
+    """
+    return load_account_delivery_state(user_ids)[1]
+
+
+def load_account_delivery_state(user_ids: Any) -> tuple[set[Any], set[Any]]:
+    """``(do_not_disturb_ids, quiet_default_ids)`` for ``user_ids``, in one query.
+
+    Both facts live on ``UserNotificationSettings``, so a fan-out that needs them reads
+    the row once rather than adding a query per send.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership, Role
+    from trueppm_api.apps.workspace.models import (
+        MemberStatus,
+        WorkspaceMembership,
+        WorkspaceRole,
+    )
+
+    project_admin = ProjectMembership.objects.filter(
+        user_id=OuterRef("user_id"),
+        role__gte=Role.ADMIN,
+        is_deleted=False,
+        project__is_deleted=False,
+    )
+    workspace_admin = WorkspaceMembership.objects.filter(
+        user_id=OuterRef("user_id"), role__gte=WorkspaceRole.ADMIN, is_deleted=False
+    ).exclude(status=MemberStatus.DEACTIVATED)
+    rows = (
+        UserNotificationSettings.objects.filter(user_id__in=list(user_ids))
+        .filter(Q(dnd_enabled=True) | Q(signal_only_default=True))
+        .annotate(
+            is_admin=ExpressionWrapper(
+                Q(user__is_superuser=True) | Exists(project_admin) | Exists(workspace_admin),
+                output_field=BooleanField(),
+            )
+        )
+        .values_list("user_id", "dnd_enabled", "signal_only_default", "is_admin")
+    )
+    dnd: set[Any] = set()
+    quiet: set[Any] = set()
+    for user_id, dnd_enabled, marked, is_admin in rows:
+        if dnd_enabled:
+            dnd.add(user_id)
+        if marked and not is_admin:
+            quiet.add(user_id)
+    return dnd, quiet
+
+
+def apply_new_account_defaults(user: Any) -> None:
+    """Mark a just-created person account to start on signal-only (#1137, ADR-1768).
+
+    Call it from every path that creates an account for a real person, in the same
+    transaction, and never for an account that already exists: the absence of the
+    marker is what keeps existing users unchanged. An extension that provisions
+    accounts itself (SCIM) calls this too.
+    """
+    UserNotificationSettings.objects.get_or_create(
+        user=user, defaults={"signal_only_default": True}
+    )
+
+
+def set_signal_only_default(user: Any, value: bool) -> None:
+    """Record which profile the user's preset choice puts missing cells on."""
+    UserNotificationSettings.objects.update_or_create(
+        user=user, defaults={"signal_only_default": value}
+    )
+
+
 def get_or_create_default_preferences(user: UserType) -> list[NotificationPreference]:
-    """Backfill NotificationPreference rows for a user using DEFAULT_PREFERENCES.
+    """Backfill NotificationPreference rows for a user from their default profile.
 
     Idempotent: existing rows are left alone; only missing (event_type, channel)
     pairs are inserted. Returns the user's full preference set.
@@ -204,11 +303,15 @@ def get_or_create_default_preferences(user: UserType) -> list[NotificationPrefer
             (pref.event_type, pref.channel): pref
             for pref in NotificationPreference.objects.filter(user=user)
         }
+        quiet = user.pk in quiet_default_user_ids([user.pk])
         to_create = [
             NotificationPreference(
-                user=user, event_type=event_type, channel=channel, enabled=enabled
+                user=user,
+                event_type=event_type,
+                channel=channel,
+                enabled=default_enabled(event_type, channel, quiet=quiet),
             )
-            for event_type, channel, enabled in DEFAULT_PREFERENCES
+            for event_type, channel, _ in DEFAULT_PREFERENCES
             if (event_type, channel) not in existing
         ]
         if to_create:
@@ -1197,15 +1300,15 @@ def _build_event_notification_gate(
 ) -> tuple[Callable[[int | str, str], bool], set[Any]]:
     """Per-recipient (event_type, channel) gating shared by every
     ``create_event_notifications*`` fan-out: one ``NotificationPreference``
-    query plus one DND lookup over the unique recipient set, regardless of how
-    many rows or projects the caller is about to write.
+    query plus one DND and default-profile lookup over the unique recipient set,
+    regardless of how many rows or projects the caller is about to write.
 
     Returns the ``_allows(user_id, channel)`` predicate (stored preference,
-    falling back to ``DEFAULT_PREFERENCES``) and the set of recipients with
+    falling back to :func:`default_enabled`) and the set of recipients with
     account-wide DND enabled (#1707), for the caller to pass to
     ``_dnd_silences`` per row.
     """
-    defaults = {(et, ch): enabled for et, ch, enabled in DEFAULT_PREFERENCES}
+    dnd_user_ids, quiet = load_account_delivery_state(unique_ids)
     stored: dict[int | str, dict[str, bool]] = {}
     for pref in NotificationPreference.objects.filter(
         user_id__in=unique_ids, event_type=event_type
@@ -1216,11 +1319,10 @@ def _build_event_notification_gate(
         per_user = stored.get(user_id, {})
         if channel in per_user:
             return per_user[channel]
-        return defaults.get((event_type, channel), False)
+        return default_enabled(event_type, channel, quiet=user_id in quiet)
 
     # Account-wide DND (#1707) silences email for non-bypass events. Loaded once
     # over the recipient set; the in-app inbox row below is never gated by DND.
-    dnd_user_ids = load_dnd_user_ids(unique_ids)
     return _allows, dnd_user_ids
 
 
@@ -1325,8 +1427,8 @@ def create_event_notifications(
 
     Gated by each recipient's **global** ``NotificationPreference`` for
     ``(event_type, channel)`` — the per-user toggles on the User → Settings →
-    Notifications page — falling back to ``DEFAULT_PREFERENCES`` for users who
-    have never visited that page (no stored rows). Mirrors the mention path's
+    Notifications page — falling back to :func:`default_enabled` for a cell with
+    no stored row. Mirrors the mention path's
     coupling (ADR-0085 §4): the in-app inbox row is the durable record, created
     only when ``in_app`` is enabled; ``email_pending`` is set additionally when
     ``email`` is enabled (default OFF — Priya's VoC blocker). A recipient who has
@@ -1423,7 +1525,7 @@ def create_event_notifications_batch(
 
     Same gating as ``create_event_notifications`` — each row is written only when
     the recipient's ``NotificationPreference`` (falling back to
-    ``DEFAULT_PREFERENCES``) enables ``in_app`` for ``event_type``, and
+    :func:`default_enabled`) enables ``in_app`` for ``event_type``, and
     ``email_pending`` is set when ``email`` is enabled. Use this instead of
     calling ``create_event_notifications`` in a loop when one event fans out to
     many recipients with a *different* per-row subject/body/deep-link (e.g.
@@ -1595,7 +1697,7 @@ DEFAULT_STALE_TASK_THRESHOLD_DAYS = 7
 
 def _stale_pref_allows(
     stored: dict[Any, dict[str, bool]],
-    defaults: dict[tuple[str, str], bool],
+    quiet: set[Any],
     event: str,
     user_id: Any,
     channel: str,
@@ -1609,7 +1711,7 @@ def _stale_pref_allows(
     per_user = stored.get(user_id, {})
     if channel in per_user:
         return per_user[channel]
-    return defaults.get((event, channel), False)
+    return default_enabled(event, channel, quiet=user_id in quiet)
 
 
 def _build_stale_notification_rows(
@@ -1617,7 +1719,7 @@ def _build_stale_notification_rows(
     candidates: list[tuple[Any, str, Any]],
     already_notified: set[tuple[Any, Any]],
     stored: dict[Any, dict[str, bool]],
-    defaults: dict[tuple[str, str], bool],
+    quiet: set[Any],
     event: str,
     dnd_user_ids: set[Any],
     threshold: int,
@@ -1636,7 +1738,7 @@ def _build_stale_notification_rows(
         if (assignee_id, task_id) in already_notified:
             continue
         if not _stale_pref_allows(
-            stored, defaults, event, assignee_id, NotificationChannel.IN_APP.value
+            stored, quiet, event, assignee_id, NotificationChannel.IN_APP.value
         ):
             continue
         # Task.name is CharField(max_length=512) but Notification.subject is
@@ -1660,7 +1762,7 @@ def _build_stale_notification_rows(
                 project_id=project_id,
                 task_id=task_id,
                 email_pending=_stale_pref_allows(
-                    stored, defaults, event, assignee_id, NotificationChannel.EMAIL.value
+                    stored, quiet, event, assignee_id, NotificationChannel.EMAIL.value
                 )
                 and not _dnd_silences(
                     event,
@@ -1707,7 +1809,6 @@ def create_stale_task_notifications(
 
     now = now or timezone.now()
     event = NotificationEventType.TASK_STALE.value
-    defaults = {(et, ch): enabled for et, ch, enabled in DEFAULT_PREFERENCES}
     non_terminal = [s for s in TaskStatus.values if s != TaskStatus.COMPLETE]
 
     total = 0
@@ -1752,13 +1853,13 @@ def create_stale_task_notifications(
             stored.setdefault(pref.user_id, {})[pref.channel] = pref.enabled
         # Account-wide DND (#1707): task.stale is not a bypass event, so DND
         # suppresses its email nudge while the durable in-app row still lands.
-        dnd_user_ids = load_dnd_user_ids(assignee_ids)
+        dnd_user_ids, quiet = load_account_delivery_state(assignee_ids)
 
         rows = _build_stale_notification_rows(
             candidates=candidates,
             already_notified=already_notified,
             stored=stored,
-            defaults=defaults,
+            quiet=quiet,
             event=event,
             dnd_user_ids=dnd_user_ids,
             threshold=threshold,

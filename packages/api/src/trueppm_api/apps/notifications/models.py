@@ -1037,6 +1037,13 @@ class UserNotificationSettings(models.Model):
     # suppressed for all non-bypass events; the durable in-app inbox row is
     # unaffected and DND_BYPASS_EVENTS always deliver on every channel.
     dnd_enabled = models.BooleanField(default=False)
+    # Which defaults apply to a (event_type, channel) cell this user has not stored
+    # (#1137, ADR-1768). True only on accounts created after the quiet default shipped
+    # (and on a user who picked the Signal-only preset); False on every earlier
+    # account, so nobody's notifications changed on upgrade. Ignored while the user is
+    # an admin: read it through ``services.quiet_default_user_ids``, never directly.
+    # db_default so a pod on the previous release can still insert a row.
+    signal_only_default = models.BooleanField(default=False, db_default=False)
     # Weekly digest slot (ADR-0663, #2407) — the "per-user timezone + scheduled
     # window" this model was documented from the start as being shaped to grow
     # (ADR-0292 §4). ONE slot covers both digest event types: a schedule per event

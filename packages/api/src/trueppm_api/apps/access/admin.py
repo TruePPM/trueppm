@@ -80,3 +80,11 @@ class TruePPMUserAdmin(UserAdmin):  # type: ignore[type-arg]
     """Stock ``UserAdmin`` whose change-password view revokes sessions (#4840)."""
 
     change_password_form = RevokingAdminPasswordChangeForm
+
+    def save_model(self, request: Any, obj: Any, form: Any, change: bool) -> None:
+        """Start an account added here on signal-only notifications (#1137)."""
+        from trueppm_api.apps.notifications.services import apply_new_account_defaults
+
+        super().save_model(request, obj, form, change)
+        if not change:
+            apply_new_account_defaults(obj)

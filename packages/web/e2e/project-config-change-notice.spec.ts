@@ -211,4 +211,25 @@ test.describe('Config-change notice (#2972)', () => {
     // raw key, which is a control nobody can find.
     await expect(page.getByText('project.config_changed')).toHaveCount(0);
   });
+
+  test('a contributor can switch back to full settings from the reduced view (#1137)', async ({
+    page,
+  }) => {
+    await setup(page, []);
+    const presets: unknown[] = [];
+    await page.route('**/api/v1/me/notification-preferences/apply-preset/', (r) => {
+      presets.push(r.request().postDataJSON());
+      return r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+    await page.goto('/me/settings/notifications');
+
+    await page.getByRole('button', { name: 'Switch to full settings' }).click();
+
+    await expect(page.getByRole('button', { name: 'Hide notification types' })).toBeVisible();
+    expect(presets).toEqual([{ preset: 'everything' }]);
+  });
 });

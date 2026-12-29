@@ -11424,7 +11424,7 @@
         "/api/v1/me/notification-preferences/": {
             "get": {
                 "operationId": "v1_me_notification_preferences_list",
-                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills DEFAULT_PREFERENCES (Priya's email-OFF flip from V2 VoC)\nif the user has no rows yet — lazy initialization so user-create doesn't\nhave to know about this table.",
+                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills the user's default profile (``services.default_enabled``)\nif the user has no rows yet, so user-create writes no rows of this table: a new\naccount carries only the profile marker (#1137).",
                 "parameters": [
                     {
                         "name": "page",
@@ -11494,7 +11494,7 @@
         "/api/v1/me/notification-preferences/{id}/": {
             "patch": {
                 "operationId": "v1_me_notification_preferences_partial_update",
-                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills DEFAULT_PREFERENCES (Priya's email-OFF flip from V2 VoC)\nif the user has no rows yet — lazy initialization so user-create doesn't\nhave to know about this table.",
+                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills the user's default profile (``services.default_enabled``)\nif the user has no rows yet, so user-create writes no rows of this table: a new\naccount carries only the profile marker (#1137).",
                 "parameters": [
                     {
                         "in": "path",

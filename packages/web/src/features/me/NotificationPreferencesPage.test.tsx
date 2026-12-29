@@ -297,6 +297,52 @@ describe('NotificationPreferencesPage', () => {
     expect(screen.getAllByRole('switch').length).toBeGreaterThan(0);
   });
 
+  it('offers contributors a way back to full settings, and opens the matrix (#1137)', () => {
+    useNotificationPreferences.mockReturnValue({
+      preferences: PREFERENCES,
+      isLoading: false,
+      error: null,
+    });
+    useCurrentUser.mockReturnValue(contributorUser());
+    applyPresetMutate.mockImplementation((_preset, opts: { onSuccess: () => void }) =>
+      opts.onSuccess(),
+    );
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    const matrixSwitches = () =>
+      screen
+        .queryAllByRole('switch')
+        .filter((el) => el.getAttribute('aria-label') !== 'Do Not Disturb');
+    expect(matrixSwitches()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to full settings' }));
+    expect(applyPresetMutate).toHaveBeenCalledWith('everything', expect.anything());
+    expect(matrixSwitches().length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    [false, 'Blocker alerts are in-app only, not emailed, to protect your focus.'],
+    [true, 'Blocker alerts are also emailed to you.'],
+  ])('states how blocker alerts arrive when blocker email is %s', (email, note) => {
+    useNotificationPreferences.mockReturnValue({
+      preferences: [
+        pref(1, 'task.blocked', 'in_app', true),
+        pref(2, 'task.blocked', 'email', email),
+      ],
+      isLoading: false,
+      error: null,
+    });
+    useCurrentUser.mockReturnValue(contributorUser());
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it('does NOT show the Signal-only card to admins — matrix renders directly', () => {
     useNotificationPreferences.mockReturnValue({
       preferences: PREFERENCES,
