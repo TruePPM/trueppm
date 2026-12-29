@@ -100,6 +100,11 @@ export interface UseViewFiltersOptions {
    * so "9 of 41" never exceeds what is on screen. Defaults to `rows`.
    */
   drawn?: readonly Task[];
+  /**
+   * Called when the person turns Mine on or off here (toggle, M, chip, Clear all,
+   * Undo, the panel). Never for a value that arrived in the URL.
+   */
+  onMineChange?: (mine: boolean) => void;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -125,6 +130,7 @@ export function useViewFilters({
   capability,
   rows,
   drawn = rows,
+  onMineChange,
 }: UseViewFiltersOptions): ViewFilters {
   const [searchParams, setSearchParams] = usePageSearchParams();
   const location = useLocation();
@@ -166,13 +172,19 @@ export function useViewFilters({
     (next: (current: SharedFilters) => SharedFilters) => {
       setAnnouncement('');
       setSearchParams(
-        (prev) => withSharedFilters(prev, next(parseSharedFilters(prev).filters)),
+        (prev) => {
+          const current = parseSharedFilters(prev).filters;
+          const updated = next(current);
+          const mine = updated.owner.includes(OWNER_ME);
+          if (mine !== current.owner.includes(OWNER_ME)) onMineChange?.(mine);
+          return withSharedFilters(prev, updated);
+        },
         // The controls are bound to the URL. Without the flush a ticked box springs back
         // until the router's transition lands.
         { replace: true, flushSync: true },
       );
     },
-    [setSearchParams],
+    [setSearchParams, onMineChange],
   );
 
   // Bring an old or hand-edited link into canonical form, saying once what was dropped.
@@ -342,6 +354,8 @@ export function useViewFilters({
       const cleared = entries.length + (own?.count ?? 0);
       if (cleared === 0) return;
       const before = { pathname: location.pathname, search: location.search, hash: location.hash };
+      const hadMine = filters.owner.includes(OWNER_ME);
+      if (hadMine) onMineChange?.(false);
       setSearchParams(
         (prev) => {
           const next = withSharedFilters(
@@ -360,6 +374,7 @@ export function useViewFilters({
           label: 'Undo',
           onClick: () => {
             own?.restore();
+            if (hadMine) onMineChange?.(true);
             void navigate(before, { replace: true });
           },
         },
@@ -367,7 +382,7 @@ export function useViewFilters({
       );
       filterButtonRef.current?.focus();
     },
-    [entries.length, location, setSearchParams, capability, total, navigate],
+    [entries.length, location, setSearchParams, capability, total, navigate, filters, onMineChange],
   );
 
   // Bare-letter shortcuts: F shows or hides the chips, M toggles Mine. They yield to any

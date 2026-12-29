@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
-import { renderWithRouter } from '@/test/utils';
+import { renderWithProvidersAndRouter, renderWithRouter } from '@/test/utils';
+import { useNavigate } from 'react-router';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { TaskMatch } from '@/components/filters/shared/useTaskMatch';
 import type { Task } from '@/types';
@@ -36,6 +37,9 @@ const h = vi.hoisted(() => ({
   setSprint: vi.fn(),
   match: null as unknown,
   views: undefined as unknown,
+  memberRole: 200 as number,
+  projectId: 'p1',
+  roleLoading: false,
   patchViews: vi.fn(),
 }));
 
@@ -98,8 +102,15 @@ vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
 }));
 vi.mock('../offline/useBoardOffline', () => ({ useBoardOffline: h.offline }));
 vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: { name: 'Proj' } }) }));
-vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({ user: { display_name: 'Kay' } }),
+vi.mock('@/hooks/useCurrentUser', () => {
+  const user = { id: 'u1', display_name: 'Kay' };
+  return { useCurrentUser: () => ({ user, isLoading: false }) };
+});
+vi.mock('@/hooks/useCurrentUserRole', () => ({
+  useCurrentUserRole: () => ({ role: h.memberRole, isLoading: h.roleLoading }),
+}));
+vi.mock('@/hooks/useDemoMode', () => ({
+  useDemoMode: () => ({ isDemoReadOnly: false, isLoading: false }),
 }));
 vi.mock('@/hooks/useProjectResourcePool', () => {
   const data = [
@@ -161,9 +172,13 @@ vi.mock('../ClosedSprintBanner', () => ({
   ClosedSprintBanner: () => <div data-testid="closed-banner" />,
 }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => h.online }));
-vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => h.projectId }));
 vi.mock('../boardView/useBoardIdentity', () => ({
-  useBoardIdentity: () => ({ projectId: 'p1', projectIdOrNull: 'p1', currentRole: h.role }),
+  useBoardIdentity: () => ({
+    projectId: h.projectId,
+    projectIdOrNull: h.projectId,
+    currentRole: h.role,
+  }),
   boardReadOnly: (role: number | null, closed: boolean, unknown: boolean) =>
     role == null || role < 2 || closed || unknown,
 }));
@@ -196,6 +211,9 @@ describe('Board2Page', () => {
     h.isLoading = false;
     h.online = true;
     h.role = 3;
+    h.memberRole = 200;
+    h.roleLoading = false;
+    h.projectId = 'p1';
     h.desktop = true;
     localStorage.clear();
     h.sprintId = null;
@@ -826,6 +844,158 @@ describe('Board2Page', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Clear 2 filters' }));
       expect(shown()).toEqual(['Mine', 'Anas', 'Nobody']);
+    });
+  });
+
+  describe('My tasks memory (#5614)', () => {
+    const KEY = 'trueppm.boardFilter.mine.u1.p1';
+    const chip = () => screen.queryByRole('button', { name: 'Remove Owner: Me filter' });
+    const shown = () =>
+      ['Mine', 'Anas'].filter((n) => document.querySelector(`[data-board2-card="${n}"]`));
+    const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+    beforeEach(() => {
+      h.memberRole = 100;
+      seed([
+        t({ id: 'Mine', assignees: [{ resourceId: KAY, name: 'Kay', units: 100 }] }),
+        t({ id: 'Anas', assignees: [{ resourceId: ANA, name: 'Ana Ruiz', units: 100 }] }),
+      ]);
+    });
+
+    it('turns Mine on for a Member on a bare URL, without storing anything', () => {
+      renderWithRouter(<Board2Page />);
+      expect(chip()).toBeTruthy();
+      expect(shown()).toEqual(['Mine']);
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('leaves a Scheduler unfiltered, unless they chose Mine before', () => {
+      h.memberRole = 200;
+      const first = renderWithRouter(<Board2Page />);
+      expect(chip()).toBeNull();
+      press('m');
+      expect(localStorage.getItem(KEY)).toBe('1');
+      first.unmount();
+      renderWithRouter(<Board2Page />);
+      expect(shown()).toEqual(['Mine']);
+    });
+
+    it.each([`/?owner=${ANA}`, '/?status=NOT_STARTED', '/?fp=high'])(
+      'leaves the link %s and the stored choice alone',
+      (url) => {
+        localStorage.setItem(KEY, '1');
+        renderWithRouter(<Board2Page />, { initialEntries: [url] });
+        expect(chip()).toBeNull();
+        expect(localStorage.getItem(KEY)).toBe('1');
+      },
+    );
+
+    it.each([
+      ['the M key', () => press('m')],
+      ['the chip', () => fireEvent.click(chip()!)],
+      ['Clear all', () => fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))],
+      [
+        'the panel preset',
+        () => {
+          fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+          const dialog = screen.getByRole('dialog');
+          fireEvent.click(within(dialog).getByRole('button', { name: /^Mine/ }));
+        },
+      ],
+      [
+        'Unassigned only',
+        () => {
+          fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+          const dialog = screen.getByRole('dialog');
+          fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Unassigned only' }));
+        },
+      ],
+    ])('remembers Mine turned off with %s', (_, act_) => {
+      const first = renderWithRouter(<Board2Page />);
+      act_();
+      expect(chip()).toBeNull();
+      expect(localStorage.getItem(KEY)).toBe('0');
+      first.unmount();
+      renderWithRouter(<Board2Page />);
+      expect(chip()).toBeNull();
+    });
+
+    it('stores Mine again when Clear all is undone', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      const [, action] = h.toastAction.mock.lastCall as [string, { onClick: () => void }];
+      act(() => action.onClick());
+      expect(chip()).toBeTruthy();
+      expect(localStorage.getItem(KEY)).toBe('1');
+    });
+
+    it('decides again for another project without a remount', () => {
+      localStorage.setItem('trueppm.boardFilter.mine.u1.p2', '0');
+      function Harness() {
+        const navigate = useNavigate();
+        return (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                h.projectId = h.projectId === 'p1' ? 'p2' : 'p1';
+                void navigate(`/${h.projectId}`);
+              }}
+            >
+              switch
+            </button>
+            <Board2Page />
+          </>
+        );
+      }
+      renderWithProvidersAndRouter(<Harness />);
+      expect(chip()).toBeTruthy();
+      const swap = () => fireEvent.click(screen.getByRole('button', { name: 'switch' }));
+      swap();
+      expect(chip()).toBeNull();
+      swap();
+      expect(chip()).toBeTruthy();
+    });
+
+    it('holds the skeleton until the preference is known and the filter answered', () => {
+      h.roleLoading = true;
+      const first = renderWithRouter(<Board2Page />);
+      expect(screen.getByTestId('board2-skeleton')).toBeTruthy();
+      first.unmount();
+      h.roleLoading = false;
+      h.match = { status: 'filtering', ids: null, retry: vi.fn() };
+      renderWithRouter(<Board2Page />);
+      expect(screen.getByTestId('board2-skeleton')).toBeTruthy();
+      expect(shown()).toEqual([]);
+    });
+
+    it('neither waits nor seeds offline', () => {
+      h.online = false;
+      h.roleLoading = true;
+      renderWithRouter(<Board2Page />);
+      expect(screen.queryByTestId('board2-skeleton')).toBeNull();
+      expect(shown()).toEqual(['Mine', 'Anas']);
+    });
+
+    it('does not overwrite a stored "Unassigned only" with the Member default', () => {
+      localStorage.setItem(
+        'trueppm.board.p1.facets',
+        JSON.stringify({ assignees: ['__unassigned__'], priority: [], due: [], labels: [] }),
+      );
+      renderWithRouter(<Board2Page />);
+      expect(chip()).toBeNull();
+      expect(localStorage.getItem('trueppm.board.p1.facets')).toContain('__unassigned__');
+    });
+
+    it('tells a Member with no cards that Mine is on, and offers to clear it', () => {
+      seed([t({ id: 'Anas', assignees: [{ resourceId: ANA, name: 'Ana Ruiz', units: 100 }] })]);
+      renderWithRouter(<Board2Page />);
+      expect(screen.getByText(/0 of 1 cards match/).textContent).toBe(
+        '0 of 1 cards match Owner: Me · Clear 1 filter',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Clear 1 filter' }));
+      expect(shown()).toEqual(['Anas']);
+      expect(localStorage.getItem(KEY)).toBe('0');
     });
   });
 

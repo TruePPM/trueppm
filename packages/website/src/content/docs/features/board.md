@@ -312,6 +312,13 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   and **Clear all**, which can be undone for ten seconds. <kbd>F</kbd> hides or shows the
   chips and <kbd>M</kbd> toggles your own cards. Cards that don't match are hidden, in the
   backlog pane too.
+- **Mine** will be on by default for a Team Member, and your own choice will be remembered for
+  each project in this browser, shared with the older board's **My tasks**. It applies when you
+  open the board from a link with no filters in it. A link that carries filters is shown as it
+  is and does not change what is remembered. Turning **Mine** on or off yourself, including with
+  **Clear all** or its **Undo**, does. In the shared read-only demo it will not be on by default.
+  Offline, the board opens unfiltered. Like any filter, **Mine** follows you to the Grid and the
+  Schedule.
 - **A filter this board can't apply stays visible.** With one sprint selected, a **Status:
   Backlog** filter shows as a dashed chip, "not in a sprint", and hides nothing.
 - **Priority**, **Due this week** and **Unassigned** are the board's own filters, listed under
@@ -390,7 +397,7 @@ The board toolbar (top of the board) groups its controls into these clusters:
 
 **An empty board will say why it is empty.** When filters hide every card, the board, the queue and the phone columns will say that no tasks match and offer **Clear filters**. A filter will be named only when clearing it would bring a card back. When every card is still in the backlog, a board grouped by sprint, epic or assignee will say so instead of "No tasks yet"; a board grouped by phase will keep its empty lane, so you can drop a backlog card there, and will say so once a filter or My tasks is on. If some of those cards are on hold or in a hidden column, the message will say that too. When the project has tasks but all of them are on hold or were completed more than 2 weeks ago, the queue will say it leaves those out. A queue group that a filter or My tasks emptied will say how many tasks are hidden instead of saying the group is empty. On a phone, a status column that is empty only because the selected sprint leaves its cards out will say so and offer **Show all tasks**; a column that is empty either way keeps the plain "Nothing here yet". In 0.4 these cases read as if the project had no tasks.
 
-These additions are on the classic board described on this page. The redesigned board (see below) has no My tasks lens and no card popover, and its cards open the task detail drawer, where a **Log time** section will offer **Log hours** to anyone who can log time on the task. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
+These additions are on the classic board described on this page. The redesigned board (see below) has no card popover, offers **Mine** in its Filter in place of the My tasks lens, and its cards open the task detail drawer, where a **Log time** section will offer **Log hours** to anyone who can log time on the task. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
 :::
 
 ## Search

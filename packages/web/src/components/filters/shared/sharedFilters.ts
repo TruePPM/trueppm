@@ -203,6 +203,21 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
   return { filters, invalid, ownerNames: unique(ownerNames), needsRewrite };
 }
 
+/**
+ * True when the query string carries any filter key, shared, legacy or Board-local
+ * (`fp`), valid or not. A link like that says what to show.
+ */
+export function hasFilterKeys(params: URLSearchParams): boolean {
+  return [
+    ...SHARED_FILTER_KEYS,
+    LEGACY_LABEL,
+    LEGACY_ASSIGNEE,
+    LEGACY_DUE,
+    LEGACY_CRITICAL,
+    'fp',
+  ].some((key) => params.has(key));
+}
+
 /** The canonical `key → value` pairs for a filter set. Unset keys are absent. */
 export function serializeSharedFilters(
   filters: SharedFilters,
