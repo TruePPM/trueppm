@@ -273,7 +273,9 @@ def _active_baseline_id(project: Project) -> Any:
     )
 
 
-def _milestones(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any], bool]:
+def _milestones(
+    project: Project, calendar_for: Callable[[], Any], baseline_id: Any
+) -> tuple[list[Any], bool]:
     """Milestone rows: CPM finish, active-baseline finish and the working-time variance."""
     from trueppm_api.apps.scheduling.finish_reading import (
         lazy_finish_shift_days,
@@ -289,7 +291,6 @@ def _milestones(project: Project, calendar_for: Callable[[], Any]) -> tuple[list
     truncated = len(rows) > SNAPSHOT_MAX_MILESTONES
     rows = rows[:SNAPSHOT_MAX_MILESTONES]
 
-    baseline_id = _active_baseline_id(project)
     base: dict[str, tuple[Any, bool | None]] = {}
     if baseline_id is not None and rows:
         for task_id, finish, at_start in BaselineTask.objects.filter(
@@ -321,7 +322,9 @@ def _milestones(project: Project, calendar_for: Callable[[], Any]) -> tuple[list
     return out, truncated
 
 
-def _phases(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any], bool]:
+def _phases(
+    project: Project, calendar_for: Callable[[], Any], baseline_id: Any
+) -> tuple[list[Any], bool]:
     """Phase rows in outline order: plan span, active-baseline span and working-day slip.
 
     A phase here is a root row with committed work under it. A root row without any is a
@@ -364,7 +367,6 @@ def _phases(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any
         return [], False
 
     live_at_start = live_summaries_at_day_start(project.pk)
-    baseline_id = _active_baseline_id(project)
     base: dict[Any, tuple[Any, Any, bool | None]] = {}
     if baseline_id is not None:
         base_at_start = baseline_summaries_at_day_start(baseline_id)
@@ -586,8 +588,9 @@ def build_snapshot(
     """The frozen snapshot document for an update posted at ``posted_at``."""
     calendar_for = _calendar_for(project)
     as_of = posted_at.isoformat()
-    milestones, truncated = _milestones(project, calendar_for)
-    phases, phases_truncated = _phases(project, calendar_for)
+    baseline_id = _active_baseline_id(project)
+    milestones, truncated = _milestones(project, calendar_for, baseline_id)
+    phases, phases_truncated = _phases(project, calendar_for, baseline_id)
     return {
         "schema_version": SNAPSHOT_SCHEMA_VERSION,
         "as_of": as_of,
@@ -658,7 +661,7 @@ def post_status_update(project: Project, user: Any, *, rag: str, narrative: str)
 def current_values(project: Project) -> dict[str, Any]:
     """The values the live diff compares against, built once per request."""
     calendar_for = _calendar_for(project)
-    milestones, _truncated = _milestones(project, calendar_for)
+    milestones, _truncated = _milestones(project, calendar_for, _active_baseline_id(project))
     return {
         "forecast": _forecast(project, calendar_for),
         "milestones": {m["task_id"]: m for m in milestones},

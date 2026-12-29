@@ -356,9 +356,10 @@ _PDF_SIZE_PARAMETER = OpenApiParameter(
 
 _PDF_PHASES_PARAMETER = OpenApiParameter(
     "phases",
-    bool,
+    str,
+    enum=["true", "false"],
     required=False,
-    default=False,
+    default="false",
     description="`true` adds the phases frozen with the update: each one's name, plan and "
     "commitment bars, finish and slip in working days. `false` by default.",
 )

@@ -53533,8 +53533,13 @@
                         "in": "query",
                         "name": "phases",
                         "schema": {
-                            "type": "boolean",
-                            "default": false
+                            "type": "string",
+                            "enum": [
+                                "false",
+                                "true"
+                            ],
+                            "default": "false",
+                            "x-trueppm-enum": "open"
                         },
                         "description": "`true` adds the phases frozen with the update: each one's name, plan and commitment bars, finish and slip in working days. `false` by default."
                     },
