@@ -386,14 +386,20 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                 data-testid="deactivate-not-revoked-note"
                 className="basis-full order-last text-xs text-neutral-text-secondary"
               >
-                This only removes the person from rosters and capacity. It does{' '}
-                <strong className="font-semibold text-neutral-text-primary">not</strong> revoke
-                their login, their project memberships, or their API tokens. Manage login and API
-                tokens in{' '}
-                <Link to="/settings/members" className="underline text-brand-primary">
-                  workspace Members
-                </Link>
-                ; project memberships in each project&rsquo;s Settings &rarr; Access.
+                {kind !== 'person' ? (
+                  'This removes it from rosters and capacity.'
+                ) : (
+                  <>
+                    This only removes the person from rosters and capacity. It does{' '}
+                    <strong className="font-semibold text-neutral-text-primary">not</strong> revoke
+                    their login, their project memberships, or their API tokens. Manage login and
+                    API tokens in{' '}
+                    <Link to="/settings/members" className="underline text-brand-primary">
+                      workspace Members
+                    </Link>
+                    ; project memberships in each project&rsquo;s Settings &rarr; Access.
+                  </>
+                )}
               </p>
               <button
                 type="button"

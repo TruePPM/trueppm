@@ -30,7 +30,7 @@ import { BookingEditor, draftDateError, type BookingDraft } from './BookingEdito
 import { SkillChip } from './SkillChip';
 import { KindTile } from '@/features/resources/KindTile';
 import { NotCosted } from '@/features/resources/NotCosted';
-import { tileKind } from '@/features/resources/resourceKind';
+import { tileKind, tasksAtOnce } from '@/features/resources/resourceKind';
 
 /** The most a booking may hold, as `POST /allocations/` bounds it. */
 const MAX_SHARE_PCT = 400;
@@ -368,7 +368,11 @@ function PersonButton({
         <span className="flex flex-wrap gap-x-2 text-xs text-neutral-text-secondary">
           {jobRole && <span>{jobRole}</span>}{' '}
           {/* The word is what keeps this from reading as load, so it is on screen. */}
-          <span>{Math.round(item.effectiveMaxUnits * 100)}% available</span>
+          <span>
+            {tileKind(item.resource.kind)
+              ? tasksAtOnce(item.effectiveMaxUnits)
+              : `${Math.round(item.effectiveMaxUnits * 100)}% available`}
+          </span>
         </span>
         {topSkills.length > 0 && (
           <span className="mt-1 flex flex-wrap gap-1">

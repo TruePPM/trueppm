@@ -8,11 +8,13 @@ import { PROFICIENCY_LABEL } from '@/types';
 import { PersonLink } from '@/features/people/PersonLink';
 import { usePersonLinks } from '@/features/people/usePersonLinks';
 import { CapacityInput } from './CapacityInput';
+import { TasksAtOnceInput } from './TasksAtOnceInput';
 import { CascadeDeleteDialog } from './CascadeDeleteDialog';
 import { useUpdateProjectResource, useRemoveProjectResource } from '@/hooks/useProjectResourcePool';
 import { toast } from '@/components/Toast/toast';
 import { isRetryableConflict } from '@/lib/retryableConflict';
 import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 
 interface RosterDetailPanelProps {
   projectResource: ProjectResource;
@@ -148,12 +150,22 @@ export function RosterDetailPanel({
           </h3>
           {/* Seeded from the stored project capacity, not `effectiveMaxUnits`: that one is
               capped by member availability, which this field does not edit. */}
-          <CapacityInput
-            value={projectResource.unitsOverride ?? resource.maxUnits}
-            onChange={handleCapacityChange}
-            calendarHoursPerDay={calendarHoursPerDay}
-            isOverride={projectResource.unitsOverride !== null}
-          />
+          {tileKind(resource.kind) ? (
+            // Not a person: no percent of a full-time week and no hours a day.
+            <TasksAtOnceInput
+              key={projectResource.id}
+              value={projectResource.unitsOverride ?? resource.maxUnits}
+              onChange={handleCapacityChange}
+              isOverride={projectResource.unitsOverride !== null}
+            />
+          ) : (
+            <CapacityInput
+              value={projectResource.unitsOverride ?? resource.maxUnits}
+              onChange={handleCapacityChange}
+              calendarHoursPerDay={calendarHoursPerDay}
+              isOverride={projectResource.unitsOverride !== null}
+            />
+          )}
           {projectResource.effectiveMaxUnitsSource === 'member_availability' && (
             <p className="mt-2 text-xs text-neutral-text-secondary">
               Capped at {Math.round(projectResource.effectiveMaxUnits * 100)}% today by this

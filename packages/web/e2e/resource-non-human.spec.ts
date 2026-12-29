@@ -155,3 +155,68 @@ for (const viewport of [
     });
   });
 }
+
+const PROJECT_ID = 'e2e-proj-00000000-0000-0000-0000-000000000001';
+
+test('the Team tab edits an agent as a whole number of tasks at once', async ({ page }) => {
+  await setup(page);
+  const project = {
+    id: PROJECT_ID,
+    name: 'Omega Launch',
+    description: '',
+    start_date: '2026-01-01',
+    calendar: 'default',
+  };
+  const row = {
+    id: 'pr-1',
+    project: PROJECT_ID,
+    resource: BOT_ID,
+    resource_detail: BOT,
+    role_title: '',
+    units_override: null,
+    effective_max_units: '3.00',
+    notes: '',
+  };
+  const list = (results: unknown[]) => ({
+    count: results.length,
+    next: null,
+    previous: null,
+    results,
+  });
+  await page.route('**/api/v1/projects/', (route) => route.fulfill({ json: list([project]) }));
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
+    route.fulfill({
+      json: {
+        ...project,
+        program: null,
+        program_detail: null,
+        health: 'AUTO',
+        methodology: 'HYBRID',
+        effective_methodology: 'HYBRID',
+      },
+    }),
+  );
+  await page.route('**/api/v1/projects/*/members/**', (route) =>
+    route.fulfill({ json: [{ id: 'mem-1', role: 200 }] }),
+  );
+  const patched: unknown[] = [];
+  await page.route('**/api/v1/project-resources/**', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      patched.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ...row, units_override: '2.00' } });
+      return;
+    }
+    await route.fulfill({ json: list([row]) });
+  });
+
+  await page.goto(`/projects/${PROJECT_ID}/resources/roster`);
+  await expect(page.getByText('3 tasks at once')).toBeVisible();
+  await page.getByRole('button', { name: /Planner bot/ }).click();
+  const input = page.getByRole('spinbutton', { name: 'Tasks at once' });
+  await expect(input).toHaveValue('3');
+  await expect(page.getByRole('tab', { name: '% FTE' })).toHaveCount(0);
+
+  await input.fill('2');
+  await input.press('Enter');
+  await expect.poll(() => patched).toEqual([{ units_override: 2 }]);
+});

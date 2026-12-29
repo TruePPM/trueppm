@@ -324,6 +324,15 @@ describe('ResourceDetailPanel — view/edit form', () => {
 });
 
 describe('ResourceDetailPanel — deactivate/restore', () => {
+  it('does not describe a machine as a person with a login', async () => {
+    const user = userEvent.setup();
+    renderPanel({ ...RESOURCE, kind: 'machine' });
+    await user.click(screen.getByRole('button', { name: 'Deactivate' }));
+    const note = screen.getByTestId('deactivate-not-revoked-note');
+    expect(note).toHaveTextContent('This removes it from rosters and capacity.');
+    expect(note).not.toHaveTextContent(/person|login/);
+  });
+
   it('requires confirmation before deactivating and can back out', async () => {
     const user = userEvent.setup();
     const { onDeactivated } = renderPanel();

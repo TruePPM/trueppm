@@ -25,6 +25,7 @@ vi.mock('@/api/client', () => ({
 
 import {
   useResources,
+  useAllPeople,
   useResource,
   useCreateResource,
   useUpdateResource,
@@ -496,5 +497,22 @@ describe('useRestoreResource', () => {
     await expect(result.current.mutateAsync('res-7')).rejects.toThrow('gone');
 
     expect(qc.getQueryData(['org-resource', 'res-7'])).toBeUndefined();
+  });
+});
+
+describe('useAllPeople', () => {
+  it('reads every page, so a picker drops nobody past the first', async () => {
+    const row = (id: string) => ({ id, name: id, max_units: '1.00', skills: [] });
+    getMock.mockReset();
+    getMock
+      .mockResolvedValueOnce({ data: { count: 2, next: 'page-2', results: [row('a')] } })
+      .mockResolvedValueOnce({ data: { count: 2, next: null, results: [row('b')] } });
+
+    const { result } = renderHook(() => useAllPeople(), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.map((r) => r.id)).toEqual(['a', 'b']));
+    expect(getMock).toHaveBeenLastCalledWith(
+      '/resources/?resource_kind=person&page_size=200&page=2',
+    );
   });
 });

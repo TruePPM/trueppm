@@ -267,7 +267,6 @@ ADR_STATUS_ALLOWLIST="
 0096 only Part 1 (the history diff, apps/projects/views.py) shipped; the unified activity timeline that names the ADR is still future — the citing comment says so
 0099 the Release model is 0.7 work and does not exist; the single citation is a note that Task.type matches ADR-0099's committed field shape
 1719 implemented on the branch that adds it, but it raises the webhook event cap from 32 to 33 and only the maintainer accepts that; remove this line when the status is flipped
-1751 implemented on the branch that adds it, but the maintainer has decided only the field name and the home of the profile; remove this line when the status is flipped
 "
 
 # ---------------------------------------------------------------------------

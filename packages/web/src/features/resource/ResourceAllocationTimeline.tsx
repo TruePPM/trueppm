@@ -29,6 +29,7 @@ import {
 import { AllocationSpan, type SpanVariant } from './AllocationSpan';
 import { AllocationEditPopover } from './AllocationEditPopover';
 import { KindTile } from '@/features/resources/KindTile';
+import { tasksAtOnce, tileKind } from '@/features/resources/resourceKind';
 
 interface Props {
   data: AllocationResponse;
@@ -178,7 +179,9 @@ export function ResourceAllocationTimeline({
     const overloaded = detectOverallocatedAssignments(resource.tasks, resource);
     const isCurrentUser = resource.id === currentUserResourceId;
     const hasOverallocation = overloaded.size > 0;
-    const availDisplay = `${Math.round(maxUnits * 100)}% available`;
+    const availDisplay = tileKind(resource.resource_kind)
+      ? tasksAtOnce(maxUnits)
+      : `${Math.round(maxUnits * 100)}% available`;
     const overRange = hasOverallocation
       ? detectOverallocationWeekRange(resource.tasks, resource)
       : null;

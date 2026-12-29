@@ -546,7 +546,7 @@ describe('ProjectOverview2 — #5103 facts', () => {
     };
     const { unmount } = renderPage();
     expect(await screen.findByText('Over-allocated')).toBeInTheDocument();
-    expect(screen.getByText(/people through Jan 17, 2027/)).toBeInTheDocument();
+    expect(screen.getByText(/resources through Jan 17, 2027/)).toBeInTheDocument();
     expect(screen.getByTestId('overview2-tiles')).toHaveClass('lg:grid-cols-4');
     unmount();
     h.overview = { ...OVERVIEW, over_allocated_count: null, over_allocated_reason: 'withheld' };

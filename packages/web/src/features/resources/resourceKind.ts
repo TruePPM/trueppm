@@ -29,6 +29,14 @@ export function tileKind(kind: ResourceKind | undefined): NonHumanKind | null {
   return kind && kind !== 'person' ? TILE[kind] : null;
 }
 
+/**
+ * A non-human's `max_units` in words: it counts tasks held at once, so a percent or an
+ * hours figure built from it would describe it as a person.
+ */
+export function tasksAtOnce(units: number): string {
+  return `${units} ${units === 1 ? 'task' : 'tasks'} at once`;
+}
+
 export type ProfileField =
   | 'throughput'
   | 'concurrency'

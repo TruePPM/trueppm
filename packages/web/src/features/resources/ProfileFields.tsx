@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ResourceKind, UsageCeilingUnit } from '@/api/types';
 import { useCalendars } from '@/hooks/useCalendars';
-import { useResources } from '@/hooks/useResources';
+import { useAllPeople } from '@/hooks/useResources';
 import { useAgents } from '@/features/agents/useAgents';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { FIELDS_BY_KIND, type ProfileValues } from './resourceKind';
@@ -36,7 +36,7 @@ export function ProfileFields({
 }: Props) {
   const fields = FIELDS_BY_KIND[kind];
   const calendars = useCalendars();
-  const people = useResources({ kind: 'person' });
+  const people = useAllPeople();
 
   return (
     <fieldset disabled={disabled} className="m-0 flex flex-col gap-4 border-0 p-0">
@@ -126,6 +126,7 @@ export function ProfileFields({
         ) : (
           <select
             id="profile-reviewer"
+            aria-describedby={people.isError ? 'profile-reviewer-hint' : undefined}
             value={values.reviewer}
             onChange={(e) => onChange({ reviewer: e.target.value })}
             className={INPUT}
@@ -140,6 +141,11 @@ export function ProfileFields({
               </option>
             ))}
           </select>
+        )}
+        {people.isError && (
+          <p id="profile-reviewer-hint" className="m-0 text-xs text-p1-text-2">
+            Couldn’t load people.
+          </p>
         )}
       </Row>
       <Row label="Calendar" id="profile-calendar" error={errors.calendar}>

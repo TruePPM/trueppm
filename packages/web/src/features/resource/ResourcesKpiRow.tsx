@@ -20,16 +20,18 @@ function KpiCard({ label, value, sub, variant = 'neutral', muted = false }: KpiC
     ? 'text-neutral-text-disabled'
     : {
         'on-track': 'text-semantic-on-track',
-        'at-risk':  'text-semantic-at-risk',
-        critical:   'text-semantic-critical',
-        neutral:    'text-neutral-text-primary',
+        'at-risk': 'text-semantic-at-risk',
+        critical: 'text-semantic-critical',
+        neutral: 'text-neutral-text-primary',
       }[variant];
 
   const border = muted ? 'border-dashed border-neutral-border' : 'border-neutral-border';
   const subLines = Array.isArray(sub) ? sub : sub ? [sub] : [];
 
   return (
-    <div className={`flex flex-col gap-1 p-[14px] rounded-card border ${border} bg-neutral-surface-raised`}>
+    <div
+      className={`flex flex-col gap-1 p-[14px] rounded-card border ${border} bg-neutral-surface-raised`}
+    >
       <span className="text-xs font-medium uppercase tracking-wide text-neutral-text-secondary">
         {label}
       </span>
@@ -38,7 +40,9 @@ function KpiCard({ label, value, sub, variant = 'neutral', muted = false }: KpiC
           never `-disabled` (rule 169; disabled is reserved for inert controls).
           Apply mono only to the value above, not whole prose strings (rule 8c). */}
       {subLines.map((line, i) => (
-        <span key={i} className="text-xs text-neutral-text-secondary">{line}</span>
+        <span key={i} className="text-xs text-neutral-text-secondary">
+          {line}
+        </span>
       ))}
     </div>
   );
@@ -83,8 +87,7 @@ interface Props {
  */
 export function ResourcesKpiRow({ data, headcount }: Props) {
   const avgUtil = data.avg_utilization_pct;
-  const avgVariant =
-    avgUtil > 90 ? 'at-risk' : avgUtil >= 70 ? 'on-track' : 'neutral';
+  const avgVariant = avgUtil > 90 ? 'at-risk' : avgUtil >= 70 ? 'on-track' : 'neutral';
   // Rule 119: zero real team members means the average has no denominator —
   // 0/0, not "0%" — so it renders muted with a reason instead of a
   // fabricated number that would otherwise read as a calm "0%" (#3477).
@@ -92,8 +95,7 @@ export function ResourcesKpiRow({ data, headcount }: Props) {
 
   const overVariant = data.over_allocated_count > 0 ? 'critical' : 'neutral';
 
-  const underNames =
-    data.under_utilized_names.length > 0 ? data.under_utilized_names : undefined;
+  const underNames = data.under_utilized_names.length > 0 ? data.under_utilized_names : undefined;
 
   const contractorSub =
     data.contractor_count > 0
@@ -116,7 +118,7 @@ export function ResourcesKpiRow({ data, headcount }: Props) {
         label="Over-allocated"
         value={
           data.over_allocated_count > 0
-            ? `${data.over_allocated_count} ${data.over_allocated_count === 1 ? 'person' : 'people'}`
+            ? `${data.over_allocated_count} ${data.over_allocated_count === 1 ? 'resource' : 'resources'}`
             : 'None'
         }
         sub={data.over_allocated_weeks || undefined}
@@ -126,7 +128,7 @@ export function ResourcesKpiRow({ data, headcount }: Props) {
         label="Under-utilized"
         value={
           data.under_utilized_count > 0
-            ? `${data.under_utilized_count} ${data.under_utilized_count === 1 ? 'person' : 'people'}`
+            ? `${data.under_utilized_count} ${data.under_utilized_count === 1 ? 'resource' : 'resources'}`
             : 'None'
         }
         sub={underNames}

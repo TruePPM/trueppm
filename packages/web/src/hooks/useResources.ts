@@ -193,6 +193,27 @@ export function useResources({
   return { ...query, data: query.data?.resources, count: query.data?.count };
 }
 
+/**
+ * Every live person in the catalog, for a picker: one page stops at 200 and would drop
+ * the rest without saying so. The key shares the `org-resources` prefix, so a catalog
+ * write refreshes it.
+ */
+export function useAllPeople() {
+  return useQuery({
+    queryKey: ['org-resources', 'all-people'],
+    queryFn: async () => {
+      const people: OrgResource[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await apiClient.get<ApiPaginatedResponse<ApiResource>>(
+          `/resources/?resource_kind=person&page_size=200&page=${page}`,
+        );
+        people.push(...res.data.results.map(mapResource));
+        if (!res.data.next) return people;
+      }
+    },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // useResource — GET /api/v1/resources/{id}/
 // ---------------------------------------------------------------------------

@@ -1,4 +1,6 @@
 import { OverallocBadge } from '@/components/Overalloc';
+import { KindTile } from '@/features/resources/KindTile';
+import { tasksAtOnce, tileKind } from '@/features/resources/resourceKind';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useMemo } from 'react';
 import { useProgramId } from '@/hooks/useProgramId';
@@ -167,9 +169,10 @@ function ResourceCard({
     <li className="rounded-card border border-neutral-border bg-neutral-surface p-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-baseline gap-2 min-w-0">
+          <KindTile kind={resource.resource_kind} size={22} />
           <span className="font-medium text-neutral-text-primary truncate">{resource.name}</span>
           <span className="tppm-mono text-xs text-neutral-text-secondary">
-            {capacityPct}% capacity
+            {tileKind(resource.resource_kind) ? tasksAtOnce(maxUnits) : `${capacityPct}% capacity`}
           </span>
         </div>
         {weekRange !== null && (

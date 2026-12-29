@@ -1,9 +1,7 @@
 # ADR-1751: The non-human resource profile, and a review limit the server computes
 
 ## Status
-Proposed (2026-12-29), #1836. The maintainer has decided two things only: the field name is
-`resource_kind`, and the profile lives on the workspace `Resource`. The other choices below
-were made while building it; they are listed under "Questions for the maintainer".
+Accepted (2026-12-29), #1836.
 
 ## Context
 
@@ -53,7 +51,9 @@ effective rate of 8. No field it names says how long one review takes, so 8 cann
 | User account, `cost_rate` | yes | no | no | no |
 
 A write that would leave a field on the wrong kind is refused, not cleared. A kind change that
-would give `max_units` a new meaning must send it again.
+would give `max_units` a new meaning must send it again. A roster `units_override` on a
+non-human is a whole number too, and a kind change is refused while a live roster holds an
+override that would read differently (anything but 0 or 1).
 
 ### Who reads what
 
@@ -77,7 +77,7 @@ several resources, because that total would be a load figure about a person.
 | Assume a review time per unit | An invented constant behind a figure people plan with |
 | Compute the limit in the web client | An API or MCP client could not see it |
 | Put the profile on `ProjectResource` | The New resource form creates a workspace row, and a machine does not change per project |
-| Throughput per kind of task | Not built. Tasks have no field that says which kind of output they produce, and #4808 uses one number. A later table can add it with this number as the default |
+| Throughput per kind of task | Not built. Tasks have no field that says which kind of output they produce, and #4808 uses one number. A later table can add it with this number as the default (#5622) |
 
 ## Consequences
 
@@ -106,11 +106,14 @@ several resources, because that total would be a load figure about a person.
   constraints that every existing row satisfies.
 - Durable execution: n/a. No task, dispatch or broadcast; the catalog is not board state.
 
-## Questions for the maintainer
+## Maintainer decisions (2026-12-29)
 
-1. Keep `review_minutes_per_unit`, an input the issue did not name, so the effective rate can
-   be derived? (yes / no)
-2. Does `throughput` cover the whole resource, rather than each concurrent task? (yes / no)
-3. Name the issue's "budget cliff" `usage_ceiling`? (yes / no)
-4. Refuse a cost rate on a non-human resource, superseding part of ADR-1324? (yes / no)
-5. Leave the reviewer and the agent out of seed schema 2.3? (yes / no)
+The field name (`resource_kind`) and the home of the profile (the workspace `Resource`)
+were decided first. On acceptance the maintainer also decided:
+
+1. `review_minutes_per_unit` stays, an input the issue did not name, so the effective rate
+   can be derived.
+2. `throughput` covers the whole resource, not each concurrent task.
+3. The issue's "budget cliff" is named `usage_ceiling`.
+4. A cost rate on a non-human resource is refused, superseding that part of ADR-1324.
+5. Seed schema 2.3 leaves out the reviewer and the agent.

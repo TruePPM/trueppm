@@ -66,6 +66,16 @@ beforeEach(() => {
 });
 
 describe('ProgramResourcesPage (#1149)', () => {
+  it('draws a non-human as a tile holding tasks, not a percent of a person', () => {
+    const data = contended();
+    data.resources[0] = { ...data.resources[0], resource_kind: 'machine', max_units: '3.00' };
+    mockResult = { data, status: 'success', error: null };
+    render(<ProgramResourcesPage />);
+    expect(screen.getByText('3 tasks at once')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Machine' })).toBeInTheDocument();
+    expect(screen.queryByText('300% capacity')).not.toBeInTheDocument();
+  });
+
   it('renders a per-resource card with the cross-project breakdown and over-allocation flag', () => {
     mockResult = { data: contended(), status: 'success', error: null };
     render(<ProgramResourcesPage />);

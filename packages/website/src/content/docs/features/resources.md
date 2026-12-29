@@ -106,6 +106,11 @@ resource **review-bound**. If a number is missing it will say which one instead 
 The hours are the ones your team enters; nobody's review work is measured. Only workspace
 Admins and the reviewer will see who the reviewer is.
 
+On a project's Team tab, their capacity there will be a whole number of **tasks at once**,
+with no percent of a full-time week and no hours a day. The Over-allocated and
+Under-utilized cards will count them, as **resources**; Headcount and the capacity what-if
+will count people only.
+
 These resources have no login, do not log time and are not costed in 0.5. An AI agent can be
 linked to its entry on the Agents page. The link is a label and gives the agent no access.
 
