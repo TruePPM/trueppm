@@ -39,8 +39,9 @@ it('keeps the undo available when pressed offline', async () => {
   act(() => void undoUnscheduledAct(handle));
   expect(bulk).toHaveBeenCalledTimes(1);
   online.mockRestore();
-  await act(async () => {
+  await act(() => {
     undoUnscheduledAct(handle);
+    return Promise.resolve();
   });
   expect(bulk).toHaveBeenCalledTimes(2);
 });
