@@ -14,6 +14,7 @@ import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { localDateIso, localTodayIso } from '@/lib/localDate';
 import type { ApiSprint } from '@/types';
+import { isDialogKey } from '@/lib/dialogKeys';
 import { BoardSprintSwitcher } from '../BoardSprintSwitcher';
 import { scopeCounts, sprintLineFacts, type SprintLineFacts } from './sprintLineModel';
 import { useSprintCardSeen } from './useBoardPrefs';
@@ -144,7 +145,8 @@ function SelectedSprint({
   useEffect(() => {
     if (open === false || phone) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // A modal opened over the card owns Escape; the card stays for when it closes.
+      if (e.key !== 'Escape' || e.defaultPrevented || isDialogKey(e)) return;
       close();
     };
     document.addEventListener('keydown', onKey);
