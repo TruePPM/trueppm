@@ -54,10 +54,12 @@ real figure.
 
 ## Recorded runs
 
-No run has been made. Add a row for each case of each run, from the result file.
+One one-case trial has been run; the full suite has not. Add a row for each case of each
+run, from the result file.
 
 | Date | Claude Code | Agent / judge model | Case | With | Without | Cost (USD) |
 |---|---|---|---|---|---|---|
+| 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | migration-not-null-no-default (1 run per arm) | 1.00 | 0.33 | 0.13 |
 
 Before trusting a new case, check that it discriminates: run it with `--ablation none`,
 delete the rule it exercises from the assembled plugin copy, and run it again. If the
