@@ -307,3 +307,16 @@ describe('useBulkEdit — undo (#2792)', () => {
     expect(undoState.reset).toHaveBeenCalled();
   });
 });
+
+describe('useBulkEdit offline', () => {
+  it('refuses to apply and says so, rather than queueing a write', () => {
+    mutate.mockClear();
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { result } = setup(makeFocus({ rowId: 't1' }));
+    act(() => result.current.open());
+    act(() => result.current.apply({ ...EMPTY_BULK_EDIT_SPEC, deliveryMode: 'scrum' }));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(result.current.error?.message).toBe('You’re offline — nothing was changed.');
+    online.mockRestore();
+  });
+});

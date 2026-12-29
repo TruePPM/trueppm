@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useBulkUpdateTasks, type TaskBulkResponse } from '@/hooks/useTaskMutations';
 import { useUndoBulkEditOperation, type UndoSummary } from '@/hooks/useBatchOperations';
-import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
+import { describeWriteRefusal, type WriteRefusal, OFFLINE_WRITE_REFUSAL } from '@/lib/writeRefusal';
 import type { Task } from '@/types';
 import type { UseScheduleFocusReturn } from '../useScheduleFocus';
 import { buildBulkEditOperations, type BulkEditSpec, type ProjectionContext } from './bulkEditSpec';
@@ -121,6 +121,10 @@ export function useBulkEdit({
   const apply = useCallback(
     (spec: BulkEditSpec, ctx: ProjectionContext = {}) => {
       if (!projectId) return;
+      if (!navigator.onLine) {
+        setError(OFFLINE_WRITE_REFUSAL);
+        return;
+      }
       const { operations, skippedLocally } = buildBulkEditOperations(spec, selectedTasks, ctx);
       setSkippedLocallyIds(skippedLocally.map((s) => s.id));
       // Every selected row was dropped client-side (an owner-only edit over a

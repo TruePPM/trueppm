@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { toast } from '@/components/Toast/toast';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
-import { describeWriteRefusal } from '@/lib/writeRefusal';
+import { describeWriteRefusal, OFFLINE_WRITE_REFUSAL } from '@/lib/writeRefusal';
 import type { ApiSprint } from '@/types';
 import { useTrailStore } from '../trail/trailStore';
 import { useUnscheduledActs } from './unscheduledActs';
@@ -24,6 +24,13 @@ interface Outcome {
 const updates = (ids: string[], data: Record<string, unknown>) => ({
   operations: ids.map((id) => ({ op: 'update', id, data })),
 });
+
+/** Says so and returns true when offline; an act checks this before it sends anything. */
+function refusedOffline(): boolean {
+  if (navigator.onLine) return false;
+  toast.error(OFFLINE_WRITE_REFUSAL.message, REFUSAL_MS);
+  return true;
+}
 
 const appliedIds = (res: TaskBulkResponse) =>
   res.applied.flatMap((entry) => (entry.id ? [entry.id] : []));
@@ -94,79 +101,87 @@ export function useUnscheduledActions(projectId: string | null) {
 
   const acceptDates = useCallback(
     (taskIds: string[], provenance: UnscheduledProvenance) =>
-      run(
-        accept({ taskIds, provenance }).then((res) => {
-          const ids = res.accepted.map((a) => a.id);
-          return {
-            done: ids.length,
-            message: `Accepted the engine’s dates for ${tasks(ids.length)}.`,
-            // No status: progress recorded since the act must survive its undo.
-            inverse: updates(ids, { planned_start: null }),
-            refusals: res.rejected,
-          };
-        }),
-      ),
+      refusedOffline()
+        ? Promise.resolve(false)
+        : run(
+            accept({ taskIds, provenance }).then((res) => {
+              const ids = res.accepted.map((a) => a.id);
+              return {
+                done: ids.length,
+                message: `Accepted the engine’s dates for ${tasks(ids.length)}.`,
+                // No status: progress recorded since the act must survive its undo.
+                inverse: updates(ids, { planned_start: null }),
+                refusals: res.rejected,
+              };
+            }),
+          ),
     [accept, run],
   );
 
   const setStart = useCallback(
     (taskIds: string[], date: string) =>
-      run(
-        bulk(updates(taskIds, { planned_start: date, status: NOT_STARTED })).then((res) => {
-          const ids = appliedIds(res);
-          return {
-            done: ids.length,
-            message: `${tasks(ids.length)} set to start ${fmtUtcShort(date)}.`,
-            // No status: progress recorded since the act must survive its undo.
-            inverse: updates(ids, { planned_start: null }),
-            refusals: res.rejected,
-          };
-        }),
-      ),
+      refusedOffline()
+        ? Promise.resolve(false)
+        : run(
+            bulk(updates(taskIds, { planned_start: date, status: NOT_STARTED })).then((res) => {
+              const ids = appliedIds(res);
+              return {
+                done: ids.length,
+                message: `${tasks(ids.length)} set to start ${fmtUtcShort(date)}.`,
+                // No status: progress recorded since the act must survive its undo.
+                inverse: updates(ids, { planned_start: null }),
+                refusals: res.rejected,
+              };
+            }),
+          ),
     [bulk, run],
   );
 
   const assignSprint = useCallback(
     (taskIds: string[], sprint: ApiSprint) =>
-      run(
-        bulk(updates(taskIds, { sprint: sprint.id })).then((res) => {
-          const ids = appliedIds(res);
-          return {
-            done: ids.length,
-            message:
-              sprint.state === 'ACTIVE'
-                ? `${tasks(ids.length)} proposed for ${sprint.name}, waiting to be accepted.`
-                : `${tasks(ids.length)} assigned to ${sprint.name}.`,
-            inverse: updates(ids, { sprint: null }),
-            refusals: res.rejected,
-          };
-        }),
-      ),
+      refusedOffline()
+        ? Promise.resolve(false)
+        : run(
+            bulk(updates(taskIds, { sprint: sprint.id })).then((res) => {
+              const ids = appliedIds(res);
+              return {
+                done: ids.length,
+                message:
+                  sprint.state === 'ACTIVE'
+                    ? `${tasks(ids.length)} proposed for ${sprint.name}, waiting to be accepted.`
+                    : `${tasks(ids.length)} assigned to ${sprint.name}.`,
+                inverse: updates(ids, { sprint: null }),
+                refusals: res.rejected,
+              };
+            }),
+          ),
     [bulk, run],
   );
 
   const linkAfter = useCallback(
     (link: LinkAfter, predecessorName: string) =>
-      run(
-        bulk({
-          dependencies: {
-            created: link.successorIds.map((successor) => ({
-              predecessor: link.predecessorId,
-              successor,
-              dep_type: link.type,
-              lag: link.lag,
-            })),
-          },
-        }).then((res) => {
-          const ids = res.dependencies.applied.map((d) => String(d.id));
-          return {
-            done: ids.length,
-            message: `Linked ${tasks(ids.length)} after ${predecessorName}.`,
-            inverse: { dependencies: { deleted: ids } },
-            refusals: res.dependencies.rejected.map((r) => ({ message: String(r.message) })),
-          };
-        }),
-      ),
+      refusedOffline()
+        ? Promise.resolve(false)
+        : run(
+            bulk({
+              dependencies: {
+                created: link.successorIds.map((successor) => ({
+                  predecessor: link.predecessorId,
+                  successor,
+                  dep_type: link.type,
+                  lag: link.lag,
+                })),
+              },
+            }).then((res) => {
+              const ids = res.dependencies.applied.map((d) => String(d.id));
+              return {
+                done: ids.length,
+                message: `Linked ${tasks(ids.length)} after ${predecessorName}.`,
+                inverse: { dependencies: { deleted: ids } },
+                refusals: res.dependencies.rejected.map((r) => ({ message: String(r.message) })),
+              };
+            }),
+          ),
     [bulk, run],
   );
 
