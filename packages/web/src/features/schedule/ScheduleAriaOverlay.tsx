@@ -137,7 +137,8 @@ export function buildTaskAriaLabel(task: Task, band?: SprintBand, rowMode?: RowM
   const kind = task.isMilestone ? ', milestone' : task.isSummary ? ', summary' : '';
   const percent = Math.round(task.progress);
   const external = externalSuffix(task);
-  const tail = `${sprint}${kind}${percent > 0 ? `, ${percent}% complete` : ''}${external}`;
+  const progress = percent > 0 ? `, ${percent}% complete` : '';
+  const tail = `${sprint}${kind}${progress}${external}`;
   if (!task.start || !task.finish) {
     return `${task.name}, ${task.duration} days, unscheduled${mode}${tail}`;
   }
@@ -609,7 +610,7 @@ export function ScheduleAriaOverlay({
           break;
         case 'End':
           e.preventDefault();
-          moveTo(tasks[tasks.length - 1]);
+          moveTo(tasks.at(-1));
           break;
         case 'Enter':
           e.preventDefault();
