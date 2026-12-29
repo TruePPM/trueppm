@@ -140,24 +140,24 @@ import { BoardSidePanels } from './boardView/BoardSidePanels';
 import { laneFilterActive, visibleLanes, type LaneShape } from './boardView/BoardPhaseLanes';
 import { BoardBody } from './boardView/BoardBody';
 import { emptyReason, type EmptyReason } from './boardView/emptyReason';
+import {
+  boardSurfaceHasCards,
+  emptyStateIteration,
+  isReassignDeferred,
+  keepsIterationOnShowAll,
+  reassignDeferredNotice,
+  resolveEffectiveLayout,
+  resolveGroupMode,
+} from './boardView/boardViewRules';
 import { wipBreachInfo, type WipBreach } from './wipBreach';
 import { sprintAssignTarget } from './sprintAssign';
 import {
   useBoardToolbarPrefs,
-  resolveBoardLayout,
   type BoardZoom,
   type BoardGroupMode,
   type BoardLayoutVariant,
 } from '@/hooks/useBoardToolbarPrefs';
-import {
-  buildAssigneeLanes,
-  buildEpicLanes,
-  buildSprintLanes,
-  epicLaneId,
-  primaryAssigneeLaneId,
-  sprintLaneId,
-} from './grouping';
-import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
+import { buildAssigneeLanes, buildEpicLanes, buildSprintLanes } from './grouping';
 import { useBoardCardSearch } from '@/hooks/useBoardCardSearch';
 import { useProject } from '@/hooks/useProject';
 import { useActiveSprint, useFlowMetrics, useLiveSprints } from '@/hooks/useSprints';
@@ -1713,6 +1713,18 @@ function BoardContexts({
   );
 }
 
+/** The card that follows the pointer during a drag. */
+function BoardDragPreview({
+  task,
+  columns,
+}: {
+  task: Task | null;
+  columns: ComponentProps<typeof BoardCard>['columns'];
+}) {
+  if (!task) return null;
+  return <BoardCard task={task} isOverlay onMenuMove={() => {}} columns={columns} />;
+}
+
 export function BoardView() {
   // document.title for this route is set at the router level (router.tsx
   // `handle.title`) — see RouteTitle (issue 1915, completes #1327 A4).
@@ -2112,10 +2124,7 @@ export function BoardView() {
     },
     [storeLayout],
   );
-  const effectiveLayout: BoardLayoutVariant =
-    isMobile && mobileQueueOverride
-      ? 'queue'
-      : resolveBoardLayout(toolbarPrefs.layout, toolbarPrefs.layoutExplicit, isMobile);
+  const effectiveLayout = resolveEffectiveLayout(toolbarPrefs, isMobile, mobileQueueOverride);
   // Effective swimlane grouping (324).
   const storedGroupMode: BoardGroupMode = toolbarPrefs.groupBy;
   const { data: projectDetail } = useProject(projectIdOrNull);
@@ -2156,13 +2165,10 @@ export function BoardView() {
     activeSprintId,
   );
   const { projectName, methodology, boardCadence } = boardProjectMeta(projectDetail);
-  // Sprint grouping is withheld where the methodology hides sprints. The stored
-  // preference is per user, so it is only overridden here, never rewritten.
-  const boardMethodology = projectDetail?.effective_methodology ?? methodology;
-  const sprintGroupingAvailable =
-    !boardMethodology || isTabVisibleForMethodology('sprints', boardMethodology);
-  const groupMode: BoardGroupMode =
-    storedGroupMode === 'sprint' && !sprintGroupingAvailable ? 'phase' : storedGroupMode;
+  const { sprintGroupingAvailable, groupMode } = resolveGroupMode(
+    storedGroupMode,
+    projectDetail?.effective_methodology ?? methodology,
+  );
   // `sprints` is the first page only, so a long history can push the live
   // sprints off it (#480); read those too while their names head the lanes.
   const liveSprints = useLiveSprints(groupMode === 'sprint' ? projectIdOrNull : null);
@@ -2603,14 +2609,15 @@ export function BoardView() {
   // Facets dim cards instead of removing them, so at zero matches a banner replaces a
   // board that would read as broken. When the board has no cards even without the facets,
   // they are not the reason, and the empty state below names the one that is.
-  const surfaceHasCards =
-    effectiveLayout === 'queue'
-      ? queueTasks.length > 0
-      : isMobile
-        ? COLUMNS.some((c) => mobileTasksByStatus[c.status].length > 0)
-        : lanes.some((l) =>
-            Object.values(phaseTaskMap.get(l.id) ?? {}).some((cards) => cards.length > 0),
-          );
+  const surfaceHasCards = boardSurfaceHasCards({
+    layout: effectiveLayout,
+    isMobile,
+    queueTasks,
+    columns: COLUMNS,
+    mobileTasksByStatus,
+    lanes,
+    phaseTaskMap,
+  });
   const facetZeroMatch = facetsActive && facetMatchCount === 0 && surfaceHasCards;
 
   // The ways out an empty board offers. Each clears everything that could leave the board
@@ -2639,9 +2646,7 @@ export function BoardView() {
     );
     focusAfterFilterClear();
   };
-  // Leaves the iteration alone while it still has cards to show. The queue ignores it.
-  const keepIteration =
-    effectiveLayout === 'queue' || (boardReason.kind === 'mine' && !boardReason.scopeEmpty);
+  const keepIteration = keepsIterationOnShowAll(effectiveLayout, boardReason);
 
   // Board-wide count per TRACK (#2967), for the header badge above a named lane.
   // Only computed when lanes exist: on an unladen board the header falls back to
@@ -2856,33 +2861,16 @@ export function BoardView() {
       // Computed ahead of the WIP guard so both the immediate and the
       // deferred-confirm paths share one move definition.
       const assignSprintId = sprintAssignTarget(selectedSprint, task);
-      // Cross-lane drag under assignee (324) or epic (364) grouping: drag-to-
-      // reassign is a deferred follow-up, so a drop into a different assignee or
-      // epic lane never changes the assignee or the parent epic. A status
-      // (column) change in the same drop still applies; we append a hint
-      // pointing at the card's own control for that dimension.
-      // Sprint lanes (608) are read-only the same way: the lane dropped on never
-      // picks the sprint. Only the sprint *view* above assigns one, so a drop
-      // that lands the card in the lane it is about to join needs no hint.
-      const reassignDeferred =
-        (groupMode === 'sprint' && newPhaseId !== (assignSprintId ?? sprintLaneId(task))) ||
-        (groupMode === 'assignee' && newPhaseId !== primaryAssigneeLaneId(task)) ||
-        (groupMode === 'epic' && newPhaseId !== epicLaneId(task));
+      // Cross-lane drag under assignee (324), epic (364) or sprint (608) grouping never
+      // changes that field; a status change in the same drop still applies.
+      const reassignDeferred = isReassignDeferred(task, newPhaseId, groupMode, assignSprintId);
       // A same-status, same-phase drop is still a real move when it crosses into
       // a different named lane (#2967) — that is the whole point of the second
       // axis, so the no-op guard has to be evaluated on the track.
       const trackChanged = trackKeyOf(task) !== newTrackKey;
       if (newStatus === task.status && !phaseChanged && !trackChanged) {
         if (reassignDeferred) {
-          const noun =
-            groupMode === 'sprint'
-              ? iterationLabel.lower
-              : groupMode === 'epic'
-                ? 'epic'
-                : 'assignee';
-          announce(
-            `Drag-to-reassign isn't available yet — open ${task.name} to change its ${noun}.`,
-          );
+          announce(reassignDeferredNotice(task.name, groupMode, iterationLabel.lower));
         }
         return;
       }
@@ -3669,15 +3657,7 @@ export function BoardView() {
             renderLane={renderLane}
             boardReason={boardReason}
             columnReasons={columnReasons}
-            iteration={
-              selectedSprintId
-                ? {
-                    name: selectedSprintName,
-                    label: iterationLabel.lower,
-                    labelPlural: iterationLabel.lowerPlural,
-                  }
-                : null
-            }
+            iteration={emptyStateIteration(selectedSprintId, selectedSprintName, iterationLabel)}
             onShowAllTasks={() => clearEmptyCauses({ mine: true, iteration: !keepIteration })}
             onShowAllMine={() => clearEmptyCauses({ mine: false, iteration: true })}
             lensActive={lensActive}
@@ -3705,9 +3685,7 @@ export function BoardView() {
 
         {/* Drag overlay — floating card follows the pointer */}
         <DragOverlay dropAnimation={null}>
-          {activeTask ? (
-            <BoardCard task={activeTask} isOverlay onMenuMove={() => {}} columns={COLUMNS} />
-          ) : null}
+          <BoardDragPreview task={activeTask} columns={COLUMNS} />
         </DragOverlay>
       </DndContext>
 
