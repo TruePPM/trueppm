@@ -415,11 +415,6 @@ export function ViewsMenu() {
                 {user?.view_badges ? 'On' : 'Off'}
               </span>
             </button>
-            {updateBadges.isError && (
-              <p role="alert" className="px-4 py-1 text-sm text-p1-critical">
-                That setting couldn&apos;t be saved. Try again.
-              </p>
-            )}
             <button
               type="button"
               role="menuitem"
@@ -432,6 +427,12 @@ export function ViewsMenu() {
               Reset to {methodLabel} default
             </button>
           </div>
+          {/* Outside the menu, which may own only menu items and groups. */}
+          {updateBadges.isError && (
+            <p role="alert" className="px-4 py-1 text-sm text-p1-critical">
+              That setting couldn&apos;t be saved. Try again.
+            </p>
+          )}
         </div>
       )}
     </>

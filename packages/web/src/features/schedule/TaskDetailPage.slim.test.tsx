@@ -9,6 +9,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { TaskScheduleRow } from '@/api/types';
+import { registry } from '@/lib/widget-registry';
 import { scheduleRowToApiTask, useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { TaskDetailPage } from './TaskDetailPage';
 
@@ -159,7 +160,7 @@ describe('TaskDetailPage over the slim Schedule bootstrap (#3382)', () => {
   });
 
   it('offers no Advanced disclosure when there is nothing to put in it', async () => {
-    // The drawer is mocked here, so no planning section is registered.
+    vi.spyOn(registry, 'get').mockReturnValue([]);
     project.data = { shows_planning_detail: false };
     renderPage({ withSchedule: false });
     releaseWalk();
