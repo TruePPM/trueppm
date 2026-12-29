@@ -1,5 +1,6 @@
 ---
 title: Flow analytics
+documentedFor: "0.5"
 description: Methodology-neutral cumulative-flow diagram, weekly throughput, cycle/lead-time percentiles, and a throughput-based delivery forecast for continuous-flow teams.
 ---
 
@@ -59,9 +60,12 @@ what they're looking at is aggregate-only.
 ## Where to find it in the app
 
 - Route: `/projects/:projectId/board` — expand the **Flow analytics** panel below the columns.
-- It is on the current board only. The redesigned board behind the `shell_v2` flag
-  will not have it.
 - The throughput-forecast card appears only when the project's [board cadence](/features/board/#board-cadence) is **Continuous flow (Kanban)**.
+
+:::note[Ships in 0.5]
+The redesigned board behind the `shell_v2` flag arrives in 0.5 and will not have this
+panel. It will stay on the current board.
+:::
 
 ## For developers and integrators
 
