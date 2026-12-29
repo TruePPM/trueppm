@@ -605,8 +605,14 @@ Other changes you will notice with the flag on:
   project the tab row and its layout toggles scroll sideways as the lens
   switcher.
 - **A quick-log sheet on the phone.** The center **Log time** button opens a
-  sheet listing the tasks due today, each with a **−** and **+** stepper in
-  half-hour steps. **Save** logs every task you stepped up in one go; a refused
+  sheet listing your tasks that are due today or overdue, plus your tasks in
+  progress even when they are due later. Each row says which it is, and has a
+  **−** and **+** stepper in half-hour steps. **Today** / **Yesterday** chooses
+  the day the hours are logged on; the sheet opens on **Today**, and hours you
+  have already entered move to the day you choose. The day is fixed when you
+  press **Save**, so an entry saved offline keeps it when it is sent after midnight.
+  Yesterday is refused like any other entry if that week's timesheet is already
+  approved. **Save** logs every task you stepped up in one go; a refused
   entry stays on screen with the server's reason, and offers to save again only
   when trying again could work.
   Offline, Save queues the entries and the sheet says they will send when you

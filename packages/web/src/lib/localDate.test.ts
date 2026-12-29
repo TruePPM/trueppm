@@ -7,7 +7,7 @@ process.env.TZ = 'America/Los_Angeles';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { localDateIso, localTodayIso } from './localDate';
+import { localDateIso, localTodayIso, localYesterdayIso } from './localDate';
 
 describe('localTodayIso', () => {
   afterEach(() => {
@@ -38,5 +38,14 @@ describe('localDateIso', () => {
     // Local wall-clock 2026-03-07 (any time of day) formats identically.
     const d = new Date(2026, 2, 7, 8, 30);
     expect(localDateIso(d)).toBe('2026-03-07');
+  });
+});
+
+describe('localYesterdayIso', () => {
+  it('steps back one calendar day across month, year and DST edges', () => {
+    expect(localYesterdayIso(new Date(2027, 0, 1, 0, 30))).toBe('2026-12-31');
+    expect(localYesterdayIso(new Date(2028, 2, 1, 23, 59))).toBe('2028-02-29');
+    // The day after the US spring change: 24 hours earlier would be the 7th at 23:30.
+    expect(localYesterdayIso(new Date(2026, 2, 9, 0, 30))).toBe('2026-03-08');
   });
 });

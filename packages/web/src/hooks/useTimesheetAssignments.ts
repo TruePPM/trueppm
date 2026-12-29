@@ -67,9 +67,13 @@ export async function fetchTimesheetAssignments(): Promise<TimesheetAssignments>
   return { tasks, partial: false };
 }
 
-/** The caller's open assigned tasks for the timesheet (bounded, no window-focus refetch). */
-export function useTimesheetAssignments() {
+/**
+ * The caller's open assigned tasks (bounded, no window-focus refetch). Read by the
+ * timesheet grid and the phone quick-log sheet, which passes `enabled` while it is open.
+ */
+export function useTimesheetAssignments({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: TIMESHEET_ASSIGNMENTS_KEY,
     queryFn: fetchTimesheetAssignments,
     refetchOnWindowFocus: false,

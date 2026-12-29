@@ -29,6 +29,22 @@ export function spokenHours(hours: number): string {
   return `${n} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
+/** The day a quick-log is recorded against. */
+export type QuickLogDay = 'today' | 'yesterday';
+
+/**
+ * Which open tasks the sheet offers: those in the server's `today` group (due today
+ * or earlier) and those in progress, whatever their due date. Never a phase.
+ */
+export function loggableTasks<T extends { group: string; status: string; is_phase: boolean }>(
+  tasks: readonly T[],
+): T[] {
+  return tasks.filter(
+    (t) =>
+      !t.is_phase && t.status !== 'COMPLETE' && (t.group === 'today' || t.status === 'IN_PROGRESS'),
+  );
+}
+
 export interface QuickLogEntry {
   taskId: string;
   minutes: number;

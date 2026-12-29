@@ -34,3 +34,13 @@ export function localDateIso(date: Date): string {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+
+/**
+ * Yesterday's local calendar date as `YYYY-MM-DD`. Stepped by calendar day, not by
+ * 24 hours, which lands on the wrong day around a DST change.
+ *
+ * @param now - The instant "yesterday" is relative to.
+ */
+export function localYesterdayIso(now: Date = new Date()): string {
+  return localDateIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+}
