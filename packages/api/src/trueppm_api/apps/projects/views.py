@@ -2571,7 +2571,11 @@ class ProjectViewSet(
 
         # Used for its locks: the program's row, then the project's.
         projects_hold_commitment(Project.objects.filter(pk=project.pk), lock=True)
-        project.refresh_from_db()
+        try:
+            project.refresh_from_db()
+        except Project.DoesNotExist as exc:
+            # Permanently deleted since it was read: answer as for any missing row (#5605).
+            raise Http404("No Project matches the given query.") from exc
 
     def perform_update(self, serializer: BaseSerializer[Project]) -> None:
         from trueppm_api.apps.projects.config_notice import (
@@ -10833,7 +10837,10 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
             .filter(pk=baseline.project_id)
             .values_list("pk", flat=True)
         )
-        baseline.refresh_from_db()
+        try:
+            baseline.refresh_from_db()
+        except Baseline.DoesNotExist as exc:
+            raise Http404("No Baseline matches the given query.") from exc
 
     def _broadcast_renamed(self, instance: Baseline) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event

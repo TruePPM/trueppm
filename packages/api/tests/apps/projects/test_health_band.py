@@ -1497,3 +1497,33 @@ def test_the_program_list_is_paged_in_a_stable_order(pm: Any) -> None:
         for row in client.get(PROGRAM_SUMMARY, {"page_size": 2, "page": page}).json()["results"]
     ]
     assert seen == sorted(made)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("model", "method"),
+    [(Project, "patch"), (Project, "delete"), (Program, "patch"), (Baseline, "patch")],
+)
+def test_a_token_write_that_loses_to_a_permanent_delete_is_a_404(
+    monkeypatch: pytest.MonkeyPatch, model: Any, method: str
+) -> None:
+    """The row goes between ``get_object()`` and the token's re-read under the lock (#5605)."""
+    owner = User.objects.create_user(username="hb-gone", password="pw")
+    program, project = _commitment_setup(owner)
+    baseline = Baseline.objects.create(project=project, name="v1", is_active=False)
+    url = {
+        Project: f"/api/v1/projects/{project.pk}/",
+        Program: f"/api/v1/programs/{program.pk}/",
+        Baseline: f"/api/v1/projects/{project.pk}/baselines/{baseline.pk}/",
+    }[model]
+
+    def gone(row: Any, *args: Any, **kwargs: Any) -> None:
+        # What the re-read raises once another request has removed the row.
+        raise model.DoesNotExist
+
+    client = _bearer(_token(owner))
+    monkeypatch.setattr(model, "refresh_from_db", gone)
+
+    resp = getattr(client, method)(url, {"name": "renamed"}, format="json")
+
+    assert resp.status_code == 404, resp.data

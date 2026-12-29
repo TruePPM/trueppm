@@ -2831,7 +2831,11 @@ class ProgramViewSet(
         (ADR-1464). The mode is the one :func:`projects_hold_commitment` takes.
         """
         if isinstance(self.request.auth, ApiToken):
-            program.refresh_from_db(from_queryset=Program.objects.select_for_update(no_key=True))
+            locked = Program.objects.select_for_update(no_key=True)
+            try:
+                program.refresh_from_db(from_queryset=locked)
+            except Program.DoesNotExist as exc:
+                raise Http404("No Program matches the given query.") from exc
 
     def _refuse_token_detaching_commitments(
         self, program: Program, projects: QuerySet[Project], *, named: set[str] | None = None
