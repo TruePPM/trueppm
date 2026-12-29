@@ -209,7 +209,12 @@ from trueppm_api.apps.resources.capacity import (
     project_user_capacities,
     resolve_capacity,
 )
-from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER, Resource, TaskResource
+from trueppm_api.apps.resources.models import (
+    TASK_ASSIGNMENT_ORDER,
+    Resource,
+    ResourceKind,
+    TaskResource,
+)
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
     MIN_ASSIGNMENT_UNITS,
@@ -17727,6 +17732,7 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
 
     resource_id = serializers.CharField(read_only=True)
     resource_name = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field()
     hours_per_day = serializers.FloatField(read_only=True)
@@ -17800,6 +17806,7 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field()
     capacity_periods = capacity_periods_field()
@@ -17823,6 +17830,7 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     initials = serializers.CharField(read_only=True)
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     job_role = serializers.CharField(read_only=True, allow_null=True)
     color = serializers.CharField(read_only=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)

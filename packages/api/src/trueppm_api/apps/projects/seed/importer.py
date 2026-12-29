@@ -95,6 +95,7 @@ from trueppm_api.apps.projects.seed.replay import ReplayContext, replay_timeline
 from trueppm_api.apps.projects.seed.validation import validate_seed
 from trueppm_api.apps.resources.models import (
     Resource,
+    ResourceKind,
     ResourceSkill,
     Skill,
     TaskResource,
@@ -141,6 +142,15 @@ _WEEKDAY_BIT = {"mon": 1, "tue": 2, "wed": 4, "thu": 8, "fri": 16, "sat": 32, "s
 #: statement (twice, row + history) before Postgres ever sees it. Worker memory
 #: is the binding resource once the import is async, so the batch is capped.
 _BULK_BATCH_SIZE = 500
+
+# v2.3 resource figures copied as authored; validation has already matched them to the kind.
+_RESOURCE_PROFILE_KEYS = (
+    "throughput",
+    "review_hours_per_day",
+    "review_minutes_per_unit",
+    "usage_ceiling",
+    "usage_ceiling_unit",
+)
 
 # Stand-in reason for a ``blocked`` cluster that carries no ``reason`` (#4082). The
 # exporter withholds the ADR-0124 private text from anyone but the assignee or an
@@ -1227,6 +1237,8 @@ class _SeedImporter:
                 "max_units": res.get("max_units", 1.0),
                 "calendar": calendar,
                 "user": account_user,
+                "resource_kind": res.get("resource_kind", ResourceKind.PERSON),
+                **{name: res.get(name) for name in _RESOURCE_PROFILE_KEYS},
             }
             if self.is_sample:
                 # Demo path: resources are a global catalog and have no slug

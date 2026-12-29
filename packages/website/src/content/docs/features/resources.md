@@ -80,6 +80,35 @@ The employee ID field lands in 0.5. In the current release a resource has no fie
 organization's own reference.
 :::
 
+### AI agents, machines and crews
+
+:::note[Ships in 0.5]
+Resource kinds ship in 0.5. In the current release every resource is treated as a person.
+:::
+
+In 0.5 a resource will have a **kind**: person, AI agent, machine or crew. Resources you
+already have will stay people until a workspace Admin changes them. The other three kinds are
+described by what they can finish, not by hours:
+
+- **Throughput**: units finished per working day at 100%.
+- **Concurrency**: tasks in progress at once. This is the resource's max units, so three tasks
+  on an agent that holds three will read as full, not over-allocated.
+- **Review capacity**: the human hours a day available to review the output, the minutes one
+  unit takes to review, and the person who reviews.
+- **Usage ceiling** (AI agents and machines): a limit in tokens, iterations or calls. It is a
+  note for planning. TruePPM will not count usage against it, and it is never an amount of
+  money.
+
+Finished work waits when review runs out. An agent that finishes 12 units a day, with 2 hours
+of review at 15 minutes each, really delivers 8. TruePPM will work that out and mark the
+resource **review-bound**. If a number is missing it will say which one instead of guessing.
+
+The hours are the ones your team enters; nobody's review work is measured. Only workspace
+Admins and the reviewer will see who the reviewer is.
+
+These resources have no login, do not log time and are not costed in 0.5. An AI agent can be
+linked to its entry on the Agents page. The link is a label and gives the agent no access.
+
 ### Deactivating a resource
 
 Removing a resource **deactivates** it rather than deleting it. Its task assignments are

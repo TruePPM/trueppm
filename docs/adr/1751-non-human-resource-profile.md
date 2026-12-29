@@ -1,0 +1,107 @@
+# ADR-1751: The non-human resource profile, and a review limit the server computes
+
+## Status
+Accepted (2026-12-29), #1836. The maintainer decided the field name (`resource_kind`) and
+that the profile lives on the workspace `Resource`. The other choices below were made while
+building it and are open to change until 0.5 ships.
+
+## Context
+
+P3M layer: Programs and Projects, OSS. ADR-0190 left the AI-agent half of its worker model to
+a second phase. #1836 asks for kind, throughput, concurrency, review capacity and a "budget
+cliff"; #4808 builds the form and allocation rows and may compute nothing itself.
+
+`max_units` already drives every capacity read. The issue's example is a resource that
+finishes 12 units a day, holds 3 tasks at once and gets 2 hours of review a day, with an
+effective rate of 8. No field it names says how long one review takes, so 8 cannot be derived.
+
+## Decision
+
+1. **`resource_kind`** on `Resource`: `person` (default), `ai_agent`, `machine`, `crew`.
+   Every existing row is a person. A resource with no user account is not evidence of
+   anything else, so nothing is guessed.
+2. **Concurrency is `max_units`, not a column.** `concurrency` is that value read as a whole
+   number. Three one-unit tasks on a resource that holds three are therefore full, not 300%
+   over, in every load read. The API accepts either name and refuses two that disagree.
+3. **`throughput`** is units per working day at 100%, for the whole resource. Concurrency does
+   not multiply it.
+4. **Review capacity** is `review_hours_per_day` and `reviewer`, plus the missing input,
+   **`review_minutes_per_unit`**. In the example it is 15.
+5. **The server computes the limit** (`review`): `review_rate` = hours x 60 / minutes, and
+   `effective_rate` = the lower of that and `throughput`. The result is `review_bound`,
+   `not_review_bound`, or `not_computable` with the first missing input as the `reason`. The
+   object repeats its inputs, so a client can explain it. 0 minutes states that a unit needs
+   no review.
+6. **`usage_ceiling` with `usage_ceiling_unit`** (`tokens`, `iterations`, `calls`) is the
+   issue's `budget_cliff`. It is renamed because "budget" reads as money. **It never carries a
+   currency or a cost basis**; that belongs to the Enterprise cost model. Nothing counts usage
+   against it in 0.5: it is a stated limit.
+7. **`agent`** links an AI agent resource to a row on the Agents page (an `ApiToken`). It
+   grants nothing, and no permission or assignment rule reads it. It is not the ADR-0112
+   actor identity, which stays in the audit log.
+8. **Non-human resources are not costed and have no account.** Linking a user or setting a
+   rate is refused, and a person who has either cannot change kind. This replaces the sentence
+   in ADR-1324 that let a non-human carry a rate.
+
+### Which field applies to which kind
+
+| Field | Person | AI agent | Machine | Crew |
+|---|---|---|---|---|
+| `throughput`, `concurrency`, `review_hours_per_day`, `review_minutes_per_unit`, `reviewer` | no | yes | yes | yes |
+| `usage_ceiling`, `usage_ceiling_unit` | no | yes | yes | no |
+| `agent` | no | yes | no | no |
+| User account, `cost_rate` | yes | no | no | no |
+
+A write that would leave a field on the wrong kind is refused, not cleared. A kind change that
+would give `max_units` a new meaning must send it again.
+
+### Who reads what
+
+| Data | Readers |
+|---|---|
+| Kind, the numbers, `review` | Any signed-in user, like the rest of the catalog |
+| `reviewer`, `reviewer_name` | Workspace Admin, and the reviewer |
+| `agent`, `agent_name` | Workspace Admin in a signed-in session. The Agents page refuses tokens, and so does this |
+
+All writes need workspace Admin, as for every other field here.
+
+**This is not a surveillance surface** (ADR-0104). The hours are entered by the team, never
+measured. The reviewer's name is withheld. Hours are not summed for a reviewer named on
+several resources, because that total would be a load figure about a person.
+
+## Alternatives considered
+
+| Option | Why not |
+|---|---|
+| A `concurrency` column | Two sources for one fact, and every load read would call a busy agent over-allocated |
+| Assume a review time per unit | An invented constant behind a figure people plan with |
+| Compute the limit in the web client | An API or MCP client could not see it |
+| Put the profile on `ProjectResource` | The New resource form creates a workspace row, and a machine does not change per project |
+| Throughput per kind of task | Not built. Tasks have no field that says which kind of output they produce, and #4808 uses one number. A later table can add it with this number as the default |
+
+## Consequences
+
+- The verdict trusts what was entered. If the reviewer leaves, the stated hours stay until
+  someone edits them.
+- `review` does not move a date. Effort and throughput enter scheduling through the library
+  function ADR-1718 describes.
+- `effective_rate` ignores the calendar and the usage ceiling.
+- A v1 seed export has no field for the kind, so it still writes a non-human as a person. The
+  v2 export carries the profile (schema 2.3) without the reviewer or the agent.
+
+## Design gates
+
+- **enterprise-check: OSS.** One team describing its own workers. The unit list has no
+  currency, and a test holds it.
+- **ai-review:** the verdict is a server fact with its inputs and a reason (checks 1 and 2).
+  Writes are held by database constraints as well as the API (3). No decision to record (4).
+  Team level only (5).
+- **threat-model: n/a.** The agent link carries no authority and adds no reader: only a
+  workspace Admin in a session sees it, and that person already sees every agent.
+
+## Implementation notes
+
+- Packages: `api`; `web` follows in #4808. Not `scheduler`.
+- Migration `resources.0022`: columns with a database default or nullable, and two check
+  constraints that every existing row satisfies.
+- Durable execution: n/a. No task, dispatch or broadcast; the catalog is not board state.

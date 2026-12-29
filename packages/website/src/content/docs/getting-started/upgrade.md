@@ -668,6 +668,7 @@ per-million-rows figure.
 | `projects.0200` | `projects_taskcomment` | writes |
 | `resources.0018` | `resources_project_resource` | reads and writes |
 | `resources.0020` | `resources_project_resource` | reads and writes |
+| `resources.0022` | `resources_resource` | reads and writes |
 | `scheduling.0017` | `scheduling_montecarlorun` | reads and writes |
 | `taskruns.0002` | `taskruns_taskrun` | writes |
 | `timetracking.0006` | `timetracking_time_entry`, `timetracking_timesheet_submission` | reads and writes |

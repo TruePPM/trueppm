@@ -63,6 +63,7 @@ from trueppm_api.apps.projects.wbs_paths import wbs_order
 from trueppm_api.apps.resources.models import (
     ProjectResource,
     Resource,
+    ResourceKind,
     ResourceSkill,
     TaskResource,
     TaskSkillRequirement,
@@ -133,6 +134,11 @@ _PROFICIENCY_NAME = {1: "beginner", 2: "intermediate", 3: "expert"}
 
 #: Task keys that only exist from schema 2.1.
 _V21_TASK_KEYS = ("acceptance_criteria", "is_subtask", "recurrence", "skill_requirements")
+
+
+def _uses_v23(doc: dict[str, Any]) -> bool:
+    """Whether an exported document carries a non-human resource, introduced in 2.3."""
+    return any("resource_kind" in resource for resource in doc.get("resources", []))
 
 
 def _uses_v22(doc: dict[str, Any]) -> bool:
@@ -470,6 +476,8 @@ class _Exporter:
             # build (whose schema enum stops at 2.1) can still import it.
             if _uses_v22(doc):
                 doc["schema_version"] = "2.2"
+            if _uses_v23(doc):
+                doc["schema_version"] = "2.3"
         return doc
 
     def _backlog_item_entry(self, item: BacklogItem, allocator: _SlugAllocator) -> dict[str, Any]:
@@ -788,6 +796,17 @@ class _Exporter:
             _put(block, "email", res.email if self._email_visible else "")
             _put(block, "job_role", res.job_role)
             _put(block, "max_units", float(res.max_units))
+            # The named reviewer and the linked agent stay out: both are readable only by a
+            # workspace admin, and a program export is not limited to one.
+            if self.with_events and res.resource_kind != ResourceKind.PERSON:
+                block["resource_kind"] = res.resource_kind
+                for key in ("throughput", "review_hours_per_day", "review_minutes_per_unit"):
+                    figure = getattr(res, key)
+                    if figure is not None:
+                        block[key] = float(figure)
+                if res.usage_ceiling is not None:
+                    block["usage_ceiling"] = res.usage_ceiling
+                    block["usage_ceiling_unit"] = res.usage_ceiling_unit
             if res.calendar_id is not None:
                 block["calendar"] = self._calendar_slug(res.calendar)
             if res.user_id is not None:

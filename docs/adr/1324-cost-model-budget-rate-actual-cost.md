@@ -64,6 +64,10 @@ The rate lives on `Resource`, not `User`, so a non-human resource can carry one 
 log time and non-labor cost is #2557. The rate is stored now so #4809 can price a
 non-human assignment's sampled duration.
 
+> **Superseded in part (2026-12-29, ADR-1751):** a resource whose `resource_kind` is not
+> `person` cannot carry a rate in 0.5; setting one is refused. A resource nobody has given
+> a kind is a person and keeps its rate.
+
 There is no per-role default rate. `job_role` is free text with no entity to hang a rate
 on. This is a recorded VoC concern (David), and the missing-rate count in §3 is the
 mitigation.

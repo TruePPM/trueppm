@@ -4662,6 +4662,7 @@ class ProjectViewSet(
                 resources_map[rid] = {
                     "id": rid,
                     "name": resource.name,
+                    "resource_kind": resource.resource_kind,
                     **capacity_fields(profile.lowest(window_start, window_end)),
                     "capacity_periods": capacity_periods(profile),
                     "tasks": [],

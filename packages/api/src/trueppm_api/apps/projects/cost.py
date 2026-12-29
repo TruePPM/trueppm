@@ -557,7 +557,7 @@ def _link_by_email(inputs: _CostInputs, unlinked: set[Any]) -> None:
     from django.contrib.auth import get_user_model
     from django.db.models.functions import Lower
 
-    from trueppm_api.apps.resources.models import Resource
+    from trueppm_api.apps.resources.models import Resource, ResourceKind
 
     users = list(
         get_user_model()
@@ -580,7 +580,12 @@ def _link_by_email(inputs: _CostInputs, unlinked: set[Any]) -> None:
         return
     for row in (
         Resource.objects.annotate(_email=Lower("email"))
-        .filter(user__isnull=True, _email__in=list(email_to_uid))
+        # A machine or agent registered under someone's address must not price their hours.
+        .filter(
+            user__isnull=True,
+            resource_kind=ResourceKind.PERSON,
+            _email__in=list(email_to_uid),
+        )
         .order_by()
         .values("id", "user_id", "name", "cost_rate", "is_deleted", "job_role", "_email")
     ):

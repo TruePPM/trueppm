@@ -51,6 +51,7 @@ from trueppm_api.apps.projects.utilization import (
 )
 from trueppm_api.apps.resources.capacity import CapacityProfile, member_baselines, own_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
+from trueppm_api.apps.resources.profile import review_limit
 
 #: Longest booking window one check accepts.
 MAX_BOOKING_WEEKS = 104
@@ -527,6 +528,8 @@ def _withheld_row(row: ProjectResource) -> dict[str, Any]:
         "resource": str(row.resource_id),
         "resource_name": row.resource.name,
         "role_title": row.role_title or row.resource.job_role,
+        "resource_kind": row.resource.resource_kind,
+        "review": review_limit(row.resource),
         "booking": {
             "share_pct": row.share_pct,
             "start": row.share_start.isoformat() if row.share_start else None,

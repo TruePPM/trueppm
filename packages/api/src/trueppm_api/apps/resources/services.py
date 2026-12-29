@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from trueppm_api.apps.access.models import ProjectMembership
 from trueppm_api.apps.projects.models import Project, TaskActivityEvent, TaskActivityEventType
-from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
+from trueppm_api.apps.resources.models import ProjectResource, Resource, ResourceKind, TaskResource
 
 if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Task
@@ -692,6 +692,9 @@ def set_resource_rate(
 
     No broadcast: the rate is not board state, and every cost read recomputes on GET.
     An unchanged rate saves nothing and writes no audit row.
+
+    Only people are costed, so a non-human resource is refused, preview included: a
+    preview of a save that cannot happen would be a figure with no meaning.
     """
     from django.db import transaction
     from django.utils import timezone
@@ -703,6 +706,12 @@ def set_resource_rate(
     with transaction.atomic():
         if not dry_run:
             resource = Resource.objects.select_for_update().get(pk=resource.pk)
+        if resource.resource_kind != ResourceKind.PERSON:
+            raise ResourceNotAPerson(
+                "Only people are costed. This resource is not a person.",
+                code="resource_not_costed",
+                status=409,
+            )
         before_rate = resource.cost_rate
         project_ids = _rate_scope_project_ids(resource)
         before = project_cost_facts(project_ids)
@@ -749,9 +758,9 @@ def set_resource_rate(
             }
         )
     # Counted as if the change were saved, so the preview and the save agree.
-    still_unrated = Resource.objects.filter(is_deleted=False, cost_rate__isnull=True).exclude(
-        pk=resource.pk
-    )
+    still_unrated = Resource.objects.filter(
+        is_deleted=False, cost_rate__isnull=True, resource_kind=ResourceKind.PERSON
+    ).exclude(pk=resource.pk)
     missing_after = still_unrated.count() + int(rate is None and not resource.is_deleted)
     result: dict[str, Any] = {
         "resource_id": str(resource.pk),
@@ -779,6 +788,10 @@ class ResourceLinkRefused(Exception):
         self.status = status
 
 
+class ResourceNotAPerson(ResourceLinkRefused):
+    """A write that only a person's resource can take; same HTTP answer shape."""
+
+
 def _user_label(user: Any) -> str:
     full = (user.get_full_name() or "").strip()
     return full or user.email or user.username
@@ -800,6 +813,8 @@ def set_resource_user(resource: Resource, user_id: int | None, *, actor: Any) ->
       duplicates, and a constraint on a populated table needs a repair first), so the
       check runs under a row lock on the target ``auth_user`` row: two concurrent
       links of the same account serialize on that lock and the second sees the first.
+    * The resource must be a person. The link makes the account the assignee of the
+      resource's tasks and lets it log time, neither of which a machine does.
     * An unchanged link saves nothing and writes no audit row. A change writes one
       ``resource_user_linked`` / ``resource_user_unlinked`` row carrying the previous
       account, so a re-point is traceable.
@@ -835,6 +850,12 @@ def set_resource_user(resource: Resource, user_id: int | None, *, actor: Any) ->
                     status=400,
                 )
         resource = Resource.objects.select_for_update().get(pk=resource.pk)
+        if target is not None and resource.resource_kind != ResourceKind.PERSON:
+            raise ResourceNotAPerson(
+                "Only a person can be linked to a user account. This resource is not a person.",
+                code="resource_not_a_person",
+                status=409,
+            )
         previous_id = resource.user_id
         if previous_id == user_id:
             return resource

@@ -454,6 +454,17 @@ When one request trips several of these, `code` names the first.
 | `actual_date_in_future` | `400` | An actual date is in the future |
 | `actual_date_outside_span` | `400` | An actual date is outside the permitted project span |
 | `actual_finish_requires_signoff` | `400` | An actual finish needs a status that has been signed off |
+| `field_not_for_kind` | `400` | Ships in 0.5. On a resource: the field does not apply to its `resource_kind`; send `null` to clear it ([Resource kinds](/api/reference/resources/#resource-kinds)) |
+| `concurrency_required` | `400` | Ships in 0.5. `concurrency` was `null` on a non-human resource |
+| `concurrency_conflict` | `400` | Ships in 0.5. `concurrency` and `max_units` were both sent and disagree |
+| `concurrency_not_whole` | `400` | Ships in 0.5. `max_units` on a non-human resource is not a whole number of 1 or more |
+| `capacity_not_restated` | `400` | Ships in 0.5. A kind change would give the stored `max_units` a new meaning; send `concurrency` or `max_units` with it |
+| `usage_ceiling_incomplete` | `400` | Ships in 0.5. `usage_ceiling` and `usage_ceiling_unit` go together |
+| `reviewer_not_a_person` | `400` | Ships in 0.5. The named `reviewer` is not a person |
+| `resource_is_reviewer` | `400` | Ships in 0.5. A person who reviews another resource cannot change kind |
+| `resource_linked_to_user` | `400` | Ships in 0.5. A person linked to a user account cannot change kind; unlink it first |
+| `resource_has_rate` | `400` | Ships in 0.5. A person with an hourly rate cannot change kind; clear the rate first |
+| `agent_requires_session` | `400` | Ships in 0.5. An API token cannot set a resource's `agent` |
 | `commitment_slip_reason_required` | `400` | A `slip_reason` is required to move committed work |
 
 A bulk endpoint that reports refusals per row keeps its own closed set of row codes.
@@ -617,6 +628,8 @@ capped sample naming them:
 | `allocation_over_ceiling` | 409 | Ships in 0.5. A booking, or a task assignment sent with `accept_overage: false`, takes the person over their capacity ceiling and the overage was not accepted with a reason. Nothing was saved. See [Allocation check](/api/reference/resources/#allocation-check) | `verdict` |
 | `allocation_check_unavailable` | 503 | Ships in 0.5. The allocation check could not complete, so the booking or assignment is held and nothing was saved. Retry | — |
 | `user_already_linked` | `409` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who already has a linked resource, live or deactivated; `detail` names it. Unlink that resource first. See [Resources](/api/reference/resources/) | — |
+| `resource_not_a_person` | `409` | Ships in 0.5. `POST /resources/{id}/link-user/` on a resource that is not a person | — |
+| `resource_not_costed` | `409` | Ships in 0.5. `POST /resources/{id}/rate/` on a resource that is not a person, preview included | — |
 | `protected_reference` | `409` | Generic refused delete — other rows still reference this one | `reference_count`, `references`? |
 | `calendar_in_use` | `409` | The working calendar is still referenced | `reference_count`, `references`? |
 | `skill_in_use` | `409` | The skill is still referenced | `reference_count`, `references`? |

@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from trueppm_api.apps.projects.models import Calendar, Project, Task, VersionedModel
+from trueppm_api.apps.projects.models import ApiToken, Calendar, Project, Task, VersionedModel
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -79,8 +79,34 @@ class ProjectResourceManager(ResourceScopedManager["ProjectResource"]):
         return self.get_queryset().filter(ACTIVE_RESOURCE).filter(is_deleted=False)
 
 
+class ResourceKind(models.TextChoices):
+    """What a resource is. ``resource_kind``, never ``actor_kind``: the audit log already
+    publishes ``actor_kind`` with other values (ADR-1751)."""
+
+    PERSON = "person", "Person"
+    AI_AGENT = "ai_agent", "AI agent"
+    MACHINE = "machine", "Machine"
+    CREW = "crew", "Crew"
+
+
+class UsageCeilingUnit(models.TextChoices):
+    """Neutral units a usage ceiling may be counted in.
+
+    Never a currency or anything convertible to one: a ceiling in money is a cost basis,
+    which belongs to the Enterprise cost model (ADR-1751).
+    """
+
+    TOKENS = "tokens", "Tokens"
+    ITERATIONS = "iterations", "Iterations"
+    CALLS = "calls", "Calls"
+
+
+#: Largest usage ceiling: below 2**53, so a JavaScript client reads it exactly.
+MAX_USAGE_CEILING = 10**15
+
+
 class Resource(VersionedModel):
-    """A person, team, or material that can be assigned to tasks."""
+    """A person, AI agent, machine or crew that can be assigned to tasks."""
 
     name = models.CharField(max_length=255)
     email = models.EmailField(blank=True)
@@ -97,7 +123,9 @@ class Resource(VersionedModel):
         null=True,
         blank=True,
     )
-    # Maximum availability as a fraction of full-time (1.0 = 100%, 0.5 = 50%)
+    # Maximum availability as a fraction of full-time (1.0 = 100%, 0.5 = 50%). On a
+    # non-human resource it is the number of tasks held at once, published as
+    # ``concurrency``: one column, so every capacity read already honors it (ADR-1751).
     max_units = models.DecimalField(max_digits=4, decimal_places=2, default=1.0)
     # Optional link to the User this resource represents. Drives the
     # "My tasks" filter on the Board (issue #198) without relying on email
@@ -124,13 +152,98 @@ class Resource(VersionedModel):
         blank=True,
         validators=[MinValueValidator(Decimal("0"))],
     )
+    # Non-human profile (ADR-1751). ``db_default`` as well as ``default`` (migration rule
+    # 8): an old pod inserting a Resource during a rolling update would hit NOT NULL.
+    # Existing rows are people; a null ``user`` is not evidence of anything else.
+    resource_kind = models.CharField(
+        max_length=16,
+        choices=ResourceKind.choices,
+        default=ResourceKind.PERSON,
+        db_default=ResourceKind.PERSON,
+    )
+    # Units finished per working day at 100%, for the whole resource and not per slot, so
+    # concurrency never multiplies it.
+    throughput = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    # Human hours a day available to review this resource's output. Stated by the team,
+    # never measured from anybody's activity.
+    review_hours_per_day = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("24"))],
+    )
+    # Review time one unit needs; 0 states that it needs none. Without it the review hours
+    # cannot be compared with the throughput.
+    review_minutes_per_unit = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+    # The person who reviews. Who reviews what is identity data: see ResourceSerializer.
+    reviewer = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, related_name="reviews", null=True, blank=True
+    )
+    # The agent on the Agents page this resource stands for. A label, as ``user`` is for a
+    # person, but it grants nothing: no permission or assignment rule reads it.
+    agent = models.ForeignKey(
+        ApiToken, on_delete=models.SET_NULL, related_name="+", null=True, blank=True
+    )
+    # A stated ceiling in neutral units. Nothing counts usage against it.
+    usage_ceiling = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_USAGE_CEILING)],
+    )
+    # Null, not "", so the pair is absent together and the constraint below can say so.
+    usage_ceiling_unit = models.CharField(  # noqa: DJ001
+        max_length=16, choices=UsageCeilingUnit.choices, null=True
+    )
 
     class Meta:
         db_table = "resources_resource"
         ordering = ["name"]
+        # The API refuses these with a coded message first. They are repeated here because
+        # imports write resources without the serializer, and because the account link and
+        # the rate have write paths of their own that a concurrent kind change could race.
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(resource_kind="person")
+                | models.Q(user__isnull=True, cost_rate__isnull=True),
+                name="resource_non_human_no_user_or_rate",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(resource_kind="person")
+                | models.Q(
+                    throughput__isnull=True,
+                    review_hours_per_day__isnull=True,
+                    review_minutes_per_unit__isnull=True,
+                    reviewer__isnull=True,
+                    agent__isnull=True,
+                    usage_ceiling__isnull=True,
+                    usage_ceiling_unit__isnull=True,
+                ),
+                name="resource_person_has_no_profile",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def concurrency(self) -> int | None:
+        """Tasks a non-human resource holds at once: ``max_units`` read as a count."""
+        if self.resource_kind == ResourceKind.PERSON:
+            return None
+        return int(self.max_units)
 
 
 class Skill(VersionedModel):

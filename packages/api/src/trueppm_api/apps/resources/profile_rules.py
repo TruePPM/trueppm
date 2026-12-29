@@ -1,0 +1,81 @@
+"""Which profile fields apply to which resource kind, as plain rules.
+
+No Django import: ``validate_seed`` applies these too, and it must run without a configured
+Django. A test holds the kind names to ``ResourceKind``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from decimal import Decimal
+from typing import Any, NamedTuple
+
+PERSON = "person"
+
+#: Kind name to the label used in messages.
+KIND_LABELS: dict[str, str] = {
+    PERSON: "Person",
+    "ai_agent": "AI agent",
+    "machine": "Machine",
+    "crew": "Crew",
+}
+
+
+class ProfileError(NamedTuple):
+    """One refusal: what to say, and the stable code a client branches on."""
+
+    message: str
+    code: str
+
+
+#: Every kind but a person.
+NON_HUMAN_KINDS: frozenset[str] = frozenset(KIND_LABELS) - {PERSON}
+
+#: The stored profile fields and the kinds that may carry each. A person carries none:
+#: throughput or review figures on a person would be a performance record.
+PROFILE_FIELD_KINDS: dict[str, frozenset[str]] = {
+    "throughput": NON_HUMAN_KINDS,
+    "review_hours_per_day": NON_HUMAN_KINDS,
+    "review_minutes_per_unit": NON_HUMAN_KINDS,
+    "reviewer": NON_HUMAN_KINDS,
+    "agent": frozenset({"ai_agent"}),
+    "usage_ceiling": frozenset({"ai_agent", "machine"}),
+    "usage_ceiling_unit": frozenset({"ai_agent", "machine"}),
+}
+
+
+def profile_errors(
+    kind: str, values: Mapping[str, Any], max_units: Decimal
+) -> dict[str, ProfileError]:
+    """Why a resource of ``kind`` may not hold these values, keyed by field.
+
+    Args:
+        kind: The kind the resource would have after the write.
+        values: Its profile fields after the write; an absent key counts as null.
+        max_units: Its ``max_units`` after the write. On a non-human this is how many
+            tasks it holds at once, so half a task is refused rather than rounded.
+
+    Returns:
+        One coded error per offending field; empty when the profile is consistent.
+    """
+    label = KIND_LABELS[kind]
+    errors: dict[str, ProfileError] = {}
+    for name, kinds in PROFILE_FIELD_KINDS.items():
+        if values.get(name) is not None and kind not in kinds:
+            errors[name] = ProfileError(
+                f"This field does not apply to the kind {label}. Send null to clear it.",
+                code="field_not_for_kind",
+            )
+    if not errors and (values.get("usage_ceiling") is None) != (
+        values.get("usage_ceiling_unit") is None
+    ):
+        missing = "usage_ceiling" if values.get("usage_ceiling") is None else "usage_ceiling_unit"
+        errors[missing] = ProfileError(
+            "A usage ceiling needs both a number and a unit.", code="usage_ceiling_incomplete"
+        )
+    if kind in NON_HUMAN_KINDS and (max_units < 1 or max_units != max_units.to_integral_value()):
+        errors["max_units"] = ProfileError(
+            "A non-human resource holds a whole number of tasks at once, 1 or more.",
+            code="concurrency_not_whole",
+        )
+    return errors

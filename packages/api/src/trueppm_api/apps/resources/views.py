@@ -66,6 +66,7 @@ from trueppm_api.apps.resources.models import (
     Proficiency,
     ProjectResource,
     Resource,
+    ResourceKind,
     ResourceSkill,
     Skill,
     TaskResource,
@@ -488,7 +489,13 @@ class ProjectResourceViewSet(
     filter_backends = [filters.OrderingFilter]
     queryset = (
         ProjectResource.objects.active()
-        .select_related("resource", "resource__calendar", "resource__user")
+        .select_related(
+            "resource",
+            "resource__calendar",
+            "resource__user",
+            "resource__reviewer",
+            "resource__agent",
+        )
         .prefetch_related("resource__skills__skill", "resource__user__workspace_memberships")
     )
 
@@ -504,7 +511,13 @@ class ProjectResourceViewSet(
         # ``resource_detail`` on every project's Team tab.
         qs = (
             ProjectResource.objects.active()
-            .select_related("resource", "resource__calendar", "resource__user")
+            .select_related(
+                "resource",
+                "resource__calendar",
+                "resource__user",
+                "resource__reviewer",
+                "resource__agent",
+            )
             .prefetch_related("resource__skills__skill", "resource__user__workspace_memberships")
             .filter(project_id__in=member_project_ids)
             .order_by("resource__name")
@@ -1113,13 +1126,21 @@ RATE_COVERAGE_DEFINITIONS: dict[str, str] = {
         "logged_hours - priced_hours: hours no cost figure includes, because the person "
         "has no rate or no resource."
     ),
-    "missing_rate_count": "Active resources in the catalog with no hourly rate.",
+    "missing_rate_count": "Active people in the catalog with no hourly rate.",
 }
 
 
 @extend_schema_view(
     list=extend_schema(
         parameters=[
+            OpenApiParameter(
+                name="resource_kind",
+                type=OpenApiTypes.STR,
+                enum=ResourceKind.values,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Only resources of this kind.",
+            ),
             OpenApiParameter(
                 name="exclude_project",
                 type=OpenApiTypes.UUID,
@@ -1191,6 +1212,8 @@ class ResourceViewSet(
       ?task=               — annotate with skill_fit against the task's skill
                              requirements; groups results into exact/partial/missing.
                              Only honoured for members of the task's project (#3571)
+      ?resource_kind=      — only this kind (person, ai_agent, machine, crew); 400 on
+                             any other value
       ?include_deleted=true — include soft-deleted (deactivated) resources;
                              only honoured for workspace Admin or above
       ?ordering=           — order by name (DRF OrderingFilter)
@@ -1203,7 +1226,7 @@ class ResourceViewSet(
     """
 
     queryset = (
-        Resource.objects.select_related("calendar")
+        Resource.objects.select_related("calendar", "reviewer", "agent")
         .prefetch_related("skills__skill")
         .order_by("name")
     )
@@ -1294,7 +1317,7 @@ class ResourceViewSet(
 
     def get_queryset(self) -> QuerySet[Resource]:
         qs = (
-            Resource.objects.select_related("calendar")
+            Resource.objects.select_related("calendar", "reviewer", "agent")
             .prefetch_related("skills__skill")
             .order_by("name")
         )
@@ -1326,7 +1349,26 @@ class ResourceViewSet(
             ).values_list("resource_id", flat=True)
             qs = qs.exclude(pk__in=already_in)
 
+        kind = self.request.query_params.get("resource_kind")
+        if kind and getattr(self, "action", None) == "list":
+            if kind not in ResourceKind.values:
+                raise ValidationError(
+                    {"resource_kind": f"Must be one of {', '.join(ResourceKind.values)}."},
+                    code="invalid_filter_value",
+                )
+            qs = qs.filter(resource_kind=kind)
+
         return qs
+
+    def get_object(self) -> Resource:
+        """Lock the row before an update reads it.
+
+        The kind rules compare the row with its account link and its rate, which have
+        write paths of their own that take the same lock.
+        """
+        if getattr(self, "action", None) in ("update", "partial_update"):
+            list(Resource.objects.select_for_update().filter(pk=self.kwargs["pk"]))
+        return super().get_object()
 
     def perform_destroy(self, instance: Resource) -> None:
         """Soft-delete: hide from the catalog, drop off every roster, recalc schedules.
@@ -1549,6 +1591,7 @@ class ResourceViewSet(
         responses={
             200: ResourceRateResponseSerializer,
             404: OpenApiResponse(description="Resource not found."),
+            409: OpenApiResponse(description="The resource is not a person, so it has no rate."),
         },
     )
     @action(detail=True, methods=["post"], url_path="rate")
@@ -1568,13 +1611,16 @@ class ResourceViewSet(
         resource = get_object_or_404(Resource.objects.all(), pk=pk)
         body = ResourceRateSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        result = set_resource_rate(
-            resource,
-            body.validated_data["cost_rate"],
-            actor=request.user,
-            dry_run=body.validated_data["dry_run"],
-            include_projects=IsWorkspaceAdminStrict().has_permission(request, self),
-        )
+        try:
+            result = set_resource_rate(
+                resource,
+                body.validated_data["cost_rate"],
+                actor=request.user,
+                dry_run=body.validated_data["dry_run"],
+                include_projects=IsWorkspaceAdminStrict().has_permission(request, self),
+            )
+        except ResourceLinkRefused as refusal:
+            return Response({"detail": refusal.detail, "code": refusal.code}, status=refusal.status)
         return Response(ResourceRateResponseSerializer(result).data)
 
     @extend_schema(
@@ -1594,7 +1640,9 @@ class ResourceViewSet(
         from trueppm_api.apps.projects.cost import labor_hours_coverage
         from trueppm_api.apps.workspace.models import Workspace
 
-        counts = Resource.objects.filter(is_deleted=False).aggregate(
+        counts = Resource.objects.filter(
+            is_deleted=False, resource_kind=ResourceKind.PERSON
+        ).aggregate(
             total=models.Count("id"),
             missing=models.Count("id", filter=models.Q(cost_rate__isnull=True)),
         )
@@ -1615,7 +1663,11 @@ class ResourceViewSet(
             200: ResourceSerializer,
             400: OpenApiResponse(description="No active user with that id, or it is deactivated."),
             404: OpenApiResponse(description="Resource not found."),
-            409: OpenApiResponse(description="The user already has a linked resource."),
+            409: OpenApiResponse(
+                description=(
+                    "The user already has a linked resource, or the resource is not a person."
+                )
+            ),
         },
     )
     @action(detail=True, methods=["post"], url_path="link-user")
@@ -1912,7 +1964,7 @@ class TaskResourceViewSet(
         # resolves the resource's working days (ADR-0031 "resource calendar wins"),
         # which would otherwise be two lazy queries per POST.
         resource_with_skills = (
-            Resource.objects.select_related("calendar")
+            Resource.objects.select_related("calendar", "reviewer", "agent")
             .prefetch_related("skills__skill", "calendar__exceptions")
             .get(pk=obj.resource_id)
         )
