@@ -53409,6 +53409,15 @@
                 "summary": "Download one status update as a one-page PDF (Letter or A4)",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "phases",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        },
+                        "description": "`true` adds the phases frozen with the update: each one's name, plan and commitment bars, finish and slip in working days. `false` by default."
+                    },
+                    {
                         "in": "path",
                         "name": "project_pk",
                         "schema": {
@@ -53471,7 +53480,7 @@
                         "description": "A one-page PDF of the update's frozen snapshot."
                     },
                     "400": {
-                        "description": "Unknown page size."
+                        "description": "Unknown page size or `phases` value."
                     },
                     "404": {
                         "description": "No such project or update for this member."
@@ -114520,6 +114529,111 @@
                     "variance_days"
                 ]
             },
+            "PublicStatusUpdatePhase": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "cpm_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the plan has no such date."
+                    },
+                    "cpm_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the plan has no such date."
+                    },
+                    "baseline_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the commitment has no such date."
+                    },
+                    "baseline_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the commitment has no such date."
+                    },
+                    "variance_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Signed working days from the commitment's finish to the plan's; positive means later than the commitment. Null when the two cannot be compared; `variance_reason` says why."
+                    },
+                    "variance_reason": {
+                        "nullable": true,
+                        "description": "Why `variance_days` is null; null when it is not.\n\n* `no_baseline` - no_baseline\n* `not_in_baseline` - not_in_baseline\n* `no_cpm_finish` - no_cpm_finish",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdatePhaseVarianceReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "baseline_finish",
+                    "baseline_start",
+                    "cpm_finish",
+                    "cpm_start",
+                    "name",
+                    "variance_days",
+                    "variance_reason"
+                ]
+            },
+            "PublicStatusUpdatePhaseVarianceReasonEnum": {
+                "enum": [
+                    "no_baseline",
+                    "not_in_baseline",
+                    "no_cpm_finish"
+                ],
+                "type": "string",
+                "description": "* `no_baseline` - no_baseline\n* `not_in_baseline` - not_in_baseline\n* `no_cpm_finish` - no_cpm_finish",
+                "x-trueppm-enum": "open"
+            },
+            "PublicStatusUpdatePhases": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdatePhasesStateEnum"
+                            }
+                        ],
+                        "description": "`captured`: the update recorded its phases, and an empty `items` means the plan had none. `not_captured`: the update was posted before phases were recorded.\n\n* `captured` - captured\n* `not_captured` - not_captured"
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "True when the plan had more phases than the update records."
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PublicStatusUpdatePhase"
+                        }
+                    }
+                },
+                "required": [
+                    "items",
+                    "state",
+                    "truncated"
+                ]
+            },
+            "PublicStatusUpdatePhasesStateEnum": {
+                "enum": [
+                    "captured",
+                    "not_captured"
+                ],
+                "type": "string",
+                "description": "* `captured` - captured\n* `not_captured` - not_captured",
+                "x-trueppm-enum": "open"
+            },
             "PublicStatusUpdateProject": {
                 "type": "object",
                 "properties": {
@@ -114608,6 +114722,15 @@
                         },
                         "nullable": true
                     },
+                    "phases": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdatePhases"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The plan's phases in outline order, frozen with the update. Null unless the link shows phases."
+                    },
                     "risks": {
                         "type": "array",
                         "items": {
@@ -114642,6 +114765,9 @@
                     },
                     "show_decisions": {
                         "type": "boolean"
+                    },
+                    "show_phases": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -114655,6 +114781,7 @@
                     "forecast",
                     "milestones",
                     "narrative",
+                    "phases",
                     "posted_at",
                     "project",
                     "rag",
@@ -114663,6 +114790,7 @@
                     "show_assignees",
                     "show_decisions",
                     "show_milestone_dates",
+                    "show_phases",
                     "show_risks"
                 ]
             },
@@ -120547,6 +120675,11 @@
                         "readOnly": true,
                         "description": "Status-update links only. When false (default), the snapshot's open decisions are withheld; decision titles are internal."
                     },
+                    "show_phases": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Status-update links only. When false (default), the snapshot's phases are withheld: their names, plan and commitment dates, and slip."
+                    },
                     "show_cost": {
                         "type": "boolean",
                         "description": "Whether the link's page shows project cost totals right now.",
@@ -120619,6 +120752,7 @@
                     "show_cost",
                     "show_decisions",
                     "show_milestone_dates",
+                    "show_phases",
                     "show_risks",
                     "status_update",
                     "status_update_seq",
@@ -120652,6 +120786,10 @@
                         "default": false
                     },
                     "show_decisions": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "show_phases": {
                         "type": "boolean",
                         "default": false
                     },
@@ -120728,6 +120866,11 @@
                         "type": "boolean",
                         "readOnly": true,
                         "description": "Status-update links only. When false (default), the snapshot's open decisions are withheld; decision titles are internal."
+                    },
+                    "show_phases": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Status-update links only. When false (default), the snapshot's phases are withheld: their names, plan and commitment dates, and slip."
                     },
                     "show_cost": {
                         "type": "boolean",
@@ -120810,6 +120953,7 @@
                     "show_cost",
                     "show_decisions",
                     "show_milestone_dates",
+                    "show_phases",
                     "show_risks",
                     "status_update",
                     "status_update_seq",

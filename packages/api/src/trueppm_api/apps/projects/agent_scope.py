@@ -198,6 +198,14 @@ STATUS_MILESTONE_BASELINE_FIELDS: tuple[str, ...] = (
     "variance_days",
 )
 
+#: The same for a status update's phase rows, which also freeze the baseline's start
+#: and say why there is no variance ("no baseline" is itself a Baselines fact).
+STATUS_PHASE_BASELINE_FIELDS: tuple[str, ...] = (
+    "baseline_start",
+    *STATUS_MILESTONE_BASELINE_FIELDS,
+    "variance_reason",
+)
+
 #: Every area: the value an ``agent_action_areas`` entry takes for an action whose one
 #: response carries data from all of them (the project and program exports).
 ALL_AREAS: tuple[str, ...] = AGENT_AREAS

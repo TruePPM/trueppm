@@ -60,6 +60,7 @@ class ShareLinkSerializer(serializers.ModelSerializer[ShareLink]):
             "status_update_seq",
             "show_risks",
             "show_decisions",
+            "show_phases",
             "show_cost",
             "created_by",
             "created_by_name",
@@ -103,11 +104,12 @@ class ShareLinkCreateSerializer(serializers.Serializer[Any]):
     # link a pre-#2532 client minted, so this is an opt-out, not an opt-in.
     show_milestone_dates = serializers.BooleanField(required=False, default=True)
     # Status-update links only (#4803): the ONE posted update the link is bound to,
-    # and the two opt-in reveals for its internal titles. Normalized away on every
+    # and the three opt-in reveals for its internal names. Normalized away on every
     # other kind in ``validate()``.
     status_update = serializers.UUIDField(required=False, allow_null=True, default=None)
     show_risks = serializers.BooleanField(required=False, default=False)
     show_decisions = serializers.BooleanField(required=False, default=False)
+    show_phases = serializers.BooleanField(required=False, default=False)
     # Which view the link exposes; defaults to board for backward compatibility
     # with pre-#1486 clients that never sent the field.
     content_kind = serializers.ChoiceField(
@@ -146,7 +148,7 @@ class ShareLinkCreateSerializer(serializers.Serializer[Any]):
 
         # A status-update link is bound to one update of THIS project (#4803); the
         # project comes from the view's context, so an id from another project reads
-        # exactly like an unknown one. Other kinds never carry the binding or the two
+        # exactly like an unknown one. Other kinds never carry the binding or its
         # reveals, so the stored row cannot claim a projection nothing applies.
         if kind == ShareContentKind.STATUS_UPDATE:
             update_id = attrs.get("status_update")
@@ -177,6 +179,7 @@ class ShareLinkCreateSerializer(serializers.Serializer[Any]):
             attrs["status_update"] = None
             attrs["show_risks"] = False
             attrs["show_decisions"] = False
+            attrs["show_phases"] = False
 
         # Absent (not null) → the instance default window (#3177). The web dialog always
         # sends a value, so this is the path taken by every non-dialog caller: agent

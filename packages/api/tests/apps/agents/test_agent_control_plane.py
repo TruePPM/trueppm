@@ -1841,6 +1841,15 @@ def _post_status_update(world: dict[str, Any]) -> str:
         is_milestone=True,
         early_finish=date(2026, 6, 1),
     )
+    for path, name in (("90", "Build"), ("90.1", "Framing")):
+        Task.objects.create(
+            project=world["project"],
+            name=name,
+            duration=2,
+            wbs_path=path,
+            early_start=date(2026, 5, 28),
+            early_finish=date(2026, 5, 29),
+        )
     update = status_update_services.post_status_update(
         world["project"], world["principal"], rag=StatusUpdateRag.GREEN, narrative="ok"
     )
@@ -1857,6 +1866,9 @@ def test_status_update_baseline_fields_follow_the_baselines_area(world: dict[str
     assert at_read["snapshot"]["milestones"]
     assert "baseline_finish" in at_read["snapshot"]["milestones"][0]
 
+    assert [p["name"] for p in at_read["snapshot"]["phases"]] == ["Build"]
+    assert set(agent_scope.STATUS_PHASE_BASELINE_FIELDS) <= set(at_read["snapshot"]["phases"][0])
+
     agent = _agent_with(world, baselines="none")
     for body in (agent.get(detail).data, agent.get(listing).data["results"][0]):
         forecast = body["snapshot"]["forecast"]
@@ -1867,6 +1879,15 @@ def test_status_update_baseline_fields_follow_the_baselines_area(world: dict[str
             assert milestone["name"] == "Launch"
             for key in agent_scope.STATUS_MILESTONE_BASELINE_FIELDS:
                 assert key not in milestone, key
+        assert [p["name"] for p in body["snapshot"]["phases"]] == ["Build"]
+        assert set(body["snapshot"]["phases"][0]) == {
+            "task_id",
+            "short_id",
+            "name",
+            "cpm_start",
+            "cpm_finish",
+            "cpm_finish_at_day_start",
+        }
         assert not any(
             "baseline_finish" in k or k.endswith("variance_days") for k in body["live_diff"]
         )
@@ -1874,6 +1895,7 @@ def test_status_update_baseline_fields_follow_the_baselines_area(world: dict[str
     person = _as(world["principal"]).get(detail).data
     assert "baseline_finish" in person["snapshot"]["forecast"]
     assert "baseline_finish" in person["snapshot"]["milestones"][0]
+    assert "baseline_start" in person["snapshot"]["phases"][0]
 
 
 @pytest.mark.django_db

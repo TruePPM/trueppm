@@ -383,6 +383,182 @@ def test_a_many_line_narrative_prints_in_full_and_lists_give_way(size: str) -> N
     assert b"(50+ milestones in TruePPM)" in text or b"more milestones in TruePPM" in text
 
 
+# --- The optional phase section (#5610) ----------------------------------------------
+
+
+def _phase_row(i: int, **over: Any) -> dict[str, Any]:
+    return {
+        "task_id": str(i),
+        "short_id": f"T{i}",
+        "name": f"Phase {i}",
+        "cpm_start": "2026-03-02",
+        "cpm_finish": "2026-04-17",
+        "cpm_finish_at_day_start": False,
+        "baseline_start": "2026-03-02",
+        "baseline_finish": "2026-04-10",
+        "baseline_finish_at_day_start": False,
+        "variance_days": 5,
+        "variance_reason": None,
+        **over,
+    }
+
+
+def _with_phases(
+    rows: list[dict[str, Any]] | None, *, show: bool = True, **over: Any
+) -> status_update_pdf.PdfFacts:
+    """The longest facts with ``rows`` as the snapshot's phases (None: never recorded)."""
+    base = _longest_facts()
+    snapshot = dict(base.snapshot)
+    if rows is not None:
+        snapshot |= {"phases": rows, "phases_truncated": len(rows) >= 50}
+    return status_update_pdf.PdfFacts(
+        **{**base.__dict__, "snapshot": snapshot, "show_phases": show, **over}
+    )
+
+
+@pytest.mark.parametrize("size", ["letter", "a4"])
+@pytest.mark.parametrize(
+    "narrative",
+    [
+        "",
+        ("Wide words like MMMMMMMM make the longest wrap. " * 13)[:600],
+        "a\n" * 300,
+        "a\n\n" * 200,
+        "W" * 600,
+        "@" * 600,
+        _widest_lines(600),
+        TWENTY_BULLETS,
+    ],
+    ids=["none", "wide", "300-lines", "200-paragraphs", "600-W", "600-at", "widest", "bullets"],
+)
+def test_longest_content_with_50_phases_fits_one_page(size: str, narrative: str) -> None:
+    rows = [_phase_row(i, name="W" * 200) for i in range(50)]
+    facts = _with_phases(rows, narrative=narrative)
+    page = status_update_pdf.layout_status_update(facts, size)
+    assert page.body_bottom < page.footer_top, "body runs into the footer"
+    pdf = status_update_pdf.render_pdf(facts, size)
+    assert _pages(pdf) == 1
+    text = _text(pdf)
+    assert b"phases in TruePPM)" in text
+    if narrative:
+        drawn = _drawn_narrative(text).replace("/", "")
+        assert drawn == "".join(narrative.split())
+
+
+@pytest.mark.parametrize("size", ["letter", "a4"])
+def test_phases_flag_off_draws_the_page_as_before(size: str) -> None:
+    """Off, the page is byte for byte the one a snapshot without phases draws."""
+    rows = [_phase_row(i) for i in range(50)]
+    assert status_update_pdf.render_pdf(
+        _with_phases(rows, show=False), size
+    ) == status_update_pdf.render_pdf(_longest_facts(), size)
+
+
+def test_milestones_give_way_before_phases() -> None:
+    def drawn(narrative: str) -> tuple[bytes, int]:
+        facts = _with_phases([_phase_row(i) for i in range(50)], narrative=narrative)
+        text = _text(status_update_pdf.render_pdf(facts, "letter"))
+        return text, len(re.findall(rb"\(Phase \d+\)", text))
+
+    six_paragraphs = "\n\n".join(["word " * 18 + "end."] * 6)
+    text, phases = drawn(six_paragraphs)
+    assert phases == status_update_pdf.MAX_PHASE_ROWS
+    assert b"(44+ more phases in TruePPM)" in text
+    assert b"(47+ more milestones in TruePPM)" in text
+    # Taller still: every milestone row is gone before the first phase row is.
+    text, phases = drawn(TWENTY_BULLETS)
+    assert 0 < phases < status_update_pdf.MAX_PHASE_ROWS
+    assert b"(50+ milestones in TruePPM)" in text
+
+
+def test_phase_rows_print_finish_and_slip_as_text() -> None:
+    rows = [
+        _phase_row(1),
+        _phase_row(2, variance_days=-2),
+        _phase_row(3, variance_days=0),
+        _phase_row(4, variance_days=None, variance_reason="no_baseline", baseline_start=None),
+        _phase_row(5, variance_days=None, variance_reason="not_in_baseline"),
+        _phase_row(
+            6, variance_days=None, variance_reason="no_cpm_finish", cpm_start=None, cpm_finish=None
+        ),
+    ]
+    page = status_update_pdf.layout_status_update(_with_phases(rows), "letter")
+    text = b"\n".join(page.ops)
+    for shown in (
+        b"(+5d late)",
+        b"(-2d early)",
+        b"(On commitment)",
+        b"(No commitment set)",
+        b"(Not in commitment)",
+        b"(No computed finish)",
+        b"(Apr 17, 2026)",
+        b"(Mar 2, 2026)",
+    ):
+        assert shown in text, shown
+    # Five plan bars and five commitment outlines: a span missing an end draws none.
+    assert len(re.findall(rb"rg [\d. ]+ re f", text)) == 5
+    ink_outline = rb"0\.110 0\.120 0\.140 RG 0\.75 w [\d. ]+ re S"
+    assert len(re.findall(ink_outline, text)) == 5
+
+
+def test_phase_bars_stay_inside_the_track() -> None:
+    """A one-day phase at the far end of a long plan is visible and does not overrun."""
+    rows = [
+        _phase_row(1, cpm_start="2020-01-01", cpm_finish="2030-01-01"),
+        _phase_row(2, cpm_start="2030-01-01", cpm_finish="2030-01-01"),
+    ]
+    page = status_update_pdf.layout_status_update(_with_phases(rows), "letter")
+    inner = 612 - 2 * status_update_pdf.MARGIN
+    left, right = status_update_pdf.MARGIN + inner * 0.28, status_update_pdf.MARGIN + inner * 0.68
+    bars = [
+        tuple(float(n) for n in m.groups())
+        for m in re.finditer(rb"rg ([\d.]+) [\d.]+ ([\d.]+) [\d.]+ re f", b"\n".join(page.ops))
+    ]
+    assert len(bars) == 2
+    for x, width in bars:
+        assert width >= status_update_pdf.MIN_BAR_WIDTH
+        assert left - 0.01 <= x and x + width <= right
+
+
+def test_phases_not_recorded_and_no_phases_read_differently() -> None:
+    never = _text(status_update_pdf.render_pdf(_with_phases(None), "letter"))
+    assert b"(This update was posted before phases were recorded.)" in never
+    empty = _text(status_update_pdf.render_pdf(_with_phases([]), "letter"))
+    assert b"(The plan had no phases when this update was posted.)" in empty
+
+
+@pytest.mark.django_db
+def test_phases_are_opt_in_on_the_download_and_never_cross_the_cache(
+    project: Project, pm_client: APIClient
+) -> None:
+    for path, name in (("1", "Design"), ("1.1", "Draft the drawings")):
+        Task.objects.create(
+            project=project,
+            name=name,
+            duration=5,
+            wbs_path=path,
+            early_start=date(2026, 3, 2),
+            early_finish=date(2026, 3, 6),
+        )
+    url = _pdf_url(project, _post(pm_client, project)["id"])
+    with_phases = _text(pm_client.get(f"{url}?phases=true").content)
+    assert b"(Design)" in with_phases
+    assert b"Draft the drawings" not in with_phases
+    # Asked for second, so a shared cache entry would leak the phases into it.
+    plain = _text(pm_client.get(url).content)
+    assert b"(Design)" not in plain and b"(Phases)" not in plain
+    assert _text(pm_client.get(f"{url}?phases=false").content) == plain
+    assert b"(Design)" in _text(pm_client.get(f"{url}?phases=true&size=a4").content)
+    for bad in ("1", "yes", "True", ""):
+        resp = pm_client.get(f"{url}?phases={bad}")
+        assert resp.status_code == 400, bad
+        assert "phases" in resp.json()
+    # The header's project summary takes no such parameter.
+    summary = pm_client.get(f"/api/v1/projects/{project.pk}/summary/pdf/?phases=true")
+    assert summary.status_code == 200
+    assert b"(Design)" not in _text(summary.content)
+
+
 def test_text_is_escaped_and_out_of_range_characters_are_replaced() -> None:
     assert status_update_pdf._pdf_string("a(b)c\\") == b"(a\\(b\\)c\\\\)"
     assert status_update_pdf._pdf_string("Zoë — 中") == b"(Zo\xeb \x97 ?)"

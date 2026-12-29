@@ -155,7 +155,7 @@ lacks the other area, rather than sending them empty:
   overview, SPI, the schedule band and the next milestone's baseline date; in a
   program's rollup, the baseline and schedule variance, schedule health, program
   health, the on-track count and each project's commitment date and slip; and in a
-  status update, the baseline finish and its variance. A status update's PDF prints
+  status update, the baseline dates and variance of its forecast, milestones and phases. A status update's PDF prints
   those figures, so the agent needs Baselines read as well as Schedule to download it.
 - **Dependencies** governs the dependency links in a program's schedule and the
   cross-project link count in its rollup.

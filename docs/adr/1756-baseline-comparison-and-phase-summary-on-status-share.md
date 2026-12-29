@@ -64,11 +64,13 @@ mentioned in the public payload.
 
 - Field names follow the snapshot's milestone rows, so one document has one vocabulary.
 - `cpm_start` is `scheduled_start or early_start`, the span start the baseline capture froze
-  (ADR-0752). Rows are in outline order (`order_by("wbs_path")`, numeric since #4854).
+  (ADR-0752). Rows are in outline order (`wbs_order()`; a bare `order_by("wbs_path")` puts 10 before 2).
 - `SNAPSHOT_MAX_PHASES = 50`, the milestone cap.
 - The baseline is the active one with `has_cpm_dates=True`, the same filter `_milestones` uses.
 - Both finish edges go through the summary readings (`live_summaries_at_day_start`,
-  `baseline_summaries_at_day_start`) and `lazy_finish_shift_days`. A phase that ends on a
+  `baseline_summaries_at_day_start`) and the variance read's `_finish_delta`, which counts
+  working days. The milestone rows use `lazy_finish_shift_days`, which counts calendar days, so
+  the two `variance_days` have different units. A phase that ends on a
   start-of-day milestone must not report a slip the milestone does not have (#5442). A test asserts
   that a phase's `variance_days` equals `finish_delta_working_days` from the variance read.
 - `variance_reason` is `not_in_baseline` when the baseline has no row for the phase or a row

@@ -78,6 +78,9 @@ update's frozen snapshot, never the live plan:
 - P80, P50, the commitment (the active baseline's finish) and the CPM finish, with
   the CPM finish's variance against the commitment;
 - what was completed and what slipped since the previous update;
+- the phases, only when the download asks for them (`?phases=true`): each one's bar for
+  the plan and for the commitment, its CPM finish and its slip in working days (up to six),
+  then a count of the rest;
 - the milestones with their variance (up to six), then a count of the rest;
 - the top risks (up to three) and the open decisions (up to three), then a count of
   the rest;
@@ -86,7 +89,7 @@ update's frozen snapshot, never the live plan:
 
 The narrative always prints in full, on one page, on both sizes. When a long
 narrative needs the room, the lists give way first: milestone rows, then decisions
-and risks, each replaced by a count of what is left out. A narrative of so many short
+and risks, then phases, each replaced by a count of what is left out. A narrative of so many short
 lines that its line breaks cannot fit even then prints as one flowing paragraph, with
 " / " where each line break was. A figure
 the server could not compute prints as "Not computable" with the reason. The PDF
@@ -141,6 +144,21 @@ or `no_baseline`, rather than left out.
   CPM finish, and the CPM finish's variance against the active baseline.
 - **Milestones**: each milestone's CPM finish, baseline finish and variance, up to
   50 rows, earliest first. `milestones_truncated` is true when the project has more.
+- **Phases**: each phase's planned start and CPM finish, the active baseline's start and
+  finish for it, and the slip between the two finishes, in outline order, up to 50 rows.
+  `phases_truncated` is true when the project has more.
+  - A *phase* here is a top-level row with scheduled work under it. A top-level row with
+    nothing under it, or with only backlog, epic, recurring or subtask rows, is a work item
+    and is left out, so its name is not recorded as a phase. Rows below the top level
+    are not listed. A plan kept under one top-level row therefore records one phase.
+  - `variance_days` is in **working days** on the project's calendar, positive when the
+    phase finishes later than the baseline: the same figure as the
+    [baseline variance](/features/baselines/) read. A milestone's `variance_days` is in
+    calendar days measured in working time, so the two can differ across a weekend.
+  - When there is no slip to state, `variance_days` is null and `variance_reason` says
+    why: `no_baseline`, `not_in_baseline` or `no_cpm_finish`.
+  - An update posted before phases were recorded has no `phases` key. It is never
+    filled in later.
 - **Since the previous update**: tasks completed and milestones slipped. On the
   first update both are null with the reason `no_previous_update`.
   - *Completed* counts tasks whose actual finish falls on or after the **day** the
@@ -178,7 +196,7 @@ shows no author.
 When you read an update, `live_diff` lists each snapshot figure whose current
 value differs from the frozen one, keyed by its place in the snapshot (for
 example `forecast.p80` or `milestones.<task id>.cpm_finish`). Figures that have
-not moved are left out. A milestone that has left the plan reads
+not moved are left out, and phases are not compared. A milestone that has left the plan reads
 `{"value": null, "reason": "removed"}`.
 
 ## Sharing one update
@@ -198,10 +216,23 @@ filtered on the server:
 | `show_milestone_dates` | on | The milestone rows. |
 | `show_risks` | off | The top risks. Risk titles are internal, so they are opt-in. |
 | `show_decisions` | off | The open decisions. Decision titles are internal, so they are opt-in. Only a member of the program the decisions belong to can turn this on (otherwise `400`); an update with no decisions accepts it from anyone. The link stops showing them if its creator leaves that program (within about 30 seconds, while the shared view is cached), although the link list still reports the setting as it was requested. |
+| `show_phases` | off | The phases: names, plan and commitment dates, and slip. |
 | `show_assignees` | off | People's names: the author, and risk and decision owners. |
 
+A link that does not turn `show_phases` on returns `phases: null`. One that does returns
+`{state, truncated, items}`. `state` is `not_captured` when the update was posted before
+phases were recorded, and `captured` otherwise, with an empty `items` when the plan had no
+phases. An item carries only the phase's name, its plan and commitment dates and its slip:
+no ids, no task names below the phase, no people, no cost and not the baseline's name.
+A link cannot be changed after it is made: to add or remove phases, make a new link and
+revoke the old one. Links made before this setting existed show no phases.
+
+Read the phase names before you turn this on. They are frozen with the update, so to change
+one, rename the phase, post a new update and share that one.
+
 Hiding milestones removes their rows, but the CPM finish and the counts are still
-shown. Those can bound a withheld date. The setting withholds the dates and does
+shown, and so are phase finishes when `show_phases` is on: a phase often ends on a
+milestone. Those can bound a withheld date. The setting withholds the dates and does
 not guarantee they cannot be inferred.
 
 The narrative is part of the shared view. Write it knowing that anyone holding the
@@ -217,12 +248,13 @@ sharing policy otherwise work as they do for
 - `GET /api/v1/projects/{id}/status-updates/`: the history, newest first, paginated.
 - `POST /api/v1/projects/{id}/status-updates/`: post `{rag, narrative}`.
 - `GET /api/v1/projects/{id}/status-updates/{update_id}/`: one update.
-- `GET /api/v1/projects/{id}/status-updates/{update_id}/pdf/?size=letter|a4`: the
-  one-page PDF (`letter` by default). Project members only; `400` for another size,
+- `GET /api/v1/projects/{id}/status-updates/{update_id}/pdf/?size=letter|a4&phases=true|false`:
+  the one-page PDF (`letter`, and no phases, by default). Project members only; `400` for
+  another size or another `phases` value,
   `409` when the stored update no longer matches its record. An `mcp:read` token
   can download it, as it can read the update.
 - `GET /api/v1/projects/{id}/summary/pdf/?size=letter|a4`: the project summary. The
-  latest update's PDF, or a page drawn from the live plan when there is none. The same
+  latest update's PDF without phases, or a page drawn from the live plan when there is none. The same
   members, sizes and errors as the update's PDF.
 - `GET /api/v1/share/status-update/{token}/`: the public, read-only shared view. `cost`
   is null unless the link shows cost.

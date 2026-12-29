@@ -7295,6 +7295,13 @@ class ShareLink(models.Model):
         help_text="Status-update links only. When false (default), the snapshot's open "
         "decisions are withheld; decision titles are internal.",
     )
+    # ``db_default`` keeps a previous-image pod's INSERT valid mid-rollout.
+    show_phases = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Status-update links only. When false (default), the snapshot's "
+        "phases are withheld: their names, plan and commitment dates, and slip.",
+    )
     # Status-update links only (#4810). The project's cost totals, frozen when the link was
     # made, or null when the link carries none. They live here and not in
     # ``StatusUpdate.snapshot`` because every project member reads that snapshot, while cost
