@@ -77,13 +77,20 @@ test('a Member who clears Mine on the Grid does not get it back on the Board', a
   await open(page, '/board', 100);
   // The Member default seeds Mine, and the Grid receives it.
   await expect(page).toHaveURL(/[?&]owner=me/);
+  // The URL changes before the next view has rendered, so each step waits for
+  // something only the arriving view draws before it presses anything.
+  const chip = page.getByRole('button', { name: 'Remove Owner: Me filter' });
+  await expect(chip).toBeVisible();
   await tab(page, 'Plan').click();
   await page
     .getByRole('link', { name: 'Grid', exact: true })
     .or(page.getByRole('tab', { name: 'Grid', exact: true }))
     .click();
   await expect(page).toHaveURL(/\/grid\?.*owner=me/);
-  await page.getByRole('button', { name: 'Remove Owner: Me filter' }).click();
+  // The Grid's own wording: the Schedule says "2 / 3".
+  await expect(page.getByTestId('filter-result')).toHaveText('2 of 3 rows');
+  await chip.click();
+  await expect(chip).toHaveCount(0);
   await expect(page.getByText('Interview users')).toBeVisible();
 
   await tab(page, 'Deliver').click();
