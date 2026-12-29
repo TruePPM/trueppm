@@ -387,6 +387,43 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "The start of this week (Monday 00:00, project time zone). The Overview's change "
         "feed is the project changelog from this moment, newest first."
     ),
+    # ── baseline comparison (ADR-1756) ────────────────────────────────────
+    "comparison.start_delta_working_days": (
+        "Working days from a task's start in the first baseline to its start in the "
+        "second; positive means later in the second."
+    ),
+    "comparison.finish_delta_working_days": (
+        "Working days from a task's finish in the first baseline to its finish in the "
+        "second; positive means later in the second."
+    ),
+    "comparison.tasks_compared": ("Tasks in both baselines, summary tasks left out."),
+    "comparison.tasks_moved": (
+        "Compared tasks whose start or finish moved by at least the listing threshold, "
+        "never less than 1 working day."
+    ),
+    "comparison.tasks_finishing_later": (
+        "Compared tasks whose finish is later in the second baseline by at least the "
+        "listing threshold, never less than 1 working day."
+    ),
+    "comparison.tasks_finishing_earlier": (
+        "Compared tasks whose finish is earlier in the second baseline by at least the "
+        "listing threshold, never less than 1 working day."
+    ),
+    "comparison.finish_slip_working_days_total": (
+        "The finish deltas of the compared tasks that finish later, added together, in "
+        "working days."
+    ),
+    "comparison.top_slip": ("The compared task whose finish is later by the most working days."),
+    "comparison.project_finish": (
+        "The latest task finish in each baseline and the working days between them; "
+        "positive means later in the second."
+    ),
+    "comparison.only_in_from": ("Tasks in the first baseline and not the second."),
+    "comparison.only_in_to": ("Tasks in the second baseline and not the first."),
+    "comparison.calendar_matches_capture": (
+        "Whether the project's own calendar still has the id and working week recorded at "
+        "capture; holidays and calendar layers are not checked."
+    ),
 }
 
 #: The figures each owning endpoint defines in its ``definitions`` map (ADR-1314).

@@ -1672,6 +1672,21 @@ def test_baseline_variance_view_follows_the_baselines_area(world: dict[str, Any]
 
 
 @pytest.mark.django_db
+def test_baseline_comparison_view_follows_the_baselines_area(world: dict[str, Any]) -> None:
+    from trueppm_api.apps.projects.models import Baseline
+
+    project = world["project"]
+    v1, v2 = (Baseline.objects.create(project=project, name=n) for n in ("v1", "v2"))
+    path = f"/api/v1/projects/{project.id}/baselines/{v1.id}/compare/{v2.id}/"
+    assert _bearer(world["raw"]).get(path).status_code == 200
+
+    refused = _agent_with(world, baselines="none").get(path)
+    assert refused.status_code == 403
+    assert refused.data["refusal"]["constraint"] == RefusalConstraint.CAPABILITY_SCOPE
+    assert _as(world["principal"]).get(path).status_code == 200
+
+
+@pytest.mark.django_db
 def test_baseline_variance_causes_follow_the_dependencies_area(rich_world: dict[str, Any]) -> None:
     from trueppm_scheduler import schedule
 

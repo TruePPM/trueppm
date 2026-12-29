@@ -333,7 +333,7 @@ def _phases(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any
     edge readings (#5442), so a phase closed by a start-of-day milestone does not report
     a slip the milestone does not have.
     """
-    from trueppm_api.apps.projects.baseline_variance import _finish_delta, _memoized_count
+    from trueppm_api.apps.projects.baseline_variance import finish_delta, memoized_count
     from trueppm_api.apps.projects.program_rollup import task_has_committed_child_expr
     from trueppm_api.apps.projects.wbs_paths import wbs_order
     from trueppm_api.apps.scheduling.finish_reading import (
@@ -373,7 +373,7 @@ def _phases(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any
         ).values_list("task_id", "start", "finish", "finish_at_day_start"):
             base[task_id] = (start, finish, True if task_id in base_at_start else at_start)
     calendar = calendar_for() if base else None
-    count = _memoized_count(calendar)
+    count = memoized_count(calendar)
 
     out = []
     for task in rows:
@@ -392,7 +392,7 @@ def _phases(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any
         elif task.early_finish is None:
             reason = "no_cpm_finish"
         else:
-            variance = _finish_delta(
+            variance = finish_delta(
                 (frozen[1], frozen[2]), (task.early_finish, bool(finish_at_start)), calendar, count
             )
         out.append(

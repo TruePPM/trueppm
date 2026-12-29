@@ -153,7 +153,7 @@ clear message rather than letting every later query fail.
 
 ## What you can ask
 
-The server exposes **19 read-only tools** (twenty-seven more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_task_classification`, `get_unscheduled`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, `list_my_assets`, `list_status_updates`, and `list_program_status_updates`), each mapping to one existing REST
+The server exposes **19 read-only tools** (twenty-eight more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_task_classification`, `get_unscheduled`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_baseline_comparison`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, `list_my_assets`, `list_status_updates`, and `list_program_status_updates`), each mapping to one existing REST
 endpoint and returning only what your role permits:
 
 - **Projects & programs** — `list_projects`, `get_project`, `list_programs`,
@@ -165,7 +165,8 @@ endpoint and returning only what your role permits:
   `list_my_work`. Planned for 0.5: `list_my_assets` (the files and links on your
   assigned tasks).
 - **Planned for 0.5: schedule structure** — `list_dependencies`, `list_baselines`, `list_phases`,
-  `list_calendars`, `get_baseline_variance` (variance against a baseline), and `get_project_history` (who changed the project's own fields, and when).
+  `list_calendars`, `get_baseline_variance` (variance against a baseline),
+  `get_baseline_comparison` (one baseline against another), and `get_project_history` (who changed the project's own fields, and when).
 - **Schedule & risk** — `get_schedule_summary`, `get_monte_carlo_forecast`
   (latest persisted run; read-only, never triggers a new simulation),
   `get_release_forecast`, `whatif`

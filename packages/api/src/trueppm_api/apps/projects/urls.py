@@ -18,6 +18,7 @@ from trueppm_api.apps.projects.asset_views import (
 )
 from trueppm_api.apps.projects.backlog_views import BacklogItemViewSet
 from trueppm_api.apps.projects.baseline_acknowledgment_views import BaselineAcknowledgmentView
+from trueppm_api.apps.projects.baseline_comparison_views import BaselineComparisonView
 from trueppm_api.apps.projects.baseline_decision_views import (
     BaselineDecisionPreviewView,
     BaselineDecisionView,
@@ -319,6 +320,11 @@ urlpatterns = [
         "projects/<project_pk>/baselines/<baseline_pk>/variance/",
         BaselineVarianceView.as_view(),
         name="project-baselines-variance",
+    ),
+    path(
+        "projects/<project_pk>/baselines/<baseline_pk>/compare/<to_baseline_pk>/",
+        BaselineComparisonView.as_view(),
+        name="project-baselines-compare",
     ),
     path(
         "projects/<str:pk>/schedule/whatif/",

@@ -437,7 +437,7 @@ def _compare_passes(
     from trueppm_api.apps.scheduling.project_network import build_project_network
     from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
 
-    from .baseline_variance import _finish_delta, _memoized_count
+    from .baseline_variance import finish_delta, memoized_count
     from .models import format_qualified_ref, format_short_id_display
 
     sched_calendar = compose_project_calendar(project)
@@ -492,11 +492,11 @@ def _compare_passes(
     moved_finish = schedule_result_finish(moved_result)
     delta_days = None
     if current_finish is not None and moved_finish is not None:
-        delta_days = _finish_delta(
+        delta_days = finish_delta(
             current_finish,
             (moved_finish[0], bool(moved_finish[1])),
             sched_calendar,
-            _memoized_count(sched_calendar),
+            memoized_count(sched_calendar),
         )
     current_cp = set(network.own_ids(current_result.critical_path))
     moved_cp = set(network.own_ids(moved_result.critical_path))
@@ -740,11 +740,11 @@ def compute_verdict(
     """
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
 
-    from .baseline_variance import _memoized_count
+    from .baseline_variance import memoized_count
 
     tasks = load_moved_tasks(project, moves)
     calendar = compose_project_calendar(project)
-    count = _memoized_count(calendar)
+    count = memoized_count(calendar)
     durations = {m.task_id: _proposed_duration(tasks[m.task_id], m, count) for m in moves}
     engine_inputs: dict[str, Any] = {
         "mode": mode,

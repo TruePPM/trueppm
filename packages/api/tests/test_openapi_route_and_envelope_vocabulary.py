@@ -49,6 +49,10 @@ _GRANDFATHERED_ENVELOPES: dict[str, str] = {
     "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/variance/": (
         "baseline variance (page envelope plus whole-comparison counts)"
     ),
+    # ADR-1756 B2: the same shape as the variance read, comparing two baselines.
+    "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/compare/{to_baseline_pk}/": (
+        "baseline comparison (page envelope plus whole-comparison facts)"
+    ),
     # The offline-sync delta. `changes` is a per-collection bucket MAP, not a list,
     # so calling it `results` would be actively misleading against the two DRF
     # envelopes where `results` is always an array.

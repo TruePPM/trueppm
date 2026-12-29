@@ -48,11 +48,11 @@ def _finish_delta_working_days(project_id: Any, before: Any, after: Any) -> int 
     """
     if before is None or after is None:
         return None
-    from trueppm_api.apps.projects.baseline_variance import _finish_delta, _memoized_count
+    from trueppm_api.apps.projects.baseline_variance import finish_delta, memoized_count
     from trueppm_api.apps.scheduling.calendars import project_sched_calendars
 
     calendar = project_sched_calendars([project_id])[str(project_id)]
-    return _finish_delta((before, False), (after, False), calendar, _memoized_count(calendar))
+    return finish_delta((before, False), (after, False), calendar, memoized_count(calendar))
 
 
 def dependency_linked_share(project_id: Any) -> tuple[int, int]:

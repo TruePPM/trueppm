@@ -31,6 +31,7 @@ from trueppm_mcp.tools import (
     _UNTRUSTED_CLOSE,
     _UNTRUSTED_OPEN,
     _compact_mapping,
+    _get_baseline_comparison,
     _get_baseline_variance,
     _get_board_state,
     _get_changeset,
@@ -2221,6 +2222,34 @@ async def test_changeset_and_decision_trail_pass_through(settings: Settings) -> 
         trail = await _list_baseline_decisions(client, "p-1")
     assert got == changeset
     assert trail == {"items": [{"id": "d-1", "kind": "kept"}], "total_count": 1}
+
+
+async def test_get_baseline_comparison_names_both_baselines_and_the_calendar(
+    settings: Settings,
+) -> None:
+    seen: list[httpx.Request] = []
+    body = {
+        "count": 51,
+        "next": "http://example.test/api/v1/next",
+        "previous": None,
+        "from_baseline": {"id": "b-1", "name": "v1", "calendar_matches_capture": None},
+        "to_baseline": {"id": "b-2", "name": "v2", "calendar_matches_capture": False},
+        "calendar": {"calendars": [], "working_days": 31},
+        "results": [{"task_qualified_id": "PLAT-T-1", "finish_delta_working_days": None}],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=body)
+
+    async with TruePPMClient(settings, transport=httpx.MockTransport(handler)) as client:
+        result = await _get_baseline_comparison(client, "p-1", "b-1", "b-2", min_days=0, page=2)
+    assert seen[0].url.path.endswith("/projects/p-1/baselines/b-1/compare/b-2/")
+    assert dict(seen[0].url.params) == {"min_days": "0", "page": "2"}
+    for key in ("from_baseline", "to_baseline", "calendar", "results"):
+        assert result[key] == body[key]
+    assert (result["page"], result["truncated"]) == (2, True)
+    assert "next" not in result and "previous" not in result
 
 
 async def test_get_baseline_variance_keeps_counts_and_nulls(settings: Settings) -> None:

@@ -370,6 +370,28 @@ Any project member can read it. It works against any baseline of the project, no
 
 The MCP server exposes the same read as `get_baseline_variance`.
 
+## Comparing two baselines
+
+::::note[Ships in 0.5]
+Comparing one baseline with another is in 0.5, and it is **experimental**: see [experimental endpoints](/api/stability/#experimental-endpoints).
+::::
+
+```bash
+curl -H "Authorization: Bearer $JWT" \
+  "https://trueppm.example.com/api/v1/projects/$PROJECT_ID/baselines/$FROM_ID/compare/$TO_ID/?min_days=1"
+```
+
+Any project member can read it. Neither baseline has to be active, and nothing is changed or recalculated.
+
+- Each row has both baselines' dates (`from_start`, `from_finish`, `to_start`, `to_finish`) and `start_delta_working_days` and `finish_delta_working_days`. **Positive means later in the second baseline.** Swapping the two ids negates every delta.
+- `presence` is `both`, `only_in_from` or `only_in_to`. A task in one baseline only is always listed, with null deltas, and is never counted as moved.
+- Working days are counted on the project's calendar **as it is now**. A baseline does not store holidays, so editing the calendar can change a delta. `calendar_matches_capture` is `false` when the project's calendar id or working week differs from the one recorded at capture, and `null` when none was recorded. It does not detect an edited holiday or calendar layer.
+- `summary` covers every row, on every page. Summary tasks are not counted, so one slip is counted once. `is_summary` and `is_milestone` describe the task as it is today.
+- There is no cause on a row: the dependencies that drove each set of dates were not captured. For why the plan was re-baselined, read its baseline decisions.
+- Rows are ordered by finish slip, largest first, 50 per page. `min_days` (default `1`) filters tasks present in both; `0` lists them all.
+
+The MCP server exposes the same read as `get_baseline_comparison`.
+
 ### Baseline drift on the project Overview
 
 The project Overview shows a **Baseline drift** panel for the active baseline, both on the current Overview and on the redesigned one behind the new shell: how far the project finish moved, how many tasks moved and in which direction, the total finish slip, how many tasks were added and removed since the baseline, and the task that slipped most, with the server's explanation of its current finish. Every figure is the variance `summary` above. With no active baseline, the panel says so and links to the Schedule, where you can set one. When the active baseline was captured before the schedule had computed dates, or no task has dates on both sides, the panel says the baseline can't be compared rather than reporting that nothing moved. The panel is hidden on Agile projects, along with the critical path.
