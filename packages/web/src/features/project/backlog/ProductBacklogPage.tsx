@@ -28,7 +28,15 @@
  * Rendered against the navy/sage design-system tokens.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router';
 import { useCreateIntentStore } from '@/stores/createIntentStore';
 import {
@@ -219,6 +227,59 @@ function HealthStrip({
   );
 }
 
+/** The row's first grid cell: a drag handle, a rank number, or an inert grip. */
+function StoryRowLead({
+  draggable,
+  ranked,
+  rank,
+  storyName,
+  reorderBusy,
+  handleProps,
+}: {
+  draggable: boolean;
+  ranked: boolean;
+  rank: number | undefined;
+  storyName: string;
+  reorderBusy: boolean;
+  /** dnd-kit's attributes and listeners; only the draggable handle receives them. */
+  handleProps: HTMLAttributes<HTMLButtonElement>;
+}) {
+  if (draggable) {
+    return (
+      <button
+        type="button"
+        aria-label={`Reorder ${storyName}`}
+        aria-busy={reorderBusy || undefined}
+        className={`flex min-h-[44px] min-w-[44px] ${reorderBusy ? 'cursor-wait opacity-60' : 'cursor-grab'} touch-none items-center justify-center rounded-control text-neutral-text-secondary hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary active:cursor-grabbing`}
+        onClick={(e) => e.stopPropagation()}
+        {...handleProps}
+      >
+        ⠿
+      </button>
+    );
+  }
+  if (ranked) {
+    return (
+      <span
+        className="flex min-h-[44px] items-center justify-center font-mono text-xs tabular-nums text-neutral-text-secondary"
+        aria-hidden
+      >
+        {rank}
+      </span>
+    );
+  }
+  return (
+    // Filtered epic view: static, inert grip so the columns stay aligned and the
+    // row height doesn't jump when drag is suspended.
+    <span
+      className="flex min-h-[44px] items-center justify-center text-neutral-text-disabled"
+      aria-hidden
+    >
+      ⠿
+    </span>
+  );
+}
+
 function StoryRow({
   story,
   hasScore,
@@ -305,35 +366,14 @@ function StoryRow({
             : ''
       }`}
     >
-      {draggable ? (
-        <button
-          type="button"
-          aria-label={`Reorder ${story.name}`}
-          aria-busy={reorderBusy || undefined}
-          className={`flex min-h-[44px] min-w-[44px] ${reorderBusy ? 'cursor-wait opacity-60' : 'cursor-grab'} touch-none items-center justify-center rounded-control text-neutral-text-secondary hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary active:cursor-grabbing`}
-          onClick={(e) => e.stopPropagation()}
-          {...attributes}
-          {...listeners}
-        >
-          ⠿
-        </button>
-      ) : view === 'ranked' ? (
-        <span
-          className="flex min-h-[44px] items-center justify-center font-mono text-xs tabular-nums text-neutral-text-secondary"
-          aria-hidden
-        >
-          {rank}
-        </span>
-      ) : (
-        // Filtered epic view: static, inert grip so the columns stay aligned and the
-        // row height doesn't jump when drag is suspended.
-        <span
-          className="flex min-h-[44px] items-center justify-center text-neutral-text-disabled"
-          aria-hidden
-        >
-          ⠿
-        </span>
-      )}
+      <StoryRowLead
+        draggable={draggable}
+        ranked={view === 'ranked'}
+        rank={rank}
+        storyName={story.name}
+        reorderBusy={reorderBusy}
+        handleProps={{ ...attributes, ...listeners }}
+      />
       <span className="font-mono text-xs text-neutral-text-secondary">
         {story.qualifiedId ?? story.shortIdDisplay}
       </span>
@@ -657,6 +697,52 @@ function waterfallMismatchMessage(totalCount: number): string {
   return `This project is configured as Waterfall, but ${totalCount} ${noun} already ${verb} groomed here — they stay reachable even though they sit outside its workflow.`;
 }
 
+/** Stories committed to the planned sprint (issue 1291): the rail's live capacity points. */
+function plannedCommitment(allStories: Task[], plannedSprint: PlannedSprintRef | null) {
+  const plannedStories = plannedSprint
+    ? allStories.filter((s) => s.sprintId === plannedSprint.id)
+    : [];
+  const plannedCommittedPoints = plannedStories.reduce((sum, s) => sum + (s.storyPoints ?? 0), 0);
+  return { plannedStories, plannedCommittedPoints };
+}
+
+/**
+ * Ranked view: a flat read-only list. With a model, sort by score desc ("score drives
+ * the ranked view"); without one, keep the persisted manual priority order (allStories
+ * is already in priority_rank traversal order). The breadcrumb map lets a ranked row
+ * still name its parent epic, which the epic-group header would otherwise carry.
+ */
+function rankBacklog(backlog: ProductBacklog, allStories: Task[], hasScore: boolean) {
+  const epicNameOf = new Map<string, string>();
+  backlog.epics.forEach((g) => g.stories.forEach((s) => epicNameOf.set(s.id, g.epic.name)));
+  const rankedStories = hasScore
+    ? [...allStories].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity))
+    : allStories;
+  return { rankedStories, epicNameOf };
+}
+
+/**
+ * Grooming filter (issue 1044). When inactive, the display data is the raw backlog and
+ * the drag path renders byte-identical to before. When active, the epic groups + ranked
+ * list are narrowed (remove semantics, ADR-0199) and the caller suspends drag.
+ */
+function applyGroomingFilter(
+  backlog: ProductBacklog,
+  rankedStories: Task[],
+  { active, filters }: ReturnType<typeof useGroomingFilters>,
+) {
+  const totalCount = countStories(backlog);
+  const filtered = filterBacklog(backlog, filters);
+  return {
+    totalCount,
+    filtered,
+    filteredMatchCount: active ? filtered.matchCount : totalCount,
+    filteredRanked: active
+      ? rankedStories.filter((s) => matchesFilters(s, filters))
+      : rankedStories,
+  };
+}
+
 function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const projectId = useProjectId();
   const navigate = useNavigate();
@@ -912,39 +998,21 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const activeStory = activeId ? (allStories.find((s) => s.id === activeId) ?? null) : null;
   const dragActive = activeId !== null;
 
-  // Stories committed to the planned sprint (issue 1291) — feeds the rail's live
-  // capacity points + commitment summary.
-  const plannedStories = plannedSprint
-    ? allStories.filter((s) => s.sprintId === plannedSprint.id)
-    : [];
-  const plannedCommittedPoints = plannedStories.reduce((sum, s) => sum + (s.storyPoints ?? 0), 0);
+  const { plannedStories, plannedCommittedPoints } = plannedCommitment(allStories, plannedSprint);
 
   // Sprint-commitment composition drives the dynamic subtitle: a story with a sprint is
   // "pulled" (committed), a post-activation injection is "pending" (ADR-0102), the rest
   // are "proposed" candidates.
   const subtitle = backlogSubtitle(allStories, hasScore);
 
-  // Ranked view: a flat read-only list. With a model, sort by score desc ("score drives
-  // the ranked view"); without one, keep the persisted manual priority order (allStories
-  // is already in priority_rank traversal order). The breadcrumb map lets a ranked row
-  // still name its parent epic, which the epic-group header would otherwise carry.
-  const epicNameOf = new Map<string, string>();
-  backlog.epics.forEach((g) => g.stories.forEach((s) => epicNameOf.set(s.id, g.epic.name)));
-  const rankedStories = hasScore
-    ? [...allStories].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity))
-    : allStories;
+  const { rankedStories, epicNameOf } = rankBacklog(backlog, allStories, hasScore);
 
-  // Grooming filter (issue 1044). When inactive, the display data is the raw
-  // backlog and the drag path renders byte-identical to before. When active, the
-  // epic groups + ranked list are narrowed (remove semantics, ADR-0199) and drag
-  // is suspended.
   const filterActive = filterCtl.active;
-  const totalCount = countStories(backlog);
-  const filtered = filterBacklog(backlog, filterCtl.filters);
-  const filteredMatchCount = filterActive ? filtered.matchCount : totalCount;
-  const filteredRanked = filterActive
-    ? rankedStories.filter((s) => matchesFilters(s, filterCtl.filters))
-    : rankedStories;
+  const { totalCount, filtered, filteredMatchCount, filteredRanked } = applyGroomingFilter(
+    backlog,
+    rankedStories,
+    filterCtl,
+  );
 
   // Label facet options (#2383): the project's full catalog, with counts taken
   // over the loaded stories so a `0` truthfully means "no story here carries it".

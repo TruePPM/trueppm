@@ -3361,6 +3361,10 @@ vi.mock('@dnd-kit/core', async (orig) => {
   const actual = await orig<typeof import('@dnd-kit/core')>();
   return {
     ...actual,
+    // The real overlay renders nothing without a live DndContext, which is replaced here.
+    DragOverlay: ({ children }: { children: ReactNode }) => (
+      <div data-testid="drag-overlay">{children}</div>
+    ),
     DndContext: ({
       children,
       onDragStart,
@@ -4129,5 +4133,32 @@ describe('sprint grouping (608)', () => {
     expect(screen.queryByRole('radio', { name: 'By sprint' })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Phase' })).toBeChecked();
     expect(JSON.parse(localStorage.getItem(STORAGE) ?? '{}')).toMatchObject({ groupBy: 'sprint' });
+  });
+});
+
+// -------------------------------------------------------------------------
+// #3106 — wiring of the rules lifted out of BoardView
+// -------------------------------------------------------------------------
+describe('layout override and drag preview wiring (#3106)', () => {
+  beforeEach(reset2459);
+
+  it('shows the queue for this visit when a phone user presses "Switch to Queue"', async () => {
+    (window.matchMedia as ReturnType<typeof vi.fn>).mockImplementation(makeMq(true));
+    localStorage.setItem('trueppm.board.toolbarPrefs.v1', JSON.stringify({ layout: 'rail' }));
+    mockTasks = [...FIXTURE_TASKS, { ...FIXTURE_TASKS[1], id: 'bl1', status: 'BACKLOG' }];
+    const user = userEvent.setup();
+    renderBoard();
+    expect(screen.getByTestId('mobile-board-scroller')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Switch to Queue' }));
+    expect(screen.queryByTestId('mobile-board-scroller')).not.toBeInTheDocument();
+    (window.matchMedia as ReturnType<typeof vi.fn>).mockImplementation(makeMq(false));
+  });
+
+  it('draws a second copy of the dragged card while the drag is live', () => {
+    renderBoard();
+    const overlay = screen.getByTestId('drag-overlay');
+    expect(overlay).toBeEmptyDOMElement();
+    dragStart(FIXTURE_TASKS[1].id);
+    expect(overlay).toHaveTextContent(FIXTURE_TASKS[1].name);
   });
 });

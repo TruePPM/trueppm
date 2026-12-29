@@ -362,7 +362,12 @@ describe('WebhookEditorModal — event selection', () => {
 
   it('sends the rotated secret when one is typed while editing', () => {
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     fireEvent.change(screen.getByPlaceholderText(/unchanged/), {
       target: { value: `  ${LONG_SECRET}  ` },
@@ -415,7 +420,12 @@ describe('WebhookEditorModal — dismissal', () => {
   it('disables Save until something changes, and guards a dirty dismiss (#2940)', () => {
     const onClose = vi.fn();
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={onClose} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={onClose}
+        onSaved={vi.fn()}
+      />,
     );
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     fireEvent.change(screen.getByPlaceholderText(/hooks\.slack\.com/), {
@@ -473,7 +483,12 @@ describe('WebhookEditorModal — dismissal', () => {
   it('shows the saving label while an edit is in flight', () => {
     h.updatePending = true;
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   });
@@ -484,7 +499,10 @@ describe('WebhookEditorModal — server error surfacing', () => {
     render(<WebhookEditorModal scope={SCOPE} onClose={vi.fn()} onSaved={vi.fn()} />);
     fillValidCreateForm();
     fireEvent.click(screen.getByRole('button', { name: 'Create webhook' }));
-    const [, callbacks] = h.createMutate.mock.calls[0] as [Record<string, unknown>, MutationCallbacks];
+    const [, callbacks] = h.createMutate.mock.calls[0] as [
+      Record<string, unknown>,
+      MutationCallbacks,
+    ];
     act(() => callbacks.onError(err));
   }
 
@@ -510,7 +528,12 @@ describe('WebhookEditorModal — server error surfacing', () => {
 
   it('surfaces an update failure and clears it once the form re-validates', () => {
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     editUrlAndSave();
     const [, callbacks] = h.updateMutate.mock.calls[0] as [
@@ -529,7 +552,12 @@ describe('WebhookEditorModal — server error surfacing', () => {
   it('bridges an update success to onSaved', () => {
     const onSaved = vi.fn();
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={onSaved} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />,
     );
     editUrlAndSave();
     const [, callbacks] = h.updateMutate.mock.calls[0] as [
@@ -545,7 +573,12 @@ describe('WebhookEditorModal — delivery log', () => {
   it('shows a busy placeholder while deliveries load', () => {
     h.deliveries.mockReturnValue({ data: undefined, isLoading: true });
     const { container } = render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
     expect(screen.queryByText('No deliveries yet.')).not.toBeInTheDocument();
@@ -554,7 +587,12 @@ describe('WebhookEditorModal — delivery log', () => {
   it('shows the empty state when the delivery query resolves to nothing', () => {
     h.deliveries.mockReturnValue({ data: undefined, isLoading: false });
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(screen.getByText('No deliveries yet.')).toBeInTheDocument();
   });
@@ -562,7 +600,12 @@ describe('WebhookEditorModal — delivery log', () => {
   it('shows a distinct access-denied state on a 403, not "No deliveries yet" (#4310)', () => {
     h.deliveries.mockReturnValue({ data: undefined, isLoading: false, forbidden: true });
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(
       screen.getByText("You don't have access to this webhook's delivery log."),
@@ -573,7 +616,12 @@ describe('WebhookEditorModal — delivery log', () => {
   it('shows a load-failure state on a non-403 error, not "No deliveries yet"', () => {
     h.deliveries.mockReturnValue({ data: undefined, isLoading: false, isError: true });
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(screen.getByText("Couldn't load deliveries.")).toBeInTheDocument();
     expect(screen.queryByText('No deliveries yet.')).not.toBeInTheDocument();
@@ -600,7 +648,12 @@ describe('WebhookEditorModal — delivery log', () => {
       isLoading: false,
     });
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(screen.getByText('500')).toBeInTheDocument();
     // No HTTP status yet → the raw delivery status is shown instead.
@@ -641,7 +694,9 @@ describe('WebhookEditorModal — signing secret (#2885)', () => {
     });
     selectEvent('task.created');
     declineGeneratedSecret();
-    fireEvent.change(screen.getByPlaceholderText('whsec_…'), { target: { value: 'whsec_hunter2' } });
+    fireEvent.change(screen.getByPlaceholderText('whsec_…'), {
+      target: { value: 'whsec_hunter2' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Create webhook' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('at least 32 characters');
@@ -668,7 +723,9 @@ describe('WebhookEditorModal — signing secret (#2885)', () => {
     expect(
       screen.getByRole('heading', { name: 'Signing secret created — copy it now' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Generated signing secret')).toHaveValue('generated-256-bit-value');
+    expect(screen.getByLabelText('Generated signing secret')).toHaveValue(
+      'generated-256-bit-value',
+    );
     // The shared one-time-reveal primitives, not a hand-rolled copy button (#2205).
     expect(screen.getByRole('button', { name: 'Copy signing secret' })).toBeInTheDocument();
 
@@ -723,8 +780,73 @@ describe('WebhookEditorModal — auto-disable notice (#2884)', () => {
 
   it('shows no notice on a healthy webhook', () => {
     render(
-      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
     );
     expect(screen.queryByText('Deliveries paused automatically')).not.toBeInTheDocument();
+  });
+});
+
+describe('WebhookEditorModal — dirty state and secret field (#3106 characterization)', () => {
+  function renderEdit() {
+    render(
+      <WebhookEditorModal
+        scope={SCOPE}
+        webhook={makeWebhook()}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    return () => screen.getByRole('button', { name: 'Save changes' });
+  }
+
+  it.each([
+    ['the format', () => fireEvent.click(genericFormatButton())],
+    [
+      'the secret',
+      () =>
+        fireEvent.change(screen.getByLabelText('Signing secret'), {
+          target: { value: LONG_SECRET },
+        }),
+    ],
+    ['an added event', () => selectEvent('task.updated')],
+    ['a removed event', () => selectEvent('task.created')],
+    [
+      'a swapped event of equal count',
+      () => {
+        selectEvent('task.created');
+        selectEvent('task.updated');
+      },
+    ],
+  ])('enables Save after changing %s', (_name, change) => {
+    const save = renderEdit();
+    expect(save()).toBeDisabled();
+    change();
+    expect(save()).toBeEnabled();
+  });
+
+  it('labels the secret field as keep-current when editing, with no generate option', () => {
+    renderEdit();
+    expect(screen.getByText('Signing secret (leave blank to keep current)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Signing secret')).toHaveAttribute(
+      'placeholder',
+      '••••••••  (unchanged)',
+    );
+    expect(screen.queryByLabelText(/Generate a secret for me/)).not.toBeInTheDocument();
+  });
+
+  it('hides the create secret input while generating, and asks before discarding the opt-out', () => {
+    const onClose = vi.fn();
+    render(<WebhookEditorModal scope={SCOPE} onClose={onClose} onSaved={vi.fn()} />);
+    expect(screen.queryByLabelText('Signing secret')).not.toBeInTheDocument();
+    declineGeneratedSecret();
+    expect(screen.getByLabelText('Signing secret')).toHaveAttribute('placeholder', 'whsec_…');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toBeInTheDocument();
   });
 });

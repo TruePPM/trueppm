@@ -72,6 +72,26 @@ const DELIVERY_MODE_LABEL: Record<DeliveryMode, string> = {
   milestone: 'Milestone',
 };
 
+/** Names the sprint window behind the bar, and says when the bar overruns it (#2738). */
+function sprintWindowSuffix(task: Task, band: SprintBand | undefined): string {
+  if (!band) return '';
+  let sprint = `, in ${band.name} (${formatAriaDate(band.startDate)} – ${formatAriaDate(band.finishDate)})`;
+  if (task.finish && task.finish > band.finishDate) {
+    sprint += ', finishes after the sprint window';
+  }
+  return sprint;
+}
+
+/**
+ * The canvas marks a redacted task with a hatch and a pointer-only card, and a closed
+ * lane with nothing. Without this a keyboard user presses Enter on either, nothing
+ * opens, and nothing says why.
+ */
+function externalSuffix(task: Task): string {
+  if (task.isExternal) return ', in a project you cannot open';
+  return task.isLaneClosed ? ', a project you cannot open' : '';
+}
+
 /**
  * Canonical aria-label format (rule 69):
  * "{name}, {durationDays} days, starts {start}, finishes {finish}{cp}{mode}{sprint}{kind}{progress}"
@@ -113,24 +133,12 @@ export function buildTaskAriaLabel(task: Task, band?: SprintBand, rowMode?: RowM
   let mode = task.deliveryMode ? `, ${DELIVERY_MODE_LABEL[task.deliveryMode]} delivery` : '';
   // A milestone already says so in `kind` below.
   if (rowMode) mode = rowMode.kind === 'milestone' ? '' : `, ${rowModeSpeech(rowMode)}`;
-  let sprint = '';
-  if (band) {
-    sprint = `, in ${band.name} (${formatAriaDate(band.startDate)} – ${formatAriaDate(band.finishDate)})`;
-    if (task.finish && task.finish > band.finishDate) {
-      sprint += ', finishes after the sprint window';
-    }
-  }
+  const sprint = sprintWindowSuffix(task, band);
   const kind = task.isMilestone ? ', milestone' : task.isSummary ? ', summary' : '';
   const percent = Math.round(task.progress);
-  // The canvas marks a redacted task with a hatch and a pointer-only card, and a closed
-  // lane with nothing. Without this a keyboard user presses Enter on either, nothing
-  // opens, and nothing says why.
-  const external = task.isExternal
-    ? ', in a project you cannot open'
-    : task.isLaneClosed
-      ? ', a project you cannot open'
-      : '';
-  const tail = `${sprint}${kind}${percent > 0 ? `, ${percent}% complete` : ''}${external}`;
+  const external = externalSuffix(task);
+  const progress = percent > 0 ? `, ${percent}% complete` : '';
+  const tail = `${sprint}${kind}${progress}${external}`;
   if (!task.start || !task.finish) {
     return `${task.name}, ${task.duration} days, unscheduled${mode}${tail}`;
   }
@@ -602,7 +610,7 @@ export function ScheduleAriaOverlay({
           break;
         case 'End':
           e.preventDefault();
-          moveTo(tasks[tasks.length - 1]);
+          moveTo(tasks.at(-1));
           break;
         case 'Enter':
           e.preventDefault();
