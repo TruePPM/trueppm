@@ -338,25 +338,19 @@ def _grant_seed_project_membership(project: Project, user: Any, role: Any) -> No
     inside the grace window an offline client relies on. ``source_group`` is
     cleared because a seed grant is a direct grant (see the program-side path).
     """
-    # project-axis-ok: a write path reviving a row on a project being imported
-    revoked = ProjectMembership.objects.filter(project=project, user=user, is_deleted=True).first()
-    if revoked is not None:
-        clear_revocation(revoked)
-        revoked.role = role
-        revoked.source_group = None
-        revoked.save()
-        return
-    ProjectMembership.objects.update_or_create(
-        project=project,
-        user=user,
-        defaults={
-            "role": role,
-            "is_deleted": False,
-            "deleted_version": None,
-            "deleted_at": None,
-            "source_group": None,
-        },
+    # Lock the row whatever its state: a lookup for revoked rows only would miss a
+    # revoke committed before the write, and revive it without ``reinstated_at``.
+    membership, created = ProjectMembership.objects.select_for_update().get_or_create(
+        project=project, user=user, defaults={"role": role}
     )
+    if created:
+        return
+    if membership.is_deleted:
+        clear_revocation(membership)
+    membership.role = role
+    membership.deleted_at = None
+    membership.source_group = None
+    membership.save()
 
 
 class _SeedImporter:
@@ -1510,19 +1504,16 @@ class _SeedImporter:
             # update that touched only `role` would report success and confer nothing
             # (#3410). The restore is recorded, which is also what keeps the weekly
             # program email from resuming by itself (ADR-1738).
-            revoked = ProgramMembership.objects.filter(
-                program=program, user=user, is_deleted=True
-            ).first()
-            if revoked is not None:
-                clear_revocation(revoked)
-                revoked.role = role
-                revoked.save()
-                continue
-            ProgramMembership.objects.update_or_create(
-                program=program,
-                user=user,
-                defaults={"role": role, "is_deleted": False, "deleted_version": None},
+            # Locked whatever its state, so a revoke cannot slip between read and write.
+            membership, created = ProgramMembership.objects.select_for_update().get_or_create(
+                program=program, user=user, defaults={"role": role}
             )
+            if created:
+                continue
+            if membership.is_deleted:
+                clear_revocation(membership)
+            membership.role = role
+            membership.save()
 
     def _grant_project_memberships(self, project: Project, data: dict[str, Any]) -> None:
         """Grant the seed's accounts a ``ProjectMembership`` on this project (#3092).

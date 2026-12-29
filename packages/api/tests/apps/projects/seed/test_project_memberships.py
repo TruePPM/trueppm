@@ -20,6 +20,8 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Project
@@ -227,6 +229,20 @@ def test_re_import_records_a_revoked_project_membership_as_reinstated(owner: Any
     assert revived.deleted_version is None
     assert revived.reinstated_at is not None
     assert ProjectMembership.objects.filter(project=project, user=ada).count() == 1
+
+
+def test_seed_grant_locks_the_row_it_reads_whatever_its_state(owner: Any) -> None:
+    """A lookup for revoked rows only lets a revoke slip in before the write."""
+    program = import_seed(_seed(), owner=owner, create_users=True)
+    project = program.projects.get()
+    ada = User.objects.get(username="mem-ada")
+
+    with CaptureQueriesContext(connection) as queries:
+        _grant_seed_project_membership(project, ada, Role.MEMBER)
+
+    first = next(q["sql"] for q in queries if "access_project_membership" in q["sql"])
+    assert "FOR UPDATE" in first
+    assert "is_deleted" not in first.split("WHERE")[1]
 
 
 # --- the interactive demo's published account (#3925, ADR-1197 D5) -------------
