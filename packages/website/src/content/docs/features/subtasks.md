@@ -1,7 +1,12 @@
 ---
 title: Subtasks
 description: Checklist-style task decomposition that rolls up into the parent task's progress without entering the CPM schedule.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+One behavior on this page ships in 0.5: a summary task's duration shown read-only as **Duration (rolled up)**, with no resize handle on its timeline bar. The current release still offers an editable duration there, and the next recalculation replaces the value.
+:::
 
 Subtasks are a checklist-style decomposition of a single task. They live inside a task's detail drawer, carry their own assignee and status, and roll up into the parent task's progress — but they are **not** independently scheduled. The CPM engine treats the parent task as the scheduling unit; subtasks are the implementer's internal breakdown of how to complete it.
 
@@ -56,7 +61,7 @@ Subtasks appear in board columns by default (they have status and assignee).
 
 Subtasks render as indented child rows under the parent, which becomes a summary task; collapse the parent's chevron to hide them.
 
-A summary task's duration is computed from the rows under it on every schedule recalculation, so a duration set directly on it is replaced. Starting in 0.5, the task drawer and task page will show it read-only as **Duration (rolled up)**.
+A summary task's duration is computed from the rows under it on every schedule recalculation, so a duration set directly on it is replaced. Starting in 0.5, the task drawer and task page will show it read-only as **Duration (rolled up)**, the timeline will offer no resize handle on its bar, and a `#5d` token typed into its name will not be applied.
 
 ## When to use which
 

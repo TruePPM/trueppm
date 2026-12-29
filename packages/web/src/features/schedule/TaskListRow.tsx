@@ -577,13 +577,18 @@ function deleteSelectedOrFocusedRows(authoring: BuildMode, focusedTaskId: string
   }
 }
 
+const SUMMARY_DURATION_IGNORED =
+  'Duration not applied: a summary task’s duration rolls up from its subtasks.';
+
 /** The optional task fields a resolved Name-cell draft contributes to its PATCH. */
 function authoringDraftPatch(
   parse: AuthoringDraftParse,
+  // A summary's duration rolls up from its subtasks, so a written one is overwritten.
+  isSummary: boolean,
 ): Pick<UpdateTaskPayload, 'owners' | 'duration' | 'is_milestone' | 'delivery_mode'> {
   return {
     ...(parse.owners.length > 0 ? { owners: ownerTokensToApiPayload(parse.owners) } : {}),
-    ...(parse.duration !== null ? { duration: parse.duration } : {}),
+    ...(parse.duration !== null && !isSummary ? { duration: parse.duration } : {}),
     ...(parse.isMilestone ? { is_milestone: true } : {}),
     // delivery_mode is sent only when the row did not resolve to a
     // milestone: the two are coupled server-side, so sending both would
@@ -3677,7 +3682,7 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
               id: task.id,
               projectId,
               name,
-              ...authoringDraftPatch(parse),
+              ...authoringDraftPatch(parse, task.isSummary),
               fieldWrite: {
                 field: 'name',
                 label: 'Name',
@@ -3686,6 +3691,10 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
                 fromCell: true,
               },
             });
+            // The token is already gone from the name, so say it did not take.
+            if (task.isSummary && parse.duration !== null && !parse.isMilestone) {
+              toast.info(SUMMARY_DURATION_IGNORED);
+            }
             // `parent` and `predecessors` are NOT writable on the task serializer —
             // `parent_id` is explicitly read-only and the only dependency field is a
             // read-only `predecessor_count`. Sending them on the PATCH would be

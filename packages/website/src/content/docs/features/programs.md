@@ -12,6 +12,8 @@ stops affecting the schedule.
 
 The **Lowest health** and **Next milestone** lines on an overview with no KPIs enabled also ship in 0.5. In the current release that overview shows only the program health and the configure link.
 
+The **Milestone health**, **Baseline variance**, **Schedule variance**, **Critical tasks**, **At-risk tasks** and **Risk score** lines on the new overview ship in 0.5.
+
 Pulling several backlog items at once also ships in 0.5. The current release pulls one item at a time.
 :::
 
