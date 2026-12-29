@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import get_object_or_404
@@ -72,6 +72,7 @@ from trueppm_api.apps.teams.services import (
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_serializer(component_name="SignalPair")
 class _SignalPairSerializer(serializers.Serializer[Any]):
     audience = serializers.ChoiceField(choices=SignalAudience.choices)
     ceiling = serializers.ChoiceField(choices=SignalAudience.choices)
@@ -140,6 +141,7 @@ class RaiseCeilingSerializer(serializers.Serializer[Any]):
     ceiling = serializers.ChoiceField(choices=SignalAudience.choices)
 
 
+@extend_schema_serializer(component_name="CeilingVote")
 class CeilingVoteRequestSerializer(serializers.Serializer[Any]):
     """POST body — cast or change a vote on a ceiling-raise proposal."""
 

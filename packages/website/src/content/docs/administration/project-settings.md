@@ -434,7 +434,7 @@ the stale-task threshold above.
 
 The **Lifecycle** page handles a project's end-of-life:
 
-- **Archive / unarchive** — take a project out of active rotation without deleting it.
+- **Archive / unarchive** — take a project out of active rotation without deleting it. From 0.5 an API token will not be able to archive a project that [holds a commitment](/administration/rbac/#health-report-and-commitment-date).
 - **Transfer ownership** — hand the Project Admin (owner) role to another member.
 - **Delete** — remove the project (Project Admin only). Deleting also removes the project's
   tasks, sprints, risks, and baselines, and the project stops resolving at its URL.

@@ -1065,6 +1065,41 @@ ending in `_<number>`, so the published names no longer move with route order.
 | Wire behavior | unchanged |
 | Migration | regenerate the client and update calls to the four renamed methods |
 
+### Generated type names frozen (#4664)
+
+**This is a pre-GA rename of generated type names, not a scheduled deprecation.** The
+names of some schema components came from Python class names, so a refactor that never
+touched the wire could rename a type in a client generated from the schema. From 0.5
+those names are explicit. 55 components change name:
+
+- **A doubled suffix is dropped.** `<Name>RequestRequest` becomes `<Name>Request` for:
+  `AgentControl`, `Allocation`, `ApplySeed`, `BacklogItemPull`, `BulkFields`, `CeilingVote`, `DeleteUntouchedSeeded`, `MentionGroupAddMember`, `MentionGroupRemoveMember`, `NotificationPreferencePreset`, `PasswordReset`, `ProgramMentionGroupAddMember`, `ProgramMentionGroupRemoveMember`, `PromoteToMilestone`, `PurgeRun`, `SeedImport`, `SprintClose`, `SyncUpload`, `TaskCustomFieldValueWrite`, `TaskGroup`, `TaskLabelAttach`, `TaskReparent`, `TaskSplit`, `TaskUngroup`, `TimesheetReturn`.
+- **A leading underscore is dropped** from: `_ActiveSprintCardSprint`, `_ActiveSprintCardVelocity`, `_BlockedUserRef`, `_BlockingTaskRef`, `_CookieRefreshResponse`, `_FlowDataIntegrity`, `_FlowPercentiles`, `_LoginResponse`, `_MentionAuthorMini`, `_MentionGroupMember`, `_OverlayInputRequest`, `_OverlayInputRoleEnum`, `_PeopleLoadCell`, `_PeopleLoadCellReasonEnum`, `_PeopleLoadPerson`, `_PeopleLoadScope`, `_PeopleLoadWindow`, `_SignalPair`, `_TeamUserSummary`, `_UserSummary`, `_UserSummaryRequest`.
+  `_LoginRequestRequest` becomes `LoginRequest`.
+- **An enum published twice keeps one name:**
+
+| Was | Now |
+|---|---|
+| `MinProficiencyEnum` | `ProficiencyEnum` |
+| `PolicyAppliedEnum` | `TaskDurationChangePercentPolicyEnum` |
+| `ProgramHealthEnum` | `ScheduleHealthEnum` |
+| `PublicStatusUpdateShareRagEnum` | `StatusUpdateRagEnum` |
+| `RiskSlipPropagationEnum` | `SlipPropagationEnum` |
+| `RollupAggregationPolicyEnum` | `AggregationPolicyEnum` |
+| `UnitEnum` | `DurationUnitEnum` |
+| `ValueEnum` | `PointsEnum` |
+
+Paths, methods, field names and values are unchanged, so a client that calls the API
+directly sees no difference. No window applies: publishing both names would keep the
+instability that is the defect. Every enum name is now pinned, and a schema test fails
+on a new unpinned enum, a repeated vocabulary or a leaked class name.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Wire behavior | unchanged |
+| Migration | regenerate the client and update references to the renamed types |
+
 ### `RoleEnum` replaced by `RoleOrdinal`
 
 **This is a pre-GA break with no deprecation window, not a scheduled

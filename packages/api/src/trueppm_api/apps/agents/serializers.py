@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from trueppm_api.apps.agents.models import (
@@ -183,6 +183,7 @@ class AgentDetailSerializer(AgentSerializer):
     recent_actions = AgentActionSummarySerializer(many=True)
 
 
+@extend_schema_serializer(component_name="AgentControl")
 class AgentControlRequestSerializer(serializers.Serializer[Any]):
     """Body of pause / resume / revoke."""
 

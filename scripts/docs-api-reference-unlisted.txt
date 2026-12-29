@@ -105,7 +105,6 @@ POST /api/v1/programs/{program_pk}/webhooks/{id}/test/
 GET /api/v1/project-templates/publish-preview/
 POST /api/v1/projects/import/msproject/
 GET /api/v1/projects/trash/
-POST /api/v1/projects/{id}/archive/
 GET /api/v1/projects/{id}/attention/
 GET /api/v1/projects/{id}/blocked/
 GET /api/v1/projects/{id}/board-config/

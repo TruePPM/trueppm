@@ -135,8 +135,14 @@ reject responses. It is recorded when the decision is made and never recomputed:
 
 - `team`: the decider was the team's Scrum Master or Product Owner.
 - `admin_override`: a project Admin or Owner who was neither.
-- `null`: not known. The row is undecided, the system closed it, or it was decided before
-  this was recorded. Do not read `null` as either of the others.
+- `null`: not known. The row is undecided, the system closed it, it was decided before
+  this was recorded, or a sprint close rejected it for someone who could no longer decide
+  scope (below). Do not read `null` as either of the others.
+
+A row rejected by closing the sprint with `pending_disposition: "reject"` carries
+`decided_by_name`, `decided_at` and the `decision_reason` "Rejected when the sprint
+closed." Its `decided_via` is read when the close runs, and is `null` if nobody asked for
+the close or that person could no longer decide scope by then.
 
 The `sprint.scope_changed` webhook payload does not carry it.
 
@@ -179,7 +185,7 @@ routes above, for an Admin and up or the team's Scrum Master or Product Owner. T
   "at_risk": [{
     "task_id": "…", "task_name": "Build importer", "finish": "2026-01-21",
     "working_days_after_sprint_end": 3,
-    "cause": "Driven by 'Schema review' (FS link): 2026-01-20.",
+    "cause": "Driven by 'Schema review' (finish-to-start link): 2026-01-20.",
     "derivation_ref": {"task_id": "…", "quantity": "early_finish"}
   }],
   "open_scope_change_count": 1,

@@ -2704,10 +2704,10 @@ class IsNotTokenForCommitment(IsNotTokenForHealthReport):
     taking a baseline decision refuse a token whole, and a program create or update
     refuses one whose body carries ``target_date``; every other program field stays open.
 
-    A write that moves the date only in some states (deleting the active baseline,
-    moving a project that is measured against its program's date, deleting a project
-    that holds a commitment) cannot be judged from the route, so its handler calls
-    :func:`refuse_token_commitment_move` or :func:`refuse_token_committed_delete`.
+    A write that is refused only in some states (deleting the active baseline, or
+    deleting, archiving or moving a project that holds a commitment) cannot be judged
+    from the route, so its handler calls :func:`refuse_token_commitment_move` or one of
+    the ``refuse_token_committed_*`` functions.
     """
 
     message = (
@@ -2726,6 +2726,27 @@ class IsNotTokenForCommittedDelete(IsNotTokenForCommitment):
         "date, or its program's target date) requires a person, not an API token."
     )
     audit_why = "token cannot delete a project that holds a commitment"
+
+
+class IsNotTokenForCommittedMove(IsNotTokenForCommitment):
+    """The same refusal, worded for taking a committed project out of its program (ADR-1464)."""
+
+    message = (
+        "Moving a project that holds a commitment (an active baseline, a commitment "
+        "date, or its program's target date) out of its program requires a person, not "
+        "an API token."
+    )
+    audit_why = "token cannot move a project that holds a commitment out of its program"
+
+
+class IsNotTokenForCommittedArchive(IsNotTokenForCommitment):
+    """The same refusal, worded for archiving a committed project (ADR-1464)."""
+
+    message = (
+        "Archiving a project that holds a commitment (an active baseline, a commitment "
+        "date, or its program's target date) requires a person, not an API token."
+    )
+    audit_why = "token cannot archive a project that holds a commitment"
 
 
 def refuse_token_commitment_move(request: Request, view: APIView) -> None:
@@ -2747,13 +2768,43 @@ def refuse_token_committed_delete(request: Request, view: APIView, projects: Que
     commitment filed meanwhile cannot slip in between. A person passes untouched and
     costs no query.
     """
+    _refuse_token_if_committed(IsNotTokenForCommittedDelete(), request, view, projects)
+
+
+def refuse_token_committed_move(request: Request, view: APIView, projects: QuerySet[Any]) -> None:
+    """Refuse a token about to take ``projects`` out of their program if one is committed.
+
+    The moved project keeps its date and its band, but the program it leaves no longer
+    counts it, so the program's worst-child band could read on track with the late
+    project gone (ADR-1464). Same locks and same caller duty as
+    :func:`refuse_token_committed_delete`.
+    """
+    _refuse_token_if_committed(IsNotTokenForCommittedMove(), request, view, projects)
+
+
+def refuse_token_committed_archive(
+    request: Request, view: APIView, projects: QuerySet[Any]
+) -> None:
+    """Refuse a token about to archive ``projects`` when one of them is committed.
+
+    No band changes, but an archived project leaves its members' My Work health list,
+    so a critical one would drop out of sight (ADR-1464). Same locks and same caller
+    duty as :func:`refuse_token_committed_delete`.
+    """
+    _refuse_token_if_committed(IsNotTokenForCommittedArchive(), request, view, projects)
+
+
+def _refuse_token_if_committed(
+    guard: IsNotTokenForCommitment, request: Request, view: APIView, projects: QuerySet[Any]
+) -> None:
+    """Raise ``guard`` when a token's write reaches a committed project, judged locked."""
     from trueppm_api.apps.projects.health_band import projects_hold_commitment
     from trueppm_api.apps.projects.models import ApiToken
 
     if isinstance(getattr(request, "auth", None), ApiToken) and projects_hold_commitment(
         projects, lock=True
     ):
-        _raise_if_token(IsNotTokenForCommittedDelete(), request, view)
+        _raise_if_token(guard, request, view)
 
 
 def _raise_if_token(guard: IsNotTokenForCommitment, request: Request, view: APIView) -> None:

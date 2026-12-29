@@ -415,6 +415,7 @@ LEAD_EMAIL_HELP_TEXT = (
 )
 
 
+@extend_schema_serializer(component_name="UserSummary")
 class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
     """Compact user summary: id, username and, where permitted, email."""
 
@@ -617,6 +618,7 @@ class AppliedCalendarsSerializer(serializers.Serializer[Any]):
     applied = AppliedCalendarSerializer(many=True)
 
 
+@extend_schema_serializer(component_name="OverlayInput")
 class _OverlayInputSerializer(serializers.Serializer[Any]):
     calendar_id = serializers.UUIDField()
     role = serializers.ChoiceField(
@@ -3051,6 +3053,7 @@ class ProgramImportJobSerializer(serializers.ModelSerializer[ProgramImportJob]):
         read_only_fields = fields
 
 
+@extend_schema_serializer(component_name="SeedImport")
 class SeedImportRequestSerializer(serializers.Serializer[Any]):
     """The two consent fields on ``POST /programs/import/`` (ADR-0726 §1).
 
@@ -9606,7 +9609,7 @@ class SprintDurationChangeEventSerializer(serializers.Serializer[Any]):
     # renders the "% recalculated" line only then.
     percent_complete_after = serializers.FloatField(read_only=True, allow_null=True)
     # ChoiceField, not CharField: the sibling per-task component publishes
-    # PolicyAppliedEnum for the same underlying field, and an SDK that got a bare
+    # TaskDurationChangePercentPolicyEnum for the same underlying field, and an SDK that got a bare
     # `string` from one endpoint and an enum from the other would have to hand-write
     # the union back. Reuses the existing enum component rather than minting a second.
     policy_applied = serializers.ChoiceField(
@@ -13748,6 +13751,7 @@ class SprintCapacitySerializer(serializers.Serializer[dict[str, Any]]):
     definitions = definitions_field_by_field("SprintCapacityDefinitions", SPRINT_CAPACITY_DEFINED)
 
 
+@extend_schema_serializer(component_name="BlockedUserRef")
 class _BlockedUserRefSerializer(serializers.Serializer[dict[str, Any]]):
     """``{id, username}`` reference used by the blocked-task roll-ups (#1134, #3652)."""
 
@@ -13755,6 +13759,7 @@ class _BlockedUserRefSerializer(serializers.Serializer[dict[str, Any]]):
     username = serializers.CharField(read_only=True)
 
 
+@extend_schema_serializer(component_name="BlockingTaskRef")
 class _BlockingTaskRefSerializer(serializers.Serializer[dict[str, Any]]):
     """Soft ``blocking_task`` link used by the blocked-task roll-ups (#1134, #3652)."""
 
@@ -13895,8 +13900,9 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "The capacity the decider acted in, stored when they decided: `team` (Scrum "
             "Master or Product Owner) or `admin_override` (Admin or Owner holding neither). "
-            "Null means not known: undecided, closed by the system, or decided before this "
-            "was recorded. Never read null as either kind."
+            "Null means not known: undecided, closed by the system, decided before this "
+            "was recorded, or rejected at sprint close by a person who could no longer "
+            "decide scope when the close ran. Never read null as either kind."
         ),
     )
     decision_reason = serializers.CharField(read_only=True)
@@ -14262,6 +14268,7 @@ def is_phase_task(task: Any) -> bool:
     return not task.is_subtask and task_descendants(task).filter(is_subtask=False).exists()
 
 
+@extend_schema_serializer(component_name="SprintClose")
 class SprintCloseRequestSerializer(serializers.Serializer[dict[str, Any]]):
     """Validate the body for ``POST /api/sprints/{id}/close/``."""
 
@@ -14430,8 +14437,9 @@ class SprintScopeChangeSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "The capacity the decider acted in, stored when they decided: `team` (Scrum "
             "Master or Product Owner) or `admin_override` (Admin or Owner holding neither). "
-            "Null means not known: undecided, closed by the system, or decided before this "
-            "was recorded. Never read null as either kind."
+            "Null means not known: undecided, closed by the system, decided before this "
+            "was recorded, or rejected at sprint close by a person who could no longer "
+            "decide scope when the close ran. Never read null as either kind."
         ),
     )
 
@@ -14556,6 +14564,7 @@ class ProjectVelocitySerializer(serializers.Serializer[dict[str, Any]]):
 ProjectVelocitySerializer._declared_fields["_provenance"] = AnswerProvenanceSerializer()
 
 
+@extend_schema_serializer(component_name="PromoteToMilestone")
 class PromoteToMilestoneRequestSerializer(serializers.Serializer[dict[str, Any]]):
     """Validate the body for ``POST /api/sprints/{id}/promote-to-milestone/``.
 
@@ -14982,6 +14991,7 @@ class SprintForecastSerializer(serializers.Serializer[dict[str, Any]]):
     horizon_saturated = serializers.BooleanField(allow_null=True)
 
 
+@extend_schema_serializer(component_name="FlowPercentiles")
 class _FlowPercentilesSerializer(serializers.Serializer[dict[str, Any]]):
     """P50/P80/P95 day-count distribution for cycle or lead time (ADR-0130 D1).
 
@@ -14994,6 +15004,7 @@ class _FlowPercentilesSerializer(serializers.Serializer[dict[str, Any]]):
     p95 = serializers.IntegerField(allow_null=True)
 
 
+@extend_schema_serializer(component_name="FlowDataIntegrity")
 class _FlowDataIntegritySerializer(serializers.Serializer[dict[str, Any]]):
     """Aggregate-only advisory counts so a consumer can caveat the metrics (D1).
 
@@ -15557,6 +15568,7 @@ class MeWorkActiveSprintSerializer(serializers.Serializer[Any]):
         return max(0, int((obj.finish_date - today).days))
 
 
+@extend_schema_serializer(component_name="ActiveSprintCardSprint")
 class _ActiveSprintCardSprintSerializer(serializers.Serializer[Any]):
     """Burndown snapshot block nested in each ``/me/active-sprints/`` card (#230)."""
 
@@ -15573,6 +15585,7 @@ class _ActiveSprintCardSprintSerializer(serializers.Serializer[Any]):
     trend_pts = serializers.IntegerField()
 
 
+@extend_schema_serializer(component_name="ActiveSprintCardVelocity")
 class _ActiveSprintCardVelocitySerializer(serializers.Serializer[Any]):
     """Rolling-velocity forecast block nested in each ``/me/active-sprints/`` card.
 
@@ -16407,6 +16420,7 @@ MAX_NOTE_BODY_CHARS = 10_000
 NOTE_EDIT_WINDOW_SECONDS = 15 * 60
 
 
+@extend_schema_serializer(component_name="MentionAuthorMini")
 class _MentionAuthorMiniSerializer(serializers.Serializer[Any]):
     """Inline read-only user summary used across attachment + comment serializers."""
 

@@ -294,6 +294,7 @@ class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-
         fields = ["id", "username", "email"]
 
 
+@extend_schema_serializer(component_name="MentionGroupMember")
 class _MentionGroupMemberSerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
     """Member payload for a user-defined @mention group — NO email (#4578, security).
 

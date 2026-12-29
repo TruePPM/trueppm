@@ -241,7 +241,8 @@ def test_rows_carry_the_servers_cause_and_derivation_ref(
 
     assert row["derivation_ref"] == {"task_id": str(b.pk), "quantity": "early_finish"}
     assert row["cause"] == (
-        "Driven by 'A' (FS link): 2026-03-09. Then 2 working day(s) of work from its start."
+        "Driven by 'A' (finish-to-start link): 2026-03-09. "
+        "Then 2 working day(s) of work from its start."
     )
 
 
@@ -379,7 +380,8 @@ def test_summary_covers_every_row_not_just_the_page(project: Project, baseline: 
     # The top slip carries its provenance on every page, not only where its row is.
     assert second["top_slip"]["task_name"] == "Worst"
     assert second["top_slip"]["cause"] == (
-        "Driven by 'Feeder' (FS link): 2026-03-16. Then 1 working day(s) of work from its start."
+        "Driven by 'Feeder' (finish-to-start link): 2026-03-16. "
+        "Then 1 working day(s) of work from its start."
     )
     assert second["top_slip"]["derivation_ref"] == {
         "task_id": str(worst.pk),

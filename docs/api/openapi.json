@@ -2117,17 +2117,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         }
                     }
@@ -2266,17 +2266,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         }
                     }
@@ -2415,17 +2415,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/AgentControlRequestRequest"
+                                "$ref": "#/components/schemas/AgentControlRequest"
                             }
                         }
                     }
@@ -2769,17 +2769,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AllocationRequestRequest"
+                                "$ref": "#/components/schemas/AllocationRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/AllocationRequestRequest"
+                                "$ref": "#/components/schemas/AllocationRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/AllocationRequestRequest"
+                                "$ref": "#/components/schemas/AllocationRequest"
                             }
                         }
                     },
@@ -3639,17 +3639,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PasswordResetRequestRequest"
+                                "$ref": "#/components/schemas/PasswordResetRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/PasswordResetRequestRequest"
+                                "$ref": "#/components/schemas/PasswordResetRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PasswordResetRequestRequest"
+                                "$ref": "#/components/schemas/PasswordResetRequest"
                             }
                         }
                     },
@@ -3809,17 +3809,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/_LoginRequestRequest"
+                                "$ref": "#/components/schemas/LoginRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/_LoginRequestRequest"
+                                "$ref": "#/components/schemas/LoginRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/_LoginRequestRequest"
+                                "$ref": "#/components/schemas/LoginRequest"
                             }
                         }
                     },
@@ -3830,7 +3830,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/_LoginResponse"
+                                    "$ref": "#/components/schemas/LoginResponse"
                                 }
                             }
                         },
@@ -3922,7 +3922,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/_CookieRefreshResponse"
+                                    "$ref": "#/components/schemas/CookieRefreshResponse"
                                 }
                             }
                         },
@@ -8469,17 +8469,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PurgeRunRequestRequest"
+                                "$ref": "#/components/schemas/PurgeRunRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/PurgeRunRequestRequest"
+                                "$ref": "#/components/schemas/PurgeRunRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PurgeRunRequestRequest"
+                                "$ref": "#/components/schemas/PurgeRunRequest"
                             }
                         }
                     }
@@ -11598,17 +11598,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/NotificationPreferencePresetRequestRequest"
+                                "$ref": "#/components/schemas/NotificationPreferencePresetRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/NotificationPreferencePresetRequestRequest"
+                                "$ref": "#/components/schemas/NotificationPreferencePresetRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/NotificationPreferencePresetRequestRequest"
+                                "$ref": "#/components/schemas/NotificationPreferencePresetRequest"
                             }
                         }
                     },
@@ -13188,17 +13188,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TimesheetReturnRequestRequest"
+                                "$ref": "#/components/schemas/TimesheetReturnRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TimesheetReturnRequestRequest"
+                                "$ref": "#/components/schemas/TimesheetReturnRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TimesheetReturnRequestRequest"
+                                "$ref": "#/components/schemas/TimesheetReturnRequest"
                             }
                         }
                     },
@@ -16110,17 +16110,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkFieldsRequestRequest"
+                                "$ref": "#/components/schemas/BulkFieldsRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkFieldsRequestRequest"
+                                "$ref": "#/components/schemas/BulkFieldsRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkFieldsRequestRequest"
+                                "$ref": "#/components/schemas/BulkFieldsRequest"
                             }
                         }
                     },
@@ -21090,17 +21090,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BacklogItemPullRequestRequest"
+                                "$ref": "#/components/schemas/BacklogItemPullRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/BacklogItemPullRequestRequest"
+                                "$ref": "#/components/schemas/BacklogItemPullRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/BacklogItemPullRequestRequest"
+                                "$ref": "#/components/schemas/BacklogItemPullRequest"
                             }
                         }
                     },
@@ -25255,17 +25255,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProgramMentionGroupAddMemberRequestRequest"
+                                "$ref": "#/components/schemas/ProgramMentionGroupAddMemberRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProgramMentionGroupAddMemberRequestRequest"
+                                "$ref": "#/components/schemas/ProgramMentionGroupAddMemberRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProgramMentionGroupAddMemberRequestRequest"
+                                "$ref": "#/components/schemas/ProgramMentionGroupAddMemberRequest"
                             }
                         }
                     },
@@ -25537,17 +25537,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProgramMentionGroupRemoveMemberRequestRequest"
+                                "$ref": "#/components/schemas/ProgramMentionGroupRemoveMemberRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProgramMentionGroupRemoveMemberRequestRequest"
+                                "$ref": "#/components/schemas/ProgramMentionGroupRemoveMemberRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProgramMentionGroupRemoveMemberRequestRequest"
+                                "$ref": "#/components/schemas/ProgramMentionGroupRemoveMemberRequest"
                             }
                         }
                     },
@@ -26967,17 +26967,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkFieldsRequestRequest"
+                                "$ref": "#/components/schemas/BulkFieldsRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkFieldsRequestRequest"
+                                "$ref": "#/components/schemas/BulkFieldsRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkFieldsRequestRequest"
+                                "$ref": "#/components/schemas/BulkFieldsRequest"
                             }
                         }
                     },
@@ -27254,17 +27254,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SeedImportRequestRequest"
+                                "$ref": "#/components/schemas/SeedImportRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/SeedImportRequestRequest"
+                                "$ref": "#/components/schemas/SeedImportRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/SeedImportRequestRequest"
+                                "$ref": "#/components/schemas/SeedImportRequest"
                             }
                         }
                     }
@@ -30547,7 +30547,7 @@
         "/api/v1/projects/{id}/archive/": {
             "post": {
                 "operationId": "v1_projects_archive_create",
-                "description": "Mark the project as archived (read-only) (#530).\n\nIdempotent — archiving an already-archived project succeeds with the\nexisting ``archived_at`` / ``archived_by`` values preserved. Owner only.\nBroadcasts ``project_archived`` so connected clients flip their UI to\nread-only without a manual refresh.",
+                "description": "Mark the project as archived (read-only) (#530).\n\nIdempotent — archiving an already-archived project succeeds with the\nexisting ``archived_at`` / ``archived_by`` values preserved. Owner only.\nAn API token gets a 403 when the project holds a commitment (an active\nbaseline, a commitment date, or its program's target date): archiving hides\nthe project from the My Work health list, so it takes a person (ADR-1464).\nBroadcasts ``project_archived`` so connected clients flip their UI to\nread-only without a manual refresh.",
                 "summary": "Archive a project",
                 "parameters": [
                     {
@@ -37544,17 +37544,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SyncUploadRequestRequest"
+                                "$ref": "#/components/schemas/SyncUploadRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/SyncUploadRequestRequest"
+                                "$ref": "#/components/schemas/SyncUploadRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/SyncUploadRequestRequest"
+                                "$ref": "#/components/schemas/SyncUploadRequest"
                             }
                         }
                     },
@@ -38206,17 +38206,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskReparentRequestRequest"
+                                "$ref": "#/components/schemas/TaskReparentRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskReparentRequestRequest"
+                                "$ref": "#/components/schemas/TaskReparentRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskReparentRequestRequest"
+                                "$ref": "#/components/schemas/TaskReparentRequest"
                             }
                         }
                     },
@@ -38715,17 +38715,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskGroupRequestRequest"
+                                "$ref": "#/components/schemas/TaskGroupRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskGroupRequestRequest"
+                                "$ref": "#/components/schemas/TaskGroupRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskGroupRequestRequest"
+                                "$ref": "#/components/schemas/TaskGroupRequest"
                             }
                         }
                     },
@@ -39034,17 +39034,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskUngroupRequestRequest"
+                                "$ref": "#/components/schemas/TaskUngroupRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskUngroupRequestRequest"
+                                "$ref": "#/components/schemas/TaskUngroupRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskUngroupRequestRequest"
+                                "$ref": "#/components/schemas/TaskUngroupRequest"
                             }
                         }
                     },
@@ -40226,17 +40226,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ApplySeedRequestRequest"
+                                "$ref": "#/components/schemas/ApplySeedRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ApplySeedRequestRequest"
+                                "$ref": "#/components/schemas/ApplySeedRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ApplySeedRequestRequest"
+                                "$ref": "#/components/schemas/ApplySeedRequest"
                             }
                         }
                     },
@@ -48425,17 +48425,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/MentionGroupAddMemberRequestRequest"
+                                "$ref": "#/components/schemas/MentionGroupAddMemberRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/MentionGroupAddMemberRequestRequest"
+                                "$ref": "#/components/schemas/MentionGroupAddMemberRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/MentionGroupAddMemberRequestRequest"
+                                "$ref": "#/components/schemas/MentionGroupAddMemberRequest"
                             }
                         }
                     },
@@ -48707,17 +48707,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/MentionGroupRemoveMemberRequestRequest"
+                                "$ref": "#/components/schemas/MentionGroupRemoveMemberRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/MentionGroupRemoveMemberRequestRequest"
+                                "$ref": "#/components/schemas/MentionGroupRemoveMemberRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/MentionGroupRemoveMemberRequestRequest"
+                                "$ref": "#/components/schemas/MentionGroupRemoveMemberRequest"
                             }
                         }
                     },
@@ -52047,17 +52047,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/CeilingVoteRequestRequest"
+                                "$ref": "#/components/schemas/CeilingVoteRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/CeilingVoteRequestRequest"
+                                "$ref": "#/components/schemas/CeilingVoteRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/CeilingVoteRequestRequest"
+                                "$ref": "#/components/schemas/CeilingVoteRequest"
                             }
                         }
                     },
@@ -56055,17 +56055,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskCustomFieldValueWriteRequestRequest"
+                                "$ref": "#/components/schemas/TaskCustomFieldValueWriteRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskCustomFieldValueWriteRequestRequest"
+                                "$ref": "#/components/schemas/TaskCustomFieldValueWriteRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskCustomFieldValueWriteRequestRequest"
+                                "$ref": "#/components/schemas/TaskCustomFieldValueWriteRequest"
                             }
                         }
                     },
@@ -56458,17 +56458,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskLabelAttachRequestRequest"
+                                "$ref": "#/components/schemas/TaskLabelAttachRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskLabelAttachRequestRequest"
+                                "$ref": "#/components/schemas/TaskLabelAttachRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskLabelAttachRequestRequest"
+                                "$ref": "#/components/schemas/TaskLabelAttachRequest"
                             }
                         }
                     },
@@ -67297,17 +67297,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SprintCloseRequestRequest"
+                                "$ref": "#/components/schemas/SprintCloseRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/SprintCloseRequestRequest"
+                                "$ref": "#/components/schemas/SprintCloseRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/SprintCloseRequestRequest"
+                                "$ref": "#/components/schemas/SprintCloseRequest"
                             }
                         }
                     }
@@ -68089,17 +68089,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PromoteToMilestoneRequestRequest"
+                                "$ref": "#/components/schemas/PromoteToMilestoneRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/PromoteToMilestoneRequestRequest"
+                                "$ref": "#/components/schemas/PromoteToMilestoneRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PromoteToMilestoneRequestRequest"
+                                "$ref": "#/components/schemas/PromoteToMilestoneRequest"
                             }
                         }
                     }
@@ -74976,17 +74976,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskSplitRequestRequest"
+                                "$ref": "#/components/schemas/TaskSplitRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskSplitRequestRequest"
+                                "$ref": "#/components/schemas/TaskSplitRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TaskSplitRequestRequest"
+                                "$ref": "#/components/schemas/TaskSplitRequest"
                             }
                         }
                     }
@@ -75702,17 +75702,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/DeleteUntouchedSeededRequestRequest"
+                                "$ref": "#/components/schemas/DeleteUntouchedSeededRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/DeleteUntouchedSeededRequestRequest"
+                                "$ref": "#/components/schemas/DeleteUntouchedSeededRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/DeleteUntouchedSeededRequestRequest"
+                                "$ref": "#/components/schemas/DeleteUntouchedSeededRequest"
                             }
                         }
                     },
@@ -83688,6 +83688,92 @@
                 "description": "* `minted` - Minted\n* `revoked` - Revoked\n* `used` - Used",
                 "x-trueppm-enum": "open"
             },
+            "ActiveSprintCardSprint": {
+                "type": "object",
+                "description": "Burndown snapshot block nested in each ``/me/active-sprints/`` card (#230).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "short_id_display": {
+                        "type": "string"
+                    },
+                    "qualified_id": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "finish_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "day": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "remaining_points": {
+                        "type": "integer"
+                    },
+                    "committed_points": {
+                        "type": "integer"
+                    },
+                    "trend_pts": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "committed_points",
+                    "day",
+                    "finish_date",
+                    "id",
+                    "name",
+                    "qualified_id",
+                    "remaining_points",
+                    "short_id_display",
+                    "start_date",
+                    "total",
+                    "trend_pts"
+                ]
+            },
+            "ActiveSprintCardVelocity": {
+                "type": "object",
+                "description": "Rolling-velocity forecast block nested in each ``/me/active-sprints/`` card.\n\nThe three point figures are nulled — not withheld — when the caller is below\nthe project's velocity audience (ADR-0104 §2.1, #2895); ``velocity_suppressed``\nis what distinguishes that from a team with no closed sprints yet.",
+                "properties": {
+                    "rolling_avg_points": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "forecast_range_low": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "forecast_range_high": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "velocity_suppressed": {
+                        "type": "boolean",
+                        "description": "True when the ADR-0104 velocity gate stripped this project's point figures for the caller. False when the nulls mean 'no velocity data yet' instead."
+                    }
+                },
+                "required": [
+                    "forecast_range_high",
+                    "forecast_range_low",
+                    "rolling_avg_points",
+                    "velocity_suppressed"
+                ]
+            },
             "ActiveTimer": {
                 "type": "object",
                 "description": "Read serializer for the running timer (``GET /me/timer/`` active branch).\n\n``elapsed_seconds`` and ``stale`` are server-computed from the authoritative\n``started_at`` clock so every device agrees regardless of when it last polled.\n``stale`` flips once elapsed exceeds the ceiling, prompting the UI rather than\nsilently logging a weekend (ADR-0185 §2).",
@@ -84114,7 +84200,7 @@
                     "record_count"
                 ]
             },
-            "AgentControlRequestRequest": {
+            "AgentControlRequest": {
                 "type": "object",
                 "description": "Body of pause / resume / revoke.",
                 "properties": {
@@ -84508,7 +84594,7 @@
                     "verdict"
                 ]
             },
-            "AllocationRequestRequest": {
+            "AllocationRequest": {
                 "type": "object",
                 "description": "A proposed booking of one person on one project.",
                 "properties": {
@@ -84946,7 +85032,7 @@
                     "overlays": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_OverlayInputRequest"
+                            "$ref": "#/components/schemas/OverlayInputRequest"
                         }
                     }
                 },
@@ -84954,7 +85040,7 @@
                     "overlays"
                 ]
             },
-            "ApplySeedRequestRequest": {
+            "ApplySeedRequest": {
                 "type": "object",
                 "description": "``POST …/views/apply-seed/``: preview (``dry_run``, the default) or apply.",
                 "properties": {
@@ -85522,7 +85608,7 @@
                     "task_id"
                 ]
             },
-            "BacklogItemPullRequestRequest": {
+            "BacklogItemPullRequest": {
                 "type": "object",
                 "properties": {
                     "project_id": {
@@ -86409,7 +86495,7 @@
                     "assignee": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_BlockedUserRef"
+                                "$ref": "#/components/schemas/BlockedUserRef"
                             }
                         ],
                         "readOnly": true,
@@ -86434,7 +86520,7 @@
                     "blocked_by": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_BlockedUserRef"
+                                "$ref": "#/components/schemas/BlockedUserRef"
                             }
                         ],
                         "readOnly": true,
@@ -86443,7 +86529,7 @@
                     "blocking_task": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_BlockingTaskRef"
+                                "$ref": "#/components/schemas/BlockingTaskRef"
                             }
                         ],
                         "readOnly": true,
@@ -86461,6 +86547,24 @@
                     "task_qualified_id",
                     "task_short_id",
                     "title"
+                ]
+            },
+            "BlockedUserRef": {
+                "type": "object",
+                "description": "``{id, username}`` reference used by the blocked-task roll-ups (#1134, #3652).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "username": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "username"
                 ]
             },
             "BlockerTypeEnum": {
@@ -86493,6 +86597,35 @@
                         "type": "string",
                         "readOnly": true,
                         "description": "The task's citable reference (``PLAT-T-10``)."
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "qualified_id",
+                    "short_id",
+                    "title"
+                ]
+            },
+            "BlockingTaskRef": {
+                "type": "object",
+                "description": "Soft ``blocking_task`` link used by the blocked-task roll-ups (#1134, #3652).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "short_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true
                     },
                     "title": {
                         "type": "string",
@@ -86995,7 +87128,7 @@
                     "undone_at"
                 ]
             },
-            "BulkFieldsRequestRequest": {
+            "BulkFieldsRequest": {
                 "type": "object",
                 "description": "Request envelope: which rows to change, and which fields to set on them.\n\n``ids`` are the entities the user checked; ``fields`` is the partial field map to apply.\nOnly the named fields on the named rows change — every other row and every other field\nkeeps inheriting (#1233). The *values* in ``fields`` are validated per-scope by the\nper-entity serializer the caller passes to :func:`apply_bulk_fields`; this envelope only\nenforces the request shape (non-empty, well-typed ids, bounded count).",
                 "properties": {
@@ -87323,7 +87456,7 @@
                     "window": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_PeopleLoadWindow"
+                                "$ref": "#/components/schemas/PeopleLoadWindow"
                             }
                         ],
                         "description": "The 13 weeks covered, inclusive."
@@ -87337,7 +87470,7 @@
                         "description": "Week-start Mondays."
                     },
                     "scope": {
-                        "$ref": "#/components/schemas/_PeopleLoadScope"
+                        "$ref": "#/components/schemas/PeopleLoadScope"
                     },
                     "inputs": {
                         "$ref": "#/components/schemas/CapacityWhatIfInputs"
@@ -87363,21 +87496,21 @@
                     "before": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_PeopleLoadPerson"
+                            "$ref": "#/components/schemas/PeopleLoadPerson"
                         },
                         "description": "People with the role as booked today, most loaded first."
                     },
                     "after": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_PeopleLoadPerson"
+                            "$ref": "#/components/schemas/PeopleLoadPerson"
                         },
                         "description": "The same people in the same order, with the hire."
                     },
                     "seat": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_PeopleLoadCell"
+                            "$ref": "#/components/schemas/PeopleLoadCell"
                         },
                         "description": "The modeled hire's own weeks: work taken as a percent of what they can take that week, ramp included. Null with `no_capacity` before they start."
                     },
@@ -87851,7 +87984,7 @@
                         "nullable": true,
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/ValueEnum"
+                                "$ref": "#/components/schemas/PointsEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -88022,7 +88155,7 @@
                     "voter"
                 ]
             },
-            "CeilingVoteRequestRequest": {
+            "CeilingVoteRequest": {
                 "type": "object",
                 "description": "POST body — cast or change a vote on a ceiling-raise proposal.",
                 "properties": {
@@ -88546,7 +88679,7 @@
                     "user": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true
@@ -88586,7 +88719,7 @@
                     "user": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true
@@ -88728,6 +88861,18 @@
                 "type": "string",
                 "description": "* `board` - Board\n* `schedule` - Schedule\n* `status_update` - Status update",
                 "x-trueppm-enum": "open"
+            },
+            "CookieRefreshResponse": {
+                "type": "object",
+                "description": "Response shape for the cookie-based refresh endpoint (access token only).",
+                "properties": {
+                    "access": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "access"
+                ]
             },
             "CostFigureProvenance": {
                 "type": "object",
@@ -89726,7 +89871,7 @@
                     "author": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true
@@ -89930,7 +90075,7 @@
                 "description": "* `injection` - injection\n* `removal` - removal",
                 "x-trueppm-enum": "open"
             },
-            "DeleteUntouchedSeededRequestRequest": {
+            "DeleteUntouchedSeededRequest": {
                 "type": "object",
                 "properties": {
                     "project": {
@@ -91816,6 +91961,26 @@
                 "description": "* `TEXT` - Text\n* `NUMBER` - Number\n* `DATE` - Date\n* `SINGLE_SELECT` - Single-select\n* `MULTI_SELECT` - Multi-select\n* `USER` - Person\n* `BOOLEAN` - Boolean",
                 "x-trueppm-enum": "open"
             },
+            "FlowDataIntegrity": {
+                "type": "object",
+                "description": "Aggregate-only advisory counts so a consumer can caveat the metrics (D1).\n\nNever per-person (Priya): only project-wide totals of cards whose history makes\nthe cycle/lead/CFD numbers less trustworthy (bulk moves, backdated edits, missing\ntransitions). Always present, even under suppression.",
+                "properties": {
+                    "bulk_moved_count": {
+                        "type": "integer"
+                    },
+                    "backdated_count": {
+                        "type": "integer"
+                    },
+                    "missing_transition_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "backdated_count",
+                    "bulk_moved_count",
+                    "missing_transition_count"
+                ]
+            },
             "FlowMetrics": {
                 "type": "object",
                 "description": "Methodology-neutral flow analytics response (ADR-0130 D1, #1072).\n\nCycle/lead-time distributions, a cumulative flow diagram (CFD), and a weekly\nthroughput series — all computed-on-read from ``Task`` history, no new model.\n\n``cfd`` entries and the per-day ``counts`` are keyed by **raw status strings**\n(``BACKLOG``/``NOT_STARTED``/``IN_PROGRESS``/``REVIEW``/``COMPLETE``) via plain\n``DictField``s rather than a ``TaskStatus``-typed ChoiceField, so drf-spectacular\nemits no new status-enum component (avoiding the known enum-name-collision\nregression class; project_drf_enum_name_collision).\n\nThe historical distributions (``cycle_time``/``lead_time``/``cfd``/``throughput``)\nare team-private (ADR-0130 D4): for a reader below the ``flow_metrics`` audience the\nview empties them and sets ``flow_metrics_suppressed=true``. The ``data_integrity``\nadvisory block and the window metadata survive suppression.",
@@ -91832,10 +91997,10 @@
                         "format": "date"
                     },
                     "cycle_time": {
-                        "$ref": "#/components/schemas/_FlowPercentiles"
+                        "$ref": "#/components/schemas/FlowPercentiles"
                     },
                     "lead_time": {
-                        "$ref": "#/components/schemas/_FlowPercentiles"
+                        "$ref": "#/components/schemas/FlowPercentiles"
                     },
                     "cfd": {
                         "type": "array",
@@ -91852,7 +92017,7 @@
                         }
                     },
                     "data_integrity": {
-                        "$ref": "#/components/schemas/_FlowDataIntegrity"
+                        "$ref": "#/components/schemas/FlowDataIntegrity"
                     },
                     "flow_metrics_suppressed": {
                         "type": "boolean"
@@ -91868,6 +92033,29 @@
                     "throughput",
                     "until",
                     "window_days"
+                ]
+            },
+            "FlowPercentiles": {
+                "type": "object",
+                "description": "P50/P80/P95 day-count distribution for cycle or lead time (ADR-0130 D1).\n\nAll three are null when no task completed in the window, or when the historical\ndistributions are suppressed for a below-audience reader (ADR-0130 D4).",
+                "properties": {
+                    "p50": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "p80": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "p95": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "p50",
+                    "p80",
+                    "p95"
                 ]
             },
             "ForecastBasisEnum": {
@@ -93490,6 +93678,43 @@
                     "sample_key"
                 ]
             },
+            "LoginRequest": {
+                "type": "object",
+                "description": "Login request body: credentials + the optional ``remember_me`` flag (#2246).\n\n``username`` accepts either identifier (#3468) — the field keeps its name for\nwire compatibility with every existing client and with simplejwt's serializer.\n\nDeclared for the OpenAPI schema only — the view validates credentials via\nsimplejwt's ``TokenObtainPairSerializer`` and reads ``remember_me`` from the\nbody separately, so this serializer documents the request shape (so API-first\nconsumers see ``remember_me``) without being used to validate.",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The account's username, or the email address on the account (#3468). The username is matched first; the email is tried only if that fails, and only when exactly one account carries it — an email shared by two accounts is refused rather than resolved to either."
+                    },
+                    "password": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "minLength": 1
+                    },
+                    "remember_me": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Keep the session across browser close (~30 days). Omitted or false → a session-only login: the refresh cookie is dropped on browser close, with a ~12h idle lifetime. Must be a JSON boolean; non-boolean values are treated as false."
+                    }
+                },
+                "required": [
+                    "password",
+                    "username"
+                ]
+            },
+            "LoginResponse": {
+                "type": "object",
+                "description": "Login response shape: the access token only.\n\nThe refresh token is intentionally absent from the body — it is delivered as\nan httpOnly cookie (#897). Declared explicitly so drf-spectacular does not\nemit simplejwt's default ``TokenObtainPair`` schema, which still claims a\nrequired ``refresh`` field this view never returns (#997).",
+                "properties": {
+                    "access": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "access"
+                ]
+            },
             "LogoUploadError": {
                 "type": "object",
                 "description": "Body of a refused logo upload: the message keyed by the ``file`` field.",
@@ -93746,7 +93971,7 @@
                         "type": "string"
                     },
                     "sprint": {
-                        "$ref": "#/components/schemas/_ActiveSprintCardSprint"
+                        "$ref": "#/components/schemas/ActiveSprintCardSprint"
                     },
                     "capacity_ratio": {
                         "type": "number",
@@ -93756,7 +93981,7 @@
                         "type": "string"
                     },
                     "velocity": {
-                        "$ref": "#/components/schemas/_ActiveSprintCardVelocity"
+                        "$ref": "#/components/schemas/ActiveSprintCardVelocity"
                     }
                 },
                 "required": [
@@ -94804,7 +95029,31 @@
                     "username"
                 ]
             },
-            "MentionGroupAddMemberRequestRequest": {
+            "MentionAuthorMini": {
+                "type": "object",
+                "description": "Inline read-only user summary used across attachment + comment serializers.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "username": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "display_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "id",
+                    "username"
+                ]
+            },
+            "MentionGroupAddMemberRequest": {
                 "type": "object",
                 "properties": {
                     "user": {
@@ -94815,7 +95064,27 @@
                     "user"
                 ]
             },
-            "MentionGroupRemoveMemberRequestRequest": {
+            "MentionGroupMember": {
+                "type": "object",
+                "description": "Member payload for a user-defined @mention group — NO email (#4578, security).\n\nBoth the project-scoped (``UserDefinedMentionGroupReadSerializer``) and\nprogram-scoped (``ProgramUserDefinedMentionGroupReadSerializer``) mention\ngroup read serializers draw ``members`` from across a wider surface than the\nreader's own membership guarantees: a program mention-group's members are\ndrawn from any project in the program (ADR-0248 §2 union), so any program\nViewer could read a project member's email even on a project they hold no\nmembership on — a leak across the program/project boundary ADR-0070 exists\nto prevent. Username is sufficient to resolve and render an @mention; email\nis dropped entirely rather than gated, since a per-reader-shared-project\ncheck would have to run per member on every group read.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "username": {
+                        "type": "string",
+                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+                        "pattern": "^[\\w.@+-]+$",
+                        "maxLength": 150
+                    }
+                },
+                "required": [
+                    "id",
+                    "username"
+                ]
+            },
+            "MentionGroupRemoveMemberRequest": {
                 "type": "object",
                 "properties": {
                     "user": {
@@ -95179,16 +95448,6 @@
                     "state",
                     "variance_days"
                 ]
-            },
-            "MinProficiencyEnum": {
-                "enum": [
-                    1,
-                    2,
-                    3
-                ],
-                "type": "integer",
-                "description": "* `1` - Beginner\n* `2` - Intermediate\n* `3` - Expert",
-                "x-trueppm-enum": "open"
             },
             "MissingRate": {
                 "type": "object",
@@ -96714,7 +96973,7 @@
                     "author": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "nullable": true
@@ -96908,7 +97167,7 @@
                     "updated_at"
                 ]
             },
-            "NotificationPreferencePresetRequestRequest": {
+            "NotificationPreferencePresetRequest": {
                 "type": "object",
                 "properties": {
                     "preset": {
@@ -97210,6 +97469,35 @@
                 ],
                 "type": "string",
                 "description": "* `success` - success\n* `reachable` - reachable\n* `failure` - failure",
+                "x-trueppm-enum": "open"
+            },
+            "OverlayInputRequest": {
+                "type": "object",
+                "properties": {
+                    "calendar_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "role": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OverlayInputRoleEnum"
+                            }
+                        ],
+                        "default": "holidays"
+                    }
+                },
+                "required": [
+                    "calendar_id"
+                ]
+            },
+            "OverlayInputRoleEnum": {
+                "enum": [
+                    "holidays",
+                    "workspace"
+                ],
+                "type": "string",
+                "description": "* `holidays` - Holidays\n* `workspace` - Workspace / shutdown",
                 "x-trueppm-enum": "open"
             },
             "OwnershipTransferBodyRequest": {
@@ -99170,7 +99458,7 @@
                     "uid"
                 ]
             },
-            "PasswordResetRequestRequest": {
+            "PasswordResetRequest": {
                 "type": "object",
                 "description": "Request body for the reset-link endpoint: a single email address.",
                 "properties": {
@@ -101379,7 +101667,7 @@
                     "min_proficiency": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/MinProficiencyEnum"
+                                "$ref": "#/components/schemas/ProficiencyEnum"
                             }
                         ],
                         "minimum": -2147483648,
@@ -101902,7 +102190,7 @@
                     "window": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_PeopleLoadWindow"
+                                "$ref": "#/components/schemas/PeopleLoadWindow"
                             }
                         ],
                         "description": "The range covered, inclusive."
@@ -101916,12 +102204,12 @@
                         "description": "Week-start Mondays."
                     },
                     "scope": {
-                        "$ref": "#/components/schemas/_PeopleLoadScope"
+                        "$ref": "#/components/schemas/PeopleLoadScope"
                     },
                     "people": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_PeopleLoadPerson"
+                            "$ref": "#/components/schemas/PeopleLoadPerson"
                         },
                         "description": "Most loaded first (peak load, then name)."
                     },
@@ -101960,6 +102248,56 @@
                     "window"
                 ]
             },
+            "PeopleLoadCell": {
+                "type": "object",
+                "properties": {
+                    "week_start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The Monday that starts the week."
+                    },
+                    "load_pct": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Whole-number percent; null when `reason` is set."
+                    },
+                    "overallocated": {
+                        "type": "boolean",
+                        "description": "`load_pct` is over 100, or work is booked in a week with no capacity."
+                    },
+                    "includes_estimate": {
+                        "type": "boolean",
+                        "description": "The week's load includes a full-time estimate for an open task the person is the assignee of with no resource assignment of theirs. False when `load_pct` is null."
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "description": "Why `load_pct` is null (rule 119): `no_capacity` when the person has no working time that week (all of it time off, or zero units). Null when computed.\n\n* `no_capacity` - no_capacity",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadCellReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "includes_estimate",
+                    "load_pct",
+                    "overallocated",
+                    "reason",
+                    "week_start"
+                ]
+            },
+            "PeopleLoadCellReasonEnum": {
+                "enum": [
+                    "no_capacity"
+                ],
+                "type": "string",
+                "description": "* `no_capacity` - no_capacity",
+                "x-trueppm-enum": "open"
+            },
             "PeopleLoadDefinitions": {
                 "type": "object",
                 "properties": {
@@ -101977,6 +102315,59 @@
                     "over_allocated_count"
                 ]
             },
+            "PeopleLoadPerson": {
+                "type": "object",
+                "properties": {
+                    "resource_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "initials": {
+                        "type": "string"
+                    },
+                    "job_role": {
+                        "type": "string"
+                    },
+                    "overallocated": {
+                        "type": "boolean",
+                        "description": "Over-allocated in at least one week."
+                    },
+                    "includes_estimate": {
+                        "type": "boolean",
+                        "description": "At least one week's load includes a bare-assignee estimate (see `cells`)."
+                    },
+                    "peak_load_pct": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The highest weekly `load_pct`; null when no week is computable."
+                    },
+                    "project_count": {
+                        "type": "integer",
+                        "description": "Projects in scope that book this person in the range."
+                    },
+                    "cells": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleLoadCell"
+                        },
+                        "description": "One per entry of `weeks`, in order."
+                    }
+                },
+                "required": [
+                    "cells",
+                    "includes_estimate",
+                    "initials",
+                    "job_role",
+                    "name",
+                    "overallocated",
+                    "peak_load_pct",
+                    "project_count",
+                    "resource_id"
+                ]
+            },
             "PeopleLoadReasonEnum": {
                 "enum": [
                     "no_projects",
@@ -101987,6 +102378,34 @@
                 "description": "* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld",
                 "x-trueppm-enum": "open"
             },
+            "PeopleLoadScope": {
+                "type": "object",
+                "properties": {
+                    "project_count": {
+                        "type": "integer",
+                        "description": "Projects whose bookings are counted."
+                    },
+                    "withheld_project_count": {
+                        "type": "integer",
+                        "description": "Projects you have a role in but whose per-person load you may not read (below Scheduler, the gate on /projects/{id}/utilization/, or outside the ADR-0104 `capacity` signal audience); their bookings are not counted."
+                    },
+                    "capacity_withheld_project_count": {
+                        "type": "integer",
+                        "description": "The subset of withheld projects dropped only by the ADR-0104 `capacity` signal gate: you hold Scheduler or above on them, but their team has not shared its capacity signal with your role band. Projects withheld for your role (below Scheduler) are in `withheld_project_count` only."
+                    },
+                    "program_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "capacity_withheld_project_count",
+                    "program_id",
+                    "project_count",
+                    "withheld_project_count"
+                ]
+            },
             "PeopleLoadVisibilityEnum": {
                 "enum": [
                     "full",
@@ -101995,6 +102414,23 @@
                 "type": "string",
                 "description": "* `full` - full\n* `count_only` - count_only",
                 "x-trueppm-enum": "open"
+            },
+            "PeopleLoadWindow": {
+                "type": "object",
+                "properties": {
+                    "start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "end",
+                    "start"
+                ]
             },
             "PermissionDeniedError": {
                 "type": "object",
@@ -102391,7 +102827,7 @@
                     "started_by": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true,
@@ -102470,16 +102906,6 @@
                     "id",
                     "name"
                 ]
-            },
-            "PolicyAppliedEnum": {
-                "enum": [
-                    "keep",
-                    "prorate",
-                    "confirm"
-                ],
-                "type": "string",
-                "description": "* `keep` - Keep percent-complete\n* `prorate` - Prorate percent-complete\n* `confirm` - Confirm percent-complete (client prompt)",
-                "x-trueppm-enum": "open"
             },
             "PresetEnum": {
                 "enum": [
@@ -103017,7 +103443,7 @@
                     "risk_slip_propagation": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/RiskSlipPropagationEnum"
+                                "$ref": "#/components/schemas/SlipPropagationEnum"
                             }
                         ],
                         "readOnly": true
@@ -103032,7 +103458,7 @@
                     "rollup_aggregation_policy": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/RollupAggregationPolicyEnum"
+                                "$ref": "#/components/schemas/AggregationPolicyEnum"
                             }
                         ],
                         "readOnly": true
@@ -103061,7 +103487,7 @@
                     "lead_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_UserSummary"
+                                "$ref": "#/components/schemas/UserSummary"
                             }
                         ],
                         "readOnly": true,
@@ -103762,17 +104188,6 @@
                     "name"
                 ]
             },
-            "ProgramHealthEnum": {
-                "enum": [
-                    "on_track",
-                    "at_risk",
-                    "critical",
-                    "unknown"
-                ],
-                "type": "string",
-                "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `unknown` - unknown",
-                "x-trueppm-enum": "open"
-            },
             "ProgramHealthReasonEnum": {
                 "enum": [
                     "no_projects",
@@ -104179,7 +104594,7 @@
                     "user"
                 ]
             },
-            "ProgramMentionGroupAddMemberRequestRequest": {
+            "ProgramMentionGroupAddMemberRequest": {
                 "type": "object",
                 "properties": {
                     "user": {
@@ -104190,7 +104605,7 @@
                     "user"
                 ]
             },
-            "ProgramMentionGroupRemoveMemberRequestRequest": {
+            "ProgramMentionGroupRemoveMemberRequest": {
                 "type": "object",
                 "properties": {
                     "user": {
@@ -104801,7 +105216,7 @@
                     "program_health": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/ProgramHealthEnum"
+                                "$ref": "#/components/schemas/ScheduleHealthEnum"
                             }
                         ],
                         "readOnly": true,
@@ -105901,7 +106316,7 @@
                     "members": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_MentionGroupMember"
+                            "$ref": "#/components/schemas/MentionGroupMember"
                         },
                         "readOnly": true
                     },
@@ -106054,7 +106469,7 @@
                     "lead_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_UserSummary"
+                                "$ref": "#/components/schemas/UserSummary"
                             }
                         ],
                         "readOnly": true,
@@ -107791,7 +108206,7 @@
                     "lead_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_UserSummary"
+                                "$ref": "#/components/schemas/UserSummary"
                             }
                         ],
                         "readOnly": true,
@@ -110972,7 +111387,7 @@
                     "lead_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_UserSummary"
+                                "$ref": "#/components/schemas/UserSummary"
                             }
                         ],
                         "readOnly": true,
@@ -113286,7 +113701,7 @@
                     "recorded"
                 ]
             },
-            "PromoteToMilestoneRequestRequest": {
+            "PromoteToMilestoneRequest": {
                 "type": "object",
                 "description": "Validate the body for ``POST /api/sprints/{id}/promote-to-milestone/``.\n\nAll fields optional. ``milestone_id`` set → bind an existing milestone\n(``name``/``target_date`` are ignored). Omitted → create+bind a new milestone,\nhonoring the optional create overrides (ADR-0106 §E1.2, #928): a blank/absent\n``name`` falls back to the sprint-goal-derived default; an absent\n``target_date`` falls back to the sprint ``finish_date``.",
                 "properties": {
@@ -113605,7 +114020,7 @@
                         "type": "integer"
                     },
                     "rag": {
-                        "$ref": "#/components/schemas/PublicStatusUpdateShareRagEnum"
+                        "$ref": "#/components/schemas/StatusUpdateRagEnum"
                     },
                     "narrative": {
                         "type": "string"
@@ -113694,16 +114109,6 @@
                     "show_milestone_dates",
                     "show_risks"
                 ]
-            },
-            "PublicStatusUpdateShareRagEnum": {
-                "enum": [
-                    "green",
-                    "amber",
-                    "red"
-                ],
-                "type": "string",
-                "description": "* `green` - green\n* `amber` - amber\n* `red` - red",
-                "x-trueppm-enum": "open"
             },
             "PublicStatusVarianceMetric": {
                 "type": "object",
@@ -113882,7 +114287,7 @@
                     "run_id"
                 ]
             },
-            "PurgeRunRequestRequest": {
+            "PurgeRunRequest": {
                 "type": "object",
                 "description": "Request body to start a purge run; ``dry_run`` reports eligibility without deleting.",
                 "properties": {
@@ -114997,7 +115402,7 @@
                         "type": "string"
                     },
                     "unit": {
-                        "$ref": "#/components/schemas/UnitEnum"
+                        "$ref": "#/components/schemas/DurationUnitEnum"
                     },
                     "value": {
                         "type": "integer"
@@ -115739,16 +116144,6 @@
                     "title"
                 ]
             },
-            "RiskSlipPropagationEnum": {
-                "enum": [
-                    "none",
-                    "warn",
-                    "block"
-                ],
-                "type": "string",
-                "description": "* `none` - No action\n* `warn` - Warn only\n* `block` - Block new links",
-                "x-trueppm-enum": "open"
-            },
             "RiskStatusEnum": {
                 "enum": [
                     "OPEN",
@@ -115786,17 +116181,6 @@
                 "minimum": 1,
                 "maximum": 400,
                 "description": "A role ordinal (ADR-0072). This is a banded integer, not a closed set. The five OSS roles are `1` VIEWER, `100` MEMBER, `200` SCHEDULER, `300` ADMIN, `400` OWNER; their display names depend on the project or program vocabulary. The ordinals between them (2-99, 101-199, 201-299 and 301-399) are reserved for Enterprise custom roles, and an Enterprise install may return one. A client must accept any integer in range: compare with `>=` against the OSS ordinal that opens a band to decide what a role may do, and render an unrecognized ordinal by the band it falls in. `0` and anything above the owner ordinal are never assigned. An OSS server accepts only the five OSS ordinals on write."
-            },
-            "RollupAggregationPolicyEnum": {
-                "enum": [
-                    "worst",
-                    "average",
-                    "weighted_by_budget",
-                    "task_weighted"
-                ],
-                "type": "string",
-                "description": "* `worst` - Worst-case\n* `average` - Average\n* `weighted_by_budget` - Budget-weighted\n* `task_weighted` - Task-weighted",
-                "x-trueppm-enum": "open"
             },
             "RollupBasisEnum": {
                 "enum": [
@@ -119071,7 +119455,7 @@
                     "detail"
                 ]
             },
-            "SeedImportRequestRequest": {
+            "SeedImportRequest": {
                 "type": "object",
                 "description": "The two consent fields on ``POST /programs/import/`` (ADR-0726 §1).\n\nDeclared as a serializer rather than read off ``request.data`` so\ndrf-spectacular describes them and the OpenAPI schema tells a client how to\nconfirm a destructive re-import without reading the source.\n\n``replace`` is the blunt confirmation. ``expected_program_id`` is the\ncompare-and-swap: when supplied it must equal the program that would actually\nbe replaced, which protects a client acting on an earlier dry run from a\ncollision set that moved underneath it. Neither is required — and the default\nof both absent is a refusal, which is the point.\n\nThe seed document itself arrives as a multipart ``file`` or as the JSON body,\nso this serializer deliberately validates neither.",
                 "properties": {
@@ -119624,6 +120008,21 @@
                 "description": "* `velocity` - velocity\n* `throughput_rollup` - throughput_rollup\n* `pulse` - pulse\n* `flow_metrics` - flow_metrics\n* `capacity` - capacity",
                 "x-trueppm-enum": "open"
             },
+            "SignalPair": {
+                "type": "object",
+                "properties": {
+                    "audience": {
+                        "$ref": "#/components/schemas/SignalAudienceEnum"
+                    },
+                    "ceiling": {
+                        "$ref": "#/components/schemas/SignalAudienceEnum"
+                    }
+                },
+                "required": [
+                    "audience",
+                    "ceiling"
+                ]
+            },
             "SignalPrivacyPolicy": {
                 "type": "object",
                 "description": "Read shape: the resolved per-signal posture + what the requester may do.",
@@ -119631,7 +120030,7 @@
                     "signals": {
                         "type": "object",
                         "additionalProperties": {
-                            "$ref": "#/components/schemas/_SignalPair"
+                            "$ref": "#/components/schemas/SignalPair"
                         }
                     },
                     "requester_tier": {
@@ -120964,7 +121363,7 @@
                     "request_id"
                 ]
             },
-            "SprintCloseRequestRequest": {
+            "SprintCloseRequest": {
                 "type": "object",
                 "description": "Validate the body for ``POST /api/sprints/{id}/close/``.",
                 "properties": {
@@ -121317,7 +121716,7 @@
                     "policy_applied": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/PolicyAppliedEnum"
+                                "$ref": "#/components/schemas/TaskDurationChangePercentPolicyEnum"
                             }
                         ],
                         "readOnly": true
@@ -122389,7 +122788,7 @@
                     "decided_via": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, decided before this was recorded, or rejected at sprint close by a person who could no longer decide scope when the close ran. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
@@ -122582,7 +122981,7 @@
                     "decided_via": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, decided before this was recorded, or rejected at sprint close by a person who could no longer decide scope when the close ran. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
@@ -122724,7 +123123,7 @@
                     "decided_via": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, or decided before this was recorded. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
+                        "description": "The capacity the decider acted in, stored when they decided: `team` (Scrum Master or Product Owner) or `admin_override` (Admin or Owner holding neither). Null means not known: undecided, closed by the system, decided before this was recorded, or rejected at sprint close by a person who could no longer decide scope when the close ran. Never read null as either kind.\n\n* `team` - Team decision\n* `admin_override` - Admin override",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ScopeDecisionAuthorityEnum"
@@ -124059,7 +124458,7 @@
                     "tasks"
                 ]
             },
-            "SyncUploadRequestRequest": {
+            "SyncUploadRequest": {
                 "type": "object",
                 "description": "Validate the envelope of a mobile upload batch (ADR-0082 §A).\n\n``changes`` is a typed nested map (per-collection created/updated/deleted\nlists) so the WatermelonDB upload shape is explicit in the OpenAPI schema and\nthe generated web types, instead of the opaque object it was before (#786).\nPer-collection row validation still happens in ``sync.upload`` so an\nunsupported collection can be rejected with an explicit 400 rather than\nsilently dropped. ``last_pulled_at`` is the client's last-pull checkpoint (the\n``timestamp`` it adopted, a project ``sync_seq`` value) and is the default\nconflict base for the field-level guard (#1718): the server resolves it to\neach row's own version through that row's history (ADR-1549), so a stale edit\nthat overlaps a concurrent writer is reported in the response ``conflicts``\ncollection instead of silently clobbering, and a disjoint one applies with\n``concurrent_fields`` on its applied entry. A row's own ``base_version`` (its\n``server_version``) overrides it. Omit both to keep plain last-writer-wins.",
                 "properties": {
@@ -125494,7 +125893,7 @@
                     "uploaded_by": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true
@@ -125502,7 +125901,7 @@
                     "deleted_by": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true,
@@ -126558,7 +126957,7 @@
                     "author": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true
@@ -126590,7 +126989,7 @@
                     "deleted_by": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true,
@@ -126964,7 +127363,7 @@
                     "project"
                 ]
             },
-            "TaskCustomFieldValueWriteRequestRequest": {
+            "TaskCustomFieldValueWriteRequest": {
                 "type": "object",
                 "properties": {
                     "value": {}
@@ -127094,7 +127493,7 @@
                     "policy_applied": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/PolicyAppliedEnum"
+                                "$ref": "#/components/schemas/TaskDurationChangePercentPolicyEnum"
                             }
                         ],
                         "readOnly": true
@@ -127236,7 +127635,7 @@
                     "reason"
                 ]
             },
-            "TaskGroupRequestRequest": {
+            "TaskGroupRequest": {
                 "type": "object",
                 "properties": {
                     "task_ids": {
@@ -127445,7 +127844,7 @@
                     "results"
                 ]
             },
-            "TaskLabelAttachRequestRequest": {
+            "TaskLabelAttachRequest": {
                 "type": "object",
                 "properties": {
                     "label_id": {
@@ -127711,7 +128110,7 @@
                     "author": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true
@@ -127751,7 +128150,7 @@
                     "deleted_by": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_MentionAuthorMini"
+                                "$ref": "#/components/schemas/MentionAuthorMini"
                             }
                         ],
                         "readOnly": true,
@@ -128179,7 +128578,7 @@
                     "updated"
                 ]
             },
-            "TaskReparentRequestRequest": {
+            "TaskReparentRequest": {
                 "type": "object",
                 "properties": {
                     "new_parent_id": {
@@ -129222,7 +129621,7 @@
                     "min_proficiency": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/MinProficiencyEnum"
+                                "$ref": "#/components/schemas/ProficiencyEnum"
                             }
                         ],
                         "minimum": -2147483648,
@@ -129252,7 +129651,7 @@
                     "min_proficiency": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/MinProficiencyEnum"
+                                "$ref": "#/components/schemas/ProficiencyEnum"
                             }
                         ],
                         "minimum": -2147483648,
@@ -129264,7 +129663,7 @@
                     "task"
                 ]
             },
-            "TaskSplitRequestRequest": {
+            "TaskSplitRequest": {
                 "type": "object",
                 "properties": {
                     "name": {
@@ -129460,7 +129859,7 @@
                 "description": "* `epic` - Epic\n* `story` - Story\n* `task` - Task\n* `bug` - Bug\n* `spike` - Spike\n* `tech_debt` - Tech Debt",
                 "x-trueppm-enum": "open"
             },
-            "TaskUngroupRequestRequest": {
+            "TaskUngroupRequest": {
                 "type": "object",
                 "properties": {
                     "task_id": {
@@ -130557,7 +130956,7 @@
                     "user_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_TeamUserSummary"
+                                "$ref": "#/components/schemas/TeamUserSummary"
                             }
                         ],
                         "readOnly": true
@@ -130613,6 +131012,33 @@
                 "type": "string",
                 "description": "* `member` - Member\n* `admin` - Admin",
                 "x-trueppm-enum": "open"
+            },
+            "TeamUserSummary": {
+                "type": "object",
+                "description": "Roster identity. ``email`` is null unless the roster row fills it (#1727).",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "username": {
+                        "type": "string",
+                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+                        "pattern": "^[\\w.@+-]+$",
+                        "maxLength": 150
+                    },
+                    "email": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The member's email address, or null. Returned only to the member themself, to a workspace Admin, and to an Admin of the roster being read (project Admin, program Admin, or team Admin); null for everyone else."
+                    }
+                },
+                "required": [
+                    "email",
+                    "id",
+                    "username"
+                ]
             },
             "TeamUtilizationReasonEnum": {
                 "enum": [
@@ -131437,7 +131863,7 @@
                     "week_start"
                 ]
             },
-            "TimesheetReturnRequestRequest": {
+            "TimesheetReturnRequest": {
                 "type": "object",
                 "properties": {
                     "reason": {
@@ -131714,15 +132140,6 @@
                 "description": "* `depth` - depth\n* `node_cap` - node_cap",
                 "x-trueppm-enum": "open"
             },
-            "UnitEnum": {
-                "enum": [
-                    "days",
-                    "hours"
-                ],
-                "type": "string",
-                "description": "* `days` - days\n* `hours` - hours",
-                "x-trueppm-enum": "open"
-            },
             "UnlinkedEnum": {
                 "enum": [
                     "leave",
@@ -131948,7 +132365,7 @@
                     "members": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/_MentionGroupMember"
+                            "$ref": "#/components/schemas/MentionGroupMember"
                         },
                         "readOnly": true
                     },
@@ -132139,6 +132556,49 @@
                     "username"
                 ]
             },
+            "UserSummary": {
+                "type": "object",
+                "description": "Compact user summary: id, username and, where permitted, email.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "username": {
+                        "type": "string",
+                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+                        "pattern": "^[\\w.@+-]+$",
+                        "maxLength": 150
+                    },
+                    "email": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The lead's email address, or null. Returned only to the lead themself, to a workspace Admin, and to an Admin of the project or program that names them lead; null for everyone else."
+                    }
+                },
+                "required": [
+                    "email",
+                    "id",
+                    "username"
+                ]
+            },
+            "UserSummaryRequest": {
+                "type": "object",
+                "description": "Compact user summary: id, username and, where permitted, email.",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+                        "pattern": "^[\\w.@+-]+$",
+                        "maxLength": 150
+                    }
+                },
+                "required": [
+                    "username"
+                ]
+            },
             "ValidationErrorDetail": {
                 "description": "One field's validation errors. A flat field yields a list of messages. A list field or nested serializer nests one level further, as an object keyed by item index or by subfield name; a ``many=True`` serializer yields one entry per submitted item, ``{}`` where that item validated. A constraint on the list as a whole — its length, or a value that is not a list — has no failing item to point at and keys on ``non_field_errors`` instead. Nesting is arbitrarily deep and the leaves are always message strings.",
                 "oneOf": [
@@ -132158,25 +132618,6 @@
                         }
                     }
                 ]
-            },
-            "ValueEnum": {
-                "enum": [
-                    1,
-                    2,
-                    3,
-                    4,
-                    5,
-                    6,
-                    7,
-                    8,
-                    9,
-                    10,
-                    13,
-                    21
-                ],
-                "type": "integer",
-                "description": "* `1` - 1\n* `2` - 2\n* `3` - 3\n* `4` - 4\n* `5` - 5\n* `6` - 6\n* `7` - 7\n* `8` - 8\n* `9` - 9\n* `10` - 10\n* `13` - 13\n* `21` - 21",
-                "x-trueppm-enum": "open"
             },
             "VelocitySprintEntry": {
                 "type": "object",
@@ -134161,537 +134602,6 @@
                     "fiscal_year_start_display",
                     "logo_url",
                     "subdomain"
-                ]
-            },
-            "_ActiveSprintCardSprint": {
-                "type": "object",
-                "description": "Burndown snapshot block nested in each ``/me/active-sprints/`` card (#230).",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "short_id_display": {
-                        "type": "string"
-                    },
-                    "qualified_id": {
-                        "type": "string"
-                    },
-                    "start_date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "finish_date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "day": {
-                        "type": "integer"
-                    },
-                    "total": {
-                        "type": "integer"
-                    },
-                    "remaining_points": {
-                        "type": "integer"
-                    },
-                    "committed_points": {
-                        "type": "integer"
-                    },
-                    "trend_pts": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "committed_points",
-                    "day",
-                    "finish_date",
-                    "id",
-                    "name",
-                    "qualified_id",
-                    "remaining_points",
-                    "short_id_display",
-                    "start_date",
-                    "total",
-                    "trend_pts"
-                ]
-            },
-            "_ActiveSprintCardVelocity": {
-                "type": "object",
-                "description": "Rolling-velocity forecast block nested in each ``/me/active-sprints/`` card.\n\nThe three point figures are nulled — not withheld — when the caller is below\nthe project's velocity audience (ADR-0104 §2.1, #2895); ``velocity_suppressed``\nis what distinguishes that from a team with no closed sprints yet.",
-                "properties": {
-                    "rolling_avg_points": {
-                        "type": "number",
-                        "format": "double",
-                        "nullable": true
-                    },
-                    "forecast_range_low": {
-                        "type": "number",
-                        "format": "double",
-                        "nullable": true
-                    },
-                    "forecast_range_high": {
-                        "type": "number",
-                        "format": "double",
-                        "nullable": true
-                    },
-                    "velocity_suppressed": {
-                        "type": "boolean",
-                        "description": "True when the ADR-0104 velocity gate stripped this project's point figures for the caller. False when the nulls mean 'no velocity data yet' instead."
-                    }
-                },
-                "required": [
-                    "forecast_range_high",
-                    "forecast_range_low",
-                    "rolling_avg_points",
-                    "velocity_suppressed"
-                ]
-            },
-            "_BlockedUserRef": {
-                "type": "object",
-                "description": "``{id, username}`` reference used by the blocked-task roll-ups (#1134, #3652).",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "username": {
-                        "type": "string",
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "id",
-                    "username"
-                ]
-            },
-            "_BlockingTaskRef": {
-                "type": "object",
-                "description": "Soft ``blocking_task`` link used by the blocked-task roll-ups (#1134, #3652).",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "readOnly": true
-                    },
-                    "short_id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "qualified_id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "title": {
-                        "type": "string",
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "id",
-                    "qualified_id",
-                    "short_id",
-                    "title"
-                ]
-            },
-            "_CookieRefreshResponse": {
-                "type": "object",
-                "description": "Response shape for the cookie-based refresh endpoint (access token only).",
-                "properties": {
-                    "access": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "access"
-                ]
-            },
-            "_FlowDataIntegrity": {
-                "type": "object",
-                "description": "Aggregate-only advisory counts so a consumer can caveat the metrics (D1).\n\nNever per-person (Priya): only project-wide totals of cards whose history makes\nthe cycle/lead/CFD numbers less trustworthy (bulk moves, backdated edits, missing\ntransitions). Always present, even under suppression.",
-                "properties": {
-                    "bulk_moved_count": {
-                        "type": "integer"
-                    },
-                    "backdated_count": {
-                        "type": "integer"
-                    },
-                    "missing_transition_count": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "backdated_count",
-                    "bulk_moved_count",
-                    "missing_transition_count"
-                ]
-            },
-            "_FlowPercentiles": {
-                "type": "object",
-                "description": "P50/P80/P95 day-count distribution for cycle or lead time (ADR-0130 D1).\n\nAll three are null when no task completed in the window, or when the historical\ndistributions are suppressed for a below-audience reader (ADR-0130 D4).",
-                "properties": {
-                    "p50": {
-                        "type": "integer",
-                        "nullable": true
-                    },
-                    "p80": {
-                        "type": "integer",
-                        "nullable": true
-                    },
-                    "p95": {
-                        "type": "integer",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "p50",
-                    "p80",
-                    "p95"
-                ]
-            },
-            "_LoginRequestRequest": {
-                "type": "object",
-                "description": "Login request body: credentials + the optional ``remember_me`` flag (#2246).\n\n``username`` accepts either identifier (#3468) — the field keeps its name for\nwire compatibility with every existing client and with simplejwt's serializer.\n\nDeclared for the OpenAPI schema only — the view validates credentials via\nsimplejwt's ``TokenObtainPairSerializer`` and reads ``remember_me`` from the\nbody separately, so this serializer documents the request shape (so API-first\nconsumers see ``remember_me``) without being used to validate.",
-                "properties": {
-                    "username": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "The account's username, or the email address on the account (#3468). The username is matched first; the email is tried only if that fails, and only when exactly one account carries it — an email shared by two accounts is refused rather than resolved to either."
-                    },
-                    "password": {
-                        "type": "string",
-                        "writeOnly": true,
-                        "minLength": 1
-                    },
-                    "remember_me": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Keep the session across browser close (~30 days). Omitted or false → a session-only login: the refresh cookie is dropped on browser close, with a ~12h idle lifetime. Must be a JSON boolean; non-boolean values are treated as false."
-                    }
-                },
-                "required": [
-                    "password",
-                    "username"
-                ]
-            },
-            "_LoginResponse": {
-                "type": "object",
-                "description": "Login response shape: the access token only.\n\nThe refresh token is intentionally absent from the body — it is delivered as\nan httpOnly cookie (#897). Declared explicitly so drf-spectacular does not\nemit simplejwt's default ``TokenObtainPair`` schema, which still claims a\nrequired ``refresh`` field this view never returns (#997).",
-                "properties": {
-                    "access": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "access"
-                ]
-            },
-            "_MentionAuthorMini": {
-                "type": "object",
-                "description": "Inline read-only user summary used across attachment + comment serializers.",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "readOnly": true
-                    },
-                    "username": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "display_name": {
-                        "type": "string",
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "display_name",
-                    "id",
-                    "username"
-                ]
-            },
-            "_MentionGroupMember": {
-                "type": "object",
-                "description": "Member payload for a user-defined @mention group — NO email (#4578, security).\n\nBoth the project-scoped (``UserDefinedMentionGroupReadSerializer``) and\nprogram-scoped (``ProgramUserDefinedMentionGroupReadSerializer``) mention\ngroup read serializers draw ``members`` from across a wider surface than the\nreader's own membership guarantees: a program mention-group's members are\ndrawn from any project in the program (ADR-0248 §2 union), so any program\nViewer could read a project member's email even on a project they hold no\nmembership on — a leak across the program/project boundary ADR-0070 exists\nto prevent. Username is sufficient to resolve and render an @mention; email\nis dropped entirely rather than gated, since a per-reader-shared-project\ncheck would have to run per member on every group read.",
-                "properties": {
-                    "id": {
-                        "type": "integer",
-                        "readOnly": true
-                    },
-                    "username": {
-                        "type": "string",
-                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
-                        "pattern": "^[\\w.@+-]+$",
-                        "maxLength": 150
-                    }
-                },
-                "required": [
-                    "id",
-                    "username"
-                ]
-            },
-            "_OverlayInputRequest": {
-                "type": "object",
-                "properties": {
-                    "calendar_id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "role": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/_OverlayInputRoleEnum"
-                            }
-                        ],
-                        "default": "holidays"
-                    }
-                },
-                "required": [
-                    "calendar_id"
-                ]
-            },
-            "_OverlayInputRoleEnum": {
-                "enum": [
-                    "holidays",
-                    "workspace"
-                ],
-                "type": "string",
-                "description": "* `holidays` - Holidays\n* `workspace` - Workspace / shutdown",
-                "x-trueppm-enum": "open"
-            },
-            "_PeopleLoadCell": {
-                "type": "object",
-                "properties": {
-                    "week_start": {
-                        "type": "string",
-                        "format": "date",
-                        "description": "The Monday that starts the week."
-                    },
-                    "load_pct": {
-                        "type": "integer",
-                        "nullable": true,
-                        "description": "Whole-number percent; null when `reason` is set."
-                    },
-                    "overallocated": {
-                        "type": "boolean",
-                        "description": "`load_pct` is over 100, or work is booked in a week with no capacity."
-                    },
-                    "includes_estimate": {
-                        "type": "boolean",
-                        "description": "The week's load includes a full-time estimate for an open task the person is the assignee of with no resource assignment of theirs. False when `load_pct` is null."
-                    },
-                    "reason": {
-                        "nullable": true,
-                        "description": "Why `load_pct` is null (rule 119): `no_capacity` when the person has no working time that week (all of it time off, or zero units). Null when computed.\n\n* `no_capacity` - no_capacity",
-                        "oneOf": [
-                            {
-                                "$ref": "#/components/schemas/_PeopleLoadCellReasonEnum"
-                            },
-                            {
-                                "$ref": "#/components/schemas/NullEnum"
-                            }
-                        ]
-                    }
-                },
-                "required": [
-                    "includes_estimate",
-                    "load_pct",
-                    "overallocated",
-                    "reason",
-                    "week_start"
-                ]
-            },
-            "_PeopleLoadCellReasonEnum": {
-                "enum": [
-                    "no_capacity"
-                ],
-                "type": "string",
-                "description": "* `no_capacity` - no_capacity",
-                "x-trueppm-enum": "open"
-            },
-            "_PeopleLoadPerson": {
-                "type": "object",
-                "properties": {
-                    "resource_id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "initials": {
-                        "type": "string"
-                    },
-                    "job_role": {
-                        "type": "string"
-                    },
-                    "overallocated": {
-                        "type": "boolean",
-                        "description": "Over-allocated in at least one week."
-                    },
-                    "includes_estimate": {
-                        "type": "boolean",
-                        "description": "At least one week's load includes a bare-assignee estimate (see `cells`)."
-                    },
-                    "peak_load_pct": {
-                        "type": "integer",
-                        "nullable": true,
-                        "description": "The highest weekly `load_pct`; null when no week is computable."
-                    },
-                    "project_count": {
-                        "type": "integer",
-                        "description": "Projects in scope that book this person in the range."
-                    },
-                    "cells": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/_PeopleLoadCell"
-                        },
-                        "description": "One per entry of `weeks`, in order."
-                    }
-                },
-                "required": [
-                    "cells",
-                    "includes_estimate",
-                    "initials",
-                    "job_role",
-                    "name",
-                    "overallocated",
-                    "peak_load_pct",
-                    "project_count",
-                    "resource_id"
-                ]
-            },
-            "_PeopleLoadScope": {
-                "type": "object",
-                "properties": {
-                    "project_count": {
-                        "type": "integer",
-                        "description": "Projects whose bookings are counted."
-                    },
-                    "withheld_project_count": {
-                        "type": "integer",
-                        "description": "Projects you have a role in but whose per-person load you may not read (below Scheduler, the gate on /projects/{id}/utilization/, or outside the ADR-0104 `capacity` signal audience); their bookings are not counted."
-                    },
-                    "capacity_withheld_project_count": {
-                        "type": "integer",
-                        "description": "The subset of withheld projects dropped only by the ADR-0104 `capacity` signal gate: you hold Scheduler or above on them, but their team has not shared its capacity signal with your role band. Projects withheld for your role (below Scheduler) are in `withheld_project_count` only."
-                    },
-                    "program_id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "capacity_withheld_project_count",
-                    "program_id",
-                    "project_count",
-                    "withheld_project_count"
-                ]
-            },
-            "_PeopleLoadWindow": {
-                "type": "object",
-                "properties": {
-                    "start": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "end": {
-                        "type": "string",
-                        "format": "date"
-                    }
-                },
-                "required": [
-                    "end",
-                    "start"
-                ]
-            },
-            "_SignalPair": {
-                "type": "object",
-                "properties": {
-                    "audience": {
-                        "$ref": "#/components/schemas/SignalAudienceEnum"
-                    },
-                    "ceiling": {
-                        "$ref": "#/components/schemas/SignalAudienceEnum"
-                    }
-                },
-                "required": [
-                    "audience",
-                    "ceiling"
-                ]
-            },
-            "_TeamUserSummary": {
-                "type": "object",
-                "description": "Roster identity. ``email`` is null unless the roster row fills it (#1727).",
-                "properties": {
-                    "id": {
-                        "type": "integer",
-                        "readOnly": true
-                    },
-                    "username": {
-                        "type": "string",
-                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
-                        "pattern": "^[\\w.@+-]+$",
-                        "maxLength": 150
-                    },
-                    "email": {
-                        "type": "string",
-                        "nullable": true,
-                        "readOnly": true,
-                        "description": "The member's email address, or null. Returned only to the member themself, to a workspace Admin, and to an Admin of the roster being read (project Admin, program Admin, or team Admin); null for everyone else."
-                    }
-                },
-                "required": [
-                    "email",
-                    "id",
-                    "username"
-                ]
-            },
-            "_UserSummary": {
-                "type": "object",
-                "description": "Compact user summary: id, username and, where permitted, email.",
-                "properties": {
-                    "id": {
-                        "type": "integer",
-                        "readOnly": true
-                    },
-                    "username": {
-                        "type": "string",
-                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
-                        "pattern": "^[\\w.@+-]+$",
-                        "maxLength": 150
-                    },
-                    "email": {
-                        "type": "string",
-                        "nullable": true,
-                        "readOnly": true,
-                        "description": "The lead's email address, or null. Returned only to the lead themself, to a workspace Admin, and to an Admin of the project or program that names them lead; null for everyone else."
-                    }
-                },
-                "required": [
-                    "email",
-                    "id",
-                    "username"
-                ]
-            },
-            "_UserSummaryRequest": {
-                "type": "object",
-                "description": "Compact user summary: id, username and, where permitted, email.",
-                "properties": {
-                    "username": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
-                        "pattern": "^[\\w.@+-]+$",
-                        "maxLength": 150
-                    }
-                },
-                "required": [
-                    "username"
                 ]
             }
         },

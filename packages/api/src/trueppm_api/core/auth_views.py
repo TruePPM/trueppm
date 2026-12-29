@@ -59,7 +59,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpRequest
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import AuthenticationFailed, Throttled
 from rest_framework.request import Request
@@ -580,6 +580,7 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
+@extend_schema_serializer(component_name="Login")
 class _LoginRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
     """Login request body: credentials + the optional ``remember_me`` flag (#2246).
 
@@ -613,6 +614,7 @@ class _LoginRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
     )
 
 
+@extend_schema_serializer(component_name="LoginResponse")
 class _LoginResponseSerializer(serializers.Serializer):  # type: ignore[type-arg]
     """Login response shape: the access token only.
 
@@ -813,6 +815,7 @@ class CookieTokenObtainPairView(TokenObtainPairView):
         return response
 
 
+@extend_schema_serializer(component_name="CookieRefreshResponse")
 class _CookieRefreshResponseSerializer(serializers.Serializer):  # type: ignore[type-arg]
     """Response shape for the cookie-based refresh endpoint (access token only)."""
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from trueppm_api.apps.observability.models import PurgeRun, RetentionSchedule
@@ -39,7 +40,8 @@ class RetentionPolicyReadSerializer(serializers.Serializer[Any]):
     # field of that name; same pattern as the `source` field elsewhere.
     label = serializers.CharField()  # type: ignore[assignment]
     note = serializers.CharField()
-    unit = serializers.ChoiceField(choices=["days", "hours"])
+    # The labels of DurationUnit, so the schema publishes one component for the pair.
+    unit = serializers.ChoiceField(choices=[("days", "Days"), ("hours", "Hours")])
     value = serializers.IntegerField()
     enabled = serializers.BooleanField()
     row_count = serializers.IntegerField()
@@ -129,6 +131,7 @@ class RetentionImpactSerializer(serializers.Serializer[Any]):
     eligible_bytes = serializers.IntegerField(allow_null=True)
 
 
+@extend_schema_serializer(component_name="PurgeRun")
 class PurgeRunRequestSerializer(serializers.Serializer[Any]):
     """Request body to start a purge run; ``dry_run`` reports eligibility without deleting."""
 

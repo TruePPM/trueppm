@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership
@@ -716,6 +717,7 @@ class SyncUploadChangesSerializer(serializers.Serializer):  # type: ignore[type-
     tasks = SyncUploadCollectionSerializer(required=False)
 
 
+@extend_schema_serializer(component_name="SyncUpload")
 class SyncUploadRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
     """Validate the envelope of a mobile upload batch (ADR-0082 §A).
 

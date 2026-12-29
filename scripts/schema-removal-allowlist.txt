@@ -101,7 +101,7 @@ schema:PaginatedWebhookDeliveryList
 # @extend_schema, so drf-spectacular guessed its requestBody from the viewset's
 # NotificationPreferenceSerializer. That guess was the ONLY reference to the
 # non-patched write component: the endpoint's real body is {"preset": …}
-# (now NotificationPreferencePresetRequestRequest), and the only other write on
+# (now NotificationPreferencePresetRequest), and the only other write on
 # this surface is a PATCH, which uses PatchedNotificationPreferenceRequest. So
 # the component described a request no endpoint has ever accepted. No path is
 # removed and no response body changes — only the phantom component, as in
@@ -263,3 +263,63 @@ schema:ProjectBurnBaselinePoint
 # shapes the server sends (envelope with withheld_project_count; the read serializer).
 schema:PaginatedProgramLabelTaskList
 schema:TeamMembershipWrite
+
+# #4664 - generated type names frozen before GA: 47 components that leaked a private or
+# *Request serializer class name are renamed, and eight enums that published a vocabulary
+# a second time are folded into one. Wire shapes are unchanged. Old and new names are in
+# stability.md under "Generated type names frozen".
+schema:AgentControlRequestRequest
+schema:AllocationRequestRequest
+schema:ApplySeedRequestRequest
+schema:BacklogItemPullRequestRequest
+schema:BulkFieldsRequestRequest
+schema:CeilingVoteRequestRequest
+schema:DeleteUntouchedSeededRequestRequest
+schema:MentionGroupAddMemberRequestRequest
+schema:MentionGroupRemoveMemberRequestRequest
+schema:MinProficiencyEnum
+schema:NotificationPreferencePresetRequestRequest
+schema:PasswordResetRequestRequest
+schema:PolicyAppliedEnum
+schema:ProgramHealthEnum
+schema:ProgramMentionGroupAddMemberRequestRequest
+schema:ProgramMentionGroupRemoveMemberRequestRequest
+schema:PromoteToMilestoneRequestRequest
+schema:PublicStatusUpdateShareRagEnum
+schema:PurgeRunRequestRequest
+schema:RiskSlipPropagationEnum
+schema:RollupAggregationPolicyEnum
+schema:SeedImportRequestRequest
+schema:SprintCloseRequestRequest
+schema:SyncUploadRequestRequest
+schema:TaskCustomFieldValueWriteRequestRequest
+schema:TaskGroupRequestRequest
+schema:TaskLabelAttachRequestRequest
+schema:TaskReparentRequestRequest
+schema:TaskSplitRequestRequest
+schema:TaskUngroupRequestRequest
+schema:TimesheetReturnRequestRequest
+schema:UnitEnum
+schema:ValueEnum
+schema:_ActiveSprintCardSprint
+schema:_ActiveSprintCardVelocity
+schema:_BlockedUserRef
+schema:_BlockingTaskRef
+schema:_CookieRefreshResponse
+schema:_FlowDataIntegrity
+schema:_FlowPercentiles
+schema:_LoginRequestRequest
+schema:_LoginResponse
+schema:_MentionAuthorMini
+schema:_MentionGroupMember
+schema:_OverlayInputRequest
+schema:_OverlayInputRoleEnum
+schema:_PeopleLoadCell
+schema:_PeopleLoadCellReasonEnum
+schema:_PeopleLoadPerson
+schema:_PeopleLoadScope
+schema:_PeopleLoadWindow
+schema:_SignalPair
+schema:_TeamUserSummary
+schema:_UserSummary
+schema:_UserSummaryRequest

@@ -441,7 +441,7 @@ capacity, and the scope-change drawer and the shell v2 sprint card show it.
 |---|---|
 | `team` | The decider held the Scrum Master or Product Owner facet on the default team |
 | `admin_override` | The decider passed on role >= Admin and held neither facet |
-| `null` | Not known: undecided, closed by the system, or decided before this column existed |
+| `null` | Not known: undecided, closed by the system, decided before this column existed, or (amended 2026-12-28, #5586) rejected at sprint close by a named decider who no longer passed the gate when the close ran |
 
 1. **The facet wins.** Someone who is both Admin and Scrum Master or Product Owner is acting
    as the team. `assert_scope_gate_for_project` therefore reads the facet first. The order
@@ -464,6 +464,13 @@ capacity, and the scope-change drawer and the shell v2 sprint card show it.
 **Not covered.** Rejecting pending items while closing a sprint (§7) stamps no decider today,
 so those rows have no capacity either and the drawer names nobody for them. The requester's notice
 and the Decisions-log note keep their wording.
+
+*Amended 2026-12-28 (#5586):* the paragraph above no longer holds. The close's `reject`
+disposition now stores `decided_by`, `decided_at`, `decision_reason` ("Rejected when the
+sprint closed.") and `decided_via`. The capacity is read by the same gate when the close
+runs, so it is `null` for a close nobody asked for, or when the person who asked no longer
+passes the gate by then; in the second case the row still names them. No decision note is
+written.
 
 **Alternatives rejected.** Refusing an Admin without a facet (a 403): a project with no
 Scrum Master or Product Owner assigned could then not decide scope at all. Deriving the

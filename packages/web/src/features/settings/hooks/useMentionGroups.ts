@@ -22,7 +22,8 @@ import { apiClient } from '@/api/client';
 // Viewer who holds no membership on that member's project. Display name is
 // sufficient to @mention someone.
 export interface MentionGroupMember {
-  id: string;
+  /** Integer user PK: compare with `isSameUser`, never `===`. */
+  id: number;
   username: string;
 }
 

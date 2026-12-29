@@ -800,8 +800,9 @@ export interface ScopeChangeEvent {
   decided_at?: string | null;
   /** The capacity the decider acted in when they decided: `team` (Scrum Master or Product
    *  Owner) or `admin_override` (an Admin or Owner holding neither). Null or absent means
-   *  not known (undecided, closed by the system, or decided before this was recorded);
-   *  never show it as either kind. */
+   *  not known (undecided, closed by the system, decided before this was recorded, or
+   *  rejected at sprint close by someone who could no longer decide scope); never show it
+   *  as either kind. */
   decided_via?: 'team' | 'admin_override' | null;
 }
 

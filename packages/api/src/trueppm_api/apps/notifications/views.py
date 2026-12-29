@@ -480,7 +480,7 @@ class NotificationPreferenceViewSet(
         # (the body is {"preset": …}) and a single-object 200 (the handler returns
         # the whole matrix, many=True — a JSON array).
         request=inline_serializer(
-            name="NotificationPreferencePresetRequest",
+            name="NotificationPreferencePreset",
             fields={"preset": serializers.ChoiceField(choices=["signal_only", "everything"])},
         ),
         responses={200: NotificationPreferenceSerializer(many=True)},

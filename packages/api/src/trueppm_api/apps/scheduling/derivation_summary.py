@@ -18,6 +18,22 @@ DERIVATION_QUANTITY = "early_finish"
 
 SUMMARY_CAUSE = "Rolled up from its subtasks."
 
+#: Dependency types in words: the sentence is read by people who may not know the codes.
+_LINK_NAMES = {
+    "FS": "finish-to-start",
+    "SS": "start-to-start",
+    "FF": "finish-to-finish",
+    "SF": "start-to-finish",
+}
+
+
+def _lag_text(lag: int) -> str:
+    """The lag clause of a link: calendar days; a negative lag is a lead; zero says nothing."""
+    if not lag:
+        return ""
+    unit = "day" if abs(lag) == 1 else "days"
+    return f", {abs(lag)} calendar {unit} of {'lag' if lag > 0 else 'lead'}"
+
 
 def _day(value: date | None) -> str:
     return value.isoformat() if value else "an unrecorded date"
@@ -49,9 +65,9 @@ def _constraint_sentence(contribution: Any, task: Any, external: Collection[str]
         return computed
     complete = task.actual_finish is not None or (task.percent_complete or 0) >= 100
     if kind.startswith("predecessor_"):
-        lag = contribution.lag_days or 0
-        lag_text = f", {lag:+d} calendar day(s) lag" if lag else ""
-        link = contribution.dep_type or kind.removeprefix("predecessor_").upper()
+        code = contribution.dep_type or kind.removeprefix("predecessor_").upper()
+        link = _LINK_NAMES.get(code, code)
+        lag_text = _lag_text(contribution.lag_days or 0)
         return f"Driven by '{contribution.source_task_name}' ({link} link{lag_text}): {when}."
     sentences = {
         "actual_finish": f"Finished {when} (recorded actual finish).",

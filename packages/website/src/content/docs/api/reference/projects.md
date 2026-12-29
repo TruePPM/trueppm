@@ -149,8 +149,9 @@ in the agent actions log. The server sets
 `health_report_note` explains a report, so it needs one: a note sent while `health` is, or
 is becoming, `AUTO` is refused with 400. Setting `health` back to `AUTO` clears the note.
 
-A token is also refused with 403 on a `program` change that would change the project's
-commitment. See
+A token is also refused with 403 on a `program` change that takes a project with a
+commitment out of its program, or gives a project one from the new program's target date,
+and on `POST /api/v1/projects/{id}/archive/` when the project has a commitment. See
 [Health report and commitment date](/administration/rbac/#health-report-and-commitment-date).
 
 #### Confirm several reports at once

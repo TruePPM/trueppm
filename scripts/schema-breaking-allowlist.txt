@@ -28,7 +28,7 @@ property-removed | request PATCH /api/v1/sprints/{id}/retro/ body [[]PatchedSpri
 
 # #4293 - user ids were declared format: uuid; they are integers. Declaration correction,
 # wire behavior unchanged (a stringified integer is still accepted).
-type-changed | request #/*MentionGroup*MemberRequestRequest.user | user-ids-declared-as-integers-4293 | request body declared the user PK as a uuid; it is an integer
+type-changed | request #/*MentionGroup*MemberRequest*.user | user-ids-declared-as-integers-4293 | request body declared the user PK as a uuid; it is an integer
 type-changed | response #/ProjectRetroCarryoverItem.assignee_id | user-ids-declared-as-integers-4293 | response always carried an integer user PK
 
 # #1726 - raw auth.User PK dropped from the Viewer-readable task-run payload (security).
@@ -80,13 +80,13 @@ property-removed | request POST /api/v1/programs/{id}/transfer-sponsorship/ body
 property-removed | request POST /api/v1/projects/{id}/product-backlog/reorder/ body [[]ProjectRequest->ProductBacklogReorderBodyRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request POST /api/v1/projects/{id}/queue/reorder/ body [[]ProjectRequest->QueueReorderBodyRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request POST /api/v1/projects/{id}/transfer/ body [[]ProjectRequest->OwnershipTransferBodyRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
-property-removed | request POST /api/v1/sprints/{id}/close/ body [[]SprintRequest->SprintCloseRequestRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
-property-removed | request POST /api/v1/sprints/{id}/promote-to-milestone/ body [[]SprintRequest->PromoteToMilestoneRequestRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
+property-removed | request POST /api/v1/sprints/{id}/close/ body [[]SprintRequest->SprintCloseRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
+property-removed | request POST /api/v1/sprints/{id}/promote-to-milestone/ body [[]SprintRequest->PromoteToMilestoneRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request POST /api/v1/sprints/{id}/retro-board/ body [[]SprintRequest->RetroBoardItemCreateBodyRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request POST /api/v1/sprints/{id}/retrospective/action-items/{item_pk}/pull-to-sprint/ body [[]SprintRequest->PullActionItemToSprintBodyRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request POST /api/v1/sprints/{id}/scope-changes/accept/ body [[]SprintRequest->ScopeChangeBulkRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request POST /api/v1/sprints/{id}/scope-changes/reject/ body [[]SprintRequest->ScopeChangeBulkRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
-property-removed | request POST /api/v1/tasks/{id}/split/ body [[]TaskRequest->TaskSplitRequestRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
+property-removed | request POST /api/v1/tasks/{id}/split/ body [[]TaskRequest->TaskSplitRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 property-removed | request PUT /api/v1/sprints/{id}/pulse/ body [[]SprintRequest->PulseBodyRequest[]].* | no-body-actions-no-longer-declare-a-request-body-2870 | request body re-pointed at the schema the endpoint actually reads
 status-removed | POST /api/v1/me/notifications/mark-all-read/ 400 | no-body-actions-no-longer-declare-a-request-body-2870 | a bodyless write cannot raise a request ValidationError
 status-removed | POST /api/v1/programs/{id}/close/ 400 | no-body-actions-no-longer-declare-a-request-body-2870 | a bodyless write cannot raise a request ValidationError

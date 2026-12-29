@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from trueppm_api.apps.profiles.constants import HIDEABLE_VIEW_KEYS
@@ -24,6 +24,10 @@ HIDDEN_VIEWS_DEPRECATED_SCHEMA: dict[str, Any] = {
         "to. Removed one minor release after 0.5."
     ),
 }
+
+
+#: The views a project can hide, in a stable order for the published schema.
+PROJECT_VIEWS_PATCH_KEYS = sorted(HIDEABLE_VIEW_KEYS)
 
 
 @extend_schema_field(HIDDEN_VIEWS_DEPRECATED_SCHEMA)
@@ -388,7 +392,7 @@ class ProjectViewsPatchSerializer(serializers.Serializer[Any]):
     is the row-3 "Show all": it drops only this project's seed hides.
     """
 
-    key = serializers.ChoiceField(choices=sorted(HIDEABLE_VIEW_KEYS), required=False)
+    key = serializers.ChoiceField(choices=PROJECT_VIEWS_PATCH_KEYS, required=False)
     hidden = serializers.BooleanField(required=False)
     seed_line_dismissed = serializers.BooleanField(required=False)
     lens_offer_dismissed = serializers.ChoiceField(choices=RoleContext.choices, required=False)
@@ -421,6 +425,7 @@ class ProjectViewsErrorSerializer(serializers.Serializer[Any]):
     detail = serializers.CharField()
 
 
+@extend_schema_serializer(component_name="ApplySeed")
 class ApplySeedRequestSerializer(serializers.Serializer[Any]):
     """``POST …/views/apply-seed/``: preview (``dry_run``, the default) or apply."""
 

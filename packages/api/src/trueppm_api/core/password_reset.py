@@ -37,7 +37,7 @@ from django.db import transaction
 from django.utils.encoding import force_bytes, force_str
 from django.utils.html import escape
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_serializer
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -62,6 +62,7 @@ _MIN_PASSWORD_LENGTH = 10
 _REQUEST_OK_DETAIL = "If an account exists for that address, a password reset link is on its way."
 
 
+@extend_schema_serializer(component_name="PasswordReset")
 class PasswordResetRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
     """Request body for the reset-link endpoint: a single email address."""
 

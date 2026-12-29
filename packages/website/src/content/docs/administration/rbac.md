@@ -82,24 +82,28 @@ commitment is the date the health band is measured against. Confirming reports i
 applies the same rule to each project separately.
 
 The commitment can also come from the active baseline or the program's target date, so
-the actions below that move it are closed to API tokens too. Two related paths stay open
-(see after the table). The roles below don't change:
+the actions below that move it, or take the project away from where its health is read,
+are closed to API tokens too. A project **holds a commitment** when it has an active
+baseline, a commitment date of its own, or a program with a target date. The roles below
+don't change:
 
 | Action | A person needs | API token |
 |---|---|---|
 | Commit a plan, activate a baseline, take or keep a baseline decision | Project Admin | Refused |
 | Delete the active baseline | Project Owner | Refused. Other baselines stay open to a token |
 | Set or change a program's target date | Program Admin | Refused. Other program fields stay open |
-| Move a project to another program, or out of one | Project Admin and Program Admin | Refused when it changes the commitment |
-| Delete a project, to Trash or for good | Project Owner | Refused when the project has an active baseline, a commitment date or a program with a target date |
-| Reset the workspace | Workspace Owner | Refused while any project has one of those |
-| Delete, split or restore a program | Program Owner | Refused when the program's target date is a project's commitment |
+| Move a project to another program, or out of one | Project Admin and Program Admin | Refused when the project holds a commitment, or would gain one from the new program's target date |
+| Archive a project | Project Owner | Refused when the project holds a commitment |
+| Delete a project, to Trash or for good | Project Owner | Refused when the project holds a commitment |
+| Reset the workspace | Workspace Owner | Refused while any project holds a commitment |
+| Delete or split a program | Program Owner | Refused when a project that would leave the program holds a commitment |
+| Restore a program | Program Owner | Refused when the program's target date would become a project's commitment |
 | Import a program document | Any signed-in user | Refused when it sets a health report, a commitment date or an active baseline |
 | Import with `replace` over a program you own | Program Owner | Refused when the program being replaced has a target date, or a live project in it has a commitment date or an active baseline, whatever the document contains |
 
-A project with its own commitment date or an active baseline doesn't read its program's
-target date, so a token can still move it between programs. Each refused attempt is
-recorded in the agent actions log.
+A token can still move, archive or split out a project that holds no commitment, and can
+put a standalone project that has its own commitment into a program. Each refused attempt
+is recorded in the agent actions log.
 
 Bundled sample data is not covered by this rule: a token can load a sample, load it
 again over the copy you have, shift its dates to today and remove it. A reload rebuilds
@@ -114,14 +118,10 @@ program with a target date, a new project is measured against that date, so dele
 late project and creating it again could read **On track**. A token can still delete a
 project that has no commitment, and can still create projects.
 
-Two token paths will stay open in 0.5 and are tracked in
-[#5584](https://gitlab.com/trueppm/trueppm/-/issues/5584):
-
-- A token can move a project that has its own commitment date or an active baseline out of
-  its program, then create a new project in that program. The program's band can then read
-  **On track**, while the moved project stays **Critical**.
-- A token can archive a committed project. That will hide it from the health list on My
-  Work. No band changes.
+Moving a committed project out of its program is covered for the same reason: the program's
+band would no longer count it, and could read **On track** while the moved project stays
+**Critical**. Archiving one changes no band, but hides the project from the health list on
+My Work. Unarchiving stays open to a token.
 
 ### The one program fact a project role reaches
 

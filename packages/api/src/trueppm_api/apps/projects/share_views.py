@@ -29,7 +29,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects import share_services
-from trueppm_api.apps.projects.models import Project, ShareContentKind, ShareLink
+from trueppm_api.apps.projects.models import Project, ShareContentKind, ShareLink, StatusUpdateRag
 from trueppm_api.apps.projects.share_serializers import (
     ShareLinkCreateResponseSerializer,
     ShareLinkCreateSerializer,
@@ -621,7 +621,7 @@ class PublicStatusUpdateShareView(APIView):
                             },
                         ),
                         "seq": serializers.IntegerField(),
-                        "rag": serializers.ChoiceField(choices=["green", "amber", "red"]),
+                        "rag": serializers.ChoiceField(choices=StatusUpdateRag.choices),
                         "narrative": serializers.CharField(),
                         "posted_at": serializers.DateTimeField(),
                         "author": serializers.CharField(allow_null=True),

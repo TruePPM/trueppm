@@ -486,7 +486,8 @@ as the not-an-Owner refusal beside it.
 
 From 0.5 an API token will get a `403` with a `detail` ending in "requires a person, not an
 API token." when a call would move the date a project's health is measured against, or
-delete a project that has one. The body will carry no `code`. A different token or a higher
+delete, archive or take out of its program a project that has one. The body will carry no
+`code`. A different token or a higher
 role does not help: make the change from a signed-in session.
 [Health report and commitment date](/administration/rbac/#health-report-and-commitment-date)
 lists every call this covers.

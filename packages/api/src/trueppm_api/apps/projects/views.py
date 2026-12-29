@@ -99,7 +99,9 @@ from trueppm_api.apps.access.permissions import (
     can_user_edit_task,
     can_user_undo_batch_operation,
     refuse_token_commitment_move,
+    refuse_token_committed_archive,
     refuse_token_committed_delete,
+    refuse_token_committed_move,
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.access.services import (
@@ -2521,14 +2523,18 @@ class ProjectViewSet(
         transaction.on_commit(lambda: _dispatch_webhooks(project_id, "project.created", payload))
 
     def _refuse_token_program_move(self, serializer: BaseSerializer[Project]) -> None:
-        """Refuse a token whose program change would move this project's commitment.
+        """Refuse a token whose program change moves a commitment or takes one away.
 
-        A project with no baseline and no date of its own is measured against its
-        program's target date, so handing it to a program with a later date (or none)
-        moves that line without touching the date (ADR-1464). Any other program move
-        stays open to a token.
+        A committed project may not leave its program: the program's band would stop
+        counting it. A project with nothing to be measured against may not join a
+        program with a target date, which would give it one (ADR-1464). A token may
+        still move an uncommitted project between undated programs, put a standalone
+        project that has its own commitment into a program, and re-send the program the
+        project is already in.
         """
-        from trueppm_api.apps.projects.health_band import projects_measured_against_program_date
+        from trueppm_api.apps.projects.health_band import (
+            projects_measured_against_program_date,
+        )
 
         project = serializer.instance
         if (
@@ -2538,10 +2544,38 @@ class ProjectViewSet(
         ):
             return
         target = serializer.validated_data["program"]
-        before = project.program.target_date if project.program is not None else None
-        after = target.target_date if target is not None else None
-        if before != after and projects_measured_against_program_date([project]):
+        row = Project.objects.filter(pk=project.pk)
+        # ``_relock_for_token`` already locked the row and re-read it.
+        current_program_id = project.program_id
+        if current_program_id == (target.pk if target is not None else None):
+            return
+        if current_program_id is not None:
+            refuse_token_committed_move(self.request, self, row)
+        if (
+            target is not None
+            and target.target_date is not None
+            and projects_measured_against_program_date(row)
+        ):
             refuse_token_commitment_move(self.request, self)
+
+    def _relock_for_token(self, project: Project | None) -> None:
+        """Lock and re-read ``project`` before a token's write is judged and saved.
+
+        The row was read without a lock and the serializer saves every column, so a
+        commitment date a person files meanwhile would be written back out, whatever
+        fields the token sent (ADR-1464).
+        """
+        if project is None or not isinstance(self.request.auth, ApiToken):
+            return
+        from trueppm_api.apps.projects.health_band import projects_hold_commitment
+
+        # Used for its locks: the program's row, then the project's.
+        projects_hold_commitment(Project.objects.filter(pk=project.pk), lock=True)
+        try:
+            project.refresh_from_db()
+        except Project.DoesNotExist as exc:
+            # Permanently deleted since it was read: answer as for any missing row (#5605).
+            raise Http404("No Project matches the given query.") from exc
 
     def perform_update(self, serializer: BaseSerializer[Project]) -> None:
         from trueppm_api.apps.projects.config_notice import (
@@ -2550,6 +2584,9 @@ class ProjectViewSet(
         )
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
         from trueppm_api.apps.workspace.models import Workspace
+
+        # First, so everything below reads the row that will be written over.
+        self._relock_for_token(serializer.instance)
 
         # Field-level conflict gate (ADR-0217, #322): raises 409 on an overlapping
         # stale write; returns the concurrently-changed fields for the response header.
@@ -2659,6 +2696,8 @@ class ProjectViewSet(
         Either way an API token is refused when the project holds a commitment
         (ADR-1464).
         """
+        # First: the soft delete saves every column, and ``?force`` reads is_archived.
+        self._relock_for_token(instance)
         refuse_token_committed_delete(self.request, self, Project.objects.filter(pk=instance.pk))
         project_id = str(instance.pk)
         force_raw = (self.request.query_params.get("force") or "").lower()
@@ -3246,6 +3285,9 @@ class ProjectViewSet(
 
         Idempotent — archiving an already-archived project succeeds with the
         existing ``archived_at`` / ``archived_by`` values preserved. Owner only.
+        An API token gets a 403 when the project holds a commitment (an active
+        baseline, a commitment date, or its program's target date): archiving hides
+        the project from the My Work health list, so it takes a person (ADR-1464).
         Broadcasts ``project_archived`` so connected clients flip their UI to
         read-only without a manual refresh.
         """
@@ -3253,6 +3295,7 @@ class ProjectViewSet(
 
         project = self.get_object()
         if not project.is_archived:
+            refuse_token_committed_archive(request, self, Project.objects.filter(pk=project.pk))
             project.is_archived = True
             project.archived_at = timezone.now()
             project.archived_by = request.user  # type: ignore[assignment]
@@ -9499,7 +9542,7 @@ class TaskViewSet(
     @extend_schema(
         summary="Bulk soft-delete every untouched-seeded task in a project",
         request=inline_serializer(
-            name="DeleteUntouchedSeededRequest",
+            name="DeleteUntouchedSeeded",
             fields={"project": serializers.UUIDField()},
         ),
         responses={
@@ -9793,7 +9836,7 @@ class TaskViewSet(
     @extend_schema(
         summary="Split a story into a sibling task",
         request=inline_serializer(
-            name="TaskSplitRequest",
+            name="TaskSplit",
             fields={"name": serializers.CharField(required=False)},
         ),
         responses={201: TaskSerializer},
@@ -10775,9 +10818,29 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         serializer = BaselineRenameSerializer(instance, data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
+            # The save writes every column, ``is_active`` included.
+            self._relock_for_token(instance)
             serializer.save()
             self._broadcast_renamed(instance)
         return Response(BaselineSerializer(instance).data)
+
+    def _relock_for_token(self, baseline: Baseline) -> None:
+        """Lock the project, then re-read ``baseline``, for a token's write (ADR-1464).
+
+        A person activating a baseline holds the project row, so the token waits and
+        sees which baseline is the commitment now. Needs the request's transaction.
+        """
+        if not isinstance(self.request.auth, ApiToken):
+            return
+        list(
+            Project.objects.select_for_update(no_key=True)
+            .filter(pk=baseline.project_id)
+            .values_list("pk", flat=True)
+        )
+        try:
+            baseline.refresh_from_db()
+        except Baseline.DoesNotExist as exc:
+            raise Http404("No Baseline matches the given query.") from exc
 
     def _broadcast_renamed(self, instance: Baseline) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -10808,6 +10871,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         every baseline of a draft, stay deletable.
         """
         instance = self.get_object()
+        # ``is_active`` decides the refusal, so a token reads it under the lock.
+        self._relock_for_token(instance)
         if instance.is_active:
             # A draft's active baseline is its commitment, so deleting it moves the
             # date health is measured against (ADR-1464).
@@ -13257,7 +13322,7 @@ def _reparent_task(
     post=extend_schema(
         summary="Reparent a task under an arbitrary summary (or to root)",
         request=inline_serializer(
-            name="TaskReparentRequest",
+            name="TaskReparent",
             fields={
                 "new_parent_id": serializers.UUIDField(
                     allow_null=True,
@@ -13444,7 +13509,7 @@ class _TaskGroupingViewBase(IdempotencyMixin, APIView):
     post=extend_schema(
         summary="Wrap a selection of tasks in a new phase",
         request=inline_serializer(
-            name="TaskGroupRequest",
+            name="TaskGroup",
             fields={
                 "task_ids": serializers.ListField(
                     child=serializers.UUIDField(),
@@ -13510,7 +13575,7 @@ class TaskGroupView(_TaskGroupingViewBase):
     post=extend_schema(
         summary="Dissolve a phase, lifting its rows one level",
         request=inline_serializer(
-            name="TaskUngroupRequest",
+            name="TaskUngroup",
             fields={
                 "task_id": serializers.UUIDField(help_text="The phase to dissolve."),
             },
@@ -15030,7 +15095,7 @@ class TaskLabelView(IdempotencyMixin, APIView):
     @extend_schema(
         summary="Attach a label to a task",
         request=inline_serializer(
-            name="TaskLabelAttachRequest",
+            name="TaskLabelAttach",
             fields={"label_id": serializers.UUIDField()},
         ),
         responses={
@@ -15169,7 +15234,7 @@ class TaskCustomFieldValueView(IdempotencyMixin, APIView):
     @extend_schema(
         summary="Set a task's custom-field value",
         request=inline_serializer(
-            name="TaskCustomFieldValueWriteRequest",
+            name="TaskCustomFieldValueWrite",
             fields={"value": serializers.JSONField()},
         ),
         responses={
@@ -19762,9 +19827,10 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
     # Other-area fields withheld from an agent without that area (#5118); read by the
     # classification test. ``capacity``: per-member hours (Resources).
     # ``commitment_status``: ``cause`` is the engine's derivation sentence and names the
-    # driving predecessor and its link type and lag ("Driven by 'X' (FS link, ...)"), which
-    # is Dependencies data on a Schedule-area read; ``derivation_ref`` is the argument pair
-    # for the Dependencies-area derivation read, so it is withheld with it.
+    # driving predecessor and its link type and lag ("Driven by 'X' (finish-to-start
+    # link, ...)"), which is Dependencies data on a Schedule-area read; ``derivation_ref``
+    # is the argument pair for the Dependencies-area derivation read, so it is withheld
+    # with it.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
         "capacity": {"resources": ("members",)},
         "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},
