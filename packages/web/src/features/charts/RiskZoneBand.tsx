@@ -51,15 +51,16 @@ export function RiskZoneBand({
   const bandY = 16 + labelH;
   const height = bandY + BAND_H + 22;
 
+  const markerList = markers.map((m) => `${m.label} at ${m.at}${unit}`).join(', ');
+  const markedSentence = markers.length ? ` Marked: ${markerList}.` : '';
+  const zoneList = zones
+    .map((z) => `${z.label} from ${z.from}${unit} to ${z.to}${unit}`)
+    .join('; ');
   return (
     <ChartFrame
       title={title}
       definition={definition}
-      summary={`${title}. ${zones.map((z) => `${z.label} from ${z.from}${unit} to ${z.to}${unit}`).join('; ')}.${
-        markers.length
-          ? ` Marked: ${markers.map((m) => `${m.label} at ${m.at}${unit}`).join(', ')}.`
-          : ''
-      }`}
+      summary={`${title}. ${zoneList}.${markedSentence}`}
       table={
         <table className="sr-only">
           <caption>{title}</caption>

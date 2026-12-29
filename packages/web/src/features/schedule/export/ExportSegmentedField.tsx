@@ -67,7 +67,7 @@ export function ExportSegmentedField<V extends string>({
         next = enabledIdx[0];
         break;
       case 'End':
-        next = enabledIdx[enabledIdx.length - 1];
+        next = enabledIdx.at(-1)!;
         break;
       default:
         return;

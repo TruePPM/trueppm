@@ -192,7 +192,8 @@ export function TaskDetailPage() {
     );
   }
 
-  const accessibleTitle = `${task.wbs ? `${task.wbs} — ` : ''}${nameField.value || task.name}`;
+  const wbsPrefix = task.wbs ? `${task.wbs} — ` : '';
+  const accessibleTitle = `${wbsPrefix}${nameField.value || task.name}`;
 
   return (
     <div className="h-full overflow-y-auto bg-app-canvas">

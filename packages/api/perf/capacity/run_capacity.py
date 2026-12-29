@@ -842,7 +842,7 @@ def _run_text(cmd: list[str]) -> str | None:
     """Best-effort command output; `None` when the tool is absent or fails."""
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=30)
-    except (subprocess.SubprocessError, FileNotFoundError, OSError):
+    except (subprocess.SubprocessError, OSError):
         return None
     return out.stdout.strip() or None
 

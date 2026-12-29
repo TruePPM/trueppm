@@ -346,7 +346,7 @@ def _add_attachments(
                 info.mtime = int(timezone.now().timestamp())
                 tar.addfile(info, fh)
             copied += 1
-        except (FileNotFoundError, OSError, ValueError):
+        except (OSError, ValueError):
             # A missing blob (storage drift) must not abort the whole export;
             # the metadata row still records that the attachment existed.
             logger.warning("project export: attachment %s file unavailable, metadata only", att.id)

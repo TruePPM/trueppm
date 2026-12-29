@@ -160,7 +160,7 @@ def class_b_hits(
     return hits
 
 
-def class_a_hits(path: Path, source: str, tree: ast.Module) -> list[tuple[int, str]]:
+def class_a_hits(source: str, tree: ast.Module) -> list[tuple[int, str]]:
     lines = source.splitlines()
     hits = []
     for node in ast.walk(tree):
@@ -228,7 +228,7 @@ def scan(paths: list[Path]) -> tuple[list[str], list[str]]:
     b: list[str] = []
     for p, (src, tree) in sorted(parsed.items()):
         if p.name in CLASS_A_FILES:
-            for ln, text in class_a_hits(p, src, tree):
+            for ln, text in class_a_hits(src, tree):
                 a.append(f"{p}:{ln}  {text}")
         if p.name.startswith("serializers") or "serializers" in p.parts:
             for ln, cname, f in class_b_hits(tree, fks):

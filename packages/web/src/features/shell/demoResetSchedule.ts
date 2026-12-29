@@ -34,7 +34,7 @@ export function parseDemoResetLine(
   // eslint-disable-next-line no-restricted-properties -- zone detection, formats nothing
   timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): string | null {
-  if (!schedule || !schedule.trim()) return null;
+  if (!schedule?.trim()) return null;
 
   const match = DAILY_CRON.exec(schedule.trim());
   if (!match) return 'Sample data · resets periodically';

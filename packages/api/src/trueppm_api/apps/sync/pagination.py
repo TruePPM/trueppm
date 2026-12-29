@@ -53,7 +53,6 @@ default to ``server_version`` and carried the ordering defect #2498 fixed.
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 import uuid
 from collections.abc import Callable
@@ -178,14 +177,7 @@ class SyncCursor:
             row_id = data["id"]
             watermark = int(data["w"])
             calendar = data.get("c")
-        except (
-            binascii.Error,
-            ValueError,
-            KeyError,
-            TypeError,
-            OverflowError,
-            UnicodeDecodeError,
-        ) as err:
+        except (ValueError, KeyError, TypeError, OverflowError) as err:
             raise ValidationError({"cursor": "Malformed pagination cursor."}) from err
         # Magnitude as well as sign (#2514): ``v`` and ``w`` are compared against a
         # ``bigint`` column, and a value past its range is a driver error (500).

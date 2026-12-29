@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { createMemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { describe, it, expect, vi } from 'vitest';
 
@@ -110,5 +110,29 @@ describe('RetroActionItems', () => {
       screen.getByRole('button', { name: /Promote action item 1 to backlog/i }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('keeps each input with its own draft row when an earlier row is removed', () => {
+    const draft = (key: string) => ({ draftKey: key, text: key, story_points: '' });
+    const list = (items: DraftActionItem[]) => (
+      <MemoryRouter>
+        <RetroActionItems
+          items={items}
+          persistedById={new Map()}
+          savePending={false}
+          promotePending={false}
+          onAdd={vi.fn()}
+          onUpdate={vi.fn()}
+          onRemove={vi.fn()}
+          onPromote={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(list([draft('draft-1'), draft('draft-2')]));
+    const second = screen.getByDisplayValue('draft-2');
+
+    rerender(list([draft('draft-2')]));
+
+    expect(screen.getByDisplayValue('draft-2')).toBe(second);
   });
 });

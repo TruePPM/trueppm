@@ -8,13 +8,11 @@ import type {
   ProjectHealth,
   ProjectVisibility,
   SchedulingCalendar,
-} from '@/api/types';
-import type { BoardCadence, DeliveryMode, GovernanceClass, Methodology } from '@/types';
-import type {
   DurationChangePercentPolicy,
   EstimationScale,
   PrioritizationModel,
 } from '@/api/types';
+import type { BoardCadence, DeliveryMode, GovernanceClass, Methodology } from '@/types';
 import { safeHoursPerDay } from '@/features/schedule/duration/durationUnit';
 
 /**

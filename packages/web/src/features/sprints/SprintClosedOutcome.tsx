@@ -90,7 +90,7 @@ export function SprintClosedOutcome({ outcome, canCurateDemo = false }: Props) {
           <Pts value={rolled} />
         </OutcomeCard>
         <OutcomeCard label="Velocity Δ">
-          {v && v.velocity_delta_points != null ? (
+          {v?.velocity_delta_points != null ? (
             <DeltaValue delta={v.velocity_delta_points} />
           ) : (
             <span className="text-sm text-neutral-text-secondary">—</span>

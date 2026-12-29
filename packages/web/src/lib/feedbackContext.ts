@@ -129,6 +129,7 @@ export function extractProjectId(href: string): string | null {
  * at the moment of frustration is the only time it gets answered.
  */
 export function buildFeedbackBody(ctx: FeedbackContext): string {
+  const shaSuffix = ctx.buildSha ? ` (${ctx.buildSha.slice(0, 8)})` : '';
   return [
     '### What happened',
     '',
@@ -146,7 +147,7 @@ export function buildFeedbackBody(ctx: FeedbackContext): string {
     '<!-- Environment, filled in automatically. Edit or remove anything you',
     '     would rather not share. -->',
     '',
-    `- TruePPM: ${ctx.version}${ctx.buildSha ? ` (${ctx.buildSha.slice(0, 8)})` : ''}`,
+    `- TruePPM: ${ctx.version}${shaSuffix}`,
     `- Edition: ${ctx.edition}`,
     `- Screen: ${ctx.routePath}`,
     `- Browser: ${ctx.userAgent}`,

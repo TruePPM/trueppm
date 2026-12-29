@@ -197,6 +197,8 @@ function PageQueryErrorState({
     retry,
     error,
   );
+  const retryLead =
+    remaining !== null ? `Retrying in ${remaining}s. ` : 'Wait a moment, then retry. ';
   return (
     <div
       role="alert"
@@ -215,7 +217,7 @@ function PageQueryErrorState({
         {kind === 'forbidden'
           ? `${FORBIDDEN_HELP} ${stillWorks}`
           : kind === 'throttled'
-            ? `${remaining !== null ? `Retrying in ${remaining}s. ` : 'Wait a moment, then retry. '}${stillWorks}`
+            ? `${retryLead}${stillWorks}`
             : stillWorks}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">

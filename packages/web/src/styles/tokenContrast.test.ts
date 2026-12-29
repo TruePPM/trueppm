@@ -24,7 +24,8 @@ import { describe, expect, it } from 'vitest';
  */
 const here = dirname(fileURLToPath(import.meta.url)); // packages/web/src/styles
 const globalsPath = resolve(here, 'globals.css');
-const globals = readFileSync(globalsPath, 'utf8');
+// Comments are stripped because blocks are sliced on the first `}`, and prose holds braces.
+const globals = readFileSync(globalsPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 const AA_NORMAL_TEXT_RATIO = 4.5;
 
@@ -210,8 +211,8 @@ describe('chrome hairline alpha (#4765)', () => {
     expect(m, '--chrome-border-opacity not found').not.toBeNull();
     return Number((m as RegExpExecArray)[1]);
   };
-  const chromeLight = extractBlock(globals, /:root\s*\{\s*\n\s*--chrome-surface:/);
-  const chromeDark = extractBlock(globals, /\.dark\s*\{\s*\n\s*--chrome-surface:/);
+  const chromeLight = extractBlock(globals, /\n\s*:root\s*\{/);
+  const chromeDark = extractBlock(globals, /\n\s*\.dark\s*\{/);
 
   it.each([
     ['light', chromeLight],

@@ -180,7 +180,7 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
         return
     if not connection.in_atomic_block:
         responses = signal.send_robust(sender=sender, **kwargs)
-        _log_failures(signal, sender, responses)
+        _log_failures(sender, responses)
         # send_robust hands the time limit back as a value; put it back on the stack.
         for _receiver, response in responses:
             if isinstance(response, SoftTimeLimitExceeded):
@@ -204,7 +204,7 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
                 with transaction.atomic(savepoint=True):
                     response = receiver(signal=signal, sender=sender, **kwargs)
         except SoftTimeLimitExceeded:
-            _log_failures(signal, sender, results)  # do not lose earlier failures
+            _log_failures(sender, results)  # do not lose earlier failures
             raise
         except Exception as err:
             results.append((receiver, err))
@@ -215,7 +215,7 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
         # run on another connection and be unable to poison this transaction,
         # but we do not re-implement Django's event-loop bridge for it.
         logger.error("Extension-signal receiver is async and was skipped: %r", receiver)
-    _log_failures(signal, sender, results)
+    _log_failures(sender, results)
 
 
 _FIRST_PARTY_PREFIX = "trueppm_api."
@@ -257,7 +257,7 @@ def _is_first_party(receiver: Any) -> bool:
     return _module_is_first_party(type(target).__module__)
 
 
-def _log_failures(signal: Signal, sender: type[Any] | None, results: Any) -> None:
+def _log_failures(sender: type[Any] | None, results: Any) -> None:
     for receiver, response in results:
         if isinstance(response, Exception):
             # exc_info explicitly: the exception object is handed back rather

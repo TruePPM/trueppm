@@ -153,7 +153,7 @@ export function describeBurnSeries(
   trendAhead: number | null,
 ): string {
   const unit = metric === 'points' ? 'story points' : 'tasks';
-  const asOf = points[points.length - 1]?.date;
+  const asOf = points.at(-1)?.date;
   const showBurndown = variant === 'burndown' || variant === 'combined';
   const showBurnup = variant === 'burnup' || variant === 'combined';
 
@@ -165,7 +165,8 @@ export function describeBurnSeries(
   ].filter((part): part is string => part !== null);
 
   const body = parts.length ? parts.join('; ') : 'no data yet';
-  return `${variantLabel(variant)} chart${asOf ? ` as of ${asOf}` : ''}: ${body}.`;
+  const asOfSuffix = asOf ? ` as of ${asOf}` : '';
+  return `${variantLabel(variant)} chart${asOfSuffix}: ${body}.`;
 }
 
 export function deriveProjectSeries(

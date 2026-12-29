@@ -329,7 +329,7 @@ export function headerTierForPxPerDay(pxPerDay: number): HeaderTier {
   }
   // HEADER_TIERS' last band has minPxPerDay 0, so this is unreachable for any
   // finite positive scale; TS needs a guaranteed return.
-  return HEADER_TIERS[HEADER_TIERS.length - 1];
+  return HEADER_TIERS.at(-1)!;
 }
 
 /**

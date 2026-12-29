@@ -17,8 +17,7 @@ interface RecurringRowsState {
 }
 
 const sameGroup = (a: RecurringGroup | undefined, b: RecurringGroup) =>
-  a !== undefined &&
-  a.templateId === b.templateId &&
+  a?.templateId === b.templateId &&
   a.count === b.count &&
   a.isOpen === b.isOpen &&
   a.jumpToId === b.jumpToId;

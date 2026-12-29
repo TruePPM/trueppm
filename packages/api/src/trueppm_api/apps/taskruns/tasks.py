@@ -91,7 +91,7 @@ def _reap_message(error: str) -> str:
 
 
 def _fail_if_still_stale(
-    pk: Any, cutoff: Any, now: Any, error: str, detail: str, summary: dict[str, Any]
+    pk: Any, cutoff: Any, now: Any, detail: str, summary: dict[str, Any]
 ) -> int:
     """Fail one run only if it is still active AND still older than ``cutoff``.
 
@@ -176,7 +176,6 @@ def _do_reap_stale_task_runs() -> int:
                 pk,
                 cutoff,
                 now,
-                error,
                 f"{error}: no worker finished this run within {int(limit)}s "
                 f"plus a {margin}s margin.",
                 summary,

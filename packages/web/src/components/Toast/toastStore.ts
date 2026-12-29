@@ -255,8 +255,7 @@ export const useToastStore = create<ToastState>((set) => ({
           };
         }
         if (
-          current &&
-          current.variant === 'error' &&
+          current?.variant === 'error' &&
           variant !== 'error' &&
           now - current.pushedAt < current.durationMs
         ) {

@@ -1,9 +1,8 @@
-import type { ExternalTaskCard } from '@/api/types';
+import type { ExternalTaskCard, PaginatedResponse } from '@/api/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { LinkType } from '@/types';
-import type { PaginatedResponse } from '@/api/types';
 
 /**
  * D5 ExternalTaskCard — the minimal, redacted cross-project task card

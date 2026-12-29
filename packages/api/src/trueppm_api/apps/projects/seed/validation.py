@@ -1008,9 +1008,7 @@ def _referential_errors(payload: dict[str, Any], today: date | None = None) -> l
         _check_ref(resource.get("account"), account_slugs, f"{base}.account", "account", errors)
 
     # program-scoped risks
-    _check_risks(
-        payload.get("risks", []), "$.risks", None, account_slugs, task_index, project_slugs, errors
-    )
+    _check_risks(payload.get("risks", []), "$.risks", None, account_slugs, task_index, errors)
 
     # per-project references
     for i, project in enumerate(projects):
@@ -1179,7 +1177,6 @@ def _project_reference_errors(
         slug,
         ctx.account_slugs,
         ctx.task_index,
-        ctx.project_slugs,
         errors,
     )
 
@@ -1419,7 +1416,6 @@ def _check_risks(
     enclosing_project: str | None,
     account_slugs: set[str],
     task_index: dict[str, set[str]],
-    project_slugs: set[str],
     errors: list[str],
 ) -> None:
     """Validate risk owner and task-linkage references.

@@ -74,7 +74,7 @@ export function VelocitySparkline({ velocity, isLoading = false }: Props) {
     );
   }
 
-  const latest = sprints[sprints.length - 1];
+  const latest = sprints.at(-1);
   const latestPoints = latest?.completed_points ?? 0;
   const max = Math.max(...sprints.map((s) => s.completed_points ?? 0), 1);
   // Count of sprints held out of the velocity average (ADR-0113). The SVG
@@ -197,7 +197,7 @@ function bandStats(sprints: VelocitySprintEntry[]): BandStats | null {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  return { min: sorted[0], median, max: sorted[sorted.length - 1] };
+  return { min: sorted[0], median, max: sorted.at(-1)! };
 }
 
 /** Map a points value to a y pixel, scaled to the chart's max (0 = top). */
@@ -212,7 +212,7 @@ function buildAriaLabel(
   itl: IterationLabelForms,
 ): string {
   const values = sprints.map((s) => s.completed_points ?? 0);
-  const latest = values[values.length - 1] ?? 0;
+  const latest = values.at(-1) ?? 0;
   const avg = velocity?.rolling_avg_points;
   const avgPart = avg != null ? `; rolling average ${Math.round(avg)} points` : '';
   const bandPart =

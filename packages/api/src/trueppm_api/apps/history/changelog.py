@@ -38,7 +38,6 @@ honored only for those callers.
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -193,7 +192,7 @@ class ChangelogCursor:
                 parsed = bounded
             rank = int(data["r"])
             history_id = int(data["id"])
-        except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError) as err:
+        except (ValueError, KeyError, TypeError) as err:
             raise ValidationError({"cursor": "Malformed pagination cursor."}) from err
         if rank < 0:
             raise ValidationError({"cursor": "Malformed pagination cursor."})

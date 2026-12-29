@@ -52,7 +52,7 @@ export function TeamHealthPulse({ sprintId, canRespond }: Props) {
         Team health
       </h3>
       <PulsePoll sprintId={sprintId} canRespond={canRespond} />
-      {trend.data && trend.data.gated === false && (
+      {trend.data?.gated === false && (
         <PulseTrend
           points={trend.data.points}
           energyDeclining={trend.data.energy_declining}
@@ -328,7 +328,7 @@ function PulseTrend({
     );
   }
 
-  const latest = points[points.length - 1];
+  const latest = points.at(-1)!;
 
   return (
     <div className="flex flex-col gap-2">

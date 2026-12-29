@@ -61,7 +61,8 @@ const sharePaths = (process.env.TRUEPPM_SMOKE_SHARE_PATHS || '/share/schedule/sm
 const results = [];
 const record = (step, status, detail = '') => {
   results.push({ step, status, detail });
-  console.log(`${status.padEnd(4)} ${step}${detail ? ` - ${detail}` : ''}`);
+  const detailSuffix = detail ? ` - ${detail}` : '';
+  console.log(`${status.padEnd(4)} ${step}${detailSuffix}`);
 };
 
 async function checkDocument(page, step, response) {

@@ -488,7 +488,7 @@ export function detectOverallocationWeekRange(
   if (overWeeks.size === 0) return null;
   const sorted = [...overWeeks].sort((a, b) => a - b);
   const first = sorted[0];
-  const last = sorted[sorted.length - 1];
+  const last = sorted.at(-1);
   return first === last ? `W${first}` : `W${first}–W${last}`;
 }
 

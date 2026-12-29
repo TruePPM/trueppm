@@ -358,7 +358,7 @@ export function GroupManageDrawer({ group, onClose }: Props) {
   function handleClose() {
     const opener = openerRef.current;
     onClose();
-    if (opener && opener.isConnected) opener.focus();
+    if (opener?.isConnected) opener.focus();
   }
 
   if (!group) return null;

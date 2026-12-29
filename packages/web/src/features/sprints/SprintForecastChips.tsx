@@ -53,7 +53,7 @@ export function SprintForecastChips({ projectId, sprintId }: Props) {
           with a ForecastHorizonHelp. The trigger is a sibling of the Chip, never a
           child — Chip is a <Link>, and a <button> inside an <a> is invalid HTML with
           no defined activation behavior. */}
-      {showHorizon && forecast && forecast.forecast_basis === 'throughput' && forecast.p50_date && (
+      {showHorizon && forecast?.forecast_basis === 'throughput' && forecast.p50_date && (
         <span className="inline-flex items-center gap-1">
           <Chip to={to} tone="neutral" label="Release horizon">
             <span aria-hidden="true">→</span> At current throughput, ~
@@ -71,7 +71,7 @@ export function SprintForecastChips({ projectId, sprintId }: Props) {
           <ForecastHorizonHelp basis="throughput" saturated={forecast.horizon_saturated} />
         </span>
       )}
-      {showHorizon && forecast && forecast.forecast_basis === 'velocity' && (
+      {showHorizon && forecast?.forecast_basis === 'velocity' && (
         <span className="inline-flex items-center gap-1">
           <Chip to={to} tone="neutral" label="Release horizon">
             <span aria-hidden="true">→</span> At this pace, the remaining {itl.lower} work clears in
@@ -133,7 +133,7 @@ function sprintFinishChip(
   burndown: { burn_status?: string; trend_points?: number | null } | undefined,
   iterationLower: string,
 ): FinishChip | null {
-  if (!burndown || !burndown.burn_status || burndown.burn_status === 'no_data') return null;
+  if (!burndown?.burn_status || burndown.burn_status === 'no_data') return null;
   const trend = burndown.trend_points ?? 0;
   if (burndown.burn_status === 'ahead') {
     return {

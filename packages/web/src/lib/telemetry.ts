@@ -281,7 +281,7 @@ export function initWebVitals(): void {
   // LCP — keep the latest candidate; flush the final value on page hide.
   let lcp = 0;
   observe('largest-contentful-paint', (entries) => {
-    const last = entries[entries.length - 1];
+    const last = entries.at(-1);
     if (last) lcp = last.startTime;
   });
 

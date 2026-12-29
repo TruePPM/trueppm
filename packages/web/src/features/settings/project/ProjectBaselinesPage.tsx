@@ -143,6 +143,7 @@ function ActiveBaselineStrip({
   const mask = data.active_baseline_working_days;
   const hours = data.active_baseline_hours_per_day;
   const asOf = data._provenance?.computed_at;
+  const hoursSuffix = hours != null ? ` · ${hours}h/day` : '';
   const facts = [
     { term: 'Active baseline', value: data.active_baseline_name ?? 'None' },
     {
@@ -159,10 +160,7 @@ function ActiveBaselineStrip({
     },
     {
       term: 'Calendar frozen with it',
-      value:
-        mask != null
-          ? `${describeWorkingDays(mask)}${hours != null ? ` · ${hours}h/day` : ''}`
-          : 'Not recorded',
+      value: mask != null ? `${describeWorkingDays(mask)}${hoursSuffix}` : 'Not recorded',
     },
   ];
   return (

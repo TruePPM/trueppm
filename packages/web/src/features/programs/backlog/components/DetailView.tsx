@@ -173,6 +173,7 @@ export function DetailView({
   // otherwise-empty bar rather than show a bare border (#2668).
   const showActionFooter = item.status !== 'PULLED' || recentlyPulled;
 
+  const projectSuffix = item.pulledTo?.projectName ? ` · ${item.pulledTo.projectName}` : '';
   return (
     <div className="flex h-full flex-col bg-neutral-surface">
       {/* Header */}
@@ -385,7 +386,7 @@ export function DetailView({
                   </div>
                   <div className="text-xs text-neutral-text-secondary">
                     {item.pulledTo.taskId
-                      ? `Backlog${item.pulledTo.projectName ? ` · ${item.pulledTo.projectName}` : ''}`
+                      ? `Backlog${projectSuffix}`
                       : "The linked task isn't available to you."}
                   </div>
                 </div>

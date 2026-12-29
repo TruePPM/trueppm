@@ -54,7 +54,7 @@ def _strip(value: Any) -> tuple[Any, bool]:
 def _redact_json(body: bytes) -> bytes:
     try:
         parsed = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
+    except ValueError:
         return body
     stripped, found = _strip(parsed)
     if not found:

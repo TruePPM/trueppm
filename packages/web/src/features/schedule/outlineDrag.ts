@@ -139,7 +139,7 @@ export function resolveDropIntent(args: ResolveDropArgs): DropIntent {
 /** The gap immediately above `rows[gapIndex]` (or below the last row). */
 function gapAt(rows: OutlineDragRow[], gapIndex: number, dragged: OutlineDragRow): DropIntent {
   if (gapIndex >= rows.length) {
-    return siblingOf(rows[rows.length - 1], 'after', rows, dragged);
+    return siblingOf(rows.at(-1)!, 'after', rows, dragged);
   }
   return siblingOf(rows[gapIndex], 'before', rows, dragged);
 }

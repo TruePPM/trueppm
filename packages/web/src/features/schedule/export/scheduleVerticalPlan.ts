@@ -130,7 +130,7 @@ function avoidGanttOrphan(
   if (rowsLeft <= 0 || rowsLeft >= minRows) return next;
   const target = next - (minRows - rowsLeft) * ganttRows.rowH;
   const candidates = breaks.filter((b) => b > cursor && b <= target);
-  return candidates.length > 0 ? candidates[candidates.length - 1] : next;
+  return candidates.length > 0 ? candidates.at(-1)! : next;
 }
 
 /** Sorted-ascending unique numbers, dropping values outside `(0, imageHeight]`. */
@@ -223,7 +223,7 @@ export function planVerticalPages(
     const fitting = breaks.filter((b) => b > cursor && b <= limit);
     const chosen =
       fitting.length > 0
-        ? fitting[fitting.length - 1]
+        ? fitting.at(-1)!
         : (breaks.find((b) => b > cursor) ?? end);
     // Widow/orphan guard: don't strand a tiny remainder of Gantt rows on the next page.
     const next = avoidGanttOrphan(chosen, cursor, breaks, geom, MIN_GANTT_ORPHAN_ROWS);

@@ -133,16 +133,14 @@ export function Peer({
   definition?: string;
   phone: boolean;
 }) {
+  const sizeClass = phone ? `${TYPE.mono} font-semibold` : `${TYPE.section} font-mono tabular-nums`;
   return (
     <div className="min-w-0 sm:min-w-[88px]">
       <div className="text-xs text-p1-text-2">
         <DefinitionTip term={label} definition={definition} />
       </div>
       {/* Phone: a third of a 360px card holds a 12-character date only at the 12px step. */}
-      <div
-        className={`${phone ? `${TYPE.mono} font-semibold` : `${TYPE.section} font-mono tabular-nums`} text-p1-text-1`}
-        data-testid="overview2-peer-date"
-      >
+      <div className={`${sizeClass} text-p1-text-1`} data-testid="overview2-peer-date">
         {date ? fmtUtcMedium(date) : 'Not computed'}
       </div>
     </div>
@@ -173,7 +171,8 @@ export function useIdleReady(): boolean {
 
 /** The lead figure's spoken label: the date, its as-of, and any staleness caveat (#5104). */
 export function leadSpokenLabel(p80Long: string, asOf: string | null, caveats: string[]): string {
-  const base = `Forecast finish P80, ${p80Long}${asOf ? `, as of ${asOf}` : ''}`;
+  const asOfSuffix = asOf ? `, as of ${asOf}` : '';
+  const base = `Forecast finish P80, ${p80Long}${asOfSuffix}`;
   return caveats.length > 0 ? `${base}. ${caveats.join('. ')}` : base;
 }
 

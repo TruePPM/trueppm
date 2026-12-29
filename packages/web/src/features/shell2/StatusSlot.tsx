@@ -107,6 +107,7 @@ export function StatusSlot() {
 
   const folded = model.more > 0 ? ` ${model.more} more: ${model.folded.join(', ')}.` : '';
 
+  const foldedSuffix = folded ? `;${folded}` : '';
   return (
     <>
       <span role="status" className="sr-only">
@@ -117,7 +118,7 @@ export function StatusSlot() {
         <button
           type="button"
           aria-haspopup="dialog"
-          aria-label={`${model.label}${folded ? `;${folded}` : ''}. Review changes not saved`}
+          aria-label={`${model.label}${foldedSuffix}. Review changes not saved`}
           className={PILL_BUTTON}
           onClick={() => setReviewing(true)}
         >

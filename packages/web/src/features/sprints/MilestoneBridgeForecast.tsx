@@ -75,7 +75,7 @@ export function MilestoneBridgeForecast({
 
   const milestone = forecast.milestones.find((m) => m.milestone_id === targetMilestoneId);
   // No matching snapshot, or no CPM anchor to prove the velocity estimate against.
-  if (!milestone || !milestone.cpm_finish) return null;
+  if (!milestone?.cpm_finish) return null;
 
   const { sprints_to_complete_low: stcLow, sprints_to_complete_high: stcHigh } = forecast;
   const remaining = forecast.remaining_committed_points;
@@ -101,7 +101,7 @@ export function MilestoneBridgeForecast({
       : typeof serverShift === 'number'
         ? serverShift
         : daysBetween(prev.cpm_finish, milestone.cpm_finish);
-  const showDelta = prev != null && prev.cpm_finish != null && signedDays !== 0;
+  const showDelta = prev?.cpm_finish != null && signedDays !== 0;
 
   return (
     <div
@@ -182,6 +182,7 @@ function ScheduleColumn({
             aria: `${totalFloatDays} days of float remaining`,
           }
         : null;
+  const annotationSuffix = annotation ? `, ${annotation.aria}` : '';
   return (
     <div className="flex-1 flex flex-col gap-1">
       <span className="text-xs font-medium uppercase tracking-wide text-neutral-text-secondary">
@@ -190,7 +191,7 @@ function ScheduleColumn({
       <span
         role="img"
         className="text-sm font-semibold text-neutral-text-primary"
-        aria-label={`Scheduled finish ${formatShortDate(cpmFinish)}${annotation ? `, ${annotation.aria}` : ''}`}
+        aria-label={`Scheduled finish ${formatShortDate(cpmFinish)}${annotationSuffix}`}
       >
         <span className="tppm-mono">{formatShortDate(cpmFinish)}</span>
         {annotation && (
@@ -246,6 +247,7 @@ function VelocityColumn({
   const simulated = basis === 'monte_carlo';
   const chipCls =
     'tppm-mono inline-flex self-start items-center px-2 py-0.5 rounded border bg-transparent text-xs border-neutral-border text-neutral-text-primary';
+  const p80Suffix = p80 ? ` to ${formatShortDate(p80)}` : '';
   return (
     <div className="flex-1 flex flex-col gap-1">
       <span className="text-xs font-medium uppercase tracking-wide text-neutral-text-secondary">
@@ -276,7 +278,7 @@ function VelocityColumn({
           <span
             role="img"
             className={chipCls}
-            aria-label={`Velocity estimate, likely finish ${formatShortDate(p50)}${p80 ? ` to ${formatShortDate(p80)}` : ''}`}
+            aria-label={`Velocity estimate, likely finish ${formatShortDate(p50)}${p80Suffix}`}
           >
             est. <span className="tppm-mono">{formatShortDate(p50)}</span>
             {p80 && (

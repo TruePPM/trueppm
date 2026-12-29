@@ -226,7 +226,7 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
   // row (server_version moves) drops it and the stored values win again.
   const [transient, setTransient] = useState<TaskExternalLink | null>(null);
   const link =
-    transient && transient.server_version === storedLink.server_version
+    transient?.server_version === storedLink.server_version
       ? {
           ...storedLink,
           status: transient.status,

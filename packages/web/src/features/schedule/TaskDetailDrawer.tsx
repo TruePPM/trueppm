@@ -388,7 +388,7 @@ export function TaskDetailDrawer({
   // server/WebSocket update to the same task flows through. An untouched field shows the
   // stored value itself, so a value that arrives late is simply shown (#3382).
   useEffect(() => {
-    if (taskProp && renderedTask && taskProp.id === renderedTask.id && taskProp !== renderedTask) {
+    if (taskProp && renderedTask?.id === taskProp.id && taskProp !== renderedTask) {
       setRenderedTask(taskProp);
     }
   }, [taskProp, renderedTask]);

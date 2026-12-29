@@ -528,10 +528,9 @@ function projectSprint(
   acc: ProjectionAccumulator,
 ): string {
   const target = spec.sprint.mode === 'clear' ? null : spec.sprint.sprintId;
+  const sprintLabel = spec.sprint.sprintName ?? `the ${iteration}`;
   const sentence =
-    spec.sprint.mode === 'clear'
-      ? `Take out of its ${iteration}`
-      : `Move into ${spec.sprint.sprintName ?? `the ${iteration}`}`;
+    spec.sprint.mode === 'clear' ? `Take out of its ${iteration}` : `Move into ${sprintLabel}`;
   const current = t.sprintId ?? null;
   acc.byTask[t.id] = current === target ? 'unchanged' : 'updated';
   acc.valueByTask[t.id] = target;
@@ -565,7 +564,7 @@ function projectOwner(t: Task, spec: BulkEditSpec, acc: ProjectionAccumulator): 
   }
   const units = spec.owner.percent / 100;
   const held = (t.assignees ?? []).find((a) => a.resourceId === spec.owner.resourceId);
-  acc.byTask[t.id] = held && held.units === units ? 'unchanged' : 'updated';
+  acc.byTask[t.id] = held?.units === units ? 'unchanged' : 'updated';
   acc.valueByTask[t.id] = [{ resource: spec.owner.resourceId as string, units }];
   return sentence;
 }

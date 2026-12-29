@@ -150,7 +150,7 @@ function Header({
           {sprint && (
             <span className="text-neutral-text-secondary">
               {sprint.name}
-              {tb && tb.phase === 'during' && (
+              {tb?.phase === 'during' && (
                 <>
                   {' · '}
                   <span className="tppm-mono">

@@ -37,7 +37,7 @@ import { usePinned } from '@/hooks/usePins';
 import { useHasScrollAbove } from '@/hooks/useHasScrollAbove';
 import { useHasScrollBelow } from '@/hooks/useHasScrollBelow';
 import { useScrollRegionNeedsTabStop } from '@/hooks/useScrollRegionNeedsTabStop';
-import type { PinnedItem } from '@/api/types';
+import type { PinnedItem, ProjectHealth } from '@/api/types';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { toast } from '@/components/Toast';
 import { isRateLimited, retryAfterSeconds, waitPhrase } from '@/lib/rateLimit';
@@ -75,7 +75,6 @@ import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews'
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
 import { methodologyStatusLabel } from '@/lib/methodologyLabel';
 import { ViewsMenu } from './ViewsMenu';
-import type { ProjectHealth } from '@/api/types';
 import { programPath, projectPath } from '@/lib/refPath';
 
 interface Props {

@@ -1,7 +1,7 @@
 import { ROW_VOCABULARY } from '../rowVocabulary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ApiSprint, DeliveryMode, Task, TaskLink, TaskStatus } from '@/types';
+import type { ApiSprint, DeliveryMode, Task, TaskLink, TaskStatus, Methodology } from '@/types';
 import { rowModeSpeech, type RowMode } from '../deliveryModePresentation';
 import { ModeChip, ModeFootLine } from '../RowModeIndicators';
 import { useScheduleStore } from '@/stores/scheduleStore';
@@ -18,7 +18,6 @@ import { Button } from '@/components/Button';
 import { CalendarIcon, CheckIcon, GanttIcon, PlusIcon, WarningIcon } from '@/components/Icons';
 import { statusRollupPhrase } from '@/features/grid/ui';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
-import type { Methodology } from '@/types';
 import {
   barGeometry,
   compareWbs,

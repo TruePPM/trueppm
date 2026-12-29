@@ -35,7 +35,7 @@ import {
   ToolsIcon,
   WarningIcon,
 } from '@/components/Icons';
-import type { BoardSortKey } from '@/hooks/useBoardSavedViews';
+import type { BoardSortKey, BoardViewConfig } from '@/hooks/useBoardSavedViews';
 import type { BoardDensity, EvmMode } from './BoardCard';
 import type {
   BoardLayoutVariant,
@@ -48,7 +48,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { BoardSprintSwitcher } from './BoardSprintSwitcher';
 import { BoardSearchControl } from './BoardSearchControl';
 import { BoardZoomControl } from './BoardZoomControl';
-import type { BoardViewConfig } from '@/hooks/useBoardSavedViews';
 import type { ApiSprint } from '@/types';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { Tooltip } from '@/components/Tooltip';

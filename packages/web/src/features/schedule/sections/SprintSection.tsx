@@ -303,7 +303,7 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
           <div className={LABEL_CLASS}>Scope changes</div>
           <div className="space-y-1.5">
             {task.sprintScopeChanges.map((sc, i) => (
-              <div key={i} className="flex items-start gap-2">
+              <div key={sc.id ?? i} className="flex items-start gap-2">
                 <span
                   className="mt-1.5 h-1.5 w-1.5 rounded-full bg-semantic-at-risk shrink-0"
                   aria-hidden="true"

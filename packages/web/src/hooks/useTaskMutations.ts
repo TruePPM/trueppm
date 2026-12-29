@@ -1458,7 +1458,7 @@ export function formatCycleMessage(err: CyclicDependencyError): string {
   const path =
     names.length <= 4
       ? names.join(' → ')
-      : `${names[0]} → ${names[1]} → … → ${names[names.length - 1]}`;
+      : `${names[0]} → ${names[1]} → … → ${names.at(-1)}`;
   return `This would create a circular dependency: ${path}. Remove one of these edges first.`;
 }
 

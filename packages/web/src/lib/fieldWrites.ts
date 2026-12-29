@@ -95,7 +95,7 @@ export type FieldWriteOutcome =
 /** Close the entry `sendFieldWrite` opened. A payload without a ref is ignored. */
 export function settleFieldWrite(payload: UpdateTaskPayload, outcome: FieldWriteOutcome): void {
   const ref = payload.fieldWrite;
-  if (!ref || ref.token === undefined) return;
+  if (ref?.token === undefined) return;
   const store = useFieldWriteStore.getState();
   const key = fieldWriteKey(payload.id, ref.field);
   if (outcome.kind === 'released') {

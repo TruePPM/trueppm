@@ -79,7 +79,7 @@ export function findCachedResolution(
     });
     for (const [, data] of entries) {
       for (const row of candidates(data)) {
-        if (!isKeyed(row) || !row.code || row.code.toUpperCase() !== wanted) continue;
+        if (!isKeyed(row) || row.code?.toUpperCase() !== wanted) continue;
         const programId =
           kind === 'program' ? row.id : (row.program_detail?.id ?? row.program ?? null);
         return {

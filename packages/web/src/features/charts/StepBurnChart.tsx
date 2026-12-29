@@ -56,7 +56,7 @@ export function StepBurnChart({
   const tMax = times.length ? Math.max(...times) : 1;
   const vMax = Math.max(1, ...all.map((p) => p.value));
   const yTicks = niceTicks(0, vMax, 4);
-  const yTop = yTicks[yTicks.length - 1];
+  const yTop = yTicks.at(-1)!;
 
   const xScale = linearScale([tMin, tMax], [MARGIN.left, width - MARGIN.right]);
   const rows = assignLabelRows(
@@ -77,7 +77,7 @@ export function StepBurnChart({
     ...(ideal ? [{ label: 'Ideal', swatch: <LineSwatch color={p1('text-3')} dash="6 3" /> }] : []),
   ];
 
-  const last = observed[observed.length - 1];
+  const last = observed.at(-1);
   const summary = `${title}, stepped. ${
     last
       ? `Latest observation ${last.value} ${unit} ${direction === 'down' ? 'remaining' : 'completed'} on ${formatTick(parseDate(last.date))}.`

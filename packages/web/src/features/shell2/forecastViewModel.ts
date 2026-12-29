@@ -29,7 +29,7 @@ export function forecastViewState(q: ForecastQuery): ForecastViewState {
   if (q.error) return { kind: 'error' };
   if (q.isLoading) return { kind: 'loading' };
   const r = q.data;
-  if (!r || !r.p50 || !r.p80 || !r.p95) return { kind: 'not-run' };
+  if (!r?.p50 || !r.p80 || !r.p95) return { kind: 'not-run' };
   return {
     kind: 'ready',
     result: r,

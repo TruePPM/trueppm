@@ -141,7 +141,7 @@ export function viewWindowBounds(
   const weeks = viewWeekStarts(d, view, startDay);
   return {
     start: formatISODate(weeks[0]),
-    end: formatISODate(addDays(weeks[weeks.length - 1], 6)),
+    end: formatISODate(addDays(weeks.at(-1)!, 6)),
   };
 }
 
@@ -315,7 +315,7 @@ export function buildChips(
   if (weeks.length === 0) return [];
 
   const viewStart = weeks[0];
-  const viewEnd = addDays(weeks[weeks.length - 1], 6);
+  const viewEnd = addDays(weeks.at(-1)!, 6);
 
   const chips: CalendarChipData[] = [];
 
@@ -386,7 +386,7 @@ export function buildMilestoneMarks(
   const weeks = viewWeekStarts(anchorDate, view, startDay);
   if (weeks.length === 0) return [];
   const viewStart = weeks[0];
-  const viewEnd = addDays(weeks[weeks.length - 1], 6);
+  const viewEnd = addDays(weeks.at(-1)!, 6);
 
   const marks: MilestoneMark[] = [];
   for (const task of tasks) {

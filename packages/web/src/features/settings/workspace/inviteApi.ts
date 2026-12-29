@@ -55,7 +55,7 @@ export interface AcceptInviteInput {
 export async function acceptInvite(input: AcceptInviteInput): Promise<AcceptOutcome> {
   try {
     const body: Record<string, string> = { token: input.token };
-    if (input.username && input.username.trim()) body.username = input.username.trim();
+    if (input.username?.trim()) body.username = input.username.trim();
     if (input.password) body.password = input.password;
     const res = await axios.post<{ detail: string; username: string }>(
       '/api/v1/workspace/invites/accept/',

@@ -137,7 +137,7 @@ function WorkPageBody() {
         break;
       case 'End':
         e.preventDefault();
-        focusRow(visible[visible.length - 1]?.key);
+        focusRow(visible.at(-1)?.key);
         break;
       case 'ArrowRight':
         if (!hasKids) break;

@@ -73,7 +73,8 @@ export function staleForecastLine(
   const names = ids.map((id) => rows.find((r) => r.id === id)?.name).filter(Boolean) as string[];
   const subject = names.length === ids.length ? names.join(', ') : `${ids.length} projects`;
   const one = ids.length === 1;
-  return `${one ? '1 forecast is' : `${ids.length} forecasts are`} out of date (${subject}); the program P80 still counts ${one ? 'it' : 'them'} until ${one ? 'it is' : 'they are'} rerun.`;
+  const overflowText = one ? '1 forecast is' : `${ids.length} forecasts are`;
+  return `${overflowText} out of date (${subject}); the program P80 still counts ${one ? 'it' : 'them'} until ${one ? 'it is' : 'they are'} rerun.`;
 }
 
 /**

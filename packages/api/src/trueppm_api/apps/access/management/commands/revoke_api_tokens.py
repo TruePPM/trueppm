@@ -274,7 +274,7 @@ class Command(BaseCommand):
         return links_matched, secrets_matched, webhooks_matched
 
     def _resolve_affected_users(
-        self, options: dict[str, Any], target_user: Any | None, doomed: list[Any]
+        self, options: dict[str, Any], target_user: Any | None
     ) -> list[Any]:
         """The account(s) this run also contains beyond their API tokens (#4576).
 
@@ -358,13 +358,12 @@ class Command(BaseCommand):
             raise CommandError("Aborted.")
 
     def _commit_revocation(
-        self, doomed: list[Any], affected_users: list[Any], options: dict[str, Any]
+        self, affected_users: list[Any], options: dict[str, Any]
     ) -> tuple[int, int, int, int, int, int]:
         """Revoke the live in-scope tokens, audit each one, and sweep other durable grants.
 
-        ``doomed`` is no longer read here: the commit re-applies the scope queryset
-        under a row lock (see the comment above ``to_revoke``). The parameter stays
-        only to keep the signature stable.
+        The commit re-applies the scope queryset under a row lock (see the comment
+        above ``to_revoke``) rather than taking the dry run's token list.
 
         Under ``--all`` this sweeps every grant instance-wide
         (``revoke_personal_durable_grants(user=None)``) — unchanged from before
@@ -411,7 +410,7 @@ class Command(BaseCommand):
                 # UserProfile -> ApiToken lock order below still holds. The list is
                 # extended in place: the caller reports from it after the commit.
                 self._extend_affected_users(
-                    affected_users, self._resolve_affected_users(options, None, [])
+                    affected_users, self._resolve_affected_users(options, None)
                 )
             if not options["all"]:
                 # Stamp the cutoff, and so take each account's UserProfile lock, BEFORE
@@ -584,7 +583,7 @@ class Command(BaseCommand):
         # account the token revocation above targets — not PATs alone. See
         # _resolve_affected_users for exactly which accounts that is per scope.
         # --all-personal resolves them again at commit (#4753).
-        affected_users = self._resolve_affected_users(options, target_user, doomed)
+        affected_users = self._resolve_affected_users(options, target_user)
         (
             refresh_matched,
             acct_links_matched,
@@ -644,7 +643,7 @@ class Command(BaseCommand):
                 webhooks_deactivated,
                 refresh_revoked,
                 sockets_evicted,
-            ) = self._commit_revocation(doomed, affected_users, options)
+            ) = self._commit_revocation(affected_users, options)
         except OperationalError as exc:
             # The commit is one transaction, so a deadlock (see the straggler
             # stamp in _commit_revocation) rolled all of it back. Say so plainly

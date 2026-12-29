@@ -94,7 +94,7 @@ export function VelocityPanel({ velocity, currentSprint }: Props) {
               completed-of-committed points, so the panel shows where the team is
               right now alongside its closed-sprint history. Suppressed when there
               is no active sprint or it was never sized in points. */}
-          {!suppressed && currentSprint && currentSprint.committed_points != null && (
+          {!suppressed && currentSprint?.committed_points != null && (
             <span
               role="img"
               className="tppm-mono text-xs px-2 py-0.5 rounded border border-brand-primary/30 bg-brand-primary/5 text-brand-primary"

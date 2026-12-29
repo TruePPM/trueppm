@@ -116,7 +116,7 @@ export function truncationNotice(
  * nothing is visibly different from one that returned work.
  */
 export function pullCountLabel(outcome: ExternalSyncOutcome | null | undefined): string | null {
-  if (!outcome || !outcome.ok) return null;
+  if (!outcome?.ok) return null;
   if (outcome.stored === 0) return 'No assigned items pulled';
   return `${outcome.stored} item${outcome.stored === 1 ? '' : 's'} pulled`;
 }

@@ -17,9 +17,9 @@ function AssigneeChip({ assignee, overFactor, isDetailed }: AssigneeChipProps) {
   // the factor is a peak over the task window, not a calendar-aware capacity check.
   const noCapacity = overFactor === Infinity;
   const factorText = noCapacity ? 'No capacity' : `${overFactor?.toFixed(1)}×`;
+  const allocationText = noCapacity ? 'booked with no capacity' : `${factorText} allocated`;
   const tooltip = overFactor
-    ? `${assignee.name} — ${noCapacity ? 'booked with no capacity' : `${factorText} allocated`} ` +
-      `during this task (calendar exceptions not applied)`
+    ? `${assignee.name} — ${allocationText} ` + `during this task (calendar exceptions not applied)`
     : `${assignee.name} (${Math.round(assignee.units * 100)}%)`;
   return (
     <span className="relative inline-block" title={tooltip}>

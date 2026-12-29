@@ -22,7 +22,7 @@ function rehypeFixMermaidLineBreaks() {
     const lines = [[]];
     for (const c of children) {
       if (c.type === "element" && c.tagName === "br") lines.push([]);
-      else lines[lines.length - 1].push(c);
+      else lines.at(-1).push(c);
     }
     return lines.map((line) => ({
       type: "element",
@@ -69,7 +69,7 @@ function rehypeFixMermaidLineBreaks() {
       `and an arrow joins the two ends the link constrains. Panels: ${titles.join("; ")}.`;
   };
   const walk = (node, inMermaid) => {
-    if (!node || !node.children) return;
+    if (!node?.children) return;
     const isMermaidSvg =
       node.type === "element" &&
       node.tagName === "svg" &&

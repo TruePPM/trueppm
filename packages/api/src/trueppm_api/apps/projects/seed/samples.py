@@ -139,7 +139,7 @@ def sample_metadata(sample: Sample) -> SampleMetadata:
     digest = hashlib.sha256(raw).hexdigest()
     try:
         payload = json.loads(raw)
-    except (ValueError, UnicodeDecodeError):
+    except ValueError:
         payload = None
 
     if isinstance(payload, dict):

@@ -142,7 +142,7 @@ def _urllib_get(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str],
             return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
     except urllib.error.HTTPError as e:
         return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except OSError:
         return 0, {}, b""
 
 

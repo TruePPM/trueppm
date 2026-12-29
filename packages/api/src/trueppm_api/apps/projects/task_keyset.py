@@ -27,7 +27,6 @@ rather than letting those rows silently drop off the end of the walk.
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 import uuid
 from dataclasses import dataclass
@@ -96,7 +95,7 @@ class TaskCursor:
         try:
             raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
             payload = json.loads(raw)
-        except (binascii.Error, ValueError, UnicodeDecodeError) as exc:
+        except ValueError as exc:
             raise invalid from exc
         if not isinstance(payload, dict):
             raise invalid

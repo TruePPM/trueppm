@@ -1,10 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { Task, TaskStatus } from '@/types';
+import type { Task, TaskStatus, BoardCadence } from '@/types';
 import type { BoardDensity, EvmMode, BoardCardScopeActions } from '../BoardCard';
 import type { ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import type { BacklogDensity, BoardLayoutVariant } from '@/hooks/useBoardToolbarPrefs';
 import { BacklogBand, type FileUnderTarget } from '../BacklogBand';
-import type { BoardCadence } from '@/types';
 import { BacklogDrawer } from '../BacklogDrawer';
 import { MobileBacklogNotice } from '../MobileBacklogNotice';
 import { QueueLayout } from '../QueueLayout';

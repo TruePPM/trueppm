@@ -122,16 +122,16 @@ export function SCurveChart({
       : []),
   ];
 
+  const markerList = markers.map((m) => `${m.label} ${formatTick(parseDate(m.date))}`).join(', ');
+  const markedSentence = markers.length ? ` Marked: ${markerList}.` : '';
   const summary = `${title}. ${series
     .map((s) => {
-      const last = s.points[s.points.length - 1];
+      const last = s.points.at(-1);
       return last
         ? `${s.label} reaches ${Math.round(last.value)}% by ${formatTick(parseDate(last.date))}`
         : `${s.label} has no data`;
     })
-    .join(
-      '; ',
-    )}.${markers.length ? ` Marked: ${markers.map((m) => `${m.label} ${formatTick(parseDate(m.date))}`).join(', ')}.` : ''}`;
+    .join('; ')}.${markedSentence}`;
 
   return (
     <ChartFrame

@@ -754,8 +754,8 @@ def test_first_token_minted_after_the_commit_re_resolve_is_still_swept(
     real = Command._resolve_affected_users
     calls: list[int] = []
 
-    def _mint_after_second_resolve(self: Any, options: Any, target: Any, doomed: Any) -> Any:
-        result = real(self, options, target, doomed)
+    def _mint_after_second_resolve(self: Any, options: Any, target: Any) -> Any:
+        result = real(self, options, target)
         calls.append(1)
         if len(calls) == 2:  # the commit-time re-resolve
             _mint(owner=bob, created_by=bob, name="bob-late")

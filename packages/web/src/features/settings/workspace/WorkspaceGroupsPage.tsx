@@ -67,8 +67,9 @@ function GroupMemberRoster({ group }: { group: WorkspaceGroup }) {
   const unnamed = group.memberCount - names.length;
   // Name every member the roster knows; fall back to a bare count only if the
   // server returned no member detail (avoids a "Members:  and N more" grammar).
+  const unnamedSuffix = unnamed > 0 ? ` and ${unnamed} more` : '';
   const label = names.length
-    ? `Members: ${names.join(', ')}${unnamed > 0 ? ` and ${unnamed} more` : ''}`
+    ? `Members: ${names.join(', ')}${unnamedSuffix}`
     : `${group.memberCount} members`;
 
   return (

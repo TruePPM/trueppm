@@ -46,7 +46,7 @@ def stream_export_job_or_error(
 
     try:
         handle = default_storage.open(job.file_path, "rb")
-    except (FileNotFoundError, OSError) as exc:
+    except OSError as exc:
         raise Http404("Export archive is no longer available.") from exc
     # An encrypted bundle (#2400) is age ciphertext, not gzip: name it ``.tar.gz.age``
     # and type it as opaque bytes so it never looks like a plain archive. getattr:

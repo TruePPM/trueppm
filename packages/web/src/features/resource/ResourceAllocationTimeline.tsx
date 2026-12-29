@@ -12,8 +12,9 @@ import { OverallocBadge } from '@/components/Overalloc';
 import { WarningIcon } from '@/components/Icons';
 import { useRef, useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
-import type { AllocationResource, AllocationResponse } from './resourceUtils';
 import {
+  type AllocationResource,
+  type AllocationResponse,
   parseUTCDate,
   todayISO,
   detectOverallocatedAssignments,
@@ -23,10 +24,10 @@ import {
   dateRange,
   taskSpanStart,
   MONTH_ABBR,
+  type AllocationTask,
 } from './resourceUtils';
 import { AllocationSpan, type SpanVariant } from './AllocationSpan';
 import { AllocationEditPopover } from './AllocationEditPopover';
-import type { AllocationTask } from './resourceUtils';
 
 interface Props {
   data: AllocationResponse;
@@ -62,8 +63,8 @@ function buildMonthGroups(
     const d = parseUTCDate(iso);
     // date_format exception: month + year axis header, no day order to honor.
     const label = `${MONTH_ABBR[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-    if (groups.length && groups[groups.length - 1].label === label) {
-      groups[groups.length - 1].colSpan++;
+    if (groups.length && groups.at(-1)!.label === label) {
+      groups.at(-1)!.colSpan++;
     } else {
       groups.push({ label, colSpan: 1 });
     }
@@ -344,9 +345,9 @@ export function ResourceAllocationTimeline({
         <div className="flex-1 overflow-hidden">
           {/* Month row */}
           <div className="flex text-xs font-semibold text-neutral-text-secondary">
-            {monthGroups.map((m, i) => (
+            {monthGroups.map((m) => (
               <div
-                key={i}
+                key={m.label}
                 className="border-r border-neutral-border px-1 py-0.5 truncate"
                 style={{ flex: m.colSpan }}
               >

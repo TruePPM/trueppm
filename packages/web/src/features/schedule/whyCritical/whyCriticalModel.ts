@@ -306,8 +306,8 @@ export function buildWhyCriticalView(
   // Collapse consecutive sprint-bound nodes sharing a sprint id into one card.
   const groups: DrivingChainNode[][] = [];
   for (const n of upstream) {
-    const last = groups[groups.length - 1];
-    if (n.sprint && last && last[0].sprint && last[0].sprint.id === n.sprint.id) last.push(n);
+    const last = groups.at(-1);
+    if (n.sprint && last?.[0].sprint?.id === n.sprint.id) last.push(n);
     else groups.push([n]);
   }
 
@@ -441,9 +441,12 @@ export function buildCopyText(chain: ScheduleDrivingChain, view: WhyCriticalView
   const finishCard = view.cards.find((c) => c.kind === 'finish');
   if (finishCard) {
     const finish = chain.nodes.find((n) => n.task_id === finishCard.taskId);
+    const hopsSuffix = finish
+      ? ` · ${finish.hops} ${plural(finish.hops, 'step', 'steps')} after this task`
+      : '';
     lines.push(
       ...wrapText(
-        `Project finish: ${finishCard.title}, ${formatLongDate(finish?.early_finish)}${finish ? ` · ${finish.hops} ${plural(finish.hops, 'step', 'steps')} after this task` : ''} (${view.downstreamGap ?? ''})`,
+        `Project finish: ${finishCard.title}, ${formatLongDate(finish?.early_finish)}${hopsSuffix} (${view.downstreamGap ?? ''})`,
         60,
         ' ',
       ),
@@ -464,7 +467,8 @@ export function buildCopyText(chain: ScheduleDrivingChain, view: WhyCriticalView
     const title = card.kind === 'self' ? `${yearCard.title} (this task)` : yearCard.title;
     const subtitle = yearCard.subtitle;
     lines.push(...wrapText(`${prefix}${title} · ${subtitle}`, 60, '   '));
-    lines.push(`   · ${floatLabel(card.float)}${bw ? ` · ${bw}` : ''}`);
+    const bandwidthSuffix = bw ? ` · ${bw}` : '';
+    lines.push(`   · ${floatLabel(card.float)}${bandwidthSuffix}`);
     for (const e of card.outEdges) {
       lines.push(...wrapText(`   ← ${e.label}${e.driving ? ' · driving' : ''}`, 60, '     '));
     }
