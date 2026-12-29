@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 
 /**
  * Working-calendar composition hooks (ADR-0251, #906).
@@ -117,11 +118,7 @@ export function useCalendarLibrary() {
   return useQuery<Calendar[]>({
     queryKey: calendarKeys.library(),
     queryFn: async () => {
-      const res = await apiClient.get<Calendar[] | { results: Calendar[] }>('/calendars/');
-      // The library endpoint may be paginated (DRF list) or a bare array;
-      // normalize both so callers always receive Calendar[].
-      const data = res.data;
-      return Array.isArray(data) ? data : (data.results ?? []);
+      return fetchAllPages<Calendar>('/calendars/');
     },
     staleTime: 5 * 60 * 1000, // library changes rarely
   });
@@ -183,10 +180,7 @@ export function useUpdateProjectCalendars(projectId: string | null | undefined) 
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: UpdateProjectCalendarsInput) => {
-      const res = await apiClient.put<ProjectCalendars>(
-        `/projects/${projectId}/calendars/`,
-        input,
-      );
+      const res = await apiClient.put<ProjectCalendars>(`/projects/${projectId}/calendars/`, input);
       return res.data;
     },
     onSuccess: (data) => {

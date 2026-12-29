@@ -52,10 +52,12 @@ describe('useMyApiTokens', () => {
   });
 
   it('unwraps the paginated results array', async () => {
-    getMock.mockResolvedValueOnce({ data: { count: 1, next: null, previous: null, results: [token()] } });
+    getMock.mockResolvedValueOnce({
+      data: { count: 1, next: null, previous: null, results: [token()] },
+    });
     const { result } = renderHook(() => useMyApiTokens(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/me/api-tokens/');
+    expect(getMock).toHaveBeenCalledWith('/me/api-tokens/', { params: undefined });
     expect(result.current.data).toHaveLength(1);
     expect(result.current.data?.[0].name).toBe('Export');
   });
@@ -65,7 +67,10 @@ describe('useMyApiTokens', () => {
     const { result } = renderHook(() => useCreateMyApiToken(), { wrapper: makeWrapper(qc) });
     let created: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
     await act(async () => {
-      created = await result.current.mutateAsync({ name: 'CI', expires_at: '2026-12-31T23:59:59Z' });
+      created = await result.current.mutateAsync({
+        name: 'CI',
+        expires_at: '2026-12-31T23:59:59Z',
+      });
     });
     expect(postMock).toHaveBeenCalledWith('/me/api-tokens/', {
       name: 'CI',

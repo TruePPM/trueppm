@@ -85,7 +85,7 @@ const BACKLOG_TASKS = [
   },
 ];
 
-function fullTasks(duration: number) {
+function fullTasks(duration: number, isSummary = false) {
   return [
     {
       id: TASK_ID,
@@ -101,7 +101,7 @@ function fullTasks(duration: number) {
       percent_complete: 0,
       is_critical: false,
       is_milestone: false,
-      is_summary: false,
+      is_summary: isSummary,
       total_float: 4,
       // Deliberately different from `total_float` so the Float cell renders the
       // `free 2d` chip (#3344) — the widest this cell ever gets, and therefore
@@ -123,7 +123,7 @@ function fullTasks(duration: number) {
  * (['tasks'] invalidation) rather than snapping back to the seed value.
  * `state.failMessage` forces the next PATCH to 400 with a `{duration:[…]}` body.
  */
-async function setup(page: Page) {
+async function setup(page: Page, { isSummary = false } = {}) {
   const state = { duration: 5, failMessage: null as string | null };
   const patches: Array<Record<string, unknown>> = [];
 
@@ -253,7 +253,7 @@ async function setup(page: Page) {
         count: 1,
         next: null,
         previous: null,
-        results: fullTasks(state.duration),
+        results: fullTasks(state.duration, isSummary),
       }),
     }),
   );
@@ -367,6 +367,18 @@ test.describe('#2106 — editable Duration in the task detail drawer', () => {
     await expect(drawer.getByRole('button', { name: /Duration, 12 days\. Edit\./ })).toBeVisible();
     // The commit is announced on the visually-hidden (sr-only) live region.
     await expect(drawer.getByText('Duration set to 12 days. Schedule updated.')).toBeAttached();
+  });
+
+  test('a summary row reads Duration as rolled up, with nothing to edit', async ({ page }) => {
+    await setup(page, { isSummary: true });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(BASE_URL);
+
+    const drawer = await openDrawer(page);
+
+    const cell = drawer.getByRole('group', { name: 'Duration (rolled up)' });
+    await expect(cell).toContainText('5');
+    await expect(cell.getByRole('button')).toHaveCount(0);
   });
 
   test('invalid input is rejected inline without a PATCH (rule 225)', async ({ page }) => {

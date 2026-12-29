@@ -14,7 +14,11 @@ export interface ResourceSearchComboboxProps {
   taskId?: string;
 }
 
-export function ResourceSearchCombobox({ onSelect, onDismiss, taskId }: ResourceSearchComboboxProps) {
+export function ResourceSearchCombobox({
+  onSelect,
+  onDismiss,
+  taskId,
+}: ResourceSearchComboboxProps) {
   const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -53,6 +57,9 @@ export function ResourceSearchCombobox({ onSelect, onDismiss, taskId }: Resource
   ];
 
   const totalCount = isSkillMode ? flatSkillItems.length : flatResults.length;
+  const isTruncated = isSkillMode
+    ? Boolean(fitSearch.data?.isTruncated)
+    : (flatSearch.data?.length ?? 0) > flatResults.length;
 
   // Auto-focus input on mount
   useEffect(() => {
@@ -94,9 +101,7 @@ export function ResourceSearchCombobox({ onSelect, onDismiss, taskId }: Resource
   }
 
   const activeOptionId =
-    activeIndex >= 0 && activeIndex < totalCount
-      ? `${listboxId}-option-${activeIndex}`
-      : undefined;
+    activeIndex >= 0 && activeIndex < totalCount ? `${listboxId}-option-${activeIndex}` : undefined;
 
   return (
     <div className="relative">
@@ -157,6 +162,11 @@ export function ResourceSearchCombobox({ onSelect, onDismiss, taskId }: Resource
                 {r.name}
               </li>
             ))
+          )}
+          {isTruncated && (
+            <li role="presentation" className="px-2 py-1.5 text-xs text-neutral-text-secondary">
+              Showing the first {totalCount}. Type to narrow the list.
+            </li>
           )}
         </ul>
       )}
@@ -225,11 +235,7 @@ function SkillGroupedOptions({
                       <SkillChip key={s.id} name={s.skill.name} proficiency={s.proficiency} />
                     ))}
                     {r.missingSkills.slice(0, 2).map((ms) => (
-                      <SkillChip
-                        key={ms.skillId}
-                        name={`Missing: ${ms.skillName}`}
-                        missing
-                      />
+                      <SkillChip key={ms.skillId} name={`Missing: ${ms.skillName}`} missing />
                     ))}
                   </div>
                 </li>

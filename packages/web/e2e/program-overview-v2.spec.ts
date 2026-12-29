@@ -321,6 +321,37 @@ test.describe('shell v2 program overview', () => {
     await expect(page.getByTestId('program-overview2-tile')).toHaveCount(3);
   });
 
+  test('states the schedule and risk KPIs, lowest health and next milestone', async ({
+    page,
+  }) => {
+    const body = rollup(ROWS, []);
+    Object.assign(body.kpis, {
+      at_risk_tasks: { available: true, value: 7 },
+      schedule_variance: { available: true, value: 4 },
+      milestone_health: { available: true, value: 'unknown', reason: 'no_milestones' },
+    });
+    Object.assign(body, {
+      critical_project: { id: ROWS[0].id, name: 'Data Migration', health: 'at_risk' },
+      next_milestone: {
+        name: 'Cutover rehearsal',
+        date: '2027-02-12',
+        project_id: ROWS[0].id,
+        project_name: 'Data Migration',
+      },
+    });
+    await open(page, body);
+    const kpis = page.getByTestId('program-overview2-kpis');
+    await expect(kpis).toContainText('7');
+    await expect(kpis).toContainText('+4d');
+    // No milestones is a stated gap, never a zero tile.
+    await expect(kpis.getByTestId('not-computable')).toContainText(
+      'Milestone health can’t be computed: no milestones yet.',
+    );
+    const pointers = page.getByTestId('program-overview2-pointers');
+    await expect(pointers).toContainText('Data Migration');
+    await expect(pointers).toContainText('Cutover rehearsal');
+  });
+
   test('empty program: one add action, no upsell', async ({ page }) => {
     await open(page, rollup([], []));
     await expect(page.getByTestId('program-overview2-empty')).toContainText(

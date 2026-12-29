@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { shareLinksKey } from '@/features/settings/hooks/useShareLinks';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import {
   invalidateCommitmentHealth,
   invalidateGettingStarted,
@@ -11,7 +12,6 @@ import type {
   EstimationMode,
   EstimationScale,
   MCAttributionAudience,
-  PaginatedResponse,
   PrioritizationModel,
   ProjectDefaultView,
   ProjectHealth,
@@ -313,8 +313,7 @@ export function useCalendars() {
   return useQuery({
     queryKey: ['calendars'],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiCalendar>>('/calendars/');
-      return res.data.results;
+      return fetchAllPages<ApiCalendar>('/calendars/');
     },
   });
 }

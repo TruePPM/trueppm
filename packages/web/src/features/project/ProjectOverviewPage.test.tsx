@@ -2067,3 +2067,29 @@ describe('ProjectOverviewPage — the commit moment (#3129)', () => {
     });
   });
 });
+
+describe('ProjectOverviewPage critical tasks past the first page', () => {
+  it('lists a critical task returned on the second page', async () => {
+    const base = mockedGet.getMockImplementation()!;
+    mockedGet.mockImplementation((url: string, config?: unknown) => {
+      const task = (id: string, name: string) => ({
+        ...(CP_TASKS_RESPONSE.results[0] as object),
+        id,
+        name,
+      });
+      if (url === '/tasks/') {
+        return Promise.resolve({
+          data: { results: [task('cp-a', 'Page one task')], next: '/api/v1/tasks/?page=2' },
+        });
+      }
+      if (url === '/tasks/?page=2') {
+        return Promise.resolve({
+          data: { results: [task('cp-b', 'Page two task')], next: null },
+        });
+      }
+      return base(url, config) as Promise<unknown>;
+    });
+    renderPage();
+    expect(await screen.findByText('Page two task')).toBeInTheDocument();
+  });
+});

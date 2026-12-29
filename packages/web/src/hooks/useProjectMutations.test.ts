@@ -199,7 +199,7 @@ describe('useCalendars', () => {
   it('fetches calendars from /calendars/', async () => {
     const { result } = renderHook(() => useCalendars(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/calendars/');
+    expect(getMock).toHaveBeenCalledWith('/calendars/', { params: undefined });
   });
 
   it('returns the calendars array from the paginated response', async () => {

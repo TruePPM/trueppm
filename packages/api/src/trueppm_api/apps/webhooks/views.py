@@ -83,6 +83,7 @@ from trueppm_api.apps.webhooks.serializers import (
 from trueppm_api.apps.webhooks.tasks import deliver_webhook
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.openapi import CURSOR_PAGINATION_PARAMETERS
+from trueppm_api.core.pagination import TotalOrderPageMixin
 
 logger = logging.getLogger(__name__)
 
@@ -241,6 +242,7 @@ class WebhookTestPingThrottle(UserRateThrottle):
     ),
 )
 class WebhookViewSet(
+    TotalOrderPageMixin,
     IdempotencyMixin,
     CreateModelMixin,
     RetrieveModelMixin,

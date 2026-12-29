@@ -1,6 +1,7 @@
-import type { ExternalTaskCard, PaginatedResponse } from '@/api/types';
+import type { ExternalTaskCard } from '@/api/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { LinkType } from '@/types';
 
@@ -58,10 +59,9 @@ export function usePendingIncomingDeps(projectId: string | null): PendingIncomin
   const query = useQuery({
     queryKey: ['pending-incoming-deps', projectId ?? undefined],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiPendingDependency>>('/dependencies/', {
-        params: { pending_for_project: projectId },
+      return fetchAllPages<ApiPendingDependency>('/dependencies/', {
+        pending_for_project: projectId,
       });
-      return res.data.results;
     },
     enabled: !!projectId,
   });

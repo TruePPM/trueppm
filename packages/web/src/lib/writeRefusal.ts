@@ -31,6 +31,16 @@ export interface WriteRefusal {
 }
 
 /**
+ * A write turned away before it was sent because the browser is offline. Checked at press
+ * time: a mutation fired offline is paused and writes later, unseen.
+ */
+export const OFFLINE_WRITE_REFUSAL: WriteRefusal = {
+  message: 'You’re offline — nothing was changed.',
+  detail: null,
+  retryable: true,
+};
+
+/**
  * A surface's own reading of the machine-readable fields DRF ships beside
  * `detail` — the **remedy**, not a re-narration of the prose (web-rule 372).
  *

@@ -9,7 +9,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { SignedDownloadUrl, TaskAttachment } from '@/types';
 
 /** Locked from ADR-0075 threat-model #4 — match the server-side cap. */
@@ -45,10 +45,7 @@ export function useTaskAttachments(projectId: string, taskId: string | null) {
   const query = useQuery({
     queryKey: attachmentsKey(taskId),
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<TaskAttachment>>(
-        `/projects/${projectId}/tasks/${taskId}/attachments/`,
-      );
-      return res.data.results;
+      return fetchAllPages<TaskAttachment>(`/projects/${projectId}/tasks/${taskId}/attachments/`);
     },
     enabled: !!taskId && !!projectId,
   });

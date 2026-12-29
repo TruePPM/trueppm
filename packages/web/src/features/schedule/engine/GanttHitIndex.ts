@@ -96,6 +96,7 @@ export interface RowGeometry {
   barTop: number;
   barBottom: number;
   isMilestone: boolean;
+  isSummary: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +112,7 @@ interface RowEntry {
   barBottom: number;
   rowTop: number;
   isMilestone: boolean;
+  isSummary: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +147,7 @@ class HitIndexImpl implements HitIndex {
       barTop: row.barTop,
       barBottom: row.barBottom,
       isMilestone: row.isMilestone,
+      isSummary: row.isSummary,
     };
   }
 }
@@ -188,7 +191,7 @@ function hitZoneInRow(
     return { ...base, type: 'link-dot' };
   }
 
-  // --- Resize handle zone (skipped for milestones) ---
+  // --- Resize handle zone (skipped for milestones and summaries) ---
   // Milestones are zero-duration diamonds — there is nothing to resize, so the
   // whole glyph must stay draggable-to-move (#2185).
   //
@@ -200,17 +203,15 @@ function hitZoneInRow(
   const resizeInnerEdge = isTouch ? barRight - 12 : barRight - RESIZE_HANDLE_WIDTH;
   const resizeLeft = Math.min(barRight, Math.max(barLeft + MIN_BODY_WIDTH, resizeInnerEdge));
   const resizeRight = isTouch ? barRight + 8 : barRight + RESIZE_RIGHT_OVERHANG;
-  if (
-    !row.isMilestone &&
-    within(canvasX, resizeLeft, resizeRight) &&
-    within(canvasY, barTop, barBottom)
-  ) {
+  // A summary's duration rolls up from the rows under it, so it has none to set.
+  const resizable = !row.isMilestone && !row.isSummary;
+  if (resizable && within(canvasX, resizeLeft, resizeRight) && within(canvasY, barTop, barBottom)) {
     return { ...base, type: 'resize' };
   }
 
   // --- Bar body: [barLeft, resizeLeft) x bar ---
   // Milestones (no resize zone) get the full [barLeft, barRight] span.
-  const bodyRight = row.isMilestone ? barRight : resizeLeft;
+  const bodyRight = resizable ? resizeLeft : barRight;
   if (within(canvasX, barLeft, bodyRight) && within(canvasY, barTop, barBottom)) {
     return { ...base, type: 'bar' };
   }
@@ -266,6 +267,7 @@ export function buildHitIndex(tasks: Task[], scales: GanttScaleData): HitIndex {
       barBottom,
       rowTop,
       isMilestone: task.isMilestone,
+      isSummary: task.isSummary,
     });
   }
 

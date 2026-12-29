@@ -211,6 +211,15 @@ describe('buildHitIndex', () => {
     expect(zone?.type).toBe('resize');
   });
 
+  it('a summary bar exposes no resize zone: its duration is rolled up', () => {
+    const summary: Task = { ...makeTask('s', '2026-04-07', '2026-04-07'), isSummary: true };
+    const idx = buildHitIndex([summary], scales);
+    for (let x = barLeftShort; x <= barRightShort + 3; x += 1) {
+      expect(idx.query(x, barTopA + 5, false)?.type).not.toBe('resize');
+    }
+    expect(idx.query(barRightShort - 1, barTopA + 5, false)?.type).toBe('bar');
+  });
+
   // ── Milestones are draggable, never resizable (#2185) ─────────────────────
 
   const milestone: Task = { ...makeTask('m', '2026-04-07', '2026-04-07'), isMilestone: true };

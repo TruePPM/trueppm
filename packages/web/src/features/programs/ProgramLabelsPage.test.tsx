@@ -97,20 +97,17 @@ describe('ProgramLabelsPage', () => {
     // The endpoint fails closed on a missing label, so firing without one would
     // only ever produce a guaranteed 400.
     await waitFor(() => expect(mockedGet).toHaveBeenCalled());
-    expect(mockedGet.mock.calls.every(([url]) => !String(url).includes('label-tasks'))).toBe(
-      true,
-    );
+    expect(mockedGet.mock.calls.every(([url]) => !String(url).includes('label-tasks'))).toBe(true);
   });
 
   it('labels catalog counts as projects, not tasks', async () => {
     respond();
     renderPage();
 
-    expect(await screen.findByRole('option', { name: /security-review — in 2 projects/ }))
-      .toBeInTheDocument();
     expect(
-      screen.getByRole('option', { name: /performance — in 1 project$/ }),
+      await screen.findByRole('option', { name: /security-review — in 2 projects/ }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /performance — in 1 project$/ })).toBeInTheDocument();
   });
 
   it('groups results by project and shows each project code', async () => {
@@ -127,9 +124,7 @@ describe('ProgramLabelsPage', () => {
     respond();
     renderPage('/programs/prog-1/labels?fl=security-review');
 
-    expect(
-      await screen.findByText(/Label colors are set per project/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Label colors are set per project/)).toBeInTheDocument();
   });
 
   it('stays quiet about colors when every match shares one', async () => {
@@ -212,5 +207,26 @@ describe('ProgramLabelsPage', () => {
 
     expect(await screen.findByText(/Couldn't load tasks for this label/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('ProgramLabelsPage paging', () => {
+  it('lists tasks from every page', async () => {
+    mockedGet.mockImplementation((url: string) => {
+      if (url.includes('label-catalog')) return Promise.resolve({ data: CATALOG });
+      if (url.includes('page=2')) {
+        return Promise.resolve({ data: { ...TASKS, results: [TASKS.results[1]] } });
+      }
+      return Promise.resolve({
+        data: {
+          ...TASKS,
+          results: [TASKS.results[0]],
+          next: '/api/v1/programs/prog-1/label-tasks/?label=performance&page=2',
+        },
+      });
+    });
+    renderPage('/programs/prog-1/labels?fl=security-review');
+    expect(await screen.findByText('Auth review')).toBeInTheDocument();
+    expect(screen.getByText('Threat model')).toBeInTheDocument();
   });
 });

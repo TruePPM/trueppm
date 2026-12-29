@@ -94,6 +94,7 @@ from trueppm_api.core.openapi import (
     undo_summary_schema,
     validation_envelope_400,
 )
+from trueppm_api.core.pagination import TotalOrderPageMixin
 from trueppm_api.core.request_body import object_body
 
 ORIGIN_TRUEPPM = "trueppm"
@@ -863,7 +864,9 @@ class TemplateApplicationUndoSerializer(TemplateApplicationSerializer):
         ),
     ),
 )
-class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[ProjectTemplate]):
+class ProjectTemplateViewSet(
+    TotalOrderPageMixin, IdempotencyMixin, viewsets.ReadOnlyModelViewSet[ProjectTemplate]
+):
     """Templates available to the caller, plus publish, apply and retire.
 
     **ReadOnly** on purpose, not for lack of ambition. A ``ModelViewSet`` here would

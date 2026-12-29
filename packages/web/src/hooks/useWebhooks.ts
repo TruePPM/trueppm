@@ -10,6 +10,7 @@ import { useRef } from 'react';
 import axios from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
+import { fetchAllPages } from '@/api/pagination';
 import type { PaginatedResponse } from '@/api/types';
 
 /**
@@ -100,8 +101,7 @@ export function useWebhooks(scope: IntegrationScope | null | undefined) {
   return useQuery<ApiWebhook[], Error>({
     queryKey: scope ? webhooksKey(scope) : ['webhooks', 'none'],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiWebhook>>(basePath(scope!));
-      return res.data.results;
+      return fetchAllPages<ApiWebhook>(basePath(scope!));
     },
     enabled: !!scope?.id,
     retry: false,

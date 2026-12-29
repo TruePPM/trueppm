@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { Risk, RiskComment, PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
+import type { Risk, RiskComment } from '@/api/types';
 import { optimisticListAppend } from '@/lib/optimisticCache';
 import { useCurrentUser } from './useCurrentUser';
 
@@ -35,8 +36,7 @@ export function risksQueryOptions(projectId: string | null) {
   return queryOptions({
     queryKey: ['risks', projectId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<Risk>>(`/projects/${projectId}/risks/`);
-      return res.data.results;
+      return fetchAllPages<Risk>(`/projects/${projectId}/risks/`);
     },
     enabled: !!projectId,
   });
@@ -100,10 +100,7 @@ export function useRiskComments(projectId: string, riskId: string | null) {
   const query = useQuery({
     queryKey: ['risk-comments', riskId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<RiskComment>>(
-        `/projects/${projectId}/risks/${riskId}/comments/`,
-      );
-      return res.data.results;
+      return fetchAllPages<RiskComment>(`/projects/${projectId}/risks/${riskId}/comments/`);
     },
     enabled: !!riskId,
   });

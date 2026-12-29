@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { TaskStatus } from '@/types';
 
 interface ApiResourceAssignment {
@@ -58,10 +57,9 @@ export function useResourceAssignments(resourceId: string | undefined) {
   return useQuery({
     queryKey: ['resource-assignments', resourceId],
     queryFn: async () => {
-      const res = await apiClient.get<
-        PaginatedResponse<ApiResourceAssignment> | ApiResourceAssignment[]
-      >(`/resources/${resourceId}/assignments/`);
-      const rows = Array.isArray(res.data) ? res.data : res.data.results;
+      const rows = await fetchAllPages<ApiResourceAssignment>(
+        `/resources/${resourceId}/assignments/`,
+      );
       return rows.map(mapAssignment);
     },
     enabled: !!resourceId,

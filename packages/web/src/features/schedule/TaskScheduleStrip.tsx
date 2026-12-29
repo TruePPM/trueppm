@@ -121,6 +121,41 @@ function shouldShowRemainingChip(task: Task): boolean {
   );
 }
 
+interface DurationReadoutProps {
+  task: Task;
+  projectId?: string;
+  hoursPerDay?: number;
+}
+
+/** A duration as plain text, in the task's own unit (#2975), with any "Nd left". */
+function DurationReadout({ task, projectId, hoursPerDay }: DurationReadoutProps) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <ReadOnlyDurationText
+        days={task.duration}
+        unit={task.durationUnit ?? 'days'}
+        projectId={projectId}
+        hoursPerDay={hoursPerDay}
+      />
+      {shouldShowRemainingChip(task) && (
+        <RemainingDurationChip remaining={task.remainingDuration as number} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * A summary's duration is recomputed from the rows under it on every schedule
+ * pass, so a control here would accept a value the next pass throws away.
+ */
+function RolledUpDurationCell(props: DurationReadoutProps) {
+  return (
+    <Cell label="Duration (rolled up)">
+      <DurationReadout {...props} />
+    </Cell>
+  );
+}
+
 interface DurationCellProps {
   /** Current committed duration in working days. */
   days: number;
@@ -598,10 +633,7 @@ function PlannedStartRow({ task, projectId }: { task: Task; projectId: string })
   const locked = task.datesLockedBySprint === true;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-neutral-border px-3.5 py-2">
-      <label
-        htmlFor={id}
-        className="text-xs uppercase tracking-wider text-neutral-text-secondary"
-      >
+      <label htmlFor={id} className="text-xs uppercase tracking-wider text-neutral-text-secondary">
         {label}
       </label>
       <input
@@ -1158,19 +1190,23 @@ function EditableStrip({
         task={deadlineWrite ? { ...task, deadline: deadlineWrite.value || null } : task}
         startComputed={isStartComputed(task)}
         durationCell={
-          <DurationCell
-            days={durationWrite ? Number(durationWrite.value) : task.duration}
-            remainingDays={
-              shouldShowRemainingChip(task) ? (task.remainingDuration as number) : null
-            }
-            showPencilAlways={isCoarse}
-            onCommit={commitDuration}
-            onParseError={() => setError('Enter a whole number of days (e.g. 10).')}
-            onClearError={() => setError(null)}
-            unit={durationUnit}
-            hoursPerDay={rate}
-            onUnitChange={onDurationUnitChange}
-          />
+          task.isSummary ? (
+            <RolledUpDurationCell task={task} projectId={projectId} hoursPerDay={hoursPerDay} />
+          ) : (
+            <DurationCell
+              days={durationWrite ? Number(durationWrite.value) : task.duration}
+              remainingDays={
+                shouldShowRemainingChip(task) ? (task.remainingDuration as number) : null
+              }
+              showPencilAlways={isCoarse}
+              onCommit={commitDuration}
+              onParseError={() => setError('Enter a whole number of days (e.g. 10).')}
+              onClearError={() => setError(null)}
+              unit={durationUnit}
+              hoursPerDay={rate}
+              onUnitChange={onDurationUnitChange}
+            />
+          )
         }
         belowGrid={belowGrid}
         onDeadlineCommit={commitDeadline}
@@ -1221,8 +1257,6 @@ export function TaskScheduleStrip({
   // It must not require a QueryClientProvider (print layouts, overlays, several
   // test harnesses have none). ReadOnlyDurationText reads the project calendar
   // only when a provider is present and otherwise renders at the 8h default.
-  const durationUnit: DurationUnit = task.durationUnit ?? 'days';
-
   if (canEdit && projectId && !task.isMilestone) {
     return <EditableStrip task={task} projectId={projectId} hoursPerDay={hoursPerDay} />;
   }
@@ -1239,19 +1273,11 @@ export function TaskScheduleStrip({
         // CPM-computed span endpoint. The editable path is already non-milestone.
         startComputed={isStartComputed(task) && !task.isMilestone}
         durationCell={
-          task.isMilestone ? null : (
+          task.isMilestone ? null : task.isSummary ? (
+            <RolledUpDurationCell task={task} projectId={projectId} hoursPerDay={hoursPerDay} />
+          ) : (
             <Cell label="Duration">
-              <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                <ReadOnlyDurationText
-                  days={task.duration}
-                  unit={durationUnit}
-                  projectId={projectId}
-                  hoursPerDay={hoursPerDay}
-                />
-                {shouldShowRemainingChip(task) && (
-                  <RemainingDurationChip remaining={task.remainingDuration as number} />
-                )}
-              </span>
+              <DurationReadout task={task} projectId={projectId} hoursPerDay={hoursPerDay} />
             </Cell>
           )
         }

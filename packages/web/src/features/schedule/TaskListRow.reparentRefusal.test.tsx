@@ -22,6 +22,7 @@ import type { ColumnWidths } from '@/hooks/useColumnWidths';
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   toastError: vi.fn(),
+  toastInfo: vi.fn(),
   updateMutate: vi.fn(),
   updateMutateAsync: vi.fn(() => Promise.resolve()),
 }));
@@ -35,7 +36,7 @@ vi.mock('@/api/client', async (importOriginal) => {
 
 vi.mock('@/components/Toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/Toast')>();
-  return { ...actual, toast: { ...actual.toast, error: mocks.toastError } };
+  return { ...actual, toast: { ...actual.toast, error: mocks.toastError, info: mocks.toastInfo } };
 });
 
 vi.mock('@/hooks/useCurrentUserRole', () => ({
@@ -262,4 +263,23 @@ describe('[parent] token — refused reparent (#4841)', () => {
     );
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
+});
+
+describe('#Nd token on a summary row', () => {
+  it.each([true, false])(
+    'drops the duration only for a summary (summary=%s)',
+    async (isSummary) => {
+      const user = userEvent.setup();
+      const { focus } = renderBuild({ task: { ...base, isSummary } });
+      const input = startEditing(focus);
+      await user.clear(input);
+      await user.type(input, 'Design #5d{Enter}');
+
+      await waitFor(() => expect(mocks.updateMutate).toHaveBeenCalled());
+      const payload = mocks.updateMutate.mock.calls[0][0] as { name: string; duration?: number };
+      expect(payload.name).toBe('Design');
+      expect(payload.duration).toBe(isSummary ? undefined : 5);
+      expect(mocks.toastInfo).toHaveBeenCalledTimes(isSummary ? 1 : 0);
+    },
+  );
 });

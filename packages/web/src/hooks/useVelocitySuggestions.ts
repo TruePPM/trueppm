@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 
 /**
  * Velocity-calibration suggestion (ADR-0065).
@@ -25,11 +26,6 @@ export interface VelocitySuggestion {
   dismissed_by: number | null;
 }
 
-interface PaginatedResponse<T> {
-  count: number;
-  results: T[];
-}
-
 /**
  * GET /api/v1/velocity-suggestions/?task={taskId}&pending=true
  *
@@ -42,10 +38,9 @@ export function useVelocitySuggestions(taskId: string | undefined) {
     queryKey: ['velocity-suggestions', taskId],
     enabled: Boolean(taskId),
     queryFn: async (): Promise<VelocitySuggestion[]> => {
-      const res = await apiClient.get<PaginatedResponse<VelocitySuggestion>>(
+      return fetchAllPages<VelocitySuggestion>(
         `/velocity-suggestions/?task=${taskId}&pending=true`,
       );
-      return res.data.results;
     },
   });
 }
@@ -66,10 +61,7 @@ export function usePendingVelocitySuggestions(projectId: string | undefined) {
     queryKey: ['velocity-suggestions', 'pending'],
     enabled: Boolean(projectId),
     queryFn: async (): Promise<VelocitySuggestion[]> => {
-      const res = await apiClient.get<PaginatedResponse<VelocitySuggestion>>(
-        `/velocity-suggestions/?pending=true`,
-      );
-      return res.data.results;
+      return fetchAllPages<VelocitySuggestion>(`/velocity-suggestions/?pending=true`);
     },
   });
 }

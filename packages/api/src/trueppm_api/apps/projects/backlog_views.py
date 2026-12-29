@@ -68,7 +68,7 @@ from trueppm_api.apps.projects.serializers import (
     BacklogItemSerializer,
     TaskSerializer,
 )
-from trueppm_api.core.pagination import CatalogPagination
+from trueppm_api.core.pagination import CatalogPagination, TotalOrderPageMixin
 from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.query_params import require_known_value
 from trueppm_api.core.request_body import object_body
@@ -109,6 +109,7 @@ from trueppm_api.core.request_body import object_body
     ),
 )
 class BacklogItemViewSet(
+    TotalOrderPageMixin,
     McpReadableViewMixin,
     IdempotencyMixin,
     mixins.ListModelMixin,

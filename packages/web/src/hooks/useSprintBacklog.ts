@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import type { TaskStatus, TaskType } from '@/types';
-import type { PaginatedResponse } from '@/api/types';
 
 export interface SprintBacklogAssignee {
   resource_id: string;
@@ -57,10 +56,10 @@ export function useSprintBacklog(
   return useQuery({
     queryKey: ['sprint-backlog', projectId, sprintId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiSprintTask>>(
+      const tasks = await fetchAllPages<ApiSprintTask>(
         `/tasks/?project=${projectId}&sprint=${sprintId}`,
       );
-      const rows: SprintBacklogTask[] = res.data.results.map((t) => ({
+      const rows: SprintBacklogTask[] = tasks.map((t) => ({
         id: t.id,
         short_id: t.short_id_display ?? (t.short_id ? `T-${t.short_id}` : '—'),
         qualified_id: t.qualified_id,

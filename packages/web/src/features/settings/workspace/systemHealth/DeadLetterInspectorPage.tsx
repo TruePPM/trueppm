@@ -324,9 +324,7 @@ function DetailPane({ id }: { id: string }) {
   );
 
   if (isLoading) {
-    return (
-      <LoadingSkeleton label="Loading task details…" rows={5} className="flex-1 p-4" />
-    );
+    return <LoadingSkeleton label="Loading task details…" rows={5} className="flex-1 p-4" />;
   }
 
   if (error !== null || !data) {
@@ -355,8 +353,7 @@ function DetailPane({ id }: { id: string }) {
           {data.task_id}
         </p>
         <p className="mt-0.5 text-[11px] text-neutral-text-secondary">
-          first {formatInstant(data.first_failed_at)} · last{' '}
-          {formatInstant(data.last_failed_at)}
+          first {formatInstant(data.first_failed_at)} · last {formatInstant(data.last_failed_at)}
         </p>
 
         {/* Per-task write actions (ADR-0210). Hidden once terminal. */}
@@ -418,15 +415,11 @@ function DetailPane({ id }: { id: string }) {
           </div>
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-neutral-text-secondary w-36 shrink-0">First failed</span>
-            <span className="text-neutral-text-primary">
-              {formatInstant(data.first_failed_at)}
-            </span>
+            <span className="text-neutral-text-primary">{formatInstant(data.first_failed_at)}</span>
           </div>
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-neutral-text-secondary w-36 shrink-0">Last failed</span>
-            <span className="text-neutral-text-primary">
-              {formatInstant(data.last_failed_at)}
-            </span>
+            <span className="text-neutral-text-primary">{formatInstant(data.last_failed_at)}</span>
           </div>
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-neutral-text-secondary w-36 shrink-0">Exception type</span>
@@ -544,10 +537,15 @@ export function DeadLetterInspectorPage() {
     setBulkError(null);
   }, []);
 
-  const bulkResultToast = useCallback((verb: string, result: { processed: number; capped: boolean }) => {
-    const suffix = result.capped ? ' (batch capped — repeat to continue)' : '';
-    toast.success(`${verb} ${result.processed} task${result.processed === 1 ? '' : 's'}.${suffix}`);
-  }, []);
+  const bulkResultToast = useCallback(
+    (verb: string, result: { processed: number; capped: boolean }) => {
+      const suffix = result.capped ? ' (batch capped — repeat to continue)' : '';
+      toast.success(
+        `${verb} ${result.processed} task${result.processed === 1 ? '' : 's'}.${suffix}`,
+      );
+    },
+    [],
+  );
 
   const handleBulkConfirm = useCallback(
     ({ backoffSeconds, note }: { backoffSeconds: number; note: string }) => {
@@ -780,6 +778,12 @@ export function DeadLetterInspectorPage() {
                   />
                 </div>
               ))}
+
+            {!isLoading && !error && data && data.count > tasks.length && (
+              <p className="px-4 py-3 text-[12px] text-neutral-text-secondary">
+                Showing {tasks.length} of {data.count}. Filter to narrow the list.
+              </p>
+            )}
           </div>
         </div>
 

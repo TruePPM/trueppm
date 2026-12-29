@@ -12,6 +12,8 @@ stops affecting the schedule.
 
 The **Lowest health** and **Next milestone** lines on an overview with no KPIs enabled also ship in 0.5. In the current release that overview shows only the program health and the configure link.
 
+The **Milestone health**, **Baseline variance**, **Schedule variance**, **Critical tasks**, **At-risk tasks** and **Risk score** lines on the new overview ship in 0.5.
+
 Pulling several backlog items at once also ships in 0.5. The current release pulls one item at a time.
 :::
 
@@ -313,6 +315,14 @@ computed says why on one line ("Identity Consolidation has no budget baseline",
 "2 people have no cost rate", "no project is scheduled yet") instead of showing a
 zero. If you may not see program cost, neither figure appears and the overview
 says who can grant access.
+
+Under the program health, **Lowest health** names the project in the worst
+schedule band and **Next milestone** gives the soonest milestone due, with its
+date and project, both over the projects you are a member of. **Milestone
+health**, **Baseline variance**, **Schedule variance**, **Critical tasks**,
+**At-risk tasks** and **Risk score** appear when the program has those KPIs
+enabled, each with the server's definition and an "as of" time. One that cannot
+be computed says why on one line instead of showing a zero.
 
 The rows come from `GET /programs/{id}/rollup/`, which now carries `projects`
 (one row per project), `forecast` (the program P80 with its P50 and P95 in `forecast.percentiles`,

@@ -1,5 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { toApiRelativePath } from '@/api/pagination';
 
 /**
  * One distinct label name across a program's projects
@@ -33,9 +34,7 @@ export function useProgramLabelCatalog(
     // rare relative to how often this picker opens.
     staleTime: 60_000,
     queryFn: async () => {
-      const res = await apiClient.get<ProgramLabelCatalog>(
-        `/programs/${programId}/label-catalog/`,
-      );
+      const res = await apiClient.get<ProgramLabelCatalog>(`/programs/${programId}/label-catalog/`);
       return res.data;
     },
   });
@@ -95,7 +94,15 @@ export function useProgramLabelTasks(
       const res = await apiClient.get<ProgramLabelTaskPage>(
         `/programs/${programId}/label-tasks/?${params.toString()}`,
       );
-      return res.data;
+      // The envelope's counts come from page one; only the rows need the other pages.
+      const rows = [...res.data.results];
+      let next = res.data.next;
+      while (next) {
+        const page = await apiClient.get<ProgramLabelTaskPage>(toApiRelativePath(next));
+        rows.push(...page.data.results);
+        next = page.data.next;
+      }
+      return { ...res.data, results: rows };
     },
   });
 }

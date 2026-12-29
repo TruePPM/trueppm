@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { Proficiency, ResourceSkill } from '@/types';
 
 interface ApiResourceSkill {
@@ -26,10 +26,10 @@ export function useResourceSkills(resourceId: string) {
   return useQuery({
     queryKey: ['resource-skills', resourceId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiResourceSkill>>('/resource-skills/', {
-        params: { resource: resourceId },
+      const rows = await fetchAllPages<ApiResourceSkill>('/resource-skills/', {
+        resource: resourceId,
       });
-      return res.data.results.map(mapResourceSkill);
+      return rows.map(mapResourceSkill);
     },
     enabled: Boolean(resourceId),
     staleTime: 30_000,

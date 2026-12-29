@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import type { LinkType } from '@/types';
-import type { PaginatedResponse } from '@/api/types';
 
 interface ApiDependencyEdge {
   id: string;
@@ -40,10 +39,7 @@ export function useTaskDependencies(taskId: string | null): TaskDependenciesResu
   const query = useQuery({
     queryKey: ['task-dependencies', taskId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiDependencyEdge>>('/dependencies/', {
-        params: { task: taskId },
-      });
-      return res.data.results;
+      return fetchAllPages<ApiDependencyEdge>('/dependencies/', { task: taskId });
     },
     enabled: !!taskId,
   });
@@ -97,11 +93,7 @@ export function useTaskRisks(
   const query = useQuery({
     queryKey: ['task-risks', projectId, taskId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiRisk>>(
-        `/projects/${projectId}/risks/`,
-        { params: { task: taskId } },
-      );
-      return res.data.results;
+      return fetchAllPages<ApiRisk>(`/projects/${projectId}/risks/`, { task: taskId });
     },
     enabled: !!projectId && !!taskId,
   });

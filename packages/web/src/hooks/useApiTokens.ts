@@ -8,7 +8,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { IntegrationScope } from './useWebhooks';
 
 function basePath(scope: IntegrationScope): string {
@@ -89,8 +89,7 @@ export function useApiTokens(scope: IntegrationScope | null | undefined) {
   return useQuery<ApiToken[], Error>({
     queryKey: scope ? tokensKey(scope) : ['api-tokens', 'none'],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiToken>>(basePath(scope!));
-      return res.data.results;
+      return fetchAllPages<ApiToken>(basePath(scope!));
     },
     enabled: !!scope?.id,
     retry: false,

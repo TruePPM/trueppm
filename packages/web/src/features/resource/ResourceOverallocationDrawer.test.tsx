@@ -27,7 +27,10 @@ interface ResolvedTaskPayload {
 }
 
 const { getMock } = vi.hoisted(() => ({
-  getMock: vi.fn<(url: string, config?: unknown) => Promise<{ data: { results: ResolvedTaskPayload[] } }>>(),
+  getMock:
+    vi.fn<
+      (url: string, config?: unknown) => Promise<{ data: { results: ResolvedTaskPayload[] } }>
+    >(),
 }));
 
 vi.mock('@/api/client', () => ({
@@ -93,19 +96,14 @@ describe('ResourceOverallocationDrawer responsive shell (#2148)', () => {
     mockBreakpoint.mockReturnValue('lg');
     const onClose = vi.fn();
     renderDrawer(target, true, onClose);
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Close overallocation drawer' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Close overallocation drawer' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('marks the shell aria-hidden when closed', () => {
     mockBreakpoint.mockReturnValue('lg');
     renderDrawer(null, false);
-    expect(screen.getByRole('dialog', { hidden: true })).toHaveAttribute(
-      'aria-hidden',
-      'true',
-    );
+    expect(screen.getByRole('dialog', { hidden: true })).toHaveAttribute('aria-hidden', 'true');
   });
 });
 
@@ -219,5 +217,27 @@ describe('ResourceOverallocationDrawer contributing tasks (#3843)', () => {
     expect(
       screen.queryByText(/Task names will appear once the tasks API is connected/i),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('ResourceOverallocationDrawer paged contributing tasks', () => {
+  it('resolves names returned on the second page', async () => {
+    mockBreakpoint.mockReturnValue('lg');
+    getMock.mockReset();
+    (getMock as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        data: {
+          results: [{ id: 'a', name: 'First page task', status: 'NOT_STARTED' }],
+          next: '/api/v1/tasks/?page=2',
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          results: [{ id: 'b', name: 'Second page task', status: 'NOT_STARTED' }],
+          next: null,
+        },
+      });
+    renderDrawer(targetWithTasks(['a', 'b']));
+    expect(await screen.findByText('Second page task')).toBeInTheDocument();
   });
 });

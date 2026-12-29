@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { TaskMatch } from '@/components/filters/shared/useTaskMatch';
@@ -360,6 +360,23 @@ describe('Board2Page', () => {
       expect(expanded()).toEqual(['true', 'true']);
     });
 
+    it('Shift+[ stays quiet under a modal dialog, but not under a closed drawer', () => {
+      seed([t({ id: 'ph', name: 'Discovery', isSummary: true, isPhase: true }), t({ id: 'A' })]);
+      renderWithRouter(<Board2Page />);
+      const lane = () =>
+        screen.getByRole('button', { name: /Discovery/ }).getAttribute('aria-expanded');
+      const press = () =>
+        fireEvent.keyDown(document.body, { code: 'BracketLeft', key: '{', shiftKey: true });
+      const overlay = document.body.appendChild(document.createElement('div'));
+      onTestFinished(() => overlay.remove());
+      overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Other"></div>';
+      press();
+      expect(lane()).toBe('true');
+      overlay.setAttribute('aria-hidden', 'true');
+      press();
+      expect(lane()).toBe('false');
+    });
+
     it('Collapse Done folds the column to a button that opens it again', () => {
       renderWithRouter(<Board2Page />);
       fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
@@ -673,6 +690,19 @@ describe('Board2Page', () => {
       renderWithRouter(<Board2Page />);
       fireEvent.keyDown(document.body, { key: '/' });
       expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search tasks' }));
+    });
+
+    it('"/" stays quiet under a modal dialog, but not under a closed drawer', () => {
+      renderWithRouter(<Board2Page />);
+      const overlay = document.body.appendChild(document.createElement('div'));
+      onTestFinished(() => overlay.remove());
+      overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Other"></div>';
+      fireEvent.keyDown(document.body, { key: '/' });
+      expect(screen.queryByRole('searchbox', { name: 'Search tasks' })).toBeNull();
+      // Closed and still mounted: slid away under aria-hidden.
+      overlay.setAttribute('aria-hidden', 'true');
+      fireEvent.keyDown(document.body, { key: '/' });
+      expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toBeTruthy();
     });
 
     it('names the filter on the exported PDF', async () => {

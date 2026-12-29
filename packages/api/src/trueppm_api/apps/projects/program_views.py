@@ -153,6 +153,7 @@ from trueppm_api.core.openapi import (
     suppress_list_pagination,
     validation_envelope_400,
 )
+from trueppm_api.core.pagination import TotalOrderPageMixin
 from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.request_body import object_body, require_text
 
@@ -942,6 +943,7 @@ _PROGRAM_HEALTH_BASELINE_FIELDS: tuple[str, ...] = (
 
 
 class ProgramViewSet(
+    TotalOrderPageMixin,
     DetailLookupIgnoresSearchMixin[Program],
     McpReadableViewMixin,
     IdempotencyMixin,

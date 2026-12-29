@@ -71,9 +71,9 @@ describe('useVelocitySuggestions', () => {
       wrapper: makeWrapper(qc),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith(
-      '/velocity-suggestions/?task=task-abc&pending=true',
-    );
+    expect(getMock).toHaveBeenCalledWith('/velocity-suggestions/?task=task-abc&pending=true', {
+      params: undefined,
+    });
   });
 });
 
@@ -91,10 +91,9 @@ describe('useAcceptVelocitySuggestion', () => {
   });
 
   it('POSTs to the accept URL', async () => {
-    const { result } = renderHook(
-      () => useAcceptVelocitySuggestion('task-abc', 'proj-1'),
-      { wrapper: makeWrapper(qc) },
-    );
+    const { result } = renderHook(() => useAcceptVelocitySuggestion('task-abc', 'proj-1'), {
+      wrapper: makeWrapper(qc),
+    });
     result.current.mutate('sugg-1');
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(postMock).toHaveBeenCalledWith('/velocity-suggestions/sugg-1/accept/');
@@ -103,10 +102,9 @@ describe('useAcceptVelocitySuggestion', () => {
   it('invalidates the velocity-suggestions and tasks queries on success', async () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
 
-    const { result } = renderHook(
-      () => useAcceptVelocitySuggestion('task-abc', 'proj-1'),
-      { wrapper: makeWrapper(qc) },
-    );
+    const { result } = renderHook(() => useAcceptVelocitySuggestion('task-abc', 'proj-1'), {
+      wrapper: makeWrapper(qc),
+    });
     result.current.mutate('sugg-1');
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
@@ -135,10 +133,9 @@ describe('useDismissVelocitySuggestion', () => {
   it('POSTs to the dismiss URL and invalidates only the suggestion query', async () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
 
-    const { result } = renderHook(
-      () => useDismissVelocitySuggestion('task-abc'),
-      { wrapper: makeWrapper(qc) },
-    );
+    const { result } = renderHook(() => useDismissVelocitySuggestion('task-abc'), {
+      wrapper: makeWrapper(qc),
+    });
     result.current.mutate('sugg-1');
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 

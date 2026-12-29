@@ -26,6 +26,7 @@ import {
   CostAccessNote,
   hasRatePricedKpi,
   isCostRestricted,
+  kpiDrillTarget,
   HEALTH_LABEL,
   noValueReason,
   renderKpi,
@@ -166,6 +167,45 @@ export function costFigures(rollup: Pick<ProgramRollup, 'kpis' | 'projects'>): C
   });
 }
 
+const PROGRAM_KPIS = [
+  'milestone_health',
+  'baseline_variance',
+  'schedule_variance',
+  'critical_tasks',
+  'at_risk_tasks',
+  'risk_score',
+] as const;
+
+export type ProgramKpiFigure = {
+  key: (typeof PROGRAM_KPIS)[number];
+  label: string;
+} & (
+  | { kind: 'value'; value: string; sub?: string; drill?: { to: string; toLabel: string } }
+  | { kind: 'missing'; missing: string }
+);
+
+/**
+ * The enabled schedule and risk KPIs, worded by V1's `renderKpi` so both overviews
+ * say the same thing. A disabled KPI is absent from `kpis` and gets no entry, and a
+ * `cost_restricted` one is covered by the access note. No value is never a 0.
+ */
+export function kpiFigures(
+  rollup: Pick<ProgramRollup, 'kpis'>,
+  programId: string,
+): ProgramKpiFigure[] {
+  return PROGRAM_KPIS.flatMap((key): ProgramKpiFigure[] => {
+    const kpi = rollup.kpis?.[key];
+    if (!kpi || (!kpi.available && kpi.reason === 'cost_restricted')) return [];
+    const { label, value, sub } = renderKpi(key, kpi);
+    if (!kpi.available || kpi.value === null || kpi.value === 'unknown') {
+      const missing = sub ? sub.charAt(0).toLowerCase() + sub.slice(1) : 'there is no data yet';
+      return [{ key, label, kind: 'missing', missing }];
+    }
+    const drill = kpiDrillTarget(key, kpi, programId);
+    return [{ key, label, kind: 'value', value, sub, drill }];
+  });
+}
+
 /**
  * The Over-allocated figure for the program (#4799), from the server's `over_allocated_count`
  * on `/me/people-load/?program=`. That count is scoped to the projects the caller may read
@@ -216,6 +256,7 @@ function ProgramTile({
   value,
   sub,
   to,
+  toLabel,
 }: {
   term: string;
   definition?: string;
@@ -223,6 +264,7 @@ function ProgramTile({
   value: string;
   sub?: string;
   to?: string;
+  toLabel?: string;
 }) {
   return (
     <div className={CARD} data-testid="program-overview2-tile">
@@ -233,7 +275,7 @@ function ProgramTile({
       {sub && <div className="text-xs text-p1-text-2">{sub}</div>}
       {to && (
         <Link className="text-xs text-p1-brand underline" to={to}>
-          View
+          View{toLabel ? ` ${toLabel}` : ''}
         </Link>
       )}
     </div>
@@ -360,6 +402,63 @@ function WorstProjectHealth({ rollup }: { rollup: ProgramRollup }) {
           {d.computable} of {d.total} projects computable
           {d.reported > 0 && `, ${d.reported} reported by a project manager`}.
         </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Which project is in the worst health and which milestone comes next, over the
+ * projects the caller belongs to (both the server's). `null` is stated; an absent key
+ * was withheld from this caller and drops its line.
+ */
+function ProgramPointers({ rollup }: { rollup: ProgramRollup }) {
+  const critical = rollup.critical_project;
+  const milestone = rollup.next_milestone;
+  if (critical === undefined && milestone === undefined) return null;
+  return (
+    <div
+      className="flex flex-col gap-1 text-xs text-p1-text-2"
+      data-testid="program-overview2-pointers"
+    >
+      {critical !== undefined && (
+        <p>
+          <DefinitionTip
+            term="Lowest health"
+            definition={rollup.definitions?.critical_project}
+            asOf={rollup.health_as_of ?? rollup.as_of}
+          />{' '}
+          {critical ? (
+            <>
+              <Link className="text-p1-brand underline" to={`/projects/${critical.id}/overview`}>
+                {critical.name}
+              </Link>{' '}
+              · {HEALTH_LABEL[critical.health]}
+            </>
+          ) : (
+            'No health band yet on your projects'
+          )}
+        </p>
+      )}
+      {milestone !== undefined && (
+        <p>
+          <DefinitionTip
+            term="Next milestone"
+            definition={rollup.definitions?.next_milestone}
+            asOf={rollup.as_of}
+          />{' '}
+          {milestone ? (
+            <>
+              <span className="text-p1-text-1">{milestone.name}</span> ·{' '}
+              {fmtUtcMedium(milestone.date)} ·{' '}
+              <Link className="text-p1-brand underline" to={`/projects/${milestone.project_id}`}>
+                {milestone.project_name}
+              </Link>
+            </>
+          ) : (
+            'None due on your projects'
+          )}
+        </p>
       )}
     </div>
   );
@@ -505,6 +604,7 @@ export function ProgramOverview2({ programId }: { programId: string }) {
   const pctNotes = rollup ? percentileNotes(rollup) : { drivers: null, gaps: [] };
   const cost = rollup ? costFigures(rollup) : [];
   const openRisks = rollup?.kpis?.open_risks;
+  const kpis = rollup ? kpiFigures(rollup, programId) : [];
   // Nothing while the load query is in flight: a not-computable line that flashes and
   // then becomes a tile reads as the figure changing its mind.
   const overAllocated =
@@ -664,6 +764,8 @@ export function ProgramOverview2({ programId }: { programId: string }) {
 
             <WorstProjectHealth rollup={rollup} />
 
+            <ProgramPointers rollup={rollup} />
+
             {isCostRestricted(rollup) && (
               <CostAccessNote className="max-w-prose text-xs text-p1-text-2" />
             )}
@@ -757,6 +859,48 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                       </Link>
                     }
                   />
+                )}
+              </section>
+            )}
+
+            {kpis.length > 0 && (
+              <section
+                aria-label="Program KPIs"
+                className="flex flex-col gap-3"
+                data-testid="program-overview2-kpis"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {kpis.map((figure) =>
+                    figure.kind === 'value' ? (
+                      <ProgramTile
+                        key={figure.key}
+                        term={figure.label}
+                        definition={rollup.definitions?.[figure.key]}
+                        asOf={rollup.as_of}
+                        value={figure.value}
+                        sub={figure.sub}
+                        to={figure.drill?.to}
+                        toLabel={figure.drill?.toLabel}
+                      />
+                    ) : null,
+                  )}
+                </div>
+                {kpis.map((figure) =>
+                  figure.kind === 'missing' ? (
+                    <NotComputable
+                      key={figure.key}
+                      label={figure.label}
+                      missing={figure.missing}
+                      fix={
+                        <Link
+                          className="text-p1-brand underline"
+                          to={`/programs/${programId}/projects`}
+                        >
+                          Open projects
+                        </Link>
+                      }
+                    />
+                  ) : null,
                 )}
               </section>
             )}

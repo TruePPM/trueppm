@@ -37,7 +37,7 @@ export function toApiRelativePath(nextUrl: string): string {
  * `response.results` directly instead — do not page through unbounded history.)
  *
  * Works for both page-number and cursor pagination: only `results` and `next`
- * are read, never `count`. The absolute `next` link is normalized by
+ * are read, never `count`. A bare-array body is returned as-is. The absolute `next` link is normalized by
  * `toApiRelativePath`.
  */
 export async function fetchAllPages<T>(
@@ -53,6 +53,8 @@ export async function fetchAllPages<T>(
       url,
       isFirstPage ? { params } : undefined,
     );
+    // An endpoint that opts out of pagination answers with the bare array.
+    if (Array.isArray(res.data)) return res.data as T[];
     rows.push(...res.data.results);
     nextPath = res.data.next ? toApiRelativePath(res.data.next) : null;
     isFirstPage = false;

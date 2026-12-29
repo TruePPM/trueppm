@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { ApiSprint } from '@/types';
 import { renderWithRouter } from '@/test/utils';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -134,6 +134,17 @@ describe('BoardSprintLine', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(name());
+  });
+
+  it('leaves Escape to a modal dialog opened over the card', async () => {
+    h.seen = [];
+    draw();
+    await waitFor(() => expect(card()).toBeTruthy());
+    const overlay = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => overlay.remove());
+    overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Other"></div>';
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(card()).toBeTruthy();
   });
 
   it('does not greet again after the server refused to save it (the read-only demo)', async () => {

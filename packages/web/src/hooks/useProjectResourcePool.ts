@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import type { ProjectResource } from '@/types';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
 
@@ -76,11 +76,10 @@ export function useProjectResourcePool(projectId: string) {
   return useQuery({
     queryKey: ['project-resource-pool', projectId],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ApiProjectResource>>(
-        '/project-resources/',
-        { params: { project: projectId } },
-      );
-      return res.data.results.map(mapProjectResource);
+      const rows = await fetchAllPages<ApiProjectResource>('/project-resources/', {
+        project: projectId,
+      });
+      return rows.map(mapProjectResource);
     },
     enabled: Boolean(projectId),
     staleTime: 30_000,

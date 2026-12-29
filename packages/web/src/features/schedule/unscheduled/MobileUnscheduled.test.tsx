@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { toast } from '@/components/Toast/toast';
 import type { Task } from '@/types';
 import { MobileUnscheduled } from './MobileUnscheduled';
 import type { Unscheduled } from './useUnscheduled';
@@ -214,6 +215,28 @@ it('opens nothing and writes nothing when offline at press time', async () => {
   await userEvent.click(button);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(post).not.toHaveBeenCalled();
+  online.mockRestore();
+});
+
+it.each([
+  ['Accept engine dates', 'Can be placed, 1 task', [], 'Accept 1 engine date'],
+  ['Set start', 'Not linked, 1 task', ['More actions', 'Set start for 1…'], 'Set start'],
+])('refuses %s offline with a message and sends nothing', async (_act, card, steps, submit) => {
+  const refused = vi.spyOn(toast, 'error');
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: card }));
+  if (card.startsWith('Not')) {
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Signage order' }));
+  }
+  for (const name of steps) await userEvent.click(screen.getByRole('button', { name }));
+  const date = screen.queryByLabelText('Start 1 task on');
+  if (date) fireEvent.change(date, { target: { value: '2027-02-01' } });
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await userEvent.click(screen.getByRole('button', { name: submit }));
+  expect(refused).toHaveBeenCalledWith('You’re offline — nothing was changed.', expect.any(Number));
+  expect(post).not.toHaveBeenCalled();
+  // What was chosen stays put for a retry.
+  expect(screen.getByRole('dialog')).toBeVisible();
   online.mockRestore();
 });
 

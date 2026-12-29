@@ -68,7 +68,21 @@ describe('useRisks', () => {
     });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.risks).toEqual([RISK]);
-    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/risks/');
+    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/risks/', { params: undefined });
+  });
+
+  it('follows every page, so risks past the first are not dropped', async () => {
+    const second = { ...RISK, id: 'risk-51' };
+    getMock
+      .mockResolvedValueOnce({
+        data: { next: 'http://x.test/api/v1/projects/proj-1/risks/?page=2', results: [RISK] },
+      })
+      .mockResolvedValueOnce({ data: { next: null, results: [second] } });
+    const { result } = renderHook(() => useRisks('proj-1'), {
+      wrapper: makeWrapper(freshClient()),
+    });
+    await waitFor(() => expect(result.current.risks).toEqual([RISK, second]));
+    expect(getMock).toHaveBeenLastCalledWith('/projects/proj-1/risks/?page=2', undefined);
   });
 });
 

@@ -23,6 +23,7 @@ import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { boardFilters } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 import { ClosedSprintBanner } from '../ClosedSprintBanner';
 import { WipLimitConfirmDialog } from '../WipLimitConfirmDialog';
 import { wipBreachInfo, type WipBreach } from '../wipBreach';
@@ -364,6 +365,7 @@ export function Board2Page() {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || isTypingInInput(e.target)) return;
+      if (isModalOpen()) return;
       e.preventDefault();
       setPanelOpen(true);
     };
@@ -617,7 +619,7 @@ export function Board2Page() {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // By position: Shift changes the character, and keyboards disagree on which.
       if (e.code !== 'BracketLeft' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isTypingInInput(e.target) || !collapseKey.current) return;
+      if (isTypingInInput(e.target) || isModalOpen() || !collapseKey.current) return;
       e.preventDefault();
       collapseKey.current();
     };

@@ -9,7 +9,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { optimisticListAppend } from '@/lib/optimisticCache';
 import type { CommentAcknowledgement, CommentReaction, TaskComment } from '@/types';
@@ -21,10 +21,7 @@ export function useTaskComments(projectId: string, taskId: string | null) {
   const query = useQuery({
     queryKey: commentsKey(taskId),
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<TaskComment>>(
-        `/projects/${projectId}/tasks/${taskId}/comments/`,
-      );
-      return res.data.results;
+      return fetchAllPages<TaskComment>(`/projects/${projectId}/tasks/${taskId}/comments/`);
     },
     enabled: !!taskId && !!projectId,
   });

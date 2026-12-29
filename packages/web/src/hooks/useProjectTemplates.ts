@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
-  PaginatedResponse,
   ProgramMethodology,
   ProjectTemplatePreview,
   ProjectTemplatePreviewRequest,
@@ -174,12 +174,10 @@ export function useProjectTemplates(programId?: string | null): UseQueryResult<P
   return useQuery({
     queryKey: ['project-templates', programId ?? null],
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ProjectTemplate> | ProjectTemplate[]>(
+      return fetchAllPages<ProjectTemplate>(
         '/project-templates/',
-        { params: programId ? { program: programId } : undefined },
+        programId ? { program: programId } : undefined,
       );
-      const data = res.data;
-      return Array.isArray(data) ? data : data.results;
     },
   });
 }
@@ -493,9 +491,7 @@ export function useRetireTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (templateId: string) => {
-      const res = await apiClient.post<ProjectTemplate>(
-        `/project-templates/${templateId}/retire/`,
-      );
+      const res = await apiClient.post<ProjectTemplate>(`/project-templates/${templateId}/retire/`);
       return res.data;
     },
     onSuccess: () => {
@@ -518,12 +514,10 @@ export function useTemplatesFromProject(
       // published versions silently dropped off its own Settings page.
       // `all_versions`: this is the publishing history, so it shows the superseded and
       // retired rows the gallery leaves out.
-      const res = await apiClient.get<PaginatedResponse<ProjectTemplate> | ProjectTemplate[]>(
-        '/project-templates/',
-        { params: { source_project: projectId, all_versions: true } },
-      );
-      const data = res.data;
-      return Array.isArray(data) ? data : data.results;
+      return fetchAllPages<ProjectTemplate>('/project-templates/', {
+        source_project: projectId,
+        all_versions: true,
+      });
     },
   });
 }

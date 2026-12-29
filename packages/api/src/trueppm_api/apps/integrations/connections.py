@@ -50,6 +50,7 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.core.openapi import state_refusal_400
+from trueppm_api.core.pagination import TotalOrderPageMixin
 from trueppm_api.core.schema_fields import open_object_field
 
 from . import providers
@@ -881,7 +882,7 @@ class ExternalWorkItemPagination(pagination.LimitOffsetPagination):
 
 
 @extend_schema(tags=["me"])
-class ExternalWorkItemListView(generics.ListAPIView[ExternalWorkItem]):
+class ExternalWorkItemListView(TotalOrderPageMixin, generics.ListAPIView[ExternalWorkItem]):
     """List the authenticated user's cached external work items (ADR-0097 §3).
 
     ``GET /api/v1/me/external-items/`` — the read-only items pulled from the

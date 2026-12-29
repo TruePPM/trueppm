@@ -14,7 +14,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import { fetchAllPages } from '@/api/pagination';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { optimisticListAppend } from '@/lib/optimisticCache';
 import type { TaskNote } from '@/types';
@@ -26,10 +26,7 @@ export function useTaskNotes(projectId: string, taskId: string | null) {
   const query = useQuery({
     queryKey: notesKey(taskId),
     queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<TaskNote>>(
-        `/projects/${projectId}/tasks/${taskId}/notes/`,
-      );
-      return res.data.results;
+      return fetchAllPages<TaskNote>(`/projects/${projectId}/tasks/${taskId}/notes/`);
     },
     enabled: !!taskId && !!projectId,
   });
@@ -65,10 +62,9 @@ export function useCreateNote() {
 
   return useMutation<TaskNote, Error, CreateNoteVars, OptimisticContext>({
     mutationFn: async ({ projectId, taskId, body }) => {
-      const res = await apiClient.post<TaskNote>(
-        `/projects/${projectId}/tasks/${taskId}/notes/`,
-        { body },
-      );
+      const res = await apiClient.post<TaskNote>(`/projects/${projectId}/tasks/${taskId}/notes/`, {
+        body,
+      });
       return res.data;
     },
     onMutate: async ({ taskId, body }) => {

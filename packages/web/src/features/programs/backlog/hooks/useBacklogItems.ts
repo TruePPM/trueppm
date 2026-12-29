@@ -10,7 +10,7 @@
 
 import { useMemo } from 'react';
 import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import { useProgramProjects } from '@/hooks/useProgramProjects';
 import { optimisticListUpdate } from '@/lib/optimisticCache';
 import { fromApiItem, toMemberProject, type ApiBacklogItem } from '../api';
@@ -20,24 +20,15 @@ export const backlogKeys = {
   items: (programId: string | undefined) => ['program-backlog', programId, 'items'] as const,
 };
 
-interface Paginated<T> {
-  results: T[];
-}
-
-function unwrap<T>(data: T[] | Paginated<T>): T[] {
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
-
 /** GET /api/v1/programs/{id}/backlog-items/ — the full set (counts derived client-side). */
 export function useBacklogItems(programId: string | undefined): UseQueryResult<BacklogItem[]> {
   return useQuery({
     queryKey: backlogKeys.items(programId),
     queryFn: async () => {
-      const res = await apiClient.get<ApiBacklogItem[] | Paginated<ApiBacklogItem>>(
-        `/programs/${programId}/backlog-items/`,
-        { params: { page_size: 200 } },
-      );
-      return unwrap(res.data).map(fromApiItem);
+      const rows = await fetchAllPages<ApiBacklogItem>(`/programs/${programId}/backlog-items/`, {
+        page_size: 200,
+      });
+      return rows.map(fromApiItem);
     },
     enabled: !!programId,
   });

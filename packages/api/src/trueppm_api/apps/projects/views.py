@@ -496,6 +496,7 @@ from trueppm_api.core.openapi import (
     suppress_list_pagination,
     validation_envelope_400,
 )
+from trueppm_api.core.pagination import TotalOrderPageMixin
 from trueppm_api.core.protect_conflict import describe_reference, protected_error_response
 from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.query_params import normalize_instant
@@ -1499,6 +1500,7 @@ def _calendar_reference_describer(user: Any) -> Callable[[db_models.Model], dict
     )
 )
 class CalendarViewSet(
+    TotalOrderPageMixin,
     McpReadableViewMixin,
     DetailLookupIgnoresSearchMixin[Calendar],
     ProjectScopedViewSet,
@@ -2087,6 +2089,7 @@ def _product_backlog_page(params: Any) -> tuple[int, int]:
     ),
 )
 class ProjectViewSet(
+    TotalOrderPageMixin,
     DetailLookupIgnoresSearchMixin[Project],
     FieldLevelMergeMixin,
     McpReadableViewMixin,
@@ -5434,8 +5437,8 @@ class ProjectViewSet(
                     {"detail": "Invalid sprint id."}, status=status.HTTP_400_BAD_REQUEST
                 )
         qs = decision_notes_queryset(project.pk, sprint_id=sprint_id or None)
-        page = self.paginate_queryset(qs)  # type: ignore[arg-type]
-        serializer = DecisionNoteSerializer(page if page is not None else qs, many=True)  # type: ignore[arg-type]
+        page = self.paginate_queryset(qs)
+        serializer = DecisionNoteSerializer(page if page is not None else qs, many=True)
         if page is not None:
             return self.get_paginated_response(serializer.data)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -8232,6 +8235,7 @@ def _invalid_undo_token_response() -> Response:
     ),
 )
 class TaskViewSet(
+    TotalOrderPageMixin,
     DetailLookupIgnoresSearchMixin[Task],
     FieldLevelMergeMixin,
     McpReadableViewMixin,
@@ -9718,9 +9722,9 @@ class TaskViewSet(
 
         task = self.get_object()
         events = task.duration_change_events.select_related("actor", "sprint").all()
-        page = self.paginate_queryset(events)  # type: ignore[arg-type]
+        page = self.paginate_queryset(events)
         if page is not None:
-            serializer = TaskDurationChangeEventSerializer(page, many=True)  # type: ignore[arg-type]
+            serializer = TaskDurationChangeEventSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
         serializer = TaskDurationChangeEventSerializer(events, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -11129,7 +11133,10 @@ SLIP_BLOCKED_RESPONSE = OpenApiResponse(
     ),
 )
 class DependencyViewSet(
-    McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelViewSet[Dependency]
+    TotalOrderPageMixin,
+    McpReadableViewMixin,
+    ProjectScopedViewSet,
+    viewsets.ModelViewSet[Dependency],
 ):
     """CRUD for task dependencies.
 
@@ -14403,6 +14410,7 @@ def _record_risk_link_events(
     ),
 )
 class RiskViewSet(
+    TotalOrderPageMixin,
     DetailLookupIgnoresSearchMixin[Risk],
     FieldLevelMergeMixin,
     McpReadableViewMixin,
@@ -14750,6 +14758,7 @@ def _label_soft_cap() -> int:
 
 
 class LabelViewSet(
+    TotalOrderPageMixin,
     DetailLookupIgnoresSearchMixin[Label],
     McpReadableViewMixin,
     ProjectScopedViewSet,
@@ -15328,6 +15337,7 @@ class TaskCustomFieldValueView(IdempotencyMixin, APIView):
 
 
 class RiskCommentViewSet(
+    TotalOrderPageMixin,
     ProjectScopedViewSet,
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
@@ -24744,7 +24754,7 @@ class AcceptanceResultIngestView(IdempotencyMixin, APIView):
         )
 
 
-class ProjectApiTokenViewSet(IdempotencyMixin, viewsets.ModelViewSet[Any]):
+class ProjectApiTokenViewSet(TotalOrderPageMixin, IdempotencyMixin, viewsets.ModelViewSet[Any]):
     """``/api/v1/projects/{project_pk}/api-tokens/`` — token CRUD for Admin/PM.
 
     ``list`` / ``retrieve`` are open to any project member so the team can see
@@ -25110,7 +25120,7 @@ class ProgramApiTokenViewSet(ProjectApiTokenViewSet):
             raise Http404("Program not found.") from exc
 
 
-class MyApiTokenViewSet(IdempotencyMixin, viewsets.ModelViewSet[Any]):
+class MyApiTokenViewSet(TotalOrderPageMixin, IdempotencyMixin, viewsets.ModelViewSet[Any]):
     """``/api/v1/me/api-tokens/`` — a user's own Personal Access Tokens (ADR-0214).
 
     A PAT authenticates a script *as the requesting user*: it acts with exactly
@@ -25541,6 +25551,7 @@ class AttachmentSigningNotSupported(APIException):
     )
 )
 class TaskAttachmentViewSet(
+    TotalOrderPageMixin,
     ProjectScopedViewSet,
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
@@ -25820,6 +25831,7 @@ class TaskAttachmentViewSet(
     ),
 )
 class TaskCommentViewSet(
+    TotalOrderPageMixin,
     ProjectScopedViewSet,
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
@@ -26316,6 +26328,7 @@ class CommentReactionViewSet(
     ),
 )
 class TaskNoteViewSet(
+    TotalOrderPageMixin,
     ProjectScopedViewSet,
     mixins.ListModelMixin,
     mixins.CreateModelMixin,

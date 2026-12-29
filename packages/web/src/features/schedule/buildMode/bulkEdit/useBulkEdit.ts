@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useBulkUpdateTasks, type TaskBulkResponse } from '@/hooks/useTaskMutations';
 import { useUndoBulkEditOperation, type UndoSummary } from '@/hooks/useBatchOperations';
-import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
+import { describeWriteRefusal, type WriteRefusal, OFFLINE_WRITE_REFUSAL } from '@/lib/writeRefusal';
 import type { Task } from '@/types';
 import type { UseScheduleFocusReturn } from '../useScheduleFocus';
 import { buildBulkEditOperations, type BulkEditSpec, type ProjectionContext } from './bulkEditSpec';
@@ -77,6 +77,7 @@ export function useBulkEdit({
   const { mutate } = mutation;
   const undoMutation = useUndoBulkEditOperation(projectId);
   const { mutate: mutateUndo, reset: resetUndo } = undoMutation;
+  const [undoRefusal, setUndoRefusal] = useState<WriteRefusal | null>(null);
 
   const { selectedIds, rowId } = focus.state;
 
@@ -109,6 +110,7 @@ export function useBulkEdit({
     // The mutation outlives the sheet: without this the next batch's result opens
     // showing the last batch's undo.
     resetUndo();
+    setUndoRefusal(null);
     setIsOpen(true);
   }, [readOnly, projectId, selectedIds, rowId, resetUndo]);
 
@@ -121,6 +123,10 @@ export function useBulkEdit({
   const apply = useCallback(
     (spec: BulkEditSpec, ctx: ProjectionContext = {}) => {
       if (!projectId) return;
+      if (!navigator.onLine) {
+        setError(OFFLINE_WRITE_REFUSAL);
+        return;
+      }
       const { operations, skippedLocally } = buildBulkEditOperations(spec, selectedTasks, ctx);
       setSkippedLocallyIds(skippedLocally.map((s) => s.id));
       // Every selected row was dropped client-side (an owner-only edit over a
@@ -197,14 +203,21 @@ export function useBulkEdit({
   const undo: BulkEditUndo = {
     run: () => {
       if (operationId && !undoMutation.isPending && !undoMutation.isSuccess) {
+        if (!navigator.onLine) {
+          setUndoRefusal(OFFLINE_WRITE_REFUSAL);
+          return;
+        }
+        setUndoRefusal(null);
         mutateUndo(operationId);
       }
     },
     isPending: undoMutation.isPending,
     summary: undoMutation.data?.undo ?? null,
-    error: undoMutation.isError
-      ? describeWriteRefusal(undoMutation.error, 'Couldn’t undo the changes.')
-      : null,
+    error:
+      undoRefusal ??
+      (undoMutation.isError
+        ? describeWriteRefusal(undoMutation.error, 'Couldn’t undo the changes.')
+        : null),
   };
 
   return {

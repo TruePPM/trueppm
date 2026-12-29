@@ -472,7 +472,7 @@ class ImportRequestProvenanceListView(APIView):
         qs = (
             ImportRequest.objects.filter(project_id=project_pk)
             .select_related("initiated_by")
-            .order_by("-requested_at")
+            .order_by("-requested_at", "pk")
         )
         from trueppm_api.apps.taskruns.models import TaskRun
 

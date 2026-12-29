@@ -104,7 +104,7 @@ from trueppm_api.apps.scheduling.services import recalc_lock_order
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict, is_workspace_admin
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
-from trueppm_api.core.pagination import CatalogPagination
+from trueppm_api.core.pagination import CatalogPagination, TotalOrderPageMixin
 from trueppm_api.core.protect_conflict import protected_error_response
 
 # Shared 404 detail — matches DRF's default NotFound detail so a missing or
@@ -363,7 +363,9 @@ class SkillViewSet(
         ],
     ),
 )
-class ResourceSkillViewSet(IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill]):
+class ResourceSkillViewSet(
+    TotalOrderPageMixin, IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill]
+):
     """CRUD for skill tags on resources.
 
     Read: any authenticated user (resource catalog is org-shared).
@@ -461,7 +463,9 @@ class ResourceSkillViewSet(IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill
         },
     ),
 )
-class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[ProjectResource]):
+class ProjectResourceViewSet(
+    TotalOrderPageMixin, ProjectScopedViewSet, viewsets.ModelViewSet[ProjectResource]
+):
     """CRUD for a project's resource roster.
 
     Read: any project member (VIEWER+).
@@ -1696,7 +1700,7 @@ class ResourceViewSet(
         assignments_qs = (
             TaskResource.objects.filter(resource_id=pk, task__is_deleted=False)
             .select_related("task__project")
-            .order_by("task__project__name", "task__name")
+            .order_by("task__project__name", "task__name", "pk")
         )
 
         # Use the paginator directly rather than self.paginate_queryset(): the
@@ -1818,7 +1822,9 @@ _OVER_CEILING_409 = OpenApiResponse(
         }
     ),
 )
-class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResource]):
+class TaskResourceViewSet(
+    TotalOrderPageMixin, ProjectScopedViewSet, viewsets.ModelViewSet[TaskResource]
+):
     """CRUD for task-resource assignments.
 
     Permission model:

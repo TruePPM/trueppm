@@ -275,6 +275,43 @@ test('on a phone, a card opens the list and accepts from it (5C)', async ({ page
   expect(sent[0].body.task_ids).toEqual(['p1']);
 });
 
+test('on a phone, the action bar and the bulk forms keep the 44px touch floor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, FULL);
+  const tall = async (name: string | RegExp) => {
+    const box = await page.getByRole('dialog').getByRole('button', { name }).boundingBox();
+    expect(box?.height, String(name)).toBeGreaterThanOrEqual(44);
+  };
+  await page.getByRole('button', { name: 'Can be placed, 2 tasks' }).click();
+  await tall('Accept 2 engine dates');
+  await page.getByRole('dialog').getByRole('button', { name: /Plan/ }).click();
+
+  await page.getByRole('button', { name: 'Not linked, 2 tasks' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Select all' }).click();
+  await sheet.getByRole('button', { name: 'More actions' }).click();
+  for (const name of ['More actions', /^Link 2 after/, /^Set start for 2/, /^Assign 2 to/]) {
+    await tall(name);
+  }
+  for (const [opener, submit] of [
+    [/^Link 2 after/, 'Add 2 links'],
+    [/^Set start for 2/, 'Set start'],
+    [/^Assign 2 to/, 'Assign'],
+  ] as const) {
+    // "Set start" and "Assign" sit behind More, which closes when a form opens.
+    const trigger = sheet.getByRole('button', { name: opener });
+    if (!(await trigger.isVisible())) {
+      await sheet.getByRole('button', { name: 'More actions' }).click();
+    }
+    await trigger.click();
+    await tall(submit);
+    await tall('Cancel');
+    await sheet.getByRole('button', { name: 'Cancel' }).click();
+  }
+});
+
 test('on a phone, one action places every datable row and the tray empties', async ({
   page,
 }, testInfo) => {
@@ -327,4 +364,29 @@ test('on a phone, a failed placement says so and keeps the tray', async ({ page 
   await expect(sheet.getByRole('status')).toContainText('not saved');
   await sheet.getByRole('button', { name: 'Plan' }).click();
   await expect(page.getByRole('button', { name: 'Can be placed, 2 tasks' })).toBeVisible();
+});
+
+test('on a phone, an Undo refused offline is offered again on reconnect', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = await open(page, FULL);
+  await page.getByRole('button', { name: 'Can be placed, 2 tasks' }).click();
+  await page
+    .getByRole('dialog', { name: /Can be placed/ })
+    .getByRole('button', { name: 'Accept 2 engine dates' })
+    .click();
+  const undo = page.getByTestId('toast-pill').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+
+  await context.setOffline(true);
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+
+  await context.setOffline(false);
+  await undo.click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1].path).toBe('tasks/bulk/');
 });
