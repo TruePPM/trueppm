@@ -44,6 +44,7 @@ from trueppm_api.apps.projects.settings_provenance import (
     resolve_setting_source,
     resolve_surface_visibility_source,
 )
+from trueppm_api.core.bounded_list import TOTAL_COUNT_HEADER, TRUNCATED_HEADER
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -137,7 +138,10 @@ class ComposedSectionSerializer(serializers.Serializer[Any]):
         allow_null=True, help_text="Rows in the section; null when it is a single object."
     )
     truncated = serializers.BooleanField(
-        help_text="True when `data` is only the first page. Read `url` for the rest."
+        help_text=(
+            "True when `data` is not the whole list; `count` is the full number. A paginated "
+            "`url` has further pages. `members` and `mention_groups` stop at a row ceiling."
+        )
     )
     data = extend_schema_field(OpenApiTypes.ANY)(serializers.JSONField)(  # type: ignore[assignment]
         allow_null=True
@@ -314,7 +318,8 @@ def _read_section(request: Request, url: str) -> dict[str, Any]:
     view.request = section_request
     try:
         view.initial(section_request, *match.args, **match.kwargs)
-        body = view.get(section_request, *match.args, **match.kwargs).data
+        response = view.get(section_request, *match.args, **match.kwargs)
+        body = response.data
     except _REFUSALS:
         return {
             "url": url,
@@ -330,6 +335,10 @@ def _read_section(request: Request, url: str) -> dict[str, Any]:
         truncated = body["next"] is not None
         count = body.get("count")
         body = body["results"]
+    elif response.has_header(TRUNCATED_HEADER):
+        # A bare-array list says it was cut in its headers, not in its body.
+        truncated = True
+        count = int(response[TOTAL_COUNT_HEADER])
     if count is None and isinstance(body, list):
         count = len(body)
     return {

@@ -98,6 +98,6 @@ there, nor recorded as not being configuration.
   webhooks. `?sections=none` returns the inherited settings alone in about a dozen.
 - Each section counts against the caller's throttles, as its own request would. A throttled
   section fails the whole read with a 429 and is not reported as withheld.
-- A section is that endpoint's first page. `truncated` says when there is more.
+- A section is that endpoint's first answer: the first page, or a bare array that stops at its row ceiling. `truncated` says when there is more.
 - Four policy endpoints create their default row on first read, so this read can too.
 - `calendar_source` and the other source fields use different words for "nothing set".

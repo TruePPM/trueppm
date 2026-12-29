@@ -114,7 +114,9 @@ for (const [shell, query] of [
   ['the current shell', ''],
   ['shell v2', '?ff=shell_v2'],
 ] as const) {
-  test(`an admin sees who decided each setting and can open it, in ${shell}`, async ({ page }) => {
+  test(`an admin sees who decided each setting and can open it, in ${shell}`, async ({
+    page,
+  }, testInfo) => {
     await setup(page);
     await page.route(SETTINGS_URL, (r) => r.fulfill(json(RESOLVED)));
     await page.goto(`/projects/${PROJECT_ID}/settings${query}#effective-configuration`);
@@ -128,9 +130,7 @@ for (const [shell, query] of [
     // The stored-but-unread toggle must not look like its wired siblings (#3400).
     await expect(row(page, /^Time tracking view/)).toContainText('Not enforced');
     await expect(row(page, /^Reports view/)).not.toContainText('Not enforced');
-    await expectNoA11yViolations(page, {
-      include: '[data-settings-section="effective-configuration"]',
-    });
+    await expectNoA11yViolations(page, testInfo);
 
     // Twice: a hash-only link would scroll the first time and then never again (rule 402).
     const target = page.locator('[data-settings-field="Near-critical threshold"]');

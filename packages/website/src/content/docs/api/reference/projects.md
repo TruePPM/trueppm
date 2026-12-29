@@ -95,8 +95,12 @@ reads. `surface_visibility_source` will be a map with one source per surface.
 - `instance.mcp_enabled` and `instance.public_sharing_enabled` will report the operator's
   switches, with the source `instance`.
 - Each section is what its own endpoint returns to you. If that endpoint refuses you, the
-  section's `status` is `withheld` and its `data` is `null`. `truncated: true` means `data` is
-  the first page; read the section's `url` for the rest.
+  section's `status` is `withheld` and its `data` is `null`.
+- `truncated: true` means `data` is not the whole list, and `count` is the full number. A
+  paginated section's `url` has the further pages. `members` and `mention_groups` stop at
+  2,000 rows, and their own endpoints stop at the same place.
+- Each section runs its endpoint's rate limit check, so one full read will count as up to 12
+  requests against your limit (the read itself plus 11 sections). `?sections=` will lower that.
 - `?sections=labels,webhooks` limits the read to those sections, and `?sections=none` returns
   the inherited settings alone. An unknown name is a `400`.
 

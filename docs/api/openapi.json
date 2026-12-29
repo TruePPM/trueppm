@@ -89612,7 +89612,7 @@
                     },
                     "truncated": {
                         "type": "boolean",
-                        "description": "True when `data` is only the first page. Read `url` for the rest."
+                        "description": "True when `data` is not the whole list; `count` is the full number. A paginated `url` has further pages. `members` and `mention_groups` stop at a row ceiling."
                     },
                     "data": {
                         "nullable": true

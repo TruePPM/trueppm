@@ -17,7 +17,12 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.access.models import (
+    ProgramMembership,
+    ProjectMembership,
+    Role,
+    UserDefinedMentionGroup,
+)
 from trueppm_api.apps.projects import sharing_settings
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
@@ -34,6 +39,7 @@ from trueppm_api.apps.projects.serializers import ProgramSerializer, ProjectSeri
 from trueppm_api.apps.projects.settings_provenance import INHERITED_SETTINGS
 from trueppm_api.apps.webhooks.models import Webhook
 from trueppm_api.apps.workspace.models import TermOverridePolicy, Workspace
+from trueppm_api.core import bounded_list
 
 User = get_user_model()
 
@@ -328,6 +334,27 @@ def test_each_section_is_what_its_own_endpoint_returns(project: Project, caller:
     text = json.dumps(body)
     assert WEBHOOK_SECRET not in text
     assert ("credentialpath" in text) is (caller in (Role.ADMIN, Role.OWNER, "pat"))
+
+
+@pytest.mark.parametrize("section", ["members", "mention_groups"])
+def test_a_cut_bare_list_is_reported_as_truncated(
+    owner: Any, project: Project, monkeypatch: pytest.MonkeyPatch, section: str
+) -> None:
+    """These endpoints return a bare array and signal the cut in response headers."""
+    for _ in range(2):
+        _member(project, Role.MEMBER)
+        UserDefinedMentionGroup.objects.create(project=project, name=secrets.token_hex(4))
+    client = _client(owner)
+    whole = _settings(client, project, sections=section)["sections"][section]
+    assert whole["truncated"] is False
+    assert whole["count"] == len(whole["data"]) > 1
+
+    monkeypatch.setattr(bounded_list, "BARE_LIST_ROW_CEILING", 1)
+    cut = _settings(client, project, sections=section)["sections"][section]
+
+    assert cut["truncated"] is True
+    assert cut["count"] == whole["count"]
+    assert len(cut["data"]) == 1
 
 
 def test_an_agent_token_is_refused_the_sections_closed_to_agents(project: Project) -> None:

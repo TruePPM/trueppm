@@ -259,7 +259,7 @@ describe('FeedbackDialog — diagnostics (#2398)', () => {
     expect(JSON.parse(shown.value)).toEqual(BUNDLE);
     expect(shown).toHaveFocus();
     expect(saveBlob).not.toHaveBeenCalled();
-    expect(apiGet.mock.calls).toEqual([['/health/diagnostics/']]);
+    expect(apiGet.mock.calls).toEqual([['/health/diagnostics/', { demoRefusalHandled: true }]]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
     const [blob, name] = vi.mocked(saveBlob).mock.calls[0];
@@ -280,5 +280,18 @@ describe('FeedbackDialog — diagnostics (#2398)', () => {
     fireEvent.click(include()!);
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not collect diagnostics');
     expect(include()).toBeEnabled();
+  });
+
+  it("shows the server's reason when the read-only demo refuses", async () => {
+    const detail = 'Diagnostics are not available on this read-only demo.';
+    apiGet.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 403, data: { detail, code: 'demo_read_only' } },
+    });
+    renderDialog(operator(true));
+    fireEvent.click(include()!);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(detail);
+    expect(alert).not.toHaveTextContent('Try again');
   });
 });

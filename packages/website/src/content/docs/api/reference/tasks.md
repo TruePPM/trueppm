@@ -129,7 +129,7 @@ A task created with no parent is a root-level row, which is also what the Board 
 Schedule treat as a [phase](/administration/project-settings/#workflow--fields). The
 two ways of creating one have different floors, on purpose. `POST /api/v1/tasks/` and
 `POST /api/v1/projects/{id}/tasks/bulk/` accept the authoring floor above, so a Team
-Member can create a root-level row. `POST /api/v1/projects/{id}/phases/`, the endpoint
+Member can create a root-level row and a Resource Manager cannot. `POST /api/v1/projects/{id}/phases/`, the endpoint
 behind the Workflow settings page, requires **Project Manager** or above. Do not treat
 the phases endpoint's floor as a limit on who can add root-level rows.
 

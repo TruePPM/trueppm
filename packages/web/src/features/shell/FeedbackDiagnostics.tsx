@@ -9,6 +9,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { saveBlob } from '@/lib/saveBlob';
 
 const BUTTON =
@@ -26,11 +27,19 @@ export function FeedbackDiagnostics() {
   const bundle = useMutation({
     // One string is shown, copied and saved, so what was reviewed is what is written.
     mutationFn: async (): Promise<string> => {
-      const res = await apiClient.get<unknown>('/health/diagnostics/');
+      // The demo refuses this read; the reason is shown here, so the global
+      // "that change wasn't saved" toast is turned off.
+      const res = await apiClient.get<unknown>('/health/diagnostics/', {
+        demoRefusalHandled: true,
+      });
       return JSON.stringify(res.data, null, 2);
     },
   });
   const text = bundle.data;
+  // A demo refusal cannot be retried or worked around, so the server's reason is shown.
+  const demoDetail = isDemoReadOnlyRefusal(bundle.error)
+    ? (bundle.error.response?.data as { detail?: string }).detail
+    : undefined;
 
   function save(contents: string) {
     const day = new Date().toISOString().slice(0, 10);
@@ -102,7 +111,8 @@ export function FeedbackDiagnostics() {
       )}
       {bundle.isError && (
         <p role="alert" className="mt-2 text-xs text-semantic-critical">
-          Could not collect diagnostics. Try again, or run manage.py diagnostics dump on the server.
+          {demoDetail ??
+            'Could not collect diagnostics. Try again, or run manage.py diagnostics dump on the server.'}
         </p>
       )}
       <p role="status" className="mt-2 text-xs text-neutral-text-secondary empty:hidden">
