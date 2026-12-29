@@ -1,4 +1,4 @@
-import type { ExternalTaskCard, PaginatedResponse } from '@/api/types';
+import type { ExternalTaskCard } from '@/api/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
