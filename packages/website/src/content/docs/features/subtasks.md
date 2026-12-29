@@ -56,6 +56,8 @@ Subtasks appear in board columns by default (they have status and assignee).
 
 Subtasks render as indented child rows under the parent, which becomes a summary task; collapse the parent's chevron to hide them.
 
+A summary task's duration is computed from the rows under it on every schedule recalculation, so a duration set directly on it is replaced. Starting in 0.5, the task drawer and task page will show it read-only as **Duration (rolled up)**.
+
 ## When to use which
 
 | Situation | Recommendation |

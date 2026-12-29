@@ -227,6 +227,19 @@ describe('TaskScheduleStrip', () => {
     });
   });
 
+  describe('summary duration is rolled up', () => {
+    it.each([
+      ['an editor', { projectId: 'p1', canEdit: true }],
+      ['a viewer', { projectId: 'p1' }],
+    ])('shows %s a rolled-up value and no duration control', (_who, props) => {
+      render(<TaskScheduleStrip task={makeTask({ isSummary: true })} {...props} />);
+      const cell = screen.getByRole('group', { name: 'Duration (rolled up)' });
+      expect(cell).toHaveTextContent('12');
+      expect(within(cell).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Duration/ })).not.toBeInTheDocument();
+    });
+  });
+
   describe('free float inside the Float cell (#3344)', () => {
     const floatCell = () => within(screen.getByRole('group', { name: 'Float' }));
 

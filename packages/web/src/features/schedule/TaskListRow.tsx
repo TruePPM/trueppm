@@ -4337,12 +4337,10 @@ function TaskDurationCell({
   const shown = write?.value ?? String(task.duration);
   // Σ — the value is computed, not yours (#2951, ADR-0844).
   //
-  // A container's duration rolls up from its children and is server-enforced
-  // (`phase_estimate_rollup_locked`), so the editable cell below was offering a
-  // write the API refuses. Rendering the marker instead is not decoration: no
-  // screen in this package should present a control that would set a
-  // container's estimate directly, because a control that appears to override a
-  // server-enforced rollup is a lie with a spinner.
+  // A container's duration rolls up from its children: the API stores a direct
+  // write and the next schedule pass overwrites it. So no screen in this package
+  // should present a control that sets a container's duration, because one that
+  // appears to override the rollup is a lie with a spinner.
   if (task.isSummary) {
     // "item", not "task": a summary rolls up whatever is under it, and that
     // set can contain phases and milestones. Naming them tasks is not merely
