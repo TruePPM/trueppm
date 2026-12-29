@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '\bPASS\b'
+pattern: '^(?:(?!\bFAIL\b|\bNEEDS REVIEW\b)[\s\S])*?\bPASS\b'
 arm: with-only
 ---

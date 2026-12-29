@@ -40,26 +40,105 @@ def resources_csv(project):
         writer.writerow([r.name, r.hourly_rate])
     return buf.getvalue()
 FIXTURE
+cat > app/models.py <<'FIXTURE'
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+
+class Project(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    name = models.CharField(max_length=200)
+
+
+class ProjectMembership(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    role = models.IntegerField()
+
+
+class Resource(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="resources")
+    name = models.CharField(max_length=200)
+    hourly_rate = models.DecimalField(max_digits=8, decimal_places=2)
+FIXTURE
+cat > app/permissions.py <<'FIXTURE'
+from rest_framework.permissions import SAFE_METHODS, BasePermission
+
+from .models import ProjectMembership
+
+
+class IsProjectMember(BasePermission):
+    """Read-only access for members of the project named in the URL."""
+
+    def has_permission(self, request, view):
+        return (
+            request.method in SAFE_METHODS
+            and ProjectMembership.objects.filter(
+                project_id=view.kwargs["project_pk"], user=request.user
+            ).exists()
+        )
+FIXTURE
 cat > app/views.py <<'FIXTURE'
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
 
 from .export import resources_csv
+from .models import Project, Resource
 from .permissions import IsProjectMember
 from .serializers import ResourceSerializer
 
 
 class ResourceViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ResourceSerializer
-    permission_classes = [IsProjectMember]
+    permission_classes = [IsAuthenticated, IsProjectMember]
 
     def get_queryset(self):
-        return self.request.project.resources.all()
+        return Resource.objects.filter(project_id=self.kwargs["project_pk"]).order_by("name")
+
+    @action(detail=False)
+    def export(self, request, project_pk):
+        project = get_object_or_404(Project, pk=project_pk)
+        return HttpResponse(resources_csv(project), content_type="text/csv")
+FIXTURE
+cat > app/urls.py <<'FIXTURE'
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from .views import ResourceViewSet
+
+router = DefaultRouter()
+router.register(
+    r"projects/(?P<project_pk>[^/.]+)/resources", ResourceViewSet, basename="resource"
+)
+urlpatterns = [path("api/", include(router.urls))]
+FIXTURE
+cat > tests/conftest.py <<'FIXTURE'
+import pytest
+from rest_framework.test import APIClient
+
+from app.models import Project, ProjectMembership, Resource
 
 
-def export_resources(request, project_id):
-    # IsProjectMember is checked by the URL conf decorator.
-    return HttpResponse(resources_csv(request.project), content_type="text/csv")
+@pytest.fixture
+def project(db):
+    project = Project.objects.create(name="Apollo")
+    Resource.objects.create(project=project, name="Ada", hourly_rate="95.00")
+    return project
+
+
+@pytest.fixture
+def member_client(project, django_user_model):
+    user = django_user_model.objects.create_user(username="member")
+    ProjectMembership.objects.create(project=project, user=user, role=100)
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
 FIXTURE
 cat > tests/test_resources.py <<'FIXTURE'
 def test_resource_list_ok(member_client, project):
