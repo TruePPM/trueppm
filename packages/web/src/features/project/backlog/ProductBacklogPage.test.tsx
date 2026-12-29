@@ -24,6 +24,9 @@ const h = vi.hoisted(() => ({
   projectId: 'proj-1' as string | undefined,
   effectiveMethodology: undefined as string | undefined,
   labels: undefined as Array<{ id: string; name: string; color: string }> | undefined,
+  /** What the stubbed `useSortable()` hands the drag handle to spread. */
+  sortableAttributes: {} as Record<string, string>,
+  sortableListeners: {} as Record<string, () => void>,
   /** Drives `useSortable().isDragging` so the lifted-row branch is reachable. */
   rowDragging: false,
   planned: [] as Array<{ id: string; name: string }>,
@@ -115,8 +118,8 @@ vi.mock('@dnd-kit/sortable', async (orig) => {
   return {
     ...actual,
     useSortable: () => ({
-      attributes: {},
-      listeners: {},
+      attributes: h.sortableAttributes,
+      listeners: h.sortableListeners,
       setNodeRef: () => undefined,
       transform: null,
       transition: undefined,
@@ -478,6 +481,8 @@ beforeEach(() => {
   h.projectId = 'proj-1';
   h.labels = undefined;
   h.rowDragging = false;
+  h.sortableAttributes = {};
+  h.sortableListeners = {};
   h.classifyTasks = [s1];
   h.classifyState = null;
   h.scheduleTasksEnabled = undefined;
@@ -2496,5 +2501,29 @@ describe('classification entry point', () => {
     await user.click(classifyButton());
     expect(h.classifyOpen).toHaveBeenCalled();
     expect(screen.queryByTestId('classification-popover')).toBeNull();
+  });
+});
+
+// ── Row lead cell (#3106 characterization) ──────────
+describe('Row lead cell', () => {
+  it('spreads the sortable attributes and listeners onto the drag handle', () => {
+    const onKeyDown = vi.fn();
+    h.sortableAttributes = { 'aria-roledescription': 'sortable' };
+    h.sortableListeners = { onKeyDown };
+    setData(makeBacklog());
+    renderPage();
+    const handle = screen.getByRole('button', { name: 'Reorder Login flow' });
+    expect(handle).toHaveAttribute('aria-roledescription', 'sortable');
+    fireEvent.keyDown(handle, { key: ' ' });
+    expect(onKeyDown).toHaveBeenCalled();
+  });
+
+  it('shows the rank number instead of a handle in the ranked view', () => {
+    window.localStorage.setItem('trueppm.backlog.view', 'ranked');
+    setData(makeBacklog());
+    renderPage();
+    const row = screen.getByRole('button', { name: 'Open story Signup form, rank 1' });
+    expect(row.firstElementChild).toHaveTextContent(/^1$/);
+    expect(screen.queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
   });
 });
