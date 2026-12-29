@@ -137,7 +137,7 @@ export function MyWorkSideColumn({
                     permits `aria-label`. */}
                 <span
                   className="shrink-0 text-sm leading-none text-semantic-critical"
-                  title="On the critical path — a delay here delays the project end date"
+                  title="On the critical path — a delay here delays the project end date or misses a deadline"
                   aria-label="On the critical path"
                   role="img"
                 >

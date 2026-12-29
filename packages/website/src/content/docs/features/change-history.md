@@ -44,7 +44,7 @@ the value shown as **Hidden**. In 0.4 every member sees the name.
 
 History deliberately excludes fields the **scheduling engine** recalculates on its own —
 the earliest/latest a task could start and finish, its **float** (how many days it can
-slip before it delays the project), and whether it's on the critical path — along with
+slip before it delays the project or, from 0.5, misses a deadline), and whether it's on the critical path — along with
 internal bookkeeping used to keep your data in sync across devices. Those recompute
 automatically on every schedule run, so recording them would bury the changes you
 actually care about — duration, status, percent complete, planned dates, assignee, and

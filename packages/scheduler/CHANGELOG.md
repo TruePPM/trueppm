@@ -18,6 +18,13 @@ change between releases. Pin an exact version (e.g.
 
 ### Changed
 
+- **`Task.planned_finish` is now a deadline**
+  ([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)). 0.4 accepted the field and
+  ignored it. It now bounds the backward pass, so `total_float`, `late_start`,
+  `late_finish`, `free_float`, `is_critical` and `critical_path` can change, and
+  `total_float` can be negative. `is_critical` is `total_float <= 0` on unfinished work.
+  Early dates, the project finish and Monte Carlo percentiles do not change.
+  `ContributionKind` gains `DEADLINE`.
 - **Breaking: a project document with an unknown key is refused**
   ([#5029](https://gitlab.com/trueppm/trueppm/-/issues/5029)). `Project`,
   `Dependency`, `Calendar` and `DateRange` `from_dict()` dropped a key they did not know,

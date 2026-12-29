@@ -30,7 +30,7 @@ on the critical path, and the task name as an inline-editable field. Below it,
 the drawer groups everything about the task into four tabs:
 
 - **Details** — a schedule strip (Start, Finish, Duration, Float, with a
-  critical-path banner when float is zero), status and progress, assignees, the
+  critical-path banner when float is zero, or from 0.5 below zero), status and progress, assignees, the
   description, dependencies, and the secondary planning sections (sprint,
   estimates, recurrence). **Duration is editable right here** — click it and type
   a new value (e.g. `10`, or `2w` for two working weeks) instead of dragging the

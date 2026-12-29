@@ -7,7 +7,8 @@ The critical path method (CPM) takes tasks, durations and dependencies and
 computes, for each task, the earliest and latest dates it can start and finish.
 The difference between them is the task's total float: how many working days it
 can slip before the project finish moves. Tasks with no float form the critical
-path.
+path. From 0.5, a `planned_finish` deadline will also bound total float, which
+can then be negative.
 
 [`trueppm-scheduler`](https://pypi.org/project/trueppm-scheduler/) is an Apache
 2.0 Python library that runs the forward and backward passes on a calendar of

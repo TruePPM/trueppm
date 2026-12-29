@@ -74,7 +74,9 @@ open, the panel says so and waits for you to ask again.
 ### Why is nothing critical, or everything?
 
 A task is **critical** when its float is zero and it is not complete. Float is
-the number of working days it can slip before the project finish moves.
+the number of working days it can slip before the project finish moves. From
+0.5, float will also count down to a deadline and go negative when the deadline
+cannot be met, and a task will be critical when its float is zero or less.
 
 - **Everything is critical** when every task sits on a chain that ends on the
   project finish. One unbroken chain does this, and so do parallel chains of

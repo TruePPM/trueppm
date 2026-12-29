@@ -73,7 +73,7 @@ Neither view ever includes:
   [Show cost on share links](/features/cost-model/#show-cost-on-share-links), which ships
   in 0.5 for status-update links)
 - schedule float or slack (how many days a task can slip before it delays the
-  project) or Monte Carlo risk figures (probability-based finish-date forecasts)
+  project or, from 0.5, misses a deadline) or Monte Carlo risk figures (probability-based finish-date forecasts)
 - blocker details
 - assignee names (unless you explicitly enabled *Show assignee names* for that link)
 

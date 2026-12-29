@@ -193,8 +193,8 @@ based on the task's actual delivery state, never on PM priority rank:
 2. **Stale** (⚡) — past the column's aging threshold and stalled; escalates when it passes twice the limit
 3. **Critical path / late** (⚑) — on the critical path (the chain of tasks that
    directly controls the project's finish date), or running on negative **float**
-   (float is how many days a task can slip before it delays the project — negative
-   means it has already used that cushion up and is now the thing driving the delay)
+   (float is how many days a task can slip before it delays the project or, from 0.5,
+   misses a deadline — negative means it has already used that cushion up and is now the thing driving the delay)
 4. **Behind** (📉) — behind schedule or over budget, when Earned Value Management
    (EVM) mode is turned on. EVM compares planned, actual, and earned cost/schedule
    progress to answer "are we ahead or behind, and by how much" — the schedule

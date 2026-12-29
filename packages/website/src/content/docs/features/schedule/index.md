@@ -58,7 +58,7 @@ the outline as their own columns:
 
 | Column | Reads | Answers |
 |---|---|---|
-| **Float** | Total float | How long can this task slip before the **project finish** moves? |
+| **Float** | Total float | How long can this task slip before the **project finish** moves (from 0.5, or a deadline is missed)? |
 | **Free** | Free float | How long can it slip before **the task after it** has to move? |
 
 Free float is never larger than total float, and the two are equal for a task with

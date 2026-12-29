@@ -3904,7 +3904,7 @@ function TaskNameLabel(props: TaskNameContentProps) {
         data-testid="row-task-name"
         title={
           (task.isCritical
-            ? 'This task is on the critical path — a delay here delays the project end date'
+            ? 'This task is on the critical path — a delay here delays the project end date or misses a deadline'
             : `${task.name} — double-click to rename`) +
           // The Gantt bar is canvas-rendered (no DOM bar tooltip), so the
           // notes freshness signal (ADR-0143, issue 740) rides on the row name.

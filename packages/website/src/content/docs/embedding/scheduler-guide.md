@@ -589,7 +589,7 @@ docstrings. Whether to give one of them a distinct name is an API decision for t
 | Span | The whole of a task's work, from `scheduled_start` to `early_finish`, whatever its state |
 | Reference ruler | In a Monte Carlo run over several calendars, the shared working-time axis onto which each calendar's per-run offsets are mapped so their finishes compare |
 | Binding | The one constraint among those a derivation weighs whose date the value took |
-| Total float | How long a task can slip without delaying the project finish, in the task's own working days |
+| Total float | How long a task can slip without delaying the project finish (from 0.5, or missing a `planned_finish` deadline; negative when it cannot be met), in the task's own working days |
 
 ## How to report a wrong date
 

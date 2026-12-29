@@ -522,7 +522,7 @@ export function QueueRow({
             <span
               role="img"
               aria-label="On the critical path"
-              title="On the critical path — a delay here delays the project end date"
+              title="On the critical path — a delay here delays the project end date or misses a deadline"
               className="inline-flex items-center rounded-chip border border-semantic-critical/40 px-1 text-xs font-bold uppercase tracking-wider text-semantic-critical"
               style={{ height: 16, lineHeight: 1, flexShrink: 0 }}
             >

@@ -648,9 +648,9 @@ interface KpiDrillTarget {
  * stays static): the task counts drill only when > 0, and the health bands only
  * when they are at-risk or critical. `at_risk_tasks` maps 1:1 to the per-project
  * `at_risk_count` annotation (total_float ≤ 5), so it sorts the offending
- * projects first. `critical_tasks` (is_critical, float 0) has no separate
+ * projects first. `critical_tasks` (is_critical, float 0 or less) has no separate
  * per-project annotation, but critical tasks are a strict subset of at-risk
- * (float 0 ⊂ float ≤ 5), so a project carrying critical tasks always carries at
+ * (float ≤ 0 ⊂ float ≤ 5), so a project carrying critical tasks always carries at
  * least as many at-risk ones — sorting by `at-risk` therefore surfaces the
  * contributing projects first without fabricating a critical-specific sort.
  * The health bands have no count to sort by, so they land on the plain list.

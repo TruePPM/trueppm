@@ -1,7 +1,12 @@
 ---
 title: For Project Managers
 description: How TruePPM helps project managers build reliable schedules, track the critical path, run probabilistic risk analysis, and stay in sync with agile delivery teams.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+Only the deadline behavior on this page ships in 0.5: the "from 0.5" wording about float and missed deadlines. The current release does not count deadlines in float.
+:::
 
 You manage schedules, track progress against commitments, and need to give stakeholders delivery dates they can trust. TruePPM gives you real scheduling math — not just bars on a timeline — and connects that schedule to your team's actual agile delivery without any manual reconciliation.
 
@@ -14,8 +19,8 @@ To build a hybrid project of your own, follow [Hybrid setup](/getting-started/hy
 Every time you add a task, change a duration, or modify a dependency, TruePPM recalculates the entire schedule automatically. No "Update Project" button. No manual recalculation. You always see:
 
 - **Critical path** — which tasks drive your deadline (highlighted in the Gantt)
-- **Total float** — how many working days each task can slip before it affects the end date
-- **Early/late dates** — the window each task can occupy without delaying the project
+- **Total float** — how many working days each task can slip before it affects the end date (from 0.5, or misses a deadline)
+- **Early/late dates** — the window each task can occupy without delaying the project (from 0.5, or missing a deadline)
 
 All four standard dependency types are supported, each with an optional lead/lag:
 

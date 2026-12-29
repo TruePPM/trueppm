@@ -18,7 +18,7 @@ Use summary tasks to group related work into phases, deliverables, or work packa
 | **Finish** | Latest finish date among the children |
 | **Duration** | Span from Start to Finish (working days, per the project calendar) |
 | **% complete** | Duration-weighted average of the children's own percent complete |
-| **Critical** | Marked critical if **any** task beneath it is on the critical path — the chain of dependent work driving the project's finish date |
+| **Critical** | Marked critical if **any** task beneath it is on the critical path — the chain of dependent work driving the project's finish date (from 0.5, a task that misses a deadline is also critical) |
 
 When a phase ends in a milestone that sits at the **start** of its day (a gate held to a Monday, with the last work done on Friday), that day holds no work, so the phase's duration will not count it, and its variance against a baseline will match the milestone's. This ships in 0.5; in 0.4 such a phase is one day too long and reports a one-day slip.
 

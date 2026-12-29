@@ -1200,7 +1200,7 @@ class DrivingChainNodeSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "Float band against the effective near-critical threshold: complete "
             "(the task is finished; it keeps zero float but is never critical), "
-            "critical (float 0), near_critical (0 < float <= threshold), ample. The "
+            "critical (float 0 or less), near_critical (0 < float <= threshold), ample. The "
             "set is OPEN: a client must tolerate a value it does not know."
         )
     )

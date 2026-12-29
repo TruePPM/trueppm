@@ -130,8 +130,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "they are estimated from recent sprints, not simulated."
     ),
     "next_milestone_total_float": (
-        "Working days the next milestone can slip before it moves the project finish, "
-        "from the last schedule calculation."
+        "Working days the next milestone can slip before it moves the project finish or "
+        "misses a deadline, from the last schedule calculation."
     ),
     "team_utilization_pct": (
         "Booked hours across the project roster this week divided by the roster's "

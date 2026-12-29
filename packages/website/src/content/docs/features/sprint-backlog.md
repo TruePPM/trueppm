@@ -92,5 +92,5 @@ Reads right-to-left through the board flow — the team's most recent wins are t
 
 ## If you are…
 
-- **Priya (engineer)** — the rows assigned to you with CP flags are the work that delays the project end date. Treat them first.
+- **Priya (engineer)** — the rows assigned to you with CP flags are the work that delays the project end date (from 0.5, or misses a deadline). Treat them first.
 - **Alex** — collapse Done at standup so the active rows dominate the screen.

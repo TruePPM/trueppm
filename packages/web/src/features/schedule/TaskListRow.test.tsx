@@ -432,7 +432,7 @@ describe('TaskListRow', () => {
     const nameEl = screen.getByText('Design Phase');
     expect(nameEl).toHaveAttribute(
       'title',
-      'This task is on the critical path — a delay here delays the project end date',
+      'This task is on the critical path — a delay here delays the project end date or misses a deadline',
     );
   });
 

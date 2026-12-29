@@ -90688,7 +90688,7 @@
                     },
                     "band": {
                         "type": "string",
-                        "description": "Float band against the effective near-critical threshold: complete (the task is finished; it keeps zero float but is never critical), critical (float 0), near_critical (0 < float <= threshold), ample. The set is OPEN: a client must tolerate a value it does not know."
+                        "description": "Float band against the effective near-critical threshold: complete (the task is finished; it keeps zero float but is never critical), critical (float 0 or less), near_critical (0 < float <= threshold), ample. The set is OPEN: a client must tolerate a value it does not know."
                     },
                     "is_critical": {
                         "type": "boolean"
@@ -110793,7 +110793,7 @@
                     },
                     "next_milestone_total_float": {
                         "type": "string",
-                        "description": "Working days the next milestone can slip before it moves the project finish, from the last schedule calculation."
+                        "description": "Working days the next milestone can slip before it moves the project finish or misses a deadline, from the last schedule calculation."
                     },
                     "over_allocated_count": {
                         "type": "string",
@@ -110856,7 +110856,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Working days the next milestone can slip before it moves the project finish, from the last schedule calculation."
+                        "description": "Working days the next milestone can slip before it moves the project finish or misses a deadline, from the last schedule calculation."
                     },
                     "forecast": {
                         "allOf": [

@@ -224,14 +224,15 @@ def _critical_rows(critical: dict[str, Any]) -> dict[Any, list[tuple[Any, str, s
         if len(tids) == 1:
             subject = _task_subject(names[0], "is now on the critical path")
             body = (
-                f"{_names(names)} has no slack left: any delay to it now moves the project finish."
+                f"{_names(names)} has no slack left: any delay to it now moves the "
+                "project finish or misses a deadline."
             )
             anchor: Any = critical[tids[0]].pk
         else:
             subject = f"{len(tids)} of your tasks are now on the critical path"
             body = (
                 f"{_names(names)} have no slack left: any delay to them now moves the "
-                "project finish."
+                "project finish or misses a deadline."
             )
             anchor = None
         rows.setdefault(project_id, []).append((uid, subject, body, anchor))

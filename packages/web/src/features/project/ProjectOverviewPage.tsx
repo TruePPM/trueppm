@@ -860,7 +860,7 @@ export function CriticalPathPanel({ tasks, projectId }: CriticalPathPanelProps) 
             <Link
               to={taskDetailPath(projectId, task.id)}
               aria-label={`${task.name}, ${task.duration} days, on the critical path. View task.`}
-              title="This task is on the critical path — a delay here delays the project end date"
+              title="This task is on the critical path — a delay here delays the project end date or misses a deadline"
               className={`flex flex-col gap-0.5 px-3 py-2 rounded-card border border-neutral-border
                 bg-neutral-surface-raised text-sm min-h-[44px] ${TASK_ROW_LINK_CLASS}`}
             >

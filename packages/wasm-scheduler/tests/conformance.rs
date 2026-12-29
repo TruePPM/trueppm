@@ -211,15 +211,6 @@ fn conformance_all_fixtures() {
     assert!(checked > 0, "every fixture is on the divergence allowlist?");
 }
 
-/// Property test (#1505): for every fixture and every possible drag target, the
-/// result of `incremental_update` must equal the corresponding
-/// tasks from a fresh full `schedule_impl`, and it must return every task whose
-/// values moved (#4101). `incremental_update` runs the full CPM internally, so a
-/// divergence here means
-/// the incremental drag-preview path (the browser/offline recompute) disagrees
-/// with a full recompute — the exact silent-drift risk `wasm_incremental_update`
-/// had zero coverage for. Each iteration perturbs the changed task's duration
-/// (a schedule-shifting change) and checks the property still holds.
 /// A deadline (`planned_finish`) is a Python-only feature (ADR-1763): this crate is
 /// retiring (ADR-1573) and keeps ignoring it. Pinned so the difference stays a stated
 /// one; the Python half is `tests/test_deadline_negative_float.py`.
@@ -247,6 +238,15 @@ fn planned_finish_is_ignored() {
     }
 }
 
+/// Property test (#1505): for every fixture and every possible drag target, the
+/// result of `incremental_update` must equal the corresponding
+/// tasks from a fresh full `schedule_impl`, and it must return every task whose
+/// values moved (#4101). `incremental_update` runs the full CPM internally, so a
+/// divergence here means
+/// the incremental drag-preview path (the browser/offline recompute) disagrees
+/// with a full recompute — the exact silent-drift risk `wasm_incremental_update`
+/// had zero coverage for. Each iteration perturbs the changed task's duration
+/// (a schedule-shifting change) and checks the property still holds.
 #[test]
 fn incremental_matches_full_recompute() {
     for stem in valid_fixture_stems() {

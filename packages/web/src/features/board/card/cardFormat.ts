@@ -128,7 +128,7 @@ export function accentBarClass(task: Task, showCriticalState: boolean): string {
 
 /** Tooltip text for a critical-path task (issue 181 / WCAG 1.4.1). */
 export function cpTooltip(_task: Task): string {
-  return 'On critical path — any delay here will delay the project end date';
+  return 'On critical path — any delay here will delay the project end date or miss a deadline';
 }
 
 // Chip tone (bg + border + text) for the inline risk signal chip — maps the
