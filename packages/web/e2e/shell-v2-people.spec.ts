@@ -71,6 +71,86 @@ const ALL_WITHHELD = {
   reason: 'all_withheld',
 };
 
+const APO_ID = '00000000-0000-0000-0000-0000000000c1';
+const BARE_TASK_ID = '00000000-0000-0000-0000-0000000000d1';
+
+/** The week behind Alice's 120% cell, as `GET /me/people-load/{resource_id}/` serves it. */
+const ALICE_WEEK = {
+  as_of: '2026-03-02T09:00:00Z',
+  window: { start: '2026-03-02', end: '2026-03-08' },
+  resource_id: '00000000-0000-0000-0000-0000000000a1',
+  name: 'Alice Lee',
+  initials: 'AL',
+  cell: {
+    week_start: '2026-03-02',
+    load_pct: 120,
+    overallocated: true,
+    includes_estimate: true,
+    reason: null,
+  },
+  booked_days: 6,
+  capacity_days: 5,
+  task_count: 2,
+  projects: [
+    {
+      id: APO_ID,
+      name: 'Apollo',
+      code: 'APO',
+      booked_days: 5,
+      task_count: 1,
+      tasks: [
+        {
+          id: BARE_TASK_ID,
+          name: 'Integrate telemetry',
+          status: 'IN_PROGRESS',
+          start: '2026-02-23',
+          finish: '2026-03-06',
+          units: 1,
+          working_days: 5,
+          booked_days: 5,
+          is_estimate: true,
+        },
+      ],
+    },
+    {
+      id: '00000000-0000-0000-0000-0000000000c2',
+      name: 'Borealis',
+      code: 'BOR',
+      booked_days: 1,
+      task_count: 1,
+      tasks: [
+        {
+          id: '00000000-0000-0000-0000-0000000000d2',
+          name: 'Review drawings',
+          status: 'NOT_STARTED',
+          start: '2026-03-02',
+          finish: '2026-03-03',
+          units: 0.5,
+          working_days: 2,
+          booked_days: 1,
+          is_estimate: false,
+        },
+      ],
+    },
+  ],
+  scope: LOAD.scope,
+  definitions: { load_pct: DEFINITION },
+};
+
+/** Serves the opened week; `fail` answers 500 until it is set to false. */
+async function mockWeek(page: Page, state: { fail: boolean } = { fail: false }) {
+  const urls: string[] = [];
+  await page.route('**/api/v1/me/people-load/*-*/**', async (r) => {
+    urls.push(r.request().url());
+    await r.fulfill({
+      status: state.fail ? 500 : 200,
+      contentType: 'application/json',
+      body: pj(state.fail ? { detail: 'boom' } : ALICE_WEEK),
+    });
+  });
+  return urls;
+}
+
 async function setup(
   page: Page,
   opts: { home?: 'rm' | 'contributor'; load?: unknown; status?: number },
@@ -155,7 +235,7 @@ test.describe('shell v2 People destination', () => {
     await expect(page.getByText(DEFINITION)).toBeVisible();
 
     // Keyboard: the grid has one tab stop and arrows move within it.
-    await over.click();
+    await over.focus();
     await page.keyboard.press('ArrowRight');
     await expect(grid.getByRole('gridcell', { name: /Alice Lee, .*45% load$/ })).toBeFocused();
 
@@ -334,6 +414,107 @@ test.describe('shell v2 People destination', () => {
     await expect(page.getByText(/share its capacity signal with your role band/)).toBeVisible();
     await expect(page.getByText(/Ask a project owner/)).toHaveCount(0);
     await expect(page.getByText(/enterprise|upgrade/i)).toHaveCount(0);
+  });
+});
+
+test.describe('opening a person-week', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  const aliceCell = (page: Page) =>
+    page.getByRole('gridcell', { name: /Alice Lee, .*120% load, over-allocated/ });
+  const drawer = (page: Page) => page.getByRole('dialog', { name: /Alice Lee.*Week of Mar 2/ });
+
+  test('a click lists the projects and tasks behind the cell', async ({ page }, testInfo) => {
+    await setup(page, {});
+    const urls = await mockWeek(page);
+    await page.goto('/people');
+    await expect(aliceCell(page)).toBeVisible();
+    expect(urls).toEqual([]);
+
+    await aliceCell(page).click();
+    await expect(drawer(page)).toContainText('6 days booked, 5 days available');
+    await expect(drawer(page).getByTestId('overalloc-chip')).toHaveText(/▲\s*120%/);
+    const apollo = drawer(page).getByRole('region', { name: 'Apollo' });
+    await expect(apollo).toContainText('counted as full time');
+    await expect(apollo.getByRole('link', { name: 'Integrate telemetry' })).toHaveAttribute(
+      'href',
+      `/projects/APO/schedule?task=${BARE_TASK_ID}`,
+    );
+    await expect(drawer(page).getByRole('region', { name: 'Borealis' })).toContainText(
+      '1 day: 0.5 units on 2 working days',
+    );
+    expect(new URL(urls[0]).searchParams.get('week_start')).toBe('2026-03-02');
+    await expectNoA11yViolations(page, testInfo);
+
+    await drawer(page).getByRole('button', { name: 'Close' }).click();
+    await expect(drawer(page)).toHaveCount(0);
+    await expect(aliceCell(page)).toBeFocused();
+  });
+
+  for (const key of ['Enter', 'Space']) {
+    test(`${key} opens it and Escape returns to the same cell`, async ({ page }) => {
+      await setup(page, {});
+      await mockWeek(page);
+      await page.goto('/people');
+      await aliceCell(page).focus();
+      await page.keyboard.press(key);
+      await expect(drawer(page).getByRole('link', { name: 'Review drawings' })).toBeVisible();
+      await expect(drawer(page).getByRole('button', { name: 'Close' })).toBeFocused();
+
+      await page.keyboard.press('Escape');
+      await expect(aliceCell(page)).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('gridcell', { name: /Alice Lee, .*45% load$/ })).toBeFocused();
+    });
+  }
+
+  test('a failed read can be retried in the drawer', async ({ page }) => {
+    const state = { fail: true };
+    await setup(page, {});
+    await mockWeek(page, state);
+    await page.goto('/people');
+    await aliceCell(page).click();
+    await expect(drawer(page).getByText("Couldn't load this week's tasks.")).toBeVisible({
+      timeout: 20_000,
+    });
+    state.fail = false;
+    await drawer(page).getByRole('button', { name: /retry/i }).click();
+    await expect(drawer(page).getByRole('link', { name: 'Review drawings' })).toBeVisible();
+    await expect(drawer(page).getByRole('button', { name: 'Close' })).toBeFocused();
+  });
+
+  test('it opens from the resource manager home', async ({ page }) => {
+    await setup(page, { home: 'rm' });
+    await mockWeek(page);
+    await page.goto('/home');
+    await aliceCell(page).click();
+    await expect(drawer(page).getByRole('link', { name: 'Integrate telemetry' })).toBeVisible();
+  });
+});
+
+test.describe('opening a person-week in dark theme on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', hasTouch: true });
+
+  test('it is a bottom sheet whose rows are 44px links', async ({ page }, testInfo) => {
+    await setup(page, {});
+    await mockWeek(page);
+    await page.goto('/people');
+    await page.getByRole('gridcell', { name: /Alice Lee, .*120% load/ }).tap();
+    const sheet = page.getByRole('dialog', { name: /Alice Lee/ });
+    const link = sheet.getByRole('link', { name: 'Integrate telemetry' });
+    await expect(link).toBeVisible();
+    const row = sheet.getByRole('listitem').filter({ hasText: 'Integrate telemetry' });
+    const target = await row.boundingBox();
+    expect(target?.height ?? 0).toBeGreaterThanOrEqual(44);
+    const box = await sheet.boundingBox();
+    expect(box?.width).toBe(390);
+    expect(box?.y ?? 0).toBeGreaterThan(0);
+    expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(844);
+    await expectNoA11yViolations(page, testInfo);
+    // The whole row is the link, not only its text.
+    await page.route('**/api/v1/projects/**', (r) => r.abort());
+    await row.tap({ position: { x: (target?.width ?? 0) - 6, y: (target?.height ?? 0) - 6 } });
+    await expect(page).toHaveURL(new RegExp(`/schedule\\?task=${BARE_TASK_ID}`));
   });
 });
 

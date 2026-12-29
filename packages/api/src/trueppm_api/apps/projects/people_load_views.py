@@ -1,5 +1,8 @@
 """``GET /api/v1/me/people-load/`` — a person's load across projects (#4777, ADR-1314).
 
+``GET /api/v1/me/people-load/{resource_id}/`` lists the projects and tasks behind one
+person's week of it, over the same scope.
+
 The owner of the cross-project load figure the Resource Manager home and the shell
 v2 People destination render. The per-project owner is ``/projects/{id}/utilization/``;
 this endpoint extends the same daily engine (:func:`utilization.compute_people_load`)
@@ -22,6 +25,7 @@ from drf_spectacular.utils import (
     extend_schema_serializer,
 )
 from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -29,14 +33,18 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.projects.metric_provenance import (
     PEOPLE_LOAD_DEFINED,
+    PEOPLE_LOAD_WEEK_DEFINED,
     definitions_by_field,
     definitions_field_by_field,
 )
+from trueppm_api.apps.projects.models import TaskStatus
 from trueppm_api.apps.projects.utilization import (
     PEOPLE_LOAD_ALL_WITHHELD,
     PEOPLE_LOAD_CELL_REASON_CHOICES,
     PEOPLE_LOAD_REASON_CHOICES,
+    PERSON_WEEK_TASK_LIMIT,
     compute_people_load,
+    compute_person_week,
 )
 from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.core.dateparse import exceeds_window_ceiling
@@ -146,6 +154,66 @@ class PeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
     definitions = definitions_field_by_field("PeopleLoadDefinitions", PEOPLE_LOAD_DEFINED)
 
 
+@extend_schema_serializer(component_name="PeopleLoadWeekTask")
+class _PeopleLoadWeekTaskSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    status = serializers.ChoiceField(choices=TaskStatus.choices)
+    start = serializers.DateField(help_text="The task's own start, which can be before the week.")
+    finish = serializers.DateField(help_text="The task's own finish, which can be after the week.")
+    units = serializers.FloatField(help_text="Units assigned; 1 is full time.")
+    working_days = serializers.IntegerField(
+        help_text="Working days of this week the task covers, time off left out."
+    )
+    booked_days = serializers.FloatField(help_text="`units` times `working_days`.")
+    is_estimate = serializers.BooleanField(
+        help_text=(
+            "The person is the assignee with no resource assignment on the task, so it "
+            "counts as full time."
+        )
+    )
+
+
+@extend_schema_serializer(component_name="PeopleLoadWeekProject")
+class _PeopleLoadWeekProjectSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    code = serializers.CharField(allow_blank=True, help_text="The project's key.")
+    booked_days = serializers.FloatField(help_text="Sum over all its tasks, listed or not.")
+    task_count = serializers.IntegerField(help_text="Tasks that add to the week.")
+    tasks = _PeopleLoadWeekTaskSerializer(many=True, help_text="Largest `booked_days` first.")
+
+
+class PeopleLoadWeekSerializer(serializers.Serializer[dict[str, Any]]):
+    """Response for ``GET /api/v1/me/people-load/{resource_id}/``."""
+
+    as_of = serializers.DateTimeField(help_text="When the server computed this payload.")
+    window = _PeopleLoadWindowSerializer(help_text="The week, Monday to Sunday.")
+    resource_id = serializers.UUIDField()
+    name = serializers.CharField()
+    initials = serializers.CharField()
+    cell = _PeopleLoadCellSerializer(help_text="The same cell `/me/people-load/` serves.")
+    booked_days = serializers.FloatField(
+        help_text=(
+            "Full-time days booked in the week. `cell.load_pct` is this divided by `capacity_days`."
+        )
+    )
+    capacity_days = serializers.FloatField(
+        help_text="Full-time days the person has that week, time off removed."
+    )
+    task_count = serializers.IntegerField(
+        help_text=(
+            f"Tasks that add to the week. At most {PERSON_WEEK_TASK_LIMIT} are listed, the "
+            "largest first."
+        )
+    )
+    projects = _PeopleLoadWeekProjectSerializer(
+        many=True, help_text="Projects that add to the week, largest `booked_days` first."
+    )
+    scope = _PeopleLoadScopeSerializer()
+    definitions = definitions_field_by_field("PeopleLoadWeekDefinitions", PEOPLE_LOAD_WEEK_DEFINED)
+
+
 @dataclasses.dataclass(frozen=True)
 class PeopleLoadScope:
     """The projects whose per-person load one viewer may read, and what was left out.
@@ -182,8 +250,8 @@ class PeopleLoadScope:
 def people_load_scope(request: Request, program: uuid.UUID | None = None) -> PeopleLoadScope:
     """Resolve the projects whose per-person load the requester may read.
 
-    The one population behind the People capacity view and the capacity what-if, so
-    neither can show a person or a number the other would withhold. See
+    The one population behind the People capacity view, the tasks behind its cells and the
+    capacity what-if, so none can show a person or a number another would withhold. See
     :class:`MePeopleLoadView` for why each gate exists.
     """
     from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -339,6 +407,76 @@ class MePeopleLoadView(APIView):
                 **payload,
                 "scope": scope.as_payload(),
                 "definitions": definitions_by_field(PEOPLE_LOAD_DEFINED),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class MePeopleLoadWeekView(APIView):
+    """``GET /api/v1/me/people-load/{resource_id}/`` — what makes up one person's week.
+
+    **The population is ``/me/people-load/``'s**, resolved by the same
+    :func:`people_load_scope`: a project the reader cannot read per-person load on adds no
+    row, name or id, only to the counts in ``scope`` that endpoint already returns.
+
+    A person outside that population is a 404, the answer an unknown id gets, so the route
+    does not tell a reader who exists or who is booked on a project withheld from them.
+    Capacity is a number of days: why it is short (time off, a baseline) is not stated.
+
+    Agent tokens are refused, as on ``/me/people-load/``: neither view is opened to them.
+    """
+
+    permission_classes = [IsAuthenticated]  # noqa: RUF012
+
+    @extend_schema(
+        operation_id="me_people_load_week",
+        summary="The projects and tasks behind one person's week of load",
+        parameters=[
+            OpenApiParameter(
+                "week_start",
+                OpenApiTypes.DATE,
+                description="Any date in the week; snapped to its Monday. Default: this week.",
+            ),
+            OpenApiParameter(
+                "program",
+                OpenApiTypes.UUID,
+                description="Count only your projects in this program.",
+            ),
+        ],
+        responses={
+            200: OpenApiResponse(response=PeopleLoadWeekSerializer),
+            400: OpenApiResponse(
+                response=OpenApiTypes.OBJECT, description="A parameter failed validation."
+            ),
+            404: OpenApiResponse(
+                description=(
+                    "No such person on the projects whose load you may read. The same answer "
+                    "whether or not the person exists."
+                )
+            ),
+        },
+    )
+    def get(self, request: Request, resource_id: uuid.UUID) -> Response:
+        from trueppm_api.apps.resources.capacity import EVERY_BASELINE
+
+        parsed = _parse_params(request)
+        if isinstance(parsed, Response):
+            return parsed
+        week_start, _weeks, program = parsed
+
+        scope = people_load_scope(request, program)
+        # The scope holds only projects where the caller is Scheduler or above.
+        payload = compute_person_week(
+            scope.project_ids, week_start, resource_id, access=EVERY_BASELINE
+        )
+        if payload is None:
+            raise NotFound()
+        return Response(
+            {
+                "as_of": timezone.now().isoformat(),
+                **payload,
+                "scope": scope.as_payload(),
+                "definitions": definitions_by_field(PEOPLE_LOAD_WEEK_DEFINED),
             },
             status=status.HTTP_200_OK,
         )

@@ -505,6 +505,13 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
   that work is an estimate.
 - The grid is keyboard navigable: Tab reaches one cell, and the arrow keys, Home
   and End move from there.
+- **Opening a week.** Click a cell, or press Enter or Space on it, to list the projects
+  and tasks behind its figure, each task linked. A task counts its units on each working
+  day it covers that week, so half-time work on two days is 1 day, and the days booked
+  over the days available give the cell's percent. A completed task still counts the units
+  assigned on it. A task marked **≈** counts as full time because it has an assignee but
+  no resource assignment. The list covers the same projects as the grid. Projects that are
+  withheld are counted in the note, never named.
 - The page states the definition and when the figures were computed. Both come
   from the server.
 
@@ -516,6 +523,8 @@ counts them. A count of projects withheld for that reason also shows under the g
 whenever it is above zero; projects you hold below Scheduler on are not counted in it. The resource manager home shows the same grid (see
 [Shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag)).
 
+The week behind a cell is `GET /api/v1/me/people-load/{resource_id}/`
+([reference](/api/reference/resources/#one-persons-week)).
 The figure is `people[].cells[].load_pct` on `GET /api/v1/me/people-load/`
 (parameters `week_start`, `weeks` from 1 to 26, and `program` to count one
 program's projects only). It is a different figure from a sprint's capacity panel,

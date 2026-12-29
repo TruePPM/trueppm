@@ -12564,6 +12564,109 @@
                 }
             }
         },
+        "/api/v1/me/people-load/{resource_id}/": {
+            "get": {
+                "operationId": "me_people_load_week",
+                "description": "``GET /api/v1/me/people-load/{resource_id}/`` — what makes up one person's week.\n\n**The population is ``/me/people-load/``'s**, resolved by the same\n:func:`people_load_scope`: a project the reader cannot read per-person load on adds no\nrow, name or id, only to the counts in ``scope`` that endpoint already returns.\n\nA person outside that population is a 404, the answer an unknown id gets, so the route\ndoes not tell a reader who exists or who is booked on a project withheld from them.\nCapacity is a number of days: why it is short (time off, a baseline) is not stated.\n\nAgent tokens are refused, as on ``/me/people-load/``: neither view is opened to them.",
+                "summary": "The projects and tasks behind one person's week of load",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "program",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Count only your projects in this program."
+                    },
+                    {
+                        "in": "path",
+                        "name": "resource_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the resource."
+                    },
+                    {
+                        "in": "query",
+                        "name": "week_start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Any date in the week; snapped to its Monday. Default: this week."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeopleLoadWeek"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "A parameter failed validation."
+                    },
+                    "404": {
+                        "description": "No such person on the projects whose load you may read. The same answer whether or not the person exists."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/pinned/": {
             "get": {
                 "operationId": "v1_me_pinned_list",
@@ -102423,6 +102526,195 @@
                 "type": "string",
                 "description": "* `full` - full\n* `count_only` - count_only",
                 "x-trueppm-enum": "open"
+            },
+            "PeopleLoadWeek": {
+                "type": "object",
+                "description": "Response for ``GET /api/v1/me/people-load/{resource_id}/``.",
+                "properties": {
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the server computed this payload."
+                    },
+                    "window": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadWindow"
+                            }
+                        ],
+                        "description": "The week, Monday to Sunday."
+                    },
+                    "resource_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "initials": {
+                        "type": "string"
+                    },
+                    "cell": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadCell"
+                            }
+                        ],
+                        "description": "The same cell `/me/people-load/` serves."
+                    },
+                    "booked_days": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Full-time days booked in the week. `cell.load_pct` is this divided by `capacity_days`."
+                    },
+                    "capacity_days": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Full-time days the person has that week, time off removed."
+                    },
+                    "task_count": {
+                        "type": "integer",
+                        "description": "Tasks that add to the week. At most 200 are listed, the largest first."
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleLoadWeekProject"
+                        },
+                        "description": "Projects that add to the week, largest `booked_days` first."
+                    },
+                    "scope": {
+                        "$ref": "#/components/schemas/PeopleLoadScope"
+                    },
+                    "definitions": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadWeekDefinitions"
+                            }
+                        ],
+                        "description": "One sentence per figure on this payload saying what it measures (ADR-1314). Render it verbatim; never substitute a client-written definition."
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "booked_days",
+                    "capacity_days",
+                    "cell",
+                    "definitions",
+                    "initials",
+                    "name",
+                    "projects",
+                    "resource_id",
+                    "scope",
+                    "task_count",
+                    "window"
+                ]
+            },
+            "PeopleLoadWeekDefinitions": {
+                "type": "object",
+                "properties": {
+                    "load_pct": {
+                        "type": "string",
+                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                    }
+                },
+                "required": [
+                    "load_pct"
+                ]
+            },
+            "PeopleLoadWeekProject": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "The project's key."
+                    },
+                    "booked_days": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Sum over all its tasks, listed or not."
+                    },
+                    "task_count": {
+                        "type": "integer",
+                        "description": "Tasks that add to the week."
+                    },
+                    "tasks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleLoadWeekTask"
+                        },
+                        "description": "Largest `booked_days` first."
+                    }
+                },
+                "required": [
+                    "booked_days",
+                    "code",
+                    "id",
+                    "name",
+                    "task_count",
+                    "tasks"
+                ]
+            },
+            "PeopleLoadWeekTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/TaskStatusEnum"
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The task's own start, which can be before the week."
+                    },
+                    "finish": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The task's own finish, which can be after the week."
+                    },
+                    "units": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Units assigned; 1 is full time."
+                    },
+                    "working_days": {
+                        "type": "integer",
+                        "description": "Working days of this week the task covers, time off left out."
+                    },
+                    "booked_days": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "`units` times `working_days`."
+                    },
+                    "is_estimate": {
+                        "type": "boolean",
+                        "description": "The person is the assignee with no resource assignment on the task, so it counts as full time."
+                    }
+                },
+                "required": [
+                    "booked_days",
+                    "finish",
+                    "id",
+                    "is_estimate",
+                    "name",
+                    "start",
+                    "status",
+                    "units",
+                    "working_days"
+                ]
             },
             "PeopleLoadWindow": {
                 "type": "object",

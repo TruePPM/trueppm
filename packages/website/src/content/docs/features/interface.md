@@ -549,6 +549,7 @@ Other changes you will notice with the flag on:
   a load-by-person-by-week heat map, with the [Directory](/features/resources/#people-directory-team-and-members) as its
   second tab. See
   [Load across your projects](/features/resources/#load-across-your-projects-people).
+  Open a cell to see the projects and tasks behind that person's week.
 - **A forecast view.** `/projects/<project>/forecast` shows the project's
   Monte Carlo finish-date curve with its P50, P80 and P95 dates, when the
   forecast was run, and a **Run forecast** button. A project that has never been

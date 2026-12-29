@@ -15,15 +15,21 @@ tests pin the cross-project owner, ``GET /me/people-load/``:
 
 from __future__ import annotations
 
+import secrets
+import uuid
 from datetime import date, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects import utilization
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.metric_provenance import (
     METRIC_DEFINITIONS,
     PEOPLE_LOAD_DEFINED,
@@ -31,6 +37,9 @@ from trueppm_api.apps.projects.metric_provenance import (
     definitions_by_field,
 )
 from trueppm_api.apps.projects.models import (
+    SCOPE_LEGACY_FULL,
+    SCOPE_MCP_READ,
+    ApiToken,
     Calendar,
     CalendarException,
     Program,
@@ -825,3 +834,385 @@ class TestBareAssigneeResourceIds:
 
         assert bare_assignee_resource_ids([estimated.pk, owned.pk]) == {str(bare.pk)}
         assert bare_assignee_resource_ids([]) == set()
+
+
+# ---------------------------------------------------------------------------
+# GET /me/people-load/{resource_id}/ — the tasks behind one cell (#5615)
+# ---------------------------------------------------------------------------
+
+
+def _open(client: APIClient, resource: Resource | uuid.UUID, **params: str) -> Response:
+    pk = resource.pk if isinstance(resource, Resource) else resource
+    return client.get(f"{URL}{pk}/", {"week_start": MONDAY.isoformat(), **params})
+
+
+def _reconciled(client: APIClient, resource: Resource, week: date = MONDAY) -> dict:
+    """The opened week, after checking that its rows add up to the page's own cell."""
+    params = {"week_start": week.isoformat()}
+    body = client.get(f"{URL}{resource.pk}/", params).json()
+    page = client.get(URL, {**params, "weeks": 1}).json()
+    assert body["cell"] == _week(page, resource.name)[0]
+    assert body["scope"] == page["scope"]
+    rows = [t for p in body["projects"] for t in p["tasks"]]
+    assert body["task_count"] == len(rows) == sum(p["task_count"] for p in body["projects"])
+    total = sum(t["booked_days"] for t in rows)
+    assert total == pytest.approx(body["booked_days"])
+    assert sum(p["booked_days"] for p in body["projects"]) == pytest.approx(total)
+    assert all(t["booked_days"] == pytest.approx(t["units"] * t["working_days"]) for t in rows)
+    if body["capacity_days"]:
+        assert body["cell"]["load_pct"] == round(100 * total / body["capacity_days"])
+    else:
+        assert body["cell"]["load_pct"] is None
+    assert body["cell"]["includes_estimate"] == any(t["is_estimate"] for t in rows)
+    return body
+
+
+@pytest.mark.django_db
+class TestOpenedWeek:
+    def test_two_projects_partial_week_estimate_and_completed_task_add_up(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        person = User.objects.create_user(username="fay", password="pw")
+        fay = Resource.objects.create(name="Fay Oh", max_units="0.8", calendar=cal, user=person)
+        other = Resource.objects.create(name="Other", max_units="1.0", calendar=cal)
+        a = _project("Apollo", cal, viewer, code="APO")
+        b = _project("Borealis", cal, viewer)
+        # Starts the week before and ends on Tuesday: two of its days fall in this week.
+        partial = _task(
+            a, "Partial", early_start=MONDAY - timedelta(days=7), early_finish=MONDAY + timedelta(1)
+        )
+        _assign(partial, fay, "0.5")
+        done = _task(a, "Done", status="COMPLETE")
+        _assign(done, fay, "0.25")
+        bare = _task(b, "Bare", early_finish=MONDAY + timedelta(days=2), assignee=person)
+        # None of these is part of Fay's week.
+        _task(b, "Done, no row", status="COMPLETE", assignee=person)
+        _assign(_task(b, "Someone else's"), other)
+        _assign(_task(b, "Zero"), fay, "0")
+        _assign(_task(b, "Weekend", early_start=SUNDAY, early_finish=SUNDAY), fay)
+        _assign(_task(b, "Undated", early_start=None, early_finish=None), fay)
+
+        body = _reconciled(client, fay)
+
+        assert body["resource_id"] == str(fay.pk)
+        assert (body["name"], body["initials"]) == ("Fay Oh", "FO")
+        assert body["window"] == {"start": MONDAY.isoformat(), "end": SUNDAY.isoformat()}
+        assert body["as_of"]
+        assert body["definitions"] == {"load_pct": METRIC_DEFINITIONS["people_load.load_pct"]}
+        assert (body["booked_days"], body["capacity_days"], body["task_count"]) == (5.25, 4.0, 3)
+        assert body["cell"]["load_pct"] == 131
+        assert body["projects"] == [
+            {
+                "id": str(b.pk),
+                "name": "Borealis",
+                "code": b.code,
+                "booked_days": 3.0,
+                "task_count": 1,
+                "tasks": [
+                    {
+                        "id": str(bare.pk),
+                        "name": "Bare",
+                        "status": "NOT_STARTED",
+                        "start": MONDAY.isoformat(),
+                        "finish": (MONDAY + timedelta(days=2)).isoformat(),
+                        "units": 1.0,
+                        "working_days": 3,
+                        "booked_days": 3.0,
+                        "is_estimate": True,
+                    }
+                ],
+            },
+            {
+                "id": str(a.pk),
+                "name": "Apollo",
+                "code": "APO",
+                "booked_days": 2.25,
+                "task_count": 2,
+                "tasks": [
+                    {
+                        "id": str(done.pk),
+                        "name": "Done",
+                        "status": "COMPLETE",
+                        "start": MONDAY.isoformat(),
+                        "finish": FRIDAY.isoformat(),
+                        "units": 0.25,
+                        "working_days": 5,
+                        "booked_days": 1.25,
+                        "is_estimate": False,
+                    },
+                    {
+                        "id": str(partial.pk),
+                        "name": "Partial",
+                        "status": "NOT_STARTED",
+                        "start": (MONDAY - timedelta(days=7)).isoformat(),
+                        "finish": (MONDAY + timedelta(days=1)).isoformat(),
+                        "units": 0.5,
+                        "working_days": 2,
+                        "booked_days": 1.0,
+                        "is_estimate": False,
+                    },
+                ],
+            },
+        ]
+
+    def test_the_tasks_own_span_start_is_shown(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        gil = Resource.objects.create(name="Gil", max_units="1.0", calendar=cal)
+        started = _task(
+            _project("P", cal, viewer),
+            "Started",
+            early_start=FRIDAY,
+            early_finish=FRIDAY,
+            scheduled_start=MONDAY,
+        )
+        _assign(started, gil)
+
+        row = _reconciled(client, gil)["projects"][0]["tasks"][0]
+        assert (row["start"], row["working_days"]) == (MONDAY.isoformat(), 5)
+
+    def test_projects_with_different_day_lengths_add_up(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        long_days = Calendar.objects.create(name="Long", working_days=31, hours_per_day=10.0)
+        hal = Resource.objects.create(name="Hal", max_units="1.0")
+        _book(_project("Long", long_days, viewer), hal, "0.6", MONDAY, FRIDAY)
+        _book(_project("Std", cal, viewer), hal, "0.33", MONDAY, FRIDAY)
+
+        body = _reconciled(client, hal)
+        assert (body["booked_days"], body["cell"]["load_pct"]) == (4.65, 93)
+
+    def test_time_off_removes_days_from_tasks_and_capacity_without_saying_why(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        own = Calendar.objects.create(name="Ida's", working_days=31, hours_per_day=8.0)
+        CalendarException.objects.create(
+            calendar=own, exc_start=MONDAY, exc_end=MONDAY + timedelta(1), description="Surgery"
+        )
+        ida = Resource.objects.create(name="Ida", max_units="1.0", calendar=own)
+        _book(_project("P", cal, viewer), ida, "1.0", MONDAY, FRIDAY)
+
+        body = _reconciled(client, ida)
+        assert (body["booked_days"], body["capacity_days"]) == (3.0, 3.0)
+        assert "Surgery" not in str(body)
+
+    def test_a_week_with_no_capacity_still_lists_what_is_booked(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        joy = Resource.objects.create(name="Joy", max_units="0", calendar=cal)
+        _book(_project("P", cal, viewer), joy, "0.5", MONDAY, FRIDAY)
+
+        body = _reconciled(client, joy)
+        assert body["cell"]["reason"] == "no_capacity" and body["cell"]["overallocated"] is True
+        assert (body["booked_days"], body["capacity_days"]) == (2.5, 0.0)
+
+    def test_the_list_is_capped_and_the_totals_are_not(
+        self, client: APIClient, viewer: object, cal: Calendar, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(utilization, "PERSON_WEEK_TASK_LIMIT", 1)
+        kim = Resource.objects.create(name="Kim", max_units="1.0", calendar=cal)
+        _book(_project("Small", cal, viewer), kim, "0.2", MONDAY, FRIDAY)
+        _book(_project("Large", cal, viewer), kim, "0.5", MONDAY, FRIDAY)
+
+        body = _open(client, kim).json()
+        assert (body["booked_days"], body["task_count"]) == (3.5, 2)
+        assert [(p["name"], p["booked_days"], p["task_count"]) for p in body["projects"]] == [
+            ("Large", 2.5, 1),
+            ("Small", 1.0, 1),
+        ]
+        assert [len(p["tasks"]) for p in body["projects"]] == [1, 0]
+
+    def test_any_day_opens_its_week(self, client: APIClient, viewer: object, cal: Calendar) -> None:
+        lee = Resource.objects.create(name="Lee", max_units="1.0", calendar=cal)
+        _book(_project("P", cal, viewer), lee, "0.5", MONDAY, FRIDAY)
+        body = _open(client, lee, week_start=SUNDAY.isoformat()).json()
+        assert body["cell"]["week_start"] == MONDAY.isoformat()
+        assert body["booked_days"] == 2.5
+
+
+@pytest.mark.django_db
+class TestOpenedWeekPopulation:
+    def test_projects_the_viewer_cannot_read_load_on_leave_no_trace(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        from trueppm_api.apps.projects import signal_privacy_services as svc
+
+        mia = Resource.objects.create(name="Mia", max_units="1.0", calendar=cal)
+        mine = _project("Mine", cal, viewer)
+        # An Admin reads the capacity signal at a band its default audience leaves out.
+        withheld = _project("Withheld one", cal, viewer, role=Role.ADMIN)
+        svc.get_or_create_policy(withheld)
+        hidden = [
+            withheld,
+            _project("Member one", cal, viewer, role=Role.MEMBER),
+            _project("Foreign one", cal, None),
+            _project("Draft one", cal, viewer, lifecycle="draft"),
+        ]
+        _book(mine, mia, "0.5", MONDAY, FRIDAY)
+        hidden_tasks = [_book(p, mia, "0.5", MONDAY, FRIDAY) for p in hidden]
+
+        body = _reconciled(client, mia)
+
+        assert [p["name"] for p in body["projects"]] == ["Mine"]
+        assert body["booked_days"] == 2.5
+        assert body["scope"]["withheld_project_count"] == 2
+        assert body["scope"]["capacity_withheld_project_count"] == 1
+        text = str(body)
+        for obj in (*hidden, *hidden_tasks):
+            assert str(obj.pk) not in text
+        for project in hidden:
+            assert project.name not in text
+
+    def test_a_person_outside_the_scope_reads_like_an_unknown_id(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        """Each of these exists; none may answer differently from an id that does not."""
+        from trueppm_api.apps.projects import signal_privacy_services as svc
+
+        _project("Mine", cal, viewer)
+        withheld = _project("Withheld", cal, viewer, role=Role.ADMIN)
+        svc.get_or_create_policy(withheld)
+        people = []
+        for i, project in enumerate(
+            (
+                withheld,
+                _project("Member", cal, viewer, role=Role.MEMBER),
+                _project("Foreign", cal, None),
+                _project("Draft", cal, viewer, lifecycle="draft"),
+            )
+        ):
+            res = Resource.objects.create(name=f"N{i}", max_units="1.0", calendar=cal)
+            ProjectResource.objects.create(project=project, resource=res)
+            _book(project, res, "0.5", MONDAY, FRIDAY)
+            people.append(res)
+        people.append(Resource.objects.create(name="Unbooked", max_units="1.0"))
+
+        unknown = _open(client, uuid.uuid4())
+        assert unknown.status_code == 404
+        for res in people:
+            got = _open(client, res)
+            assert (got.status_code, got.json()) == (404, unknown.json()), res.name
+
+    def test_with_no_project_in_scope_everyone_is_a_404(
+        self, client: APIClient, cal: Calendar
+    ) -> None:
+        assert _open(client, Resource.objects.create(name="N", max_units="1.0")).status_code == 404
+
+    def test_a_deactivated_person_is_a_404(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        gone = Resource.objects.create(name="Gone", max_units="1.0", is_deleted=True)
+        _book(_project("P", cal, viewer), gone, "0.5", MONDAY, FRIDAY)
+        assert _open(client, gone).status_code == 404
+
+    def test_an_empty_week_of_someone_the_page_can_show_is_not_a_404(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        """Every 0% cell opens: idle on the roster, or loaded only in another week."""
+        project = _project("P", cal, viewer)
+        idle = Resource.objects.create(name="Idle", max_units="1.0", calendar=cal)
+        ProjectResource.objects.create(project=project, resource=idle)
+        later = Resource.objects.create(name="Later", max_units="1.0", calendar=cal)
+        next_week = MONDAY + timedelta(days=7)
+        _book(project, later, "0.5", next_week, next_week)
+        person = User.objects.create_user(username="est", password="pw")
+        estimated = Resource.objects.create(name="Est", max_units="1.0", calendar=cal, user=person)
+        _task(project, "Bare", early_start=next_week, early_finish=next_week, assignee=person)
+
+        for res in (idle, later, estimated):
+            body = _open(client, res).json()
+            assert (body["booked_days"], body["capacity_days"]) == (0.0, 5.0), res.name
+            assert (body["cell"]["load_pct"], body["projects"]) == (0, []), res.name
+
+    def test_work_the_page_never_counts_does_not_put_a_person_in_scope(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        project = _project("P", cal, viewer)
+        undated = Resource.objects.create(name="Undated", max_units="1.0")
+        _assign(_task(project, "U", early_start=None, early_finish=None), undated)
+        person = User.objects.create_user(username="dup", password="pw")
+        next_week = MONDAY + timedelta(days=7)
+        # The estimate lands on the first of a user's resources by name, never the second.
+        Resource.objects.create(name="A dup", max_units="1.0", user=person)
+        second = Resource.objects.create(name="B dup", max_units="1.0", user=person)
+        _task(project, "Bare", early_start=next_week, early_finish=next_week, assignee=person)
+        finisher = User.objects.create_user(username="fin", password="pw")
+        finished = Resource.objects.create(name="Fin", max_units="1.0", user=finisher)
+        _task(project, "Done", status="COMPLETE", assignee=finisher)
+
+        for res in (undated, second, finished):
+            assert _open(client, res).status_code == 404, res.name
+
+    def test_program_narrows_the_projects_and_the_people(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        program = Program.objects.create(name="Prog")
+        inside = _project("In", cal, viewer, program=program)
+        outside = _project("Out", cal, viewer)
+        both = Resource.objects.create(name="Both", max_units="1.0", calendar=cal)
+        only_out = Resource.objects.create(name="Only out", max_units="1.0", calendar=cal)
+        for project, res in ((inside, both), (outside, both), (outside, only_out)):
+            _book(project, res, "0.5", MONDAY, FRIDAY)
+
+        body = _open(client, both, program=str(program.pk)).json()
+        assert [p["name"] for p in body["projects"]] == ["In"]
+        assert body["cell"]["load_pct"] == 50
+        assert body["scope"]["program_id"] == str(program.pk)
+        assert _open(client, only_out, program=str(program.pk)).status_code == 404
+
+    def test_anonymous_and_bad_params_are_refused(self, client: APIClient, viewer: object) -> None:
+        some = uuid.uuid4()
+        assert _open(APIClient(), some).status_code == 401
+        assert "week_start" in _open(client, some, week_start="nope").json()
+        assert "program" in _open(client, some, program="nope").json()
+
+    @pytest.mark.parametrize(
+        ("scope", "expected"), [(SCOPE_MCP_READ, 401), (SCOPE_LEGACY_FULL, 200)]
+    )
+    def test_a_token_is_answered_as_on_the_page(
+        self, viewer: object, cal: Calendar, scope: str, expected: int
+    ) -> None:
+        """An agent token cannot open the page's cells one at a time instead of the page."""
+        ned = Resource.objects.create(name="Ned", max_units="1.0", calendar=cal)
+        _book(_project("P", cal, viewer), ned, "0.5", MONDAY, FRIDAY)
+        raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+        ApiToken.objects.create(
+            owner=viewer,
+            name="t",
+            token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+            token_hash=sha256_hex(raw),
+            created_by=viewer,
+            scopes=[scope],
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        bearer = APIClient()
+        bearer.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+        assert bearer.get(URL).status_code == expected
+        assert _open(bearer, ned).status_code == expected
+
+
+@pytest.mark.django_db
+def test_opened_week_query_count_does_not_grow(
+    client: APIClient, viewer: object, cal: Calendar
+) -> None:
+    person = User.objects.create_user(username="q", password="pw")
+    ola = Resource.objects.create(name="Ola", max_units="1.0", calendar=cal, user=person)
+
+    def add(name: str) -> None:
+        project = _project(name, cal, viewer)
+        for i in range(2):
+            _book(project, ola, "0.2", MONDAY, FRIDAY)
+            _task(project, f"Bare {i}", assignee=person)
+        _book(project, Resource.objects.create(name=name, max_units="1.0"), "1.0", MONDAY, FRIDAY)
+
+    def run() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            assert _open(client, ola).status_code == 200
+        return len(ctx.captured_queries)
+
+    add("P0")
+    baseline = run()
+    for i in range(1, 5):
+        add(f"P{i}")
+    assert run() == baseline
+    assert baseline <= 22

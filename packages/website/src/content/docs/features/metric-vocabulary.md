@@ -237,7 +237,8 @@ not shared its capacity signal with your role band (`scope.capacity_withheld_pro
 says how many; `scope.withheld_project_count` also counts projects withheld for your role), and `no_people` when the projects in scope have nobody on their
 roster and nobody booked in the range. A week's `reason` is `no_capacity` when the person has no capacity
 that week, for example a week of time off or at 0% availability; its `load_pct` is then null rather
-than 0%.
+than 0%. `GET /me/people-load/{resource_id}/` returns one such week with the projects and tasks
+behind it. It computes the figure with the same code over the same projects, so the two agree.
 
 `GET /me/capacity-what-if/` uses the same three reasons and adds two: `no_roles` when
 nobody in scope has a job role, and `no_people_in_role` when nobody has the role asked

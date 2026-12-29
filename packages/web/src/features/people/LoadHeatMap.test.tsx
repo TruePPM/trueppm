@@ -4,6 +4,15 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PeopleLoadResponse } from '@/api/types';
 import { LOAD_ESTIMATE_NOTE, LoadHeatMap } from './LoadHeatMap';
+import type { PersonWeekDrawerProps } from './PersonWeekDrawer';
+
+const drawer = vi.hoisted(() => ({ props: null as PersonWeekDrawerProps | null }));
+vi.mock('./PersonWeekDrawer', () => ({
+  PersonWeekDrawer: (p: PersonWeekDrawerProps) => {
+    drawer.props = p;
+    return <button onClick={p.onClose}>close drawer</button>;
+  },
+}));
 
 const area = vi.hoisted(() => ({ off: false }));
 vi.mock('@/features/capabilities/useCapabilities', () => ({
@@ -261,5 +270,49 @@ describe('LoadHeatMap person links (#5589)', () => {
       fireEvent.keyDown(first, { key: 'ArrowLeft' });
     });
     expect(first).toHaveFocus();
+  });
+});
+
+describe('LoadHeatMap opening a week (#5615)', () => {
+  const cell = (name: RegExp) => screen.getByRole('gridcell', { name });
+
+  it.each([
+    ['a click', (el: HTMLElement) => fireEvent.click(el)],
+    ['Enter', (el: HTMLElement) => fireEvent.keyDown(el, { key: 'Enter' })],
+    ['Space', (el: HTMLElement) => fireEvent.keyDown(el, { key: ' ' })],
+  ])('opens the person and week of the cell on %s, and closes', (_how, activate) => {
+    const scope = {
+      project_count: 1,
+      withheld_project_count: 3,
+      capacity_withheld_project_count: 2,
+      program_id: 'prog-1',
+    };
+    render(<LoadHeatMap {...props} data={payload({ scope })} />);
+    expect(screen.queryByText('close drawer')).not.toBeInTheDocument();
+
+    activate(cell(/^Bo Park, week of Mar 9/));
+
+    expect(drawer.props).toMatchObject({
+      resourceId: 'r2',
+      name: 'Bo Park',
+      initials: 'BP',
+      weekStart: '2026-03-09',
+      programId: 'prog-1',
+    });
+    expect(drawer.props?.withheld).toMatch(/^2 projects withheld/);
+    fireEvent.click(screen.getByText('close drawer'));
+    expect(screen.queryByText('close drawer')).not.toBeInTheDocument();
+  });
+
+  it('says every cell opens a dialog, a week with no capacity too, and arrows open nothing', () => {
+    render(<LoadHeatMap {...props} data={payload()} />);
+    for (const c of screen.getAllByRole('gridcell')) {
+      expect(c).toHaveAttribute('aria-haspopup', 'dialog');
+    }
+    expect(screen.getByText('Open a week to see the projects and tasks in it.')).toBeVisible();
+    fireEvent.keyDown(cell(/^Alice Lee, week of Mar 2/), { key: 'ArrowRight' });
+    expect(screen.queryByText('close drawer')).not.toBeInTheDocument();
+    fireEvent.click(cell(/^Bo Park, .*no capacity/));
+    expect(screen.getByText('close drawer')).toBeInTheDocument();
   });
 });
