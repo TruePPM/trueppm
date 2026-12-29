@@ -338,6 +338,7 @@ def _grant_seed_project_membership(project: Project, user: Any, role: Any) -> No
     inside the grace window an offline client relies on. ``source_group`` is
     cleared because a seed grant is a direct grant (see the program-side path).
     """
+    # project-axis-ok: a write path reviving a row on a project being imported
     revoked = ProjectMembership.objects.filter(project=project, user=user, is_deleted=True).first()
     if revoked is not None:
         clear_revocation(revoked)
