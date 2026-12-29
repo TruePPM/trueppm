@@ -559,7 +559,8 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
   test('Total float prints ▲ for critical rows under v2 and stays bare on v1 (#5106)', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // The float column is on by default only where the grid has room for it (#4503).
+    await page.setViewportSize({ width: 1920, height: 900 });
     await goto(page);
     const critical = outline(page).getByRole('row', { name: /Profile data quality/ });
     await expect(

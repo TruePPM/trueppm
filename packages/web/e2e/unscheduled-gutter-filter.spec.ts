@@ -315,6 +315,8 @@ test.describe('No-committed-start chip (#317)', () => {
     // Depth 2 with a mode chip and two assignees, so something competes with the name.
     const phase = { is_summary: true, status: 'IN_PROGRESS', planned_start: '2026-04-05' };
     const dates = { early_start: '2026-04-05', early_finish: '2026-04-10' };
+    // Wide enough for the Mode column, so the chip competes with the name (#4503).
+    await page.setViewportSize({ width: 1920, height: 900 });
     await gotoSchedule(page, '?ff=shell_v2', [
       task({ ...phase, ...dates, id: 't-p1', wbs_path: '1', name: 'Phase' }),
       task({

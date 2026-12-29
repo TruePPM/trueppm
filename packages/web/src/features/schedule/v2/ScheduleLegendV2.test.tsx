@@ -92,4 +92,20 @@ describe('ScheduleLegendV2 baseline slip (#5065)', () => {
     await userEvent.tab();
     expect(screen.getByRole('tooltip')).toHaveTextContent('the mode new tasks in this project');
   });
+
+  it('drops "Blank = X" when the Mode column is hidden, keeping the modes present (#4503)', () => {
+    render(
+      <ScheduleLegendV2
+        placement="bar"
+        baselineShown={false}
+        modes={{
+          defaultMode: 'waterfall',
+          present: [{ kind: 'milestone', parts: [] }],
+          blankShown: false,
+        }}
+      />,
+    );
+    expect(screen.queryByText(/Blank =/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Milestone' })).toBeInTheDocument();
+  });
 });

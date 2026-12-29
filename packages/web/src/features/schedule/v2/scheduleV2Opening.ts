@@ -1,14 +1,92 @@
+import {
+  DEFAULT_COL_WIDTHS,
+  defaultVisibilityFor,
+  MIN_COL_WIDTHS,
+  type ColumnKey,
+} from '@/hooks/useColumnWidths';
+import type { ScheduleViewMode } from '@/stores/scheduleStore';
 import type { Task } from '@/types';
 import { isMissingCommittedStart } from '../missingCommittedStart';
 
+/** The grid's share of the split pane when the reader has not moved the divider (#4503). */
+export const V2_GRID_SHARE = 0.4;
 /**
- * The grid's fixed opening width in shell v2: ID, task, mode, owner, finish, float. At
- * 448 a level-3 row with a chip and two assignees left ~86px for the name (#5368). The
- * chip now has its own 96px column, of which the name gives up 24px: it no longer shares its cell with the chip.
+ * The narrowest Task column the default will open with. A level-3 row with a chip
+ * spends ~84px of it on indent and chip, leaving ~124px of name (#5368).
  */
+export const V2_READABLE_TASK_WIDTH = 208;
+/** The fixed outline width of the Timeline, and of the Grid until the split pane is measured. */
 export const V2_GRID_WIDTH = 632;
-/** Sum of the non-task columns of the v2 default set (wbs 48 + mode 96 + owner 72 + finish 74 + float 56). */
+/** Non-task columns of the full v2 set (wbs 48 + mode 96 + owner 72 + finish 74 + float 56). */
 export const V2_FIXED_COLUMNS_WIDTH = 346;
+/** Default columns given up, one step at a time, when 40% cannot hold them and a readable name. */
+const V2_HIDE_STEPS: readonly (readonly ColumnKey[])[] = [
+  [],
+  ['mode', 'totalFloat'],
+  ['mode', 'totalFloat', 'finish'],
+];
+
+/** Width of the non-task columns that are showing, plus the row's grip and nudge lanes. */
+function takenWidth(
+  reserve: number,
+  explicit: Partial<Record<ColumnKey, boolean>>,
+  hidden: readonly ColumnKey[],
+): number {
+  const defaults = defaultVisibilityFor(null, true);
+  return (Object.keys(DEFAULT_COL_WIDTHS) as ColumnKey[]).reduce(
+    (sum, k) =>
+      k !== 'task' && (explicit[k] ?? (defaults[k] && !hidden.includes(k)))
+        ? sum + DEFAULT_COL_WIDTHS[k]
+        : sum,
+    reserve,
+  );
+}
+
+/**
+ * Which default columns a split pane `paneWidth` px wide leaves out on `surface`.
+ *
+ * Decided from the DEFAULT set at its DEFAULT widths only: were the reader's widths
+ * or column choices read here, widening or showing one column would hide another
+ * (and unmount its resize handle mid-drag). The Timeline renders only ID, Task and
+ * Mode and keeps all three.
+ */
+export function v2HiddenColumns(
+  paneWidth: number,
+  reserve: number,
+  surface: ScheduleViewMode = 'grid',
+): readonly ColumnKey[] {
+  if (paneWidth <= 0 || surface === 'timeline') return [];
+  const target = Math.round(paneWidth * V2_GRID_SHARE);
+  let hidden: readonly ColumnKey[] = [];
+  for (hidden of V2_HIDE_STEPS) {
+    if (takenWidth(reserve, {}, hidden) + V2_READABLE_TASK_WIDTH <= target) break;
+  }
+  return hidden;
+}
+
+/**
+ * The width the Task column opens at. On the Grid it is what 40% of the pane leaves
+ * after the showing columns; a readable name outranks the ratio, so the grid can be
+ * wider than 40%. Those columns are budgeted at their DEFAULT widths: budgeting the
+ * reader's would hand every pixel added to a column back out of Task, and that column's
+ * resize handle would never move. The 40% split is the Grid's alone: the Timeline, and a pane not yet
+ * measured, keep the fixed width.
+ *
+ * `explicit` is the reader's own column choices, which count against the budget.
+ */
+export function v2TaskWidth(
+  paneWidth: number,
+  reserve: number,
+  explicit: Partial<Record<ColumnKey, boolean>>,
+  surface: ScheduleViewMode = 'grid',
+): number {
+  if (paneWidth <= 0 || surface === 'timeline') {
+    return Math.max(MIN_COL_WIDTHS.task, V2_GRID_WIDTH - V2_FIXED_COLUMNS_WIDTH - reserve);
+  }
+  const hidden = v2HiddenColumns(paneWidth, reserve, surface);
+  const target = Math.round(paneWidth * V2_GRID_SHARE);
+  return Math.max(V2_READABLE_TASK_WIDTH, target - takenWidth(reserve, explicit, hidden));
+}
 /** The opening window: 12 weeks, starting 16 days before today (#5106). */
 export const V2_WINDOW_DAYS = 84;
 /**

@@ -332,10 +332,13 @@ test.describe('Board My tasks filter (#198)', () => {
       );
       await page.goto(`${ROUTE}?sprint=sp-1&fa=r2`);
 
+      // Scoped to main: the shell's sr-only empty-state announcer can repeat the sentence.
       await expect(
-        page.getByText(
-          'Nothing assigned to you is in Sprint 1. You have 1 task in other sprints and 1 not in any sprint.',
-        ),
+        page
+          .getByRole('main')
+          .getByText(
+            'Nothing assigned to you is in Sprint 1. You have 1 task in other sprints and 1 not in any sprint.',
+          ),
       ).toBeVisible({ timeout: 10_000 });
 
       await page.getByRole('button', { name: 'Show all my tasks' }).click();

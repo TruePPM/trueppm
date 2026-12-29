@@ -245,14 +245,17 @@ delivery mode is not the project's default carries two marks:
 - a **mode chip** with a symbol and a word: ▬ Waterfall, ◷ Scrum, ⇶ Kanban, ◐ Mixed,
   ◆ Milestone.
 
-In 0.5 the chip will have its own **Mode** column, which you can hide from the column list.
+In 0.5 the chip will have its own **Mode** column, which you can show or hide from the column list.
+In the grid layout of the redesigned Schedule it will be off by default on windows narrower than
+about 1810px (1630px with the left rail collapsed); see
+[how the redesigned page will open](/features/schedule/view/#how-the-redesigned-page-will-open).
 
 A summary row reads from its **descendants**, not from its own stored field, so a phase
 whose branches disagree reads **Mixed** and gets a gutter split between the modes actually
 present. Milestones inside it do not count toward the mix — otherwise nearly every phase
 in every plan would read mixed.
 
-**A blank Mode cell means the project's default mode.** In a Waterfall or Hybrid project
+**A blank Mode cell means the project's default mode** when the Mode column is shown. In a Waterfall or Hybrid project
 that is Waterfall; in an Agile project it is Scrum, or Kanban on a continuous-flow board.
 Marking every row would say nothing, so what stands out is the work that departs from the
 default. From 0.5 the outline will say what a blank means on a line at its foot, the legend
