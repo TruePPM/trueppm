@@ -69,7 +69,7 @@ from trueppm_api.apps.access.serializers import (
     UserDefinedMentionGroupWriteSerializer,
     UserSearchResultSerializer,
 )
-from trueppm_api.apps.access.services import MENTION_GROUP_CHANGES
+from trueppm_api.apps.access.services import MENTION_GROUP_CHANGES, clear_revocation
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Program, Project
 from trueppm_api.apps.workspace.permissions import IsWorkspaceMember
@@ -146,12 +146,7 @@ def _revive_revoked_membership(
     holding the tombstone sees an **update** to a row it already knows, never a
     duplicate (ADR-0202).
     """
-    membership.is_deleted = False
-    membership.deleted_version = None
-    if isinstance(membership, ProjectMembership):
-        # The reap clock goes with the tombstone (#2342), as in VersionedModel.restore().
-        membership.deleted_at = None
-    membership.reinstated_at = timezone.now()
+    clear_revocation(membership)
     if new_role != membership.role:
         membership.role = new_role
         membership.role_changed_at = timezone.now()

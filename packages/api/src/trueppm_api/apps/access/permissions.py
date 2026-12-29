@@ -19,6 +19,9 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 
+if TYPE_CHECKING:
+    from trueppm_api.apps.projects.models import Program, Project
+
 logger = logging.getLogger(__name__)
 
 #: Shared across every project-token authority check below (python:S1192) — the
@@ -2049,6 +2052,30 @@ class IsProgramNotClosed(BasePermission):
         if isinstance(obj, Program):
             return not obj.is_closed
         return not _is_program_closed(request, program_id)
+
+
+def recheck_lifecycle_gate(request: Request, view: APIView, locked: Project | Program) -> None:
+    """Refuse a write on a project archived, or a program closed, since the gate ran.
+
+    The permission check reads the row before the write locks it. This asks the same
+    permission instance the view declared, on the locked row, so an action the gate
+    exempts or never declared stays allowed and the refusal is the same 403.
+    """
+    from trueppm_api.apps.projects.models import Project
+
+    gate: type[BasePermission]
+    # Each verdict is cached on the request, and the cached one is what went stale.
+    if isinstance(locked, Project):
+        gate = IsProjectNotArchived
+        request._project_archive_cache = {str(locked.pk): locked.is_archived}  # type: ignore[attr-defined]
+    else:
+        gate = IsProgramNotClosed
+        request._program_close_cache = {str(locked.pk): locked.is_closed}  # type: ignore[attr-defined]
+    for permission in view.get_permissions():
+        if isinstance(permission, gate) and not permission.has_object_permission(
+            request, view, locked
+        ):
+            view.permission_denied(request, message=getattr(permission, "message", None))
 
 
 def is_workspace_operator(user: Any) -> bool:

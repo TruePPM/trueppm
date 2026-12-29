@@ -17,7 +17,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, NotFound
 from trueppm_scheduler import InvalidScheduleInput, find_cycle
 
 from trueppm_api.apps.projects.task_classification_defaults import ROLLUP_BASIS_CHOICES
@@ -43,6 +43,7 @@ from trueppm_api.apps.access.models import (
     program_role_label,
     project_role_label,
 )
+from trueppm_api.apps.access.permissions import recheck_lifecycle_gate
 from trueppm_api.apps.access.serializers import EmailVisibilityMixin
 from trueppm_api.apps.projects.actual_date_rules import (
     ActualDateViolation,
@@ -175,6 +176,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.apps.projects.row_identity import parse_row_uuid
+from trueppm_api.apps.projects.row_locks import lock_and_reload, lock_project_for_write
 from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
     migrate_payload,
@@ -820,6 +822,77 @@ def _create_with_key(serializer: Any, validated_data: dict[str, Any]) -> Any:
     except KeyAssignmentError as exc:
         raise serializers.ValidationError({"code": [str(exc)]}) from exc
     return instance
+
+
+def _new_program_refusal(program: Program) -> str:
+    """Why a project may not join ``program``; a deleted program grants nobody a role."""
+    return f"You need at least Program Manager role on '{program.name}' to add this project to it."
+
+
+def relock_for_write(serializer: Any) -> None:
+    """Lock and reload ``serializer.instance``, then re-check the edit against it.
+
+    Call before anything reads the instance as the "before" state of the write; the
+    serializer's ``update`` calls it too, for callers with no view, and the second call
+    is a no-op. It is the one relock of a request, so an API token's commitment
+    refusal (ADR-1464) is decided on what it read. A project takes its programs' rows
+    first, then its own (:func:`lock_project_for_write`). A program row takes the lock
+    an UPDATE takes anyway (``no_key``), so it does not block the inserts that
+    reference it.
+
+    Validation ran against the stale row, so the gates that compare a value with the
+    stored one run again: an "unchanged" value may now be a change. A row deleted
+    meanwhile is a 404, one archived or closed meanwhile is the view's own 403, and a
+    move into a program deleted meanwhile is a 400 on ``program``.
+    """
+    if getattr(serializer, "_relocked", False):
+        return
+    instance = serializer.instance
+    validated_data = serializer.validated_data
+    # The message ``get_object()`` gives for a miss, so losing the race to a delete
+    # reads the same as arriving after it.
+    gone = f"No {type(instance).__name__} matches the given query."
+    try:
+        if isinstance(instance, Project):
+            lock_project_for_write(instance, getattr(validated_data.get("program"), "pk", None))
+        else:
+            lock_and_reload(instance, no_key=True)
+    except type(instance).DoesNotExist:
+        raise NotFound(gone) from None
+    if instance.is_deleted:
+        raise NotFound(gone)
+    request, view = serializer.context.get("request"), serializer.context.get("view")
+    if request is not None and view is not None:
+        recheck_lifecycle_gate(request, view, instance)
+    target = validated_data.get("program")
+    if (
+        target is not None
+        and target.pk != instance.program_id
+        and not Program.objects.filter(pk=target.pk, is_deleted=False).exists()
+    ):
+        # Asked here because the role lookup the check below uses is cached per request.
+        raise serializers.ValidationError({"program": [_new_program_refusal(target)]})
+    for field in ("program", "calendar", "methodology"):
+        check = getattr(serializer, f"validate_{field}", None)
+        if check is not None and field in validated_data:
+            try:
+                check(validated_data[field])
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({field: exc.detail}) from exc
+    try:
+        serializer.validate(dict(validated_data))
+    except serializers.ValidationError as exc:
+        raise serializers.ValidationError(serializers.as_serializer_error(exc)) from exc
+    serializer._relocked = True
+
+
+class _RelockOnUpdateMixin:
+    """For a serializer that writes a few columns of a row but saves all of them."""
+
+    def update(self, instance: Any, validated_data: dict[str, Any]) -> Any:
+        with transaction.atomic(savepoint=False):
+            relock_for_write(self)
+            return super().update(instance, validated_data)  # type: ignore[misc]
 
 
 def _assign_key_on_update(serializer: Any, instance: Any, validated_data: dict[str, Any]) -> None:
@@ -1523,19 +1596,16 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         A change to ``health`` also stamps or clears the report's age here, so no
         client can file a report that looks fresher or older than it is (ADR-1464).
         """
-        from trueppm_api.apps.projects.share_services import (
-            erase_shared_cost,
-            lock_share_cost_setting,
-        )
+        from trueppm_api.apps.projects.share_services import erase_shared_cost
 
-        _assign_key_on_update(self, instance, validated_data)
-        validated_data.update(health_report_changes(instance, validated_data, now=timezone.now()))
         # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
         # this only makes the lock, the save and the erase one for any other caller.
         with transaction.atomic(savepoint=False):
-            # The save writes every column, so an edit that does not name the setting must
-            # carry the committed value, not the one loaded before the lock.
-            lock_share_cost_setting(instance)
+            relock_for_write(self)
+            _assign_key_on_update(self, instance, validated_data)
+            validated_data.update(
+                health_report_changes(instance, validated_data, now=timezone.now())
+            )
             project = super().update(instance, validated_data)
             if validated_data.get("show_cost_on_share_links") is False:
                 # Whatever this request loaded: the setting may have been turned on, and a
@@ -2119,8 +2189,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         if new_program is not None:
             _require_admin_role(
                 _program_membership_role(request, new_program.pk),
-                f"You need at least Program Manager role on '{new_program.name}' "
-                "to add this project to it.",
+                _new_program_refusal(new_program),
             )
 
         # After the role gates, so only an Admin of both sides learns edge ids.
@@ -3508,8 +3577,10 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
 
     def update(self, instance: Program, validated_data: dict[str, Any]) -> Program:
         """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
-        _assign_key_on_update(self, instance, validated_data)
-        return super().update(instance, validated_data)
+        with transaction.atomic(savepoint=False):
+            relock_for_write(self)
+            _assign_key_on_update(self, instance, validated_data)
+            return super().update(instance, validated_data)
 
     def validate_iteration_label(self, value: str | None) -> str | None:
         """Strip the program override, or clear it to inherit the workspace (ADR-0116).
@@ -3944,7 +4015,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         return program_role_label(getattr(obj, "_my_role", None))
 
 
-class ProgramRollupConfigSerializer(serializers.ModelSerializer[Program]):
+class ProgramRollupConfigSerializer(_RelockOnUpdateMixin, serializers.ModelSerializer[Program]):
     """GET/PATCH payload for ``/api/v1/programs/{id}/rollup-config/`` (ADR-0169).
 
     Both writable fields are partial-updatable. ``enabled_kpis`` is validated
@@ -4744,7 +4815,7 @@ class ProgramResourceContentionSerializer(serializers.Serializer[dict[str, Any]]
     truncated = serializers.BooleanField(read_only=True)
 
 
-class ProgramRiskPolicySerializer(serializers.ModelSerializer[Program]):
+class ProgramRiskPolicySerializer(_RelockOnUpdateMixin, serializers.ModelSerializer[Program]):
     """GET/PATCH payload for ``/api/v1/programs/{id}/risk-policy/`` (#529).
 
     Wraps the two ``risk_*`` columns on Program. Both fields are partial-

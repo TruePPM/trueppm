@@ -231,6 +231,25 @@ def hard_delete_program(program_id: uuid.UUID | str, *, broadcast: bool = False)
     return deleted
 
 
+def clear_revocation(membership: ProjectMembership | ProgramMembership) -> None:
+    """Un-tombstone a revoked membership in memory and record that it lapsed.
+
+    Every path that restores a removed member calls this, so none can clear the
+    tombstone and forget ``reinstated_at``: a null there asserts the membership
+    was never revoked, which the members API and the sync delta report as fact.
+
+    Call it only on a row whose ``is_deleted`` is true. A new or live membership
+    must keep ``reinstated_at`` as it is. The caller sets ``role`` and any other
+    grant field, then saves.
+    """
+    membership.is_deleted = False
+    membership.deleted_version = None
+    if isinstance(membership, ProjectMembership):
+        # The reap clock goes with the tombstone (#2342), as in VersionedModel.restore().
+        membership.deleted_at = None
+    membership.reinstated_at = timezone.now()
+
+
 @transaction.atomic
 def create_program(
     *,

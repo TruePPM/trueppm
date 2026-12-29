@@ -49,7 +49,7 @@ from django.utils import timezone
 from simple_history.utils import bulk_create_with_history
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.access.services import create_program
+from trueppm_api.apps.access.services import clear_revocation, create_program
 from trueppm_api.apps.projects.models import (
     AcceptanceCriterion,
     BacklogItem,
@@ -338,17 +338,19 @@ def _grant_seed_project_membership(project: Project, user: Any, role: Any) -> No
     inside the grace window an offline client relies on. ``source_group`` is
     cleared because a seed grant is a direct grant (see the program-side path).
     """
-    ProjectMembership.objects.update_or_create(
-        project=project,
-        user=user,
-        defaults={
-            "role": role,
-            "is_deleted": False,
-            "deleted_version": None,
-            "deleted_at": None,
-            "source_group": None,
-        },
+    # Lock the row whatever its state: a lookup for revoked rows only would miss a
+    # revoke committed before the write, and revive it without ``reinstated_at``.
+    membership, created = ProjectMembership.objects.select_for_update().get_or_create(
+        project=project, user=user, defaults={"role": role}
     )
+    if created:
+        return
+    if membership.is_deleted:
+        clear_revocation(membership)
+    membership.role = role
+    membership.deleted_at = None
+    membership.source_group = None
+    membership.save()
 
 
 class _SeedImporter:
@@ -1497,26 +1499,21 @@ class _SeedImporter:
             role = _ROLE_BY_NAME.get(account.get("role", ""))
             if user is None or role is None or user == self.owner:
                 continue  # owner already has OWNER from create_program
-            # is_deleted/deleted_version are in the defaults, not just role: on a
-            # re-import over a program where this account was previously removed,
-            # the tombstoned row still owns the (program, user) slot, so an update
-            # that touched only `role` would report success and confer nothing
-            # (#3410). A seed grant must always leave the member with access.
-            defaults: dict[str, Any] = {
-                "role": role,
-                "is_deleted": False,
-                "deleted_version": None,
-            }
-            # A revive is recorded as one, as the members endpoint does: it is how a reader
-            # tells "came back" from "never left", and what keeps the weekly program email
-            # from resuming by itself (ADR-1738).
-            if ProgramMembership.objects.filter(
-                program=program, user=user, is_deleted=True
-            ).exists():
-                defaults["reinstated_at"] = timezone.now()
-            ProgramMembership.objects.update_or_create(
-                program=program, user=user, defaults=defaults
+            # A re-import over a program this account was removed from must restore
+            # access: the tombstoned row still owns the (program, user) slot, so an
+            # update that touched only `role` would report success and confer nothing
+            # (#3410). The restore is recorded, which is also what keeps the weekly
+            # program email from resuming by itself (ADR-1738).
+            # Locked whatever its state, so a revoke cannot slip between read and write.
+            membership, created = ProgramMembership.objects.select_for_update().get_or_create(
+                program=program, user=user, defaults={"role": role}
             )
+            if created:
+                continue
+            if membership.is_deleted:
+                clear_revocation(membership)
+            membership.role = role
+            membership.save()
 
     def _grant_project_memberships(self, project: Project, data: dict[str, Any]) -> None:
         """Grant the seed's accounts a ``ProjectMembership`` on this project (#3092).

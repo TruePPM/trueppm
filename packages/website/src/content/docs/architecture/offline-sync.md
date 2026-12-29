@@ -320,7 +320,10 @@ batch.
 ## Conflict resolution: last-writer-wins by default, explicit detection where it matters most
 
 The baseline behavior for every `VersionedModel` is plain last-writer-wins: a
-stale write simply overwrites, with no error and no signal to either party.
+stale write overwrites, with no error and no signal to either party. **Ships in
+0.5:** project and program `PATCH` requests will be narrower than that. The server
+will reload the row under a lock before saving, so a stale write replaces only the
+fields it sends.
 That is a real, documented trade-off, not an oversight — and it is explicitly
 scoped as v1 behavior for the mobile batch path, with richer conflict handling
 named as deliberately out of scope at the time.
@@ -341,7 +344,8 @@ incoming write:
   naming the conflicting fields and both versions of the disputed values,
   rather than silently discarding either side.
 
-A client that never sends a base version gets plain LWW — this mechanism is
+A client that never sends a base version gets plain LWW (for a project or program,
+from 0.5, on the fields it sends only) — this mechanism is
 opt-in and additive, not a replacement for the default. And it is worth being
 honest that the mobile batch path's own version of this check has a known,
 documented gap: the batch conflict base falls back to the *project-wide*

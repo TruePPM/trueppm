@@ -566,7 +566,7 @@ def _during(target: str, action: Any) -> Any:
     return patch(target, side_effect=hook)
 
 
-_BEFORE_SAVE = "trueppm_api.apps.projects.views.check_field_conflict"
+_BEFORE_SAVE = "trueppm_api.apps.projects.views.relock_for_write"
 
 
 def test_an_edit_that_overlaps_off_does_not_turn_it_on_again(world: dict[str, Any]) -> None:
@@ -634,8 +634,9 @@ def test_delete_and_restore_do_not_turn_it_on_again(world: dict[str, Any]) -> No
     assert off.get().is_deleted and off.get().show_cost_on_share_links is False
 
     off.update(**{FIELD: True})
+    # The last moment another writer can commit: the restore holds the row from here on.
     with _during(
-        "trueppm_api.apps.projects.project_restore_guard.find_wbs_path_collision",
+        "trueppm_api.apps.projects.views.lock_project_for_write",
         lambda: off.update(**{FIELD: False}),
     ) as hook:
         resp = c.post(f"{url}restore/", {}, format="json")

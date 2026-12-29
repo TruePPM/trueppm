@@ -188,9 +188,9 @@ class ProjectMembership(VersionedModel):
     # "role changed" line only when this is set.
     role_changed_at = models.DateTimeField(null=True, blank=True, editable=False)
     # Per-project reinstatement evidence (#3436). NULL means this membership has
-    # never been revoked and re-added — a fresh add leaves it null. Stamped with
-    # timezone.now() only in _revive_revoked_membership, each time a revoked row
-    # is revived (a second revive advances it, it does not accumulate history).
+    # never been revoked and re-added — a fresh add leaves it null. Stamped only
+    # by access.services.clear_revocation, each time a revoked row is revived
+    # (a second revive advances it, it does not accumulate history).
     # This is the durable server-side fact #3410 shipped without: neither model
     # carries HistoricalRecords, deleted_version is cleared on revive, and the
     # access app writes no AuditEvent, so before this field there was no trace of
@@ -322,8 +322,8 @@ class ProgramMembership(VersionedModel):
     # partial_update and transfer_program_sponsorship).
     role_changed_at = models.DateTimeField(null=True, blank=True, editable=False)
     # Per-program reinstatement evidence (#3436) — mirrors ProjectMembership's
-    # field exactly. NULL means never revoked and re-added; stamped with
-    # timezone.now() each time _revive_revoked_membership revives this row.
+    # field exactly. NULL means never revoked and re-added; stamped by
+    # access.services.clear_revocation each time this row is revived.
     reinstated_at = models.DateTimeField(null=True, blank=True, editable=False)
     # Freeform functional-role label (#565), e.g. "Product Owner" / "Tech Lead" /
     # "Scrum Master" — distinct from, and orthogonal to, the access ``role`` enum
