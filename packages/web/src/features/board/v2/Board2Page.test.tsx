@@ -299,6 +299,28 @@ describe('Board2Page', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Group · Person' }));
     });
 
+    it('groups by epic, and a drop into another epic lane changes only the status (#3339)', () => {
+      seed([
+        t({ id: 'e1', name: 'Checkout', taskType: 'epic' }),
+        t({ id: 'In epic', parentEpic: 'e1' }),
+        t({ id: 'Loose', status: 'REVIEW' }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      pick(/^Group/, 'Epic');
+      expect(lanes()).toEqual(['Checkout lane', '(No epic) lane']);
+      expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { group: 'epic' } });
+      expect(screen.getAllByText(/^1 card$/)).toHaveLength(2);
+      const card = screen.getByRole('button', { name: /Loose/ });
+      fireEvent.dragStart(card);
+      // The first In progress cell belongs to the Checkout lane.
+      fireEvent.drop(screen.getAllByTestId('board2-cell-IN_PROGRESS')[0]);
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Loose',
+        status: 'IN_PROGRESS',
+      });
+    });
+
     it('Tab closes the menu and carries on from its button', () => {
       renderWithRouter(<Board2Page />);
       const button = screen.getByRole('button', { name: /^Group/ });

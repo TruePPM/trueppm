@@ -294,6 +294,8 @@ def test_board_prefs_merge_by_key_and_are_the_callers_own(cal: Calendar) -> None
     assert c.get(_url(p)).json()["board_prefs"] == data["board_prefs"]
     other = _client(_member(p, name="b"))
     assert other.get(_url(p)).json()["board_prefs"] == {}
+    epic = c.patch(_url(p), {"board_prefs": {"group": "epic"}}, format="json")
+    assert epic.status_code == 200 and epic.json()["board_prefs"]["group"] == "epic"
 
 
 def test_a_row_written_without_the_board_columns_gets_their_defaults(cal: Calendar) -> None:
@@ -333,7 +335,7 @@ def test_sprint_card_seen_is_recorded_once_and_stays_bounded(cal: Calendar) -> N
         {"key": "board"},
         {},
         {"last_layouts": {"x" * 40: "y"}},
-        {"board_prefs": {"group": "epic"}},
+        {"board_prefs": {"group": "team"}},
         {"board_prefs": {"density": "tiny"}},
         {"board_prefs": {"collapsed_lanes": ["x"] * 201}},
         {"sprint_card_seen": "not-a-uuid"},

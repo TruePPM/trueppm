@@ -46,8 +46,11 @@ read, and out of the way otherwise.
 
 ## Aggregate only — never individual
 
-These numbers are **team-private**: only members of the team can see them, and
-the panel always reports flow for the *team*, never a per-person breakdown —
+These numbers are **team-private**. By default every team member (Viewer, Member
+and Scheduler, including the Scrum Master) sees their own team's charts. Project
+Admins and Owners count as the management band and do not, until the team shares the
+`flow_metrics` signal upward in the project's signal privacy settings. No methodology
+preset hides the panel. The panel always reports flow for the *team*, never a per-person breakdown —
 there is no individual cycle-time leaderboard, by design. Someone who isn't
 allowed to see these numbers sees a plain "not available" message, never blurred
 or partial numbers, and the panel makes clear to everyone who *can* see it that
@@ -56,6 +59,8 @@ what they're looking at is aggregate-only.
 ## Where to find it in the app
 
 - Route: `/projects/:projectId/board` — expand the **Flow analytics** panel below the columns.
+- It is on the current board only. The redesigned board behind the `shell_v2` flag
+  will not have it.
 - The throughput-forecast card appears only when the project's [board cadence](/features/board/#board-cadence) is **Continuous flow (Kanban)**.
 
 ## For developers and integrators

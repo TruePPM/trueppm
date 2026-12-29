@@ -37610,7 +37610,8 @@
                         "name": "view_badges",
                         "schema": {
                             "type": "boolean"
-                        }
+                        },
+                        "description": "`true` adds the `view_badges` object for the project view tabs."
                     }
                 ],
                 "tags": [
@@ -93620,10 +93621,11 @@
                 "enum": [
                     "phase",
                     "person",
+                    "epic",
                     "none"
                 ],
                 "type": "string",
-                "description": "* `phase` - phase\n* `person` - person\n* `none` - none",
+                "description": "* `phase` - phase\n* `person` - person\n* `epic` - epic\n* `none` - none",
                 "x-trueppm-enum": "open"
             },
             "GroupMemberAddRequest": {

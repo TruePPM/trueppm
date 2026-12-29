@@ -41,6 +41,11 @@ The board has two zones:
   progress** — a cap on how many cards a column can hold at once, so work doesn't
   pile up faster than the team can finish it), and accent colors — and default to:
 
+The toolbar's **Group** control changes what the swimlanes are: **Phase** (the
+default), **Assignee** or **Epic**, plus the sprint on a project that runs sprints.
+Grouping is a view of the same cards. Dragging a card into another assignee or epic
+lane does not reassign it or move it to that epic.
+
 | Column | Underlying status | Meaning | Default WIP limit |
 |--------|-------------|---------|-------------------|
 | To Do | Not started | Committed; work has not begun | — |
@@ -353,6 +358,9 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   pane: the toggle says so and offers **Add to backlog** and, for Admins and above, **Import
   tasks**, which opens the schedule's spreadsheet import. Drop a card on the toggle or the
   open pane to unplan it.
+- **Group** will offer phase, person, epic or none. Phase is the default when the
+  project has phases. Grouped by epic, each epic heads a lane, cards without one sit
+  in **(No epic)**, and dragging a card never changes its epic. Epic grouping ships in 0.5.
 - **Phone**: the sprint line, Filter and a **⋯** button share one row, over a lane picker and
   the status pills, one column at a time. The **⋯** sheet will hold Backlog, Group, Density,
   Collapse Done, Card fields, Collapse all phases, Add card and Recently deleted.
@@ -366,11 +374,11 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
 
 The redesigned board drops some of what the board above has. These are decisions,
 not gaps waiting to be filled, and they will be revisited only if users ask
-for them. Apart from the card popover, and person grouping as noted below, they
+for them. Apart from the card popover, they
 have no replacement. The board above still has them.
 
 - **Saved views**.
-- **Epic grouping**. **Group** offers phase, person or none.
+- The **Flow analytics** panel.
 - **The At risk toggle** for cards linked to a risk.
 - The **Detailed** card density. **Density** offers Comfortable or Compact.
 - The **standup** and **activity** panels.

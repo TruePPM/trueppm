@@ -1916,7 +1916,7 @@ export interface ResolvedView {
 /** `GET /projects/{id}/views/` — the caller's own resolved view set (ADR-1478 §5). */
 /** How the caller left the Board; an absent key means the Board's own default. */
 export interface BoardPrefs {
-  group?: 'phase' | 'person' | 'none';
+  group?: 'phase' | 'person' | 'epic' | 'none';
   density?: 'comfortable' | 'compact';
   backlog_open?: boolean;
   collapsed_lanes?: string[];

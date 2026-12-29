@@ -4382,6 +4382,7 @@ class ProgramViewSet(
             collect_project_surface_change,
             notify_surface_changes,
         )
+        from trueppm_api.apps.projects.surface_visibility import with_completed_sprint
         from trueppm_api.apps.workspace.models import Workspace
 
         program = self.get_object()
@@ -4405,8 +4406,8 @@ class ProgramViewSet(
             workspace = Workspace.load()
             before = {
                 row.pk: capture_project_surface(row, workspace=workspace)
-                for row in targets.filter(
-                    pk__in=[str(i) for i in envelope.validated_data["ids"]]
+                for row in with_completed_sprint(
+                    targets.filter(pk__in=[str(i) for i in envelope.validated_data["ids"]])
                 ).select_for_update()
             }
             rows = apply_bulk_fields(

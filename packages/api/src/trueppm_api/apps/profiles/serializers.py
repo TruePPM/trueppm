@@ -369,7 +369,7 @@ class BoardPrefsSerializer(serializers.Serializer[Any]):
     project has phases and on ``none`` otherwise, which a stored value would freeze.
     """
 
-    group = serializers.ChoiceField(choices=["phase", "person", "none"], required=False)
+    group = serializers.ChoiceField(choices=["phase", "person", "epic", "none"], required=False)
     density = serializers.ChoiceField(choices=["comfortable", "compact"], required=False)
     backlog_open = serializers.BooleanField(required=False)
     collapsed_lanes = serializers.ListField(

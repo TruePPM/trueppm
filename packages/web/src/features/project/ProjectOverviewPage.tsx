@@ -1559,8 +1559,8 @@ function ProjectOverviewV1({ projectId }: { projectId: string | undefined }) {
   // single-methodology team must not be pushed the other workflow's chrome. Gate the
   // three cross-methodology widgets exactly where the rest of the app already draws the
   // line, never inventing a new rule:
-  //   • Monte Carlo → the `monte_carlo` leaf surface (ADR-0193; defaults off for AGILE,
-  //     still honors an admin who turns it back on).
+  //   • Monte Carlo → the `monte_carlo` leaf surface (ADR-0193; defaults off for AGILE
+  //     until a sprint completes, #3339; an explicit admin setting wins either way).
   //   • Critical path → the `schedule` tab (hidden for AGILE, ADR-0041) — it is a CPM
   //     artifact and its empty state literally says "Run the scheduler".
   //   • Backlog/sprint forecast → the `sprints` tab (hidden for WATERFALL) — a schedule-

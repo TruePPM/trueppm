@@ -24,6 +24,10 @@ they never re-implement this map. There is no ENFORCE/lock seam — this is a
 per-project preference, not a cross-scope policy, so nothing degrades to SUGGEST
 and no enterprise provider registers against it.
 
+**One default also reads project data** (#3339): under AGILE, ``monte_carlo``
+defaults on once the project has a completed sprint, because the velocity-sampled
+forecast then has history to draw from. An explicit override still wins.
+
 **Three of the four keys have a reader; ``time_tracking`` has none** (#3376). That
 sentence above is true for ``reporting`` (the tab filter), ``baselines`` (the task
 drawer's comparison section) and ``monte_carlo`` (the Schedule forecast bar), and
@@ -41,9 +45,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from trueppm_api.apps.projects.models import Methodology
+from django.db.models import Exists, OuterRef
+
+from trueppm_api.apps.projects.models import Methodology, Sprint, SprintState
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.workspace.models import Workspace
 
@@ -86,6 +94,7 @@ CONSUMED_SURFACE_KEYS: frozenset[str] = frozenset(
 #: (OSS never clamps — ADR-0135 §5). Baselines and Monte-Carlo default off under
 #: AGILE (CPM/schedule artifacts an agile team rarely surfaces — the issue's own
 #: example); reporting and time-tracking default on everywhere (universally useful).
+#: :func:`_project_defaults` turns AGILE ``monte_carlo`` on once a sprint completes.
 METHODOLOGY_SURFACE_DEFAULTS: dict[str, dict[str, bool]] = {
     Methodology.WATERFALL: {
         "reporting": True,
@@ -121,19 +130,53 @@ def methodology_surface_defaults(effective_methodology: str) -> dict[str, bool]:
     )
 
 
+def with_completed_sprint(queryset: QuerySet[Project]) -> QuerySet[Project]:
+    """Annotate what :func:`_has_completed_sprint` reads, for callers resolving a list."""
+    return queryset.annotate(
+        _has_completed_sprint=Exists(
+            Sprint.objects.filter(
+                project=OuterRef("pk"), state=SprintState.COMPLETED, is_deleted=False
+            )
+        )
+    )
+
+
+def _has_completed_sprint(project: Project) -> bool:
+    """Whether ``project`` has a completed sprint, i.e. velocity to forecast from.
+
+    Reads the ``_has_completed_sprint`` annotation when the queryset supplied one
+    (:func:`with_completed_sprint`, so a list costs no per-row query) and queries
+    otherwise. A cancelled sprint is not history and does not count.
+    """
+    annotated = getattr(project, "_has_completed_sprint", None)
+    if annotated is not None:
+        return bool(annotated)
+    return Sprint.objects.filter(
+        project_id=project.pk, state=SprintState.COMPLETED, is_deleted=False
+    ).exists()
+
+
+def _project_defaults(project: Project, *, workspace: Workspace | None) -> dict[str, bool]:
+    """The methodology defaults for ``project``, adjusted by its own history."""
+    from trueppm_api.apps.projects.methodology import resolve_effective_methodology
+
+    effective_methodology = resolve_effective_methodology(project, workspace=workspace)
+    defaults = methodology_surface_defaults(effective_methodology)
+    if effective_methodology == Methodology.AGILE and _has_completed_sprint(project):
+        defaults["monte_carlo"] = True
+    return defaults
+
+
 def resolve_effective_visibility(
     project: Project, *, workspace: Workspace | None = None
 ) -> dict[str, bool]:
     """Resolve the effective visibility of every leaf surface for ``project``.
 
     Each surface uses the project's explicit override when set, otherwise the
-    methodology default. ``workspace`` may be passed to avoid re-loading the
+    project's default. ``workspace`` may be passed to avoid re-loading the
     singleton when resolving a list (the serializer caches it once).
     """
-    from trueppm_api.apps.projects.methodology import resolve_effective_methodology
-
-    effective_methodology = resolve_effective_methodology(project, workspace=workspace)
-    defaults = methodology_surface_defaults(effective_methodology)
+    defaults = _project_defaults(project, workspace=workspace)
 
     resolved: dict[str, bool] = {}
     for surface in SURFACE_KEYS:
@@ -147,11 +190,9 @@ def resolve_inherited_visibility(
 ) -> dict[str, bool]:
     """Visibility ``project`` would show if every override were cleared.
 
-    This is exactly the methodology-default map for the project's effective
-    methodology — it drives the settings "Inherit (On/Off)" affordance, letting the
+    This is the methodology-default map for the project's effective methodology,
+    including the completed-sprint adjustment. It drives the settings
+    "Inherit (On/Off)" affordance, letting the
     UI show what each toggle falls back to when returned to *inherit*.
     """
-    from trueppm_api.apps.projects.methodology import resolve_effective_methodology
-
-    effective_methodology = resolve_effective_methodology(project, workspace=workspace)
-    return methodology_surface_defaults(effective_methodology)
+    return _project_defaults(project, workspace=workspace)

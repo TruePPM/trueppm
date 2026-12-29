@@ -441,6 +441,7 @@ from trueppm_api.apps.projects.summary_link_guard import (
     summary_start_link_block,
     task_delete_block,
 )
+from trueppm_api.apps.projects.surface_visibility import with_completed_sprint
 from trueppm_api.apps.projects.task_bulk import (
     BulkOutcome,
 )
@@ -2437,6 +2438,9 @@ class ProjectViewSet(
         from django.db.models.functions import Coalesce
 
         qs = super().get_queryset()
+        # Read by ``effective_surface_visibility`` (#3339): an AGILE project shows
+        # Monte Carlo once a sprint completes. A semi-join, so no per-row query.
+        qs = with_completed_sprint(qs)
         # Caller's role on each project (ADR-0186 §F, #504) — a Subquery over the
         # active ProjectMembership so ProjectSerializer.my_role / my_role_label
         # (the MCP ``caller_role`` enrichment) render without an N+1. Mirrors the
@@ -4940,7 +4944,11 @@ class ProjectViewSet(
     @extend_schema(
         parameters=[
             OpenApiParameter(
-                "view_badges", OpenApiTypes.BOOL, OpenApiParameter.QUERY, required=False
+                "view_badges",
+                OpenApiTypes.BOOL,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="`true` adds the `view_badges` object for the project view tabs.",
             ),
             HEALTH_BASIS_PARAMETER,
         ],

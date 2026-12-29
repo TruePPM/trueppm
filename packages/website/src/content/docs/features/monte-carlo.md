@@ -293,6 +293,19 @@ of the distribution:
 - **All work complete, or nothing committed** — finished tasks have no remaining
   work to vary, and backlog cards are excluded from the forecast entirely.
 
+## Where it is on by default
+
+The forecast is a view preference under **Project settings → Visibility**. It is on
+by default for Waterfall and Hybrid projects and off for Agile ones. An Admin's
+explicit on or off setting always wins. Turning it off hides the forecast on the
+project Overview and Schedule; the simulation and its API stay available.
+
+:::note[Ships in 0.5]
+An Agile project will turn the forecast on by default once it has at least one
+completed sprint, because there is then velocity to forecast from. Cancelled sprints
+do not count. Baselines stay off by default on Agile.
+:::
+
 ## How to use it
 
 ### Step 1 — Add three-point estimates to tasks
