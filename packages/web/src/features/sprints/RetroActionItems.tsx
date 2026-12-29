@@ -83,7 +83,7 @@ export function RetroActionItems({
             const isPromoted = persisted?.promoted_task_id != null;
             return (
               <li
-                key={idx}
+                key={item.draftKey ?? `row-${idx}`}
                 className="flex items-start gap-2 rounded border border-neutral-border bg-neutral-surface p-2"
               >
                 <input

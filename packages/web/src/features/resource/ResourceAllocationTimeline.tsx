@@ -345,9 +345,9 @@ export function ResourceAllocationTimeline({
         <div className="flex-1 overflow-hidden">
           {/* Month row */}
           <div className="flex text-xs font-semibold text-neutral-text-secondary">
-            {monthGroups.map((m, i) => (
+            {monthGroups.map((m) => (
               <div
-                key={i}
+                key={m.label}
                 className="border-r border-neutral-border px-1 py-0.5 truncate"
                 style={{ flex: m.colSpan }}
               >
