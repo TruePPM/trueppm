@@ -252,8 +252,8 @@ in the account-wide preference, therefore stops the `email` channel too.
 { "preset": "signal_only" }
 ```
 
-`signal_only` turns in-app on for the two attention-worthy events (a task being
-blocked, a due date moving) and turns every other pair off — the escape from a
+`signal_only` turns in-app on for a task being blocked, a due date moving and, from
+0.5, @mentions (plus the notices that cannot be muted), and turns every other pair off — the escape from a
 noisy default without auditing the grid cell by cell. `everything` restores the
 shipped defaults. Any other value returns `400`.
 

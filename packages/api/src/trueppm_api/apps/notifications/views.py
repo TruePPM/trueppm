@@ -497,9 +497,9 @@ class NotificationPreferenceViewSet(
 
         Body: ``{"preset": "signal_only" | "everything"}``.
 
-        - ``signal_only`` — the contributor profile: in-app ON for the two
-          attention-worthy events (task.blocked, task.due_date_changed), every
-          other (event, channel) row OFF. This is Priya's escape from a noisy
+        - ``signal_only`` — the contributor profile: in-app ON for blocked tasks,
+          changed deadlines and @mentions (plus the in-app notices that cannot be
+          muted), every other (event, channel) row OFF. This is Priya's escape from a noisy
           default without auditing the full grid cell-by-cell.
         - ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.
 

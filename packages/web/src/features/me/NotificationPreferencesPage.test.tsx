@@ -317,6 +317,9 @@ describe('NotificationPreferencesPage', () => {
         .queryAllByRole('switch')
         .filter((el) => el.getAttribute('aria-label') !== 'Do Not Disturb');
     expect(matrixSwitches()).toHaveLength(0);
+    expect(
+      screen.getByText(/reset all your notification choices to the recommended defaults/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Switch to full settings' }));
     expect(applyPresetMutate).toHaveBeenCalledWith('everything', expect.anything());
     expect(matrixSwitches().length).toBeGreaterThan(0);

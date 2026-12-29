@@ -107,6 +107,8 @@ def test_seeded_rows_match_what_delivery_would_have_done(project: Project) -> No
     assert on == {
         ("task.blocked", "in_app"),
         ("task.due_date_changed", "in_app"),
+        ("mention_individual", "in_app"),
+        ("mention_group", "in_app"),
         ("sprint.scope_change_requested", "in_app"),
         ("sprint.commitment_at_risk", "in_app"),
     }

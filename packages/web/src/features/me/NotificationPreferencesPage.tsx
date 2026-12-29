@@ -52,7 +52,7 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When the planned date or deadline of your task changes',
     example: '“Foundation pour” moves to Aug 14',
   },
-  // Blocked signal (#855) — one of the two events the Signal-only preset keeps on.
+  // Blocked signal (#855) — kept on by the Signal-only preset.
   'task.blocked': {
     title: 'When a task you own is blocked',
     example: 'A teammate flags “Foundation pour” as blocked',
@@ -596,7 +596,7 @@ export function NotificationPreferencesPage() {
             >
               Switch to full settings
             </button>{' '}
-            to turn the recommended notification types back on.
+            to reset all your notification choices to the recommended defaults.
           </p>
         </section>
       )}

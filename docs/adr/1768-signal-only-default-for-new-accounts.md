@@ -46,5 +46,6 @@ persona, and a missed path under an explicit call fails to the previous behavior
   stores every cell on first visit, so a user promoted afterwards keeps what it showed.
 - Choosing a preset also sets the marker, so event types added later follow it.
 - Mention in-app rows are gated by the project matrix, not the account matrix, so
-  quiet accounts still receive them. This ADR does not change that.
+  quiet accounts still receive them. This ADR does not change that; the signal-only
+  profile's account mention in-app cells read on so the settings page agrees.
 - Each event fan-out runs one more query.
