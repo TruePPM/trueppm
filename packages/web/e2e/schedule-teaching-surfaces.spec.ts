@@ -92,6 +92,11 @@ test.describe('the canvas column carries exactly one teacher (rule 363)', () => 
     // Idle: the venue-anchored teacher is up, the focus-anchored one is not.
     await expect(coachBar(page)).toBeVisible();
     await expect(hintStrip(page)).toHaveCount(0);
+    // #3264 — the row controls are not taught as the only insert route.
+    await expect(page.getByRole('group', { name: 'How the outline works' })).toContainText(
+      'insert (or “+ Item”), move, milestone',
+    );
+    await expect(page.getByRole('button', { name: 'Add item' })).toBeVisible();
 
     await page.getByText('Foundation').click();
 

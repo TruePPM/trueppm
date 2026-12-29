@@ -69,6 +69,11 @@ export function PlaceByDependenciesSection({
 
   const submit = () => {
     if (!floorDate || tasks.length === 0) return;
+    // Checked at press time: a mutation fired offline waits and writes later, unseen.
+    if (!navigator.onLine) {
+      setLine('You’re offline — nothing was placed.');
+      return;
+    }
     keyRef.current ??= crypto.randomUUID();
     writePlacementPreference(prefKey, choice);
     place.mutate(
@@ -127,7 +132,14 @@ export function PlaceByDependenciesSection({
               ? '1 task has no dependencies:'
               : `${unlinked.length} tasks have no dependencies:`}
           </legend>
-          <ul className="text-xs text-neutral-text-secondary list-disc pl-5">
+          {/* Scrolls rather than pushing the choices off a phone screen. */}
+          <ul
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must be reachable by keyboard
+            tabIndex={0}
+            aria-label="Tasks with no dependencies"
+            className="max-h-40 overflow-y-auto text-xs text-neutral-text-secondary list-disc pl-5
+              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+          >
             {unlinked.map((t) => (
               <li key={t.id}>{t.name}</li>
             ))}
@@ -166,7 +178,11 @@ export function PlaceByDependenciesSection({
         onClick={submit}
         disabled={disabled || place.isPending || !floorDate || n === 0}
       >
-        {place.isPending ? 'Placing…' : `Place ${n} ${n === 1 ? 'task' : 'tasks'}`}
+        {place.isPending
+          ? 'Placing…'
+          : n === 0
+            ? 'Nothing left to place'
+            : `Place ${n} ${n === 1 ? 'task' : 'tasks'}`}
       </Button>
       <p role="status" aria-live="polite" className="text-sm text-neutral-text-primary">
         {line}

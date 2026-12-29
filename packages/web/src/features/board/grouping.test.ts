@@ -1,3 +1,4 @@
+import type { ApiSprint } from '@/types';
 /**
  * buildAssigneeLanes / primaryAssigneeLaneId — assignee swimlane grouping (#324).
  * buildEpicLanes / epicLaneId — epic swimlane grouping (#364).
@@ -10,6 +11,8 @@ import {
   NO_EPIC_LANE_ID,
   primaryAssigneeLaneId,
   UNASSIGNED_LANE_ID,
+  buildSprintLanes,
+  NO_SPRINT_LANE_ID,
 } from './grouping';
 import { FIXTURE_TASKS } from '@/fixtures/tasks';
 import type { Task, TaskAssignee } from '@/types';
@@ -170,5 +173,52 @@ describe('buildEpicLanes', () => {
 
   it('returns no lanes for an empty task list', () => {
     expect(buildEpicLanes([], epicNames)).toEqual([]);
+  });
+});
+
+describe('buildSprintLanes (608)', () => {
+  const sprint = (id: string, state: ApiSprint['state'], start: string): ApiSprint =>
+    ({ id, name: id, state, start_date: start }) as ApiSprint;
+  const noun = { singular: 'Sprint', lower: 'sprint' };
+  const sprints = [
+    sprint('old', 'COMPLETED', '2026-01-01'),
+    sprint('recent', 'COMPLETED', '2026-02-01'),
+    sprint('later', 'PLANNED', '2026-05-01'),
+    sprint('next', 'PLANNED', '2026-04-01'),
+    sprint('now', 'ACTIVE', '2026-03-01'),
+  ];
+  const inSprint = (sprintId: string | null) => makeTask({ id: `t-${sprintId}`, sprintId });
+  const ids = (tasks: Task[], pinEmptyActive = true) =>
+    buildSprintLanes(tasks, sprints, { noun, pinEmptyActive }).map((l) => l.id);
+
+  it('orders active, upcoming, recent closed, unknown, then No sprint', () => {
+    const tasks = [null, 'ghost', 'old', 'recent', 'later', 'next', 'now'].map(inSprint);
+    expect(ids(tasks)).toEqual([
+      'now',
+      'next',
+      'later',
+      'recent',
+      'old',
+      'ghost',
+      NO_SPRINT_LANE_ID,
+    ]);
+  });
+
+  it('pins an empty active sprint only when asked and only on a board with cards', () => {
+    expect(ids([inSprint('next')])).toEqual(['now', 'next']);
+    expect(ids([inSprint('next')], false)).toEqual(['next']);
+    expect(ids([])).toEqual([]);
+  });
+
+  it('excludes summary rows and marks only the active lane', () => {
+    const lanes = buildSprintLanes(
+      [makeTask({ id: 'sum', isSummary: true }), inSprint('now'), inSprint(null)],
+      sprints,
+      { noun, pinEmptyActive: true },
+    );
+    expect(lanes.map((l) => [l.name, l.badge, l.tasks.length])).toEqual([
+      ['now', 'Active', 1],
+      ['No sprint', undefined, 1],
+    ]);
   });
 });

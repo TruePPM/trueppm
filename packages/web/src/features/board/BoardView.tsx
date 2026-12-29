@@ -149,10 +149,18 @@ import {
   type BoardGroupMode,
   type BoardLayoutVariant,
 } from '@/hooks/useBoardToolbarPrefs';
-import { buildAssigneeLanes, buildEpicLanes, epicLaneId, primaryAssigneeLaneId } from './grouping';
+import {
+  buildAssigneeLanes,
+  buildEpicLanes,
+  buildSprintLanes,
+  epicLaneId,
+  primaryAssigneeLaneId,
+  sprintLaneId,
+} from './grouping';
+import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
 import { useBoardCardSearch } from '@/hooks/useBoardCardSearch';
 import { useProject } from '@/hooks/useProject';
-import { useActiveSprint, useFlowMetrics } from '@/hooks/useSprints';
+import { useActiveSprint, useFlowMetrics, useLiveSprints } from '@/hooks/useSprints';
 import { useCanManageScope } from '@/hooks/useCanManageScope';
 import { useScopeChangeActions, useScopeDecisionFeedback } from '@/hooks/useScopeChangeActions';
 import { BoardDropNotice } from './BoardDropNotice';
@@ -266,6 +274,8 @@ interface Phase {
   name: string;
   tasks: Task[];
   summaryTask: Task | undefined;
+  /** State marker beside the lane name — see {@link BoardLane.badge}. */
+  badge?: string;
 }
 
 /**
@@ -1255,7 +1265,7 @@ function PhaseLaneImpl({
   return (
     <div
       role="group"
-      aria-label={`${phase.name} swimlane`}
+      aria-label={`${phase.name} swimlane${phase.badge ? `, ${phase.badge.toLowerCase()}` : ''}`}
       className="relative border-b border-neutral-border last:border-b-0"
     >
       {!collapsed && milestones.length > 0 && (
@@ -1286,6 +1296,7 @@ function PhaseLaneImpl({
             <LaneMeta
               phaseId={phase.id}
               phaseName={phase.name}
+              badge={phase.badge}
               avgProgress={avg}
               taskCount={phase.tasks.length}
               committedTaskCount={committedTaskCount}
@@ -1783,6 +1794,7 @@ export function BoardView() {
   // last; the facets still apply from state.
   const { facetFilters, onFacetsChange } = useBoardFacets(projectId, searchParams, setSearchParams);
 
+  const toolbarPrefs = useBoardToolbarPrefs();
   // Board sprint view (#429, #1141). The selected sprint scopes the phase
   // columns to a single sprint; `null` = Project view (all committed tasks).
   // Persisted in the `?sprint=` URL param (a distinct, shareable axis from the
@@ -1794,9 +1806,12 @@ export function BoardView() {
     selectedSprint,
     selectedSprintName,
     setSelectedSprintId,
+    widenToAllSprints,
     sprintClosed,
     sprintStateUnknown,
-  } = useBoardSprintScope(projectId, searchParams, setSearchParams);
+  } = useBoardSprintScope(projectId, searchParams, setSearchParams, {
+    seedDefault: toolbarPrefs.groupBy !== 'sprint',
+  });
 
   const readOnly = boardReadOnly(currentRole, sprintClosed, sprintStateUnknown);
   // Create is withheld in the read-only demo; drag is not (see `boardCanCompose`).
@@ -2068,7 +2083,6 @@ export function BoardView() {
     [COLUMNS, collapsedColumns],
   );
   const { density, setDensity, isMobile } = useBoardDensity();
-  const toolbarPrefs = useBoardToolbarPrefs();
 
   // Custom-field marks on cards (#2144): the showOnCard subset, sorted by order,
   // gated by the per-user board master switch. Empty when muted so BoardCard renders
@@ -2103,7 +2117,7 @@ export function BoardView() {
       ? 'queue'
       : resolveBoardLayout(toolbarPrefs.layout, toolbarPrefs.layoutExplicit, isMobile);
   // Effective swimlane grouping (324).
-  const groupMode: BoardGroupMode = toolbarPrefs.groupBy;
+  const storedGroupMode: BoardGroupMode = toolbarPrefs.groupBy;
   const { data: projectDetail } = useProject(projectIdOrNull);
   const iterationLabel = useIterationLabel(projectIdOrUndefined);
 
@@ -2142,6 +2156,26 @@ export function BoardView() {
     activeSprintId,
   );
   const { projectName, methodology, boardCadence } = boardProjectMeta(projectDetail);
+  // Sprint grouping is withheld where the methodology hides sprints. The stored
+  // preference is per user, so it is only overridden here, never rewritten.
+  const boardMethodology = projectDetail?.effective_methodology ?? methodology;
+  const sprintGroupingAvailable =
+    !boardMethodology || isTabVisibleForMethodology('sprints', boardMethodology);
+  const groupMode: BoardGroupMode =
+    storedGroupMode === 'sprint' && !sprintGroupingAvailable ? 'phase' : storedGroupMode;
+  // `sprints` is the first page only, so a long history can push the live
+  // sprints off it (#480); read those too while their names head the lanes.
+  const liveSprints = useLiveSprints(groupMode === 'sprint' ? projectIdOrNull : null);
+  const laneSprints = useMemo(() => [...sprints, ...liveSprints], [sprints, liveSprints]);
+  const { setGroupBy } = toolbarPrefs;
+  const changeGroupBy = useCallback(
+    (mode: BoardGroupMode) => {
+      setGroupBy(mode);
+      // A one-sprint scope would leave sprint grouping with a single lane.
+      if (mode === 'sprint' && groupMode !== 'sprint') widenToAllSprints();
+    },
+    [setGroupBy, groupMode, widenToAllSprints],
+  );
   const copy = inboxCopyFor(projectDetail?.effective_methodology ?? methodology);
 
   // The task payload carries no color; the phases read (the one Settings writes
@@ -2347,6 +2381,14 @@ export function BoardView() {
     if (groupMode === 'epic') {
       return buildEpicLanes(committedTasks, epicNameById);
     }
+    // Sprint grouping (608): a client lens over the same cards, like the other
+    // two; a sprint change goes through the card, never a lane drop (ADR-0102).
+    if (groupMode === 'sprint') {
+      return buildSprintLanes(committedTasks, laneSprints, {
+        noun: iterationLabel,
+        pinEmptyActive: !selectedSprintId,
+      });
+    }
     // Assignee grouping (324): one lane per primary assignee + an Unassigned
     // lane. A pure client view over the same cards — no synthetic root/backlog
     // injection (that is phase-mode promote-target plumbing, 386).
@@ -2370,7 +2412,16 @@ export function BoardView() {
       });
     }
     return built;
-  }, [committedTasks, backlogTasks.length, groupMode, epicNameById, projectName]);
+  }, [
+    committedTasks,
+    backlogTasks.length,
+    groupMode,
+    epicNameById,
+    projectName,
+    laneSprints,
+    iterationLabel,
+    selectedSprintId,
+  ]);
 
   // Board PDF export (issue 326, ADR-0159). An off-screen `BoardPrintLayout`
   // (mounted below) is rasterized on demand; we render it from the same
@@ -2796,27 +2847,6 @@ export function BoardView() {
       // re-parent and flatten it out of `2.3` (#2947).
       const currentLaneId = laneIndex.get(task.id)?.laneId ?? ROOT_LANE_ID;
       const phaseChanged = groupMode === 'phase' && newPhaseId !== currentLaneId;
-      // Cross-lane drag under assignee (324) or epic (364) grouping: drag-to-
-      // reassign is a deferred follow-up, so a drop into a different assignee or
-      // epic lane never changes the assignee or the parent epic. A status
-      // (column) change in the same drop still applies; we append a hint
-      // pointing at the card's own control for that dimension.
-      const reassignDeferred =
-        (groupMode === 'assignee' && newPhaseId !== primaryAssigneeLaneId(task)) ||
-        (groupMode === 'epic' && newPhaseId !== epicLaneId(task));
-      // A same-status, same-phase drop is still a real move when it crosses into
-      // a different named lane (#2967) — that is the whole point of the second
-      // axis, so the no-op guard has to be evaluated on the track.
-      const trackChanged = trackKeyOf(task) !== newTrackKey;
-      if (newStatus === task.status && !phaseChanged && !trackChanged) {
-        if (reassignDeferred) {
-          const noun = groupMode === 'epic' ? 'epic' : 'assignee';
-          announce(
-            `Drag-to-reassign isn't available yet — open ${task.name} to change its ${noun}.`,
-          );
-        }
-        return;
-      }
       // Sprint view drag-to-assign (#429): dropping a card into a phase while
       // scoped to a PLANNED/ACTIVE sprint it isn't yet in assigns it to that
       // sprint. The backend auto-sets sprint_pending for an ACTIVE sprint
@@ -2826,6 +2856,36 @@ export function BoardView() {
       // Computed ahead of the WIP guard so both the immediate and the
       // deferred-confirm paths share one move definition.
       const assignSprintId = sprintAssignTarget(selectedSprint, task);
+      // Cross-lane drag under assignee (324) or epic (364) grouping: drag-to-
+      // reassign is a deferred follow-up, so a drop into a different assignee or
+      // epic lane never changes the assignee or the parent epic. A status
+      // (column) change in the same drop still applies; we append a hint
+      // pointing at the card's own control for that dimension.
+      // Sprint lanes (608) are read-only the same way: the lane dropped on never
+      // picks the sprint. Only the sprint *view* above assigns one, so a drop
+      // that lands the card in the lane it is about to join needs no hint.
+      const reassignDeferred =
+        (groupMode === 'sprint' && newPhaseId !== (assignSprintId ?? sprintLaneId(task))) ||
+        (groupMode === 'assignee' && newPhaseId !== primaryAssigneeLaneId(task)) ||
+        (groupMode === 'epic' && newPhaseId !== epicLaneId(task));
+      // A same-status, same-phase drop is still a real move when it crosses into
+      // a different named lane (#2967) — that is the whole point of the second
+      // axis, so the no-op guard has to be evaluated on the track.
+      const trackChanged = trackKeyOf(task) !== newTrackKey;
+      if (newStatus === task.status && !phaseChanged && !trackChanged) {
+        if (reassignDeferred) {
+          const noun =
+            groupMode === 'sprint'
+              ? iterationLabel.lower
+              : groupMode === 'epic'
+                ? 'epic'
+                : 'assignee';
+          announce(
+            `Drag-to-reassign isn't available yet — open ${task.name} to change its ${noun}.`,
+          );
+        }
+        return;
+      }
       const performMove = () => {
         updateStatus.mutate({
           projectId,
@@ -3299,13 +3359,11 @@ export function BoardView() {
     focused: focusedLanePhaseId === phase.id,
     onToggleFocus: toggleFocusLane,
     onMenuMove: handleMenuMove,
-    // Assignee (324) and epic (364) lanes can't host a new task (a
-    // lane id is a resource or an epic, not a WBS parent) — suppress
-    // the per-lane add button in those read-only lenses. Also
-    // suppressed board-wide when `readOnly` (closed sprint or a
-    // Viewer, #2146).
-    onAddTask:
-      !canCompose || groupMode === 'assignee' || groupMode === 'epic' ? undefined : handleAddTask,
+    // Sprint (608), assignee (324) and epic (364) lanes can't host a new
+    // task (a lane id is a sprint, resource or epic, not a WBS parent) —
+    // suppress the per-lane add button in those read-only lenses. Also
+    // suppressed board-wide when `readOnly` (closed sprint or a Viewer, #2146).
+    onAddTask: !canCompose || groupMode !== 'phase' ? undefined : handleAddTask,
     focusedCardId,
     // Search match set (when active) overrides the issue-182 dep-hover
     // dim set — see effectiveHighlightIds (issue 323).
@@ -3432,7 +3490,8 @@ export function BoardView() {
             selectedSprintId={selectedSprintId}
             onSelectSprint={setSelectedSprintId}
             groupBy={groupMode}
-            onGroupByChange={toolbarPrefs.setGroupBy}
+            onGroupByChange={changeGroupBy}
+            sprintGroupNoun={sprintGroupingAvailable ? iterationLabel.lower : undefined}
             sort={sort}
             onSortChange={setSort}
             density={density}

@@ -236,3 +236,27 @@ describe('the vocabulary lock, as rendered (#3031)', () => {
     expect(strings.some((s) => TYPE_CLAIM.test(s))).toBe(true);
   });
 });
+
+/**
+ * The duration column's noun (#3264). Ruled `Dur`, not `Est`: a row with
+ * children shows the server's rolled-up span there, not anyone's estimate. The
+ * v4 handoff bundle says `Est`; see section 8 of
+ * `docs/design/handoff/2026-08-v4-beta1-review/README.md` before changing it.
+ */
+describe('the duration column noun (#3264)', () => {
+  afterEach(cleanup);
+
+  it('heads the column "Dur", named "Duration" to assistive tech', () => {
+    const { getByRole, queryByText } = render(
+      <TaskListHeader
+        widths={WIDTHS}
+        visible={ALL_VISIBLE}
+        setWidth={vi.fn()}
+        gripReserve={0}
+        nudgeReserve={0}
+      />,
+    );
+    expect(getByRole('columnheader', { name: 'Duration' })).toHaveTextContent(/^Dur$/);
+    expect(queryByText(/^Est\b/)).toBeNull();
+  });
+});

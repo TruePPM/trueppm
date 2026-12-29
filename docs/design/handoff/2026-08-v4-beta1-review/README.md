@@ -253,9 +253,56 @@ guard are gone. Each field shows whether it landed, and the shell's status slot 
 of the last write the server acknowledged. Do not draw a Save button for a task field. See
 ADR-1716 and `packages/web/CLAUDE.md` rule 501.
 
+## 7. The indent step stays 16px on the task-name cell, not 18px on the whole cluster
+
+The handoff indents the whole leading cluster (grip, caret, nudges, WBS number, glyph, name)
+by 18px per level. The Schedule indents only the task-name cell, by 16px (`WBS_INDENT`), and
+draws one depth guide per ancestor level. Designer-audit findings S2-1 and Q5 (#3262)
+reported that a two-level plan reads as unindented.
+
+**Ruled in ADR-1746 (Proposed): keep the geometry and strengthen the channel.** The WBS
+number keeps its own column (#3055) and the structural nudges keep their own lane (#3026).
+The depth guides and the phase edge now clear 3:1 on the outline's row backgrounds. Do not
+change the step to 18px from the handoff alone. See
+[ADR-1746](../../../adr/1746-outline-indent-ladder-16px-name-cell.md).
+
+## 8. The duration column stays `Dur`, and `Add item` stays in the toolbar
+
+Designer-audit finding S2-6 (#3264) handed back two naming calls. The v4 bundle heads the
+column as an estimate with a Σ rollup, and removes the toolbar's insert button.
+
+### (a) `Dur`, not `Est`
+
+The test was what the value in the column is. It is not one thing:
+
+| Row | What the cell shows | Who produced it |
+|---|---|---|
+| Leaf work | stored `duration` | the author, but also a drag of the finish edge (the server derives it from `planned_finish`), an import, or the default a bulk create stores (`duration_is_placeholder`) |
+| Row with children | Σ and stored `duration` | the server: recalculation overwrites it with the working-day span of the rolled-up window (#3530) |
+| Milestone | `0d` | the server, which holds a milestone at zero |
+
+The author's own estimate for a row with children is parked in `own_estimate` (ADR-0844) and
+is *not* what the column shows, so `Est` would name a number that is absent. `Est` also sits
+badly beside two other estimates in the product: the three-point PERT durations on the
+Estimates tab, and story-point estimates.
+
+**Ruled: keep `Dur` (full name "Duration") on the Schedule outline, the Grid and the
+drawer.** The unit suffix from #2975 (`d`/`h`) says how the number is measured, not who
+wrote it. The one label that disagreed, the screen-reader name of a Σ cell on the Schedule
+("Estimate: …"), now reads "Duration: …". Do not rename the column from the handoff alone.
+`rowVocabularyLock.test.tsx` pins it.
+
+### (b) `Add item` stays in the toolbar
+
+The bundle removes the button because `⏎` and the row's `+` cover it. Neither is a good
+touch route: there is no `⏎` without a keyboard, and the row `+` is a 44px target that
+competes with the row itself (#3029). **Ruled: keep the button.** The how-to bar's third
+line taught the row controls as the only way to insert, so it now names `+ Item` next to
+"insert". The button's label is unchanged.
+
 ## If you are writing a spec from the v4 handoff
 
-Cite this file. The five corrections above are invisible to the bundle, invisible to
+Cite this file. The corrections above are invisible to the bundle, invisible to
 CI, and — for items 1 and 3 — invisible to any test of the control being changed, which
 is exactly why they are written down here rather than left in a comment.
 

@@ -8,7 +8,12 @@ import type { Task } from '@/types';
 import { MobileUnscheduled } from './MobileUnscheduled';
 import type { Unscheduled } from './useUnscheduled';
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const { get, post, demo } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  demo: { isDemoReadOnly: false },
+}));
+vi.mock('@/hooks/useDemoMode', () => ({ useDemoMode: () => demo }));
 vi.mock('@/api/client', () => ({ apiClient: { get, post, patch: vi.fn() } }));
 
 const tasks = [
@@ -49,7 +54,7 @@ function split(placeable: number, unlinked: number): Unscheduled {
 let answer: Unscheduled;
 
 const onOpenTask = vi.fn();
-function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
+function mount(over: { canEdit?: boolean; canLink?: boolean; tasks?: Task[] } = {}) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -59,6 +64,7 @@ function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
           projectId="p"
           tasks={tasks}
           sprints={[]}
+          links={[]}
           canEdit
           canLink
           onOpenTask={onOpenTask}
@@ -71,6 +77,7 @@ function mount(over: { canEdit?: boolean; canLink?: boolean } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  demo.isDemoReadOnly = false;
   answer = split(1, 1);
   get.mockImplementation((url: string) =>
     Promise.resolve({ data: url.endsWith('/unscheduled/') ? answer : { id: 'p' } }),
@@ -136,4 +143,103 @@ it('drops the Backlog line with the cards when both counts are zero', async () =
   mount();
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   expect(screen.queryByText(/Backlog/)).toBeNull();
+});
+
+it('places every datable row by dependencies, and no other, with one Idempotency-Key', async () => {
+  post.mockResolvedValue({
+    data: {
+      placement: {
+        floor_date: '2027-01-04',
+        unlinked: 'leave',
+        placed: [],
+        left_undated: [{ id: 'u1', name: 'Signage order', planned_start: null }],
+        unplaceable: [],
+        recalculation_enqueued: false,
+      },
+    },
+  });
+  mount();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Place 2 tasks by dependencies…' }),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Place 2 tasks' }));
+  expect(post).toHaveBeenCalledTimes(1);
+  const [url, body, config] = post.mock.calls[0] as [
+    string,
+    { place_by_dependencies: { task_ids: string[]; unlinked: string } },
+    { headers: Record<string, string> },
+  ];
+  expect(url).toBe('/projects/p/tasks/bulk/');
+  // `pred` is dated already: neither bucket names it.
+  expect(body.place_by_dependencies.task_ids).toEqual(['p1', 'u1']);
+  expect(body.place_by_dependencies.unlinked).toBe('leave');
+  expect(config.headers['Idempotency-Key']).toBeTruthy();
+  expect(await screen.findByText(/1 task left undated/)).toBeVisible();
+});
+
+it('sends the first 500 of 501 datable rows and says how to reach the rest', async () => {
+  const many = Array.from({ length: 501 }, (_, i) => ({
+    id: `n${i}`,
+    wbs: `${i + 1}`,
+    name: `Task ${i}`,
+    status: 'NOT_STARTED',
+  })) as Task[];
+  answer = split(0, 1);
+  answer.counts.unlinked = many.length;
+  answer.unlinked_ids = many.map((t) => t.id);
+  post.mockResolvedValue({ data: {} });
+  mount({ tasks: many });
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Place 500 tasks by dependencies…' }),
+  );
+  expect(screen.getByText(/still\s+count toward the next 500/)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Place 500 tasks' }));
+  const [, body] = post.mock.calls[0] as [
+    string,
+    { place_by_dependencies: { task_ids: string[] } },
+  ];
+  expect(body.place_by_dependencies.task_ids).toEqual(many.slice(0, 500).map((t) => t.id));
+});
+
+it('offers no placement to a reader who cannot edit', async () => {
+  mount({ canEdit: false });
+  await screen.findByRole('button', { name: 'Not linked, 1 task' });
+  expect(screen.queryByRole('button', { name: /by dependencies/ })).toBeNull();
+});
+
+it('opens nothing and writes nothing when offline at press time', async () => {
+  mount();
+  const button = await screen.findByRole('button', { name: 'Place 2 tasks by dependencies…' });
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await userEvent.click(button);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+  online.mockRestore();
+});
+
+it('starts as one collapsed line in the read-only demo and opens on tap (#4069)', async () => {
+  demo.isDemoReadOnly = true;
+  mount({ canEdit: false });
+  const toggle = await screen.findByRole('button', { name: 'Unscheduled, 2 tasks' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: /^Not linked/ })).not.toBeInTheDocument();
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Not linked, 1 task' })).toBeInTheDocument();
+  await userEvent.click(toggle);
+  expect(screen.queryByRole('button', { name: /^Not linked/ })).not.toBeInTheDocument();
+});
+
+it('renders no line in the demo when nothing is unscheduled', async () => {
+  demo.isDemoReadOnly = true;
+  answer = split(0, 0);
+  mount({ canEdit: false });
+  await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  expect(screen.queryByRole('button', { name: /^Unscheduled/ })).not.toBeInTheDocument();
+});
+
+it('keeps the cards open, with no extra line, on a normal install', async () => {
+  mount();
+  expect(await screen.findByRole('button', { name: 'Not linked, 1 task' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Unscheduled/ })).not.toBeInTheDocument();
 });

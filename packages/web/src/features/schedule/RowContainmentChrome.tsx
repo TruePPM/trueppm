@@ -11,9 +11,11 @@ import { outlineGuideX } from './outlineDrag';
  * already carried by `aria-level`, the WBS number, the fold caret and its
  * `N inside` / `N hidden` count. These add a visual channel for a sighted user
  * scanning quickly; neither is the only carrier of any fact, which is why both
- * are `aria-hidden` and why the guides may sit below the 3:1 non-text contrast
- * floor without failing WCAG 1.4.11 (that floor governs marks that convey
- * information on their own).
+ * are `aria-hidden`. WCAG 1.4.11 does not require 3:1 of a redundant mark, but
+ * both clear it anyway (#3262): the guides are the only *drawn* depth cue on a
+ * 16px name-cell-only ladder, so a guide too faint to see reads as an
+ * unindented plan. `RowContainmentContrast.test.tsx` pins the ratio against the
+ * tokens on every row background the marks sit on.
  */
 
 /**
@@ -51,7 +53,7 @@ export function DepthGuides({ level }: { level: number }) {
         <span
           key={d}
           data-depth={d}
-          className="absolute top-0 bottom-0 w-px bg-neutral-border/60"
+          className="absolute top-0 bottom-0 w-px bg-neutral-text-disabled/80"
           style={{ left: guideX(d) }}
         />
       ))}
@@ -74,7 +76,7 @@ export function PhaseBandEdge({ level }: { level: number }) {
     <span
       aria-hidden="true"
       data-testid="phase-band-edge"
-      className="pointer-events-none absolute top-0 bottom-0 w-[2px] rounded-full bg-brand-primary/70"
+      className="pointer-events-none absolute top-0 bottom-0 w-[2px] rounded-full bg-brand-primary/80"
       style={{ left: guideX(level) }}
     />
   );

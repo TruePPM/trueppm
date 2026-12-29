@@ -1,7 +1,7 @@
 import { ROW_VOCABULARY } from '../rowVocabulary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ApiSprint, DeliveryMode, Task, TaskStatus } from '@/types';
+import type { ApiSprint, DeliveryMode, Task, TaskLink, TaskStatus } from '@/types';
 import { rowModeSpeech, type RowMode } from '../deliveryModePresentation';
 import { ModeChip, ModeFootLine } from '../RowModeIndicators';
 import { useScheduleStore } from '@/stores/scheduleStore';
@@ -57,6 +57,8 @@ export interface MobileScheduleProps {
   isLoading: boolean;
   error: Error | null;
   sprints?: ApiSprint[];
+  /** Dependencies, for the tray's placement action (#2991). */
+  links?: TaskLink[];
   /** Whether this role may link tasks. */
   canLink?: boolean;
   /** Opens the desktop-shared "add task" form (mounted by ScheduleView). */
@@ -121,6 +123,7 @@ export function MobileSchedule({
   rowModes,
   defaultMode,
   sprints = [],
+  links = [],
   canLink = false,
 }: MobileScheduleProps) {
   const queryClient = useQueryClient();
@@ -333,6 +336,7 @@ export function MobileSchedule({
           projectId={projectId}
           tasks={tasks}
           sprints={sprints}
+          links={links}
           canEdit={!readOnly}
           canLink={canLink}
           onOpenTask={setSelectedTaskId}

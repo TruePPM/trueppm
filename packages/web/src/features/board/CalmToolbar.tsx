@@ -21,6 +21,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useMemo,
 } from 'react';
 import {
   DensityComfortableIcon,
@@ -296,6 +297,11 @@ export interface CalmToolbarProps {
   // useBoardToolbarPrefs; team grouping is a deferred follow-up.
   groupBy: BoardGroupMode;
   onGroupByChange: (g: BoardGroupMode) => void;
+  /**
+   * The project's lowercase iteration noun. Offers "By sprint" grouping when set;
+   * absent where the methodology hides sprints.
+   */
+  sprintGroupNoun?: string;
   // Sort
   sort: BoardSortKey;
   onSortChange: (s: BoardSortKey) => void;
@@ -374,7 +380,7 @@ const EVM_LABELS: Record<EvmMode, string> = {
   both: 'Both',
 };
 
-const GROUP_LABELS: Record<BoardGroupMode, string> = {
+const GROUP_LABELS: Record<Exclude<BoardGroupMode, 'sprint'>, string> = {
   phase: 'Phase',
   assignee: 'By assignee',
   epic: 'By epic',
@@ -481,11 +487,14 @@ function ChipRadioGroup<K extends string>({
 
 // Option arrays for each chip ------------------------------------------------
 
-const GROUP_OPTIONS = [
-  { value: 'phase' as BoardGroupMode, label: 'Phase' },
-  { value: 'assignee' as BoardGroupMode, label: 'By assignee' },
-  { value: 'epic' as BoardGroupMode, label: 'By epic' },
-] as const;
+function groupOptions(sprintNoun: string | undefined) {
+  return [
+    { value: 'phase' as BoardGroupMode, label: GROUP_LABELS.phase },
+    ...(sprintNoun ? [{ value: 'sprint' as BoardGroupMode, label: `By ${sprintNoun}` }] : []),
+    { value: 'assignee' as BoardGroupMode, label: GROUP_LABELS.assignee },
+    { value: 'epic' as BoardGroupMode, label: GROUP_LABELS.epic },
+  ];
+}
 
 const SORT_OPTIONS = [
   { value: 'priority' as BoardSortKey, label: 'Priority' },
@@ -543,6 +552,11 @@ export function CalmToolbar(props: CalmToolbarProps) {
   const copy = useInboxCopy();
   const [openChip, setOpenChip] = useState<'group' | 'sort' | 'density' | 'more' | null>(null);
   const toggle = (chip: typeof openChip) => setOpenChip((prev) => (prev === chip ? null : chip));
+  // Memoized: ChipRadioGroup re-seats its roving tab stop when `options` changes.
+  const sprintAwareGroupOptions = useMemo(
+    () => groupOptions(props.sprintGroupNoun),
+    [props.sprintGroupNoun],
+  );
   const moreRef = useRef<HTMLButtonElement>(null);
   // An overlay opened from More must not leave the popover's Escape listener live
   // under it. Focus the chip first so the overlay records a mounted opener.
@@ -616,14 +630,18 @@ export function CalmToolbar(props: CalmToolbarProps) {
       {/* Primary chips */}
       <ToolbarChip
         label="Group"
-        value={GROUP_LABELS[props.groupBy]}
+        value={
+          props.groupBy === 'sprint'
+            ? `By ${props.sprintGroupNoun ?? 'sprint'}`
+            : GROUP_LABELS[props.groupBy]
+        }
         ariaLabel="Group lanes by"
         isOpen={openChip === 'group'}
         onToggle={() => toggle('group')}
       >
         <ChipRadioGroup
           ariaLabel="Group lanes by"
-          options={GROUP_OPTIONS}
+          options={sprintAwareGroupOptions}
           selected={props.groupBy}
           onChange={(key) => {
             props.onGroupByChange(key);

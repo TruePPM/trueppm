@@ -361,9 +361,9 @@ function durationCell(page: Page, name: string) {
     .getByRole('row')
     .filter({ hasText: name })
     .first()
-    // Two labels for one column: an editable row says "Duration: …", a summary
-    // row's rolled-up estimate says "Estimate: … Not editable here."
-    .getByRole('gridcell', { name: /^(Duration|Estimate):/ });
+    // Both kinds of row lead with "Duration: …"; a summary row's rolled-up one
+    // goes on to say "Not editable here."
+    .getByRole('gridcell', { name: /^Duration:/ });
 }
 
 async function clickRowName(page: Page, name: string) {

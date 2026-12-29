@@ -29,6 +29,11 @@ export interface BoardSprintScope {
   selectedSprintName: string | undefined;
   setSelectedSprintId: (id: string | null) => void;
   /**
+   * Drop the sprint scope for this visit only — the user's remembered choice is
+   * left as it was, so a change of grouping does not rewrite it.
+   */
+  widenToAllSprints: () => void;
+  /**
    * A COMPLETED sprint board is a retrospective read: drag-to-assign is disabled
    * board-wide so a card move never back-dates scope into a closed sprint.
    *
@@ -56,13 +61,18 @@ export interface BoardSprintScopeOptions {
    * not become one.
    */
   defaultInUrl?: boolean;
+  /**
+   * False while the board is grouped by sprint: seeding the active sprint would
+   * scope the board to the one lane, hiding the other sprints and "No sprint".
+   */
+  seedDefault?: boolean;
 }
 
 export function useBoardSprintScope(
   projectId: string,
   searchParams: URLSearchParams,
   setSearchParams: SetURLSearchParams,
-  { defaultInUrl = true }: BoardSprintScopeOptions = {},
+  { defaultInUrl = true, seedDefault = true }: BoardSprintScopeOptions = {},
 ): BoardSprintScope {
   const projectIdOrNull = projectId || null;
   const projectIdOrUndefined = projectId || undefined;
@@ -139,6 +149,7 @@ export function useBoardSprintScope(
     }
     if (sprints.length === 0) return; // wait for sprints to load before deciding
     seededDefaultRef.current = true;
+    if (!seedDefault) return;
     const def = defaultSprint.resolveDefault(sprints);
     if (def) {
       setSearchParams(
@@ -150,7 +161,13 @@ export function useBoardSprintScope(
         { replace: true },
       );
     }
-  }, [defaultInUrl, projectId, defaultSprint, sprints, searchParams, setSearchParams]);
+  }, [defaultInUrl, seedDefault, projectId, defaultSprint, sprints, searchParams, setSearchParams]);
+
+  const widenToAllSprints = useCallback(() => {
+    seededDefaultRef.current = true;
+    setAllTasksFor(projectId);
+    setSearchParam(setSearchParams, 'sprint', null);
+  }, [projectId, setSearchParams]);
 
   return {
     sprints,
@@ -159,6 +176,7 @@ export function useBoardSprintScope(
     selectedSprint,
     selectedSprintName: selectedSprint?.name,
     setSelectedSprintId,
+    widenToAllSprints,
     sprintClosed: selectedSprint?.state === 'COMPLETED',
     sprintStateUnknown,
   };

@@ -129,6 +129,23 @@ describe('PlaceByDependenciesSection', () => {
     );
   });
 
+  it('writes nothing when the connection drops before the press', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    render(
+      <PlaceByDependenciesSection
+        projectId="p1"
+        tasks={[A, C, D]}
+        links={LINKS}
+        userId={7}
+        sharedLogin={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 tasks' }));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('offline');
+    online.mockRestore();
+  });
+
   it('neither reads nor writes the preference on a shared login', () => {
     window.localStorage.setItem('trueppm.schedule.placeUnlinked.7.p1', 'start_on_floor');
     render(

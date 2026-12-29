@@ -1340,12 +1340,12 @@ describe('TaskListRow — the Σ cell (#2951)', () => {
 
   const container: Task = { ...baseTask, canEdit: true, isSummary: true, duration: 19 };
 
-  it('marks a rolled-up estimate rather than offering to edit it', () => {
+  it('marks a rolled-up duration rather than offering to edit it', () => {
     // The editable cell was offering a write the API refuses
     // (`phase_estimate_rollup_locked`) — a control that appears to override a
     // server-enforced rollup is a lie with a spinner.
     renderHarness({ task: container });
-    const cell = screen.getByRole('gridcell', { name: /Estimate: 19 days/ });
+    const cell = screen.getByRole('gridcell', { name: /Duration: 19 days, rolled up/ });
     expect(cell).toHaveTextContent('Σ');
     expect(cell).toHaveTextContent('19d');
   });
@@ -1381,7 +1381,7 @@ describe('TaskListRow — the Σ cell (#2951)', () => {
 
   it('leaves a leaf task editable', () => {
     renderHarness({ task: { ...baseTask, canEdit: true } });
-    expect(screen.queryByRole('gridcell', { name: /Estimate:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('gridcell', { name: /rolled up from/ })).not.toBeInTheDocument();
   });
 });
 

@@ -180,6 +180,7 @@ vi.mock('@/hooks/useMyTasksFilter', () => ({
 }));
 
 let mockIterationLabel: string | undefined = undefined;
+let mockMethodology: string | undefined = undefined;
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
     data: {
@@ -187,6 +188,7 @@ vi.mock('@/hooks/useProject', () => ({
       name: 'Test Project',
       agile_features: false,
       effective_iteration_label: mockIterationLabel,
+      effective_methodology: mockMethodology,
     },
     isLoading: false,
   }),
@@ -284,6 +286,7 @@ let mockSprints: { id: string; name: string; state: string; goal: string }[] = [
 vi.mock('@/hooks/useSprints', () => ({
   useSprintBurndown: () => ({ data: undefined, isLoading: true, isError: false }),
   useSprints: () => ({ sprints: mockSprints, isLoading: false }),
+  useLiveSprints: () => [],
   useActiveSprint: () => ({ sprint: null, isLoading: false }),
   useProjectVelocity: () => ({ data: undefined, isLoading: false }),
   // FlowAnalyticsPanel (collapsed by default) calls this on every render (#1188);
@@ -3007,7 +3010,7 @@ describe('empty-state create affordance', () => {
       expect(screen.queryByText(/Nothing assigned to you/)).toBeNull();
     });
 
-    it('points at the backlog when the user\'s only tasks are in it', () => {
+    it("points at the backlog when the user's only tasks are in it", () => {
       mockTasks = FIXTURE_TASKS.map((t) =>
         t.name === 'Backend Implementation'
           ? { ...t, status: 'BACKLOG' as const, assignees: t.assignees }
@@ -3016,9 +3019,7 @@ describe('empty-state create affordance', () => {
             : t,
       );
       renderBoardAt('/board');
-      expect(
-        screen.getByText('Your task in this project is in the backlog.'),
-      ).toBeInTheDocument();
+      expect(screen.getByText('Your task in this project is in the backlog.')).toBeInTheDocument();
     });
 
     it('keeps "none assigned" when the user has no task anywhere in the project', () => {
@@ -4051,5 +4052,82 @@ describe('backlog "File under…" (#2952)', () => {
     // menu whose every item the server would refuse.
     expect(screen.getByText('Polish onboarding copy')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Actions for Polish onboarding copy' })).toBeNull();
+  });
+});
+
+// -------------------------------------------------------------------------
+// Sprint swimlanes (issue 608)
+// -------------------------------------------------------------------------
+describe('sprint grouping (608)', () => {
+  const STORAGE = 'trueppm.board.toolbarPrefs.v1';
+  const SPRINTS = [
+    { id: 's-plan', name: 'Sprint 2', state: 'PLANNED', start_date: '2026-02-01', goal: '' },
+    { id: 's-act', name: 'Sprint 1', state: 'ACTIVE', start_date: '2026-01-01', goal: '' },
+  ];
+  const sprintTasks = () =>
+    FIXTURE_TASKS.map((t) => ({
+      ...t,
+      sprintId: t.isSummary ? undefined : t.id === 't2' ? 's-act' : t.id === 't3' ? 's-plan' : null,
+    }));
+  const laneNames = () =>
+    screen.getAllByRole('group', { name: /swimlane/ }).map((el) => el.getAttribute('aria-label'));
+
+  beforeEach(() => {
+    reset2459();
+    localStorage.clear();
+    mockSprints = SPRINTS;
+    mockTasks = sprintTasks();
+  });
+  afterEach(() => {
+    localStorage.clear();
+    mockSprints = [];
+    mockMethodology = undefined;
+    mockIterationLabel = undefined;
+  });
+
+  it('widens a sprint-scoped board and pins the marked active lane, No sprint last', async () => {
+    const user = userEvent.setup();
+    renderBoardAt('/board?sprint=s-plan');
+    await user.click(screen.getByRole('button', { name: 'Group lanes by' }));
+    await user.click(screen.getByRole('radio', { name: 'By sprint' }));
+
+    expect(laneNames()).toEqual([
+      'Sprint 1 swimlane, active',
+      'Sprint 2 swimlane',
+      'No sprint swimlane',
+    ]);
+    expect(screen.queryByRole('button', { name: /Add task to/ })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(STORAGE) ?? '{}')).toMatchObject({ groupBy: 'sprint' });
+  });
+
+  it('never reassigns the sprint on a cross-lane drop, and says where to change it', () => {
+    localStorage.setItem(STORAGE, JSON.stringify({ groupBy: 'sprint' }));
+    renderBoardAt('/board');
+
+    dragStart('t2');
+    dragEnd('t2', 's-plan:COMPLETE'); // t2 is already COMPLETE
+    for (const [body] of updateMutate.mock.calls) expect(body).not.toHaveProperty('sprintId');
+    expect(
+      screen.getByText(/Drag-to-reassign isn't available yet — open .* to change its sprint\./),
+    ).toBeInTheDocument();
+  });
+
+  it('shows one lane when the URL scopes the board, with no empty active lane', () => {
+    localStorage.setItem(STORAGE, JSON.stringify({ groupBy: 'sprint' }));
+    renderBoardAt('/board?sprint=s-plan');
+    expect(laneNames()).toEqual(['Sprint 2 swimlane']);
+  });
+
+  it('is withheld on a waterfall project, keeping the stored preference', async () => {
+    const user = userEvent.setup();
+    mockMethodology = 'WATERFALL';
+    localStorage.setItem(STORAGE, JSON.stringify({ groupBy: 'sprint' }));
+    renderBoardAt('/board');
+
+    expect(screen.queryByRole('group', { name: 'No sprint swimlane' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Group lanes by' }));
+    expect(screen.queryByRole('radio', { name: 'By sprint' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Phase' })).toBeChecked();
+    expect(JSON.parse(localStorage.getItem(STORAGE) ?? '{}')).toMatchObject({ groupBy: 'sprint' });
   });
 });

@@ -314,7 +314,44 @@ test.describe('Demo landing — tray and framing (#4050 A3/A4)', () => {
     await expect(page.getByRole('group', { name: 'Not linked, 1 task' })).toBeVisible();
     await expect(page.getByRole('region', { name: /^Not linked/ })).toHaveCount(0);
   });
+});
 
+test.describe('Demo landing — phone unscheduled line (#4069)', () => {
+  async function phone(
+    page: import('@playwright/test').Page,
+    { demo = true, unlinked = ['demo-tk4'] }: { demo?: boolean; unlinked?: string[] } = {},
+  ) {
+    await landing(page, demo);
+    await setupUnscheduled(page, () => unscheduledAnswer({ unlinked_ids: unlinked }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(URL);
+    await expect(page.getByRole('button', { name: /^Performance tuning, / })).toBeVisible();
+  }
+
+  test('starts as one 48px line and opens the cards on tap', async ({ page }) => {
+    await phone(page);
+    const line = page.getByRole('button', { name: 'Unscheduled, 1 task' });
+    await expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect((await line.boundingBox())?.height).toBe(48);
+    const card = page.getByRole('button', { name: 'Not linked, 1 task' });
+    await expect(card).toBeHidden();
+    await line.click();
+    await expect(card).toBeVisible();
+  });
+
+  test('draws no line when nothing is unscheduled', async ({ page }) => {
+    const answered = page.waitForResponse((r) => r.url().includes('/unscheduled/'));
+    await phone(page, { unlinked: [] });
+    await answered;
+    await expect(page.getByRole('status', { name: 'Loading unscheduled counts' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Unscheduled/ })).toHaveCount(0);
+  });
+
+  test('a normal install keeps the cards open', async ({ page }) => {
+    await phone(page, { demo: false });
+    await expect(page.getByRole('button', { name: 'Not linked, 1 task' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Unscheduled/ })).toHaveCount(0);
+  });
 });
 
 test.describe('Demo landing — negative control: a normal install is unchanged', () => {
