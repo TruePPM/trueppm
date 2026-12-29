@@ -16,6 +16,7 @@ import {
   type PublicStatusUpdate,
   type StatusUpdateShareErrorKind,
 } from './statusUpdateShareApi';
+import { StatusSharePhases } from './StatusSharePhases';
 import { useNoReferrer } from './useNoReferrer';
 
 /** Wide enough for the desktop frame: the narrative shows in full. */
@@ -199,6 +200,7 @@ function ShareBody({ data }: { data: PublicStatusUpdate }) {
               ? fmtUtcMedium(data.forecast.baseline_finish)
               : 'not computable (no baseline is set)'}
           </p>
+          {data.phases && <StatusSharePhases phases={data.phases} />}
           {data.milestones && data.milestones.length > 0 && (
             <div>
               <h4 className="text-xs text-p1-text-2">Milestones</h4>

@@ -71,6 +71,8 @@ function ShareLinkRow({ link, projectId }: { link: ShareLink; projectId: string 
               <>
                 {link.showCost ? 'cost shown' : 'cost hidden'}
                 {' · '}
+                {link.showPhases ? 'phases shown' : 'phases hidden'}
+                {' · '}
               </>
             ) : null}
             {/* Schedule-only reveal (#2532) — a board link has no milestone lane. */}

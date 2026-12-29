@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -155,6 +155,53 @@ describe('StatusUpdatesSection', () => {
       expect(await screen.findByTestId('status-update-share-cost')).toHaveTextContent(after);
     },
   );
+
+  const PHASE = {
+    task_id: 'p1',
+    short_id: 'T-2',
+    name: 'Design',
+    cpm_start: '2026-11-01',
+    cpm_finish: '2026-11-20',
+    cpm_finish_at_day_start: false,
+  };
+  const withPhases = (phases?: (typeof PHASE)[]) => ({
+    ...UPDATE,
+    snapshot: { ...UPDATE.snapshot, phases },
+  });
+
+  it('names the phases before a link publishes them, off by default (#5610)', async () => {
+    h.list = [withPhases([PHASE, { ...PHASE, task_id: 'p2', name: 'Build' }])];
+    h.post.mockResolvedValue({
+      data: { id: 'l1', share_path: '/share/status-update/t', expires_at: null, show_cost: false },
+    });
+    renderSection();
+    await userEvent.click(await screen.findByTestId('status-update-row'));
+    await userEvent.click(screen.getByTestId('status-update-share'));
+    const form = screen.getByTestId('status-update-share-form');
+    const box = within(form).getByRole('checkbox', { name: 'Show phases' });
+    expect(box).not.toBeChecked();
+    expect(screen.queryByTestId('status-update-share-phases')).toBeNull();
+    await userEvent.click(box);
+    expect(screen.getByTestId('status-update-share-phases')).toHaveTextContent(
+      'The page will show 2 phases with their dates and slip against the commitment: Design, Build.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Create link' }));
+    await screen.findByTestId('status-update-share-reveal');
+    expect(h.post.mock.calls[0][1]).toMatchObject({ show_phases: true });
+  });
+
+  it.each([
+    [undefined, 'Phases were not recorded with this update. Post a new update to share them.'],
+    [[], 'This update has no phases.'],
+  ])('offers no Show phases checkbox when there are none (%j)', async (phases, copy) => {
+    h.list = [withPhases(phases)];
+    renderSection();
+    await userEvent.click(await screen.findByTestId('status-update-row'));
+    await userEvent.click(screen.getByTestId('status-update-share'));
+    expect(screen.queryByRole('checkbox', { name: 'Show phases' })).toBeNull();
+    // Once beside the PDF buttons and once in the link form.
+    expect(screen.getAllByText(copy)).toHaveLength(2);
+  });
 
   it('a failed post keeps the call and narrative as a draft and names the update', async () => {
     h.list = [UPDATE];

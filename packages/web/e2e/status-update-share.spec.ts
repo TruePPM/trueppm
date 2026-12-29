@@ -49,6 +49,8 @@ const SHARE = {
   show_milestone_dates: true,
   show_risks: false,
   show_decisions: false,
+  show_phases: false,
+  phases: null,
 };
 
 test.describe('Public status update share', () => {
@@ -77,11 +79,62 @@ test.describe('Public status update share', () => {
     await expect(page.getByTestId('share-milestones')).toContainText('Beta');
     await expect(page.getByTestId('share-frozen-note')).toContainText('frozen when update 4');
     await expect(page.getByTestId('share-cost')).toHaveCount(0);
+    await expect(page.getByTestId('share-phases')).toHaveCount(0);
     // No app chrome and no way into the workspace.
     await expect(page.locator('a')).toHaveCount(0);
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expectNoA11yViolationsBothThemes(page, testInfo);
     expect(authed).toEqual([]);
+  });
+
+  test('a link that opted in draws each phase with its slip (#5610)', async ({
+    page,
+  }, testInfo) => {
+    await setupCatchAll(page);
+    const design = {
+      name: 'Design',
+      cpm_start: '2027-03-03',
+      cpm_finish: '2027-04-18',
+      baseline_start: '2027-03-03',
+      baseline_finish: '2027-04-11',
+      variance_days: 5,
+      variance_reason: null,
+    };
+    const phases = {
+      state: 'captured',
+      truncated: false,
+      items: [
+        design,
+        {
+          ...design,
+          name: 'Build',
+          cpm_start: '2027-04-21',
+          cpm_finish: '2027-07-30',
+          baseline_start: null,
+          baseline_finish: null,
+          variance_days: null,
+          variance_reason: 'not_in_baseline',
+        },
+      ],
+    };
+    await page.route(SHARE_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...SHARE, show_phases: true, phases }),
+      }),
+    );
+    await page.goto('/share/status-update/tok123');
+    const section = page.getByTestId('share-phases');
+    await expect(section.getByRole('listitem').first()).toContainText('+5d late');
+    await expect(section.getByRole('listitem').last()).toContainText('Not in the commitment');
+    await expect(section.getByTestId('share-phase-plan-bar')).toHaveCount(2);
+    await expect(section.getByTestId('share-phase-plan-bar').first()).toBeVisible();
+    await expect(section.getByTestId('share-phase-commitment-bar')).toHaveCount(1);
+    await expectNoA11yViolationsBothThemes(page, testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(section.getByTestId('share-phase-plan-bar').first()).toBeVisible();
+    await expect(section.getByRole('listitem').first()).toContainText('commitment');
   });
 
   test('a link that shows cost prints rounded project totals (#4810)', async ({

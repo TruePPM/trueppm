@@ -2609,6 +2609,11 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         ``snapshot`` holds the facts the server froze at posting (P50, P80, CPM finish,
         milestones, risks, decisions), each figure with its ``as_of`` and ``definition``.
+        ``snapshot.phases`` lists the root-level phases with their dates, the baseline's
+        dates and ``variance_days`` (signed working days, positive is later;
+        ``variance_reason`` says why there is none). An update posted before phases were
+        recorded has no ``phases`` key, and the baseline fields are absent if you may not
+        read baselines. ``phases_truncated: true`` means only the first 50 were kept.
         They describe the plan then, not now; ``live_diff`` lists only the figures that
         have moved since, with today's value. A figure with no ``value`` has a ``reason``.
         ``decisions_withheld: true`` means decisions exist that you may not read, not that

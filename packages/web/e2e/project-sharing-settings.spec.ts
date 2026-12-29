@@ -169,6 +169,7 @@ test.describe('Project Settings → Sharing (#283 / #1486)', () => {
       status_update_seq: 3,
       show_risks: false,
       show_decisions: false,
+      show_phases: true,
       show_cost: true,
       expires_at: '2099-01-01T00:00:00Z',
     };
@@ -200,6 +201,7 @@ test.describe('Project Settings → Sharing (#283 / #1486)', () => {
     );
     await expect(sharing.getByText(/update 3/)).toBeVisible();
     await expect(sharing.getByText(/cost shown/)).toBeVisible();
+    await expect(sharing.getByText(/phases shown/)).toBeVisible();
     await sharing.getByRole('button', { name: 'Revoke', exact: true }).click();
     await sharing.getByRole('button', { name: 'Confirm' }).click();
     await expect(sharing.getByText(/No share links yet/i)).toBeVisible();

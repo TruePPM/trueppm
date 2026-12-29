@@ -1817,6 +1817,23 @@ export interface StatusUpdateMilestone {
   variance_days: number | null
 }
 
+/** A frozen root-level phase (#5610). Updates posted before capture have no `phases` key. */
+export interface StatusUpdatePhase {
+  task_id: string
+  short_id: string | null
+  name: string
+  cpm_start: string | null
+  cpm_finish: string | null
+  cpm_finish_at_day_start: boolean | null
+  // The baseline fields are stripped for an agent with no Baselines access.
+  baseline_start?: string | null
+  baseline_finish?: string | null
+  baseline_finish_at_day_start?: boolean | null
+  /** Signed working days; positive is later than the baseline. */
+  variance_days?: number | null
+  variance_reason?: 'no_baseline' | 'not_in_baseline' | 'no_cpm_finish' | null
+}
+
 export interface StatusUpdateRisk {
   risk_id: string
   short_id: string | null
@@ -1845,6 +1862,8 @@ export interface StatusUpdateSnapshot {
   }
   milestones: StatusUpdateMilestone[]
   milestones_truncated: boolean
+  phases?: StatusUpdatePhase[]
+  phases_truncated?: boolean
   counts: {
     completed_since_previous: StatusUpdateMetric<number | null>
     slipped_since_previous: StatusUpdateMetric<number | null>

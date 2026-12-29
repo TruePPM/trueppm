@@ -436,6 +436,7 @@ test.describe('shell v2 role homes: content and states', () => {
     status_update: null,
     show_risks: false,
     show_decisions: false,
+    show_phases: false,
     created_by: 7,
     created_by_name: 'Casey',
     created_at: '2026-11-01T10:00:00Z',

@@ -78,7 +78,7 @@ update's frozen snapshot, never the live plan:
 - P80, P50, the commitment (the active baseline's finish) and the CPM finish, with
   the CPM finish's variance against the commitment;
 - what was completed and what slipped since the previous update;
-- the phases, only when the download asks for them (`?phases=true`): each one's bar for
+- the phases, only when you tick **Show phases** beside the PDF buttons: each one's bar for
   the plan and for the commitment, its CPM finish and its slip in working days (up to six),
   then a count of the rest;
 - the milestones with their variance (up to six), then a count of the rest;
@@ -86,6 +86,12 @@ update's frozen snapshot, never the live plan:
   the rest;
 - a footer that says the facts were frozen when the update was posted, and that
   defines P80 and the CPM finish.
+
+**Show phases** is off each time you open an update, and it applies to the download
+only, not to share links (the API parameter is `?phases=true`). An update posted before
+phases were recorded shows no checkbox, only a line telling you to post a new update; one
+whose plan had no phases says so. A phase is a top-level row with work under it, so a
+plan kept under a single root row prints one bar.
 
 The narrative always prints in full, on one page, on both sizes. When a long
 narrative needs the room, the lists give way first: milestone rows, then decisions
@@ -101,7 +107,7 @@ printed, because its footer would be untrue.
 
 **Export** in the project header offers a one-page **Project summary** on Letter or A4. Every project member can use it. It shows in the current interface on screens 1024 pixels wide or more, and in the new one from 768 pixels. It is not in the phone layout.
 
-- When the project has a posted update, the file is the latest update's PDF, described above.
+- When the project has a posted update, the file is the latest update's PDF, described above, without phases.
 - When it has none, the server draws the same page from the live plan: the computed health, P50 and P80, the milestones and the top risks. It is titled "Project summary", says that no status update has been posted, and prints when the facts were read. Exporting never posts an update.
 
 If the latest update no longer matches its record, the export is refused. It does not fall back to the live plan, which would hide the problem.
@@ -112,6 +118,13 @@ A Project Manager or above can select a row and choose **Share link**: pick when
 link expires (7, 30 or 90 days), whether to include the top risks and the open
 decisions, then **Create link**. The link is shown once; copy it then. People's names
 are not included. Revoke a link from the project's share links, as for a board link.
+
+**Show phases** is off unless you tick it. When you do, the panel lists every phase name
+the page will publish, so read the list before you create the link. The page then has a
+**Phases** section with, for each one, its plan dates, the commitment's dates and the slip
+in working days ("+5d late", "−2d early" or "On commitment"), drawn as a solid plan bar
+over an outlined commitment bar. A phase with nothing to compare says why. An update
+posted before phases were recorded offers no checkbox; post a new update to share them.
 
 The page shows no cost unless **Show cost on share links** was on in Settings › Budget
 when the link was made. The panel says which applies before you create the link. See
