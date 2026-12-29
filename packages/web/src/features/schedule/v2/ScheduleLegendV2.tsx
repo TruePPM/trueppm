@@ -85,7 +85,12 @@ export interface ScheduleLegendV2Props {
   /** A summary row or milestone is drawing a slip mark (#5065). */
   baselineSlipShown?: boolean;
   /** What a blank Mode cell stands for, and the other modes this plan contains. */
-  modes?: { defaultMode: DeliveryMode; present: RowMode[] };
+  modes?: {
+    defaultMode: DeliveryMode;
+    present: RowMode[];
+    /** False when the Mode column is hidden: there are no blank cells to explain. */
+    blankShown?: boolean;
+  };
 }
 
 const MODE_ENTRY_CLASS =
@@ -95,19 +100,25 @@ const MODE_ENTRY_CLASS =
  * The mode entries: what a blank cell means, then only the modes on screen. Buttons, so
  * the toolbar's arrow keys reach each definition without adding a second tab stop.
  */
-function ModeEntries({ defaultMode, present }: NonNullable<ScheduleLegendV2Props['modes']>) {
+function ModeEntries({
+  defaultMode,
+  present,
+  blankShown = true,
+}: NonNullable<ScheduleLegendV2Props['modes']>) {
   const word = deliveryModeLabel(defaultMode);
   return (
     <>
-      <li data-legend="mode-default" className="flex shrink-0 items-center">
-        <Tooltip
-          content={`A row with no mode is ${word}, the mode new tasks in this project start in.`}
-        >
-          <button type="button" className={MODE_ENTRY_CLASS}>
-            Blank = {word}
-          </button>
-        </Tooltip>
-      </li>
+      {blankShown && (
+        <li data-legend="mode-default" className="flex shrink-0 items-center">
+          <Tooltip
+            content={`A row with no mode is ${word}, the mode new tasks in this project start in.`}
+          >
+            <button type="button" className={MODE_ENTRY_CLASS}>
+              Blank = {word}
+            </button>
+          </Tooltip>
+        </li>
+      )}
       {present.map((mode) => {
         const { glyph, label, description } = modePresentation(mode);
         return (

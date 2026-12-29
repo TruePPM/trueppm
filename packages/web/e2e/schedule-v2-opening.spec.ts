@@ -338,6 +338,24 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     await expect(header).toBeVisible({ timeout: 15_000 });
   });
 
+  test('dragging a column handle moves it and leaves Task alone (#4503)', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await open(page);
+    await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
+    const handle = page.getByRole('separator', { name: 'Resize Finish date column' });
+    const task = page.getByRole('columnheader', { name: item, exact: true });
+    const taskBefore = (await task.boundingBox())!.width;
+    const before = (await handle.boundingBox())!;
+    const x = before.x + before.width / 2;
+    const y = before.y + before.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await handle.boundingBox())!.x - before.x)).toBe(60);
+    expect((await task.boundingBox())!.width).toBe(taskBefore);
+  });
+
   test('opens with today in the left fifth of the chart', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);

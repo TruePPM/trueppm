@@ -107,22 +107,9 @@ describe('gridWarnings', () => {
 });
 
 describe('the v2 grid fit (#4503)', () => {
-  const widths = {
-    wbs: 48,
-    task: 220,
-    mode: 96,
-    links: 104,
-    dur: 52,
-    start: 74,
-    finish: 74,
-    progress: 60,
-    owner: 72,
-    totalFloat: 56,
-    freeFloat: 56,
-  };
-  const fit = (pane: number, explicit = {}, live = widths) => ({
+  const fit = (pane: number, explicit = {}) => ({
     hidden: v2HiddenColumns(pane, 66),
-    taskWidth: v2TaskWidth(pane, 66, live, explicit),
+    taskWidth: v2TaskWidth(pane, 66, explicit),
   });
 
   it('keeps every default column when 40% holds them', () => {
@@ -139,13 +126,6 @@ describe('the v2 grid fit (#4503)', () => {
     expect(fit(700)).toEqual({ hidden: ['mode', 'totalFloat', 'finish'], taskWidth: 208 });
   });
 
-  it('never hides a column because another was widened', () => {
-    for (const key of ['wbs', 'mode', 'owner', 'finish', 'totalFloat'] as const) {
-      const live = { ...widths, [key]: 600 };
-      expect(fit(1662, {}, live)).toEqual({ hidden: [], taskWidth: 208 });
-    }
-  });
-
   it('never changes which other columns are hidden when the reader toggles one', () => {
     const before = fit(1182).hidden;
     expect(fit(1182, { mode: true })).toEqual({ hidden: before, taskWidth: 208 });
@@ -156,7 +136,7 @@ describe('the v2 grid fit (#4503)', () => {
     for (const pane of [700, 1022, 1182, 1662, 2400]) {
       expect(v2HiddenColumns(pane, 66, 'timeline')).toEqual([]);
       // 632 - 346 - 66, the same Task width the Timeline had before the 40% grid.
-      expect(v2TaskWidth(pane, 66, widths, {}, 'timeline')).toBe(220);
+      expect(v2TaskWidth(pane, 66, {}, 'timeline')).toBe(220);
     }
   });
 

@@ -255,7 +255,7 @@ whose branches disagree reads **Mixed** and gets a gutter split between the mode
 present. Milestones inside it do not count toward the mix — otherwise nearly every phase
 in every plan would read mixed.
 
-**A blank Mode cell means the project's default mode.** In a Waterfall or Hybrid project
+**A blank Mode cell means the project's default mode** when the Mode column is shown. In a Waterfall or Hybrid project
 that is Waterfall; in an Agile project it is Scrum, or Kanban on a continuous-flow board.
 Marking every row would say nothing, so what stands out is the work that departs from the
 default. From 0.5 the outline will say what a blank means on a line at its foot, the legend

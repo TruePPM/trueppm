@@ -2237,13 +2237,7 @@ export function ScheduleView() {
     const own = projectTaskWidth === null ? {} : { task: projectTaskWidth };
     const sharedTask = hasCustomWidths && storedWidths.task !== DEFAULT_TASK_WIDTH;
     if (!shellV2 || sharedTask) return { ...storedWidths, ...own };
-    const taskWidth = v2TaskWidth(
-      splitPaneWidth,
-      gridReserve,
-      storedWidths,
-      explicitVisible,
-      effectiveViewMode,
-    );
+    const taskWidth = v2TaskWidth(splitPaneWidth, gridReserve, explicitVisible, effectiveViewMode);
     return { ...storedWidths, task: taskWidth, ...own };
   }, [
     shellV2,
@@ -2275,6 +2269,11 @@ export function ScheduleView() {
   const surfaceWidth = useMemo(
     () => surfaceOutlineWidth(effectiveViewMode, widths, visible),
     [effectiveViewMode, widths, visible],
+  );
+  // "Blank = X" explains the Mode column's empty cells, so it goes when the column does.
+  const columnLegendModes = useMemo(
+    () => legendModes && { ...legendModes, blankShown: surfaceVisible.mode },
+    [legendModes, surfaceVisible.mode],
   );
 
   // Scrollable container that the canvases sit inside
@@ -5382,7 +5381,7 @@ export function ScheduleView() {
               placement={placement}
               baselineShown={chartOptions.showBaselineBars === true}
               baselineSlipShown={baselineSlipShown}
-              modes={legendModes}
+              modes={columnLegendModes}
             />
           )}
           onLegendPlacementChange={setLegendV2Placement}
@@ -5669,7 +5668,7 @@ export function ScheduleView() {
         effectiveMethodology={effectiveMethodology}
         rowModes={rowModes}
         defaultMode={defaultMode}
-        legendModes={legendModes}
+        legendModes={columnLegendModes}
         onClassifyRequest={readOnly ? undefined : handleClassifyRequest}
         onMoveRow={readOnly ? undefined : moveRow}
         onMoveToRequest={readOnly ? undefined : setMoveToTaskId}

@@ -29,14 +29,15 @@ const V2_HIDE_STEPS: readonly (readonly ColumnKey[])[] = [
 /** Width of the non-task columns that are showing, plus the row's grip and nudge lanes. */
 function takenWidth(
   reserve: number,
-  widths: Readonly<Record<ColumnKey, number>>,
   explicit: Partial<Record<ColumnKey, boolean>>,
   hidden: readonly ColumnKey[],
 ): number {
   const defaults = defaultVisibilityFor(null, true);
-  return (Object.keys(widths) as ColumnKey[]).reduce(
+  return (Object.keys(DEFAULT_COL_WIDTHS) as ColumnKey[]).reduce(
     (sum, k) =>
-      k !== 'task' && (explicit[k] ?? (defaults[k] && !hidden.includes(k))) ? sum + widths[k] : sum,
+      k !== 'task' && (explicit[k] ?? (defaults[k] && !hidden.includes(k)))
+        ? sum + DEFAULT_COL_WIDTHS[k]
+        : sum,
     reserve,
   );
 }
@@ -58,8 +59,7 @@ export function v2HiddenColumns(
   const target = Math.round(paneWidth * V2_GRID_SHARE);
   let hidden: readonly ColumnKey[] = [];
   for (hidden of V2_HIDE_STEPS) {
-    if (takenWidth(reserve, DEFAULT_COL_WIDTHS, {}, hidden) + V2_READABLE_TASK_WIDTH <= target)
-      break;
+    if (takenWidth(reserve, {}, hidden) + V2_READABLE_TASK_WIDTH <= target) break;
   }
   return hidden;
 }
@@ -67,7 +67,9 @@ export function v2HiddenColumns(
 /**
  * The width the Task column opens at. On the Grid it is what 40% of the pane leaves
  * after the showing columns; a readable name outranks the ratio, so the grid can be
- * wider than 40%. The 40% split is the Grid's alone: the Timeline, and a pane not yet
+ * wider than 40%. Those columns are budgeted at their DEFAULT widths: budgeting the
+ * reader's would hand every pixel added to a column back out of Task, and that column's
+ * resize handle would never move. The 40% split is the Grid's alone: the Timeline, and a pane not yet
  * measured, keep the fixed width.
  *
  * `explicit` is the reader's own column choices, which count against the budget.
@@ -75,7 +77,6 @@ export function v2HiddenColumns(
 export function v2TaskWidth(
   paneWidth: number,
   reserve: number,
-  widths: Readonly<Record<ColumnKey, number>>,
   explicit: Partial<Record<ColumnKey, boolean>>,
   surface: ScheduleViewMode = 'grid',
 ): number {
@@ -84,7 +85,7 @@ export function v2TaskWidth(
   }
   const hidden = v2HiddenColumns(paneWidth, reserve, surface);
   const target = Math.round(paneWidth * V2_GRID_SHARE);
-  return Math.max(V2_READABLE_TASK_WIDTH, target - takenWidth(reserve, widths, explicit, hidden));
+  return Math.max(V2_READABLE_TASK_WIDTH, target - takenWidth(reserve, explicit, hidden));
 }
 /** The opening window: 12 weeks, starting 16 days before today (#5106). */
 export const V2_WINDOW_DAYS = 84;

@@ -173,7 +173,7 @@ A project will open in the grid layout with the item list taking 40% of the char
 | 1430 to 1810px (1250 to 1630px) | ID, task, owner, finish |
 | Narrower | ID, task, owner |
 
-On a window too narrow for even the last set (around 1024px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. Turning a column on or off, or resizing one, never changes which other columns are shown, so the list may then take more than 40%. While **Mode** is hidden, rows will not show their delivery-mode chip.
+On a window too narrow for even the last set (below about 1060px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. Turning a column on or off, or resizing one, never changes which other columns are shown, and resizing a column will change that column's width only, so the list may then take more than 40%. While **Mode** is hidden, rows will not show their delivery-mode chip.
 
 The 40% split and the column cut-offs apply to the grid layout only. The timeline layout will keep its fixed-width list of ID, task and delivery mode at every window size.
 
