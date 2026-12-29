@@ -180,6 +180,25 @@ def test_a_milestone_is_late_by_the_day_it_is_shown_on() -> None:
     assert _late(late) == (date(2026, 1, 7), date(2026, 1, 7), -2)
 
 
+def test_a_started_milestones_record_floors_the_start_its_predecessors_see() -> None:
+    # M is recorded as started on Fri 9 and A, which feeds it SS, cannot start before
+    # then: A runs 9-15. M's deadline is Wed 7, so M itself is two working days late.
+    # The record holds M on the 9th, so the latest start A is offered is not Wed 7 but
+    # the instant closing it, Thu 8: A is one day late (LS 8, LF 14), not two.
+    got = _run(
+        _project(
+            [
+                _task("A", 5, planned_start=date(2026, 1, 9)),
+                _task("M", 0, date(2026, 1, 7), actual_start=date(2026, 1, 9)),
+            ],
+            [_link("A", "M", SS)],
+        )
+    )
+    assert got["M"].total_float.days == -2
+    assert (got["A"].early_start, got["A"].early_finish) == (date(2026, 1, 9), date(2026, 1, 15))
+    assert _late(got["A"]) == (date(2026, 1, 8), date(2026, 1, 14), -1)
+
+
 def test_completed_work_ignores_its_deadline_and_shields_what_came_before_it() -> None:
     done = {"actual_start": MON, "actual_finish": date(2026, 1, 9), "percent_complete": 100.0}
     got = _run(

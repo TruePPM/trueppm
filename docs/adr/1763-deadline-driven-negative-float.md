@@ -53,7 +53,9 @@ earlier of the network's and the tightest deadline's. The project-finish seed st
   0 and it is never critical; whether it finished late is history, not slack.
 - *In progress*: the ceiling applies to the remaining work. A link measured from a
   recorded start still bounds nothing.
-- *Milestone*: measured between instants, like its network float.
+- *Milestone*: measured between instants, like its network float. When the recorded
+  milestone already misses its own deadline, predecessors still lose float to it
+  although moving them changes nothing.
 - *Summary*: a phase finishes by a date exactly when everything in it does, so its
   deadline is a ceiling on each leaf beneath it, and the tightest of the leaf's own and
   its ancestors' applies. The summary's float is the usual rollup, the minimum over its
@@ -66,8 +68,8 @@ what MS Project does). A project with no deadline gets the same bytes as before,
 because the deadline step does not run.
 
 **8. On by default, with no setting.** Setting a deadline is the opt-in. `Task.deadline`
-has not been in a release, so no upgraded project gains negative float from existing
-data. Direct library users who stored a value in the reserved `planned_finish` will see
+has been in 0.5 alphas only, and stored deadlines take effect at the next
+recalculation. Direct library users who stored a value in the reserved `planned_finish` will see
 floats change; the changelog says so.
 
 **9. Range.** A deadline more than 1,000 years before the project start is read as

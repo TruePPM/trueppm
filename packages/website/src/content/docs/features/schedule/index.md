@@ -61,8 +61,9 @@ the outline as their own columns:
 | **Float** | Total float | How long can this task slip before the **project finish** moves (from 0.5, or a deadline is missed)? |
 | **Free** | Free float | How long can it slip before **the task after it** has to move? |
 
-Free float is never larger than total float, and the two are equal for a task with
-nothing downstream of it. The gap between them is the useful part: a task with
+Free float is never larger than total float (from 0.5, unless a missed deadline
+makes total float negative; free float is then zero), and the two are equal for a
+task with nothing downstream of it. The gap between them is the useful part: a task with
 `8d` of total float and `2d` of free float has eight days of room in the plan but
 only two before its own successor is pushed, so spending the other six costs
 somebody else their start date. See the [scheduler
