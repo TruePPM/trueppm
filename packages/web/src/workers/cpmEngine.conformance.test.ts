@@ -96,7 +96,7 @@ const IN_SCOPE_FIXTURES = [
   'fs_lag_holiday_week',
   'six_day_mask',
   'ss_lag_alt_weekend',
-  'reserved_fields_inert',
+  'reserved_fields_and_met_deadline',
   // #4170: written for this change — a Mon-Sat mask with overlapping and
   // adjacent holiday ranges inside the span, across FS, SS+lag, FF+lag and a
   // milestone, so the client's interval merge is exercised too.

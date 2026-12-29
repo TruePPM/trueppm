@@ -271,6 +271,7 @@ class TestDerivationVocabulary:
             "predecessor_ff",
             "predecessor_sf",
             "project_finish",
+            "deadline",
             "successor_fs",
             "successor_ss",
             "successor_ff",

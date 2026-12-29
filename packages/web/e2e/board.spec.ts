@@ -126,7 +126,8 @@ const FIXTURE_TASKS = [
     planned_start: '2026-01-05',
     duration: 12,
     percent_complete: 40,
-    is_critical: false,
+    // What the server sends for a task three days behind a deadline: critical too.
+    is_critical: true,
     is_milestone: false,
     is_summary: false,
     parent_id: 'b1',

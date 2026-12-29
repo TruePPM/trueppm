@@ -1,6 +1,6 @@
-"""Pin the reserved-but-inert contract for ``hours_per_day``, ``timezone`` and ``planned_finish``.
+"""Pin the reserved-but-inert contract for ``hours_per_day`` and ``timezone``.
 
-``models.py`` and Scheduler Conventions document these three fields as accepted, round-tripped and
+``models.py`` and Scheduler Conventions document these fields as accepted, round-tripped and
 *not consumed* by the engine (#826, sub-day scheduling is #1216). Before this file no
 test asserted that, so someone wiring ``hours_per_day`` into date math would break the
 documented contract with every suite green, and the Rust engine (which ignores the
@@ -10,6 +10,10 @@ The claim is about *accepted* values: validation only requires ``hours_per_day``
 finite real and ``timezone`` to be a string, so ``1e9`` and ``"Not/AZone"`` are accepted
 and must be exactly as inert as ``24`` and ``"Asia/Tokyo"``. (``nan``/``inf`` are
 rejected at parse time — covered below so the boundary of the claim is itself pinned.)
+
+``planned_finish`` was the third until it became a deadline (ADR-1763). What is left of
+its old contract is pinned here too: a value no work can miss changes nothing, and no
+value changes Monte Carlo. ``test_deadline_negative_float.py`` covers what it does.
 
 The comparison is serialized JSON of ``to_dict()`` output, byte for byte, so a changed
 date, float, or key order anywhere in the result fails.
@@ -136,7 +140,6 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "hours_per_day=1e9": _with_hours(1e9),
     "timezone=Asia/Tokyo": _with_timezone("Asia/Tokyo"),
     "timezone=Not/AZone": _with_timezone("Not/AZone"),
-    "planned_finish=far-before": _with_planned_finish("1990-01-01"),
     "planned_finish=far-after": _with_planned_finish("2999-12-31"),
 }
 
@@ -195,6 +198,10 @@ def baselines() -> dict[str, str]:
 def test_reserved_field_is_inert(engine: str, variant: str, baselines: dict[str, str]) -> None:
     """Changing a reserved field must not change one byte of the engine's output."""
     assert ENGINES[engine](VARIANTS[variant]) == baselines[engine]
+
+
+def test_a_missed_deadline_does_not_change_monte_carlo(baselines: dict[str, str]) -> None:
+    assert _mc_json(_with_planned_finish("1990-01-01")) == baselines["monte_carlo"]
 
 
 def test_baseline_is_not_vacuous(baselines: dict[str, str]) -> None:

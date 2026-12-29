@@ -256,11 +256,12 @@ class Task:
     """A schedulable unit of work.
 
     Note:
-        Reserved-but-inert field: ``planned_finish`` is accepted for
-        serialization parity (it round-trips through ``to_dict`` / ``from_dict``)
-        but is **not yet consumed** by the engine — the CPM pass does not treat
-        it as a finish-no-later-than constraint. ``planned_start`` *is* honored,
-        as a start-no-earlier-than floor.
+        ``planned_finish`` is a **deadline** (from 0.5; earlier versions accept and
+        ignore it). It reports and never schedules: early dates, the project finish
+        and Monte Carlo are the same with or without it. It lowers the late dates of
+        the task and of everything that feeds it, so ``total_float`` is negative by
+        the working days a committed date is missed by. ``planned_start`` *does*
+        schedule, as a start-no-earlier-than floor.
 
     Note:
         A zero-duration milestone's ``early_start == early_finish`` is the day it
@@ -292,11 +293,12 @@ class Task:
            ``duration``. Read this for load, float and what is left to schedule,
            never as the task's span.
         4. **Late** (``late_start`` / ``late_finish``): the backward-pass limit
-           that does not delay the project finish. ``late - early`` is the slack
-           that ``total_float`` reports.
+           that neither delays the project finish nor misses a deadline.
+           ``late - early`` is the slack that ``total_float`` reports; with a missed
+           deadline the late dates are before the early ones.
         5. **Planned** (``planned_start`` / ``planned_finish``): the user's
            intent, an input. ``planned_start`` is a start-no-earlier-than floor
-           the engine honors; ``planned_finish`` is reserved and not consumed
+           the engine honors; ``planned_finish`` is a deadline it reports against
            (see the note above). Neither is a result.
 
         ``early_*``, ``late_*`` and ``scheduled_start`` are outputs that
@@ -310,9 +312,12 @@ class Task:
             only the remaining portion (see ``percent_complete``).
         planned_start: User-set start-no-earlier-than constraint, honored as a
             floor by the CPM pass. ``None`` means unconstrained.
-        planned_finish: Reserved: accepted and round-tripped through
-            ``to_dict`` / ``from_dict`` but not consumed by the engine (see the
-            note above).
+        planned_finish: Deadline: the day the task should be finished by, inclusive.
+            A non-working day is read as the last working day before it on the task's
+            own calendar. Bounds late dates and floats only (see the note above); on a
+            summary it bounds every leaf under it, on a completed task nothing. A
+            value on or after the project finish changes nothing. ``None`` means no
+            deadline.
         early_start: Computed. Earliest start of the *remaining* work (for an
             in-progress task the data date, or a later ``planned_start`` or
             predecessor constraint, ADR-0132). An input value is ignored
@@ -320,15 +325,17 @@ class Task:
         early_finish: Computed. Earliest finish; also the finish of a milestone's
             shown day. An input value is overwritten.
         late_start: Computed. Latest start that does not delay the project
-            finish. An input value is overwritten.
+            finish or miss a deadline. An input value is overwritten.
         late_finish: Computed. Latest finish that does not delay the project
-            finish. An input value is overwritten.
+            finish or miss a deadline. An input value is overwritten.
         total_float: Computed. How long the task can slip without delaying the
-            project finish, counted in the task's own working days.
+            project finish or missing a deadline, counted in the task's own working
+            days. Negative only when a deadline on the task or downstream of it
+            cannot be met: the working days it is behind.
         free_float: Computed. How long the task can slip without delaying any
-            successor.
-        is_critical: Computed. ``True`` when the task has no total float and is
-            not complete.
+            successor. Never negative, and zero when total float is.
+        is_critical: Computed. ``True`` when the task's total float is zero or less
+            and it is not complete.
         percent_complete: Progress in [0, 100]; a value outside the range is
             refused, not clamped. Only the remaining share of ``duration`` is
             scheduled, forward from the project ``status_date`` (ADR-0132).
@@ -453,12 +460,9 @@ class Task:
     name: str
     duration: timedelta
 
-    # Planned dates (user-set). Only ``planned_start`` is consumed by the engine
-    # (as a start-no-earlier-than constraint). ``planned_finish`` is RESERVED
-    # (#826): it round-trips through to_dict/from_dict for API parity but the CPM
-    # pass does not yet treat it as a finish-no-later-than constraint. Documented
-    # as reserved rather than removed so existing serialized documents stay valid;
-    # honoring it as an SNLT constraint is a planned, separately-reviewed change.
+    # Planned dates (user-set). ``planned_start`` is a start-no-earlier-than floor in
+    # the forward pass; ``planned_finish`` is a deadline, a ceiling on late dates that
+    # moves nothing (ADR-1763).
     planned_start: date | None = None
     planned_finish: date | None = None
 
@@ -560,7 +564,6 @@ class Task:
 
         Durations are emitted as seconds (floats), dates as ISO-8601 strings, and
         ``delivery_mode`` as its enum value — the inverse of :meth:`from_dict`.
-        Reserved-but-inert fields (``planned_finish``) round-trip unchanged.
 
         Raises:
             InvalidScheduleInput: If a field holds a value :meth:`from_dict` would

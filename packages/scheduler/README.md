@@ -119,7 +119,7 @@ More on [reading the result](https://docs.trueppm.com/embedding/scheduler-guide/
 2. **Lag and lead snap forward, never back.** A date landing on a non-working day moves to the next working day.
 3. **Whole days only.** A sub-day duration or lag is refused. `Calendar.hours_per_day` and `timezone` change no date.
 4. **`schedule()` schedules every task as a leaf.** A summary (phase) row needs expanding first, or `children_map` from 0.5. Otherwise it is scheduled as ordinary work, with no error.
-5. **The only date constraint is start-no-earlier-than** (`planned_start`). There are no deadlines or finish constraints, and `planned_finish` is inert.
+5. **The only date constraint is start-no-earlier-than** (`planned_start`). There are no finish constraints. From 0.5, `planned_finish` is a deadline: it moves no date, but `total_float` goes negative by the working days a task is behind it. Earlier versions ignore it.
 
 Where these differ from MS Project and Primavera P6, and every other modeling rule, is in [Scheduler Conventions](https://docs.trueppm.com/features/scheduler-conventions/).
 

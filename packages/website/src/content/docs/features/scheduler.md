@@ -314,7 +314,7 @@ Every exported dataclass takes keyword arguments only. A field marked "output" i
 | `duration` | `timedelta` | whole working days | required | The work estimate; a sub-day value is refused. For an in-progress task only the remaining share is scheduled |
 | `percent_complete` | `float` | percent, 0 to 100 | `0.0` | Progress; a value outside the range is refused, not clamped |
 | `planned_start` | `date \| None` | | `None` | A start-no-earlier-than floor |
-| `planned_finish` | `date \| None` | | `None` | Reserved: accepted and round-tripped, not read by the engine |
+| `planned_finish` | `date \| None` | | `None` | Ships in 0.5: a deadline. It moves no date; late dates and float are measured against it. Accepted and ignored in 0.4. See [Constraints](/features/scheduler-conventions/#constraints) |
 | `actual_start`, `actual_finish` | `date \| None` | | `None` | Recorded dates. A task with an `actual_finish` is complete and pinned to its recorded dates |
 | `calendar_id` | `str \| None` | | `None` | The key of a calendar in `Project.calendars` for this task's durations |
 | `optimistic_duration`, `most_likely_duration`, `pessimistic_duration` | `timedelta \| None` | working days | `None` | The three-point estimate that Monte Carlo samples |
@@ -341,11 +341,11 @@ Every exported dataclass takes keyword arguments only. A field marked "output" i
 | `early_start` | `date` | Start of the task's **remaining** work. For an in-progress task this is the data date (`status_date`), or a later `planned_start` or predecessor constraint, not the day work began |
 | `scheduled_start` | `date` | Start of the task's **whole span**: `actual_start` when recorded; for in-progress work with no `actual_start`, the full duration backed off from `early_finish`; otherwise (not started or complete) `early_start`. Draw bars from this |
 | `early_finish` | `date` | Finish of both the remaining work and the whole span |
-| `late_start` | `date` | Latest start without delaying the project |
-| `late_finish` | `date` | Latest finish without delaying the project |
-| `total_float` | `timedelta` | Working days of slack before the task delays the project end |
+| `late_start` | `date` | Latest start without delaying the project or, from 0.5, missing a deadline |
+| `late_finish` | `date` | Latest finish without delaying the project or, from 0.5, missing a deadline |
+| `total_float` | `timedelta` | Working days of slack before the task delays the project end. From 0.5, negative when a deadline cannot be met: the working days the task is behind |
 | `free_float` | `timedelta` | Working days a task can slip without moving any live successor's early dates (see note) |
-| `is_critical` | `bool` | `True` when `total_float == timedelta(0)` and the task is not complete (a completed task keeps zero float but is never critical) |
+| `is_critical` | `bool` | `True` when `total_float <= timedelta(0)` and the task is not complete (a completed task keeps zero float but is never critical) |
 | `milestone_link_on`, `milestone_link_at_day_end` | `date \| None`, `bool` | For a zero-duration milestone, the midnight its successors' links measure from, and whether it reads as the end of the day before. Persist both and hand them back once the milestone is complete |
 | `milestone_at_day_end` | `bool` | For a zero-duration milestone, `True` when `early_finish` is the end of that day and `False` when it is the start of it. Do not diff two shown days as a slip |
 
@@ -396,13 +396,15 @@ naming them apart:
 
 - **`total_float`** is how long the task can slip before **the project finish**
   moves. It is the number that defines the critical path: `is_critical` means
-  `total_float == 0` on a task that is not complete. A completed task also has zero
-  float but is never critical.
+  `total_float <= 0` on a task that is not complete. A completed task also has zero
+  float but is never critical. From 0.5 it will also count the days to a deadline,
+  and go negative when the deadline cannot be met.
 - **`free_float`** is how long it can slip before **its own successors** have to
   move. It is bounded by the nearest downstream early start, not by the project
   end.
 
-`free_float <= total_float` always holds. They are equal when the task has no
+`free_float <= total_float` holds whenever total float is not negative; behind a
+missed deadline, free float is zero. They are equal when the task has no
 live successor, or when every successor that bounds it has no float of its own: in
 an A → B chain where B is critical, A has both at zero, and a critical successor
 that starts days after A leaves A with the same free and total float. They differ

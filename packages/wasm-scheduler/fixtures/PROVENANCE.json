@@ -491,7 +491,7 @@
       "issue": "#1820",
       "evidence": "a16bebdc3: last change carries no regeneration or hand-derivation statement"
     },
-    "expected/reserved_fields_inert.json": {
+    "expected/reserved_fields_and_met_deadline.json": {
       "provenance": "unknown",
       "issue": "#4173",
       "evidence": "4c5d1c14f: last change carries no regeneration or hand-derivation statement"
@@ -1351,10 +1351,10 @@
       "issue": "#1820",
       "evidence": "4f3d8cb72: added; no regeneration or hand-derivation statement in history"
     },
-    "reserved_fields_inert.json": {
+    "reserved_fields_and_met_deadline.json": {
       "provenance": "unknown",
       "issue": "#4715",
-      "evidence": "4c5d1c14f: added; no regeneration or hand-derivation statement in history"
+      "evidence": "4c5d1c14f: added; no regeneration or hand-derivation statement in history. #804: renamed from reserved_fields_inert.json, with A.planned_finish moved from 1990-01-01 to 2999-12-31 because Python now reads a deadline (ADR-1763); the expected output is unchanged"
     },
     "sf_before_project_start.json": {
       "provenance": "unknown",

@@ -513,24 +513,38 @@ def _apply_late_dates(
     two encodings of the same float*, not the blast radius, and a predecessor's
     ``late_start``, ``late_finish`` and ``total_float`` all move.
     """
-    duration_days = _effective_duration_days(task)
+    late_start, late_finish = _late_window(
+        _effective_duration_days(task), lf_constraints, ls_constraints, node_cal
+    )
+    assert task.early_start is not None and task.early_finish is not None
+    task.late_finish = max(late_finish, task.early_finish)
+    task.late_start = max(late_start, task.early_start)
 
+
+def _late_window(
+    duration_days: int,
+    lf_constraints: list[date],
+    ls_constraints: list[date],
+    node_cal: Calendar,
+) -> tuple[date, date]:
+    """``(late_start, late_finish)`` the binding constraints give work, before any floor.
+
+    Shared with the deadline sweep (:mod:`~trueppm_scheduler.engine.deadline`), which
+    must see the unfloored window: there a late date before the early one is the answer.
+    """
     # LF = earliest of all LF constraints (binding constraint).
-    task.late_finish = min(lf_constraints)
-    task.late_start = _start_from_finish(task.late_finish, duration_days, node_cal)
+    late_finish = min(lf_constraints)
+    late_start = _start_from_finish(late_finish, duration_days, node_cal)
 
     # Apply LS constraints (from SS/SF dependencies).
     if ls_constraints:
         max_ls = min(ls_constraints)
-        if max_ls < task.late_start:
-            task.late_start = max_ls
+        if max_ls < late_start:
+            late_start = max_ls
             # Push LF forward to match.
-            fwd_finish = _finish_from_start(task.late_start, duration_days, node_cal)
-            task.late_finish = min(fwd_finish, min(lf_constraints))
-
-    assert task.early_start is not None and task.early_finish is not None
-    task.late_finish = max(task.late_finish, task.early_finish)
-    task.late_start = max(task.late_start, task.early_start)
+            fwd_finish = _finish_from_start(late_start, duration_days, node_cal)
+            late_finish = min(fwd_finish, late_finish)
+    return late_start, late_finish
 
 
 def _compute_floats(
@@ -552,7 +566,9 @@ def _compute_floats(
     free float is zero (#2095, #4704).
 
     ``total_float`` is the working-day span between a task's early and late start;
-    a task is ``is_critical`` when it is zero.
+    a task is ``is_critical`` when it is zero. These are the network's floats, never
+    negative; :func:`~trueppm_scheduler.engine.deadline._apply_deadlines` lowers them
+    afterwards where a deadline applies (ADR-1763).
 
     ``free_float`` is the number of working days a task can slip without delaying
     the early start (FS/SS links) or the early finish (FF/SF links) of *any* of

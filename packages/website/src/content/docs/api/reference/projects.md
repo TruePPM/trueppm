@@ -74,7 +74,7 @@ to fan out.
 | `health_reported_at` | `date-time \| null` | When the manual report was filed or last confirmed |
 | `health_report_note` | `string` | The project manager's reason for the report, up to 500 characters |
 | `derivation` | `object` | What the engine band was computed from: `basis`, `p80`, `commitment_date`, `commitment_source`, `delta` (days), `mc_run_id`, `as_of` |
-| `at_risk_count` | `integer` | Incomplete tasks with `total_float` ≤ 5 working days. Negative float is not computed yet ([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)). Leaf rows only — phase rows excluded, since a phase's `total_float` is a rollup of its children, not a fact about the phase row itself. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf |
+| `at_risk_count` | `integer` | Incomplete tasks with `total_float` ≤ 5 working days. From 0.5 that includes negative float, the working days a task is behind a deadline. Leaf rows only — phase rows excluded, since a phase's `total_float` is a rollup of its children, not a fact about the phase row itself. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf |
 | `critical_count` | `integer` | Incomplete tasks on the critical path. Leaf rows only — phase rows excluded, since a phase's `is_critical` is a rollup of its children, not a fact about the phase row itself. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf |
 | `at_risk_tasks` | `array` | Up to 5 at-risk tasks as `{id, name, wbs}`, lowest float first |
 | `critical_tasks` | `array` | Up to 5 critical tasks as `{id, name, wbs}`, in WBS order |

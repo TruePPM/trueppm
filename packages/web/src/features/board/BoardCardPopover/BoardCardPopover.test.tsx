@@ -99,6 +99,11 @@ describe('BoardCardPopover (issue #304)', () => {
     expect(screen.getByText(/0d float — on critical path/)).toBeInTheDocument();
   });
 
+  it('says how far behind a deadline a critical task is (#804)', () => {
+    renderPopover(baseTask({ isCritical: true, totalFloat: -3 }));
+    expect(screen.getByText('-3d float — behind a deadline')).toBeInTheDocument();
+  });
+
   it('suppresses the CP pill and float row on an uncommitted backlog task (#332 alignment)', () => {
     renderPopover(
       baseTask({

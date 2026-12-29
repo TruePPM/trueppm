@@ -501,7 +501,7 @@ def _require_plain_date(value: object, label: str) -> None:
 # widening this set would change which message (and which order) a bad value
 # reports. The loop below iterates ``_TASK_DATE_FIELDS`` so a name here that is no
 # longer a ``Task`` date field stops being checked, and a test pins the subset.
-_SPAN_DATE_INPUTS = frozenset({"planned_start", "actual_start", "actual_finish"})
+_SPAN_DATE_INPUTS = frozenset({"planned_start", "planned_finish", "actual_start", "actual_finish"})
 
 
 def _validate_task_date_types(t: Task) -> None:

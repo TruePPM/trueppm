@@ -129,7 +129,10 @@ class ScheduleResult:
     Each task in ``tasks`` carries early/late start and finish, total float, free
     float, and an ``is_critical`` flag. ``free_float``, ``total_float``, and
     ``is_critical`` all account for every dependency type (FS/SS/FF/SF) per the
-    standard critical-path float definitions.
+    standard critical-path float definitions, and for deadlines
+    (``Task.planned_finish``): ``total_float`` is negative on a task that must move
+    earlier for a deadline to be met, and ``is_critical`` means ``total_float <= 0``
+    on work that is not complete.
 
     Task ordering contract (#1862): **the order of tasks in** ``tasks`` **is
     unspecified.** The Python engine happens to preserve input order and the
@@ -183,7 +186,7 @@ class ScheduleResult:
         tasks: Copies of the input tasks with every CPM field populated. Order
             is unspecified; look tasks up by ``id``.
         critical_path: Ids of every critical task, in topological order (not a
-            single chain).
+            single chain). Tasks behind a deadline are listed too.
         driving_edges: Dependencies that bind their successor or have zero
             relationship free float, sorted deterministically.
     """

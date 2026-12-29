@@ -74,9 +74,10 @@ Both columns are read-only, right-aligned, and set in tabular figures so a
 column of them scans. A task the scheduler has not reached yet shows an em
 dash rather than `0d` — no answer yet and no slack left are opposite readings, and
 only one of them is a warning. **Negative float** (how far a task is already
-behind a finish or deadline it has to meet) is not computed yet
-([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), so do not wait for a
-red, below-zero value to tell you a task is late.
+behind a deadline it has to meet) ships in 0.5. A task that cannot meet its
+[deadline](/features/schedule/dates/), and every task that feeds it, will show a red
+value such as `-3d`: three working days behind. A task with no deadline on it or after
+it will never show a negative value. In 0.4 and earlier, float stops at zero.
 
 Which of them you see by default follows the project's [methodology
 preset](/features/methodology-preset/): both are **on** for Waterfall and

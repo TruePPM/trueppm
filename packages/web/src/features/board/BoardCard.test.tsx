@@ -506,6 +506,18 @@ describe('BoardCard', () => {
     expect(container.querySelector('.text-semantic-critical')).toBeInTheDocument();
   });
 
+  it('shows how far behind a critical task is, not "0d" (#804)', () => {
+    // The server marks every task behind a deadline critical, so this is the only
+    // shape negative float arrives in.
+    renderCard({
+      task: { ...baseTask, isCritical: true, totalFloat: -3 },
+      density: 'comfortable',
+    });
+    expect(screen.getByText('-3d float')).toBeInTheDocument();
+    expect(screen.queryByText('0d float')).not.toBeInTheDocument();
+    expect(screen.getByText('3d late')).toBeInTheDocument();
+  });
+
   it('comfortable: negative float shows warning icon (issue #183)', () => {
     renderCard({ task: { ...baseTask, totalFloat: -2 }, density: 'comfortable' });
     expect(screen.getByText('-2d float')).toBeInTheDocument();

@@ -370,16 +370,28 @@ of it.
 ### Constraints
 
 - There is no finish constraint, must-start-on, or as-late-as-possible.
-- `planned_finish` is reserved and inert.
-- The library's `Task` has no deadline field. From 0.5, the TruePPM API's task
-  carries a soft `deadline` that neither engine reads: the task drawer flags a
-  finish past it, and it never moves a date or changes float.
+- From 0.5, `planned_finish` will be a **deadline**: finish on or before the end of
+  that day. It will never move an early date, the project finish or a Monte Carlo
+  result. It lowers late dates, on the task and on everything that feeds it, so
+  `total_float` goes negative when it cannot be met. In 0.4 the field is accepted and
+  ignored.
+- A deadline on a day the task's calendar does not work is read as the last working
+  day before it. A milestone meets a deadline when the day it is shown on does.
+- A deadline on or after the project finish changes nothing. One between the task's
+  early finish and the project finish reduces its float, to zero at the least.
+- A deadline on a summary applies to every leaf under it, and the tightest one wins.
+  A completed task's deadline is ignored.
+- A deadline more than 1,000 years before the project start is read as 1,000 years
+  before it.
+- The TruePPM API feeds a task's `deadline` into this field. Its own `planned_finish`
+  request key is a different thing: a resize that is converted to a duration.
+- The Rust/WASM engine, which is being retired, ignores `planned_finish`. Its late
+  dates, floats and critical flags differ from Python's when a deadline binds.
 - MS Project has eight constraint types plus deadlines. P6 has primary and
   secondary constraints.
 
-**Go deeper:** [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345); feeding
-a deadline into the backward pass as negative float is
-[#804](https://gitlab.com/trueppm/trueppm/-/issues/804).
+**Go deeper:** [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345); deadlines
+are [ADR-1763](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1763-deadline-driven-negative-float.md).
 
 ### Links from a summary
 
@@ -703,10 +715,10 @@ progress with no start is
 
 | Rule | vs MS Project / P6 | Detail |
 |------|--------------------|--------|
-| `total_float` is the working days from early start to late start, and `is_critical` means zero float on a task that is not complete. | Not compared | [Total float](#total-float) |
+| `total_float` is the working days from early start to late start, negative when a deadline cannot be met, and `is_critical` means zero float or less on a task that is not complete. | Not compared | [Total float](#total-float) |
 | `critical_path` lists every critical task in topological order, not a single chain. | Not compared | [The critical path list](#the-critical-path-list) |
 | Float stops where a slip would move the shown project finish. | Not compared | [Where float stops](#where-float-stops) |
-| `free_float` inverts all four link types against each successor's early date, capped at total float. | Same | [Free float](#free-float) |
+| `free_float` inverts all four link types against each successor's early date, capped at total float and never below zero. | Same | [Free float](#free-float) |
 | A summary row's float is the tightest among its incomplete leaves, and it is critical when any incomplete leaf is. | Not compared | [Summary float](#summary-float) |
 | A summary's finish sits at the start of its day only when every leaf finishing that day does. | Not compared | [Summary finish edge](#summary-finish-edge) |
 | The project-level tightest float is taken over incomplete leaf tasks. | Not compared | [Project float](#project-float) |
@@ -715,7 +727,10 @@ progress with no start is
 
 ### Total float
 
-- Critical means `total_float == 0` and not complete. A completed task has zero float too, but is never critical.
+- Critical means `total_float <= 0` and not complete. A completed task has zero float too, but is never critical.
+- Float is negative only when a deadline on the task, or on a task it feeds, cannot be
+  met: `-3` is three working days behind. A task with no deadline downstream never has
+  negative float. Deadlines ship in 0.5; in 0.4 float is never negative.
 - The rule holds for milestones because a milestone's late start is shown the way
   its early start is.
 - A milestone at the start of a day whose float runs to a non-working midnight (such

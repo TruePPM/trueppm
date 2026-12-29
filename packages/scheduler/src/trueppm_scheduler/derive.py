@@ -78,11 +78,25 @@ from trueppm_scheduler.engine import (
     schedule,
 )
 from trueppm_scheduler.engine.backward import _ff_latest_finish
-from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
+from trueppm_scheduler.engine.calendar_math import (
+    _elapsed_working_days,
+    _signed_working_days_between,
+)
+from trueppm_scheduler.engine.deadline import (
+    _deadline_ceilings,
+    _deadline_day,
+    _deadline_windows,
+    _DeadlineWindow,
+    _held_start,
+    _instant_float,
+    _successor_refs,
+)
+from trueppm_scheduler.engine.digraph import _topological_order
 from trueppm_scheduler.engine.errors import UnknownTaskError as UnknownTaskError
 from trueppm_scheduler.engine.errors import _result_date
 from trueppm_scheduler.engine.forward import _data_date_floor
-from trueppm_scheduler.engine.milestones import _edge_bound
+from trueppm_scheduler.engine.graph import _build_graph
+from trueppm_scheduler.engine.milestones import _edge_bound, _inherits_reading, _milestone_link
 from trueppm_scheduler.engine.results import _DERIVE_INDEX_ATTR, _scheduled_from
 from trueppm_scheduler.engine.validate import _reject_children_map, _validate_project
 from trueppm_scheduler.models import (
@@ -163,6 +177,9 @@ class ContributionKind(enum.StrEnum):
     PREDECESSOR_SF = "predecessor_sf"
     #: The project finish bounds the backward pass for a task with no successor.
     PROJECT_FINISH = "project_finish"
+    #: The task's own ``planned_finish`` (a deadline) bounds its late finish. Added in
+    #: 0.5; listed only when the deadline is before the project finish.
+    DEADLINE = "deadline"
     #: A successor's finish-to-start link bounds the late finish.
     SUCCESSOR_FS = "successor_fs"
     #: A successor's start-to-start link bounds the late start.
@@ -919,8 +936,13 @@ def _derive_backward(
     early_instant: date | None = None,
     milestone_ids: frozenset[str] = frozenset(),
     succ_cal_of: Callable[[str], Calendar] | None = None,
+    deadline: date | None = None,
 ) -> tuple[str | int | None, list[DerivationContribution]]:
     """Replay :func:`engine._backward_pass` for one node, recording provenance.
+
+    ``deadline`` is the latest finish day the task's own deadline allows, or for a
+    milestone the latest instant (ADR-1763); deadlines downstream arrive through the
+    successors' references.
 
     ``refs`` maps a successor to the ``(start, finish)`` references it offers (its
     late dates, or a milestone's instant positions). ``milestone_day`` is set when
@@ -963,6 +985,13 @@ def _derive_backward(
         milestone_ids=milestone_ids,
         succ_cal_of=succ_cal_of,
     )
+    if deadline is not None:
+        term = DerivationContribution(
+            kind=ContributionKind.DEADLINE,
+            imposed_date=deadline if milestone_day is None else milestone_day(deadline),
+        )
+        lf_terms.append(term)
+        bounds[id(term)] = deadline
     contribs = [*lf_terms, *ls_terms]
 
     if milestone_day is not None and early_instant is not None:
@@ -971,7 +1000,9 @@ def _derive_backward(
         # falls below the early instant, where the floor does.
         value = task.late_start if want_start else task.late_finish
         tightest = min(bounds[id(c)] for c in lf_terms)
-        if tightest >= early_instant:
+        # Below the early date only a deadline can put it: then nothing was floored.
+        missed = value is not None and task.early_start is not None and value < task.early_start
+        if tightest >= early_instant or missed:
             winners = [c for c in lf_terms if bounds[id(c)] == tightest]
             chosen = next((c for c in winners if c.source_task_id is not None), winners[0])
             chosen.is_binding = True
@@ -1302,17 +1333,24 @@ def _flag_binding(
 
 
 def _derive_total_float(
-    task: Task, cal: Calendar, instants: tuple[date, date] | None = None
+    task: Task,
+    cal: Calendar,
+    instants: tuple[date, date] | None = None,
+    deadline_days: int | None = None,
 ) -> tuple[int, list[DerivationContribution]]:
     """total_float = working days between early_start and late_start (engine def).
 
     For a milestone, ``instants`` is its ``(early, late)`` instant pair and the span
-    is measured between them, as ``engine._compute_floats`` does (#4079).
+    is measured between them, as ``engine._compute_floats`` does (#4079), and
+    ``deadline_days`` is its float against a deadline, when one reaches it. The span is
+    signed: a late start before the early start is negative float (ADR-1763).
     """
     early_start = _result_date(task, "early_start")
     late_start = _result_date(task, "late_start")
     span = instants or (early_start, late_start)
-    tf_days = _working_days_between(span[0], span[1], cal)
+    tf_days = _signed_working_days_between(span[0], span[1], cal)
+    if deadline_days is not None:
+        tf_days = min(tf_days, deadline_days)
     # The span has two endpoints but only one binding term (the invariant on
     # DerivationContribution): early_start, which carries the slack and is what
     # ``Derivation.binding`` already returned when both were flagged (#2181).
@@ -1530,6 +1568,8 @@ class _ScheduleIndex:
     has_instants: bool
     #: Filled on first use: a value on a task the project lacks must be refused first.
     milestones: _MilestoneMaps | None = None
+    #: The deadline sweep's windows (ADR-1763), filled on first use.
+    windows: dict[str, _DeadlineWindow] | None = None
 
     @staticmethod
     def _held(project: Project, result: ScheduleResult) -> tuple[object, ...]:
@@ -1596,6 +1636,31 @@ class _ScheduleIndex:
             self.milestones = self._milestone_maps(project, result)
         return self.milestones
 
+    def deadline_windows(
+        self, project: Project, result: ScheduleResult
+    ) -> dict[str, _DeadlineWindow]:
+        """The windows ``schedule()`` applied, recomputed on the first call.
+
+        Empty, with no graph built, on a project whose deadlines all fall on or after
+        its finish, which is every project without one.
+        """
+        if self.windows is None:
+            ceilings = _deadline_ceilings(
+                project.tasks, project.tasks, None, project.start_date, result.project_finish
+            )
+            self.windows = {}
+            if ceilings:
+                g = _build_graph(project)
+                self.windows = _deadline_windows(
+                    self.rows,
+                    _topological_order(g),
+                    g,
+                    ceilings,
+                    self.milestone_maps(project, result).instants,
+                    lambda tid: _cal_for(tid, project.calendar, self.calendars),
+                )
+        return self.windows
+
     def _milestone_maps(self, project: Project, result: ScheduleResult) -> _MilestoneMaps:
         if not self.has_instants:
             end = _safe_offset(result.project_finish, timedelta(days=1))
@@ -1637,6 +1702,10 @@ class _MilestoneContext:
     links: list[_LinkContext]
     finish_instant: date
     milestone_ids: frozenset[str] = frozenset()
+    #: The latest finish (or instant) this task's own deadline allows (ADR-1763).
+    deadline: date | None = None
+    #: A milestone's float against the deadlines that reach it.
+    deadline_days: int | None = None
 
 
 def _milestone_context(
@@ -1673,6 +1742,7 @@ def _milestone_context(
     # Free float compares a milestone successor at its free-float instant (#4180).
     instants, late_instants = maps.instants, maps.late_instants
     link_instants, free_instants = maps.link_instants, maps.free_instants
+    windows = index.deadline_windows(project, result)
 
     def cal_of(tid: str) -> Calendar:
         return _cal_for(tid, project.calendar, index.calendars)
@@ -1712,7 +1782,21 @@ def _milestone_context(
         # below (#4960): without it, a successor milestone whose actual_start is a
         # non-working day of its own calendar is inverted from the capped reading,
         # and the derivation names a bound below the one the engine applied.
-        return _held_at_actual_start(capped, succ, late)
+        network = _held_at_actual_start(capped, succ, late)
+        window = windows.get(succ.id)
+        if window is None:
+            return network
+        # A work successor's row already holds the tighter of the two late windows; a
+        # milestone's instants are not on its row, so the deadline's are read here.
+        link = _milestone_link(
+            Dependency(predecessor_id=task.id, successor_id=succ.id, dep_type=dep_type, lag=lag)
+        )
+        if is_milestone and _inherits_reading(link):
+            assert own is not None
+            limit = _held_start(window, window.start, succ) if own[1] else window.finish
+            return min(network[0], limit), network[1]
+        limits = _successor_refs(window, succ, link)
+        return min(network[0], limits[0]), min(network[1], limits[1])
 
     def early_refs(succ: Task, dep_type: DependencyType, lag: timedelta) -> tuple[date, date]:
         succ_start = _result_date(succ, "early_start")
@@ -1772,6 +1856,16 @@ def _milestone_context(
                 late_instants[task.id], own, cal, result.project_finish, inherited(task.id)
             ),
         )
+    deadline: date | None = None
+    deadline_days: int | None = None
+    window = windows.get(task.id)
+    if window is not None and own is None:
+        limit = _own_ceiling(project, result, task.id)
+        deadline = None if limit is None else _deadline_day(limit, cal)
+    elif window is not None and own is not None:
+        deadline_days = _instant_float(window, own, link_instants.get(task.id, own), cal)[0]
+        if window.own is not None:
+            deadline = window.own[0] if own[1] else window.own[1]
     links = [
         _LinkContext(
             link_instants.get(p.id, instants.get(p.id)) if _reads_instant(p, dep_type) else None,
@@ -1788,6 +1882,16 @@ def _milestone_context(
         links,
         maps.finish_instant,
         maps.ids,
+        deadline,
+        deadline_days,
+    )
+
+
+def _own_ceiling(project: Project, result: ScheduleResult, task_id: str) -> date | None:
+    """The deadline ``schedule()`` held this task to, or ``None``."""
+    own = [t for t in project.tasks if t.id == task_id]
+    return _deadline_ceilings(own, own, None, project.start_date, result.project_finish).get(
+        task_id
     )
 
 
@@ -1796,6 +1900,7 @@ def _milestone_context(
 _ROW_INPUTS = (
     "duration",
     "planned_start",
+    "planned_finish",
     "percent_complete",
     "actual_start",
     "actual_finish",
@@ -2018,11 +2123,12 @@ def derive_value(
             early_instant=milestone[0] if milestone is not None else None,
             milestone_ids=mctx.milestone_ids,
             succ_cal_of=lambda tid: _cal_for(tid, default_cal, task_calendars),
+            deadline=mctx.deadline,
         )
     elif q is Quantity.SCHEDULED_START:
         value, contribs = _derive_scheduled_start(task, cal)
     else:  # TOTAL_FLOAT / FREE_FLOAT — both start from the same total-float replay.
-        tf_days, tf_contribs = _derive_total_float(task, cal, own_instants)
+        tf_days, tf_contribs = _derive_total_float(task, cal, own_instants, mctx.deadline_days)
         if q is Quantity.TOTAL_FLOAT:
             value, contribs = tf_days, tf_contribs
         else:

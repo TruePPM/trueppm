@@ -471,8 +471,8 @@ same merge on the fly and saves nothing, so it is not checked.
 
 | `check` value | The rule |
 |---|---|
-| `negative_float` | No unfinished task has negative total float. |
-| `critical_float_mismatch` | An unfinished task is critical exactly when its total float is zero. |
+| `negative_float` | No unfinished task has negative total float, unless the schedule has a deadline before its finish. No unfinished task has negative free float. |
+| `critical_float_mismatch` | An unfinished task is critical exactly when its total float is zero or less. |
 | `finish_not_critical_max` | The project finish is the latest finish among the critical tasks, unless a finished task ends last. |
 | `recompute_not_idempotent` | Scheduling the same input again gives the same result. |
 | `zero_variance_mc_mismatch` | With every three-point estimate and velocity signal removed, Monte Carlo P50, P80 and P95 all equal the critical-path finish. |

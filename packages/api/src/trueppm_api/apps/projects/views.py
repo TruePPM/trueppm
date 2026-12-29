@@ -743,9 +743,9 @@ _VALID_SOURCE = re.compile(r"[a-z_]{1,64}")
 # construction: it is the board's presentation axis over ``status`` and nothing in
 # the engine, the rollup or any export reads it — a card dragged from Review into
 # QA must not cost the project a full reschedule.
-# ``deadline`` is an annotation the engines never read (#690, ADR-1049 §2), so an
-# edit to it alone must not enqueue a full-project CPM recalc.
-_NON_SCHEDULE_TASK_FIELDS = frozenset({"notes", "name", "board_lane", "deadline"})
+# ``deadline`` is NOT here: it moves no date, but late dates, float and criticality are
+# measured against it (ADR-1763), so an edit to it has to recalculate them.
+_NON_SCHEDULE_TASK_FIELDS = frozenset({"notes", "name", "board_lane"})
 
 # Root-task discriminator — wbs_path matches a single integer with no dot. The
 # Workflow settings (phases) surface edits these and nothing else.

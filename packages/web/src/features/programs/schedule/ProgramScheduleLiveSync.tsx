@@ -105,9 +105,8 @@ const TASK_RUN_ENDED_EVENTS: ReadonlySet<string> = new Set([
 
 /**
  * Fields this page shows that a `task_updated` can change with no recalculation
- * behind it. The server skips the recalculation only for `name`, `notes`,
- * `board_lane` and `deadline` (`_NON_SCHEDULE_TASK_FIELDS`), and of those the page
- * renders the name alone, so a rename has no other signal. A field added to that
+ * behind it. The server skips the recalculation only for `name`, `notes` and
+ * `board_lane` (`_NON_SCHEDULE_TASK_FIELDS`), and of those the page renders the name alone, so a rename has no other signal. A field added to that
  * server list and shown here must be added here too.
  */
 const FIELDS_WITHOUT_RECALC: ReadonlySet<unknown> = new Set(['name']);

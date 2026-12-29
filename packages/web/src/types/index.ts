@@ -399,13 +399,14 @@ export interface Task {
   pessimisticDuration?: number | null;
   /** Approval state in suggest_approve mode; null in open/pm_only modes. */
   estimateStatus?: 'pending' | 'accepted' | null;
-  /** Total float in working days from CPM; negative = already late. Absent until CPM runs. */
+  /** Total float in working days from CPM; negative = days behind a deadline. Absent until CPM runs. */
   totalFloat?: number | null;
   /**
    * Free float in working days from CPM — how far this task can slip before it
    * delays its own successors, as opposed to {@link totalFloat}, which measures
    * the slip the *project finish* absorbs. Free float is therefore ≤ total float
-   * for any task with a successor, and equal to it for a task with none.
+   * for any task with a successor, and equal to it for a task with none; when a
+   * missed deadline makes total float negative, free float is 0.
    * Absent until CPM runs.
    */
   freeFloat?: number | null;

@@ -101614,13 +101614,13 @@
                         "format": "date",
                         "writeOnly": true,
                         "nullable": true,
-                        "description": "Write-only resize input, never stored or returned. The server converts it at write time into `duration`: the working days from the task's start to this date on the project calendar. It is NOT a finish-no-later-than constraint and is not currently enforced by the CPM backward pass, so a later change to a predecessor can move the task's finish past this date. Whether it becomes an enforced constraint is tracked in #3345."
+                        "description": "Write-only resize input, never stored or returned. The server converts it at write time into `duration`: the working days from the task's start to this date on the project calendar. It is NOT a finish-no-later-than constraint and is not currently enforced by the CPM backward pass, so a later change to a predecessor can move the task's finish past this date. To record a date the task should finish by, write `deadline`."
                     },
                     "deadline": {
                         "type": "string",
                         "format": "date",
                         "nullable": true,
-                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                        "description": "Soft deadline (committed finish date, inclusive). It never moves the task or the project finish. Late dates and float are measured against it: when it cannot be met, `total_float` is negative by the working days it is missed by, on this task and on what feeds it. On a phase it applies to every task inside. Null means no deadline."
                     },
                     "actual_start": {
                         "type": "string",
@@ -117431,6 +117431,7 @@
                     "predecessor_ff",
                     "predecessor_sf",
                     "project_finish",
+                    "deadline",
                     "successor_fs",
                     "successor_ss",
                     "successor_ff",
@@ -117448,7 +117449,7 @@
                     "full_duration_backoff"
                 ],
                 "type": "string",
-                "description": "* `project_start` - project_start\n* `data_date` - data_date\n* `planned_start_snet` - planned_start_snet\n* `actual_start` - actual_start\n* `actual_finish` - actual_finish\n* `predecessor_fs` - predecessor_fs\n* `predecessor_ss` - predecessor_ss\n* `predecessor_ff` - predecessor_ff\n* `predecessor_sf` - predecessor_sf\n* `project_finish` - project_finish\n* `successor_fs` - successor_fs\n* `successor_ss` - successor_ss\n* `successor_ff` - successor_ff\n* `successor_sf` - successor_sf\n* `early_start` - early_start\n* `early_finish` - early_finish\n* `late_start` - late_start\n* `successor_free_slack` - successor_free_slack\n* `total_float` - total_float\n* `duration_from_early_start` - duration_from_early_start\n* `early_finish_pullback` - early_finish_pullback\n* `duration_from_late_finish` - duration_from_late_finish\n* `duration_from_late_start` - duration_from_late_start\n* `late_window_floor` - late_window_floor\n* `full_duration_backoff` - full_duration_backoff",
+                "description": "* `project_start` - project_start\n* `data_date` - data_date\n* `planned_start_snet` - planned_start_snet\n* `actual_start` - actual_start\n* `actual_finish` - actual_finish\n* `predecessor_fs` - predecessor_fs\n* `predecessor_ss` - predecessor_ss\n* `predecessor_ff` - predecessor_ff\n* `predecessor_sf` - predecessor_sf\n* `project_finish` - project_finish\n* `deadline` - deadline\n* `successor_fs` - successor_fs\n* `successor_ss` - successor_ss\n* `successor_ff` - successor_ff\n* `successor_sf` - successor_sf\n* `early_start` - early_start\n* `early_finish` - early_finish\n* `late_start` - late_start\n* `successor_free_slack` - successor_free_slack\n* `total_float` - total_float\n* `duration_from_early_start` - duration_from_early_start\n* `early_finish_pullback` - early_finish_pullback\n* `duration_from_late_finish` - duration_from_late_finish\n* `duration_from_late_start` - duration_from_late_start\n* `late_window_floor` - late_window_floor\n* `full_duration_backoff` - full_duration_backoff",
                 "x-trueppm-enum": "open"
             },
             "ScheduleDerivationDriver": {
@@ -125741,7 +125742,7 @@
                         "type": "string",
                         "format": "date",
                         "nullable": true,
-                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                        "description": "Soft deadline (committed finish date, inclusive). It never moves the task or the project finish. Late dates and float are measured against it: when it cannot be met, `total_float` is negative by the working days it is missed by, on this task and on what feeds it. On a phase it applies to every task inside. Null means no deadline."
                     },
                     "actual_start": {
                         "type": "string",
@@ -125803,7 +125804,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Total float in working days. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                        "description": "Total float in working days (negative: days behind a deadline). Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
                     },
                     "free_float": {
                         "type": "integer",
@@ -127935,13 +127936,13 @@
                         "format": "date",
                         "writeOnly": true,
                         "nullable": true,
-                        "description": "Write-only resize input, never stored or returned. The server converts it at write time into `duration`: the working days from the task's start to this date on the project calendar. It is NOT a finish-no-later-than constraint and is not currently enforced by the CPM backward pass, so a later change to a predecessor can move the task's finish past this date. Whether it becomes an enforced constraint is tracked in #3345."
+                        "description": "Write-only resize input, never stored or returned. The server converts it at write time into `duration`: the working days from the task's start to this date on the project calendar. It is NOT a finish-no-later-than constraint and is not currently enforced by the CPM backward pass, so a later change to a predecessor can move the task's finish past this date. To record a date the task should finish by, write `deadline`."
                     },
                     "deadline": {
                         "type": "string",
                         "format": "date",
                         "nullable": true,
-                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                        "description": "Soft deadline (committed finish date, inclusive). It never moves the task or the project finish. Late dates and float are measured against it: when it cannot be met, `total_float` is negative by the working days it is missed by, on this task and on what feeds it. On a phase it applies to every task inside. Null means no deadline."
                     },
                     "actual_start": {
                         "type": "string",
@@ -129458,13 +129459,13 @@
                         "format": "date",
                         "writeOnly": true,
                         "nullable": true,
-                        "description": "Write-only resize input, never stored or returned. The server converts it at write time into `duration`: the working days from the task's start to this date on the project calendar. It is NOT a finish-no-later-than constraint and is not currently enforced by the CPM backward pass, so a later change to a predecessor can move the task's finish past this date. Whether it becomes an enforced constraint is tracked in #3345."
+                        "description": "Write-only resize input, never stored or returned. The server converts it at write time into `duration`: the working days from the task's start to this date on the project calendar. It is NOT a finish-no-later-than constraint and is not currently enforced by the CPM backward pass, so a later change to a predecessor can move the task's finish past this date. To record a date the task should finish by, write `deadline`."
                     },
                     "deadline": {
                         "type": "string",
                         "format": "date",
                         "nullable": true,
-                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                        "description": "Soft deadline (committed finish date, inclusive). It never moves the task or the project finish. Late dates and float are measured against it: when it cannot be met, `total_float` is negative by the working days it is missed by, on this task and on what feeds it. On a phase it applies to every task inside. Null means no deadline."
                     },
                     "actual_start": {
                         "type": "string",
@@ -130118,7 +130119,7 @@
                         "format": "date",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                        "description": "Soft deadline (committed finish date, inclusive). It never moves the task or the project finish. Late dates and float are measured against it: when it cannot be met, `total_float` is negative by the working days it is missed by, on this task and on what feeds it. On a phase it applies to every task inside. Null means no deadline."
                     },
                     "early_start": {
                         "type": "string",
@@ -130152,7 +130153,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Total float in working days. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                        "description": "Total float in working days (negative: days behind a deadline). Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
                     },
                     "free_float": {
                         "type": "integer",
@@ -130840,7 +130841,7 @@
                         "type": "string",
                         "format": "date",
                         "nullable": true,
-                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                        "description": "Soft deadline (committed finish date, inclusive). It never moves the task or the project finish. Late dates and float are measured against it: when it cannot be met, `total_float` is negative by the working days it is missed by, on this task and on what feeds it. On a phase it applies to every task inside. Null means no deadline."
                     },
                     "actual_start": {
                         "type": "string",
@@ -130902,7 +130903,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Total float in working days. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                        "description": "Total float in working days (negative: days behind a deadline). Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
                     },
                     "free_float": {
                         "type": "integer",

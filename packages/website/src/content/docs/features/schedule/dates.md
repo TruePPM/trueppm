@@ -143,10 +143,12 @@ Two consequences worth knowing:
   the same way.
 - Committing a start is not the same as setting a deadline. There is no
   finish-side constraint yet. From 0.5 a task can carry a soft **deadline**,
-  set in the task drawer under the schedule strip. It is an annotation: the
-  scheduler does not read it, so it never moves a date or changes float. When
+  set in the task drawer under the schedule strip. It never moves a date. When
   the forecast finish lands after it, the drawer says how many calendar days
-  late it is ("3 days past deadline"). The constraint set TruePPM intends to adopt is recorded in
+  late it is ("3 days past deadline"), and the task and everything that feeds it
+  show negative float: the working days they are behind. On a phase, the deadline
+  applies to every task inside it. Setting or clearing one recalculates the
+  schedule, which updates float and the critical path. The constraint set TruePPM intends to adopt is recorded in
   [ADR-1049](/architecture/decisions/) (proposed); see
   [Scheduling before the project start](#scheduling-before-the-project-start)
   for the related project-boundary behavior.

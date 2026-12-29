@@ -704,6 +704,11 @@ def _mc_input_seed(sched_project: Any, runs: int) -> int:
     what-if endpoint keeps its own fixed ``WHATIF_MC_SEED``.
     """
     doc = sched_project.to_dict()
+    for task in doc["tasks"]:
+        # The sampler does not read a deadline (ADR-1763), so setting one must not
+        # redraw the samples. Blanked, not dropped: the document of a project without
+        # deadlines, and so its seed, stays what it was.
+        task["planned_finish"] = None
     for key in ("tasks", "dependencies"):
         doc[key] = sorted(json.dumps(item, sort_keys=True, default=str) for item in doc[key])
     doc["_runs"] = runs

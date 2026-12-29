@@ -564,8 +564,8 @@ function RemainingDurationChip({ remaining }: { remaining: number }) {
  *
  * Read-only viewers see the row only when a deadline is set; an editor always
  * sees it, because the empty date input IS the affordance for adding one. The
- * native date input commits on change (a deadline is an annotation, so the
- * write triggers no recompute and there is nothing to stage).
+ * native date input commits on change: a deadline moves no date, so there is no
+ * schedule change to stage. The server recalculates float against it (ADR-1763).
  */
 function DeadlineRow({ task, onCommit }: { task: Task; onCommit?: (iso: string | null) => void }) {
   const deadline = task.deadline ?? null;
@@ -828,7 +828,11 @@ function StripFrame({
             aria-hidden="true"
             className="w-1.5 h-1.5 rounded-full bg-semantic-critical shrink-0"
           />
-          <span>On the critical path — zero float. Slipping this moves the project finish.</span>
+          <span>
+            {typeof float === 'number' && float < 0
+              ? `Behind a deadline by ${-float} working ${float === -1 ? 'day' : 'days'}. The deadline is on this task, its phase, or a task that follows it.`
+              : 'On the critical path — zero float. Slipping this moves the project finish or misses a deadline.'}
+          </span>
         </div>
       )}
     </div>
