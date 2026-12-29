@@ -303,8 +303,10 @@ export default [
     // Worst offenders: complexity 102 (features/schedule/ScheduleView.tsx),
     // max-depth 5 (features/schedule/buildMode/teachingSurfaces.test.ts),
     // max-params 9 (hooks/useGanttEngine.ts).
-    // Cognitive complexity is not linted: that needs eslint-plugin-sonarjs, and
-    // the nightly SonarCloud scan reports it (S3776) without gating it.
+    // Cognitive complexity is not linted: that needs eslint-plugin-sonarjs, which
+    // was declined (#1307) because it is LGPL-3.0-only and that license is not on
+    // the license:check:web allowlist. The nightly SonarCloud scan reports
+    // cognitive complexity (S3776) without gating it.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.{ts,tsx}', 'playwright*.config.ts'],
     rules: {
       complexity: ['error', 102],
