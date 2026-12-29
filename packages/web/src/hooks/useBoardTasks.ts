@@ -3,14 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
 import { DEMO_REFUSAL_BOARD_NOTICE } from '@/lib/demoReadOnly';
-import type { TaskStatus } from '@/types';
+import type { TaskStatus, Task } from '@/types';
 import { queueOfflineCardStatus } from '@/features/board/offline/useBoardOffline';
 import {
   optimisticStatusPatch,
   type CardStatusVars,
 } from '@/features/board/offline/cardStatusQueue';
 import { captureDemoOverlayEntry } from '@/stores/demoOverlayStore';
-import type { Task } from '@/types';
 
 /** The move a caller requests — `useUpdateTaskStatus().mutate(vars)`. */
 type UpdateTaskStatusVars = CardStatusVars;

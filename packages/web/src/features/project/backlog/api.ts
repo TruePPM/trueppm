@@ -7,8 +7,7 @@
 import { apiClient } from '@/api/client';
 import type { QuickAddType } from './quickAddTypes';
 import { mapTask, type ApiTask } from '@/hooks/useScheduleTasks';
-import type { AcceptanceCriterion, DorState, PrioritizationModel, TaskType } from '@/types';
-import type { Task } from '@/types';
+import type { AcceptanceCriterion, DorState, PrioritizationModel, TaskType, Task } from '@/types';
 import type { EpicGroup, GroomingHealth, ProductBacklog } from './types';
 
 interface ApiEpicGroup {

@@ -1,5 +1,4 @@
-import type { Methodology } from '@/types';
-import type { ApiSprint, ShellStats } from '@/types';
+import type { Methodology, ApiSprint, ShellStats } from '@/types';
 import type { ProjectVelocity } from '@/hooks/useSprints';
 import type { AddedTimePresentation } from '@/features/project/addedTime';
 

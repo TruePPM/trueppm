@@ -12,8 +12,9 @@ import { OverallocBadge } from '@/components/Overalloc';
 import { WarningIcon } from '@/components/Icons';
 import { useRef, useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
-import type { AllocationResource, AllocationResponse } from './resourceUtils';
 import {
+  type AllocationResource,
+  type AllocationResponse,
   parseUTCDate,
   todayISO,
   detectOverallocatedAssignments,
@@ -23,10 +24,10 @@ import {
   dateRange,
   taskSpanStart,
   MONTH_ABBR,
+  type AllocationTask,
 } from './resourceUtils';
 import { AllocationSpan, type SpanVariant } from './AllocationSpan';
 import { AllocationEditPopover } from './AllocationEditPopover';
-import type { AllocationTask } from './resourceUtils';
 
 interface Props {
   data: AllocationResponse;

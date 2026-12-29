@@ -24,8 +24,12 @@
  * overlay froze the task list (web rule 309(b)).
  */
 
-import { dropIndicatorGeometry, describeDropIntent, type DropIntent } from './outlineDrag';
-import type { OutlineDragRow } from './outlineDrag';
+import {
+  dropIndicatorGeometry,
+  describeDropIntent,
+  type DropIntent,
+  type OutlineDragRow,
+} from './outlineDrag';
 
 export interface OutlineDropIndicatorProps {
   intent: DropIntent;

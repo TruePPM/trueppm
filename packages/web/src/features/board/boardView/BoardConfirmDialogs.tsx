@@ -1,9 +1,8 @@
-import type { Task } from '@/types';
+import type { Task, ApiSprint } from '@/types';
 import { BacklogDemoteConfirmDialog } from '../BacklogDemoteConfirmDialog';
 import { WipLimitConfirmDialog } from '../WipLimitConfirmDialog';
 import { ScheduleTaskDialog } from '@/features/schedule/ScheduleTaskDialog';
 import type { WipBreach } from '../wipBreach';
-import type { ApiSprint } from '@/types';
 
 export interface PendingWipMove {
   breach: WipBreach;
