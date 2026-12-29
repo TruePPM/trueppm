@@ -1,56 +1,9 @@
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { BOARD_SHORTCUT_GROUPS } from '@/lib/shortcutRegistry';
 
 interface KeyboardCheatsheetProps {
   onClose: () => void;
 }
-
-interface ShortcutEntry {
-  keys: string[];
-  description: string;
-}
-
-interface ShortcutSection {
-  title: string;
-  entries: ShortcutEntry[];
-}
-
-const SECTIONS: ShortcutSection[] = [
-  {
-    title: 'Navigation',
-    entries: [
-      { keys: ['J', '↓'], description: 'Next card in column' },
-      { keys: ['K', '↑'], description: 'Previous card in column' },
-      { keys: ['L', '→'], description: 'Next column' },
-      { keys: ['H', '←'], description: 'Previous column' },
-      { keys: ['Tab'], description: 'Move focus through interactive parts' },
-    ],
-  },
-  {
-    title: 'Actions',
-    entries: [
-      { keys: ['Enter'], description: 'Open card detail' },
-      { keys: ['E'], description: 'Edit card' },
-      { keys: ['D'], description: 'Show dependencies' },
-      { keys: ['/'], description: 'Search cards' },
-      { keys: ['F'], description: 'Filter cards' },
-      { keys: ['⋯'], description: 'Move card between columns (open the card actions menu)' },
-    ],
-  },
-  {
-    title: 'Lanes',
-    entries: [
-      { keys: ['['], description: 'Collapse focused lane' },
-      { keys: [']'], description: 'Expand focused lane' },
-    ],
-  },
-  {
-    title: 'Help',
-    entries: [
-      { keys: ['?'], description: 'Show this cheatsheet' },
-      { keys: ['Esc'], description: 'Close popover or cheatsheet' },
-    ],
-  },
-];
 
 /**
  * Modal listing every board keyboard shortcut (issue #195).
@@ -98,15 +51,15 @@ export function KeyboardCheatsheet({ onClose }: KeyboardCheatsheetProps) {
         </div>
 
         <div className="flex flex-col gap-4">
-          {SECTIONS.map((section) => (
-            <section key={section.title}>
+          {BOARD_SHORTCUT_GROUPS.map((section) => (
+            <section key={section.heading}>
               <h3 className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-1.5">
-                {section.title}
+                {section.heading}
               </h3>
               <dl className="flex flex-col gap-1">
-                {section.entries.map((entry) => (
+                {section.shortcuts.map((entry) => (
                   <div
-                    key={entry.description}
+                    key={entry.label}
                     className="grid grid-cols-[10ch_1fr] items-center gap-3 text-xs"
                   >
                     <dt className="flex flex-wrap items-center gap-1">
@@ -119,7 +72,7 @@ export function KeyboardCheatsheet({ onClose }: KeyboardCheatsheetProps) {
                         </kbd>
                       ))}
                     </dt>
-                    <dd className="text-neutral-text-secondary">{entry.description}</dd>
+                    <dd className="text-neutral-text-secondary">{entry.label}</dd>
                   </div>
                 ))}
               </dl>

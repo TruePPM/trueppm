@@ -46,6 +46,7 @@ test.describe('global ? keyboard-shortcuts hotkey (#2058)', () => {
     await expect(dialog).toBeVisible();
     // A binding unique to the unified global modal (the board cheatsheet omits it).
     await expect(dialog.getByText('Save your changes')).toBeVisible();
+    await expect(dialog.getByText('Log time on the focused task row')).toBeAttached();
 
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();

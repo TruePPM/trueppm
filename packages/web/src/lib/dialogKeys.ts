@@ -4,10 +4,27 @@
  */
 function isShown(el: Element): boolean {
   if (el.closest('[aria-hidden="true"]')) return false;
-  // jsdom has no layout, and no `checkVisibility`.
-  return (
-    typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true })
-  );
+  // Computed style rather than `checkVisibility` (absent in jsdom and older Safari) or a
+  // measured box (always empty in a DOM without layout). `visibility` is inherited, so
+  // the element answers for its ancestors; `display` is not, so each one is asked.
+  if (getComputedStyle(el).visibility === 'hidden') return false;
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
+/**
+ * Reports whether a modal dialog is on screen, so a page-level shortcut must stay quiet.
+ *
+ * Always ask this instead of querying `[aria-modal="true"]`: the attribute alone also
+ * matches the closed drawers and the hidden phone twin that most project views keep
+ * mounted, which turns the shortcut off for good.
+ *
+ * @returns `true` while at least one `aria-modal="true"` element is shown.
+ */
+export function isModalOpen(): boolean {
+  return [...document.querySelectorAll('[aria-modal="true"]')].some(isShown);
 }
 
 /**
@@ -26,7 +43,7 @@ function isShown(el: Element): boolean {
  * @returns `true` when a page-level handler must leave the key alone.
  */
 export function isDialogKey(e: KeyboardEvent): boolean {
-  if ([...document.querySelectorAll('[aria-modal="true"]')].some(isShown)) return true;
+  if (isModalOpen()) return true;
   if (!(e.target instanceof Element)) return false;
   if (e.target.closest('[aria-modal="true"]')) return true;
   return e.key !== 'Escape' && e.target.closest('[role="dialog"], [role="menu"]') !== null;

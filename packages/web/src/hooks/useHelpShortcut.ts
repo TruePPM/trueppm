@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { isTypingInInput, isHelpShortcutClaimed } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 
 /**
  * Global `?` listener that opens the app-wide KeyboardShortcutsModal from
@@ -10,6 +11,7 @@ import { isTypingInInput, isHelpShortcutClaimed } from '@/hooks/useGlobalShortcu
  * - Never fires while typing in an editable target (input/textarea/select/
  *   contenteditable/ARIA combobox) — a literal `?` there is text, not a command
  *   (shared {@link isTypingInInput} guard, #644).
+ * - Does nothing while a modal dialog is open.
  * - Ignores the chord when a modifier is held — ⌘?/Ctrl+?/Alt+? are not ours.
  * - Yields to a surface that already owns `?` (the Board KeyboardCheatsheet and
  *   the Schedule build-mode cheatsheet register a claim while mounted, checked
@@ -26,6 +28,8 @@ export function useHelpShortcut(onOpen: () => void): void {
       // A surface (Board / Schedule build mode) owns `?` on its own screen — let
       // its cheatsheet win rather than double-firing the global modal.
       if (isHelpShortcutClaimed()) return;
+      // Never stack the sheet over an open dialog, which owns the keyboard (#1783).
+      if (isModalOpen()) return;
       onOpen();
     };
     window.addEventListener('keydown', onKeyDown);

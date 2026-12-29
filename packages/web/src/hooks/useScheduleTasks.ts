@@ -541,6 +541,7 @@ export function mapTask(t: ApiTask): Task {
     deadline: t.deadline ?? null,
     lateFinish: t.late_finish ?? undefined,
     latestNoteAt: t.latest_note_at ?? null,
+    assigneeId: t.assignee != null ? String(t.assignee) : null,
     assignees: (t.assignments ?? []).map(
       (a): TaskAssignee => ({
         resourceId: a.resource_id,

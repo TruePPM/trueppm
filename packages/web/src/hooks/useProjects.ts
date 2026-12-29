@@ -2,6 +2,7 @@ import { useQuery, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { HealthState, Methodology, Project } from '@/types';
 import type { PaginatedResponse } from '@/api/types';
+import { IDENTITY_SAGE, PROJECT_DOT_COLORS } from '@/lib/identityColors';
 
 /** Server health enum (projects.models.Health) values that map to a colored dot.
  *  AUTO (the default, "defer to rollup") and any unknown value stay hollow. */
@@ -61,20 +62,6 @@ interface ApiProject {
   my_role?: number | null;
 }
 
-// Deterministic palette cycled by index — no server-side color assignment yet.
-// Values are Design System hex literals kept here as the canonical definition
-// (components must not reference this array directly — they consume Project.colorDot).
-const COLOR_PALETTE: ReadonlyArray<string> = [
-  '#3E8C6D',
-  '#E8A020',
-  '#B91C1C',
-  '#6B6965',
-  '#316F57',
-  '#1D4ED8',
-  '#7C3AED',
-  '#0E7490',
-];
-
 function mapProject(p: ApiProject, index: number): Project {
   return {
     id: p.id,
@@ -91,7 +78,7 @@ function mapProject(p: ApiProject, index: number): Project {
     // the field".
     lifecycle: p.lifecycle,
     // The modulo guarantees index is in bounds; fallback keeps TS happy on the readonly array type
-    colorDot: COLOR_PALETTE[index % COLOR_PALETTE.length] ?? '#3E8C6D',
+    colorDot: PROJECT_DOT_COLORS[index % PROJECT_DOT_COLORS.length] ?? IDENTITY_SAGE,
     // Default to HYBRID for projects created before ADR-0041 landed (preserves
     // pre-methodology behavior — all tabs visible).
     methodology: p.methodology ?? 'HYBRID',

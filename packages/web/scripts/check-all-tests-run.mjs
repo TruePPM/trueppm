@@ -6,9 +6,10 @@
 // `npm run test:coverage`. For a long time that script carried a positional path
 // filter — `vitest run src/api src/features src/hooks src/lib src/stores` — so
 // every spec outside those directories (src/workers, src/utils, src/styles,
-// src/App.test.tsx, scripts/*.test.mjs) silently never ran in CI. Coverage
-// instrumentation is module-graph-scoped (coverage.include is unset), so the
-// filter guarded nothing; it only dropped specs. Nothing else asserts that every
+// src/App.test.tsx, scripts/*.test.mjs) silently never ran in CI. The filter
+// guarded nothing; it only dropped specs. (Coverage could not show the gap then:
+// coverage.include was unset, so a module no collected spec imported was absent
+// from the report. It is set now, #3442, and such a module counts as 0%.) Nothing else asserts that every
 // *.test.* file actually executes, so the gap was invisible until a newly-added
 // file in a dropped directory tripped check-added-files-covered.mjs — or never.
 //

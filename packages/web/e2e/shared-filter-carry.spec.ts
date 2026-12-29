@@ -115,6 +115,23 @@ test('a filter set on the Grid dims the Schedule instead of hiding its rows', as
   await expect(other).toHaveCount(0);
 });
 
+test('F and M work on the Schedule, whose closed task drawer stays mounted (#1783)', async ({
+  page,
+}) => {
+  // Wide enough that the chip is in the bar rather than behind "+1 more".
+  await page.setViewportSize({ width: 1680, height: 900 });
+  await open(page, '/schedule');
+  await expect(page.getByRole('treegrid').getByText('Write brief')).toBeVisible();
+  await expect(page.locator('[aria-modal="true"][aria-hidden="true"]').first()).toBeAttached();
+
+  await page.keyboard.press('m');
+  await expect(page).toHaveURL(/[?&]owner=me/);
+  await expect(page.getByTestId('filter-result')).toHaveText('2 / 3');
+  await expect(page.getByTestId('filter-chips')).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(page.getByTestId('filter-chips')).toHaveCount(0);
+});
+
 test('Status: Backlog is dashed on the Schedule and dims nothing', async ({ page }) => {
   // Wide enough that the chip is in the bar rather than behind "+1 more".
   await page.setViewportSize({ width: 1680, height: 900 });

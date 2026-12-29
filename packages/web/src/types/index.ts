@@ -347,6 +347,8 @@ export interface Task {
   latestNoteAt?: string | null;
   /** Resource assignments from TaskResource */
   assignees: TaskAssignee[];
+  /** `Task.assignee` user id; used to find the rows a load change can move (#4950). */
+  assigneeId?: string | null;
   /**
    * Colored labels attached to this task (ADR-0400, #1089). Read-only pills on
    * board cards + the schedule drawer; empty when none. Nested from

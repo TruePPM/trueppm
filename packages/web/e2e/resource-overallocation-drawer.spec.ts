@@ -295,6 +295,29 @@ test.describe('Contributing tasks — name resolution', () => {
     await expect(drawer.getByText(/tasks API is connected/i)).not.toBeVisible();
   });
 
+  test('? opens the shortcut list with the drawer closed, and not over the open drawer (#1783)', async ({
+    page,
+  }) => {
+    const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    // The closed drawer stays mounted and keeps its aria-modal.
+    await expect(page.locator('[aria-modal="true"][aria-hidden="true"]')).toHaveCount(1);
+    await page.keyboard.press('?');
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+
+    await page
+      .getByRole('button', { name: new RegExp(`load on ${TODAY_LABEL} — overallocated`, 'i') })
+      .click();
+    const drawer = page.getByRole('dialog', { name: /Overallocation — Nina Alvarez/i });
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press('?');
+    await page.keyboard.press('Escape');
+    // Escape reached the drawer, so no list had opened on top of it.
+    await expect(drawer).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);
+  });
+
   test('a task id that fails to resolve degrades to its raw id with an explanatory note', async ({
     page,
   }) => {

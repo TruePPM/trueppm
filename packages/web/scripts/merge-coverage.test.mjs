@@ -75,3 +75,21 @@ describe('rebaseCoverageData', () => {
     expect(fixed.fileCoverageFor('/checkout/packages/web/src/foo.ts').data.s[0]).toBe(2);
   });
 });
+
+describe('merging shards that each list files they never loaded (#3442)', () => {
+  it('keeps the covered counts whichever shard saw the file, in either order', () => {
+    const path = `${WEB_ROOT}/src/foo.ts`;
+    const loaded = fileCov(path);
+    const unloaded = { ...fileCov(path), s: { 0: 0 } };
+    for (const [first, second] of [
+      [loaded, unloaded],
+      [unloaded, loaded],
+    ]) {
+      const map = libCoverage.createCoverageMap({});
+      map.merge({ [path]: JSON.parse(JSON.stringify(first)) });
+      map.merge({ [path]: JSON.parse(JSON.stringify(second)) });
+      const { lines } = map.fileCoverageFor(path).toSummary();
+      expect([lines.total, lines.covered]).toEqual([1, 1]);
+    }
+  });
+});

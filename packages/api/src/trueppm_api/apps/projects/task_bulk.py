@@ -368,8 +368,8 @@ def _row_serializer_context(ctx: BulkContext) -> dict[str, Any]:
     ``owners`` write applies to — ``_apply_create``/``_apply_update`` add the row's
     id to ``created_ids``/``updated_ids`` regardless of whether it also carried
     ``owners``. A per-entry ``assignment_*`` broadcast from ``apply_task_owners``
-    would be pure duplicate load on top of that: both event families funnel to the
-    same ``scheduleInvalidate('tasks')`` client-side. Always ``True`` here, not
+    would be pure duplicate load on top of that: the client answers the coarse event
+    by refetching the whole task list, which covers every such row. Always ``True`` here, not
     conditional — every caller of this helper is inside the batch transaction that
     makes the coarse event true, so there is no branch where the per-entry event
     would be the only signal reaching a client.

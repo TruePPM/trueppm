@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from 'react';
 import { isTypingInInput, claimHelpShortcut } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 
 export interface BoardKeyboardHandlers {
   onMoveCardFocus?: (direction: 'up' | 'down') => void;
@@ -29,7 +30,7 @@ export interface BoardKeyboardHandlers {
  * and whether it is an arrow key that must yield to native page scroll unless the
  * board's virtual focus is engaged (#2205).
  */
-interface BoardKeyBinding {
+export interface BoardKeyBinding {
   /**
    * Resolve the handler to run for this key, or `undefined` when the caller wired
    * none. Returning `undefined` means the key is not claimed (no `preventDefault`),
@@ -45,10 +46,7 @@ interface BoardKeyBinding {
 }
 
 /** Bind an optional card-focus mover to a fixed direction (undefined when unwired). */
-function moveCard(
-  h: BoardKeyboardHandlers,
-  direction: 'up' | 'down',
-): (() => void) | undefined {
+function moveCard(h: BoardKeyboardHandlers, direction: 'up' | 'down'): (() => void) | undefined {
   const fn = h.onMoveCardFocus;
   return fn ? () => fn(direction) : undefined;
 }
@@ -67,7 +65,7 @@ function moveColumn(
  * handler, and (for arrows) the focus-gated claim of the original switch. Escape
  * is handled ahead of this table because it has bespoke "close overlay" semantics.
  */
-const BOARD_KEY_BINDINGS: Record<string, BoardKeyBinding> = {
+export const BOARD_KEY_BINDINGS: Record<string, BoardKeyBinding> = {
   j: { resolve: (h) => moveCard(h, 'down') },
   ArrowDown: { resolve: (h) => moveCard(h, 'down'), requiresFocus: true },
   k: { resolve: (h) => moveCard(h, 'up') },
@@ -125,6 +123,9 @@ export function useBoardKeyboard(handlers: BoardKeyboardHandlers, enabled = true
 
       const binding = BOARD_KEY_BINDINGS[e.key];
       if (!binding) return;
+
+      // The cheatsheet never stacks over an open dialog (#1783).
+      if (e.key === '?' && isModalOpen()) return;
 
       // Arrow keys are claimed only while the board's virtual focus is engaged,
       // so an idle board never swallows native page scroll (#2205). j/k/l/h are

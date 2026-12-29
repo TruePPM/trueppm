@@ -298,7 +298,10 @@ SHELL_SRC="$WEB_SRC/features/shell"
 #                the settings picker's second set (plus its names map) collapsed
 #                into identityColors.ts PHASE_SWATCHES, which the board column settings
 #                panel also reads in place of its own 8.
-BASELINE_HEX=99
+#     99 →   83  (#1783) the project-dot, program-accent and assignee-avatar palettes
+#                moved into identityColors.ts (6 counted literals, on top of 10
+#                of unrecorded slack).
+BASELINE_HEX=83
 BASELINE_ARBITRARY=4
 BASELINE_SHADOW=0
 # Inline `rgba(0,0,0,α)` color VALUES in component/style source. These bypass the

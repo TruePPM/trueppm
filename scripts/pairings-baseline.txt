@@ -13,7 +13,6 @@ aria-modal packages/web/src/features/schedule/buildMode/SprintPrompt.tsx 1
 aria-modal packages/web/src/features/settings/workspace/GroupManageDrawer.tsx 2
 aria-modal packages/web/src/features/shell/MCResultPanel.tsx 2
 aria-modal packages/web/src/features/shell/NotificationPanel.tsx 1
-aria-modal packages/web/src/features/sprints/SprintsView.tsx 1
 deprecation packages/api/src/trueppm_api/apps/projects/views.py 1
 deprecation packages/api/src/trueppm_api/core/env_compat.py 1
 deprecation packages/api/src/trueppm_api/settings/base.py 1

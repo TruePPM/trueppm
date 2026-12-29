@@ -523,9 +523,9 @@ def apply_task_owners(
 
     * The loser's in-memory row keeps the pk it generated rather than the winner's, so
       its ``assignment_created`` event names an id the database discarded. Inert — every
-      ``assignment_*`` event funnels to the same ``scheduleInvalidate`` on the client,
-      which refetches rather than reading the id, and all three callers discard this
-      function's return value.
+      ``assignment_*`` handler on the client acts on the payload's ``task_id`` (it
+      reads that task's row back) and never on the assignment id, and all three
+      callers discard this function's return value.
     * The loser records a second ``assignee_added`` audit row. Under the old lock its
       ``get_or_create`` caught the ``IntegrityError``, re-read the row and returned
       ``created=False``, and because ``prior`` was still ``None`` from the probe *before*
@@ -546,10 +546,10 @@ def apply_task_owners(
             caller already emits a coarser event covering the same rows — the recurring
             occurrence sweep (#2902) writes many tasks per project per run and
             deliberately emits one bulk ``tasks_bulk_mutated`` per project instead of one
-            event per row, and both event families funnel to the same
-            ``scheduleInvalidate('tasks')`` on the client, so the per-assignment events
-            would be pure duplicate load. ``TaskSerializer`` (#3643) applies the same
-            reasoning to both batch write paths, via
+            event per row. The client answers the bulk event by refetching the whole
+            task list, which covers every row the per-assignment events would have
+            read back, so they would be pure duplicate load. ``TaskSerializer`` (#3643)
+            applies the same reasoning to both batch write paths, via
             ``TaskSerializer._owners_broadcast_enabled()``: ``POST /tasks/bulk/``
             (``task_bulk._register_bulk_commit_hooks``) and the mobile sync upload
             (``sync.views.ProjectSyncView._apply_and_record``, coalesced for #809) each

@@ -6,6 +6,7 @@ import { useLabels } from '@/hooks/useLabels';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
 import { useSprints } from '@/hooks/useSprints';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
+import { isModalOpen } from '@/lib/dialogKeys';
 import { statusDisplayName } from '@/components/filters/statusFilter';
 import type { Task, TaskStatus } from '@/types';
 import {
@@ -375,7 +376,7 @@ export function useViewFilters({
     if (projectId === null) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isTypingInInput(e.target) || document.querySelector('[aria-modal="true"]')) return;
+      if (isTypingInInput(e.target) || isModalOpen()) return;
       const key = e.key.toLowerCase();
       if (key === 'm') {
         e.preventDefault();

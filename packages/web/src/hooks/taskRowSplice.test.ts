@@ -3,6 +3,8 @@ import { QueryClient } from '@tanstack/react-query';
 import {
   createTaskRowSplicer,
   isSpliceableChange,
+  isLoadChange,
+  cachedLoadPeerIds,
   isRollupChange,
   cachedAncestorIds,
   cachedSuccessorIds,
@@ -36,7 +38,6 @@ describe('isSpliceableChange', () => {
       'deleted_at',
       'duration',
       'sprint',
-      'blocked_by',
       'assignee',
       'some_new_field',
     ]) {
@@ -48,6 +49,29 @@ describe('isSpliceableChange', () => {
     expect(isSpliceableChange(['wbs_path'])).toBe(false);
     expect(isSpliceableChange(['sort_order'])).toBe(false);
     expect(isSpliceableChange(['board_rank'])).toBe(false);
+  });
+});
+
+describe('isLoadChange / cachedLoadPeerIds (#4950)', () => {
+  it('accepts owner edits beside row-local and rollup fields, nothing structural', () => {
+    expect(isLoadChange(['assignee'])).toBe(true);
+    expect(isLoadChange(['owners', 'status', 'name'])).toBe(true);
+    expect(isLoadChange(['status'])).toBe(false);
+    expect(isLoadChange(['assignee', 'sprint'])).toBe(false);
+    expect(isLoadChange([])).toBe(false);
+    expect(isLoadChange(undefined)).toBe(false);
+  });
+
+  it('takes every owned row when load can rise, and only flagged rows when it can only fall', () => {
+    const rows = [
+      { id: 'edited', assignees: [], assigneeId: '1', assigneeIsOverallocated: true },
+      { id: 'flagged', assignees: [], assigneeId: null, assigneeIsOverallocated: true },
+      { id: 'assigned', assignees: [{ resourceId: 'r', name: 'R', units: 1 }] },
+      { id: 'bare', assignees: [], assigneeId: '2' },
+      { id: 'idle', assignees: [], assigneeId: null },
+    ] as unknown as Task[];
+    expect(cachedLoadPeerIds(rows, 'edited', true)).toEqual(['flagged', 'assigned', 'bare']);
+    expect(cachedLoadPeerIds(rows, 'edited', false)).toEqual(['flagged']);
   });
 });
 
