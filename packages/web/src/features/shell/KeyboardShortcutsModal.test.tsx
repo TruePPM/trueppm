@@ -74,7 +74,7 @@ describe('KeyboardShortcutsModal', () => {
     render(<KeyboardShortcutsModal onClose={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'My Work' })).toBeInTheDocument();
     expect(screen.getByText('Log time on the focused task row')).toBeInTheDocument();
-    expect(screen.getByText('Toggle Author or Read mode')).toBeInTheDocument();
+    expect(screen.getByText('Toggle Read mode')).toBeInTheDocument();
     expect(screen.getByText('Show dependencies')).toBeInTheDocument();
   });
 

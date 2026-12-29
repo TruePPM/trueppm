@@ -39,6 +39,23 @@ export function planStateMenuLabel(
     : 'Plan health. Open project overview';
 }
 
+/** The redesigned toolbar's `planState` slot, with the key that says when to re-measure it. */
+export function planStateSlot({
+  projectId,
+  project,
+  ...rest
+}: Omit<PlanStateReadoutProps, 'projectId' | 'compact' | 'lifecycle'> & {
+  projectId: string | null;
+  project: { lifecycle?: PlanStateReadoutProps['lifecycle'] } | undefined;
+}) {
+  const props = { ...rest, lifecycle: project?.lifecycle };
+  return {
+    planState: (compact: boolean) =>
+      projectId && <PlanStateReadout {...props} projectId={projectId} compact={compact} />,
+    planStateKey: `${props.lifecycle}|${props.canAuthor}|${props.baselineName}`,
+  };
+}
+
 export function PlanStateReadout(props: PlanStateReadoutProps) {
   if (!props.canAuthor) return null;
   if (props.lifecycle === 'draft') {

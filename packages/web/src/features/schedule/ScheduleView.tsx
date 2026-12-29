@@ -55,8 +55,8 @@ import {
   parseAuthorIntent,
   type AuthorIntent,
 } from './authorParam';
-import { authorModeWord, type AuthorModeWord } from './authorModeWord';
-import { PlanStateReadout, planStateMenuLabel } from './PlanStateReadout';
+import { authorModeWord, projectModeWord, type AuthorModeWord } from './authorModeWord';
+import { PlanStateReadout, planStateMenuLabel, planStateSlot } from './PlanStateReadout';
 import { nextUndated } from './buildMode/undatedNav';
 import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
@@ -2713,7 +2713,7 @@ export function ScheduleView() {
   // server enforces, and returns false until the project query lands.
   const hasEditRights = canAuthorPlan(projectDetail?.can_author);
   // `Author` before the plan is committed, `Amend` after (#3260).
-  const modeWord = authorModeWord(projectDetail?.lifecycle);
+  const modeWord = projectModeWord(projectDetail);
   // Task CONTENT only (#3053). This flag used to front two server permissions that
   // are not the same rule, and was therefore wrong for one band whichever way it
   // resolved — see `dependenciesReadOnly` below for the split and the ruling.
@@ -5335,19 +5335,13 @@ export function ScheduleView() {
       {shellV2 ? (
         <ScheduleToolbarV2
           phone={isMobile}
-          planState={(compact) =>
-            projectId && (
-              <PlanStateReadout
-                projectId={projectId}
-                lifecycle={projectDetail?.lifecycle}
-                canAuthor={hasEditRights}
-                baselineName={activeBaselineName}
-                compact={compact}
-                className={HIT_TARGET}
-              />
-            )
-          }
-          planStateKey={`${projectDetail?.lifecycle}|${hasEditRights}|${activeBaselineName}`}
+          {...planStateSlot({
+            projectId,
+            project: projectDetail,
+            canAuthor: hasEditRights,
+            baselineName: activeBaselineName,
+            className: HIT_TARGET,
+          })}
           onFit={() => engine?.fitToProject()}
           canAddTask={hasEditRights && !readOnly}
           onAddTask={isMobile ? () => setShowAddForm(true) : handleToolbarAddTask}

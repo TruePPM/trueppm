@@ -176,7 +176,7 @@ export function MobileSchedule({
   const closeQuickEdit = useCallback(() => setQuickEditId(null), []);
   const openRow = (task: Task) => {
     const leaf = !task.isSummary && !task.isPhase && !task.isMilestone;
-    if (quickEdits && leaf && task.canEdit === true) setQuickEditId(task.id);
+    if (quickEdits && leaf && !readOnly && task.canEdit === true) setQuickEditId(task.id);
     else setSelectedTaskId(task.id);
   };
 
@@ -344,6 +344,7 @@ export function MobileSchedule({
             window={window}
             onOpen={() => openRow(task)}
             onComplete={() => handleComplete(task)}
+            readOnly={readOnly}
             completeDisabled={toggleComplete.isPending}
             filterDimmed={rowFilter !== undefined && isRowDimmed(rowFilter, task.id)}
             filterNote={rowFilter && rowFilterDescription(rowFilter, task.id)}
@@ -425,6 +426,8 @@ interface RowProps {
   window: ScheduleWindow;
   onOpen: () => void;
   onComplete: () => void;
+  /** Read mode (ADR-0776 §5): the row opens the drawer and offers no write. */
+  readOnly: boolean;
   completeDisabled: boolean;
   /** Outside the active filter: quieter, still listed and still in the same place. */
   filterDimmed: boolean;
@@ -577,6 +580,7 @@ function MobileScheduleRow({
   window,
   onOpen,
   onComplete,
+  readOnly,
   completeDisabled,
   filterDimmed,
   filterNote,
@@ -584,7 +588,7 @@ function MobileScheduleRow({
   const [justCompleted, setJustCompleted] = useState(false);
   const isGroup = task.isSummary || task.isPhase;
   const isMilestone = !!task.isMilestone;
-  const canComplete = !isGroup && !isMilestone && !!task.canEdit;
+  const canComplete = !isGroup && !isMilestone && !readOnly && !!task.canEdit;
 
   const indentPx = wbsDepth(task.wbs) * 12;
   const geom = barGeometry(task, window);

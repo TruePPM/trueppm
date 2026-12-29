@@ -108,6 +108,9 @@ Also from 0.5, the read-only demo will start with those cards behind a single **
 :::note[Ships in 0.5]
 The **My tasks** toggle and the quick-edit sheet ship in 0.5. In the current release the
 phone list shows every task, and a tap opens the full task drawer.
+
+In **Read** mode the phone list will offer no edits: tapping a row will open the full task drawer
+instead of the quick-edit sheet, and the one-tap complete control will be hidden.
 :::
 
 In 0.5, **My tasks** at the top of the phone's list will narrow it to tasks assigned to you, keeping the phases above them so you can see where each one sits.
@@ -139,7 +142,7 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Export**: **Share this schedule…** beside the exports.
   - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
-  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode**. The redesigned bar has no mode chip, so this row is how you change mode with the preview flag on.
+  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The redesigned bar has no mode chip, so this row is how you change mode with the preview flag on.
 
 The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
 

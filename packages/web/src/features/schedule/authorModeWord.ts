@@ -11,3 +11,10 @@ export type AuthorModeWord = 'Author' | 'Amend';
 export function authorModeWord(lifecycle: string | null | undefined): AuthorModeWord {
   return lifecycle === 'active' ? 'Amend' : 'Author';
 }
+
+/** `authorModeWord` for a project that may not have loaded yet. */
+export function projectModeWord(
+  project: { lifecycle?: string | null } | undefined,
+): AuthorModeWord {
+  return authorModeWord(project?.lifecycle);
+}

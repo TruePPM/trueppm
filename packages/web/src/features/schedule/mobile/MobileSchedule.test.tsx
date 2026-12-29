@@ -538,4 +538,16 @@ describe('MobileSchedule for a contributor (#2863)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(useScheduleStore.getState().selectedTaskId).toBe('d');
   });
+
+  it('in Read mode opens the drawer, not the live quick-edit form', () => {
+    mockShowsPlanningDetail = false;
+    renderSchedule({
+      tasks: [makeTask({ id: 'r', name: 'Wire panels', assignees: MINE })],
+      readOnly: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Wire panels,/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mark Wire panels complete/i })).toBeNull();
+    expect(useScheduleStore.getState().selectedTaskId).toBe('r');
+  });
 });

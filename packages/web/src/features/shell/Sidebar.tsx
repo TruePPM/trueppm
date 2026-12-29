@@ -687,7 +687,8 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
                   collapsed={collapsed}
                   onClose={onClose}
                 />
-              ) : collapsed ? // initial square, which at 16px is a letter, not a mark. Suppressed // size", and a pinned project has no authored icon — only an // scopes the collapsed rail to "the taxonomy's own items at icon // user-named projects and programs, not taxonomy items. ADR-0979 §4 // The pinned list is the off-project fallback and its rows are
+              ) : collapsed ? // size", and a pinned project has no authored icon — only an // scopes the collapsed rail to "the taxonomy's own items at icon // user-named projects and programs, not taxonomy items. ADR-0979 §4 // The pinned list is the off-project fallback and its rows are
+              // initial square, which at 16px is a letter, not a mark. Suppressed
               // rather than guessed at; the Browse switcher and ⌘K both reach
               // them, and expanding is one keystroke.
               null : (

@@ -107,7 +107,7 @@ const SECTIONS: ShortcutSection[] = [
         keys: ['⌫'],
         label: 'Delete row (no selection: focused row; with a selection: every selected row)',
       },
-      { keys: [ALT, 'A'], label: 'Toggle Author / Read mode' },
+      { keys: [ALT, 'A'], label: 'Toggle Read mode' },
       {
         keys: [MOD, SHIFT, 'M'],
         label: 'Classify this subtree — governance and delivery mode, with a preview',

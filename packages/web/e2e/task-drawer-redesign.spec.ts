@@ -979,7 +979,9 @@ test.describe('TaskDetailDrawer — Read mode (#3812, ADR-0776 §5, web rule 302
     await expect(name).toHaveValue('Discovery & Design — edited');
   });
 
-  test('leaving the field refuses instead of committing, and the row toast explains why', async ({ page }) => {
+  test('leaving the field refuses instead of committing, and the row toast explains why', async ({
+    page,
+  }) => {
     const drawer = await openDrawer(page, 'Discovery & Design');
     const name = drawer.getByRole('textbox', { name: 'Task name' });
     await name.fill('Discovery & Design — edited');
@@ -996,7 +998,7 @@ test.describe('TaskDetailDrawer — Read mode (#3812, ADR-0776 §5, web rule 302
     // (#3809's `READ_ONLY_REFUSAL`), surfaced through the Schedule's own action
     // toast rather than a drawer-local one.
     await expect(page.getByTestId('schedule-action-toast')).toContainText(
-      'Read only — switch to Author to edit.',
+      'Read only. Switch out of Read mode to edit.',
     );
     expect(patched).toBe(false);
     // The refusal doesn't discard the typed edit: it stays on screen, ready to commit
