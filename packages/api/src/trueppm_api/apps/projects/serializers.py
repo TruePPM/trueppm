@@ -17914,7 +17914,9 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
     over_allocated_weeks = serializers.CharField(read_only=True)
     under_utilized_count = serializers.IntegerField(read_only=True)
     under_utilized_names = serializers.ListField(child=serializers.CharField(), read_only=True)
-    headcount = serializers.IntegerField(read_only=True)
+    headcount = serializers.IntegerField(
+        read_only=True, help_text="People on the roster. AI agents, machines and crews are not."
+    )
     contractor_count = serializers.IntegerField(read_only=True)
 
 

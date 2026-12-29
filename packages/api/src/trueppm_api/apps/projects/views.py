@@ -4861,7 +4861,7 @@ class ProjectViewSet(
         Returns 409 when no CPM dates exist.
         """
         from trueppm_api.apps.projects.utilization import aggregate_utilization_weekly
-        from trueppm_api.apps.resources.models import ProjectResource
+        from trueppm_api.apps.resources.models import ProjectResource, ResourceKind
 
         project = self.get_object()
 
@@ -4878,9 +4878,12 @@ class ProjectViewSet(
 
         # Headcount from project roster (not just assigned resources). ``.active()``
         # (#3572) excludes deactivated people: headcount is the KPI a PM reads right
-        # after an off-boarding, and it was the last place still counting them.
+        # after an off-boarding, and it was the last place still counting them. A machine
+        # or an agent on the roster is not a head.
         project_resources = list(
-            ProjectResource.objects.active().select_related("resource").filter(project=project)
+            ProjectResource.objects.active()
+            .select_related("resource")
+            .filter(project=project, resource__resource_kind=ResourceKind.PERSON)
         )
         headcount = len(project_resources)
         contractor_count = sum(

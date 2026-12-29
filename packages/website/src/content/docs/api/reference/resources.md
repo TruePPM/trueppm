@@ -102,7 +102,8 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
 - `GET /api/v1/resources/?resource_kind=person` returns one kind.
 
 `resource_kind` is also on each row of the roster load, resource allocation, utilization, heat
-map and people load reads. Roster load carries `review` as well.
+map and people load reads. Roster load carries `review` as well. `headcount` in the resources
+summary counts people only.
 
 ### Who may read and write
 

@@ -540,8 +540,13 @@ def test_concurrency_is_the_capacity_the_load_reads_use(admin: Any) -> None:
     assert use["resources"][0]["resource_kind"] == "ai_agent"
     heat = client.get(f"{base}/resources/heatmap/", {"weeks_start": start.isoformat()}).json()
     assert heat["resources"][0]["resource_kind"] == "ai_agent"
+    ProjectResource.objects.create(project=project, resource=Resource.objects.create(name="Ana"))
+    assert client.get(f"{base}/resources/summary/").json()["headcount"] == 1
     people = client.get("/api/v1/me/people-load/").json()["people"]
-    assert people[0]["resource_kind"] == "ai_agent"
+    assert {p["name"]: p["resource_kind"] for p in people} == {
+        "Planner bot": "ai_agent",
+        "Ana": "person",
+    }
 
 
 def test_the_list_does_not_query_per_row(admin: Any, reviewer: Resource) -> None:

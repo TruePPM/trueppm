@@ -111699,7 +111699,8 @@
                     },
                     "headcount": {
                         "type": "integer",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "People on the roster. AI agents, machines and crews are not."
                     },
                     "contractor_count": {
                         "type": "integer",
