@@ -132,7 +132,9 @@ test.describe('Project Settings → Labels (#1089)', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings#labels`);
 
     const labels = page.getByRole('region', { name: 'Labels', exact: true });
-    await expect(labels.getByText("Couldn't load labels.")).toBeVisible();
+    // The error only renders after page load plus the client's retry backoff, which
+    // together can outlast the default expect window on a loaded runner.
+    await expect(labels.getByText("Couldn't load labels.")).toBeVisible({ timeout: 15_000 });
     await expect(labels.getByText(/No labels yet/i)).not.toBeVisible();
 
     serverRecovered = true;
