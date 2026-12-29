@@ -127,6 +127,11 @@ class UserProfile(models.Model):
     # layered on top of the per-project methodology preset (ADR-0041). Empty =
     # methodology default only; 'overview' is never hideable.
     hidden_views = models.JSONField(default=list, blank=True, help_text="Hidden nav view keys.")
+    # Opt-in live-state badges on the project view tabs (#1465). db_default so a pod on
+    # the previous release can still insert a profile row during a rolling upgrade.
+    view_badges = models.BooleanField(
+        default=False, db_default=False, help_text="Show live-state badges on view tabs."
+    )
     # Personal display frame (#1953, ADR-0410). Globally-dispersed teams: each user
     # picks the zone their *instant* timestamps (activity/comments/relative times)
     # render in, and the *style* every displayed date reads in. Both are

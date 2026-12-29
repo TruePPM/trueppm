@@ -73,6 +73,8 @@ import { ProgramIdentitySquare } from '@/features/programs/ProgramIdentitySquare
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
+import { ViewBadge } from '@/features/shell/ViewBadge';
+import { useViewBadges } from '@/hooks/useViewBadges';
 import { methodologyStatusLabel } from '@/lib/methodologyLabel';
 import { ViewsMenu } from './ViewsMenu';
 import { programPath, projectPath } from '@/lib/refPath';
@@ -685,8 +687,7 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
                   collapsed={collapsed}
                   onClose={onClose}
                 />
-              ) : collapsed ? // size", and a pinned project has no authored icon — only an // scopes the collapsed rail to "the taxonomy's own items at icon // user-named projects and programs, not taxonomy items. ADR-0979 §4 // The pinned list is the off-project fallback and its rows are
-              // initial square, which at 16px is a letter, not a mark. Suppressed
+              ) : collapsed ? // initial square, which at 16px is a letter, not a mark. Suppressed // size", and a pinned project has no authored icon — only an // scopes the collapsed rail to "the taxonomy's own items at icon // user-named projects and programs, not taxonomy items. ADR-0979 §4 // The pinned list is the off-project fallback and its rows are
               // rather than guessed at; the Browse switcher and ⌘K both reach
               // them, and expanding is one keystroke.
               null : (
@@ -1834,6 +1835,7 @@ function ProjectViewsTier({
   onClose?: () => void;
 }) {
   const { groups, labelFor } = useGroupedProjectViews(projectId);
+  const viewBadges = useViewBadges(projectId);
   // Build the view links from the URL's own segment (key or UUID, ADR-1237) so
   // NavLink's active match agrees with the address bar.
   const projectRef = useProjectRef() ?? projectId;
@@ -1892,6 +1894,7 @@ function ProjectViewsTier({
       >
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className={labelClass(collapsed)}>{labelFor(view)}</span>
+        <ViewBadge badge={viewBadges[view]} hidden={collapsed} />
       </NavLink>
     );
   };

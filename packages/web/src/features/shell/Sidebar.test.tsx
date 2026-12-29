@@ -11,6 +11,10 @@ import { Sidebar } from './Sidebar';
 // Spy on navigation so post-create / loadDemo / go() route changes are observable
 // (MemoryRouter's navigate has no observable output without a matching route).
 const { navigateSpy } = vi.hoisted(() => ({ navigateSpy: vi.fn() }));
+vi.mock('@/hooks/useViewBadges', () => ({
+  useViewBadges: () => ({}),
+  useUpdateViewBadges: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+}));
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
   return { ...actual, useNavigate: () => navigateSpy };

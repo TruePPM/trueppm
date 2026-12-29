@@ -37604,6 +37604,13 @@
                         },
                         "description": "A UUID string identifying this project.",
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "view_badges",
+                        "schema": {
+                            "type": "boolean"
+                        }
                     }
                 ],
                 "tags": [
@@ -95051,6 +95058,10 @@
                         "description": "Deprecated (ADR-1478): read it from GET /projects/{id}/views/ instead. Reads return the union of your own (user-sourced) hides across your projects, never lens-seeded ones. Writes fan out as your own hides to every project you belong to. Removed one minor release after 0.5.",
                         "readOnly": true
                     },
+                    "view_badges": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "role_context": {
                         "allOf": [
                             {
@@ -95123,6 +95134,7 @@
                     "timezone",
                     "token",
                     "username",
+                    "view_badges",
                     "workspace_role"
                 ]
             },
@@ -103128,6 +103140,10 @@
                     "shell_change_notice_pending": {
                         "type": "boolean",
                         "description": "The user has yet to dismiss the notice about what moved in the new shell."
+                    },
+                    "view_badges": {
+                        "type": "boolean",
+                        "description": "Show live-state badges on view tabs."
                     }
                 }
             },
@@ -114548,6 +114564,14 @@
                         "format": "date-time",
                         "description": "When the server computed this payload (ADR-1314). Every figure here is read live at that moment; a client caching the payload shows its age from this, never from its own fetch time."
                     },
+                    "view_badges": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectViewBadges"
+                            }
+                        ],
+                        "description": "Present only when `view_badges=true` is requested."
+                    },
                     "definitions": {
                         "allOf": [
                             {
@@ -115896,6 +115920,53 @@
                     "id",
                     "name",
                     "start_date"
+                ]
+            },
+            "ProjectViewBadgeSprint": {
+                "type": "object",
+                "properties": {
+                    "day": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "trend_points": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Points ahead (+) or behind (-) the ideal line. Null when not measurable or when the velocity signal ceiling excludes the caller."
+                    }
+                },
+                "required": [
+                    "day",
+                    "total",
+                    "trend_points"
+                ]
+            },
+            "ProjectViewBadges": {
+                "type": "object",
+                "properties": {
+                    "sprint": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectViewBadgeSprint"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "wip_over": {
+                        "type": "boolean",
+                        "description": "A board column or lane is over its WIP limit."
+                    },
+                    "critical_overdue_count": {
+                        "type": "integer",
+                        "description": "Incomplete critical leaf tasks past early finish."
+                    }
+                },
+                "required": [
+                    "critical_overdue_count",
+                    "sprint",
+                    "wip_over"
                 ]
             },
             "ProjectViewSet": {
@@ -135409,6 +135480,10 @@
                     "shell_change_notice_pending": {
                         "type": "boolean",
                         "description": "The user has yet to dismiss the notice about what moved in the new shell."
+                    },
+                    "view_badges": {
+                        "type": "boolean",
+                        "description": "Show live-state badges on view tabs."
                     }
                 }
             },

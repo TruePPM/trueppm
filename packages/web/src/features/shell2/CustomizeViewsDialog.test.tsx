@@ -9,6 +9,14 @@ auditDialogsAfterEach();
 const patch = vi.fn();
 const reset = vi.fn();
 const state = { error: null as unknown, isError: false };
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { view_badges: false } }),
+}));
+const badgeMutate = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useViewBadges', () => ({
+  useViewBadges: () => ({}),
+  useUpdateViewBadges: () => ({ mutate: badgeMutate, isPending: false, isError: false }),
+}));
 vi.mock('@/hooks/useProjectViews', async (orig) => ({
   ...(await orig<typeof import('@/hooks/useProjectViews')>()),
   useUpdateProjectViews: () => ({
@@ -144,5 +152,13 @@ describe('CustomizeViewsDialog', () => {
     state.isError = true;
     renderDialog();
     expect(screen.getByRole('alert')).toHaveTextContent('Plan needs a layout.');
+  });
+});
+
+describe('CustomizeViewsDialog badge preference (#1465)', () => {
+  it('is off by default and turns on for the caller', () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole('switch', { name: 'Live-state badges on tabs' }));
+    expect(badgeMutate).toHaveBeenCalledWith(true);
   });
 });

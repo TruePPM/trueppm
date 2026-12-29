@@ -282,16 +282,17 @@ def get_hidden_views(user: Any) -> list[str]:
 
 def get_profile_prefs(
     user: Any,
-) -> tuple[str, list[str], str, str, str, str | None, bool, bool]:
+) -> tuple[str, list[str], str, str, str, str | None, bool, bool, bool]:
     """All app preferences in one row read — ``(default_landing, hidden_views,
     role_context, timezone, date_format, home_override, getting_started_dismissed,
-    shell_change_notice_pending)``.
+    shell_change_notice_pending, view_badges)``.
 
-    ``/auth/me/`` surfaces all eight fields, so reading them together (one
+    ``/auth/me/`` surfaces all nine fields, so reading them together (one
     ``.only()`` query) avoids extra ``UserProfile`` lookups per response. Returns
     the defaults (``AUTO``, ``[]``, ``UNIFIED``, ``"auto"``, ``AUTO``, ``None``,
-    ``False``, ``False``) when the user has no profile row yet — ``role_context`` defaults to
-    the neutral dual-hat lens (#412, ADR-0162), and ``timezone`` / ``date_format``
+    ``False``, ``False``, ``False``) when the user has no profile row yet —
+    ``role_context`` defaults to the neutral dual-hat lens (#412, ADR-0162), and
+    ``timezone`` / ``date_format``
     to the ``"auto"`` sentinel (#1953, ADR-0410) that resolves client-side to the
     browser's zone/locale — matching the model defaults so an unconfigured user
     reads as "Unified Today" with zero-config browser-local display.
@@ -312,6 +313,7 @@ def get_profile_prefs(
             "home_override",
             "getting_started_dismissed",
             "shell_change_notice_pending",
+            "view_badges",
         )
         .first()
     )
@@ -325,6 +327,7 @@ def get_profile_prefs(
             None,
             False,
             False,
+            False,
         )
     return (
         profile.default_landing,
@@ -335,6 +338,7 @@ def get_profile_prefs(
         profile.home_override,
         profile.getting_started_dismissed,
         profile.shell_change_notice_pending,
+        profile.view_badges,
     )
 
 

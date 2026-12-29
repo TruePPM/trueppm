@@ -105,6 +105,7 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
             "home_override",
             "getting_started_dismissed",
             "shell_change_notice_pending",
+            "view_badges",
         ]
 
     def validate_timezone(self, value: str) -> str:
@@ -210,6 +211,9 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
         if "date_format" in validated_data:
             instance.date_format = validated_data["date_format"]
             update_fields.append("date_format")
+        if "view_badges" in validated_data:
+            instance.view_badges = validated_data["view_badges"]
+            update_fields.append("view_badges")
         if "getting_started_dismissed" in validated_data:
             instance.getting_started_dismissed = validated_data["getting_started_dismissed"]
             update_fields.append("getting_started_dismissed")
