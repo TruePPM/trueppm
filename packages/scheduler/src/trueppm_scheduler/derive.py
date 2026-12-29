@@ -124,11 +124,11 @@ class Quantity(enum.StrEnum):
     EARLY_START = "early_start"
     #: Finish of the remaining work and of the whole span (forward pass).
     EARLY_FINISH = "early_finish"
-    #: Latest start that does not delay the project finish (backward pass).
+    #: Latest start that delays no project finish or deadline (backward pass).
     LATE_START = "late_start"
-    #: Latest finish that does not delay the project finish (backward pass).
+    #: Latest finish that delays no project finish or deadline (backward pass).
     LATE_FINISH = "late_finish"
-    #: Slack before the project finish moves (float pass).
+    #: Slack before the project finish moves or a deadline is missed (float pass).
     TOTAL_FLOAT = "total_float"
     #: Slack before a successor moves (float pass).
     FREE_FLOAT = "free_float"

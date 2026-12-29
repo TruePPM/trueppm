@@ -89,15 +89,15 @@ _DESCRIPTIONS: dict[tuple[str, str], str] = {
     (
         "Task",
         "late_start",
-    ): "Computed by schedule(); an input value is ignored and overwritten. Latest start that does not delay the project finish.",
+    ): "Computed by schedule(); an input value is ignored and overwritten. Latest start that does not delay the project finish or miss a deadline.",
     (
         "Task",
         "late_finish",
-    ): "Computed by schedule(); an input value is ignored and overwritten. Latest finish that does not delay the project finish.",
+    ): "Computed by schedule(); an input value is ignored and overwritten. Latest finish that does not delay the project finish or miss a deadline.",
     (
         "Task",
         "total_float",
-    ): "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying the project finish.",
+    ): "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying the project finish or missing a deadline; negative when a deadline cannot be met.",
     (
         "Task",
         "free_float",

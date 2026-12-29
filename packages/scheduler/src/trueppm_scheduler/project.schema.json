@@ -209,7 +209,7 @@
               "type": "null"
             }
           ],
-          "description": "Computed by schedule(); an input value is ignored and overwritten. Latest start that does not delay the project finish."
+          "description": "Computed by schedule(); an input value is ignored and overwritten. Latest start that does not delay the project finish or miss a deadline."
         },
         "late_finish": {
           "anyOf": [
@@ -221,11 +221,11 @@
               "type": "null"
             }
           ],
-          "description": "Computed by schedule(); an input value is ignored and overwritten. Latest finish that does not delay the project finish."
+          "description": "Computed by schedule(); an input value is ignored and overwritten. Latest finish that does not delay the project finish or miss a deadline."
         },
         "total_float": {
           "type": "number",
-          "description": "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying the project finish."
+          "description": "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying the project finish or missing a deadline; negative when a deadline cannot be met."
         },
         "free_float": {
           "type": "number",
