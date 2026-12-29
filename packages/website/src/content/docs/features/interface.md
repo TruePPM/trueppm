@@ -631,7 +631,44 @@ options on purpose. They will be revisited only if users ask for them:
 - Schedule: Focus mode, CP only, task-name placement, progress pills and sprint
   bands. See
   [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
-- Board: saved views, epic grouping, density, the standup and activity panels, and the
-  card popover. See
+- Board: saved views, epic grouping, the At risk toggle, the Detailed card density, the
+  standup and activity panels, and the card popover. See
   [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
 
+### What moved and what was removed
+
+People who already had an account when an install upgrades to 0.5 will see a short notice
+the first time they open shell v2: **The layout has changed**. It lists the main moves and
+links here. Dismiss it once and it stays dismissed on every device; an account created
+after the upgrade never sees it. The read-only demo does not show it.
+
+| In the current shell | In shell v2 |
+|---|---|
+| **My Work** in the sidebar | **Home** opens the home for your role; the contributor home is your assigned work. **My Work** itself is in your account menu. |
+| **Notifications** in the sidebar | **Inbox** in the rail. |
+| **Browse projects and programs** in the sidebar | **Work** in the rail. |
+| **Resources catalog** in the sidebar | **People**, on the **Directory** tab. |
+| **Dashboard** | The **Overview** tab. |
+| **Schedule**, **Grid**, **Calendar** | The **Plan** tab. |
+| **Board**, **Sprints**, **Backlog** | The **Deliver** tab. |
+| **Risks** | The **Risks** tab. |
+| **Team** | The **People** tab. |
+| **Today**, **Reports**, **Activity**, **Assets**, **Settings** in a project | **More**, at the end of the tab row. |
+| A program's **Backlog** and **Resources** | The **Deliver** and **People** tabs. |
+| A program's **Projects**, **Labels**, **Agents**, **Members**, **Assets**, **Settings** | **More**, at the end of the tab row. |
+| **Customize views** | **More › Customize views…** |
+| The settings gear in the sidebar | Your account menu: **Workspace settings** for an admin, **General** for your own. |
+| **My Assets** in the sidebar | The link at the top of **My Work**, or ⌘K. |
+| **Timesheet** in the sidebar and top bar | On a phone, **Log time › Open full timesheet**. On a desktop there is no menu entry; open `/me/timesheet`. |
+| Sprint, forecast and critical counts in the top bar | The project header shows the health band and the P80 finish. |
+
+Removed, with no replacement planned:
+
+- **Board**: saved views, epic grouping, the At risk toggle, the Detailed card density, and the
+  standup and activity panels. A card opens in the task drawer instead of a popover. See
+  [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
+- **Schedule**: Focus chain, CP only, task-name placement, progress pills and sprint bands. See
+  [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
+
+The notice's state is the `shell_change_notice_pending` field on `GET /api/v1/auth/me/`.
+`PATCH /api/v1/auth/me/profile/` can clear it but not set it.

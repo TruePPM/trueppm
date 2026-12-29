@@ -15,6 +15,39 @@ from django.db.models import Exists, OuterRef
 BATCH_SIZE = 500
 
 
+def raise_shell_change_notice(apps: Any, schema_editor: Any) -> None:
+    """Mark every existing account as having the "what moved" notice to read.
+
+    The accounts that exist when this runs are the ones that used the previous shell, so
+    the run itself is the cutoff between a returning user and a new one. Profile rows are
+    created lazily, so an account without one gets its row here: otherwise it would later
+    be created with the column default and the person would read as new. A row of defaults
+    means the same as no row to every other reader.
+
+    The insert goes first and skips conflicts, then one update covers the rest, so a
+    profile created while this runs is still marked. A fresh install has no accounts yet
+    and nothing happens.
+    """
+
+    User = apps.get_model("auth", "User")
+    UserProfile = apps.get_model("profiles", "UserProfile")
+
+    without_row = User.objects.exclude(
+        Exists(UserProfile.objects.filter(user_id=OuterRef("pk")))
+    ).values_list("pk", flat=True)
+    batch: list[Any] = []
+    for user_id in without_row.iterator(chunk_size=BATCH_SIZE):
+        batch.append(UserProfile(user_id=user_id, shell_change_notice_pending=True))
+        if len(batch) >= BATCH_SIZE:
+            UserProfile.objects.bulk_create(batch, ignore_conflicts=True)
+            batch = []
+    if batch:
+        UserProfile.objects.bulk_create(batch, ignore_conflicts=True)
+    UserProfile.objects.filter(shell_change_notice_pending=False).update(
+        shell_change_notice_pending=True
+    )
+
+
 def backfill_project_view_states(apps: Any, schema_editor: Any) -> None:
     """Copy each non-empty ``UserProfile.hidden_views`` into per-project ``user`` entries.
 

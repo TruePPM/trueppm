@@ -122,6 +122,12 @@ export interface CurrentUser {
    */
   getting_started_dismissed?: boolean;
   /**
+   * The one-time "what moved" notice of shell v2 is still to be dismissed. True only for
+   * an account that existed when the new shell shipped; the server decides, and PATCH
+   * /auth/me/profile/ can clear it but not set it. Optional so older mocks type-check.
+   */
+  shell_change_notice_pending?: boolean;
+  /**
    * The caller's own credential posture (#2938) — `null` for a session/JWT
    * caller (every web login), non-null only for an API-token caller (a script
    * or `trueppm-mcp` calling `/auth/me/` directly). The web app never signs in

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q, QuerySet, Value
 from django.db.models.functions import Lower
@@ -915,8 +916,9 @@ class TokenPostureSerializer(serializers.Serializer[Any]):
 
 
 #: ``get_profile_prefs``' row: (default_landing, hidden_views, role_context,
-#: timezone, date_format, home_override, getting_started_dismissed).
-_ProfilePrefs = tuple[str, list[str], str, str, str, str | None, bool]
+#: timezone, date_format, home_override, getting_started_dismissed,
+#: shell_change_notice_pending).
+_ProfilePrefs = tuple[str, list[str], str, str, str, str | None, bool, bool]
 
 
 class MeSerializer(serializers.Serializer[Any]):
@@ -1006,6 +1008,9 @@ class MeSerializer(serializers.Serializer[Any]):
     # on first paint whether to mount the checklist, with no second request; written
     # through PATCH /auth/me/profile/.
     getting_started_dismissed = serializers.SerializerMethodField()
+    # The one-time "what moved" notice of shell v2 is still to be dismissed. Here for the
+    # same first-paint reason; cleared through PATCH /auth/me/profile/.
+    shell_change_notice_pending = serializers.SerializerMethodField()
     # Caller's own credential posture (#2938). ``is_agent_token()`` decides on every
     # request whether the caller is governed by the MCP control layer (kill switch,
     # team opt-out, row filtering) but reports it nowhere — so a member who points
@@ -1163,6 +1168,12 @@ class MeSerializer(serializers.Serializer[Any]):
     @extend_schema_field(serializers.BooleanField())
     def get_getting_started_dismissed(self, obj: Any) -> bool:
         return self._prefs(obj)[6]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_shell_change_notice_pending(self, obj: Any) -> bool:
+        # The read-only demo shares one account between strangers, none of whom used the
+        # previous shell, and refuses the write that would dismiss the notice.
+        return self._prefs(obj)[7] and not getattr(settings, "DEMO_READ_ONLY", False)
 
     @extend_schema_field(serializers.BooleanField())
     def get_dnd_enabled(self, obj: Any) -> bool:

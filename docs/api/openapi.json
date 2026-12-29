@@ -93917,6 +93917,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "shell_change_notice_pending": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "token": {
                         "allOf": [
                             {
@@ -93953,6 +93957,7 @@
                     "onboarding_required",
                     "rate_editor_grant",
                     "role_context",
+                    "shell_change_notice_pending",
                     "timezone",
                     "token",
                     "username",
@@ -101762,7 +101767,7 @@
             },
             "PatchedUserProfileRequest": {
                 "type": "object",
-                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).\n``getting_started_dismissed`` persists the shell checklist's dismissal per user\n(#1413 D6); the web client only offers it to a workspace admin (#3272), but the\nflag is the caller's own preference, so no role gate applies to writing it.",
+                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).\n``getting_started_dismissed`` persists the shell checklist's dismissal per user\n(#1413 D6); the web client only offers it to a workspace admin (#3272), but the\nflag is the caller's own preference, so no role gate applies to writing it.\n``shell_change_notice_pending`` can only be cleared here: the server decides who is a\nreturning user, so raising it is a 400 (see ``validate_shell_change_notice_pending``).",
                 "properties": {
                     "default_landing": {
                         "allOf": [
@@ -101819,6 +101824,10 @@
                     "getting_started_dismissed": {
                         "type": "boolean",
                         "description": "The user dismissed the shell's getting-started checklist."
+                    },
+                    "shell_change_notice_pending": {
+                        "type": "boolean",
+                        "description": "The user has yet to dismiss the notice about what moved in the new shell."
                     }
                 }
             },
@@ -132471,7 +132480,7 @@
             },
             "UserProfile": {
                 "type": "object",
-                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).\n``getting_started_dismissed`` persists the shell checklist's dismissal per user\n(#1413 D6); the web client only offers it to a workspace admin (#3272), but the\nflag is the caller's own preference, so no role gate applies to writing it.",
+                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).\n``getting_started_dismissed`` persists the shell checklist's dismissal per user\n(#1413 D6); the web client only offers it to a workspace admin (#3272), but the\nflag is the caller's own preference, so no role gate applies to writing it.\n``shell_change_notice_pending`` can only be cleared here: the server decides who is a\nreturning user, so raising it is a 400 (see ``validate_shell_change_notice_pending``).",
                 "properties": {
                     "default_landing": {
                         "allOf": [
@@ -132527,6 +132536,10 @@
                     "getting_started_dismissed": {
                         "type": "boolean",
                         "description": "The user dismissed the shell's getting-started checklist."
+                    },
+                    "shell_change_notice_pending": {
+                        "type": "boolean",
+                        "description": "The user has yet to dismiss the notice about what moved in the new shell."
                     }
                 }
             },
