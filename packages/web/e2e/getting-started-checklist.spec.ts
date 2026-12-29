@@ -20,11 +20,13 @@ interface Options {
   finished?: boolean;
   /** The schedule has items but no links: "1 of 2". */
   partial?: boolean;
+  /** Turn shell v2 on, landing on this home. */
+  v2Home?: 'contributor' | 'pm' | 'exec' | 'rm';
 }
 
 async function setup(
   page: Page,
-  { projectCount = 1, refuseSave = false, finished = false, partial = false }: Options = {},
+  { projectCount = 1, refuseSave = false, finished = false, partial = false, v2Home }: Options = {},
 ) {
   const state = { dismissed: false };
   const json = (body: unknown, status = 200) => ({
@@ -34,6 +36,11 @@ async function setup(
   });
 
   await setupAuth(page);
+  if (v2Home) {
+    await page.addInitScript(() =>
+      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true })),
+    );
+  }
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: [
@@ -58,10 +65,23 @@ async function setup(
       json({ results: [], next: null, previous: null, active_sprints: [], due_today_count: 0 }),
     ),
   );
+  // The delivery home reads the program list; no programs is its shortest page.
+  await page.route('**/api/v1/programs/', (route) =>
+    route.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill(
       json({
         ...DEFAULT_USER,
+        ...(v2Home && {
+          landing: {
+            intent: 'my_work',
+            path: '/me/work',
+            resolved_by: 'role_policy',
+            home: v2Home,
+            home_program: null,
+          },
+        }),
         workspace_role: WORKSPACE_ADMIN,
         getting_started_dismissed: state.dismissed,
       }),
@@ -260,5 +280,105 @@ test.describe('Getting-started checklist, phone', () => {
       page.getByRole('button', { name: /Keyboard shortcuts|Log out|Sign out/ }).first(),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
+  });
+});
+
+test.describe('Getting-started checklist, shell v2 desktop', () => {
+  test('sits on /home, dismisses, re-opens and survives reloads without touching the rail', async ({
+    page,
+  }) => {
+    await setup(page, { v2Home: 'contributor' });
+    await page.goto('/home');
+
+    await expect(panel(page)).toHaveCount(1);
+    await expect(panel(page).getByText('1 of 4 done')).toBeVisible();
+    // The person collapsed the rail; re-opening the checklist must not undo that.
+    await page.getByRole('button', { name: 'Collapse navigation' }).click();
+    await expect(page.getByRole('button', { name: 'Expand navigation' })).toBeVisible();
+
+    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(accountButton(page)).toBeFocused();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /E2E User/ })).toBeVisible();
+    await accountButton(page).click();
+    await expect(menuRow(page)).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+
+    await menuRow(page).click();
+    await expect(page.getByRole('heading', { name: 'Getting started' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Expand navigation' })).toBeVisible();
+
+    await page.reload();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Getting started' })).not.toBeFocused();
+  });
+
+  test('is on Home only: another route has no panel and no menu row', async ({ page }) => {
+    await setup(page, { v2Home: 'contributor' });
+    await page.goto('/me/work');
+
+    await expect(page.getByRole('heading', { name: /E2E User/ })).toBeVisible();
+    await accountButton(page).click();
+    await expect(page.getByRole('button', { name: /Keyboard shortcuts/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const v2Home of ['contributor', 'pm'] as const) {
+      test(`above the ${v2Home} home, ${theme}: no accessibility violations`, async ({
+        page,
+      }, testInfo) => {
+        await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await setup(page, { partial: true, v2Home });
+        await page.goto('/home');
+        await expect(panel(page).getByText('1 of 2')).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        for (const target of await panel(page).getByRole('link').all()) {
+          expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        }
+        await expectNoA11yViolations(page, testInfo);
+      });
+    }
+  }
+});
+
+test.describe('Getting-started checklist, shell v2 phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('is one collapsed row on /home that dismisses, re-opens and survives a reload', async ({
+    page,
+  }, testInfo) => {
+    await setup(page, { v2Home: 'contributor' });
+    await page.goto('/home');
+
+    const summary = panel(page).getByRole('button', { name: /^Getting started/ });
+    await expect(summary).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel(page)).toHaveCount(1);
+    await summary.click();
+    await expect(panel(page).getByRole('listitem')).toHaveCount(4);
+    await expectNoA11yViolations(page, testInfo);
+    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(accountButton(page)).toBeFocused();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /E2E User/ })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+    await accountButton(page).click();
+    await menuRow(page).click();
+    await expect(summary).toHaveAttribute('aria-expanded', 'true');
+    await expect(summary).toBeFocused();
+
+    await page.reload();
+    await expect(summary).toHaveAttribute('aria-expanded', 'false');
+
+    // One home route per shell: My Work no longer carries the row.
+    await page.goto('/me/work');
+    await expect(page.getByRole('heading', { name: /E2E User/ })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
   });
 });

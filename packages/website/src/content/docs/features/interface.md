@@ -542,6 +542,9 @@ Other changes you will notice with the flag on:
     off. **Make this my home** on the People page sets the same choice in one
     step, and then reads "Capacity is your home screen." With the flag off,
     `/home` sends you to your usual landing page.
+- **The getting-started checklist is on Home.** Workspace admins will see the
+  [getting-started checklist](/features/getting-started-checklist/#in-shell-v2) at the
+  top of Home, not in the rail.
 - **People is the capacity view.** The rail's **People** item opens `/people` on
   a load-by-person-by-week heat map, with the [Directory](/features/resources/#people-directory-team-and-members) as its
   second tab. See

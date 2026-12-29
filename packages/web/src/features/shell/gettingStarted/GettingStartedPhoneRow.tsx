@@ -20,8 +20,8 @@ import {
  * is a drawer there, and a teaching panel inside a drawer is only met by someone
  * who already opened it.
  *
- * Mounted by My Work (`/me/work`), which is the home route in the default shell:
- * `/` lands there, and shell v2's `/home` redirects there while its flag is off.
+ * Mounted by My Work (`/me/work`) in the v1 shell, where `/` lands, and by `/home` in
+ * shell v2. Each shell has one home route, so My Work drops the row under shell v2.
  *
  * It registers itself as the checklist's host only while mounted on a phone, so
  * the account menu offers "Getting started" on this route and on no other phone

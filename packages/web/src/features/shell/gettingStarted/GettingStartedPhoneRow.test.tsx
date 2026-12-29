@@ -23,11 +23,16 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 }));
 vi.mock('@/api/client', () => ({ apiClient: { get: h.get, patch: h.patch } }));
 
+import { HomeGettingStarted } from '@/features/shell2/HomeGettingStarted';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { setFeatureFlag } from '@/lib/featureFlags';
+
 import { GettingStartedMenuRow } from './GettingStartedMenuRow';
 import { GettingStartedPhoneRow } from './GettingStartedPhoneRow';
 import { useGettingStartedFocusStore } from './useGettingStarted';
 
 beforeEach(() => {
+  localStorage.clear();
   h.breakpoint = 'sm';
   h.role = WORKSPACE_ADMIN_ROLE;
   h.dismissed = false;
@@ -100,5 +105,39 @@ describe('GettingStartedPhoneRow (#1413 D7)', () => {
     expect(button).toHaveFocus();
     // The saved desktop rail preference is not this viewport's to change.
     expect(collapse).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['v1 expands the rail that holds the panel', false, 1],
+    ['shell v2 leaves the saved rail preference alone', true, 0],
+  ])('re-opening on a desktop: %s', async (_what, v2, calls) => {
+    h.breakpoint = 'lg';
+    setFeatureFlag(SHELL_V2_FLAG, v2);
+    const collapse = vi.spyOn(useShellStore.getState(), 'setSidebarCollapsed').mockClear();
+    renderWithProvidersAndRouter(
+      <>
+        <GettingStartedMenuRow onClose={() => {}} className="" />
+        <HomeGettingStarted />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Getting started · 3 left' }));
+    expect(await screen.findByRole('heading', { name: 'Getting started' })).toHaveFocus();
+    expect(collapse).toHaveBeenCalledTimes(calls);
+  });
+});
+
+describe('HomeGettingStarted (shell v2)', () => {
+  it.each([
+    ['sm', 'getting-started-phone-row', 'getting-started-checklist'],
+    ['md', 'getting-started-checklist', 'getting-started-phone-row'],
+    ['lg', 'getting-started-checklist', 'getting-started-phone-row'],
+  ])('at %s mounts one checklist and one host', async (bp, shown, absent) => {
+    h.breakpoint = bp;
+    const { unmount } = renderWithProvidersAndRouter(<HomeGettingStarted />);
+    expect(await screen.findByTestId(shown)).toBeInTheDocument();
+    expect(screen.queryByTestId(absent)).toBeNull();
+    expect(useGettingStartedFocusStore.getState().hosts).toBe(1);
+    unmount();
+    expect(useGettingStartedFocusStore.getState().hosts).toBe(0);
   });
 });
