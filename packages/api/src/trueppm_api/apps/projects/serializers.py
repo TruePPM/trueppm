@@ -43,6 +43,7 @@ from trueppm_api.apps.access.models import (
     program_role_label,
     project_role_label,
 )
+from trueppm_api.apps.access.permissions import recheck_lifecycle_gate
 from trueppm_api.apps.access.serializers import EmailVisibilityMixin
 from trueppm_api.apps.projects.actual_date_rules import (
     ActualDateViolation,
@@ -823,6 +824,11 @@ def _create_with_key(serializer: Any, validated_data: dict[str, Any]) -> Any:
     return instance
 
 
+def _new_program_refusal(program: Program) -> str:
+    """Why a project may not join ``program``; a deleted program grants nobody a role."""
+    return f"You need at least Program Manager role on '{program.name}' to add this project to it."
+
+
 def relock_for_write(serializer: Any) -> None:
     """Lock and reload ``serializer.instance``, then re-check the edit against it.
 
@@ -836,7 +842,8 @@ def relock_for_write(serializer: Any) -> None:
 
     Validation ran against the stale row, so the gates that compare a value with the
     stored one run again: an "unchanged" value may now be a change. A row deleted
-    meanwhile is a 404.
+    meanwhile is a 404, one archived or closed meanwhile is the view's own 403, and a
+    move into a program deleted meanwhile is a 400 on ``program``.
     """
     if getattr(serializer, "_relocked", False):
         return
@@ -854,6 +861,17 @@ def relock_for_write(serializer: Any) -> None:
         raise NotFound(gone) from None
     if instance.is_deleted:
         raise NotFound(gone)
+    request, view = serializer.context.get("request"), serializer.context.get("view")
+    if request is not None and view is not None:
+        recheck_lifecycle_gate(request, view, instance)
+    target = validated_data.get("program")
+    if (
+        target is not None
+        and target.pk != instance.program_id
+        and not Program.objects.filter(pk=target.pk, is_deleted=False).exists()
+    ):
+        # Asked here because the role lookup the check below uses is cached per request.
+        raise serializers.ValidationError({"program": [_new_program_refusal(target)]})
     for field in ("program", "calendar", "methodology"):
         check = getattr(serializer, f"validate_{field}", None)
         if check is not None and field in validated_data:
@@ -2171,8 +2189,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         if new_program is not None:
             _require_admin_role(
                 _program_membership_role(request, new_program.pk),
-                f"You need at least Program Manager role on '{new_program.name}' "
-                "to add this project to it.",
+                _new_program_refusal(new_program),
             )
 
         # After the role gates, so only an Admin of both sides learns edge ids.

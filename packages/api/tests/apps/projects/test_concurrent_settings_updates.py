@@ -20,10 +20,11 @@ from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Program, Project
+from trueppm_api.apps.access.permissions import IsProgramNotClosed, IsProjectNotArchived
+from trueppm_api.apps.projects.models import Baseline, Calendar, Program, Project, Sprint
 from trueppm_api.apps.projects.program_views import ProgramViewSet
 from trueppm_api.apps.projects.serializers import ProgramSerializer, ProjectSerializer
-from trueppm_api.apps.projects.views import ProjectViewSet
+from trueppm_api.apps.projects.views import BaselineViewSet, ProjectViewSet
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
 
 User = get_user_model()
@@ -471,11 +472,21 @@ def test_a_program_delete_or_restore_that_loses_to_a_permanent_delete_is_a_404(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("write", ["patch", "delete", "restore"])
-def test_a_project_write_locks_its_program_before_itself(write: str) -> None:
-    """The opposite order can deadlock against a program delete or a commitment check."""
+@pytest.mark.parametrize("write", ["patch", "delete", "force delete", "restore"])
+def test_a_project_write_locks_program_then_sprints_then_project(write: str) -> None:
+    """Another order can deadlock: a sample teardown holds the program and then deletes
+    the sprints, and a sprint close holds its sprint and then takes the project."""
     program = Program.objects.create(name="Lunar")
-    project, _, client = _member(role=Role.OWNER, program=program)
+    project, _, client = _member(
+        role=Role.OWNER, program=program, is_archived=write == "force delete"
+    )
+    Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date(2027, 1, 4),
+        finish_date=date(2027, 1, 15),
+        is_deleted=write == "restore",
+    )
     url = f"/api/v1/projects/{project.pk}/"
     if write == "restore":
         # A trashed project left in a trashed program: restore() locks the program too.
@@ -485,16 +496,146 @@ def test_a_project_write_locks_its_program_before_itself(write: str) -> None:
     with CaptureQueriesContext(connection) as queries:
         if write == "patch":
             response = client.patch(url, {"name": "Artemis"}, format="json")
-        elif write == "delete":
-            response = client.delete(url)
-        else:
+        elif write == "restore":
             response = client.post(f"{url}restore/")
+        else:
+            response = client.delete(url + ("?force=true" if write == "force delete" else ""))
 
     assert response.status_code < 300, response.content
     locks = [
-        "program" if 'FROM "projects_program"' in q["sql"] else "project"
+        table
         for q in queries.captured_queries
-        if " FOR " in q["sql"]
-        and ('FROM "projects_program"' in q["sql"] or 'FROM "projects_project"' in q["sql"])
+        for table in ("program", "sprint", "project")
+        if " FOR " in q["sql"] and q["sql"].split(" FROM ")[1].startswith(f'"projects_{table}"')
     ]
-    assert locks[:2] == ["program", "project"], locks
+    expected = ["program", "project"]
+    if write in ("force delete", "restore"):
+        expected.insert(1, "sprint")
+    assert locks[: len(expected)] == expected, locks
+
+
+@pytest.mark.django_db
+def test_an_edit_of_a_project_archived_meanwhile_is_the_archived_403(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project, _, client = _member()
+    _commit_after_load(
+        monkeypatch, ProjectViewSet, _save_elsewhere(Project, project.pk, is_archived=True)
+    )
+
+    response = _patch_project(client, project, {"description": "Moon"})
+
+    assert response.status_code == 403, response.content
+    assert response.json()["detail"] == IsProjectNotArchived.message
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("path", "data"),
+    [
+        ("", {"description": "Red"}),
+        ("rollup-config/", {"aggregation_policy": "average"}),
+        ("risk-policy/", {"escalation_days": 9}),
+    ],
+)
+def test_an_edit_of_a_program_closed_meanwhile_is_the_closed_403(
+    monkeypatch: pytest.MonkeyPatch, path: str, data: dict[str, Any]
+) -> None:
+    program, client = _program_admin()
+    _commit_after_load(
+        monkeypatch, ProgramViewSet, _save_elsewhere(Program, program.pk, is_closed=True)
+    )
+
+    response = client.patch(f"/api/v1/programs/{program.pk}/{path}", data, format="json")
+
+    assert response.status_code == 403, response.content
+    assert response.json()["detail"] == IsProgramNotClosed.message
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("how", ["trashed", "permanently deleted"])
+def test_a_move_into_a_program_deleted_meanwhile_is_refused(
+    monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    project, user, client = _member()
+    target = Program.objects.create(name="Mars")
+    ProgramMembership.objects.create(program=target, user=user, role=Role.ADMIN)
+    commit = (
+        _save_elsewhere(Program, target.pk, is_deleted=True)
+        if how == "trashed"
+        else _hard_delete_program(target.pk)
+    )
+    original = ProjectViewSet.perform_update
+
+    def perform_update(view: Any, serializer: Any) -> None:
+        commit()  # after validation accepted the target, before the write locks it
+        original(view, serializer)
+
+    monkeypatch.setattr(ProjectViewSet, "perform_update", perform_update)
+
+    raced = _patch_project(client, project, {"program": str(target.pk)})
+
+    assert raced.status_code == 400, raced.content
+    assert set(raced.json()) == {"program"}
+    if how == "trashed":
+        # The refusal rolled the injected delete back; ask again with it committed.
+        monkeypatch.undo()
+        commit()
+        late = _patch_project(client, project, {"program": str(target.pk)})
+        assert (late.status_code, late.json()) == (400, raced.json())
+
+
+def _baseline(**values: Any) -> tuple[Baseline, str, APIClient]:
+    project, _, client = _member(role=Role.OWNER)
+    baseline = Baseline.objects.create(project=project, name="Plan A", **values)
+    return baseline, f"/api/v1/projects/{project.pk}/baselines/{baseline.pk}/", client
+
+
+@pytest.mark.django_db
+def test_a_baseline_rename_keeps_the_one_activated_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    baseline, url, client = _baseline(is_active=True)
+
+    def activate_another() -> None:
+        Baseline.objects.filter(pk=baseline.pk).update(is_active=False)
+        Baseline.objects.create(project=baseline.project, name="Plan B", is_active=True)
+
+    _commit_after_load(monkeypatch, BaselineViewSet, activate_another)
+
+    response = client.patch(url, {"name": "Old plan"}, format="json")
+
+    assert response.status_code == 200, response.content
+    assert dict(Baseline.objects.values_list("name", "is_active")) == {
+        "Old plan": False,
+        "Plan B": True,
+    }
+
+
+@pytest.mark.django_db
+def test_a_baseline_activated_meanwhile_is_not_deleted(monkeypatch: pytest.MonkeyPatch) -> None:
+    baseline, url, client = _baseline(is_active=False)
+    _commit_after_load(
+        monkeypatch, BaselineViewSet, _save_elsewhere(Baseline, baseline.pk, is_active=True)
+    )
+
+    response = client.delete(url)
+
+    assert response.status_code == 409, response.content
+    baseline.refresh_from_db()
+    assert (baseline.is_active, baseline.is_deleted) == (True, False)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("method", ["patch", "delete"])
+def test_a_write_to_a_baseline_deleted_meanwhile_is_a_404(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    baseline, url, client = _baseline()
+    _commit_after_load(
+        monkeypatch, BaselineViewSet, _save_elsewhere(Baseline, baseline.pk, is_deleted=True)
+    )
+
+    response = getattr(client, method)(url, {"name": "Old plan"}, format="json")
+
+    assert response.status_code == 404, response.content

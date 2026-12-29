@@ -344,8 +344,8 @@ incoming write:
   naming the conflicting fields and both versions of the disputed values,
   rather than silently discarding either side.
 
-A client that never sends a base version gets plain LWW (for a project, from 0.5,
-on the fields it sends only) — this mechanism is
+A client that never sends a base version gets plain LWW (for a project or program,
+from 0.5, on the fields it sends only) — this mechanism is
 opt-in and additive, not a replacement for the default. And it is worth being
 honest that the mobile batch path's own version of this check has a known,
 documented gap: the batch conflict base falls back to the *project-wide*

@@ -2731,13 +2731,9 @@ class ProjectViewSet(
         force = force_raw in ("1", "true", "yes")
         # First, for every caller: the soft delete saves every column, ``?force`` reads
         # is_archived, and the token refusal judges the row and its program.
-        if force:
-            from trueppm_api.apps.projects.models import _lock_project_sprints
-
-            # Sprints before the project row, the order restore and carryover take.
-            _lock_project_sprints(instance.pk, deleted=False)
         try:
-            lock_project_for_write(instance)
+            # Only the permanent delete removes the sprints in this transaction.
+            lock_project_for_write(instance, sprints_deleted=False if force else None)
         except Project.DoesNotExist:
             raise NotFound("No Project matches the given query.") from None
         if instance.is_deleted:
@@ -3534,10 +3530,7 @@ class ProjectViewSet(
         longer resolves it. The action therefore fails closed on a double-submit rather
         than re-applying — clients must not rely on a 200 for an already-restored id.
         """
-        from trueppm_api.apps.projects.models import (
-            _lock_project_sprints,
-            cascade_project_children_restore,
-        )
+        from trueppm_api.apps.projects.models import cascade_project_children_restore
         from trueppm_api.apps.projects.project_restore_guard import (
             find_wbs_path_collision,
             shed_unschedulable_links,
@@ -3556,11 +3549,12 @@ class ProjectViewSet(
             # own enqueue and the far side of every revived edge in one sorted order,
             # and nothing at all when the restore is refused.
             with collect_recalculates(), transaction.atomic():
-                # Sprints before the project row, as the delete cascade does (#4959):
-                # restore() below draws the project's cursor, and a carryover holds its
-                # target sprint and then the project row, so the project-first order
-                # would close a cycle with it.
-                _lock_project_sprints(project.pk, deleted=True)
+                # First: restore() below saves every column, may lock the program row
+                # itself (a program deleted meanwhile) and revives the sprints.
+                lock_project_for_write(project, sprints_deleted=True)
+                if not project.is_deleted:
+                    # A concurrent restore won: the same 404 as a double-submit.
+                    raise Project.DoesNotExist
                 # #4912: two rows on one WBS position (a tombstone's number is reissued
                 # the moment it is deleted) would fire the DEFERRED live-path exclusion
                 # constraint at COMMIT, as a 500 naming no row. Refuse before reviving
@@ -3586,12 +3580,6 @@ class ProjectViewSet(
                         is_deleted=True,
                     ).values_list("pk", flat=True)
                 )
-                # restore() saves every column, and may lock the program row itself
-                # (a program deleted meanwhile), so the program is locked first.
-                lock_project_for_write(project)
-                if not project.is_deleted:
-                    # A concurrent restore won: the same 404 as a double-submit.
-                    raise Project.DoesNotExist
                 project.restore()
                 if not project.code:
                     # A seed re-import handed this project's key to its rebuilt
@@ -10903,19 +10891,18 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             # The save writes every column, ``is_active`` included.
-            self._relock_for_token(instance)
+            self._relock(instance)
             serializer.save()
             self._broadcast_renamed(instance)
         return Response(BaselineSerializer(instance).data)
 
-    def _relock_for_token(self, baseline: Baseline) -> None:
-        """Lock the project, then re-read ``baseline``, for a token's write (ADR-1464).
+    def _relock(self, baseline: Baseline) -> None:
+        """Lock the project, then re-read ``baseline``, before a write judges or saves it.
 
-        A person activating a baseline holds the project row, so the token waits and
-        sees which baseline is the commitment now. Needs the request's transaction.
+        Activating a baseline holds the project row, so this waits and sees which
+        baseline is active now: a stale ``is_active`` written back would make two, and a
+        token's refusal is decided on it (ADR-1464). Needs the request's transaction.
         """
-        if not isinstance(self.request.auth, ApiToken):
-            return
         list(
             Project.objects.select_for_update(no_key=True)
             .filter(pk=baseline.project_id)
@@ -10925,6 +10912,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
             baseline.refresh_from_db()
         except Baseline.DoesNotExist as exc:
             raise Http404("No Baseline matches the given query.") from exc
+        if baseline.is_deleted:
+            raise Http404("No Baseline matches the given query.")
 
     def _broadcast_renamed(self, instance: Baseline) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -10955,8 +10944,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         every baseline of a draft, stay deletable.
         """
         instance = self.get_object()
-        # ``is_active`` decides the refusal, so a token reads it under the lock.
-        self._relock_for_token(instance)
+        # ``is_active`` decides the refusals and the delete saves every column.
+        self._relock(instance)
         if instance.is_active:
             # A draft's active baseline is its commitment, so deleting it moves the
             # date health is measured against (ADR-1464).

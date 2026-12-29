@@ -3783,7 +3783,12 @@ class ProgramViewSet(
         if request.method == "GET":
             return Response(ProgramRollupConfigSerializer(program).data)
 
-        serializer = ProgramRollupConfigSerializer(program, data=request.data, partial=True)
+        serializer = ProgramRollupConfigSerializer(
+            program,
+            data=request.data,
+            partial=True,
+            context=self.get_serializer_context(),
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         # Re-serialize from the fresh instance so the response carries any
@@ -4282,7 +4287,12 @@ class ProgramViewSet(
         if request.method == "GET":
             return Response(ProgramRiskPolicySerializer(program).data)
 
-        serializer = ProgramRiskPolicySerializer(program, data=request.data, partial=True)
+        serializer = ProgramRiskPolicySerializer(
+            program,
+            data=request.data,
+            partial=True,
+            context=self.get_serializer_context(),
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(ProgramRiskPolicySerializer(program).data)
