@@ -1,6 +1,7 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ApiSprint } from '@/types';
+import { undoUnscheduledAct, useUnscheduledActs } from './unscheduledActs';
 import { useUnscheduledActions } from './useUnscheduledActions';
 
 const { accept, bulk } = vi.hoisted(() => ({ accept: vi.fn(), bulk: vi.fn() }));
@@ -26,4 +27,20 @@ it('sends none of the four acts while offline', async () => {
   expect(accept).not.toHaveBeenCalled();
   expect(bulk).not.toHaveBeenCalled();
   online.mockRestore();
+});
+
+it('keeps the undo available when pressed offline', async () => {
+  bulk.mockReset();
+  bulk.mockResolvedValue({ applied: [{ id: 't1' }], rejected: [], dependencies: { rejected: [] } });
+  const { result } = renderHook(() => useUnscheduledActions('p1'));
+  await act(() => result.current.setStart(['t1'], '2027-02-01'));
+  const handle = useUnscheduledActs.getState().acts.at(-1)!.handle;
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  act(() => void undoUnscheduledAct(handle));
+  expect(bulk).toHaveBeenCalledTimes(1);
+  online.mockRestore();
+  await act(async () => {
+    undoUnscheduledAct(handle);
+  });
+  expect(bulk).toHaveBeenCalledTimes(2);
 });

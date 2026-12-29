@@ -320,3 +320,26 @@ describe('useBulkEdit offline', () => {
     online.mockRestore();
   });
 });
+
+describe('useBulkEdit undo offline', () => {
+  it('sends nothing, says so, and lets the same Undo be pressed again', () => {
+    mutate.mockImplementation((_ops, opts) => {
+      opts.onSuccess({
+        bulk_edit_operation_id: 'op-1',
+        can_undo: true,
+      } as unknown as TaskBulkResponse);
+    });
+    undoState.mutate.mockClear();
+    const { result } = setup(makeFocus({ rowId: 't1' }));
+    act(() => result.current.open());
+    act(() => result.current.apply({ ...EMPTY_BULK_EDIT_SPEC, deliveryMode: 'scrum' }));
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => result.current.undo.run());
+    expect(undoState.mutate).not.toHaveBeenCalled();
+    expect(result.current.undo.error?.message).toBe('You’re offline — nothing was changed.');
+    online.mockRestore();
+    act(() => result.current.undo.run());
+    expect(undoState.mutate).toHaveBeenCalledWith('op-1');
+    expect(result.current.undo.error).toBeNull();
+  });
+});

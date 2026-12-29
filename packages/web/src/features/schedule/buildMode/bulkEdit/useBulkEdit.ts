@@ -77,6 +77,7 @@ export function useBulkEdit({
   const { mutate } = mutation;
   const undoMutation = useUndoBulkEditOperation(projectId);
   const { mutate: mutateUndo, reset: resetUndo } = undoMutation;
+  const [undoRefusal, setUndoRefusal] = useState<WriteRefusal | null>(null);
 
   const { selectedIds, rowId } = focus.state;
 
@@ -109,6 +110,7 @@ export function useBulkEdit({
     // The mutation outlives the sheet: without this the next batch's result opens
     // showing the last batch's undo.
     resetUndo();
+    setUndoRefusal(null);
     setIsOpen(true);
   }, [readOnly, projectId, selectedIds, rowId, resetUndo]);
 
@@ -201,14 +203,21 @@ export function useBulkEdit({
   const undo: BulkEditUndo = {
     run: () => {
       if (operationId && !undoMutation.isPending && !undoMutation.isSuccess) {
+        if (!navigator.onLine) {
+          setUndoRefusal(OFFLINE_WRITE_REFUSAL);
+          return;
+        }
+        setUndoRefusal(null);
         mutateUndo(operationId);
       }
     },
     isPending: undoMutation.isPending,
     summary: undoMutation.data?.undo ?? null,
-    error: undoMutation.isError
-      ? describeWriteRefusal(undoMutation.error, 'Couldn’t undo the changes.')
-      : null,
+    error:
+      undoRefusal ??
+      (undoMutation.isError
+        ? describeWriteRefusal(undoMutation.error, 'Couldn’t undo the changes.')
+        : null),
   };
 
   return {

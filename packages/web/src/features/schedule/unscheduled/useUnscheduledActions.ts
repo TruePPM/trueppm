@@ -61,6 +61,11 @@ export function useUnscheduledActions(projectId: string | null) {
         let entryId: number | null = null;
         let toastId = '';
         const handle = useUnscheduledActs.getState().remember(() => {
+          // Offered again from the trail or ⌘Z once the connection is back.
+          if (refusedOffline()) {
+            useUnscheduledActs.getState().settle(handle, false);
+            return;
+          }
           // Undone from the trail or ⌘Z, the toast's Undo would do nothing.
           toast.dismiss(toastId);
           const { settle } = useUnscheduledActs.getState();
