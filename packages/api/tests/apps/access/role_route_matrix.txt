@@ -296,6 +296,7 @@
 --+++++  GET api/v1/projects/<project_pk>/baseline-decisions/::get
 -----++  GET api/v1/projects/<project_pk>/baseline-decisions/preview/::get
 --+++++  GET api/v1/projects/<project_pk>/baselines/::list
+--+++++  GET api/v1/projects/<project_pk>/baselines/<baseline_pk>/acknowledgment/::get
 --+++++  GET api/v1/projects/<project_pk>/baselines/<baseline_pk>/variance/::get
 --+++++  GET api/v1/projects/<project_pk>/baselines/<pk>/::retrieve
 --+++++  GET api/v1/projects/<project_pk>/batch-operations/::get
@@ -614,6 +615,7 @@
 -----++  POST api/v1/projects/<project_pk>/api-tokens/::create
 -----++  POST api/v1/projects/<project_pk>/baseline-decisions/::post
 -----++  POST api/v1/projects/<project_pk>/baselines/::create
+---+-++  POST api/v1/projects/<project_pk>/baselines/<baseline_pk>/acknowledgment/::post
 -----++  POST api/v1/projects/<project_pk>/baselines/<baseline_pk>/activate/::post
 ----+++  POST api/v1/projects/<project_pk>/fields/::create
 -----++  POST api/v1/projects/<project_pk>/import/csv/::post

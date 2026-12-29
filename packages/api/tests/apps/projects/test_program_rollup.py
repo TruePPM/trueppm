@@ -35,6 +35,7 @@ from trueppm_api.apps.projects.models import (
     Methodology,
     Program,
     Project,
+    ProjectLifecycle,
     Risk,
     RiskStatus,
     RollupKpi,
@@ -726,3 +727,105 @@ def test_schedule_health_day_boundary_follows_configured_timezone(
     assert utc_health == "unknown"
     # UTC+14 today = 06-16: the task is due-and-incomplete → SPI 0 → critical.
     assert kiritimati_health == "critical"
+
+
+# ---------------------------------------------------------------------------
+# Risk register (#4246)
+# ---------------------------------------------------------------------------
+
+
+def _register_risk(project: Project, **kwargs: object) -> Risk:
+    defaults: dict[str, object] = {"title": "R", "probability": 3, "impact": 3}
+    defaults.update(kwargs)
+    return Risk.objects.create(project=project, **defaults)
+
+
+def _open_risks(program: Program, **kwargs: object) -> dict[str, object]:
+    return compute_program_rollup(program, **kwargs)["kpis"]["open_risks"]
+
+
+@pytest.mark.django_db
+def test_open_risks_counts_unowned_and_overdue_across_projects(
+    owner: object, program: Program, calendar: Calendar
+) -> None:
+    _configure(program, [RollupKpi.OPEN_RISKS.value], AggregationPolicy.WORST.value)
+    a = _project(program, calendar, "A")
+    b = _project(program, calendar, "B")
+    past = TODAY - datetime.timedelta(days=10)
+    future = TODAY + datetime.timedelta(days=10)
+    # Overdue: mitigating with a past date.
+    _register_risk(a, status=RiskStatus.MITIGATING, mitigation_due_date=past, owner=owner)
+    # Not overdue: OPEN with a past date (the register badges MITIGATING only, ADR-0043),
+    # and mitigating with a future date. Both unowned.
+    _register_risk(a, status=RiskStatus.OPEN, mitigation_due_date=past)
+    _register_risk(b, status=RiskStatus.MITIGATING, mitigation_due_date=future)
+    # Excluded from every count.
+    for status in (RiskStatus.RESOLVED, RiskStatus.ACCEPTED, RiskStatus.CLOSED):
+        _register_risk(b, status=status, mitigation_due_date=past)
+    _register_risk(b, is_deleted=True)
+
+    assert _open_risks(program) == {
+        "available": True,
+        "value": 3,
+        "unowned_count": 2,
+        "overdue_count": 1,
+    }
+
+
+@pytest.mark.django_db
+def test_open_risks_is_zero_with_no_projects(program: Program) -> None:
+    _configure(program, [RollupKpi.OPEN_RISKS.value], AggregationPolicy.WORST.value)
+    assert _open_risks(program) == {
+        "available": True,
+        "value": 0,
+        "unowned_count": 0,
+        "overdue_count": 0,
+    }
+
+
+@pytest.mark.django_db
+def test_open_risks_skips_drafts_and_excluded_projects(
+    program: Program, calendar: Calendar
+) -> None:
+    _configure(program, [RollupKpi.OPEN_RISKS.value], AggregationPolicy.WORST.value)
+    counted = _project(program, calendar, "Counted")
+    opted_out = _project(program, calendar, "Opted out")
+    draft = _project(program, calendar, "Draft")
+    Project.objects.filter(pk=draft.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    for project in (counted, opted_out, draft):
+        _register_risk(project)
+
+    assert _open_risks(program)["value"] == 2
+    assert _open_risks(program, exclude_project_ids=[opted_out.pk])["value"] == 1
+
+
+@pytest.mark.django_db
+def test_open_risks_is_the_same_aggregate_for_a_partial_member_and_serves_no_row(
+    owner: object, member: object, program: Program, calendar: Calendar
+) -> None:
+    """A member of one project reads the whole program's count, and no risk content."""
+    _configure(program, [RollupKpi.OPEN_RISKS.value], AggregationPolicy.WORST.value)
+    mine = _project(program, calendar, "Mine")
+    theirs = _project(program, calendar, "Theirs")
+    ProjectMembership.objects.create(project=mine, user=member, role=Role.MEMBER)
+    for project in (mine, theirs):
+        ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
+    _register_risk(mine)
+    secret = _register_risk(
+        theirs,
+        title="SECRET-TITLE",
+        description="SECRET-DESCRIPTION",
+        status=RiskStatus.MITIGATING,
+        mitigation_due_date=datetime.date(2001, 2, 3),
+    )
+
+    partial = _client(member).get(_url(program))
+    full = _client(owner).get(_url(program))
+
+    expected = {"available": True, "value": 2, "unowned_count": 2, "overdue_count": 1}
+    assert partial.status_code == full.status_code == 200
+    assert partial.data["kpis"]["open_risks"] == expected
+    assert full.data["kpis"]["open_risks"] == expected
+    body = partial.content.decode()
+    for leak in ("SECRET-TITLE", "SECRET-DESCRIPTION", "2001-02-03", str(secret.pk)):
+        assert leak not in body

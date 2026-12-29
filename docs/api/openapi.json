@@ -41937,6 +41937,231 @@
                 "summary": "Create baseline"
             }
         },
+        "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/acknowledgment/": {
+            "get": {
+                "operationId": "v1_projects_baselines_acknowledgment_retrieve",
+                "description": "GET/POST /projects/{project_pk}/baselines/{baseline_pk}/acknowledgment/\n\nBoth act on the caller's own acknowledgment only; other members read it in the\nproject changelog. GET is open to any project member. POST takes a signed-in\nperson who may enter Author mode (the rule the toggle itself follows): a token\nhas not read the sentence, and a Viewer has nothing to confirm.\n\nPOST takes no body and is naturally idempotent: a repeat returns the first\nrecord and its original time.",
+                "summary": "Read your acknowledgment of a baseline",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "baseline_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the baseline."
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    }
+                ],
+                "tags": [
+                    "scheduling"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BaselineAcknowledgment"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "v1_projects_baselines_acknowledgment_create",
+                "description": "GET/POST /projects/{project_pk}/baselines/{baseline_pk}/acknowledgment/\n\nBoth act on the caller's own acknowledgment only; other members read it in the\nproject changelog. GET is open to any project member. POST takes a signed-in\nperson who may enter Author mode (the rule the toggle itself follows): a token\nhas not read the sentence, and a Viewer has nothing to confirm.\n\nPOST takes no body and is naturally idempotent: a repeat returns the first\nrecord and its original time.",
+                "summary": "Record that you are editing against a baseline",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "baseline_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the baseline."
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "scheduling"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BaselineAcknowledgment"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/activate/": {
             "post": {
                 "operationId": "v1_projects_baselines_activate_create",
@@ -42798,7 +43023,7 @@
         "/api/v1/projects/{project_pk}/changelog/": {
             "get": {
                 "operationId": "v1_projects_changelog_retrieve",
-                "description": "Unified newest-first \"what changed\" stream for a whole project (ADR-0201).\n\nGET /api/v1/projects/{project_pk}/changelog/\n    ?since=&object_type=&change_type=&user=&cursor=&page_size=\n\nAggregates every project-scoped ``django-simple-history`` table (Task, Sprint,\nRisk, Project, Dependency, TaskRecurrenceRule, and the three policy singletons)\ninto one stream with a **stable keyset cursor** — pass the response's\n``next_cursor`` back as ``cursor`` to page. The cursor is opaque and safe to\npersist; a malformed cursor returns 400.\n\nPermissions: any project member (Viewer+) may read (see ADR-0201 — every\nsource's live GET is Viewer+, so membership is a sufficient row gate).\n``history_user`` and the values of relation fields (``assignee``,\n``archived_by``, ``sprint``, ...) are returned only to Owner/Admin\n(``role >= Role.ADMIN``); the\n``user=`` filter is likewise honored only for those callers, so the feed can\nnever be turned into a per-person activity tracker by a lower-privilege reader.\nThe ``predecessor`` and ``successor`` values of a dependency change also read\n\"Hidden\" when they point at a task in a project the reader has no access to.\n\nQuery params:\n    since        ISO-8601 datetime; inclusive lower bound on the change time.\n    object_type  Comma-separated source keys (task, sprint, risk, dependency,\n                 project, task_recurrence, guardrail_policy,\n                 signal_privacy_policy, decisions_policy). Default: all.\n    change_type  Comma-separated: created, updated, deleted. Default: all.\n    user         A history_user id (Owner/Admin only; ignored otherwise).\n    cursor       Opaque keyset cursor from a prior response's ``next_cursor``.\n    page_size    1..100 (default 50).",
+                "description": "Unified newest-first \"what changed\" stream for a whole project (ADR-0201).\n\nGET /api/v1/projects/{project_pk}/changelog/\n    ?since=&object_type=&change_type=&user=&cursor=&page_size=\n\nAggregates every project-scoped ``django-simple-history`` table (Task, Sprint,\nRisk, Project, Dependency, TaskRecurrenceRule, the three policy singletons, and\nbaseline acknowledgments)\ninto one stream with a **stable keyset cursor** — pass the response's\n``next_cursor`` back as ``cursor`` to page. The cursor is opaque and safe to\npersist; a malformed cursor returns 400.\n\nPermissions: any project member (Viewer+) may read (see ADR-0201 — every\nsource's live GET is Viewer+, so membership is a sufficient row gate).\n``history_user`` and the values of relation fields (``assignee``,\n``archived_by``, ``sprint``, ...) are returned only to Owner/Admin\n(``role >= Role.ADMIN``); the\n``user=`` filter is likewise honored only for those callers, so the feed can\nnever be turned into a per-person activity tracker by a lower-privilege reader.\nOne exception: a ``baseline_acknowledgment`` entry (someone started editing\nagainst a baseline, ADR-1749) names its actor to every member.\nThe ``predecessor`` and ``successor`` values of a dependency change also read\n\"Hidden\" when they point at a task in a project the reader has no access to.\n\nQuery params:\n    since        ISO-8601 datetime; inclusive lower bound on the change time.\n    object_type  Comma-separated source keys (task, sprint, risk, dependency,\n                 project, task_recurrence, guardrail_policy,\n                 signal_privacy_policy, decisions_policy,\n                 baseline_acknowledgment). Default: all.\n    change_type  Comma-separated: created, updated, deleted. Default: all.\n    user         A history_user id (Owner/Admin only; ignored otherwise).\n    cursor       Opaque keyset cursor from a prior response's ``next_cursor``.\n    page_size    1..100 (default 50).",
                 "summary": "Unified project changelog (aggregated, filterable, cursor-paginated)",
                 "parameters": [
                     {
@@ -42823,7 +43048,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Comma-separated source keys: task, sprint, risk, dependency, project, task_recurrence, guardrail_policy, signal_privacy_policy, decisions_policy. Default: all."
+                        "description": "Comma-separated source keys: task, sprint, risk, dependency, project, task_recurrence, guardrail_policy, signal_privacy_policy, decisions_policy, baseline_acknowledgment. Default: all."
                     },
                     {
                         "in": "query",
@@ -77372,6 +77597,7 @@
                                 "member_added",
                                 "member_removed",
                                 "member_role_changed",
+                                "member_role_title_changed",
                                 "member_set_password_link_sent",
                                 "member_status_changed",
                                 "ownership_transferred",
@@ -85431,6 +85657,25 @@
                     "task_count"
                 ]
             },
+            "BaselineAcknowledgment": {
+                "type": "object",
+                "description": "Whether the signed-in user has confirmed editing against this baseline.",
+                "properties": {
+                    "acknowledged": {
+                        "type": "boolean"
+                    },
+                    "acknowledged_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the server recorded the confirm. Null when there is none."
+                    }
+                },
+                "required": [
+                    "acknowledged",
+                    "acknowledged_at"
+                ]
+            },
             "BaselineDecision": {
                 "type": "object",
                 "properties": {
@@ -87913,7 +88158,7 @@
             },
             "ChangelogEntry": {
                 "type": "object",
-                "description": "One row in the unified project changelog (ADR-0201).\n\nThe instance is a plain dict from ``changelog.build_project_changelog`` — the\naggregator already merged, ordered, and diffed across the historical tables,\nso the serializer only renders. ``user`` is exposed only to Owner/Admin\ncallers (``hide_user=True`` in context returns null), reusing the same gate as\n:class:`HistoryRecordSerializer`.",
+                "description": "One row in the unified project changelog (ADR-0201).\n\nThe instance is a plain dict from ``changelog.build_project_changelog`` — the\naggregator already merged, ordered, and diffed across the historical tables,\nso the serializer only renders. ``user`` is exposed only to Owner/Admin\ncallers (``hide_user=True`` in context returns null), reusing the same gate as\n:class:`HistoryRecordSerializer`; a ``baseline_acknowledgment`` entry names its\nactor to every member (ADR-1749).",
                 "properties": {
                     "id": {
                         "type": "string"
@@ -104780,6 +105025,11 @@
                         "readOnly": true,
                         "description": "The latest P80 finish among the contributing projects' own Monte Carlo forecasts. Not a joint simulation of the program, whose P80 would be this date or later, unless projects_ignoring_external_links is above zero."
                     },
+                    "open_risks": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Open or mitigating risks, counted across the contributing projects, including projects you are not a member of. Unowned: no owner. Overdue: mitigating, with a mitigation due date before the project's today."
+                    },
                     "p50_completion": {
                         "type": "string",
                         "readOnly": true,
@@ -104852,6 +105102,16 @@
                         "type": "string",
                         "readOnly": true,
                         "description": "Why the KPI has no value. On an unavailable entry (available false): no_budget (a contributing project has no budget), missing_rates (someone in scope has no rate), no_planned_duration (cost_variance only: no contributing project's leaf work plans any days, so no project has an earned value; ADR-1447), or cost_restricted (the caller is not program Admin+ and project Admin+ on every contributing project, so may not see cost; ADR-1324). On an available entry whose value is null or unknown (rule 119, ADR-1314): no_projects (no contributing project), no_planned_work (schedule_health: no project has work planned by today), no_milestones (milestone_health), no_baseline (the day variances: no project has an active baseline with dates), no_completed_work (schedule_variance: no baselined task is complete yet), or no_forecast (p80_completion: no project has a Monte Carlo forecast with a P80)."
+                    },
+                    "unowned_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "open_risks only: of the counted risks, those with no owner."
+                    },
+                    "overdue_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "open_risks only: of the counted risks, those mitigating with a mitigation due date before their project's today."
                     },
                     "projects_without_budget": {
                         "type": "integer",

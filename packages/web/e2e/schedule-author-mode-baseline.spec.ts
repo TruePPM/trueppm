@@ -186,3 +186,40 @@ test.describe('Schedule mode chip and baselined Author (#3748)', () => {
     await expect(modeChip(page)).toHaveText(/^Read only\s*·\s*Switch to Author to edit$/);
   });
 });
+
+test.describe('Baselined Author acknowledgment on the server (#3756)', () => {
+  const ACK_URL = new RegExp(
+    `/api/v1/projects/${PROJECT_ID}/baselines/${BASELINE_V1.id}/acknowledgment/$`,
+  );
+  const ACKED = { acknowledged: true, acknowledged_at: '2026-04-02T09:00:00Z' };
+
+  test('an acknowledgment from another device is not asked for again', async ({ page }) => {
+    await gotoSchedule(page, { status: 200, results: [BASELINE_V1] });
+    await page.route(ACK_URL, (route) => route.fulfill({ json: ACKED }));
+    await page.reload();
+    await expect(modeChip(page)).toContainText('vs Baseline v1');
+
+    await pickAuthorMode(page);
+    await pickAuthorMode(page);
+    await expect(modeChip(page)).toHaveText(/^Author\s*·\s*vs Baseline v1$/);
+    await expect(page.getByTestId('baselined-author-confirm')).toHaveCount(0);
+  });
+
+  test('a failed acknowledgment read asks, and confirming still enters Author', async ({
+    page,
+  }) => {
+    await gotoSchedule(page, { status: 200, results: [BASELINE_V1] });
+    await page.route(ACK_URL, (route) => route.fulfill({ status: 500, json: {} }));
+    await page.reload();
+    await expect(modeChip(page)).toContainText('vs Baseline v1');
+
+    await pickAuthorMode(page);
+    await pickAuthorMode(page);
+    const posted = page.waitForRequest(
+      (request) => request.method() === 'POST' && ACK_URL.test(request.url()),
+    );
+    await page.getByRole('button', { name: 'Switch to Author', exact: true }).click();
+    await posted;
+    await expect(modeChip(page)).toHaveText(/^Author\s*·\s*vs Baseline v1$/);
+  });
+});

@@ -3,6 +3,7 @@ import type { ProgramMembership } from '@/api/types';
 import { ROLE_OWNER } from '@/lib/roles';
 import { roleLabel } from '@/lib/roleLabels';
 import { RolePicker } from '@/features/settings/members/RolePicker';
+import { ProgramRoleTitle } from './ProgramRoleTitle';
 
 interface Props {
   membership: ProgramMembership;
@@ -13,6 +14,8 @@ interface Props {
   /** The program is closed. Only self-leave survives: role changes and removing
    *  another member are refused server-side (#4014). */
   isClosed?: boolean;
+  /** Program Manager or above on an open program (#565). */
+  canEditTitle?: boolean;
   onChangeRole: (membershipId: string, role: number) => void;
   onRemove: (membershipId: string) => void;
   isUpdatingRole: boolean;
@@ -42,6 +45,7 @@ export function ProgramMemberRow({
   isOwnerRole,
   isSoleOwner,
   isClosed = false,
+  canEditTitle = false,
   onChangeRole,
   onRemove,
   isUpdatingRole,
@@ -88,7 +92,7 @@ export function ProgramMemberRow({
         )}
       </div>
 
-      <div className="shrink-0">
+      <div className="flex shrink-0 flex-col items-end gap-1">
         {canEditRole ? (
           <RolePicker
             value={role}
@@ -107,6 +111,7 @@ export function ProgramMemberRow({
             {roleLabel(role, 'program', role_label)}
           </span>
         )}
+        <ProgramRoleTitle membership={membership} canEdit={canEditTitle} />
       </div>
 
       {canRemove && !confirmLeave && (

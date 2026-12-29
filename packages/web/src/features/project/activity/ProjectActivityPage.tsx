@@ -390,7 +390,12 @@ function ActivityRow({
   const actor = entry.user?.display_name ?? 'System';
   // The server's kind label ("Mitigation", "Milestone", "Story") over the storage
   // source's ("Task"), so a reader can tell what moved (#3612).
-  const kindLabel = entry.object_kind_label ?? objectMeta.label;
+  // Its one event reads as a sentence: "<name> started editing against <baseline>".
+  const isBaselineAck = entry.object_type === 'baseline_acknowledgment';
+  const kindLabel = isBaselineAck
+    ? 'editing against'
+    : (entry.object_kind_label ?? objectMeta.label);
+  const verb = isBaselineAck ? 'started' : changeMeta.verb;
   const shown = entry.changes.slice(0, MAX_CHANGES_SHOWN);
   const hidden = entry.changes.length - shown.length;
 
@@ -409,7 +414,13 @@ function ActivityRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
-            <span className={`font-medium ${changeMeta.tint}`}>{changeMeta.verb}</span>
+            <span
+              className={`font-medium ${
+                isBaselineAck ? 'text-neutral-text-secondary' : changeMeta.tint
+              }`}
+            >
+              {verb}
+            </span>
             <span className="text-neutral-text-secondary">{kindLabel}</span>
             <span className="truncate font-medium text-neutral-text-primary">
               {entry.object_label}

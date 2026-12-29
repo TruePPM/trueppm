@@ -232,6 +232,11 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "Incomplete leaf tasks with 5 or fewer working days of total float, summed "
         "across the contributing projects."
     ),
+    "rollup.open_risks": (
+        "Open or mitigating risks, counted across the contributing projects, including "
+        "projects you are not a member of. Unowned: no owner. Overdue: mitigating, with "
+        "a mitigation due date before the project's today."
+    ),
     "rollup.risk_score": (
         "Probability times impact of every open or mitigating risk, summed across the "
         "contributing projects."

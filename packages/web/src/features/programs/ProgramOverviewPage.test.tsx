@@ -675,3 +675,41 @@ describe('the program P50 · P95 range on the v1 P80 card (#2408)', () => {
     expect(percentileRange(undefined)).toBeNull();
   });
 });
+
+describe('the open risks card (#4246)', () => {
+  it('states the unowned and overdue counts beside the total', () => {
+    const k = renderKpi('open_risks', {
+      available: true,
+      value: 12,
+      unowned_count: 3,
+      overdue_count: 2,
+    });
+    expect(k).toMatchObject({
+      label: 'Open risks',
+      value: '12',
+      sub: '3 unowned · 2 overdue',
+      variant: 'at-risk',
+    });
+  });
+
+  it('stays neutral when every open risk has an owner and none is overdue', () => {
+    const k = renderKpi('open_risks', {
+      available: true,
+      value: 4,
+      unowned_count: 0,
+      overdue_count: 0,
+    });
+    expect(k.sub).toBe('0 unowned · 0 overdue');
+    expect(k.variant).toBe('neutral');
+  });
+
+  it('reads as a plain zero with an explanation when the registers are empty', () => {
+    const k = renderKpi('open_risks', {
+      available: true,
+      value: 0,
+      unowned_count: 0,
+      overdue_count: 0,
+    });
+    expect(k).toMatchObject({ value: '0', sub: 'no open or mitigating risks', variant: 'neutral' });
+  });
+});

@@ -233,6 +233,12 @@ would be rejected when you submit.
   Program Manager, Program Admin (Owner). Only the top two names differ, and only
   in the first word — a Program Manager and a Project Manager hold the same rank,
   each in its own container.
+  From 0.5, each member will also be able to carry a **role label** such as *Product
+  Owner*, *Scrum Master* or *Tech Lead* (free text, up to 50 characters). It will appear
+  beside the access role for every program member, on this tab and on **Settings →
+  Access**, and it will grant nothing. A Program Admin will be able to set it when adding
+  a member; a Program Manager or Program Admin will be able to edit it later. A closed
+  program's labels will be read-only.
 - **Assets** — files and external links across the program's readable member
   projects, unified into one program-level view (see [Assets](/features/assets/)).
 - **Settings** — deeper program configuration (see below).
@@ -285,9 +291,15 @@ wait on a slipping task, unless the
 least one week). Each is a count the server returns, not one the page tallies,
 and each carries its definition and an "as of" time.
 
-The first three count only the projects you are a member of, because program
-roles do not grant access to a project's figures: counting a project you cannot
-open would let you work out its health or risk count by subtraction. The "of N"
+From 0.5, if the program turns on the
+[Open risks KPI](/features/settings/program-rollup/), that tile will count every
+contributing project instead and state how many risks are unowned and overdue.
+
+Unless the Open risks KPI is on, the first three count only the projects you are
+a member of, because program roles do not grant access to a project's figures:
+counting a project you cannot open would let you work out its health or risk
+count by subtraction. Turning the KPI on gives that up for risks: a member can
+then infer the combined open-risk count of the projects they cannot open. The "of N"
 on **Projects on track** is that same set. **Over-allocated** comes from the
 people-load read for this program, so it covers the projects where you hold
 Scheduler or above and the team has shared its capacity; the tile says how many

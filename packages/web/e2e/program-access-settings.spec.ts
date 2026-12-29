@@ -66,6 +66,7 @@ const MEMBER_MEMBERSHIP = {
   user_detail: { id: OTHER_ID, username: 'sofia.p', email: 'sofia@example.com' },
   role: 100,
   role_label: 'Team Member',
+  role_title: '',
 };
 
 type Page = import('@playwright/test').Page;
@@ -377,5 +378,62 @@ test.describe('Program Settings → Access', () => {
     expect(captures.deleted).toBeUndefined();
     await page.getByRole('button', { name: /^Leave$/ }).click();
     await expect.poll(() => captures.deleted).toBe('mem-1');
+  });
+});
+
+test.describe('Program member role label (#565)', () => {
+  for (const [surface, path] of [
+    ['Settings → Access', `/programs/${PROGRAM_ID}/settings/access`],
+    ['Members tab', `/programs/${PROGRAM_ID}/members`],
+  ] as const) {
+    test(`${surface}: a Program Manager sets a label and it renders`, async ({ page }) => {
+      await setup(page, {}, { myRole: 300 });
+      let saved = '';
+      let patched: unknown;
+      await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/mem-2/`, async (route) => {
+        patched = route.request().postDataJSON();
+        saved = 'Product Owner';
+        // The write response is schema-validated, so it carries the real integer ids.
+        await route.fulfill({
+          json: {
+            ...MEMBER_MEMBERSHIP,
+            user: 2,
+            user_detail: { ...MEMBER_MEMBERSHIP.user_detail, id: 2 },
+            role_title: saved,
+            joined_at: '2026-05-18T00:00:00Z',
+            role_changed_at: null,
+            reinstated_at: null,
+          },
+        });
+      });
+      await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/`, (route) =>
+        route.fulfill({ json: [OWNER_MEMBERSHIP, { ...MEMBER_MEMBERSHIP, role_title: saved }] }),
+      );
+      await page.goto(path);
+
+      await page.getByRole('button', { name: 'Add role label for sofia.p' }).click();
+      await page.getByRole('combobox', { name: 'Role label for sofia.p' }).fill('Product Owner');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect(page.getByText('Product Owner')).toBeVisible();
+      expect(patched).toEqual({ role_title: 'Product Owner' });
+    });
+  }
+
+  test('a failed save says so and keeps the editor open', async ({ page }) => {
+    await setup(page, {});
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/mem-2/`, (route) =>
+      route.fulfill({ status: 500, json: { detail: 'boom' } }),
+    );
+    await page.goto(`/programs/${PROGRAM_ID}/settings/access`);
+
+    await page.getByRole('button', { name: 'Add role label for sofia.p' }).click();
+    await page.getByRole('combobox', { name: 'Role label for sofia.p' }).fill('Tech Lead');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(page.getByRole('alert')).toContainText("Couldn't save the role label");
+    await expect(page.getByRole('combobox', { name: 'Role label for sofia.p' })).toHaveValue(
+      'Tech Lead',
+    );
   });
 });

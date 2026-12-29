@@ -194,6 +194,31 @@ describe('ProjectActivityPage', () => {
     expect(list.getByText('Deleted')).toBeInTheDocument();
   });
 
+  it('reads a baseline acknowledgment as a sentence naming who started (#3756)', () => {
+    useProjectChangelogMock.mockReturnValue(
+      ret({
+        data: pages([
+          {
+            id: 'baseline_acknowledgment:1',
+            object_type: 'baseline_acknowledgment',
+            object_id: 'a1',
+            object_label: 'Baseline v1',
+            change_type: 'created',
+            history_date: new Date().toISOString(),
+            user: { id: 'u1', display_name: 'Alice' },
+            changes: [],
+          },
+        ]),
+      }),
+    );
+    renderWithProvidersAndRouter(<ProjectActivityPage />, {
+      initialEntries: ['/projects/proj-1/activity'],
+    });
+    expect(screen.getByRole('button', { name: /started/ })).toHaveTextContent(
+      /started\s*editing against\s*Baseline v1.*Alice/,
+    );
+  });
+
   it('shows the empty state when there is no activity', () => {
     useProjectChangelogMock.mockReturnValue(ret({ data: pages([]) }));
     renderWithProvidersAndRouter(<ProjectActivityPage />, {

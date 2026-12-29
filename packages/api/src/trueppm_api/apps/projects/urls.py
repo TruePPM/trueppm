@@ -17,6 +17,7 @@ from trueppm_api.apps.projects.asset_views import (
     WorkspaceAssetsView,
 )
 from trueppm_api.apps.projects.backlog_views import BacklogItemViewSet
+from trueppm_api.apps.projects.baseline_acknowledgment_views import BaselineAcknowledgmentView
 from trueppm_api.apps.projects.baseline_decision_views import (
     BaselineDecisionPreviewView,
     BaselineDecisionView,
@@ -308,6 +309,11 @@ urlpatterns = [
         "projects/<project_pk>/baselines/<baseline_pk>/activate/",
         BaselineActivateView.as_view(),
         name="project-baselines-activate",
+    ),
+    path(
+        "projects/<project_pk>/baselines/<baseline_pk>/acknowledgment/",
+        BaselineAcknowledgmentView.as_view(),
+        name="project-baselines-acknowledgment",
     ),
     path(
         "projects/<project_pk>/baselines/<baseline_pk>/variance/",

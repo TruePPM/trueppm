@@ -1174,6 +1174,7 @@ class RollupKpi(models.TextChoices):
     RISK_SCORE = "risk_score", "Risk score"
     MILESTONE_HEALTH = "milestone_health", "Milestone health"
     P80_COMPLETION = "p80_completion", "P80 completion date"
+    OPEN_RISKS = "open_risks", "Open risks"
 
 
 class AggregationPolicy(models.TextChoices):
@@ -6306,6 +6307,45 @@ class Baseline(VersionedModel):
 
     def __str__(self) -> str:
         return f"{self.project.name} / {self.name}"
+
+
+class BaselineAcknowledgment(models.Model):
+    """One person confirmed they were starting to edit a baselined plan (ADR-1749).
+
+    Written when the Read to Author confirm is accepted, one row per person per
+    baseline, so the answer follows the person to another device and teammates can
+    see it in the project changelog. Activating a different baseline has no row yet,
+    which is what re-arms the confirm.
+
+    A plan-history fact, not a governance record: it gates nothing on the server,
+    carries no immutability or retention promise, and is removed with its baseline,
+    project or account.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="baseline_acknowledgments"
+    )
+    baseline = models.ForeignKey(Baseline, on_delete=models.CASCADE, related_name="acknowledgments")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    acknowledged_at = models.DateTimeField(auto_now_add=True)
+
+    # The project changelog reads history tables only, so this is its reader.
+    history = HistoricalRecords()
+
+    class Meta:
+        db_table = "projects_baselineacknowledgment"
+        ordering = ["acknowledged_at", "id"]
+        constraints = [
+            # The dedupe key under concurrent tabs and replayed offline confirms.
+            # A baseline belongs to one project, so the project is implied.
+            models.UniqueConstraint(
+                fields=["user", "baseline"], name="unique_baseline_ack_per_user"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"BaselineAcknowledgment(baseline={self.baseline_id} user={self.user_id})"
 
 
 class BaselineTask(models.Model):

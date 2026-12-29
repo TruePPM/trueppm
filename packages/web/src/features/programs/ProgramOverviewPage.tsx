@@ -67,6 +67,9 @@ interface AvailableKpi {
   projects_ignoring_external_links_ids?: string[];
   /** The program P50 / P80 / P95, each the latest of that percentile (#2408). */
   percentiles?: ProgramForecastPercentiles;
+  /** `open_risks` only (#4246): of the counted risks, unowned and overdue. */
+  unowned_count?: number;
+  overdue_count?: number;
 }
 
 /**
@@ -263,6 +266,7 @@ const KPI_LABELS: Record<string, string> = {
   cost_variance: 'Cost variance',
   budget_utilization: 'Budget utilization',
   p80_completion: 'P80 completion',
+  open_risks: 'Open risks',
 };
 
 const HEALTH_KPIS = new Set(['schedule_health', 'milestone_health']);
@@ -480,6 +484,13 @@ export interface RenderedKpi {
   muted: boolean;
 }
 
+/** The `open_risks` governance line (#4246): the unowned and overdue counts, both stated. */
+export function openRisksSub(entry: RollupKpiEntry): string {
+  if (!entry.available) return '';
+  if (entry.value === 0) return 'no open or mitigating risks';
+  return `${entry.unowned_count ?? 0} unowned · ${entry.overdue_count ?? 0} overdue`;
+}
+
 export function renderKpi(key: string, entry: RollupKpiEntry): RenderedKpi {
   const label = KPI_LABELS[key] ?? key;
 
@@ -585,6 +596,18 @@ export function renderKpi(key: string, entry: RollupKpiEntry): RenderedKpi {
       value: ratio === null ? '—' : `${Math.round(ratio * 100)}%`,
       sub: ratio === null ? noValueReason(entry.reason) : 'of budget spent',
       variant: ratio !== null && ratio > 1 ? 'at-risk' : 'neutral',
+      muted: false,
+    };
+  }
+
+  if (key === 'open_risks') {
+    const count = entry.value as number;
+    return {
+      key,
+      label,
+      value: String(count),
+      sub: openRisksSub(entry),
+      variant: (entry.unowned_count ?? 0) + (entry.overdue_count ?? 0) > 0 ? 'at-risk' : 'neutral',
       muted: false,
     };
   }

@@ -118,6 +118,7 @@ describe('display metadata', () => {
       'guardrail_policy',
       'signal_privacy_policy',
       'decisions_policy',
+      'baseline_acknowledgment',
     ];
     for (const t of types) {
       expect(OBJECT_TYPE_META[t].label).toBeTruthy();

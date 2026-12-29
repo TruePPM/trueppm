@@ -823,7 +823,7 @@ ROLE_GATE_EXEMPT_ENTRIES: frozenset[str] = frozenset(
 
 #: Entries whose allow-set across the five roles is deliberately NOT upward-closed.
 #:
-#: All four are the task-authoring endpoints, and they share one cause: ADR-0773's
+#: These follow task authoring, and they share one cause: ADR-0773's
 #: authoring predicate makes SCHEDULER (Resource Manager) read-only on task *content*
 #: while MEMBER may edit their own rows. So Member gets in and Scheduler does not, which
 #: is a correctly-shaped hole in the ordering rather than a mistake — a Resource Manager
@@ -835,6 +835,9 @@ NON_MONOTONIC_ENTRIES: frozenset[str] = frozenset(
         "PATCH api/v1/projects/<pk>/tasks/classification/::patch",
         "POST api/v1/projects/<pk>/tasks/group/::post",
         "POST api/v1/projects/<pk>/tasks/ungroup/::post",
+        # ADR-1749: whoever may enter Author mode records that they did, so the
+        # confirm follows the same authoring predicate as the endpoints above.
+        "POST api/v1/projects/<project_pk>/baselines/<baseline_pk>/acknowledgment/::post",
     }
 )
 
@@ -843,7 +846,7 @@ def test_the_role_bands_are_upward_closed(matrix: list[_Row]) -> None:
     """If a role gets in, every role above it must too — unless pinned as an exception.
 
     ADR-0072 orders the five roles by privilege. A route that admits Member and refuses
-    Scheduler is either encoding a facet rule (the four pinned above) or has an
+    Scheduler is either encoding a facet rule (the ones pinned above) or has an
     inverted comparison, and an inverted comparison is invisible to any test written
     one role at a time — which is how the suite came to name MEMBER 668 times and
     VIEWER 198.

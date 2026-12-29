@@ -573,6 +573,17 @@ describe('ProjectOverview2 — #5103 facts', () => {
           user: null,
           changes: [],
         },
+        {
+          id: 'c2',
+          object_type: 'baseline_acknowledgment',
+          object_kind_label: 'Author mode',
+          object_id: 'a1',
+          object_label: 'Baseline v1',
+          change_type: 'created',
+          history_date: '2026-11-24T11:00:00Z',
+          user: null,
+          changes: [],
+        },
       ],
       next_cursor: null,
     };
@@ -580,6 +591,7 @@ describe('ProjectOverview2 — #5103 facts', () => {
     const section = await screen.findByTestId('overview2-changes');
     expect(await screen.findByText('Beta', { selector: 'li span' })).toBeInTheDocument();
     expect(section).toHaveTextContent('changed');
+    expect(section).toHaveTextContent(/Author mode\s*Baseline v1\s*started/);
     unmount();
     h.changelog = { results: [], next_cursor: null };
     renderPage();

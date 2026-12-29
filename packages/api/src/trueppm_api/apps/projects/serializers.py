@@ -4121,6 +4121,20 @@ class ProgramRollupKpiEntrySerializer(serializers.Serializer[dict[str, Any]]):
             "(p80_completion: no project has a Monte Carlo forecast with a P80)."
         ),
     )
+    # open_risks detail (#4246): counts only, never a risk row.
+    unowned_count = serializers.IntegerField(
+        read_only=True,
+        required=False,
+        help_text="open_risks only: of the counted risks, those with no owner.",
+    )
+    overdue_count = serializers.IntegerField(
+        read_only=True,
+        required=False,
+        help_text=(
+            "open_risks only: of the counted risks, those mitigating with a mitigation "
+            "due date before their project's today."
+        ),
+    )
     # Cost-KPI detail (ADR-1324 §3) — present on cost_variance / budget_utilization
     # whenever the caller may see cost, so a reason names how much is missing.
     projects_without_budget = serializers.IntegerField(read_only=True, required=False)
@@ -4339,6 +4353,9 @@ class ProgramRollupDefinitionsSerializer(serializers.Serializer[dict[str, str]])
     )
     p80_completion = serializers.CharField(
         read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.p80_completion"]
+    )
+    open_risks = serializers.CharField(
+        read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.open_risks"]
     )
     p50_completion = serializers.CharField(
         read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.p50_completion"]

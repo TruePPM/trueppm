@@ -90,6 +90,12 @@ const KPI_GROUPS: KpiGroup[] = [
           'Incomplete tasks with 5 or fewer working days of float, summed across the program\'s projects.',
       },
       {
+        id: 'open_risks',
+        label: 'Open risks',
+        description:
+          'Open or mitigating risks across the program\'s projects, with how many have no owner or an overdue mitigation.',
+      },
+      {
         id: 'risk_score',
         label: 'Risk score',
         description:

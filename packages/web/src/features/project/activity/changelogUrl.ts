@@ -27,6 +27,7 @@ const OBJECT_TYPES: readonly ChangelogObjectType[] = [
   'guardrail_policy',
   'signal_privacy_policy',
   'decisions_policy',
+  'baseline_acknowledgment',
 ];
 const CHANGE_TYPES: readonly ChangeType[] = ['created', 'updated', 'deleted'];
 const RANGES: readonly TimeRange[] = ['any', '24h', '7d', '30d'];
@@ -91,6 +92,7 @@ export function clickThroughPath(projectId: string, entry: ChangelogEntry): stri
       return `${base}/sprints?sprint=${entry.object_id}`;
     case 'dependency':
     case 'task_recurrence':
+    case 'baseline_acknowledgment':
       return `${base}/schedule`;
     case 'project':
     case 'guardrail_policy':

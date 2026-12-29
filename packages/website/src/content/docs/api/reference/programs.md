@@ -146,6 +146,13 @@ schedule performance band. In 0.4 the response carries `aggregation_policy`,
   for every contributing project. Unlike the `summary` counts, they disclose no
   project figure.
 
+- From 0.5, `open_risks` carries `value` (open or mitigating risks on every
+  contributing project), `unowned_count` (of those, with no owner) and
+  `overdue_count` (of those, mitigating with a mitigation due date before the
+  project's today). It is counts only, and every program member reads the same
+  numbers whether or not they belong to each project, unlike
+  `summary.open_risk_count`, which counts only the caller's projects.
+
 The sentences in `definitions` are listed on the
 [metric vocabulary](/features/metric-vocabulary/#program-rollup) page.
 

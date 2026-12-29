@@ -15,6 +15,7 @@ export type RollupKpi =
   | 'schedule_health'
   | 'critical_tasks'
   | 'at_risk_tasks'
+  | 'open_risks'
   | 'baseline_variance'
   | 'risk_score'
   | 'milestone_health'

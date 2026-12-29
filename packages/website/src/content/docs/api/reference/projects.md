@@ -216,6 +216,10 @@ governs uploads.
 
 `PATCH /api/v1/projects/{project_pk}/baselines/{id}/` will ship in 0.5. It takes `{"name": "..."}` and nothing else: `name` is required, trimmed, at most 255 characters and unique within the project (a duplicate is `400`). Any other field in the body is ignored, so `is_active` still changes only through `activate/` and the task snapshot is never editable. `PUT` is not supported (`405`). The caller needs the Project Manager role; Viewer, Member and Scheduler get `403`, and an id from another project is `404`. The response is the baseline list shape, and connected clients receive a `baseline_updated` event. See [Baselines](/features/baselines/#capturing-and-managing-baselines-in-the-app).
 
+## Baseline Author acknowledgment
+
+`GET /api/v1/projects/{project_pk}/baselines/{baseline_pk}/acknowledgment/` and `POST /api/v1/projects/{project_pk}/baselines/{baseline_pk}/acknowledgment/` will ship in 0.5. Both act on the caller's own acknowledgment only, and both return `{"acknowledged": true|false, "acknowledged_at": <timestamp or null>}`. `GET` will be open to any project member, including Viewers. `POST` takes no body and records that you confirmed editing against this baseline. It will require a signed-in session (an API token gets `403`) and a role that can enter Author mode (Member, Project Manager or Owner; Viewer and Scheduler get `403`). A repeat `POST` is idempotent: it returns the first record and its original time. `POST` on an archived project returns `403`. An unknown baseline, or one from another project, is `404`. See [Baselines](/features/baselines/).
+
 ## Baseline variance
 
 `GET /api/v1/projects/{project_pk}/baselines/{baseline_pk}/variance/?min_days=1` will ship in 0.5, marked [experimental](/api/stability/#experimental-endpoints). Any project member will be able to read it: paginated working-day start and finish variance per task, with `added` and `removed` counts, each row's `cause` and `derivation_ref`, and a `summary` rollup over every row (tasks moved, total finish slip, the largest slip and the project-finish shift). See [Baselines](/features/baselines/#comparing-the-whole-project-against-a-baseline).

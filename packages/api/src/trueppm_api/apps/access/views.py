@@ -1924,6 +1924,7 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
                 "program_id": str(program.pk),
                 "role": project_role_label(new_role),
                 "source": "grant",
+                **({"role_title": instance.role_title} if instance.role_title else {}),
             },
         )
         actor_label = _actor_label(request.user)
@@ -1945,6 +1946,33 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         return Response(
             ProgramMembershipReadSerializer(instance, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
+        )
+
+    def _audit_role_title_change(
+        self,
+        request: Request,
+        program: Program,
+        instance: ProgramMembership,
+        old_title: str,
+    ) -> None:
+        """Audit a change to the freeform role label (#565).
+
+        The label grants no access, so there is no notification.
+        """
+        from trueppm_api.apps.workspace.models import AuditEventType
+        from trueppm_api.apps.workspace.services import _actor_label, record_audit_event
+
+        record_audit_event(
+            event_type=AuditEventType.MEMBER_ROLE_TITLE_CHANGED,
+            actor=request.user,
+            target_type="member",
+            target_id=instance.pk,
+            target_label=_actor_label(instance.user),
+            metadata={
+                "program_id": str(program.pk),
+                "old_role_title": old_title,
+                "new_role_title": instance.role_title,
+            },
         )
 
     def _audit_and_notify_role_change(
@@ -2008,6 +2036,7 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         program = self._get_program_or_404()
         instance = self.get_object()
         old_role = instance.role  # snapshot before serializer.save() mutates it in place
+        old_title = instance.role_title
 
         serializer = ProgramMembershipUpdateSerializer(
             instance, data=request.data, partial=True, context={"request": request}
@@ -2065,6 +2094,8 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         # event. See the project twin's partial_update() for the full rationale.
         if new_role is not None and new_role != old_role:
             self._audit_and_notify_role_change(request, program, instance, old_role, new_role)
+        if instance.role_title != old_title:
+            self._audit_role_title_change(request, program, instance, old_title)
 
         return Response(
             ProgramMembershipReadSerializer(instance, context={"request": request}).data

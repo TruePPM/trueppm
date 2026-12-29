@@ -381,3 +381,22 @@ describe('ProgramInviteForm — errors', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
+
+describe('ProgramInviteForm — role label (#565)', () => {
+  it('sends the trimmed label with the invite and clears it afterwards', async () => {
+    searchState.data = [dave];
+    renderForm();
+    await typeQuery('da');
+    await userEvent.click(screen.getByRole('option', { name: /dave/i }));
+    const label = screen.getByLabelText('Role label (optional)');
+    await userEvent.type(label, '  Product Owner  ');
+    await userEvent.click(addButton());
+
+    expect(addSpy.mock.calls[0][0]).toEqual({
+      user: 'user-dave',
+      role: ROLE_MEMBER,
+      role_title: 'Product Owner',
+    });
+    expect(label).toHaveValue('');
+  });
+});

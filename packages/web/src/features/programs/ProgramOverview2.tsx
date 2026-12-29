@@ -29,6 +29,7 @@ import {
   HEALTH_LABEL,
   noValueReason,
   renderKpi,
+  openRisksSub,
   useProgramRollup,
   type ProgramRollup,
   type ProgramRollupRow,
@@ -502,6 +503,7 @@ export function ProgramOverview2({ programId }: { programId: string }) {
   const percentiles = forecast?.percentiles;
   const pctNotes = rollup ? percentileNotes(rollup) : { drivers: null, gaps: [] };
   const cost = rollup ? costFigures(rollup) : [];
+  const openRisks = rollup?.kpis?.open_risks;
   // Nothing while the load query is in flight: a not-computable line that flashes and
   // then becomes a tile reads as the figure changing its mind.
   const overAllocated =
@@ -691,14 +693,26 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                         )}${notCounted}`}
                         to={`/programs/${programId}/schedule`}
                       />
-                      <ProgramTile
-                        term="Open risks"
-                        definition={rollup.definitions?.open_risk_count}
-                        asOf={rollup.as_of}
-                        value={String(rollup.summary.open_risk_count)}
-                        sub={`open or mitigating${notCounted}`}
-                      />
                     </>
+                  )}
+                  {openRisks?.available ? (
+                    // Program-wide (#4246): replaces the members-only count, so the page
+                    // never shows two different "Open risks" figures.
+                    <ProgramTile
+                      term="Open risks"
+                      definition={rollup.definitions?.open_risks}
+                      asOf={rollup.as_of}
+                      value={String(openRisks.value)}
+                      sub={`${openRisksSub(openRisks)}; all projects`}
+                    />
+                  ) : inScopeNone ? null : (
+                    <ProgramTile
+                      term="Open risks"
+                      definition={rollup.definitions?.open_risk_count}
+                      asOf={rollup.as_of}
+                      value={String(rollup.summary.open_risk_count)}
+                      sub={`open or mitigating${notCounted}`}
+                    />
                   )}
                   {overAllocated?.kind === 'value' && (
                     <ProgramTile
@@ -713,7 +727,11 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                 </div>
                 {inScopeNone && (
                   <NotComputable
-                    label="Projects on track, cross-project links and open risks"
+                    label={
+                      openRisks?.available
+                        ? 'Projects on track and cross-project links'
+                        : 'Projects on track, cross-project links and open risks'
+                    }
                     missing="you are not a member of any project in this program"
                     fix={
                       <Link

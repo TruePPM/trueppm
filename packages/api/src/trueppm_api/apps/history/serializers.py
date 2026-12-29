@@ -97,7 +97,8 @@ class ChangelogEntrySerializer(serializers.Serializer[Any]):
     aggregator already merged, ordered, and diffed across the historical tables,
     so the serializer only renders. ``user`` is exposed only to Owner/Admin
     callers (``hide_user=True`` in context returns null), reusing the same gate as
-    :class:`HistoryRecordSerializer`.
+    :class:`HistoryRecordSerializer`; a ``baseline_acknowledgment`` entry names its
+    actor to every member (ADR-1749).
     """
 
     id = serializers.CharField()
@@ -121,7 +122,7 @@ class ChangelogEntrySerializer(serializers.Serializer[Any]):
 
     @extend_schema_field(HistoryUserSerializer(allow_null=True))
     def get_user(self, obj: dict[str, Any]) -> dict[str, Any] | None:
-        if self.context.get("hide_user"):
+        if self.context.get("hide_user") and not obj.get("actor_public"):
             return None
         user = obj.get("history_user")
         if user is None:
