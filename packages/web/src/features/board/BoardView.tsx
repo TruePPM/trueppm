@@ -100,7 +100,12 @@ import { useQueueReorder } from '@/hooks/useQueueReorder';
 import { useCanManageBacklog } from '@/hooks/useMyFacets';
 import { useCreateTask } from '@/hooks/useTaskMutations';
 import type { ApiSprint, Task, TaskStatus } from '@/types';
-import { BoardCard, type BoardDensity, type EvmMode } from './BoardCard';
+import {
+  BoardCard,
+  type BoardCardScopeActions,
+  type BoardDensity,
+  type EvmMode,
+} from './BoardCard';
 import { readinessIsInformative } from './card/cardFormat';
 import { useBoardOffline } from './offline/useBoardOffline';
 import { LaneMeta } from './LaneMeta';
@@ -165,7 +170,6 @@ import { useCanManageScope } from '@/hooks/useCanManageScope';
 import { useScopeChangeActions, useScopeDecisionFeedback } from '@/hooks/useScopeChangeActions';
 import { BoardDropNotice } from './BoardDropNotice';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
-import type { BoardCardScopeActions } from './BoardCard';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { canEditSavedView } from './savedViewPermissions';
@@ -1262,10 +1266,11 @@ function PhaseLaneImpl({
     />
   );
 
+  const badgeSuffix = phase.badge ? `, ${phase.badge.toLowerCase()}` : '';
   return (
     <div
       role="group"
-      aria-label={`${phase.name} swimlane${phase.badge ? `, ${phase.badge.toLowerCase()}` : ''}`}
+      aria-label={`${phase.name} swimlane${badgeSuffix}`}
       className="relative border-b border-neutral-border last:border-b-0"
     >
       {!collapsed && milestones.length > 0 && (
@@ -3334,8 +3339,7 @@ export function BoardView() {
     // the pointer sees a changed prop; every other lane stays null and
     // its memo skips the drag-over re-render (issue 1520). overCell is
     // `${phaseId}:${trackKey}`; phase ids carry no ':'.
-    overTrackKey:
-      overCell && overCell.startsWith(`${phase.id}:`) ? overCell.slice(phase.id.length + 1) : null,
+    overTrackKey: overCell?.startsWith(`${phase.id}:`) ? overCell.slice(phase.id.length + 1) : null,
     isDragActive: activeId !== null,
     showWip,
     showColTints,
