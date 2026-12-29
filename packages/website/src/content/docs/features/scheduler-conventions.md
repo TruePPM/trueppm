@@ -951,6 +951,21 @@ Never read a task by its position in `ScheduleResult.tasks`.
 | Each task draws from its own random stream, keyed by the seed and the task's id. | Not compared | [Per-task streams](#per-task-streams) |
 | Percentiles are linear interpolation over all runs, so use a few hundred runs before quoting P95. | Not compared | [Precision](#precision) |
 | `p50`, `p80` and `p95` are shown days, each with a flag for which edge of that day it is. | Not compared | [Percentile edges](#percentile-edges) |
+| From 0.5, a task is critical in a run when any slip of it moves that run's project finish. A deadline does not count. | Not compared | [Critical in a run](#critical-in-a-run) |
+
+### Critical in a run
+
+- From 0.5, the criticality index will be the share of runs in which this holds.
+- Slack is counted to the run's project finish, through the same links, lags and calendars
+  that placed the run. A task whose lag lands across a weekend can have none although its
+  successor still has some.
+- `is_critical` from `schedule()` also counts a deadline. The two agree on a project
+  without deadlines whose durations do not vary.
+- A milestone is compared in working time, not by the day it is shown on.
+
+**Go deeper:** [the measures](/features/scheduler/#criticality-ssi-and-cruciality),
+[ADR-0140](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/0140-schedule-forecast-sensitivity.md),
+[#4134](https://gitlab.com/trueppm/trueppm/-/issues/4134).
 
 ### The distribution
 

@@ -286,7 +286,7 @@ def test_to_dict_round_trips_sensitivity() -> None:
     assert "sensitivity" in d
     assert isinstance(d["sensitivity"], list)
     first = d["sensitivity"][0]
-    assert set(first.keys()) == {"task_id", "index"}
+    assert list(first) == ["task_id", "index", "criticality_index", "ssi", "cruciality"]
     assert isinstance(first["task_id"], str)
     assert isinstance(first["index"], float)
 

@@ -384,6 +384,10 @@ Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo resu
 - **Finish-date forecast** — the simulated finish-date histogram with the P50–P80 band and the P50/P80/P95 commit dates.
 - **What's holding the date** — a sensitivity ranking of the tasks whose duration moves the project finish most, shown as labeled percent bars (critical-path tasks in red). This is a real duration-sensitivity tornado from the simulation, not a guess based on estimate spread — a high-variance task with plenty of float ranks low, while a task on the binding path ranks high. See the [scheduler reference](/features/scheduler/#sensitivity-whats-holding-the-date) for the underlying metric.
 
+:::note[Ships in 0.5]
+**Rank by** will change what the bars measure: **Duration sensitivity** (the ranking above, and the default), **Criticality index** (how often the task was on the critical path), **Schedule sensitivity index**, or **Cruciality**. A line under the picker says what the chosen measure means, and [the scheduler reference](/features/scheduler/#criticality-ssi-and-cruciality) defines each one. Use the criticality index to check that a task near the top actually drives the date before you spend contingency on it. A forecast saved before 0.5 has no picker until you run a new one.
+:::
+
 Run a simulation from the Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
 
 Until you do, the view shows only the deterministic CPM dates — see

@@ -120,7 +120,13 @@ const FIXTURE_MC_RESULT = {
     { date: '2026-12-14', pct: 100 },
   ],
   // Duration-sensitivity tornado (ADR-0140) — Backend API drives the finish.
-  sensitivity: [{ task_id: 'mc-t2', index: 0.88 }],
+  sensitivity: [
+    { task_id: 'mc-t2', index: 0.88, criticality_index: 0.7, ssi: 0.54, cruciality: 0.93 },
+  ],
+  criticality: [
+    { task_id: 'mc-t1', criticality_index: 1 },
+    { task_id: 'mc-t2', criticality_index: 0.7 },
+  ],
 };
 
 /** Forecast run history (ADR-0175, #961): newest-first with per-run deltas. */
@@ -675,6 +681,21 @@ test.describe('Monte Carlo Schedule Integration (#333)', () => {
     await expect(bar.getByText(/What.s holding the date/i)).toBeVisible();
     // The sensitivity bar is joined to the driving task's name.
     await expect(bar.getByRole('img', { name: /Backend API: 88% sensitivity/i })).toBeVisible();
+
+    // The same rows by how often each task drove the finish (#4134). The first has no
+    // spread of its own, so duration sensitivity cannot show it.
+    const rankBy = bar.getByRole('combobox', { name: 'Rank by' });
+    await rankBy.selectOption({ label: 'Criticality index' });
+    await expect(bar.getByRole('img', { name: /critical in 100% of runs/i })).toBeVisible();
+    await expect(
+      bar.getByRole('img', { name: /Backend API: critical in 70% of runs/i }),
+    ).toBeVisible();
+    await rankBy.selectOption({ label: 'Schedule sensitivity index' });
+    await expect(
+      bar.getByRole('img', { name: /Backend API: schedule sensitivity index 0\.54/i }),
+    ).toBeVisible();
+    await rankBy.selectOption({ label: 'Cruciality' });
+    await expect(bar.getByRole('img', { name: /Backend API: 93% cruciality/i })).toBeVisible();
   });
 
   test('a flat forecast explains the real reason, not a blanket PERT prompt (#1340)', async ({

@@ -114,6 +114,15 @@ class TestMonteCarloEndpoint:
         assert top["task_id"] == str(pert_task.pk)
         assert 0.0 <= top["index"] <= 1.0
         assert top["index"] > 0.9  # the only variable task → near-perfect correlation
+        # #4134: it drives every run, so all three added measures read 1.
+        assert top["criticality_index"] == 1.0
+        assert top["ssi"] == pytest.approx(1.0, abs=0.01)
+        assert top["cruciality"] == pytest.approx(top["index"], abs=1e-4)
+        assert {c["task_id"]: c["criticality_index"] for c in r.data["criticality"]} == {
+            str(pert_task.pk): 1.0
+        }
+        # The engine's map of the whole plan is not sent.
+        assert "criticality_index" not in r.data
 
     def test_viewer_can_run_simulation(
         self,

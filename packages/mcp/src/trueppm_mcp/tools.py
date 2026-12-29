@@ -1775,7 +1775,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Includes a compact ``why`` — the P80 risk premium over the deterministic CPM
         finish and the single largest duration-sensitivity driver — so the percentile
         is explained by default. Cite tasks by ``qualified_id`` (``PLAT-T-10``): each
-        ``sensitivity`` row and ``why.top_driver`` carry it. Call
+        ``sensitivity`` row and ``why.top_driver`` carry it. From 0.5
+        ``criticality`` ranks tasks by the share of runs they were on the critical path
+        in, and each ``sensitivity`` row adds ``criticality_index``, ``ssi`` and
+        ``cruciality``. Call
         ``get_schedule_derivation`` (quantity=p50/p80/p95) for the full per-driver
         breakdown.
 

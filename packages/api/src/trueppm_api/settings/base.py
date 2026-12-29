@@ -1596,7 +1596,7 @@ MC_WALL_CLOCK_BUDGET_SECONDS: float | None = 15.0
 MC_HISTORY_CAP: int | None = 100
 
 # Per-run distribution persistence (#1231, ADR-0144). The full
-# {histogram_buckets, confidence_curve, sensitivity} payload is stored on
+# {histogram_buckets, confidence_curve, sensitivity, criticality} payload is stored on
 # MonteCarloRun.distribution so the histogram survives cache expiry. Bounded at
 # 32 KB: a payload over this is down-sampled (every Nth histogram bucket) before
 # persist so a pathological high-bucket run cannot bloat the row. The cache copy

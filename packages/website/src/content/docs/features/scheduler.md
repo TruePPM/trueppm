@@ -579,7 +579,8 @@ In 0.4, `monte_carlo(project)` with no `runs=` argument runs 1,000 simulations. 
 | `p80` | Completion date in 80% of simulations (recommended stakeholder commitment date) |
 | `p95` | Completion date in 95% of simulations (contractual deadline buffer) |
 | `distribution` | Full sorted list of completion dates (one per run) |
-| `sensitivity` | Duration-sensitivity tornado: `[{task_id, index}]`, the tasks whose duration moves the finish most, sorted by `index` (absolute rank correlation, 0–1) descending |
+| `sensitivity` | Duration-sensitivity tornado: `[{task_id, index}]`, the tasks whose duration moves the finish most, sorted by `index` (absolute rank correlation, 0–1) descending. From 0.5 each entry will also carry `criticality_index`, `ssi` and `cruciality` |
+| `criticality_index` | From 0.5. For every unfinished task, the share of runs (0–1) in which it is on the critical path |
 
 #### Sensitivity (what's holding the date)
 
@@ -592,6 +593,43 @@ variance) while a task on the binding path ranks high. Tasks whose duration cann
 vary the finish (deterministic durations, completed tasks, zero-duration milestones)
 are omitted; a fully deterministic project returns an empty list. The list is capped
 to the top entries.
+
+#### Criticality, SSI and cruciality
+
+:::note[Ships in 0.5]
+These three measures are not in 0.4, which reports duration sensitivity alone.
+:::
+
+Duration sensitivity says how closely the finish follows a task. It does not say how
+often the task matters. Three more measures, read from the same runs, will:
+
+| Measure | Field | What it answers | How it is computed |
+|---|---|---|---|
+| Criticality index | `criticality_index` | How often does this task drive the finish? | The share of runs in which it is on the critical path |
+| Schedule sensitivity index | `ssi` | Weighted by how often it matters, how much of the finish's spread is this task? | Criticality index × (standard deviation of the task's duration ÷ that of the finish) |
+| Cruciality | `cruciality` | When it matters, how closely does the finish follow it? | The same rank correlation as `index`, over only the runs where the task is critical |
+
+A task with high duration sensitivity and a criticality index of 0.05 is rarely the one
+to spend contingency on.
+
+- **Critical in a run** means any slip of the task would move that run's project finish.
+  Only the project finish counts. A task behind its own deadline has negative float in
+  `schedule()`, and is critical here only if it also drives the finish.
+- When no duration varies, every value of `criticality_index` is 0 or 1 and equals
+  `is_critical` for the same project without deadlines.
+- `MonteCarloResult.criticality_index` covers every task that is not complete, milestones
+  and fixed durations included. `ssi` and `cruciality` need a duration that varies, so
+  they are only on the `sensitivity` entries.
+- `ssi` can be more than 1, when a task varies more than the finish does.
+- `cruciality` is `None` when the task was critical in fewer than 30 of the runs read. A
+  correlation over a handful of runs is near 1 by chance.
+- A milestone is read in working time. One at the start of the finish day could move to
+  the end of that day without moving the finish, so its share can be lower than
+  `is_critical` suggests.
+- Scrum tasks share one team's capacity. A task is critical through its dependency links;
+  the capacity it takes from another task is not counted.
+- Like the tornado, all of this is read from the first 2,000 runs. It draws nothing from
+  the random stream, so a seeded P50, P80 or P95 does not change.
 
 ### Usage
 

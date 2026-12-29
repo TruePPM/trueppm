@@ -195,16 +195,67 @@ class MonteCarloSensitivitySerializer(serializers.Serializer[dict[str, Any]]):
     sampled duration and the project's finish, in [0, 1]. Tasks whose duration
     cannot vary the finish are omitted from the list entirely rather than
     reported as 0.
+
+    Rows are in ``index`` order. Beyond the top 20 by ``index``, a task in the top
+    20 by ``ssi`` or by ``cruciality`` is kept too, so each measure can be ranked
+    on its own.
     """
 
     task_id = serializers.CharField()
     index = serializers.FloatField()
+    criticality_index = serializers.FloatField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Share of simulated runs, 0 to 1, in which the task is on the critical path: "
+            "any slip of it would move that run's project finish. A deadline does not "
+            "count. Absent on a run recorded before 0.5."
+        ),
+    )
+    ssi = serializers.FloatField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Schedule sensitivity index: `criticality_index` times the standard deviation "
+            "of the task's duration over that of the project finish. Can exceed 1. Absent "
+            "on a run recorded before 0.5."
+        ),
+    )
+    cruciality = serializers.FloatField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Absolute rank correlation, 0 to 1, between the task's duration and the finish "
+            "over only the runs where the task is critical. Null when it was critical in "
+            "too few runs to measure. Absent on a run recorded before 0.5."
+        ),
+    )
     qualified_id = serializers.CharField(
         required=False,
         help_text=(
             "The task's citable reference (``PLAT-T-10``). Present on "
             "``GET /projects/{pk}/monte-carlo/latest/``, on a task run's result and on "
             "``?include=distribution`` history rows; empty for a task that no longer exists."
+        ),
+    )
+
+
+class MonteCarloCriticalitySerializer(serializers.Serializer[dict[str, Any]]):
+    """How often one task is on the critical path of a simulated run (#4134).
+
+    Unlike a sensitivity row, a task with a fixed duration and a milestone can
+    appear: neither varies, and either can still drive the finish.
+    """
+
+    task_id = serializers.CharField()
+    criticality_index = serializers.FloatField(
+        help_text="Share of simulated runs, 0 to 1, in which the task is on the critical path."
+    )
+    qualified_id = serializers.CharField(
+        required=False,
+        help_text=(
+            "The task's citable reference (``PLAT-T-10``), served wherever a sensitivity "
+            "row carries one."
         ),
     )
 
@@ -242,6 +293,14 @@ class MonteCarloDistributionFieldsSerializer(serializers.Serializer[dict[str, An
     histogram_buckets = MonteCarloHistogramBucketSerializer(many=True)
     confidence_curve = MonteCarloConfidencePointSerializer(many=True)
     sensitivity = MonteCarloSensitivitySerializer(many=True)
+    criticality = MonteCarloCriticalitySerializer(
+        many=True,
+        required=False,
+        help_text=(
+            "The 20 tasks most often on the critical path, highest share first. A task "
+            "critical in no run is left out. Absent on a run recorded before it shipped."
+        ),
+    )
     targets = MonteCarloTargetSerializer(
         many=True,
         required=False,
@@ -1074,7 +1133,7 @@ class MonteCarloRunSerializer(serializers.ModelSerializer[MonteCarloRun]):
         """The persisted per-run distribution — only when explicitly expanded (#1231).
 
         Returns the stored ``{histogram_buckets, confidence_curve, sensitivity,
-        targets, targets_truncated}`` payload (snake_case, matching the
+        criticality, targets, targets_truncated}`` payload (snake_case, matching the
         ``/latest/`` response shape) ONLY when the
         view sets ``context['expand_distribution']`` — the history *list* stays
         lightweight by default and a single detail fetch opts in via

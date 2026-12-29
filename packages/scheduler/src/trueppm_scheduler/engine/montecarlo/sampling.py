@@ -527,6 +527,7 @@ def _duration_sensitivity(
     completion_offsets: np.ndarray,
     topo_order: list[str],
     cap: int,
+    critical: np.ndarray | None = None,
 ) -> list[TaskSensitivity]:
     """Rank tasks by how strongly their sampled duration moves the project finish.
 
@@ -547,6 +548,11 @@ def _duration_sensitivity(
     ``cap`` with ``heapq.nlargest`` instead of sorting would not help: the final
     sort is a negligible share of the cost, the per-column ranking is the rest. The
     cost is bounded by ``MC_SENSITIVITY_SUBSAMPLE`` runs per task, not by ``cap``.
+
+    ``critical`` is the ``(runs, n_tasks)`` critical-path membership of the same runs
+    (#4134). Given, each returned entry also carries its criticality index, schedule
+    sensitivity index and cruciality. They never change which tasks are returned or their
+    order.
     """
     runs = completion_offsets.shape[0]
     if runs < 2:
@@ -597,7 +603,58 @@ def _duration_sensitivity(
     # Sort by index desc; tie-break on task_id so the order is deterministic under
     # a fixed seed regardless of topological insertion order.
     scored.sort(key=lambda s: (-s.index, s.task_id))
-    return scored[: max(0, cap)]
+    top = scored[: max(0, cap)]
+    if critical is None:
+        return top
+    column = dur_matrix if callable(dur_matrix) else lambda col: dur_matrix[:, col]
+    col_of = {tid: col for col, tid in enumerate(topo_order)}
+    finish_std = float(np.std(completion_offsets))
+    out = []
+    for entry in top:
+        col = col_of[entry.task_id]
+        out.append(
+            _with_criticality(entry, column(col), critical[:, col], completion_offsets, finish_std)
+        )
+    return out
+
+
+# Fewest critical runs a cruciality is computed from. A rank correlation over a handful of
+# runs is near 1 by chance (always 1 over two), so a task critical in 0.2% of the runs would
+# head the ranking on noise.
+_MIN_CRUCIALITY_RUNS = 30
+
+
+def _with_criticality(
+    entry: TaskSensitivity,
+    durations: np.ndarray,
+    critical: np.ndarray,
+    finish: np.ndarray,
+    finish_std: float,
+) -> TaskSensitivity:
+    """``entry`` with the measures that weigh its duration by how often it matters (#4134)."""
+    share = float(np.count_nonzero(critical) / len(critical))
+    if critical.all():
+        cruciality: float | None = entry.index  # the same runs, so the same correlation
+    elif np.count_nonzero(critical) < _MIN_CRUCIALITY_RUNS:
+        cruciality = None
+    else:
+        cruciality = _abs_spearman(durations[critical], finish[critical])
+    return replace(
+        entry,
+        criticality_index=share,
+        ssi=share * float(np.std(durations)) / finish_std,
+        cruciality=cruciality,
+    )
+
+
+def _abs_spearman(x: np.ndarray, y: np.ndarray) -> float | None:
+    """``|spearman(x, y)|`` in [0, 1], or ``None`` when either side does not vary."""
+    if np.ptp(x) == 0 or np.ptp(y) == 0:
+        return None
+    xr, yr = _average_ranks(x), _average_ranks(y)
+    xc, yc = xr - xr.mean(), yr - yr.mean()
+    norm = float(np.sqrt(np.dot(xc, xc)) * np.sqrt(np.dot(yc, yc)))
+    return abs(float(np.clip(np.dot(xc, yc) / norm, -1.0, 1.0)))
 
 
 _MAX_RUNS_ABSOLUTE = 100_000_000  # hard ceiling on ``runs`` independent of the caller's max_runs

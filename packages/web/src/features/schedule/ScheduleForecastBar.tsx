@@ -462,10 +462,11 @@ export function ScheduleForecastBar({ projectId, tasks, cpmFinish, variant = 'do
                   What&apos;s holding the date
                 </h3>
                 <p className="mb-3 text-xs text-neutral-text-secondary">
-                  Sensitivity · tasks whose duration moves the finish most
+                  Tasks ranked from the simulated runs
                 </p>
                 <SensitivityList
                   sensitivity={result.sensitivity}
+                  criticality={result.criticality}
                   tasks={tasks}
                   forecastDiagnostic={result.forecastDiagnostic}
                 />

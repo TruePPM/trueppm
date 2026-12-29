@@ -150,6 +150,7 @@ UNMAPPED: dict[str, str] = {
     "ForecastDiagnostic": "client view model (camelCase), not a wire shape",
     "McBucket": "client view model (camelCase), not a wire shape",
     "McDeltaVsCpm": "client view model (camelCase), not a wire shape",
+    "McCriticality": "client view model (camelCase), not a wire shape",
     "McSensitivity": "client view model (camelCase), not a wire shape",
     "MonteCarloResult": "client view model (camelCase), not a wire shape",
     "RelationCard": "client view model (camelCase), not a wire shape",

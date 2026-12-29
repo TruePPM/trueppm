@@ -93,7 +93,7 @@ The [notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/schedule
 | `p80` | 4 in 5 runs finished by this date | **Internal and stakeholder plans** |
 | `p95` | 19 in 20 runs finished by this date | Contracts, launches, regulatory submissions |
 
-If `p50 == p80 == p95`, nothing that drives the finish varied. Add estimates to the tasks that drive the date; `forecast.sensitivity` ranks them.
+If `p50 == p80 == p95`, nothing that drives the finish varied. Add estimates to the tasks that drive the date; `forecast.sensitivity` ranks them, and `forecast.criticality_index` says how often each one is on the critical path.
 
 For work in progress, draw each bar from `scheduled_start`, not `early_start`, which is where the *remaining* work begins:
 

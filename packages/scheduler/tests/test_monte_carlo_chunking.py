@@ -623,6 +623,17 @@ PINNED_INSTANT_PERCENTILES = ("2026-01-15", "2026-01-19", "2026-01-21")
 PINNED_INSTANT_RESULT_SHA256 = "1622513130dd750170d28c0da738ca03234500f24f3d2d5a08bda8adfc8a4e7b"
 
 
+def _without_criticality(result: object) -> dict[str, object]:
+    """``to_dict()`` as it was before #4134, so the older digests still pin those values."""
+    assert isinstance(result, dict)
+    added = {"criticality_index", "ssi", "cruciality"}
+    out = {k: v for k, v in result.items() if k not in added}
+    out["sensitivity"] = [
+        {k: v for k, v in row.items() if k not in added} for row in out["sensitivity"]
+    ]
+    return out
+
+
 def test_instant_columns_are_exact_under_chunking(monkeypatch: pytest.MonkeyPatch) -> None:
     """Milestone and zero-base link instants are held per instant column only (#3824).
 
@@ -635,7 +646,8 @@ def test_instant_columns_are_exact_under_chunking(monkeypatch: pytest.MonkeyPatc
     assert chunked == whole
     assert isinstance(whole, dict)
     assert (whole["p50"], whole["p80"], whole["p95"]) == PINNED_INSTANT_PERCENTILES
-    digest = hashlib.sha256(json.dumps(whole, sort_keys=True, default=str).encode())
+    pinned = _without_criticality(whole)
+    digest = hashlib.sha256(json.dumps(pinned, sort_keys=True, default=str).encode())
     assert digest.hexdigest() == PINNED_INSTANT_RESULT_SHA256
 
 
@@ -674,6 +686,6 @@ def test_instant_chains_are_exact_under_chunking(monkeypatch: pytest.MonkeyPatch
         project = _instant_chain_project(source, tail, dep_type, lag_days, per_task_calendar)
         chunked, whole = _both_ways(monkeypatch, project, runs=200, seed=3824)
         assert chunked == whole
-        results.append(whole)
+        results.append(_without_criticality(whole))
     digest = hashlib.sha256(json.dumps(results, sort_keys=True, default=str).encode())
     assert digest.hexdigest() == PINNED_INSTANT_CHAINS_SHA256

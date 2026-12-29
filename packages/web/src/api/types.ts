@@ -1419,6 +1419,9 @@ export interface MonteCarloWhatIfResponse {
 export interface ScheduleDerivationDriver {
   task_id: string
   index: number
+  criticality_index?: number | null
+  ssi?: number | null
+  cruciality?: number | null
   qualified_id: string
 }
 

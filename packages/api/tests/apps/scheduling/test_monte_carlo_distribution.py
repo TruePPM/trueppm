@@ -96,6 +96,7 @@ class TestDistributionPersistsOnRun:
             "histogram_buckets",
             "confidence_curve",
             "sensitivity",
+            "criticality",
             "targets",
             "targets_truncated",
         }

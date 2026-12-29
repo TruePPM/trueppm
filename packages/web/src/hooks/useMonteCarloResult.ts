@@ -12,6 +12,11 @@ import type {
   MonteCarloResult,
 } from '@/types';
 import { mapForecastDiagnostic, type ForecastDiagnosticWire } from '@/lib/forecastFlatMessage';
+import {
+  mapRiskDrivers,
+  type McCriticalityWire,
+  type McSensitivityWire,
+} from '@/lib/monteCarloDrivers';
 
 export interface UseMonteCarloResultReturn {
   data: MonteCarloResult | undefined;
@@ -59,7 +64,8 @@ interface MonteCarloLatestResponse {
   confidence_curve?: { date: string; pct: number }[];
   // Duration-sensitivity tornado (ADR-0140). Optional for resilience against
   // older cached payloads; empty on the from-history path (not persisted).
-  sensitivity?: { task_id: string; index: number }[];
+  sensitivity?: McSensitivityWire[];
+  criticality?: McCriticalityWire[];
   // Why the forecast is flat (issue 1340). Optional: absent on legacy cached payloads
   // and on the from-history fallback (the persisted run does not store it).
   forecast_diagnostic?: ForecastDiagnosticWire;
@@ -183,7 +189,7 @@ function mapResponse(api: MonteCarloLatestResponse): MonteCarloResult {
     cpmFinish: api.cpm_finish ?? null,
     deltaVsCpm,
     confidenceCurve: api.confidence_curve ?? [],
-    sensitivity: (api.sensitivity ?? []).map((s) => ({ taskId: s.task_id, index: s.index })),
+    ...mapRiskDrivers(api),
     forecastDiagnostic: mapForecastDiagnostic(api.forecast_diagnostic),
     riskPremium: pickRiskPremium(api),
     forecastStaleness: mapStaleness(api.forecast_staleness),

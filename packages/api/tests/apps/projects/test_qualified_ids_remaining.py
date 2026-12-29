@@ -135,7 +135,10 @@ def test_expanded_run_sensitivity_is_qualified_without_mutating_the_stored_row(
     project: Project,
 ) -> None:
     task = _task(project, "Driver", "1")
-    stored = {"sensitivity": [{"task_id": str(task.pk), "index": 0.9}]}
+    stored = {
+        "sensitivity": [{"task_id": str(task.pk), "index": 0.9}],
+        "criticality": [{"task_id": str(task.pk), "criticality_index": 0.7}],
+    }
     runs: list[dict[str, Any]] = [{"distribution": stored}, {"distribution": None}]
 
     _qualify_run_sensitivity(project, runs)
@@ -143,7 +146,12 @@ def test_expanded_run_sensitivity_is_qualified_without_mutating_the_stored_row(
     assert runs[0]["distribution"]["sensitivity"][0]["qualified_id"] == (
         format_qualified_task_ref(task)
     )
+    assert (
+        runs[0]["distribution"]["criticality"][0]["qualified_id"]
+        == runs[0]["distribution"]["sensitivity"][0]["qualified_id"]
+    )
     assert "qualified_id" not in stored["sensitivity"][0]
+    assert "qualified_id" not in stored["criticality"][0]
     assert runs[1]["distribution"] is None
 
 

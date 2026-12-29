@@ -2,6 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import type { MonteCarloResult } from '@/types';
+import {
+  mapRiskDrivers,
+  type McCriticalityWire,
+  type McSensitivityWire,
+} from '@/lib/monteCarloDrivers';
 
 /** Per-percentile day delta vs the immediately-previous (older) run. Positive =
  * the forecast slipped later (worse); negative = pulled earlier (better). A
@@ -71,7 +76,8 @@ interface MonteCarloHistoryResponse {
 interface PersistedDistributionWire {
   histogram_buckets: { date: string; count: number }[];
   confidence_curve?: { date: string; pct: number }[];
-  sensitivity?: { task_id: string; index: number }[];
+  sensitivity?: McSensitivityWire[];
+  criticality?: McCriticalityWire[];
 }
 
 function mapItem(w: MonteCarloRunWire): MonteCarloRunHistoryItem {
@@ -173,7 +179,7 @@ export function buildResultFromRun(
     planVersion: null,
     planVersionCurrent: null,
     confidenceCurve: dist.confidence_curve ?? [],
-    sensitivity: (dist.sensitivity ?? []).map((s) => ({ taskId: s.task_id, index: s.index })),
+    ...mapRiskDrivers(dist),
   };
 }
 

@@ -729,7 +729,7 @@ def record_monte_carlo_run(
     here behind IsAuthenticated) is normalized to ``None``.
 
     ``distribution`` is the size-bounded ``{histogram_buckets, confidence_curve,
-    sensitivity, targets, targets_truncated}`` payload (#1231) persisted so the
+    sensitivity, criticality, targets, targets_truncated}`` payload (#1231) persisted so the
     histogram survives cache expiry; ``None`` (legacy / no distribution) renders
     the empty-state prose on read.
 

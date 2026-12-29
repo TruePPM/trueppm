@@ -770,6 +770,7 @@ def _mc_forward_pass(
     zero_base_ids: frozenset[str] = frozenset(),
     velocity: _VelocityCapacity | None = None,
     verbatim: dict[int, _VerbatimChunk] | None = None,
+    instants_out: list[_InstantColumns] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, _InstantRuns]]:
     """Vectorised forward pass — early-start/early-finish working-day offset matrices.
 
@@ -827,6 +828,9 @@ def _mc_forward_pass(
     and the realized duration is written back into its ``dur_matrix`` column so the
     sensitivity tornado ranks what the run actually did. See
     :mod:`~trueppm_scheduler.engine.montecarlo.capacity`.
+
+    ``instants_out``, when given, receives the chunk's link instants, which the
+    criticality pass reads (:mod:`~trueppm_scheduler.engine.montecarlo.criticality`).
 
     Returns ``(es_mat, ef_mat, instant_runs)``.
     """
@@ -958,6 +962,8 @@ def _mc_forward_pass(
         es_mat[:, col] = es
         ef_mat[:, col] = ef
 
+    if instants_out is not None:
+        instants_out.append(instants)
     return es_mat, ef_mat, instant_runs
 
 

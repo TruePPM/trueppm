@@ -35,6 +35,12 @@ change between releases. Pin an exact version (e.g.
 
 ### Added
 
+- **Criticality index, schedule sensitivity index and cruciality**
+  ([#4134](https://gitlab.com/trueppm/trueppm/-/issues/4134)).
+  `MonteCarloResult.criticality_index` maps each unfinished task to the share of runs in
+  which it is on the critical path, and each `TaskSensitivity` gains `criticality_index`,
+  `ssi` and `cruciality`. `to_dict()` writes all of them. Seeded percentiles and the
+  existing ranking are unchanged. A deadline does not make a task critical here.
 - **`format_version` on the project document**, optional, and the constant
   `PROJECT_FORMAT_VERSION` (1)
   ([#5029](https://gitlab.com/trueppm/trueppm/-/issues/5029)). A document without

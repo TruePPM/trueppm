@@ -34223,7 +34223,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Set to 'distribution' to include each run's persisted distribution ({histogram_buckets, confidence_curve, sensitivity, targets, targets_truncated}) payload (#1231, #4135). Omitted by default to keep the list lightweight; distribution is null unless included or for legacy runs with no stored distribution."
+                        "description": "Set to 'distribution' to include each run's persisted distribution ({histogram_buckets, confidence_curve, sensitivity, criticality, targets, targets_truncated}) payload (#1231, #4135). Omitted by default to keep the list lightweight; distribution is null unless included or for legacy runs with no stored distribution."
                     }
                 ],
                 "tags": [
@@ -34348,7 +34348,7 @@
                                 }
                             }
                         },
-                        "description": "The most recent Monte Carlo result for the project. Keys: p50/p80/p95 (ISO-8601 finish dates), p50/p80/p95_at_day_start and cpm_finish, cpm_finish_at_day_start (which edge of its shown day each finish is; null on a run persisted before #4204), delta_vs_cpm ({p50, p80, p95} calendar-day deltas vs the CPM finish, measured in working time), runs (n_simulations), confidence_curve, histogram_buckets, sensitivity, targets (per-milestone P50/P80/P95, #4135) and targets_truncated (both absent on a run recorded before them), last_run_at, status_date (the data date this run was computed against — project.status_date or today when unset, ADR-0132/#2638; null for runs persisted before #2638), from_history (true when served from a persisted run after the 24h cache TTL expired), and the risk_premium_* family (ADR-0698): risk_premium_state (not_run|unmeasurable|stale|zero|premium|negative — the discriminant every client renders from, never null), risk_premium_days, risk_premium_ratio, risk_premium_band (always null until #2299), risk_premium_as_of, risk_premium_reason, risk_premium_cpm_finish, risk_premium_p80. The premium is derived on every response and is never stored in the cache entry. Legacy runs with no stored distribution return empty confidence_curve/histogram_buckets/sensitivity arrays. Plus the forecast-staleness family (#3140): forecast_staleness (current|project_changed|aged|unknown|engine_superseded — never null; only `current` means the forecast still describes the plan, and a client keeps the recompute action reachable on the others; `engine_superseded` (#5064) means the run was computed before a forecast correctness fix and is decided before the plan terms — a run recorded before #5064 carries no engine epoch and is never classified this way), plan_version (the project's sync version this run was computed against — unlike the risk_premium family this one IS carried on the cache entry and the persisted row, because it is a run-time observation that cannot be re-derived later; null for runs recorded before #3140, which classify as `unknown`, never `current`), and plan_version_current (that version as of this response). `project_changed` is deliberately not named `plan_changed`: the underlying counter advances on ANY write in the project, so a description or label edit raises it without moving a date. It is a sound trigger for offering a recompute and NOT evidence that a schedule value changed — do not narrate it as one."
+                        "description": "The most recent Monte Carlo result for the project. Keys: p50/p80/p95 (ISO-8601 finish dates), p50/p80/p95_at_day_start and cpm_finish, cpm_finish_at_day_start (which edge of its shown day each finish is; null on a run persisted before #4204), delta_vs_cpm ({p50, p80, p95} calendar-day deltas vs the CPM finish, measured in working time), runs (n_simulations), confidence_curve, histogram_buckets, sensitivity, criticality (#4134, absent on a run recorded before it), targets (per-milestone P50/P80/P95, #4135) and targets_truncated (both absent on a run recorded before them), last_run_at, status_date (the data date this run was computed against — project.status_date or today when unset, ADR-0132/#2638; null for runs persisted before #2638), from_history (true when served from a persisted run after the 24h cache TTL expired), and the risk_premium_* family (ADR-0698): risk_premium_state (not_run|unmeasurable|stale|zero|premium|negative — the discriminant every client renders from, never null), risk_premium_days, risk_premium_ratio, risk_premium_band (always null until #2299), risk_premium_as_of, risk_premium_reason, risk_premium_cpm_finish, risk_premium_p80. The premium is derived on every response and is never stored in the cache entry. Legacy runs with no stored distribution return empty confidence_curve/histogram_buckets/sensitivity arrays. Plus the forecast-staleness family (#3140): forecast_staleness (current|project_changed|aged|unknown|engine_superseded — never null; only `current` means the forecast still describes the plan, and a client keeps the recompute action reachable on the others; `engine_superseded` (#5064) means the run was computed before a forecast correctness fix and is decided before the plan terms — a run recorded before #5064 carries no engine epoch and is never classified this way), plan_version (the project's sync version this run was computed against — unlike the risk_premium family this one IS carried on the cache entry and the persisted row, because it is a run-time observation that cannot be re-derived later; null for runs recorded before #3140, which classify as `unknown`, never `current`), and plan_version_current (that version as of this response). `project_changed` is deliberately not named `plan_changed`: the underlying counter advances on ANY write in the project, so a description or label edit raises it without moving a date. It is a sound trigger for offering a recompute and NOT evidence that a schedule value changed — do not narrate it as one."
                     },
                     "404": {
                         "content": {
@@ -95711,6 +95711,28 @@
                     "pct"
                 ]
             },
+            "MonteCarloCriticality": {
+                "type": "object",
+                "description": "How often one task is on the critical path of a simulated run (#4134).\n\nUnlike a sensitivity row, a task with a fixed duration and a milestone can\nappear: neither varies, and either can still drive the finish.",
+                "properties": {
+                    "task_id": {
+                        "type": "string"
+                    },
+                    "criticality_index": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Share of simulated runs, 0 to 1, in which the task is on the critical path."
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference (``PLAT-T-10``), served wherever a sensitivity row carries one."
+                    }
+                },
+                "required": [
+                    "criticality_index",
+                    "task_id"
+                ]
+            },
             "MonteCarloDelta": {
                 "type": "object",
                 "description": "Signed delta of a percentile finish, per field, in working time (#987/#993/#2483/#4204).\n\nPositive means the field slipped later (worse). Shared shape for\n``run_monte_carlo``/``latest``'s ``delta_vs_cpm`` (each percentile vs the\ndeterministic CPM finish), the what-if endpoint's ``delta_vs_current``, and\nthe history endpoint's per-run ``delta`` (ADR-0108) — one derivation, one\nschema, three call sites. ``None`` whenever either date it is measured\nbetween is missing. Measured in working time from each date's edge-of-day\nreading, still reported in calendar days.",
@@ -95758,6 +95780,13 @@
                         "items": {
                             "$ref": "#/components/schemas/MonteCarloSensitivity"
                         }
+                    },
+                    "criticality": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MonteCarloCriticality"
+                        },
+                        "description": "The 20 tasks most often on the critical path, highest share first. A task critical in no run is left out. Absent on a run recorded before it shipped."
                     },
                     "targets": {
                         "type": "array",
@@ -95845,6 +95874,13 @@
                         "items": {
                             "$ref": "#/components/schemas/MonteCarloSensitivity"
                         }
+                    },
+                    "criticality": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MonteCarloCriticality"
+                        },
+                        "description": "The 20 tasks most often on the critical path, highest share first. A task critical in no run is left out. Absent on a run recorded before it shipped."
                     },
                     "targets": {
                         "type": "array",
@@ -96332,7 +96368,7 @@
             },
             "MonteCarloSensitivity": {
                 "type": "object",
-                "description": "One task's duration-sensitivity tornado entry (ADR-0140).\n\n``index`` is the absolute Spearman rank correlation between the task's\nsampled duration and the project's finish, in [0, 1]. Tasks whose duration\ncannot vary the finish are omitted from the list entirely rather than\nreported as 0.",
+                "description": "One task's duration-sensitivity tornado entry (ADR-0140).\n\n``index`` is the absolute Spearman rank correlation between the task's\nsampled duration and the project's finish, in [0, 1]. Tasks whose duration\ncannot vary the finish are omitted from the list entirely rather than\nreported as 0.\n\nRows are in ``index`` order. Beyond the top 20 by ``index``, a task in the top\n20 by ``ssi`` or by ``cruciality`` is kept too, so each measure can be ranked\non its own.",
                 "properties": {
                     "task_id": {
                         "type": "string"
@@ -96340,6 +96376,24 @@
                     "index": {
                         "type": "number",
                         "format": "double"
+                    },
+                    "criticality_index": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Share of simulated runs, 0 to 1, in which the task is on the critical path: any slip of it would move that run's project finish. A deadline does not count. Absent on a run recorded before 0.5."
+                    },
+                    "ssi": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Schedule sensitivity index: `criticality_index` times the standard deviation of the task's duration over that of the project finish. Can exceed 1. Absent on a run recorded before 0.5."
+                    },
+                    "cruciality": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Absolute rank correlation, 0 to 1, between the task's duration and the finish over only the runs where the task is critical. Null when it was critical in too few runs to measure. Absent on a run recorded before 0.5."
                     },
                     "qualified_id": {
                         "type": "string",
@@ -117462,6 +117516,24 @@
                     "index": {
                         "type": "number",
                         "format": "double"
+                    },
+                    "criticality_index": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Share of simulated runs, 0 to 1, in which the task is on the critical path: any slip of it would move that run's project finish. A deadline does not count. Absent on a run recorded before 0.5."
+                    },
+                    "ssi": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Schedule sensitivity index: `criticality_index` times the standard deviation of the task's duration over that of the project finish. Can exceed 1. Absent on a run recorded before 0.5."
+                    },
+                    "cruciality": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Absolute rank correlation, 0 to 1, between the task's duration and the finish over only the runs where the task is critical. Null when it was critical in too few runs to measure. Absent on a run recorded before 0.5."
                     },
                     "qualified_id": {
                         "type": "string"

@@ -97,6 +97,9 @@ def test_task_run_result_sensitivity_carries_qualified_ids(project: Project) -> 
     project.refresh_from_db()
     assert rows[0]["qualified_id"] == format_qualified_task_ref(task)
     assert rows[0]["qualified_id"].startswith("MCA-T-")
+    (critical,) = run.result_summary["result"]["criticality"]
+    assert critical["qualified_id"] == rows[0]["qualified_id"]
+    assert critical["criticality_index"] == 1.0
 
 
 @pytest.mark.django_db

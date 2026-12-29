@@ -106,6 +106,7 @@ from trueppm_api.apps.scheduling.project_network import (
     build_own_project_network,
     build_project_network,
 )
+from trueppm_api.apps.scheduling.risk_drivers import risk_driver_fields
 from trueppm_api.apps.scheduling.risk_premium import (
     build_risk_premium,
     delta_vs_cpm_days,
@@ -535,14 +536,14 @@ def _qualified_targets(project: Project, targets: list[dict[str, Any]]) -> list[
 def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
     """Shrink the distribution payload to fit MC_DISTRIBUTION_MAX_BYTES for storage (#1231).
 
-    Takes the ``{histogram_buckets, confidence_curve, sensitivity, targets,
+    Takes the ``{histogram_buckets, confidence_curve, sensitivity, criticality, targets,
     targets_truncated}`` slice of the full result and, if its serialized size
     exceeds the cap, merges neighboring histogram buckets (each group keeps the
     last bucket's date and the group's summed count) until it fits. Merging keeps
     every run counted, so the curve
     recomputed from the merged buckets still ends at 100% on the last finish
-    date; sensitivity is left intact (it is bounded by the task count, not the
-    bucket count), and so are the per-milestone percentiles (#4135), bounded by
+    date; sensitivity and criticality are left intact (``RISK_DRIVER_CAP`` tasks a
+    measure), and so are the per-milestone percentiles (#4135), bounded by
     ``MC_TARGET_CAP``.
 
     Returns a NEW dict. The caller's full ``result_dict`` (and the cache copy it
@@ -555,7 +556,7 @@ def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
         "sensitivity": payload.get("sensitivity", []),
         # Absent, not empty, when the payload has none: an empty list says the
         # project had no milestones.
-        **{k: payload[k] for k in ("targets", "targets_truncated") if k in payload},
+        **{k: payload[k] for k in ("targets", "targets_truncated", "criticality") if k in payload},
     }
     cap = settings.MC_DISTRIBUTION_MAX_BYTES
     if len(json.dumps(dist).encode()) <= cap:
@@ -1305,6 +1306,9 @@ def simulate_and_record_monte_carlo(
                     # Per-milestone P50/P80/P95 (#4135). Draws nothing from the RNG,
                     # so the seeded project percentiles are what they were without it.
                     targets=target_ids,
+                    # Every scored task, so each risk measure is cut to its own top rows
+                    # (risk_driver_fields). The cap bounds the engine's output, not its work.
+                    sensitivity_cap=len(graph.tasks),
                 )
     except SimulationCapExceeded as exc:
         # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
@@ -1351,8 +1355,11 @@ def simulate_and_record_monte_carlo(
     run_at = timezone.now()
     # ``cost`` is dropped: the cache and this dict are Member-readable, and cost is an
     # Admin+ fact (ADR-1324 §4). It is persisted on the run row instead.
+    engine_result = mc_result.to_dict()
     result_dict = {
-        **{k: v for k, v in mc_result.to_dict().items() if k != "cost"},
+        # ``criticality_index`` lists every task in the plan; ``criticality`` is its top.
+        **{k: v for k, v in engine_result.items() if k not in ("cost", "criticality_index")},
+        **risk_driver_fields(engine_result, {str(t.id) for t in graph.leaf_db_tasks}),
         # Canonical name for the simulation count (#4663); the library's own `runs`
         # key stays alongside it as a deprecated alias.
         "n_simulations": mc_result.runs,
@@ -1486,12 +1493,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
 
     def _respond(self, request: Request, payload: dict[str, Any], project: Project) -> Response:
         # #3888: every sensitivity driver is cited by its qualified id, from both the
-        # cache and the persisted-run branch (one query for the whole list).
-        if isinstance(payload.get("sensitivity"), list):
-            payload = {
-                **payload,
-                "sensitivity": _qualified_drivers(project, payload["sensitivity"]),
-            }
+        # cache and the persisted-run branch (one query for both lists).
+        payload = {**payload, **_qualified_risk_drivers(project, payload)}
         if isinstance(payload.get("targets"), list):
             payload = {**payload, "targets": _qualified_targets(project, payload["targets"])}
         return Response(apply_agent_strips(payload, request, self.agent_strips[None]))
@@ -1508,7 +1511,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                     "null on a run persisted before #4204), delta_vs_cpm ({p50, p80, p95} "
                     "calendar-day deltas vs the CPM finish, measured in working time), "
                     "runs (n_simulations), "
-                    "confidence_curve, histogram_buckets, sensitivity, "
+                    "confidence_curve, histogram_buckets, sensitivity, criticality (#4134, "
+                    "absent on a run recorded before it), "
                     "targets (per-milestone P50/P80/P95, #4135) and targets_truncated "
                     "(both absent on a run recorded before them), last_run_at, "
                     "status_date (the data date this run was computed against — "
@@ -1657,9 +1661,11 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                 "n_simulations": latest.n_simulations,
                 "histogram_buckets": dist.get("histogram_buckets", []),
                 "sensitivity": dist.get("sensitivity", []),
-                # Per-milestone percentiles (#4135). Left out for a run recorded
-                # before they were, never sent as an empty list.
-                **{k: dist[k] for k in ("targets", "targets_truncated") if k in dist},
+                # Per-milestone percentiles (#4135) and critical-path shares (#4134).
+                # Left out for a run recorded before they were, never sent as an empty list.
+                **{
+                    k: dist[k] for k in ("targets", "targets_truncated", "criticality") if k in dist
+                },
                 # Persisted with the run since #2483, so the "why is this flat"
                 # explanation now survives cache expiry alongside the distribution.
                 # Legacy rows have none; the client already treats an absent
@@ -2299,7 +2305,7 @@ def _mc_attribution_visible(request: Request, project: Project, pk: str) -> bool
     parameters=[
         *INCLUDE.parameters(
             "Set to 'distribution' to include each run's persisted distribution "
-            "({histogram_buckets, confidence_curve, sensitivity, targets, "
+            "({histogram_buckets, confidence_curve, sensitivity, criticality, targets, "
             "targets_truncated}) payload (#1231, #4135). "
             "Omitted by default to keep the list lightweight; distribution is null "
             "unless included or for legacy runs with no stored distribution."
@@ -3195,6 +3201,20 @@ def _qualified_drivers(
     return [{**d, "qualified_id": refs.get(d["task_id"], "")} for d in rows]
 
 
+def _qualified_risk_drivers(project: Project, payload: dict[str, Any]) -> dict[str, Any]:
+    """Whichever of ``sensitivity`` and ``criticality`` a payload has, cited in one query."""
+    lists = {
+        key: payload[key]
+        for key in ("sensitivity", "criticality")
+        if isinstance(payload.get(key), list)
+    }
+    refs = qualified_task_refs(project, {d["task_id"] for rows in lists.values() for d in rows})
+    return {
+        key: [{**d, "qualified_id": refs.get(d["task_id"], "")} for d in rows]
+        for key, rows in lists.items()
+    }
+
+
 def _qualify_run_targets(project: Project, runs: list[dict[str, Any]]) -> None:
     """Apply :func:`_served_targets` to every expanded run's targets, in one query."""
     expanded = [r for r in runs if (r.get("distribution") or {}).get("targets")]
@@ -3209,21 +3229,25 @@ def _qualify_run_targets(project: Project, runs: list[dict[str, Any]]) -> None:
 
 
 def _qualify_run_sensitivity(project: Project, runs: list[dict[str, Any]]) -> None:
-    """Add ``qualified_id`` to every run's sensitivity rows, in one query.
+    """Add ``qualified_id`` to every run's sensitivity and criticality rows, in one query.
 
     Replaces each ``distribution`` with a copy: the original is the model's JSON field.
     """
-    expanded = [r for r in runs if (r.get("distribution") or {}).get("sensitivity")]
+    lists = ("sensitivity", "criticality")
+    expanded = [r for r in runs if any((r.get("distribution") or {}).get(k) for k in lists)]
     refs = qualified_task_refs(
-        project, {d["task_id"] for r in expanded for d in r["distribution"]["sensitivity"]}
+        project,
+        {d["task_id"] for r in expanded for k in lists for d in r["distribution"].get(k) or []},
     )
     for run in expanded:
         dist = run["distribution"]
         run["distribution"] = {
             **dist,
-            "sensitivity": [
-                {**d, "qualified_id": refs.get(d["task_id"], "")} for d in dist["sensitivity"]
-            ],
+            **{
+                k: [{**d, "qualified_id": refs.get(d["task_id"], "")} for d in dist[k]]
+                for k in lists
+                if dist.get(k)
+            },
         }
 
 
