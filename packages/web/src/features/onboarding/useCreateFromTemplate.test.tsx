@@ -56,6 +56,27 @@ describe('useCreateFromTemplate waiting on the apply', () => {
     expect(outcome).toMatchObject({ ok: true, settled: true });
   });
 
+  it('refetches program health after removing the empty project it made', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    post.mockImplementation((url: string) =>
+      url === '/projects/'
+        ? Promise.resolve({ data: { id: 'p1' } })
+        : Promise.reject(new Error('refused')),
+    );
+    del.mockResolvedValue({});
+    const { result } = renderHook(() => useCreateFromTemplate(), { wrapper });
+    await act(async () => {
+      await result.current.run('tpl-1', { name: 'Clinic', start_date: '2027-01-04' });
+    });
+    // The create refetches too, so only a refetch after the removal proves the cleanup.
+    const removedAt = del.mock.invocationCallOrder[0];
+    const after = spy.mock.calls.filter((_c, i) => spy.mock.invocationCallOrder[i] > removedAt);
+    expect(after.map(([f]) => f?.queryKey)).toEqual(
+      expect.arrayContaining([['projectsHealthSummary'], ['program-rollup']]),
+    );
+    spy.mockRestore();
+  });
+
   it('keeps retrying an empty project whose removal failed twice', async () => {
     let made = 0;
     post.mockImplementation((url: string) => {

@@ -142,3 +142,71 @@ describe('ProgramOverview2 summary scope (#4799)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('ProgramOverview2 program cost (#5595)', () => {
+  beforeEach(() => mockGet.mockReset());
+
+  const withKpis = (kpis: Record<string, unknown>) => ({
+    ...scopedRollup(3),
+    kpis,
+    as_of: '2026-11-20T09:12:00Z',
+    definitions: {
+      program_health: 'Server program health sentence.',
+      cost_variance: 'Server cost variance sentence.',
+      budget_utilization: 'Server utilization sentence.',
+    },
+  });
+
+  it('shows both figures with definition, as-of and the rates note', async () => {
+    mockApi(
+      { is_sample: false, my_role: 400 },
+      withKpis({
+        cost_variance: { available: true, value: '-1200.00', unit: 'USD' },
+        budget_utilization: { available: true, value: 0.42, unit: 'ratio' },
+      }),
+    );
+    renderV2();
+    const cost = await screen.findByTestId('program-overview2-cost');
+    expect(cost).toHaveTextContent('-$1,200');
+    expect(cost).toHaveTextContent('42%');
+    expect(cost).toHaveTextContent('Priced at current rates, including past hours.');
+    expect(screen.getByRole('button', { name: 'Cost variance' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Budget utilization' })).toBeInTheDocument();
+    expect(cost).toHaveTextContent('as of');
+  });
+
+  it('shows the access note and no figure to a restricted caller', async () => {
+    const restricted = { available: false, reason: 'cost_restricted' };
+    mockApi(
+      { is_sample: false, my_role: 400 },
+      withKpis({ cost_variance: restricted, budget_utilization: restricted }),
+    );
+    renderV2();
+    expect(await screen.findByTestId('program-cost-access')).toBeInTheDocument();
+    expect(screen.queryByTestId('program-overview2-cost')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cost-rates-note')).not.toBeInTheDocument();
+  });
+
+  it('states why for both figures and no rates note when neither has a value', async () => {
+    const entry = { available: false, reason: 'missing_rates', missing_rate_count: 1 };
+    mockApi(
+      { is_sample: false, my_role: 400 },
+      withKpis({ cost_variance: entry, budget_utilization: entry }),
+    );
+    renderV2();
+    const cost = await screen.findByTestId('program-overview2-cost');
+    expect(cost).toHaveTextContent('Cost variance can’t be computed: 1 person has no cost rate.');
+    expect(cost).toHaveTextContent(
+      'Budget utilization can’t be computed: 1 person has no cost rate.',
+    );
+    expect(cost).not.toHaveTextContent(/\$0|0%/);
+    expect(screen.queryByTestId('cost-rates-note')).not.toBeInTheDocument();
+  });
+
+  it('shows no cost section when neither KPI is enabled', async () => {
+    mockApi({ is_sample: false, my_role: 400 }, withKpis({}));
+    renderV2();
+    await screen.findByTestId('program-overview2-tiles');
+    expect(screen.queryByTestId('program-overview2-cost')).not.toBeInTheDocument();
+  });
+});

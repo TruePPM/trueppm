@@ -7,6 +7,7 @@ import { PageTitle, SectionHeading } from '@/components/page2/PageTitle';
 import { HealthBandChip, StatusChip } from '@/components/page2/StatusChip';
 import { TYPE } from '@/components/page2/typeScale';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { RatesNote } from '@/features/project/cost/RatesNote';
 import { commitmentChip, Peer } from '@/features/project/ProjectOverview2';
 import { CallChip } from '@/features/project/statusUpdates/StatusUpdatesSection';
 import { useMinWidth } from '@/features/shell2/useMinWidth';
@@ -16,16 +17,18 @@ import type { PeopleLoadResponse } from '@/api/types';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import { asHealthBand } from '@/lib/ragBand';
-import { knownHealthBand } from '@/lib/healthBand';
+import { knownHealthBand, PROGRAM_HEALTH_REASON_TEXT } from '@/lib/healthBand';
 import { ROLE_OWNER } from '@/lib/roles';
 import { useProgramMembers } from './hooks/useProgramMembers';
 import { outOfDateForecastIds } from './outOfDateForecasts';
 import { axisPosition, buildAxis, type Axis } from './programAxis';
 import {
   CostAccessNote,
+  hasRatePricedKpi,
   isCostRestricted,
   HEALTH_LABEL,
   noValueReason,
+  renderKpi,
   useProgramRollup,
   type ProgramRollup,
   type ProgramRollupRow,
@@ -111,17 +114,29 @@ export function percentileNotes(rollup: Pick<ProgramRollup, 'forecast' | 'projec
   return { drivers: drivers.length > 0 ? drivers.join(' · ') : null, gaps };
 }
 
+export type CostKpiKey = 'cost_variance' | 'budget_utilization';
+
+const COST_KPIS: readonly CostKpiKey[] = ['cost_variance', 'budget_utilization'];
+
 /**
- * Why the program's budget burn has no value, as the clause the NotComputable line
- * completes (#4799). Null when the KPI is not configured, has a value, or is hidden
- * from this caller (`cost_restricted` discloses nothing, ADR-1324 §4). Names come
- * from the rows; the ids are the server's.
+ * One program cost KPI as the overview states it (#5595). The wording of a value is
+ * V1's `renderKpi`; the server decides every figure and every reason.
  */
-export function budgetBurnMissing(rollup: Pick<ProgramRollup, 'kpis' | 'projects'>): string | null {
-  const kpi = rollup.kpis?.budget_utilization;
-  if (!kpi || kpi.available) return null;
-  if (kpi.reason === 'missing_rates') return 'some logged time has no cost rate';
-  if (kpi.reason !== 'no_budget') return null;
+export type CostFigure = { key: CostKpiKey; label: string } & (
+  | { kind: 'value'; value: string; sub?: string }
+  | { kind: 'missing'; missing: string }
+);
+
+/** The clause the NotComputable line completes for a cost KPI with no value. */
+function costMissing(rollup: Pick<ProgramRollup, 'kpis' | 'projects'>, key: CostKpiKey): string {
+  const kpi = rollup.kpis[key];
+  if (kpi.reason === 'no_planned_duration') return 'no project is scheduled yet';
+  if (kpi.reason === 'missing_rates') {
+    const n = kpi.missing_rate_count;
+    if (!n) return 'someone on a project has no cost rate';
+    return n === 1 ? '1 person has no cost rate' : `${n} people have no cost rate`;
+  }
+  if (kpi.reason !== 'no_budget') return 'there is no data yet';
   const ids = kpi.projects_without_budget_ids ?? [];
   const names = ids
     .map((id) => (rollup.projects ?? []).find((r) => r.id === id)?.name)
@@ -129,6 +144,24 @@ export function budgetBurnMissing(rollup: Pick<ProgramRollup, 'kpis' | 'projects
   if (ids.length === 1 && names.length === 1) return `${names[0]} has no budget baseline`;
   const n = kpi.projects_without_budget ?? ids.length;
   return n === 1 ? 'a project has no budget baseline' : `${n} projects have no budget baseline`;
+}
+
+/**
+ * The cost KPIs to show, in the order V1's money reads: variance then utilization.
+ * A KPI the program has not enabled is absent from `kpis` and gets no entry; a
+ * `cost_restricted` one gets none either, because the access note already says why
+ * and nothing else may be disclosed (ADR-1324 §4). A KPI with no value is never a 0.
+ */
+export function costFigures(rollup: Pick<ProgramRollup, 'kpis' | 'projects'>): CostFigure[] {
+  return COST_KPIS.flatMap((key): CostFigure[] => {
+    const kpi = rollup.kpis?.[key];
+    if (!kpi || (!kpi.available && kpi.reason === 'cost_restricted')) return [];
+    const { label, value, sub } = renderKpi(key, kpi);
+    if (!kpi.available || kpi.value === null) {
+      return [{ key, label, kind: 'missing', missing: costMissing(rollup, key) }];
+    }
+    return [{ key, label, kind: 'value', value, sub }];
+  });
 }
 
 /**
@@ -282,7 +315,9 @@ function Narrative({ row }: { row: ProgramRollupRow }) {
   const computed = asHealthBand(u.computed_health);
   return (
     <p className="truncate text-xs text-p1-text-2" data-testid="program-row-narrative">
-      {computed && computed !== 'not_computable' && <span>computed {HEALTH_LABEL[computed].toLowerCase()} · </span>}
+      {computed && computed !== 'not_computable' && (
+        <span>computed {HEALTH_LABEL[computed].toLowerCase()} · </span>
+      )}
       <span className="text-p1-text-1">{u.first_line || `Update ${u.seq}`}</span>
       <span>
         {' '}
@@ -311,10 +346,8 @@ function WorstProjectHealth({ rollup }: { rollup: ProgramRollup }) {
         asOf={rollup.health_as_of ?? rollup.as_of}
       />
       <HealthBandChip band={knownHealthBand(rollup.health_band)} />
-      {rollup.health_reason === 'no_child_computable' ? (
-        <span>No project has both a commitment and a forecast.</span>
-      ) : rollup.health_reason === 'no_projects' ? (
-        <span>No projects yet.</span>
+      {rollup.health_reason ? (
+        <span>{PROGRAM_HEALTH_REASON_TEXT[rollup.health_reason]}</span>
       ) : (
         <span>
           {d.driver_project
@@ -468,7 +501,7 @@ export function ProgramOverview2({ programId }: { programId: string }) {
   const staleForecasts = rollup ? staleForecastLine(rollup) : null;
   const percentiles = forecast?.percentiles;
   const pctNotes = rollup ? percentileNotes(rollup) : { drivers: null, gaps: [] };
-  const budgetMissing = rollup ? budgetBurnMissing(rollup) : null;
+  const cost = rollup ? costFigures(rollup) : [];
   // Nothing while the load query is in flight: a not-computable line that flashes and
   // then becomes a tile reads as the figure changing its mind.
   const overAllocated =
@@ -706,19 +739,46 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                     }
                   />
                 )}
-                {budgetMissing && (
-                  <NotComputable
-                    label="Program budget burn"
-                    missing={budgetMissing}
-                    fix={
-                      <Link
-                        className="text-p1-brand underline"
-                        to={`/programs/${programId}/projects`}
-                      >
-                        Open projects
-                      </Link>
-                    }
-                  />
+              </section>
+            )}
+
+            {cost.length > 0 && (
+              <section
+                aria-label="Program cost"
+                className="flex flex-col gap-3"
+                data-testid="program-overview2-cost"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {cost.map((figure) =>
+                    figure.kind === 'value' ? (
+                      <ProgramTile
+                        key={figure.key}
+                        term={figure.label}
+                        definition={rollup.definitions?.[figure.key]}
+                        asOf={rollup.as_of}
+                        value={figure.value}
+                        sub={figure.sub}
+                      />
+                    ) : null,
+                  )}
+                </div>
+                {hasRatePricedKpi(rollup) && <RatesNote />}
+                {cost.map((figure) =>
+                  figure.kind === 'missing' ? (
+                    <NotComputable
+                      key={figure.key}
+                      label={figure.label}
+                      missing={figure.missing}
+                      fix={
+                        <Link
+                          className="text-p1-brand underline"
+                          to={`/programs/${programId}/projects`}
+                        >
+                          Open projects
+                        </Link>
+                      }
+                    />
+                  ) : null,
                 )}
               </section>
             )}

@@ -27132,6 +27132,116 @@
                 ]
             }
         },
+        "/api/v1/programs/health-summary/": {
+            "get": {
+                "operationId": "v1_programs_health_summary_list",
+                "description": "Each program's own health band, one row per program (ADR-1464 Decision 5).\n\nURL: ``GET /api/v1/programs/health-summary/``\n\nA row carries the same fields ``/programs/{id}/rollup/`` publishes for that\nprogram and that caller, from the same reduction, so a list and the program page\ncannot disagree. That includes what is withheld: ``derivation.driver_project``\nnames a project only when the caller is a member of it.\n\nRows sit side by side. Nothing is counted, ranked or combined across programs:\nthat would be a portfolio figure, which is not part of this edition.\n\nScope is membership. A WORKSPACE-visible program the caller is not in appears in\n``/programs/`` but not here, because its rollup refuses them too.\n\nPaged like ``/programs/``. The query count is the same for any number of programs\nand projects on the page.",
+                "summary": "Health band of each program the caller is a member of",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page_size",
+                        "required": false,
+                        "in": "query",
+                        "description": "Number of results to return per page.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "required": false,
+                        "in": "query",
+                        "description": "A search term.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "tags": [
+                    "programs"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedProgramHealthSummaryList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/programs/import/": {
             "post": {
                 "operationId": "v1_programs_import_create",
@@ -97653,6 +97763,37 @@
                     }
                 }
             },
+            "PaginatedProgramHealthSummaryList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProgramHealthSummary"
+                        }
+                    }
+                }
+            },
             "PaginatedProgramList": {
                 "type": "object",
                 "required": [
@@ -103404,6 +103545,75 @@
                 "description": "* `worst` - worst",
                 "x-trueppm-enum": "open"
             },
+            "ProgramHealthSummary": {
+                "type": "object",
+                "description": "One row of ``GET /api/v1/programs/health-summary/``: a program and its own band.",
+                "properties": {
+                    "health_band": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "The program's health: the worst health band among its projects, each weighted the same. Projects with no computable band are left out and counted. An open enum: treat a value you do not know as not_computable.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `not_computable` - not_computable"
+                    },
+                    "band_basis": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BandBasisEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "health_reason": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Why health_band is not_computable; null when it was computed.\n\n* `no_projects` - no_projects\n* `no_child_computable` - no_child_computable",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramHealthReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "health_as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The oldest forecast the band read; null when no project has one."
+                    },
+                    "derivation": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramHealthDerivation"
+                            }
+                        ],
+                        "description": "How health_band was reduced from the program's projects (ADR-1464)."
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "band_basis",
+                    "derivation",
+                    "health_as_of",
+                    "health_band",
+                    "health_reason",
+                    "id",
+                    "name"
+                ]
+            },
             "ProgramImportJob": {
                 "type": "object",
                 "description": "Read serializer for an async program seed import job (ADR-0726, #2574).\n\nWhat the client polls after its ``202``. ``result_summary`` carries the entity\ncounts on success and ``error_detail`` the reason on failure — both live on the\nrow rather than only in the worker log, because an async import failure has to\nbe visible on the surface that launched it or the job handle buys nothing.\n\n``file_path`` is deliberately **not** exposed: it is a storage key for the\nuploaded payload, and the job status surface is not a file-read surface.",
@@ -104280,39 +104490,6 @@
                 "type": "object",
                 "description": "Response for ``GET /api/v1/programs/{id}/rollup/`` (ADR-0088, #3652).\n\nMatches :func:`trueppm_api.apps.projects.program_rollup.compute_program_rollup`\nexactly — see that function's docstring for the aggregation semantics.",
                 "properties": {
-                    "aggregation_policy": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "policy_available": {
-                        "type": "boolean",
-                        "readOnly": true
-                    },
-                    "policy_unavailable_reason": {
-                        "type": "string",
-                        "readOnly": true,
-                        "nullable": true,
-                        "description": "Why the chosen policy fell back to average, or null when it was honored. cost_restricted: weighted_by_budget is applied only for a caller who may see every contributing project's budget (program Admin+ and project Admin+ on each). no_budget: that caller's program has a project with no budget."
-                    },
-                    "project_count": {
-                        "type": "integer",
-                        "readOnly": true
-                    },
-                    "program_health": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/ProgramHealthEnum"
-                            }
-                        ],
-                        "readOnly": true,
-                        "description": "Each contributing project's schedule performance band (the SPI proxy: completed planned work divided by work planned by today) combined under the program's aggregation policy, leaving out projects with nothing planned yet; unknown when none has. Not the project health band.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `unknown` - unknown"
-                    },
-                    "program_health_reason": {
-                        "type": "string",
-                        "readOnly": true,
-                        "nullable": true,
-                        "description": "Why program_health is unknown (rule 119): no_projects, or no_planned_work when no contributing project has work planned by today; else null."
-                    },
                     "health_band": {
                         "allOf": [
                             {
@@ -104357,6 +104534,39 @@
                             }
                         ],
                         "description": "How health_band was reduced from the program's projects (ADR-1464)."
+                    },
+                    "aggregation_policy": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "policy_available": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "policy_unavailable_reason": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Why the chosen policy fell back to average, or null when it was honored. cost_restricted: weighted_by_budget is applied only for a caller who may see every contributing project's budget (program Admin+ and project Admin+ on each). no_budget: that caller's program has a project with no budget."
+                    },
+                    "project_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "program_health": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramHealthEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Each contributing project's schedule performance band (the SPI proxy: completed planned work divided by work planned by today) combined under the program's aggregation policy, leaving out projects with nothing planned yet; unknown when none has. Not the project health band.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `unknown` - unknown"
+                    },
+                    "program_health_reason": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Why program_health is unknown (rule 119): no_projects, or no_planned_work when no contributing project has work planned by today; else null."
                     },
                     "kpis": {
                         "type": "object",

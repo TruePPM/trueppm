@@ -4432,40 +4432,13 @@ class ProgramRollupNextMilestoneSerializer(serializers.Serializer[dict[str, Any]
     project_name = serializers.CharField(read_only=True)
 
 
-class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
-    """Response for ``GET /api/v1/programs/{id}/rollup/`` (ADR-0088, #3652).
+class ProgramHealthFieldsSerializer(serializers.Serializer[dict[str, Any]]):
+    """The fields one :func:`health_band.program_health_facts` result publishes (ADR-1464).
 
-    Matches :func:`trueppm_api.apps.projects.program_rollup.compute_program_rollup`
-    exactly — see that function's docstring for the aggregation semantics.
+    A base, never a response by itself: the program rollup and the program health list both
+    extend it, so the two declare the same band by construction.
     """
 
-    aggregation_policy = serializers.CharField(read_only=True)
-    policy_available = serializers.BooleanField(read_only=True)
-    policy_unavailable_reason = serializers.CharField(
-        read_only=True,
-        allow_null=True,
-        help_text=(
-            "Why the chosen policy fell back to average, or null when it was honored. "
-            "cost_restricted: weighted_by_budget is applied only for a caller who may "
-            "see every contributing project's budget (program Admin+ and project "
-            "Admin+ on each). no_budget: that caller's program has a project with no "
-            "budget."
-        ),
-    )
-    project_count = serializers.IntegerField(read_only=True)
-    program_health = serializers.ChoiceField(
-        choices=["on_track", "at_risk", "critical", "unknown"],
-        read_only=True,
-        help_text=METRIC_DEFINITIONS["program_health"],
-    )
-    program_health_reason = serializers.CharField(
-        read_only=True,
-        allow_null=True,
-        help_text=(
-            "Why program_health is unknown (rule 119): no_projects, or no_planned_work "
-            "when no contributing project has work planned by today; else null."
-        ),
-    )
     health_band = serializers.ChoiceField(
         choices=HEALTH_BAND_CHOICES,
         read_only=True,
@@ -4516,6 +4489,49 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
                 help_text="How many of those bands are a project manager's report."
             ),
         },
+    )
+
+
+class ProgramHealthSummarySerializer(ProgramHealthFieldsSerializer):
+    """One row of ``GET /api/v1/programs/health-summary/``: a program and its own band."""
+
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
+class ProgramRollupSerializer(ProgramHealthFieldsSerializer):
+    """Response for ``GET /api/v1/programs/{id}/rollup/`` (ADR-0088, #3652).
+
+    Matches :func:`trueppm_api.apps.projects.program_rollup.compute_program_rollup`
+    exactly — see that function's docstring for the aggregation semantics.
+    """
+
+    aggregation_policy = serializers.CharField(read_only=True)
+    policy_available = serializers.BooleanField(read_only=True)
+    policy_unavailable_reason = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Why the chosen policy fell back to average, or null when it was honored. "
+            "cost_restricted: weighted_by_budget is applied only for a caller who may "
+            "see every contributing project's budget (program Admin+ and project "
+            "Admin+ on each). no_budget: that caller's program has a project with no "
+            "budget."
+        ),
+    )
+    project_count = serializers.IntegerField(read_only=True)
+    program_health = serializers.ChoiceField(
+        choices=["on_track", "at_risk", "critical", "unknown"],
+        read_only=True,
+        help_text=METRIC_DEFINITIONS["program_health"],
+    )
+    program_health_reason = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Why program_health is unknown (rule 119): no_projects, or no_planned_work "
+            "when no contributing project has work planned by today; else null."
+        ),
     )
     kpis = serializers.DictField(child=ProgramRollupKpiEntrySerializer(), read_only=True)
     as_of = serializers.DateTimeField(

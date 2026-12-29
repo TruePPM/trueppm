@@ -344,6 +344,11 @@ export async function setupCatchAll(page: Page): Promise<void> {
   await page.route('**/api/v1/projects/health-summary/', (route) =>
     route.fulfill(jsonResponse([], 200)),
   );
+  // The Work page reads each program's own band (ADR-1464). An empty page, so a spec that
+  // opens it without caring about health shows no badge and no error.
+  await page.route('**/api/v1/programs/health-summary/', (route) =>
+    route.fulfill(jsonResponse({ count: 0, next: null, previous: null, results: [] }, 200)),
+  );
   // The rail's Pinned band reads this on every render (#2390). Default it to an
   // empty list rather than letting the catch-all 404 it: a 404 puts the band in
   // its "Couldn't load pins" error state in every spec that renders the rail off

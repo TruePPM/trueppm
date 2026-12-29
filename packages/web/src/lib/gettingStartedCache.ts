@@ -27,6 +27,19 @@ export function invalidateGettingStarted(queryClient: QueryClient): void {
 }
 
 /**
+ * Refetch the health figures that depend on WHICH projects are live and past draft: the
+ * project and program badges (`projectsHealthSummary` covers both) and the program
+ * overview's rollup. A program's band is its worst project's, so call this after any
+ * write that adds a project to that set or takes one out: create, import, delete,
+ * restore, or a new program. Call it after archive and unarchive too: they change
+ * no band, only which projects have a badge row.
+ */
+export function invalidateProgramHealth(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
+  void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
+}
+
+/**
  * Refetch everything that reads a project's commitment, after a write that can move it
  * (ADR-1464): committing a plan, activating or deleting a baseline, taking a new one, a
  * commitment date, a program's target date, or a project changing program.
@@ -45,8 +58,7 @@ export function invalidateCommitmentHealth(
   void queryClient.invalidateQueries({
     queryKey: projectId ? ['shellStats', projectId] : ['shellStats'],
   });
-  void queryClient.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
-  void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
+  invalidateProgramHealth(queryClient);
   void queryClient.invalidateQueries({
     queryKey: projectId ? ['monte-carlo-latest', projectId] : ['monte-carlo-latest'],
   });

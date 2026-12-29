@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { Program, ProgramMethodology } from '@/api/types';
-import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
+import { invalidateCommitmentHealth, invalidateProgramHealth } from '@/lib/gettingStartedCache';
 
 export interface CreateProgramInput {
   name: string;
@@ -35,6 +35,8 @@ export function useCreateProgram(): UseMutationResult<Program, Error, CreateProg
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
+      // The Work list needs a badge row for the new program.
+      invalidateProgramHealth(queryClient);
     },
   });
 }

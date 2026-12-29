@@ -7,6 +7,7 @@ import { MAX_RAIL_PINS, type PinnedRow } from './workModel';
 
 const FOCUS = 'focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset';
 const LINK_ROW = `flex h-11 items-center gap-2 rounded-md px-3 text-sm text-p1-text-2 no-underline hover:bg-p1-surface-2 hover:text-p1-text-1 ${FOCUS}`;
+// not a placeholder (rule 122 scope): inert at the first or last row (boundary)
 const MOVE = `flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-p1-text-2 hover:bg-p1-surface-2 hover:text-p1-text-1 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${FOCUS}`;
 
 type Direction = 'up' | 'down';

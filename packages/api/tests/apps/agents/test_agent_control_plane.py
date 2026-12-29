@@ -2022,6 +2022,7 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
 def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
     pid, prog = w["project"].id, w["program"].id
     return {
+        "ProgramViewSet.health_summary": "/api/v1/programs/health-summary/",
         "ProgramViewSet.rollup": f"/api/v1/programs/{prog}/rollup/",
         "ProgramViewSet.schedule": f"/api/v1/programs/{prog}/schedule/",
         "ProgramViewSet.projects": f"/api/v1/programs/{prog}/projects/",

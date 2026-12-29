@@ -10,7 +10,11 @@ import { ProgramIdentitySquare } from './ProgramIdentitySquare';
 import { SampleDataBanner } from './SampleDataBanner';
 import { useProgramMembers } from './hooks/useProgramMembers';
 import { ROLE_ADMIN, ROLE_OWNER } from '@/lib/roles';
-import { HEALTH_BAND_LABEL, type HealthBand as SharedHealthBand } from '@/lib/healthBand';
+import {
+  HEALTH_BAND_LABEL,
+  type HealthBand as SharedHealthBand,
+  type ProgramHealthReason,
+} from '@/lib/healthBand';
 import { useProgramId } from '@/hooks/useProgramId';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import { useFeatureFlag } from '@/lib/featureFlags';
@@ -211,7 +215,7 @@ export interface ProgramRollup {
   program_health_reason?: 'no_projects' | 'no_planned_work' | null;
   /** The worst health band among the program's projects (ADR-1464), beside `program_health`. */
   health_band?: string;
-  health_reason?: 'no_projects' | 'no_child_computable' | null;
+  health_reason?: ProgramHealthReason | null;
   health_as_of?: string | null;
   derivation?: {
     total: number;

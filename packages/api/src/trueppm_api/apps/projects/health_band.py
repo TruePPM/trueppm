@@ -262,6 +262,50 @@ def health_facts_by_project(
 _BAND_RANK = {"critical": 0, "at_risk": 1, "on_track": 2}
 
 
+def program_health_projects(
+    program_ids: Collection[Any], *, exclude_project_ids: Any = None
+) -> QuerySet[Project]:
+    """The projects whose bands decide these programs' bands.
+
+    One definition for the program page and the program list, so neither can count a
+    project the other leaves out: live, and past draft. ``exclude_project_ids`` drops the
+    projects an agent token may not read (``mcp_excluded_project_ids``).
+    """
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+
+    projects = visible_projects(
+        Project.objects.filter(program__in=program_ids, is_deleted=False)
+    ).select_related("program")
+    if exclude_project_ids is not None:
+        projects = projects.exclude(pk__in=exclude_project_ids)
+    return projects
+
+
+def health_facts_by_program(
+    program_ids: Collection[Any],
+    projects: Iterable[Project],
+    *,
+    accessible_project_ids: Collection[Any],
+) -> dict[Any, dict[str, Any]]:
+    """Each program's own :func:`program_health_facts`, keyed by program id.
+
+    The projects' facts are read in one batch, so the query count does not depend on how
+    many programs or projects are passed. Each program is then reduced by itself: the
+    results sit side by side and nothing is computed across them (ADR-1464 Decision 5).
+    A program with no project in ``projects`` still gets its ``no_projects`` verdict.
+    """
+    children: dict[Any, list[Project]] = {pk: [] for pk in program_ids}
+    for project in projects:
+        children[project.program_id].append(project)
+    facts = health_facts_by_project(
+        [p for members in children.values() for p in members], persisted_only=True
+    )
+    return {
+        pk: _reduce_program_health(facts, members, accessible_project_ids)
+        for pk, members in children.items()
+    }
+
+
 def program_health_facts(
     projects: Collection[Project], *, accessible_project_ids: Collection[Any]
 ) -> dict[str, Any]:
@@ -278,10 +322,21 @@ def program_health_facts(
 
     ``as_of`` is the OLDEST forecast read: the band is only as current as its stalest
     input. Never call this across programs: a band or count over more than one program
-    is a portfolio figure, which is not part of this edition (ADR-1464 Decision 5).
+    is a portfolio figure, which is not part of this edition (ADR-1464 Decision 5). For
+    many programs, each with its own band, use :func:`health_facts_by_program`.
     """
     facts = health_facts_by_project(projects, persisted_only=True)
+    return _reduce_program_health(facts, projects, accessible_project_ids)
+
+
+def _reduce_program_health(
+    project_facts: dict[str, dict[str, Any]],
+    projects: Collection[Project],
+    accessible_project_ids: Collection[Any],
+) -> dict[str, Any]:
+    """One program's worst-child reduction over facts already read for ``projects``."""
     names = {str(p.pk): p.name for p in projects}
+    facts = {pid: project_facts[pid] for pid in names}
     accessible = {str(pid) for pid in accessible_project_ids}
     ranked = sorted(
         (pid for pid, row in facts.items() if row["health_band"] in _BAND_RANK),

@@ -198,7 +198,9 @@ A program's health band is the worst band among its projects. It says how many p
 it covers, and names the project that set it when you can open that project. Projects that
 are not computable are left out and counted. The program page shows it only in the new
 interface (`?ff=shell_v2`); in the default interface it is on the API alone, as
-`health_band` on `GET /programs/{id}/rollup/`. TruePPM doesn't combine health across
+`health_band` on `GET /programs/{id}/rollup/` and `GET /programs/health-summary/`. The
+[Work page](/features/interface/) of the new interface shows it on each program too.
+TruePPM doesn't combine health across
 programs into a band or a workspace total. The
 [My projects](/features/my-work/#my-projects-health-shipped-in-04) strip on My Work does
 count bands, but only over the projects you are a member of.

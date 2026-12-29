@@ -745,6 +745,7 @@ export function Board2Page() {
               setExportDestination('download');
               setExportRequested(true);
             }}
+            // not a placeholder (rule 122 scope): disabled while the export is pending
             className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
           >
             <span aria-hidden="true" className="w-4" />
@@ -758,6 +759,7 @@ export function Board2Page() {
               setExportDestination('print');
               setExportRequested(true);
             }}
+            // not a placeholder (rule 122 scope): disabled while the export is pending
             className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
           >
             <span aria-hidden="true" className="w-4" />
