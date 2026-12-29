@@ -41,17 +41,17 @@ The board has two zones:
   progress** — a cap on how many cards a column can hold at once, so work doesn't
   pile up faster than the team can finish it), and accent colors — and default to:
 
-The toolbar's **Group** control changes what the swimlanes are: **Phase** (the
-default), **Assignee** or **Epic**, plus the sprint on a project that runs sprints.
-Grouping is a view of the same cards. Dragging a card into another assignee or epic
-lane does not reassign it or move it to that epic.
-
 | Column | Underlying status | Meaning | Default WIP limit |
 |--------|-------------|---------|-------------------|
 | To Do | Not started | Committed; work has not begun | — |
 | In Progress | In progress | Work is active | 5 |
 | Review | Review | Work complete; awaiting review / sign-off | 3 |
 | Done | Complete | Done | — |
+
+The toolbar's **Group** control changes what the swimlanes are: **Phase** (the
+default), **Assignee** or **Epic**, plus the sprint on a project that runs sprints.
+Grouping is a view of the same cards. Dragging a card into another assignee or epic
+lane does not reassign it or move it to that epic.
 
 Dragging a card from the backlog into a working column commits it (its status
 changes to match the column). Dragging is not the only way: each backlog card's

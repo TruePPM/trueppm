@@ -295,7 +295,7 @@ of the distribution:
 
 ## Where it is on by default
 
-The forecast is a view preference under **Project settings → Visibility**. It is on
+The forecast is a view preference under **Project settings → Surfaces**. It is on
 by default for Waterfall and Hybrid projects and off for Agile ones. An Admin's
 explicit on or off setting always wins. Turning it off hides the forecast on the
 project Overview and Schedule; the simulation and its API stay available.
