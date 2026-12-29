@@ -473,7 +473,7 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
         </div>
 
         {/* Method cards */}
-        <section aria-labelledby="method-heading">
+        <section aria-labelledby="method-heading" data-settings-field="Methodology">
           {/* This page has no ReadOnlyFieldset, so the ⓘ renders unconditionally and stays
               clickable for every role — purely informational, never a disabled-fieldset
               dead affordance (web-rule 122). */}
@@ -650,7 +650,7 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
         {/* Estimation scale (ADR-0510, #2027). Scheduler+-writable (PO/team territory),
             inheritable Workspace → Program → Project. Display/input-only — it governs the
             point picker/labels, never the stored story_points integer. */}
-        <section aria-labelledby="estimation-scale-heading">
+        <section aria-labelledby="estimation-scale-heading" data-settings-field="Estimation scale">
           <div className="mb-3 flex items-center gap-1.5">
             <SettingsSubHeading
               id="estimation-scale-heading"

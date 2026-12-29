@@ -103,6 +103,7 @@ const PROJECT_DOCS: Record<string, string> = {
   'signal-privacy': 'features/settings/signal-privacy/',
   attachments: 'administration/attachment-policy/',
   baselines: 'features/baselines/#the-change-control-trail',
+  'effective-configuration': 'administration/project-settings/#effective-configuration',
   surfaces: 'administration/project-settings/#surfaces',
   sharing: 'administration/sharing-and-access/',
   integrations: 'administration/project-settings/#integrations',

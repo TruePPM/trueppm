@@ -34,6 +34,7 @@ import { ProjectIntegrationsPage } from './project/ProjectIntegrationsPage';
 import { ProjectNotificationsPage } from './project/ProjectNotificationsPage';
 import { ProjectAttachmentsPage } from './project/ProjectAttachmentsPage';
 import { ProjectLabelsPage } from './project/ProjectLabelsPage';
+import { ProjectEffectiveConfigurationPage } from './project/ProjectEffectiveConfigurationPage';
 import { ProjectBaselinesPage } from './project/ProjectBaselinesPage';
 import { ProjectVisibilityPage } from './project/ProjectVisibilityPage';
 import { ProjectSharingPage } from './project/ProjectSharingPage';
@@ -170,6 +171,9 @@ export function ProjectSettingsPage() {
         <SettingsSection id="template-divergence">
           <ProjectTemplateDivergencePage />
         </SettingsSection>
+        <SettingsSection id="effective-configuration">
+          <ProjectEffectiveConfigurationPage linkToOwners={false} />
+        </SettingsSection>
         <SettingsSection id="baselines">
           <ProjectBaselinesPage />
         </SettingsSection>
@@ -243,6 +247,9 @@ export function ProjectSettingsPage() {
           <ProjectTeamPage />
         </SettingsSection>
       )}
+      <SettingsSection id="effective-configuration">
+        <ProjectEffectiveConfigurationPage linkToOwners showsTeamFields={showTeamTab} />
+      </SettingsSection>
       <SettingsSection id="labels">
         <ProjectLabelsPage />
       </SettingsSection>

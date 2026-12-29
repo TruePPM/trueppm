@@ -21,6 +21,7 @@ import {
   CopyIcon,
   SeededUntouchedIcon,
   ToolsIcon,
+  ListIcon,
 } from '@/components/Icons';
 
 function NavIcon({ children }: { children: ReactNode }) {
@@ -161,6 +162,18 @@ const DIAGNOSTICS_NAV_ITEM = {
   ),
 };
 
+/** Read-only, and every member may read the same facts off the project record (#3717). */
+const EFFECTIVE_CONFIGURATION_NAV_ITEM = {
+  id: 'effective-configuration',
+  label: 'Effective configuration',
+  keywords: 'why inherited resolved override scope source workspace program default policy locked',
+  icon: (
+    <NavIcon>
+      <ListIcon aria-hidden="true" />
+    </NavIcon>
+  ),
+};
+
 export function buildProjectSettingsMemberNav(
   options: { canExportSchedule?: boolean } = {},
 ): SettingsNavGroup[] {
@@ -178,6 +191,7 @@ export function buildProjectSettingsMemberNav(
             </NavIcon>
           ),
         },
+        EFFECTIVE_CONFIGURATION_NAV_ITEM,
         // Read-only here: why the plan's reference moved is the team's to read (#4813),
         // and the server's floor for the trail is any project member.
         {
@@ -305,6 +319,7 @@ export function buildProjectSettingsNav({
     {
       label: 'Configuration',
       items: [
+        EFFECTIVE_CONFIGURATION_NAV_ITEM,
         {
           id: 'labels',
           label: 'Labels',

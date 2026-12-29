@@ -155,13 +155,13 @@ describe('retired anchors keep resolving (#2969)', () => {
 });
 
 describe('the member rail is untouched by the consolidation (#2971)', () => {
-  it('still carries exactly the divergence digest', () => {
+  it('still carries exactly the read-only reports', () => {
     // #2971 pinned this allow-list deliberately. #2969 collapses three ADMIN rows
     // and must not widen what a non-admin member is shown — restated here so a
     // future consolidation that reaches into the member builder fails on the
     // issue that owns it, not only on #2971's own file.
     const ids = buildProjectSettingsMemberNav().flatMap((g) => g.items.map((i) => i.id));
-    expect(ids).toEqual(['template-divergence', 'baselines']);
+    expect(ids).toEqual(['template-divergence', 'effective-configuration', 'baselines']);
   });
 
   it('does not show a member the consolidated admin section', () => {

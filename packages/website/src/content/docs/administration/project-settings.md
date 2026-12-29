@@ -346,6 +346,40 @@ API integration are unaffected. Lane names must be unique across the whole proje
 Removing a lane never deletes or hides a card — anything left in it reappears in the
 column's first lane.
 
+## Effective configuration
+
+:::note[Ships in 0.5]
+The **Effective configuration** page ships in 0.5. In 0.4, each settings page shows only where
+its own values come from.
+:::
+
+This page will answer "why is this project configured like this?" in one table, so you do not
+have to open the project, program and workspace settings in turn. Every project member will be
+able to read it, and nothing on it can be edited.
+
+| Column | What it will show |
+|---|---|
+| Setting | Each setting the project can inherit |
+| Value | The value in force |
+| Decided by | **This project**, **Program**, **Workspace**, **Server**, **Methodology default** or **Built-in default** |
+| Can this project change it? | Yes, with a link to the control for project admins, or what holds the value |
+
+A few rows need care:
+
+- **Workspace** means the value stored on the workspace. It may be the initial value that
+  nobody has changed.
+- **Methodology** is stored on every project, so **This project** will decide it unless a
+  workspace policy locks it. The row will also say when it last changed, or that it has not
+  changed since the project was created. It cannot tell you whether someone picked the value
+  when they created the project.
+- **Time tracking view** and **Allow guests** will be marked **Not enforced**, because nothing
+  in TruePPM reads them.
+- **Public links on this server** and **Agent access on this server** are the operator's
+  switches. While one is off, the matching project setting has no effect.
+
+The same facts will be available from
+[`GET /api/v1/projects/{id}/settings/`](/api/reference/projects/#resolved-configuration).
+
 ## Labels
 
 The **Labels** page manages the project's colored labels. A label categorizes tasks
