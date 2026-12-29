@@ -519,14 +519,23 @@ Other changes you will notice with the flag on:
     **Blocked** card (both cover only the project driving the program's P80
     date, not a maximum across the whole program), the decisions waiting on an answer, and a table of the
     program's projects with the server's health word and at-risk and overdue
-    task counts. If a forecast behind the program P80 is out of date, the
+    task counts. Under each agile or hybrid project, the table also states the
+    running sprint: its goal, the days left, and how many items were added after
+    it started, with any still waiting to be accepted counted apart. Select it to
+    open that sprint on the project's Board. A sprint past its finish date reads
+    "ended, still open" until someone closes it, and a project with none says so.
+    A waterfall project says nothing about sprints. The wording follows the
+    project's own name for a sprint. For a project on the program's list that you
+    aren't a member of, the row says sprint details are for its members. Rows stay
+    in the same order, and no velocity, points or comparison between teams is
+    shown. If a forecast behind the program P80 is out of date, the
     forecast card says so; the date still counts it. It opens on the first
     program the server lists for you; when you see more than one, a **Program**
     switcher changes what is shown.
   - **Executive home**: the same forecast, decisions and projects for **one
     program at a time**. It opens on the program the server chose, and the
     **Program** switcher lists the programs you can see and changes only the
-    view. If the server chose no program it opens on a "Choose a program"
+    view. Its project table has no sprint lines. If the server chose no program it opens on a "Choose a program"
     message. There is no view across programs. **Share status** lists, for each project
     in the selected program, the public links that are live (name, what it
     shows, when it expires and how often it was opened), each with a **Revoke**

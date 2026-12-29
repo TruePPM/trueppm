@@ -26,7 +26,46 @@ interface Opts {
   home: Home;
   programs?: 'some' | 'none' | 'error';
   work?: 'some' | 'error';
+  /** Serve the sprint portfolio below; `error` fails the health read behind it. */
+  sprints?: 'some' | 'error';
 }
+
+const LONG_GOAL =
+  'Let a returning customer pay with a saved card, see the receipt in their account and get a refund without calling support, on every market we sell in today';
+const sprint = (patch: object) => ({
+  id: 'e2e-homes-00000000-0000-0000-0000-00000000005a',
+  name: 'Sprint 7',
+  goal: LONG_GOAL,
+  finish_date: '2026-06-18',
+  days_left: 3,
+  ended_not_closed: false,
+  added_after_start: 2,
+  pending_additions: 1,
+  ...patch,
+});
+/** Agile running, agile overdue under its own label, hybrid idle, waterfall. */
+const SPRINT_PROJECTS = [
+  { id: 'sp-agile', name: 'Checkout', code: 'CHK', methodology: 'AGILE', state: [sprint({})] },
+  {
+    id: 'sp-late',
+    name: 'Ledger',
+    code: 'LED',
+    methodology: 'AGILE',
+    label: 'Cycle',
+    state: [
+      sprint({
+        name: 'Cycle 3',
+        goal: '',
+        days_left: null,
+        ended_not_closed: true,
+        added_after_start: 0,
+        pending_additions: 0,
+      }),
+    ],
+  },
+  { id: 'sp-idle', name: 'Mobile app', code: 'MOB', methodology: 'HYBRID', state: [] },
+  { id: 'sp-wf', name: 'Site works', code: 'SITE', methodology: 'WATERFALL', state: null },
+];
 
 const USER = (home: Home, homeProgram: boolean) => ({
   id: '7',
@@ -138,7 +177,7 @@ async function setup(page: Page, o: Opts) {
       ]),
     ),
   );
-  await page.route('**/api/v1/projects/health-summary/', (r) =>
+  await page.route('**/api/v1/projects/health-summary/**', (r) =>
     r.fulfill(
       json([
         {
@@ -152,6 +191,47 @@ async function setup(page: Page, o: Opts) {
       ]),
     ),
   );
+  if (o.sprints) {
+    await page.route(`**/api/v1/programs/${PG}/projects/`, (r) =>
+      r.fulfill(
+        json(
+          SPRINT_PROJECTS.map((p) => ({
+            id: p.id,
+            name: p.name,
+            code: p.code,
+            start_date: '2026-04-01',
+            effective_methodology: p.methodology,
+            at_risk_count: 0,
+            overdue_count: 0,
+            my_role: 300,
+          })),
+        ),
+      ),
+    );
+    await page.route('**/api/v1/projects/health-summary/**', (r) => {
+      if (o.sprints === 'error') return r.fulfill(json({ detail: 'boom' }, 500));
+      // The server sends sprint_state only when it is asked for, so the mock does too.
+      const asked = new URL(r.request().url()).searchParams.get('include_sprint_state') === 'true';
+      return r.fulfill(
+        json(
+          SPRINT_PROJECTS.map((p) => ({
+            id: p.id,
+            name: p.name,
+            health_band: 'on_track',
+            health_band_source: 'derived',
+            at_risk_count: 0,
+            critical_count: 0,
+            ...(asked && {
+              sprint_state: p.state && {
+                iteration_label: p.label ?? 'Sprint',
+                active_sprints: p.state,
+              },
+            }),
+          })),
+        ),
+      );
+    });
+  }
   await page.route(`**/api/v1/projects/${PJ}/monte-carlo/latest/`, (r) => r.fulfill(json(MC)));
   await page.route(`**/api/v1/projects/${PJ}/blocked/`, (r) =>
     r.fulfill(
@@ -244,6 +324,77 @@ test.describe('shell v2 role homes: content and states', () => {
     await expect(table.getByRole('link', { name: 'Atlas Migration' })).toBeVisible();
     await expect(table.getByText('At risk').first()).toBeVisible();
     await expect(page.getByRole('img', { name: /Chance of finishing by date/ })).toBeVisible();
+  });
+
+  test('PM home: agile and hybrid rows state their sprint, a waterfall row does not', async ({
+    page,
+  }) => {
+    await setup(page, { home: 'pm', sprints: 'some' });
+    await page.goto('/home');
+    const table = page.getByRole('table', { name: 'Projects in this program' });
+    const running = table.getByRole('link', {
+      name: 'Checkout, Sprint 7 · 3 days left · 2 items added after start · 1 item waiting to be accepted',
+    });
+    await expect(running).toBeVisible();
+    await expect(running).toHaveAttribute('href', /\/projects\/sp-agile\/board\?sprint=/);
+    await expect(
+      table.getByRole('link', {
+        name: 'Ledger, Cycle 3 · ended Jun 18, still open · nothing added after start',
+      }),
+    ).toBeVisible();
+    await expect(table.getByText('No goal set')).toBeVisible();
+    await expect(
+      table.getByRole('link', { name: 'No sprint running in Mobile app' }),
+    ).toHaveAttribute('href', '/projects/sp-idle/board');
+    // Header, four projects, three sprint rows: nothing under the waterfall project.
+    await expect(table.getByRole('row')).toHaveCount(8);
+    await expect(table.getByRole('row').last()).toContainText('Site works');
+    await expect(table.getByText(/velocity|points|%/i)).toHaveCount(0);
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`PM home sprint rows fit a 360px phone (${scheme})`, async ({ page }, info) => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await setup(page, { home: 'pm', sprints: 'some' });
+      await page.goto('/home');
+      const table = page.getByRole('table', { name: 'Projects in this program' });
+      const goal = table.getByText(LONG_GOAL);
+      await expect(goal).toBeVisible();
+      const oneLine = (await goal.boundingBox())?.height ?? 0;
+      const more = table.getByRole('button', { name: 'Full goal for Checkout' });
+      expect((await more.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      // Cut, not pushed off the side: the goal and its button end inside the screen.
+      const right = async () => {
+        const box = await more.boundingBox();
+        return (box?.x ?? 999) + (box?.width ?? 0);
+      };
+      expect(await right()).toBeLessThanOrEqual(360);
+      await more.focus();
+      await page.keyboard.press('Enter');
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
+      await expect(more).toBeFocused();
+      expect((await goal.boundingBox())?.height ?? 0).toBeGreaterThan(oneLine * 2);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await table.scrollIntoViewIfNeeded();
+      await info.attach(`sprint-rows-360-${scheme}`, {
+        body: await page.screenshot({ path: info.outputPath(`rows-${scheme}.png`) }),
+        contentType: 'image/png',
+      });
+    });
+  }
+
+  test('PM home: a failed health read says so and claims nothing about sprints', async ({
+    page,
+  }) => {
+    await setup(page, { home: 'pm', sprints: 'error' });
+    await page.goto('/home');
+    await expect(page.getByText("Couldn't load project health and sprints.")).toBeVisible();
+    const table = page.getByRole('table', { name: 'Projects in this program' });
+    await expect(table.getByRole('link', { name: 'Mobile app' })).toBeVisible();
+    await expect(table.getByText(/sprint|running/i)).toHaveCount(0);
   });
 
   test('PM home with no programs says so', async ({ page }) => {

@@ -35,10 +35,10 @@ export function PmHome() {
   const program = chooseProgram(programs, chosen);
   const forecast = useProgramForecast(program?.id);
   const projectsQuery = useProgramProjects(program?.id);
-  const health = useProjectsHealthSummary();
+  const health = useProjectsHealthSummary({ sprintState: true });
   const rows = useMemo(
-    () => projectRows(projectsQuery.data, health.data),
-    [projectsQuery.data, health.data],
+    () => projectRows(projectsQuery.data, health.data, { isPathOff }),
+    [projectsQuery.data, health.data, isPathOff],
   );
   const driver = useMemo(
     () => projectsQuery.data?.find((p) => p.id === forecast.driverId) ?? null,
@@ -166,7 +166,16 @@ export function PmHome() {
           ) : projectsQuery.isLoading ? (
             <LoadingSkeleton label="Loading projects…" rows={3} />
           ) : (
-            <ProgramProjectsTable rows={rows} />
+            <>
+              {health.error && (
+                <QueryErrorState
+                  variant="inline"
+                  message="Couldn't load project health and sprints."
+                  onRetry={health.refetch}
+                />
+              )}
+              <ProgramProjectsTable rows={rows} />
+            </>
           )}
         </section>
       </div>

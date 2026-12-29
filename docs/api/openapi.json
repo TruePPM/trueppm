@@ -59670,7 +59670,7 @@
         "/api/v1/projects/health-summary/": {
             "get": {
                 "operationId": "v1_projects_health_summary_list",
-                "description": "Compact \"my projects\" health triage for the My Work page (ADR-0401).\n\nReturns one row per project the caller is a member of (excluding archived),\neach carrying a derived ``health_band`` plus the same at-risk / critical task\ncounts the single-project status-summary uses, so a PM overseeing many\nprojects can see \"which of mine is on fire?\" without opening each.\n\nScope is the caller's OWN member projects (adoption lens, OSS) — it is NOT a\ncross-program or portfolio rollup (that governance surface stays Enterprise,\nADR-0030/0088). The membership filter lives in ProjectScopedViewSet.get_queryset.\n\nAt-risk / critical use the status_summary semantics: incomplete tasks with\ntotal_float <= 5 working days → at_risk_count; incomplete is_critical=True →\ncritical_count. Leaf rows only (#4250) — a phase's total_float/is_critical\nare rollups of its children, not facts about the phase row itself\n(ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls\nthem into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.\n\nThe two counts come from :func:`program_rollup.risk_counts_by_project`, a\ngrouped query over ``Task`` keyed by ``project_id``, rather than a\nreverse-FK ``Count(\"tasks\", filter=...)`` annotation on this queryset —\nthe phase exclusion's RawSQL names its own FROM table literally and\ncannot safely ride a join whose alias this query does not control. See\nthat function's docstring for why.\n\nThe health fields are the same :func:`health_band.health_facts_by_project` row\nthe single-project status-summary publishes, so the two cannot disagree about\none project (#3501). Rows sit side by side and nothing is computed across them:\na count per band here would be a cross-program figure (ADR-1464 Decision 5).",
+                "description": "Compact \"my projects\" health triage for the My Work page (ADR-0401).\n\nReturns one row per project the caller is a member of (excluding archived),\neach carrying a derived ``health_band`` plus the same at-risk / critical task\ncounts the single-project status-summary uses, so a PM overseeing many\nprojects can see \"which of mine is on fire?\" without opening each.\n\nScope is the caller's OWN member projects (adoption lens, OSS) — it is NOT a\ncross-program or portfolio rollup (that governance surface stays Enterprise,\nADR-0030/0088). The membership filter lives in ProjectScopedViewSet.get_queryset.\n\nAt-risk / critical use the status_summary semantics: incomplete tasks with\ntotal_float <= 5 working days → at_risk_count; incomplete is_critical=True →\ncritical_count. Leaf rows only (#4250) — a phase's total_float/is_critical\nare rollups of its children, not facts about the phase row itself\n(ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls\nthem into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.\n\nThe two counts come from :func:`program_rollup.risk_counts_by_project`, a\ngrouped query over ``Task`` keyed by ``project_id``, rather than a\nreverse-FK ``Count(\"tasks\", filter=...)`` annotation on this queryset —\nthe phase exclusion's RawSQL names its own FROM table literally and\ncannot safely ride a join whose alias this query does not control. See\nthat function's docstring for why.\n\nThe health fields are the same :func:`health_band.health_facts_by_project` row\nthe single-project status-summary publishes, so the two cannot disagree about\none project (#3501). Rows sit side by side and nothing is computed across them:\na count per band here would be a cross-program figure (ADR-1464 Decision 5).\n\n``?include_sprint_state=true`` adds each project's running sprint for the\ndelivery home. It is opt-in because My Work and the Work page read this route\ntoo and show no sprint facts. Nothing is compared or ordered by sprint, and no\nvelocity, points or completion is returned; see :mod:`.sprint_state`.",
                 "summary": "Health summary across the caller's own projects (ADR-0401, #1941)",
                 "parameters": [
                     {
@@ -59685,6 +59685,14 @@
                             "x-trueppm-enum": "open"
                         },
                         "description": "Which rule derives the band. `float_counts` returns the rule used before 0.5 and is deprecated: the response carries `Deprecation` and `Sunset` headers, and the parameter is removed in 0.6. Omit it for the current rule."
+                    },
+                    {
+                        "in": "query",
+                        "name": "include_sprint_state",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When truthy (true/1/yes), each row also carries `sprint_state`. Omitted by default, so a caller that only wants health does not pay for it."
                     },
                     {
                         "in": "query",
@@ -109539,6 +109547,15 @@
                     },
                     "critical_count": {
                         "type": "integer"
+                    },
+                    "sprint_state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectSprintState"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Present only with include_sprint_state. Null when the project runs no sprints (effective methodology WATERFALL); an empty active_sprints means it does and none is running."
                     }
                 },
                 "required": [
@@ -112369,6 +112386,53 @@
                     "text"
                 ]
             },
+            "ProjectRunningSprint": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "goal": {
+                        "type": "string",
+                        "description": "The sprint goal; an empty string when none is set."
+                    },
+                    "finish_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Calendar days until finish_date on the project's own clock, 0 on the last day. Null once that day has passed; never negative."
+                    },
+                    "ended_not_closed": {
+                        "type": "boolean",
+                        "description": "finish_date has passed and nobody has closed the sprint."
+                    },
+                    "added_after_start": {
+                        "type": "integer",
+                        "description": "Items added since the sprint started and accepted into it. Pending, rejected and reverted additions are not counted, nor are date slips."
+                    },
+                    "pending_additions": {
+                        "type": "integer",
+                        "description": "Items added since the sprint started that nobody has accepted or rejected."
+                    }
+                },
+                "required": [
+                    "added_after_start",
+                    "days_left",
+                    "ended_not_closed",
+                    "finish_date",
+                    "goal",
+                    "id",
+                    "name",
+                    "pending_additions"
+                ]
+            },
             "ProjectSprintHealth": {
                 "type": "object",
                 "description": "Response for ``GET /api/v1/projects/{id}/sprint-health/`` (#988, #3679).",
@@ -112431,6 +112495,26 @@
                 "type": "string",
                 "description": "* `orphan` - orphan\n* `phase_span` - phase_span\n* `summary_in_sprint` - summary_in_sprint\n* `outside_sprint_window` - outside_sprint_window",
                 "x-trueppm-enum": "open"
+            },
+            "ProjectSprintState": {
+                "type": "object",
+                "properties": {
+                    "iteration_label": {
+                        "type": "string",
+                        "description": "What the project calls a sprint, resolved."
+                    },
+                    "active_sprints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectRunningSprint"
+                        },
+                        "description": "Normally one; every active sprint is listed."
+                    }
+                },
+                "required": [
+                    "active_sprints",
+                    "iteration_label"
+                ]
             },
             "ProjectStatusSummary": {
                 "type": "object",

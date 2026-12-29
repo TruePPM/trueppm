@@ -15564,8 +15564,11 @@ class MeWorkActiveSprintSerializer(serializers.Serializer[Any]):
         return str(obj.project.name)
 
     def get_days_remaining(self, obj: Any) -> int:
+        from trueppm_api.apps.projects.sprint_state import sprint_days_left
+
         today = _context_today(cast("dict[str, Any]", self.context), obj.project_id, obj.project)
-        return max(0, int((obj.finish_date - today).days))
+        # This field predates "ended, not closed" and is non-null, so an overdue sprint is 0.
+        return sprint_days_left(obj.finish_date, today) or 0
 
 
 @extend_schema_serializer(component_name="ActiveSprintCardSprint")
