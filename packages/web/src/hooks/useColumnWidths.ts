@@ -45,7 +45,7 @@ export type ColumnKey = keyof typeof MIN_COL_WIDTHS;
 
 export const DEFAULT_TASK_WIDTH = 220;
 
-const DEFAULTS: Record<ColumnKey, number> = {
+export const DEFAULT_COL_WIDTHS: Readonly<Record<ColumnKey, number>> = {
   wbs: 48,
   task: DEFAULT_TASK_WIDTH,
   mode: 96,
@@ -93,7 +93,7 @@ export function defaultVisibilityFor(
   shellV2 = false,
 ): Record<ColumnKey, boolean> {
   // Shell v2 (#5106): at most ID · Task · Mode · Owner · Finish · Float, so the timeline
-  // gets the width. Narrower panes drop some of these through `autoHide` (#4503).
+  // gets the width. Narrower panes drop some of these through `autoHidden` (#4503).
   // Explicit user toggles still win.
   if (shellV2) {
     return {
@@ -130,18 +130,18 @@ export function defaultVisibilityFor(
 function loadWidths(): Record<ColumnKey, number> {
   try {
     const raw = localStorage.getItem(WIDTHS_KEY);
-    if (!raw) return { ...DEFAULTS };
+    if (!raw) return { ...DEFAULT_COL_WIDTHS };
     const parsed = JSON.parse(raw) as Partial<Record<ColumnKey, number>>;
-    return (Object.keys(DEFAULTS) as ColumnKey[]).reduce(
+    return (Object.keys(DEFAULT_COL_WIDTHS) as ColumnKey[]).reduce(
       (acc, k) => {
         const v = parsed[k];
-        acc[k] = typeof v === 'number' ? Math.max(v, MIN_COL_WIDTHS[k]) : DEFAULTS[k];
+        acc[k] = typeof v === 'number' ? Math.max(v, MIN_COL_WIDTHS[k]) : DEFAULT_COL_WIDTHS[k];
         return acc;
       },
       {} as Record<ColumnKey, number>,
     );
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULT_COL_WIDTHS };
   }
 }
 
@@ -234,13 +234,11 @@ export function useColumnWidths(
     shellV2?: boolean;
     /**
      * Columns to drop from the DEFAULT set because there is no room for them
-     * (#4503). Derived on every render and never stored; an explicit user choice
-     * beats it, so a hidden column can be turned on and stays on.
+     * (#4503). Never stored; an explicit user choice beats it, so a hidden column
+     * can be turned on and stays on. A list, not a callback over this hook's
+     * state, so that resizing or toggling one column can never hide another.
      */
-    autoHide?: (
-      widths: Record<ColumnKey, number>,
-      explicit: Partial<Record<ColumnKey, boolean>>,
-    ) => readonly ColumnKey[];
+    autoHidden?: readonly ColumnKey[];
   },
 ): ColumnWidths {
   const shellV2 = options?.shellV2 ?? false;
@@ -254,11 +252,10 @@ export function useColumnWidths(
   const [widths, setWidths] = useState<Record<ColumnKey, number>>(loadWidths);
   const [explicitVisible, setExplicitVisible] =
     useState<Partial<Record<ColumnKey, boolean>>>(loadExplicitVisibility);
-  const autoHide = options?.autoHide;
+  const autoHidden = options?.autoHidden;
   const visible = useMemo(
-    () =>
-      resolveVisibility(explicitVisible, methodology, shellV2, autoHide?.(widths, explicitVisible)),
-    [explicitVisible, methodology, shellV2, autoHide, widths],
+    () => resolveVisibility(explicitVisible, methodology, shellV2, autoHidden),
+    [explicitVisible, methodology, shellV2, autoHidden],
   );
 
   const setWidth = useCallback((col: ColumnKey, width: number) => {

@@ -165,15 +165,17 @@ If the dependency links form a loop (task A waits on B, B on C, and C on A), no 
 
 ### How the redesigned page will open
 
-A project will open with the item list taking 40% of the chart area and the timeline 60%. Which columns the list shows will depend on the room, so that task names stay readable:
+A project will open in the grid layout with the item list taking 40% of the chart area and the timeline 60%. Which columns the list shows will depend on the room, so that task names stay readable:
 
-| Browser window (left rail open), about | Columns on open |
+| Browser window, left rail open (rail collapsed), about | Columns on open |
 |---|---|
-| 1600px and wider | ID, task, delivery mode, owner, finish, float |
-| 1400 to 1600px | ID, task, owner, finish |
+| 1810px and wider (1630px) | ID, task, delivery mode, owner, finish, float |
+| 1430 to 1810px (1250 to 1630px) | ID, task, owner, finish |
 | Narrower | ID, task, owner |
 
-On a window too narrow for even the last set (around 1024px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. While **Mode** is hidden, rows will not show their delivery-mode chip.
+On a window too narrow for even the last set (around 1024px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. Turning a column on or off, or resizing one, never changes which other columns are shown, so the list may then take more than 40%. While **Mode** is hidden, rows will not show their delivery-mode chip.
+
+The 40% split and the column cut-offs apply to the grid layout only. The timeline layout will keep its fixed-width list of ID, task and delivery mode at every window size.
 
 It will also open on a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Turning a column on or off overrides the column default, dragging the divider overrides the 40% split, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
 

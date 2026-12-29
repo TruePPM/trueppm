@@ -11,7 +11,8 @@ import { ScheduleFeasibilityBanner } from './v2/ScheduleFeasibilityBanner';
 import { useCapExemptIds } from './v2/useCapExemptIds';
 import { isMissingCommittedStart } from './missingCommittedStart';
 import {
-  fitV2Grid,
+  v2HiddenColumns,
+  v2TaskWidth,
   capChildren,
   gridFooterText,
   gridWarnings,
@@ -2198,12 +2199,9 @@ export function ScheduleView() {
     coarsePointer,
     canAuthorPlan(projectDetail?.can_author),
   );
-  const autoHideColumns = useCallback(
-    (
-      w: Record<ColumnKey, number>,
-      explicit: Partial<Record<ColumnKey, boolean>>,
-    ): readonly ColumnKey[] => fitV2Grid(splitPaneWidth, gridReserve, w, explicit).hidden,
-    [splitPaneWidth, gridReserve],
+  const autoHiddenColumns = useMemo(
+    () => v2HiddenColumns(splitPaneWidth, gridReserve, effectiveViewMode),
+    [splitPaneWidth, gridReserve, effectiveViewMode],
   );
   const {
     widths: storedWidths,
@@ -2215,7 +2213,7 @@ export function ScheduleView() {
     explicitVisible,
   } = useColumnWidths(projectDetail?.effective_methodology, {
     shellV2,
-    autoHide: shellV2 ? autoHideColumns : undefined,
+    autoHidden: shellV2 ? autoHiddenColumns : undefined,
   });
   // The divider is this project's own (#4503). A width dragged before it was, or with
   // nobody signed in to keep it for, is the shared one and still applies as the default.
@@ -2239,7 +2237,13 @@ export function ScheduleView() {
     const own = projectTaskWidth === null ? {} : { task: projectTaskWidth };
     const sharedTask = hasCustomWidths && storedWidths.task !== DEFAULT_TASK_WIDTH;
     if (!shellV2 || sharedTask) return { ...storedWidths, ...own };
-    const { taskWidth } = fitV2Grid(splitPaneWidth, gridReserve, storedWidths, explicitVisible);
+    const taskWidth = v2TaskWidth(
+      splitPaneWidth,
+      gridReserve,
+      storedWidths,
+      explicitVisible,
+      effectiveViewMode,
+    );
     return { ...storedWidths, task: taskWidth, ...own };
   }, [
     shellV2,
@@ -2249,6 +2253,7 @@ export function ScheduleView() {
     splitPaneWidth,
     gridReserve,
     explicitVisible,
+    effectiveViewMode,
   ]);
 
   /**

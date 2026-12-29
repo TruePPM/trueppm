@@ -83,8 +83,8 @@ async function open(page: Page, { defaultMode = 'waterfall', role = 300, canEdit
 for (const width of [1440, 1280, 390]) {
   test(`names the default mode in the foot line and the legend at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    // Below about 1590px the Mode column is off by default (#4503); this is about the
-    // column's words, so the reader has turned it on.
+    // With the rail open, below about 1810px the Mode column is off by default (#4503);
+    // this is about the column's words, so the reader has turned it on.
     await page.addInitScript(() =>
       localStorage.setItem('trueppm.schedule.columnVisibility.v1', '{"mode":true}'),
     );

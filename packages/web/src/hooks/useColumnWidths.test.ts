@@ -311,21 +311,32 @@ describe('useColumnWidths — shell v2 opening profile (#5106)', () => {
   });
 });
 
-describe('useColumnWidths autoHide (#4503)', () => {
-  const autoHide = () => ['mode'] as const;
+describe('useColumnWidths autoHidden (#4503)', () => {
+  const autoHidden = ['mode'] as const;
 
   it('drops the column from the default without storing anything', () => {
     localStorage.clear();
-    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHide }));
+    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHidden }));
     expect(result.current.visible.mode).toBe(false);
     expect(localStorage.getItem('trueppm.schedule.columnVisibility.v1')).toBeNull();
   });
 
   it('lets the reader turn a hidden column back on', () => {
     localStorage.clear();
-    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHide }));
+    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHidden }));
     act(() => result.current.toggleColumn('mode'));
     expect(result.current.visible.mode).toBe(true);
     expect(result.current.explicitVisible).toEqual({ mode: true });
+  });
+
+  it('hides nothing more when a column is widened or turned on', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHidden }));
+    const before = result.current.visible;
+    act(() => result.current.setWidth('owner', 600));
+    act(() => result.current.setWidth('finish', 600));
+    expect(result.current.visible).toEqual(before);
+    act(() => result.current.toggleColumn('mode'));
+    expect(result.current.visible).toEqual({ ...before, mode: true });
   });
 });

@@ -272,6 +272,24 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     });
   }
 
+  for (const width of [1280, 1920]) {
+    test(`the Timeline keeps its fixed list and Mode column at ${width}px (#4503)`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.setItem('schedule.viewMode', 'timeline'));
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, 0, { deep: true });
+      await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('columnheader')).toHaveCount(3);
+      for (const name of [wbs, item, mode]) {
+        await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible();
+      }
+      // The width it had before the Grid took 40% of the pane.
+      const panel = page.getByTestId('task-list-panel');
+      await expect.poll(async () => Math.round((await panel.boundingBox())?.width ?? 0)).toBe(430);
+    });
+  }
+
   test('a dragged divider survives a reload and a window resize (#4503)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);

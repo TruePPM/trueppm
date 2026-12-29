@@ -7,7 +7,8 @@ import {
   openingExpandedIds,
   openingWindow,
   shiftIso,
-  fitV2Grid,
+  v2HiddenColumns,
+  v2TaskWidth,
 } from './scheduleV2Opening';
 
 const t = (over: Partial<Task> & { id: string }): Task =>
@@ -105,7 +106,7 @@ describe('gridWarnings', () => {
   });
 });
 
-describe('fitV2Grid (#4503)', () => {
+describe('the v2 grid fit (#4503)', () => {
   const widths = {
     wbs: 48,
     task: 220,
@@ -119,7 +120,10 @@ describe('fitV2Grid (#4503)', () => {
     totalFloat: 56,
     freeFloat: 56,
   };
-  const fit = (pane: number, explicit = {}) => fitV2Grid(pane, 66, widths, explicit);
+  const fit = (pane: number, explicit = {}, live = widths) => ({
+    hidden: v2HiddenColumns(pane, 66),
+    taskWidth: v2TaskWidth(pane, 66, live, explicit),
+  });
 
   it('keeps every default column when 40% holds them', () => {
     // 0.4 * 1662 = 665; 665 - (66 + 346) = 253.
@@ -135,8 +139,25 @@ describe('fitV2Grid (#4503)', () => {
     expect(fit(700)).toEqual({ hidden: ['mode', 'totalFloat', 'finish'], taskWidth: 208 });
   });
 
-  it('counts a column the reader turned on against the budget', () => {
-    expect(fit(1182, { mode: true }).hidden).toEqual(['mode', 'totalFloat', 'finish']);
+  it('never hides a column because another was widened', () => {
+    for (const key of ['wbs', 'mode', 'owner', 'finish', 'totalFloat'] as const) {
+      const live = { ...widths, [key]: 600 };
+      expect(fit(1662, {}, live)).toEqual({ hidden: [], taskWidth: 208 });
+    }
+  });
+
+  it('never changes which other columns are hidden when the reader toggles one', () => {
+    const before = fit(1182).hidden;
+    expect(fit(1182, { mode: true })).toEqual({ hidden: before, taskWidth: 208 });
+    expect(fit(1182, { owner: false }).hidden).toEqual(before);
+  });
+
+  it('leaves the Timeline its fixed width and its Mode column at every pane size', () => {
+    for (const pane of [700, 1022, 1182, 1662, 2400]) {
+      expect(v2HiddenColumns(pane, 66, 'timeline')).toEqual([]);
+      // 632 - 346 - 66, the same Task width the Timeline had before the 40% grid.
+      expect(v2TaskWidth(pane, 66, widths, {}, 'timeline')).toBe(220);
+    }
   });
 
   it('falls back to the fixed width until the pane is measured', () => {
