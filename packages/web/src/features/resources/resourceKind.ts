@@ -121,7 +121,7 @@ export function fieldErrors(data: unknown): Record<string, string> {
   if (!data || typeof data !== 'object') return out;
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
     if (key === 'code') continue;
-    const message = Array.isArray(value) ? value[0] : value;
+    const message: unknown = Array.isArray(value) ? value[0] : value;
     if (typeof message === 'string') out[key] = message;
   }
   return out;
