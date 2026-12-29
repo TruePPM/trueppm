@@ -24,7 +24,9 @@ export function scrollerRingOverflow(child: Locator, ringExtent = 3): Promise<nu
     // viewport box. Vertically nothing scrolls, so every child must fit.
     const originLeft = s.left - scroller.scrollLeft;
     const first = items[0];
-    const last = items.at(-1);
+    // Indexed, not `.at(-1)`: `.at()` types as `T | undefined` and `items` is
+    // proven non-empty above, so the indexed form is the one that typechecks.
+    const last = items[items.length - 1];
     let worst = Math.max(
       originLeft - (first.left - extent),
       last.right + extent - (originLeft + scroller.scrollWidth),
