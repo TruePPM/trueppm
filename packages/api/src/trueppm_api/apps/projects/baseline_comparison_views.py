@@ -26,7 +26,7 @@ from trueppm_api.apps.scheduling.calendars import (
     resolve_applied_calendars,
 )
 
-from .baseline_comparison import baseline_comparison
+from .baseline_comparison import PRESENCE, baseline_comparison
 from .baseline_variance_views import EXPERIMENTAL_EXTENSIONS, parse_min_days
 from .metric_provenance import METRIC_DEFINITIONS
 from .models import Baseline, Project
@@ -107,7 +107,7 @@ class BaselineComparisonRowSerializer(serializers.Serializer[dict[str, Any]]):
             "Whether the task is a summary task today. Summary tasks are not counted in `summary`."
         )
     )
-    presence = serializers.ChoiceField(choices=["both", "only_in_from", "only_in_to"])
+    presence = serializers.ChoiceField(choices=PRESENCE)
     from_start = serializers.DateField(allow_null=True)
     from_finish = serializers.DateField(allow_null=True)
     to_start = serializers.DateField(allow_null=True)
@@ -234,6 +234,7 @@ class BaselineComparisonView(McpReadableViewMixin, APIView):
                 type=OpenApiTypes.INT,
                 location=OpenApiParameter.QUERY,
                 required=False,
+                description="1-based page number, 50 rows a page.",
             ),
         ],
         responses={

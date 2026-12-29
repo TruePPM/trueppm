@@ -42441,7 +42441,8 @@
                         "name": "page",
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "description": "1-based page number, 50 rows a page."
                     },
                     {
                         "in": "path",
@@ -86091,6 +86092,16 @@
                     "to_baseline"
                 ]
             },
+            "BaselineComparisonPresenceEnum": {
+                "enum": [
+                    "both",
+                    "only_in_from",
+                    "only_in_to"
+                ],
+                "type": "string",
+                "description": "* `both` - both\n* `only_in_from` - only_in_from\n* `only_in_to` - only_in_to",
+                "x-trueppm-enum": "open"
+            },
             "BaselineComparisonRow": {
                 "type": "object",
                 "description": "One task in either snapshot. Positive deltas mean later in ``to``.",
@@ -86116,7 +86127,7 @@
                         "description": "Whether the task is a summary task today. Summary tasks are not counted in `summary`."
                     },
                     "presence": {
-                        "$ref": "#/components/schemas/PresenceEnum"
+                        "$ref": "#/components/schemas/BaselineComparisonPresenceEnum"
                     },
                     "from_start": {
                         "type": "string",
@@ -103799,16 +103810,6 @@
                     "id",
                     "name"
                 ]
-            },
-            "PresenceEnum": {
-                "enum": [
-                    "both",
-                    "only_in_from",
-                    "only_in_to"
-                ],
-                "type": "string",
-                "description": "* `both` - both\n* `only_in_from` - only_in_from\n* `only_in_to` - only_in_to",
-                "x-trueppm-enum": "open"
             },
             "PresetEnum": {
                 "enum": [

@@ -2810,6 +2810,10 @@ SPECTACULAR_SETTINGS = {
         "PublicStatusUpdatePhaseVarianceReasonEnum": (
             "trueppm_api.apps.projects.status_update_services.PHASE_VARIANCE_REASONS"
         ),
+        # #5609: which side of a baseline comparison a task is on.
+        "BaselineComparisonPresenceEnum": (
+            "trueppm_api.apps.projects.baseline_comparison.PRESENCE"
+        ),
         "GroupEnum": ["phase", "person", "none"],
         # #3300: read as `rolls_up_as` and as its `before` / `after`; one component.
         "TaskRollupBasisEnum": (

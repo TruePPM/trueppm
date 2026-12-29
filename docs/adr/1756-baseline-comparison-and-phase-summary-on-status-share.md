@@ -68,7 +68,7 @@ mentioned in the public payload.
 - `SNAPSHOT_MAX_PHASES = 50`, the milestone cap.
 - The baseline is the active one with `has_cpm_dates=True`, the same filter `_milestones` uses.
 - Both finish edges go through the summary readings (`live_summaries_at_day_start`,
-  `baseline_summaries_at_day_start`) and the variance read's `_finish_delta`, which counts
+  `baseline_summaries_at_day_start`) and the variance read's `finish_delta`, which counts
   working days. The milestone rows use `lazy_finish_shift_days`, which counts calendar days, so
   the two `variance_days` have different units. A phase that ends on a
   start-of-day milestone must not report a slip the milestone does not have (#5442). A test asserts

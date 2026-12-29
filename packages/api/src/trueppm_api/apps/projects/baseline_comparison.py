@@ -34,6 +34,9 @@ from .models import (
     format_short_id_display,
 )
 
+#: The values of a row's ``presence``.
+PRESENCE = ("both", "only_in_from", "only_in_to")
+
 #: A finish reading off a snapshot: the day, and whether it is that day's start
 #: (``None`` when the capture predates the reading).
 _Reading = tuple[date | None, bool | None]
