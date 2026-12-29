@@ -60,10 +60,22 @@ export function useUnscheduledActions(projectId: string | null) {
         const trail = useTrailStore.getState();
         let entryId: number | null = null;
         let toastId = '';
+        const offerUndo = () => {
+          const { acts } = useUnscheduledActs.getState();
+          if (!acts.some((a) => a.handle === handle && !a.running)) return;
+          toast.dismiss(toastId);
+          toastId = toast.action(
+            message,
+            { label: 'Undo', onClick: () => useUnscheduledActs.getState().take(handle)?.() },
+            { variant: 'success', trailBacked: true },
+          );
+        };
         const handle = useUnscheduledActs.getState().remember(() => {
-          // Offered again from the trail or ⌘Z once the connection is back.
           if (refusedOffline()) {
             useUnscheduledActs.getState().settle(handle, false);
+            // Pressing the toast's Undo closes it, and a phone has no session trail or
+            // ⌘Z to reach the act again, so the Undo comes back with the connection.
+            window.addEventListener('online', offerUndo, { once: true });
             return;
           }
           // Undone from the trail or ⌘Z, the toast's Undo would do nothing.
@@ -90,11 +102,7 @@ export function useUnscheduledActions(projectId: string | null) {
           );
         });
         entryId = trail.record(projectId, message, handle);
-        toastId = toast.action(
-          message,
-          { label: 'Undo', onClick: () => useUnscheduledActs.getState().take(handle)?.() },
-          { variant: 'success', trailBacked: true },
-        );
+        offerUndo();
       }
       if (refusals.length > 0) {
         toast.error(`${tasks(refusals.length)} not changed. ${refusals[0].message}`, REFUSAL_MS);

@@ -1,5 +1,8 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
+import { ToastHost } from '@/components/Toast/ToastHost';
+import { useToastStore } from '@/components/Toast/toastStore';
 import type { ApiSprint } from '@/types';
 import { undoUnscheduledAct, useUnscheduledActs } from './unscheduledActs';
 import { useUnscheduledActions } from './useUnscheduledActions';
@@ -44,4 +47,27 @@ it('keeps the undo available when pressed offline', async () => {
     return Promise.resolve();
   });
   expect(bulk).toHaveBeenCalledTimes(2);
+});
+
+it('offers the toast Undo again on reconnect after refusing it offline', async () => {
+  useToastStore.getState().clear();
+  bulk.mockReset();
+  bulk.mockResolvedValue({ applied: [{ id: 't1' }], rejected: [], dependencies: { rejected: [] } });
+  render(createElement(ToastHost));
+  const { result } = renderHook(() => useUnscheduledActions('p1'));
+  await act(() => result.current.setStart(['t1'], '2027-02-01'));
+
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(bulk).toHaveBeenCalledTimes(1);
+
+  online.mockRestore();
+  act(() => void window.dispatchEvent(new Event('online')));
+  await act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    return Promise.resolve();
+  });
+  expect(bulk).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });

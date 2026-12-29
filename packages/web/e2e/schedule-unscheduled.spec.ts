@@ -365,3 +365,28 @@ test('on a phone, a failed placement says so and keeps the tray', async ({ page 
   await sheet.getByRole('button', { name: 'Plan' }).click();
   await expect(page.getByRole('button', { name: 'Can be placed, 2 tasks' })).toBeVisible();
 });
+
+test('on a phone, an Undo refused offline is offered again on reconnect', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = await open(page, FULL);
+  await page.getByRole('button', { name: 'Can be placed, 2 tasks' }).click();
+  await page
+    .getByRole('dialog', { name: /Can be placed/ })
+    .getByRole('button', { name: 'Accept 2 engine dates' })
+    .click();
+  const undo = page.getByTestId('toast-pill').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+
+  await context.setOffline(true);
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+
+  await context.setOffline(false);
+  await undo.click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1].path).toBe('tasks/bulk/');
+});
