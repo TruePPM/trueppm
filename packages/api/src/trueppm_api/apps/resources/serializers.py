@@ -549,9 +549,9 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
                 )
 
         if stored is not None and crossed and "resource_kind" not in errors:
-            error = self._roster_override_refusal(stored, kind)
-            if error is not None:
-                errors["resource_kind"] = error
+            refusal = self._roster_override_refusal(stored, kind)
+            if refusal is not None:
+                errors["resource_kind"] = refusal
 
         if "reviewer" not in errors:
             refusal = self._reviewer_refusal(attrs.get("reviewer"), stored)
