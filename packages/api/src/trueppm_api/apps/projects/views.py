@@ -5437,8 +5437,8 @@ class ProjectViewSet(
                     {"detail": "Invalid sprint id."}, status=status.HTTP_400_BAD_REQUEST
                 )
         qs = decision_notes_queryset(project.pk, sprint_id=sprint_id or None)
-        page = self.paginate_queryset(qs)  # type: ignore[arg-type]
-        serializer = DecisionNoteSerializer(page if page is not None else qs, many=True)  # type: ignore[arg-type]
+        page = self.paginate_queryset(qs)
+        serializer = DecisionNoteSerializer(page if page is not None else qs, many=True)
         if page is not None:
             return self.get_paginated_response(serializer.data)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -9722,9 +9722,9 @@ class TaskViewSet(
 
         task = self.get_object()
         events = task.duration_change_events.select_related("actor", "sprint").all()
-        page = self.paginate_queryset(events)  # type: ignore[arg-type]
+        page = self.paginate_queryset(events)
         if page is not None:
-            serializer = TaskDurationChangeEventSerializer(page, many=True)  # type: ignore[arg-type]
+            serializer = TaskDurationChangeEventSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
         serializer = TaskDurationChangeEventSerializer(events, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
