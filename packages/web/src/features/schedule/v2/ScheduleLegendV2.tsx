@@ -168,7 +168,13 @@ export function ScheduleLegendV2({
             className={`inline-block ${e.swatch}`}
             style={swatchStyle(e)}
           />
-          <span>{(e.key === 'baseline' && baselineLabel) || e.label}</span>
+          {e.key === 'baseline' && baselineLabel ? (
+            <span className="max-w-64 truncate" title={baselineLabel}>
+              {baselineLabel}
+            </span>
+          ) : (
+            <span>{e.label}</span>
+          )}
         </li>
       ))}
       {modes && <ModeEntries {...modes} />}

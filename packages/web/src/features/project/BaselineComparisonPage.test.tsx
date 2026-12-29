@@ -168,4 +168,57 @@ describe('BaselineComparisonPage', () => {
     expect(await screen.findByText("Couldn't load the comparison.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
   });
+
+  it('keeps the checkbox focused and marks the old rows busy while refetching', async () => {
+    serve([B1, B2], comparison());
+    render();
+    const box = await screen.findByLabelText('Include tasks that did not move');
+    getMock.mockImplementation(() => new Promise(() => {}));
+    box.focus();
+    fireEvent.click(box);
+    expect(box).toHaveFocus();
+    expect(screen.getByText('+6d later').closest('[aria-busy]')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  });
+
+  it('says a baseline was deleted meanwhile, until the reader picks again', async () => {
+    let first = true;
+    getMock.mockImplementation((url: string) => {
+      if (!url.includes('/compare/')) return Promise.resolve({ data: { results: [B1, B2] } });
+      if (!first) return Promise.resolve({ data: comparison() });
+      first = false;
+      return Promise.reject(Object.assign(new Error('gone'), { response: { status: 404 } }));
+    });
+    render();
+    const notice = await screen.findByText(/A baseline in this comparison was deleted/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Swap' }));
+    expect(notice).toBeEmptyDOMElement();
+    expect(notice).toBeInTheDocument();
+  });
+
+  it('shows 50 more, and offers Retry when the next page fails', async () => {
+    const row = comparison().results[0];
+    let fail = true;
+    getMock.mockImplementation((url: string, config?: { params?: { page?: number } }) => {
+      if (!url.includes('/compare/')) return Promise.resolve({ data: { results: [B1, B2] } });
+      if (config?.params?.page === 1) {
+        return Promise.resolve({ data: comparison({ next: 'page=2' }) });
+      }
+      if (fail) return Promise.reject(new Error('boom'));
+      return Promise.resolve({
+        data: comparison({ results: [{ ...row, task_id: 't2', task_name: 'Cure' }] }),
+      });
+    });
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 50 more' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load more. Retry");
+    expect(screen.getByText('Pour')).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Cure')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show 50 more' })).toBeNull();
+  });
 });

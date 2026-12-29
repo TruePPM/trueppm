@@ -271,7 +271,7 @@ test.describe('shell v2 project status updates', () => {
 
     // The download's own opt-in (#5610), unchecked until asked for.
     const actions = page.getByTestId('status-update-actions');
-    await actions.getByRole('checkbox', { name: 'Show phases' }).check();
+    await actions.getByRole('checkbox', { name: 'Show phases in PDF' }).check();
     const withPhases = page.waitForEvent('download');
     await page.getByTestId('status-update-pdf-letter').click();
     await withPhases;

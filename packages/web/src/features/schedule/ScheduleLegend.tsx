@@ -12,6 +12,8 @@ interface ScheduleLegendProps {
   /** At least one summary row or milestone is drawing a baseline slip mark
    *  (#5065). Gates the "Baseline slip" row — named only while drawn (rule 460). */
   baselineSlipShown?: boolean;
+  /** Lift the card clear of the drawn-baseline chip at the bottom right. */
+  aboveChip?: boolean;
   /**
    * Width of the task list panel in pixels. Used to offset the legend horizontally
    * so it floats over the bottom-left of the *canvas* viewport rather than the
@@ -68,6 +70,7 @@ export function ScheduleLegend({
   baselineShown = false,
   baselineLabel = 'Baseline (planned)',
   baselineSlipShown = false,
+  aboveChip = false,
 }: ScheduleLegendProps) {
   const { collapsed, setCollapsed } = useScheduleLegendCollapsed();
 
@@ -77,9 +80,9 @@ export function ScheduleLegend({
     <div
       data-testid="schedule-legend"
       style={{ left: taskListWidth + 16 }}
-      className="absolute bottom-4 z-20 hidden lg:block
+      className={`absolute ${aboveChip ? 'bottom-14' : 'bottom-4'} z-20 hidden lg:block
                  bg-neutral-surface-raised border border-neutral-border rounded-card
-                 text-xs text-neutral-text-primary"
+                 text-xs text-neutral-text-primary`}
     >
       <div
         className="flex items-center gap-2 pl-3 pr-1.5 min-h-[44px]

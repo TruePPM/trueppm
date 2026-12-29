@@ -7701,7 +7701,7 @@ interface ScheduleMainAreaProps {
   chartOptions: ComponentProps<typeof CanvasScheduleTimeline>['chartOptions'];
   baselineSlipShown: boolean;
   baselineLabel: string | undefined;
-  /** Set only while a non-active baseline is drawn (ADR-1756 U2). */
+  /** Names a drawn non-active baseline; empty otherwise (ADR-1756 U2). */
   drawnBaselineChip: ReactNode;
   handleEngineReady: (eng: GanttEngine) => void;
   mcResult: ReturnType<typeof useMonteCarloResult>['data'];
@@ -8339,35 +8339,35 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
             baselineShown={props.chartOptions?.showBaselineBars === true}
             baselineLabel={props.baselineLabel}
             baselineSlipShown={props.baselineSlipShown}
+            aboveChip={
+              props.baselineLabel !== undefined && props.chartOptions?.showBaselineBars === true
+            }
           />
         )}
-        {/* The timeline header band: the drawn-baseline chip at the left (both
-            shells), v2's legend at the right. One row, so neither adds chrome
-            (rules 439, 488); the chip truncates and the legend does not. */}
-        {(props.drawnBaselineChip !== null ||
-          props.shellV2LegendPlacement === 'timeline-header') && (
+        {props.shellV2LegendPlacement === 'timeline-header' && (
           <div
-            className="pointer-events-none absolute right-2 top-1 z-10 hidden flex-wrap items-start gap-2 md:flex"
+            className="pointer-events-none absolute right-2 top-1 z-10"
             style={{ left: overlayAnchorWidth + 8 }}
           >
-            {/* A floor, so a narrow track wraps the legend below the chip instead
-                of squeezing the chip to nothing. */}
-            {props.drawnBaselineChip !== null && (
-              <div className="flex min-w-56 flex-1 basis-0">{props.drawnBaselineChip}</div>
-            )}
-            {props.shellV2LegendPlacement === 'timeline-header' && (
-              <div className="ml-auto flex max-w-full justify-end">
-                <ScheduleLegendV2
-                  placement="timeline-header"
-                  baselineShown={props.chartOptions?.showBaselineBars === true}
-                  baselineLabel={props.baselineLabel}
-                  baselineSlipShown={props.baselineSlipShown}
-                  modes={props.legendModes}
-                />
-              </div>
-            )}
+            <div className="flex justify-end">
+              <ScheduleLegendV2
+                placement="timeline-header"
+                baselineShown={props.chartOptions?.showBaselineBars === true}
+                baselineLabel={props.baselineLabel}
+                baselineSlipShown={props.baselineSlipShown}
+                modes={props.legendModes}
+              />
+            </div>
           </div>
         )}
+        {/* The drawn-baseline chip (ADR-1756 U2) sits bottom right, clear of the
+            date tiers. Always mounted, so its live region exists before it speaks. */}
+        <div
+          className="pointer-events-none absolute bottom-2 right-2 z-10 hidden justify-end md:flex"
+          style={{ left: overlayAnchorWidth + 8 }}
+        >
+          {props.drawnBaselineChip}
+        </div>
       </div>
 
       {/* Unscheduled strip and trays (#213, #2986). Desktop only; the phone has its own two

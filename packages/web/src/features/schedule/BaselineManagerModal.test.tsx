@@ -770,11 +770,11 @@ describe('BaselineManagerModal — draw on the Gantt and compare (ADR-1756)', ()
     setList(two);
     const onClose = vi.fn();
     render(0, onClose);
-    expect(screen.getByRole('button', { name: 'Shown on Gantt' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^Shown on Gantt: / })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Show on Gantt' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Show on Gantt: / }));
     expect(onClose).toHaveBeenCalled();
     expect(activateMut.mutate).not.toHaveBeenCalled();
   });

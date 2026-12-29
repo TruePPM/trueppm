@@ -16,7 +16,7 @@ import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 const LINK =
-  'rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary';
+  'rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
 
 /** A signed working-day move as a sign and a word, never color alone (ADR-1756 U1). */
 export function formatMove(delta: number | null): string {
@@ -60,6 +60,12 @@ export function BaselineComparisonPage() {
   const fromId = pair?.[0].id ?? null;
   const toId = pair?.[1].id ?? null;
 
+  // A new choice by the reader retires the "was deleted" notice.
+  function pick(from: string, to: string) {
+    setDeletedNotice(false);
+    choose(from, to);
+  }
+
   // Both ids are written in one updater (web rule 310).
   function choose(from: string, to: string, replace = false) {
     setParams(
@@ -96,11 +102,15 @@ export function BaselineComparisonPage() {
   return (
     <PageFrame width="contained" header={<PageTitle>Compare baselines</PageTitle>}>
       <div className="flex flex-col gap-4">
-        {deletedNotice && (
-          <p role="status" className="text-sm text-neutral-text-secondary">
-            A baseline in this comparison was deleted. Showing the two newest.
-          </p>
-        )}
+        {/* Mounted while empty, so the message is announced when it arrives. */}
+        <p
+          role="status"
+          className={deletedNotice ? 'text-sm text-neutral-text-secondary' : 'sr-only'}
+        >
+          {deletedNotice
+            ? 'A baseline in this comparison was deleted. Showing the two newest.'
+            : ''}
+        </p>
         {pair && list.data && (
           <div className="flex flex-col gap-2 md:flex-row md:items-end">
             <BaselinePicker
@@ -108,19 +118,19 @@ export function BaselineComparisonPage() {
               value={pair[0].id}
               other={pair[1].id}
               baselines={list.data}
-              onChange={(id) => choose(id, pair[1].id)}
+              onChange={(id) => pick(id, pair[1].id)}
             />
             <BaselinePicker
               label="To"
               value={pair[1].id}
               other={pair[0].id}
               baselines={list.data}
-              onChange={(id) => choose(pair[0].id, id)}
+              onChange={(id) => pick(pair[0].id, id)}
             />
             <button
               type="button"
-              onClick={() => choose(pair[1].id, pair[0].id)}
-              className="h-11 rounded-control border border-neutral-border px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary md:h-9"
+              onClick={() => pick(pair[1].id, pair[0].id)}
+              className="h-11 rounded-control border border-neutral-border px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 md:h-9"
             >
               Swap
             </button>
@@ -174,29 +184,43 @@ export function BaselineComparisonPage() {
               />
               Include tasks that did not move
             </label>
-            {rows.length === 0 ? (
-              <p className="text-sm text-neutral-text-secondary">
-                {includeUnmoved
-                  ? 'Neither baseline holds a task.'
-                  : 'No task moved between these baselines.'}
-              </p>
-            ) : phone ? (
-              <ComparisonList rows={rows} data={first} />
-            ) : (
-              <DataTable
-                caption="Tasks compared"
-                columns={columns(first.from_baseline, first.to_baseline)}
-                rows={rows}
-                rowKey={(r) => r.task_id}
-              />
-            )}
+            <div aria-busy={comparison.isPlaceholderData}>
+              {rows.length === 0 ? (
+                <p className="text-sm text-neutral-text-secondary">
+                  {includeUnmoved
+                    ? 'Neither baseline holds a task.'
+                    : 'No task moved between these baselines.'}
+                </p>
+              ) : phone ? (
+                <ComparisonList rows={rows} data={first} />
+              ) : (
+                <DataTable
+                  caption="Tasks compared"
+                  columns={columns(first.from_baseline, first.to_baseline)}
+                  rows={rows}
+                  rowKey={(r) => r.task_id}
+                />
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-4">
-              {comparison.hasNextPage && (
+              {comparison.isFetchNextPageError && (
+                <p role="alert" className="text-sm text-neutral-text-primary">
+                  Couldn&apos;t load more.{' '}
+                  <button
+                    type="button"
+                    className={`inline-flex min-h-11 items-center ${LINK}`}
+                    onClick={() => void comparison.fetchNextPage()}
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
+              {comparison.hasNextPage && !comparison.isFetchNextPageError && (
                 <button
                   type="button"
-                  disabled={comparison.isFetchingNextPage}
+                  disabled={comparison.isFetchingNextPage || comparison.isPlaceholderData}
                   onClick={() => void comparison.fetchNextPage()}
-                  className="h-11 rounded-control border border-neutral-border px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary md:h-9"
+                  className="h-11 rounded-control border border-neutral-border px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 md:h-9"
                 >
                   {comparison.isFetchingNextPage ? 'Loading…' : 'Show 50 more'}
                 </button>
@@ -204,7 +228,7 @@ export function BaselineComparisonPage() {
               {/* A phone draws no ghost bars, so there is nothing to link to. */}
               {!phone && (
                 <Link
-                  className={LINK}
+                  className={`inline-flex min-h-11 items-center ${LINK}`}
                   to={`/projects/${projectId}/schedule${
                     first.from_baseline.is_active
                       ? ''
@@ -276,34 +300,36 @@ function SummaryTiles({ data, projectId }: { data: BaselineComparison; projectId
   const undated = [from_baseline, to_baseline].find((b) => !b.has_cpm_dates);
   const slip = summary.finish_slip_working_days_total;
   return (
-    <dl aria-label="Comparison summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      <Tile label="Tasks moved" value={`${summary.tasks_moved} of ${summary.tasks_compared}`} />
-      <Tile label="Total finish slip" value={`${slip} working ${slip === 1 ? 'day' : 'days'}`} />
-      {undated ? (
-        <div className="min-w-0">
-          <NotComputable
+    <div className="flex flex-col gap-3">
+      <dl aria-label="Comparison summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Tasks moved" value={`${summary.tasks_moved} of ${summary.tasks_compared}`} />
+        <Tile label="Total finish slip" value={`${slip} working ${slip === 1 ? 'day' : 'days'}`} />
+        {!undated && (
+          <Tile
             label="Project finish"
-            missing={`${undated.name} was captured before dates were computed`}
-            fix={
-              <Link to={`/projects/${projectId}/schedule`} className={LINK}>
-                Open the Schedule
-              </Link>
+            value={`${day(finish.from_finish)} → ${day(finish.to_finish)}`}
+            detail={
+              finish.delta_working_days === null
+                ? undefined
+                : `${formatMove(finish.delta_working_days)} (working days)`
             }
           />
-        </div>
-      ) : (
-        <Tile
+        )}
+        <Tile label="Added / removed" value={`${data.only_in_to} / ${data.only_in_from}`} />
+      </dl>
+      {/* Outside the list: a <dl> holds only term and description pairs. */}
+      {undated && (
+        <NotComputable
           label="Project finish"
-          value={`${day(finish.from_finish)} → ${day(finish.to_finish)}`}
-          detail={
-            finish.delta_working_days === null
-              ? undefined
-              : `${formatMove(finish.delta_working_days)} (working days)`
+          missing={`${undated.name} was captured before dates were computed`}
+          fix={
+            <Link to={`/projects/${projectId}/schedule`} className={LINK}>
+              Open the Schedule
+            </Link>
           }
         />
       )}
-      <Tile label="Added / removed" value={`${data.only_in_to} / ${data.only_in_from}`} />
-    </dl>
+    </div>
   );
 }
 
@@ -411,6 +437,13 @@ function ComparisonList({
           <p className="break-words text-sm font-medium text-neutral-text-primary">{r.task_name}</p>
           {r.task_qualified_id && (
             <p className="tppm-mono text-xs text-neutral-text-secondary">{r.task_qualified_id}</p>
+          )}
+          {!!r.start_delta_working_days && (
+            <p className="text-xs tabular-nums text-neutral-text-secondary">
+              Start {sideDate(r, 'from', r.from_start, data.from_baseline.name)} →{' '}
+              {sideDate(r, 'to', r.to_start, data.to_baseline.name)} ·{' '}
+              {formatMove(r.start_delta_working_days)}
+            </p>
           )}
           <p className="text-xs tabular-nums text-neutral-text-secondary">
             Finish {sideDate(r, 'from', r.from_finish, data.from_baseline.name)} →{' '}

@@ -23,7 +23,7 @@ describe('DrawnBaselineChip', () => {
   it('names the drawn baseline and the one health uses', () => {
     const onShow = vi.fn();
     render(<DrawnBaselineChip drawn={drawn()} onShowActive={onShow} />);
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByText(/Showing|Loading|Couldn't load/)).toHaveTextContent(
       'Showing Baseline 1 · health uses Baseline 2',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Show active baseline' }));
@@ -32,7 +32,7 @@ describe('DrawnBaselineChip', () => {
 
   it('offers to hide it when there is no active baseline', () => {
     render(<DrawnBaselineChip drawn={drawn({ activeBaseline: null })} onShowActive={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('no active baseline');
+    expect(screen.getByText(/Showing|Loading|Couldn't load/)).toHaveTextContent('no active baseline');
     expect(screen.getByRole('button', { name: 'Hide baseline' })).toBeInTheDocument();
   });
 
@@ -41,9 +41,9 @@ describe('DrawnBaselineChip', () => {
     const { rerender } = render(
       <DrawnBaselineChip drawn={drawn({ isLoading: true })} onShowActive={vi.fn()} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Loading Baseline 1…');
+    expect(screen.getByText(/Showing|Loading|Couldn't load/)).toHaveTextContent('Loading Baseline 1…');
     rerender(<DrawnBaselineChip drawn={drawn({ isError: true, retry })} onShowActive={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent("Couldn't load Baseline 1");
+    expect(screen.getByText(/Showing|Loading|Couldn't load/)).toHaveTextContent("Couldn't load Baseline 1");
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalled();
   });

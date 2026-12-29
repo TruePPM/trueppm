@@ -262,7 +262,7 @@ export function BaselineManagerModal({
               {baselines.length >= 2 && (
                 <Link
                   to={`/projects/${projectId}/baselines/compare`}
-                  className="mt-3 inline-block rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                  className="mt-3 inline-flex min-h-11 items-center rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                 >
                   Compare baselines
                 </Link>
@@ -524,8 +524,9 @@ function BaselineRow({
           <button
             type="button"
             aria-pressed={drawn}
+            aria-label={`${drawn ? 'Shown on Gantt' : 'Show on Gantt'}: ${baseline.name}`}
             onClick={() => onShowOnGantt(baseline)}
-            className="mr-2 rounded-control px-2 py-1 text-xs text-neutral-text-secondary hover:bg-neutral-surface-sunken hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary aria-pressed:font-medium aria-pressed:text-neutral-text-primary"
+            className="mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-2 py-1 text-xs text-neutral-text-secondary hover:bg-neutral-surface-sunken hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 aria-pressed:font-medium aria-pressed:text-neutral-text-primary"
           >
             {drawn ? 'Shown on Gantt' : 'Show on Gantt'}
           </button>

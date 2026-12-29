@@ -191,16 +191,21 @@ describe('StatusUpdatesSection', () => {
   });
 
   it.each([
-    [undefined, 'Phases were not recorded with this update. Post a new update to share them.'],
-    [[], 'This update has no phases.'],
-  ])('offers no Show phases checkbox when there are none (%j)', async (phases, copy) => {
+    [
+      undefined,
+      'Phases were not recorded with this update. Post a new update to include them.',
+      'Phases were not recorded with this update. Post a new update to share them.',
+    ],
+    [[], 'This update has no phases.', 'This update has no phases.'],
+  ])('offers no phases checkbox when there are none (%j)', async (phases, pdfCopy, linkCopy) => {
     h.list = [withPhases(phases)];
     renderSection();
     await userEvent.click(await screen.findByTestId('status-update-row'));
     await userEvent.click(screen.getByTestId('status-update-share'));
-    expect(screen.queryByRole('checkbox', { name: 'Show phases' })).toBeNull();
-    // Once beside the PDF buttons and once in the link form.
-    expect(screen.getAllByText(copy)).toHaveLength(2);
+    expect(screen.queryByRole('checkbox', { name: /Show phases/ })).toBeNull();
+    // Beside the PDF buttons and again in the link form.
+    expect(screen.getAllByText(pdfCopy)).toHaveLength(pdfCopy === linkCopy ? 2 : 1);
+    expect(screen.getAllByText(linkCopy)).toHaveLength(pdfCopy === linkCopy ? 2 : 1);
   });
 
   it('a failed post keeps the call and narrative as a draft and names the update', async () => {

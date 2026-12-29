@@ -111,7 +111,7 @@ export function ProjectBaselinesPage() {
         {(baselines.data?.length ?? 0) >= 2 && (
           <Link
             to={`/projects/${projectId}/baselines/compare`}
-            className="self-start rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            className="inline-flex min-h-11 items-center self-start rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
             Compare baselines
           </Link>

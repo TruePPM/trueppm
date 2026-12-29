@@ -253,7 +253,7 @@ test.describe('Baseline ghost bars (#3821)', () => {
   });
 
   for (const shell of ['v1', 'v2'] as const) {
-    test(`a non-active baseline is named beside the legend, shell ${shell} (#5609)`, async ({
+    test(`a non-active baseline is named clear of the header, shell ${shell} (#5609)`, async ({
       page,
     }) => {
       const query = shell === 'v2' ? '?ff=shell_v2&baseline=b0' : '?baseline=b0';
@@ -266,20 +266,46 @@ test.describe('Baseline ghost bars (#3821)', () => {
           : page.getByTestId('schedule-legend-body');
       await expect(legend.getByText('Kickoff plan (not active)')).toBeVisible();
 
-      // The chip and the header legend share one row and must not overlap, at the
-      // narrowest desktop-split width as well.
+      // Bottom right of the canvas: clear of the date tiers, the header legend and
+      // the forecast control, down to the narrowest desktop-split width.
       for (const width of [1280, 800]) {
         await page.setViewportSize({ width, height: 800 });
-        const header = page.locator(
-          '[data-testid="schedule-legend-v2"][data-placement="timeline-header"]',
-        );
-        // Beside it or wrapped under it: the two boxes never intersect, and the
-        // chip keeps enough width to be read.
+        await expect
+          .poll(async () => {
+            const box = (await chip.boundingBox())!;
+            const canvas = (await page.getByTestId('schedule-canvas-scroll').boundingBox())!;
+            return {
+              readable: box.width > 150,
+              // Well below the header band, inside the canvas.
+              low: box.y > canvas.y + canvas.height / 2,
+              inside: box.y + box.height <= canvas.y + canvas.height,
+            };
+          })
+          .toEqual({ readable: true, low: true, inside: true });
         const a = (await chip.boundingBox())!;
-        expect(a.width).toBeGreaterThan(150);
-        if ((await header.count()) > 0) {
-          const b = (await header.boundingBox())!;
-          expect(a.x + a.width <= b.x || a.y + a.height <= b.y).toBe(true);
+        const others = [
+          page.locator('[data-testid="schedule-legend-v2"][data-placement="timeline-header"]'),
+          page.getByTestId('marker-lane'),
+          page.getByTestId('schedule-legend-body'),
+          page.getByRole('region', { name: 'Schedule forecast' }),
+          page.getByTestId('schedule-grid-footer'),
+        ];
+        for (const other of others) {
+          if ((await other.count()) === 0) continue;
+          const o = await other.first().boundingBox();
+          if (!o) continue;
+          const apart =
+            a.x + a.width <= o.x ||
+            o.x + o.width <= a.x ||
+            a.y + a.height <= o.y ||
+            o.y + o.height <= a.y;
+          expect(apart, `chip overlaps ${String(other)} at ${width}px`).toBe(true);
+        }
+        await page.screenshot({
+          path: `test-results/drawn-chip-${shell}-${width}.png`,
+        });
+        for (const button of await chip.getByRole('button').all()) {
+          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
         }
       }
 

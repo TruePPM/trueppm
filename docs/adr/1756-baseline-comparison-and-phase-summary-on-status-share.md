@@ -283,10 +283,9 @@ horizontal scroll.
   active baseline", removes the parameter; with no active baseline it reads "Hide baseline". The
   legend entry becomes **Baseline 1 (not active)** and the Display menu item **Baseline bars:
   Baseline 1**. With the active baseline drawn, chip and labels stay as they are today.
-- **Placement.** The chip shares the absolute header container that hosts
-  `ScheduleLegendV2` at `timeline-header`, left end, in both shells. The chip truncates (`min-w-0`,
-  full text in `title` and `aria-label`) and the legend does not. It adds no chrome row (rules 439
-  and 488).
+- **Placement.** The chip has its own container at the bottom right of the canvas, so it never
+  covers the date tiers; it truncates (full text in `title`), adds no chrome row, and the v1 floating
+  legend sits above it.
 - **Turning bars off** hides chip, legend entry and bars together (rule 460). The parameter stays,
   so turning them back on restores the choice.
 - The Display toggle's gate changes from "has an active baseline" to "has a baseline to draw", so a
@@ -344,8 +343,9 @@ Mar 3 – Apr 18 · commitment Mar 3 – Apr 11
 - When the update has no captured phases the checkbox is replaced by "Phases were not recorded with
   this update. Post a new update to share them." With an empty list: "This update has no phases."
 - The project's share-link list shows "Phases" beside a link's other reveals, if it lists them.
-- Beside the PDF buttons, a separate **Show phases** checkbox, also unchecked, with the same
-  not-recorded rule. It is component state only and is not shared with the link form.
+- Above the PDF buttons, a separate **Show phases in PDF** checkbox, also unchecked. Its
+  not-recorded line ends "Post a new update to include them." It is component state only and is not
+  shared with the link form.
 
 ### U5. PDF placement and row budget
 

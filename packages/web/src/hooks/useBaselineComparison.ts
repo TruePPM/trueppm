@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api';
 import type { BaselineComparison } from '@/api/types';
 
@@ -26,6 +26,9 @@ export function useBaselineComparison(
     },
     initialPageParam: 1,
     getNextPageParam: (last, pages) => (last.next ? pages.length + 1 : undefined),
+    // A new pair or filter keeps the old rows up until it answers, so the control
+    // that changed the key never unmounts under the reader's focus.
+    placeholderData: keepPreviousData,
     enabled: !!projectId && !!fromId && !!toId,
     retry: false,
   });

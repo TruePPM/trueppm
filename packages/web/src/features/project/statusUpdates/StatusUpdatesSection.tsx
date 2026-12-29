@@ -288,30 +288,34 @@ function FrozenSnapshot({ update }: { update: StatusUpdate }) {
  * Why an update has no phases to reveal, or null when it has some. An update posted
  * before phases were captured has no `phases` key at all (#5610).
  */
-function noPhasesReason(update: StatusUpdate): string | null {
+function noPhasesReason(update: StatusUpdate, verb: 'share' | 'include'): string | null {
   const { phases } = update.snapshot;
   if (!phases) {
-    return 'Phases were not recorded with this update. Post a new update to share them.';
+    return `Phases were not recorded with this update. Post a new update to ${verb} them.`;
   }
   return phases.length === 0 ? 'This update has no phases.' : null;
 }
 
-/** "Show phases", off by default; replaced by the reason when there are none. */
+/** The phases opt-in, off by default; replaced by the reason when there are none. */
 function ShowPhasesControl({
   update,
   checked,
   onChange,
+  label = 'Show phases',
+  verb = 'share',
 }: {
   update: StatusUpdate;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  label?: string;
+  verb?: 'share' | 'include';
 }) {
-  const reason = noPhasesReason(update);
+  const reason = noPhasesReason(update, verb);
   if (reason) return <p className="text-xs text-p1-text-2">{reason}</p>;
   return (
     <label className="flex min-h-[44px] items-center gap-2 text-sm text-p1-text-1">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      Show phases
+      {label}
     </label>
   );
 }
@@ -511,6 +515,15 @@ function UpdateActions({
 
   return (
     <div className="flex flex-col gap-2" data-testid="status-update-actions">
+      {/* Before the buttons it changes, and named for them: the link form below has
+          an opt-in of its own. */}
+      <ShowPhasesControl
+        update={update}
+        checked={pdfPhases}
+        onChange={setPdfPhases}
+        label="Show phases in PDF"
+        verb="include"
+      />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -530,7 +543,6 @@ function UpdateActions({
         >
           {busy === 'a4' ? 'Preparing PDF…' : 'PDF (A4)'}
         </button>
-        <ShowPhasesControl update={update} checked={pdfPhases} onChange={setPdfPhases} />
         {canShare && (
           <button
             type="button"

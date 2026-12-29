@@ -78,7 +78,7 @@ update's frozen snapshot, never the live plan:
 - P80, P50, the commitment (the active baseline's finish) and the CPM finish, with
   the CPM finish's variance against the commitment;
 - what was completed and what slipped since the previous update;
-- the phases, only when you tick **Show phases** beside the PDF buttons: each one's bar for
+- the phases, only when you tick **Show phases in PDF** above the PDF buttons: each one's bar for
   the plan and for the commitment, its CPM finish and its slip in working days (up to six),
   then a count of the rest;
 - the milestones with their variance (up to six), then a count of the rest;
@@ -87,7 +87,7 @@ update's frozen snapshot, never the live plan:
 - a footer that says the facts were frozen when the update was posted, and that
   defines P80 and the CPM finish.
 
-**Show phases** is off each time you open an update, and it applies to the download
+**Show phases in PDF** is off each time you open an update, and it applies to the download
 only, not to share links (the API parameter is `?phases=true`). An update posted before
 phases were recorded shows no checkbox, only a line telling you to post a new update; one
 whose plan had no phases says so. A phase is a top-level row with work under it, so a
