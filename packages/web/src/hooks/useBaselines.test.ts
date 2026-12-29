@@ -412,10 +412,20 @@ describe('useDrawnBaseline (#3821, #5609)', () => {
   });
 
   it('never draws the active bars while the requested detail is pending or failed', async () => {
-    serve((id) => (id === 'bl-1' ? Promise.reject(new Error('nope')) : ok(id)));
+    let fail: (e: Error) => void = () => undefined;
+    const held = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    serve((id) => (id === 'bl-1' ? held : ok(id)));
     const { result } = renderHook(() => useDrawnBaseline('proj-1'), {
       wrapper: wrapperAt('/?baseline=bl-1'),
     });
+    // Pending: the requested baseline is named, but nothing is drawn yet.
+    await waitFor(() => expect(result.current.baseline?.id).toBe('bl-1'));
+    expect(result.current.isError).toBe(false);
+    expect(result.current.dates).toBeNull();
+
+    fail(new Error('nope'));
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.dates).toBeNull();
     expect(result.current.baseline?.id).toBe('bl-1');

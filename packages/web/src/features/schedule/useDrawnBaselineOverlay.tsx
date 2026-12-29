@@ -5,6 +5,23 @@ import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
 import { DrawnBaselineChip } from './DrawnBaselineChip';
 
+const ARRIVALS_KEY = 'trueppm.schedule.baselineArrivals.v1';
+
+/**
+ * True the first time this tab sees `key`, and records it. sessionStorage survives
+ * reload and Back but starts empty for a link opened afresh.
+ */
+function isFirstArrival(key: string): boolean {
+  try {
+    const seen = JSON.parse(sessionStorage.getItem(ARRIVALS_KEY) ?? '[]') as string[];
+    if (seen.includes(key)) return false;
+    sessionStorage.setItem(ARRIVALS_KEY, JSON.stringify([...seen, key]));
+  } catch {
+    // storage unavailable: nothing to remember, so treat it as an arrival
+  }
+  return true;
+}
+
 /**
  * The Schedule host's view of the drawn baseline (ADR-1756 U2): what to draw, how
  * to name it, and the fallback when `?baseline=` names one that no longer exists.
@@ -16,12 +33,15 @@ export function useDrawnBaselineOverlay(
 ) {
   const drawn = useDrawnBaseline(projectId);
   const [searchParams, setSearchParams] = usePageSearchParams();
-  // Arriving with `?baseline=` asks to see that baseline, so it beats a saved
-  // "bars off". Keyed on the id: turning the bars off afterwards stays off.
+  // Arriving with a shared `?baseline=` URL asks to see that baseline, so it beats
+  // a saved "bars off" — once per tab. A reload or Back keeps the parameter, and
+  // must not override a user who switched the bars off since. Explicit choices
+  // (the manager, the comparison page's link) turn the bars on themselves.
   const requestedId = searchParams.get(DRAWN_BASELINE_PARAM);
   useEffect(() => {
-    if (requestedId) setBarsVisible(true);
-  }, [requestedId, setBarsVisible]);
+    if (!projectId || !requestedId) return;
+    if (isFirstArrival(`${projectId}:${requestedId}`)) setBarsVisible(true);
+  }, [projectId, requestedId, setBarsVisible]);
   const showActive = useCallback(
     () => setSearchParam(setSearchParams, DRAWN_BASELINE_PARAM, null),
     [setSearchParams],

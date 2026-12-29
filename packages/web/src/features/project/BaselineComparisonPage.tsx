@@ -12,6 +12,7 @@ import { DRAWN_BASELINE_PARAM, useBaselines, type ApiBaseline } from '@/hooks/us
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { useProjectId } from '@/hooks/useProjectId';
+import { showBaselineBarsPref } from '@/hooks/useScheduleChartPrefs';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
@@ -229,8 +230,10 @@ export function BaselineComparisonPage() {
               {!phone && (
                 <Link
                   className={`inline-flex min-h-11 items-center ${LINK}`}
-                  // Named even when active: the parameter is what turns the bars on.
+                  // Named even when active, so the Schedule draws this one.
                   to={`/projects/${projectId}/schedule?${DRAWN_BASELINE_PARAM}=${first.from_baseline.id}`}
+                  // Following the link is a choice to see it, even a second time.
+                  onClick={showBaselineBarsPref}
                 >
                   Show {first.from_baseline.name} on the Gantt
                 </Link>

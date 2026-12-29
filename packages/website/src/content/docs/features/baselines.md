@@ -349,7 +349,9 @@ moved away from the plan, so you can see which work moved across the whole sched
 In **Actions → Baselines…**, any project member can choose **Show on Gantt** on a baseline.
 This changes only the view. It does not activate the baseline, and project health is still
 measured against the active one. If you had turned baseline bars off, choosing a baseline turns
-them back on, as does following **Show … on the Gantt** from the comparison page.
+them back on, as does following **Show … on the Gantt** from the comparison page, or opening a
+shared link to a baseline for the first time in a browser tab. Reloading the page or going back
+leaves them off.
 
 While another baseline is drawn, a label at the bottom right of the chart reads, for example,
 **Showing Baseline 1 · health uses Baseline 2**, and the legend marks it **(not active)**.

@@ -151,6 +151,21 @@ function loadPrefs(): ScheduleChartPrefs {
 }
 
 /**
+ * Turn the saved "Baseline bars" preference on from outside the Schedule, for a
+ * link that asks to see a baseline there. The Schedule reads it when it mounts.
+ */
+export function showBaselineBarsPref(): void {
+  try {
+    localStorage.setItem(
+      CHART_PREFS_KEY,
+      JSON.stringify({ ...loadPrefs(), baselineBarsVisible: true }),
+    );
+  } catch {
+    // quota exceeded or private mode — silently ignore
+  }
+}
+
+/**
  * How many chart elements are hidden for a given view — feeds the Display badge.
  *
  * `hasSprintBands` is whether the project has any sprint window to draw at all;

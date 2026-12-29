@@ -283,9 +283,10 @@ horizontal scroll.
   active baseline", removes the parameter; with no active baseline it reads "Hide baseline". The
   legend entry becomes **Baseline 1 (not active)** and the Display menu item **Baseline bars:
   Baseline 1**. With the active baseline drawn, chip and labels stay as they are today.
-- **Choosing turns the bars on.** Picking a baseline in the manager, or arriving with
-  `?baseline=` (the comparison page's link always carries it), switches a saved "Baseline bars: off"
-  back on. It does so once per choice, so the toggle still turns them off afterwards.
+- **Choosing turns the bars on.** Picking a baseline in the manager or following the comparison
+  page's link (both, including the same baseline again), or first arriving in a browser tab by a
+  shared `?baseline=` URL, switches a saved "Baseline bars: off" back on. A reload or Back does
+  not, so the toggle stays off once used.
 - **Placement.** The chip has its own container at the bottom right of the canvas, so it never
   covers the date tiers; it truncates (full text in `title`), adds no chrome row, and the v1 floating
   legend sits above it.
