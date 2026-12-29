@@ -822,6 +822,33 @@ def _create_with_key(serializer: Any, validated_data: dict[str, Any]) -> Any:
     return instance
 
 
+def _reload_under_lock(
+    serializer: Any, instance: Any, validated_data: dict[str, Any], *, no_key: bool = False
+) -> None:
+    """Lock ``instance``'s row, reload every column, and re-check the edit against it.
+
+    ``ModelSerializer.update`` saves every column as the instance holds it, and the
+    instance was loaded without a lock. Without this a request writes its stale
+    values back over a concurrent edit to a *different* field. Reloading rather than
+    narrowing ``update_fields`` also keeps the history row equal to the committed
+    row, which the field-level merge (ADR-0217) diffs.
+
+    Validation ran against the stale row, so the gates that compare a value with the
+    stored one run again: an "unchanged" value may now be a change. Must run inside
+    a transaction that also holds the save.
+    """
+    model = type(instance)
+    instance.refresh_from_db(from_queryset=model.objects.select_for_update(no_key=no_key))
+    try:
+        for field in ("program", "calendar", "methodology"):
+            check = getattr(serializer, f"validate_{field}", None)
+            if check is not None and field in validated_data:
+                check(validated_data[field])
+        serializer.validate(dict(validated_data))
+    except serializers.ValidationError as exc:
+        raise serializers.ValidationError(serializers.as_serializer_error(exc)) from exc
+
+
 def _assign_key_on_update(serializer: Any, instance: Any, validated_data: dict[str, Any]) -> None:
     """Retire the old key and record the new one before the serializer saves (ADR-1237 §3).
 
@@ -1523,19 +1550,22 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         A change to ``health`` also stamps or clears the report's age here, so no
         client can file a report that looks fresher or older than it is (ADR-1464).
         """
-        from trueppm_api.apps.projects.share_services import (
-            erase_shared_cost,
-            lock_share_cost_setting,
-        )
+        from trueppm_api.apps.projects.share_services import erase_shared_cost
+        from trueppm_api.apps.sync.conflict import check_field_conflict
 
-        _assign_key_on_update(self, instance, validated_data)
-        validated_data.update(health_report_changes(instance, validated_data, now=timezone.now()))
         # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
         # this only makes the lock, the save and the erase one for any other caller.
         with transaction.atomic(savepoint=False):
-            # The save writes every column, so an edit that does not name the setting must
-            # carry the committed value, not the one loaded before the lock.
-            lock_share_cost_setting(instance)
+            _reload_under_lock(self, instance, validated_data)
+            # The view's conflict check ran before the lock, so a write that committed
+            # in between is only visible now.
+            request = self.context.get("request")
+            if request is not None:
+                check_field_conflict(request, self)
+            _assign_key_on_update(self, instance, validated_data)
+            validated_data.update(
+                health_report_changes(instance, validated_data, now=timezone.now())
+            )
             project = super().update(instance, validated_data)
             if validated_data.get("show_cost_on_share_links") is False:
                 # Whatever this request loaded: the setting may have been turned on, and a
@@ -3508,8 +3538,12 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
 
     def update(self, instance: Program, validated_data: dict[str, Any]) -> Program:
         """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
-        _assign_key_on_update(self, instance, validated_data)
-        return super().update(instance, validated_data)
+        with transaction.atomic(savepoint=False):
+            # ``no_key``: the lock an UPDATE takes anyway, so it does not block the
+            # inserts that reference the program.
+            _reload_under_lock(self, instance, validated_data, no_key=True)
+            _assign_key_on_update(self, instance, validated_data)
+            return super().update(instance, validated_data)
 
     def validate_iteration_label(self, value: str | None) -> str | None:
         """Strip the program override, or clear it to inherit the workspace (ADR-0116).
