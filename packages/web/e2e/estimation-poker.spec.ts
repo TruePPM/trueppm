@@ -81,8 +81,8 @@ async function setup(
   // matches last-registered). Without it, the many endpoints the SprintsView shell
   // reads but this spec does not mock (monte-carlo, notifications, workspace,
   // programs, ws/ticket, me/work, dependencies, project-resources, sprint-health,
-  // …) fall through Vite's preview proxy to a dead :8000 backend. Under parallel
-  // workers that 502 storm backs the proxy up until `page.goto` itself gets
+  // …) fall through to Vite's preview proxy and fail there (nothing answers). Under
+  // parallel workers that 502 storm backs the proxy up until `page.goto` itself gets
   // ERR_CONNECTION_REFUSED — the intermittent "sprint flickers to null / PLANNED
   // branch unmounts" instability that originally fixme'd these tests (issue 1514).
   await setupCatchAll(page);

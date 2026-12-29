@@ -87,6 +87,21 @@ with its tracking issue rather than a deleted slot.
 
 ---
 
+## Unmocked requests reach no backend
+
+The preview server that `playwright.config.ts` (and the cross-browser config)
+starts gets `API_URL=http://127.0.0.1:9` (`UNANSWERED_API_URL` in `ports.ts`), so
+an `/api` or `/ws/v1` request a spec does not mock is refused. It never reaches a
+backend on `localhost:8000`, even if your shell exports `API_URL`. The bench
+config's `BENCH_DRY_RUN=1` server does the same. The integration config and the
+real bench need a backend and still use `API_URL`.
+
+A preview server that was already running keeps the proxy target it was started
+with, because local runs reuse it (`reuseExistingServer`). Stop one you started
+before this override existed, or by hand with `npm run preview`.
+
+---
+
 ## Driving a WebSocket frame (`page.routeWebSocket`)
 
 A spec that proves a server push reaches the UI (for example

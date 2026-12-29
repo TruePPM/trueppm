@@ -102,7 +102,7 @@ async function setupCommon(page: import('@playwright/test').Page) {
   // (route-mocked specs have no refresh backend → session-expired otherwise).
   await setupAuth(page);
   // Register the catch-all FIRST so any endpoint not mocked below returns 404
-  // instead of falling through to the real backend → 401 → session-expired.
+  // instead of falling through to the preview proxy, where it fails.
   // The specific routes below win (Playwright: last-registered wins).
   await setupCatchAll(page);
 

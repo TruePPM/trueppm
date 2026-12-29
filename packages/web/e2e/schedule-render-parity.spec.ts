@@ -178,7 +178,7 @@ test.describe('Schedule milestone toolbar — +Milestone (#340)', () => {
     // pin it into the bar, which is what a planner who wants it there does.
     // `defaults to the overflow menu` below covers the unpinned state.
     await setupScheduleDisplayOptions(page, FIXTURE_PROJECT_ID, { pinMilestone: true });
-    // Stub the create task POST so the e2e doesn't hit a real backend.
+    // Stub the create task POST so it doesn't fail at the preview proxy.
     await page.route('**/api/v1/tasks/', (route) => {
       if (route.request().method() === 'POST') {
         return route.fulfill({

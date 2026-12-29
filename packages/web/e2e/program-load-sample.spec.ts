@@ -71,9 +71,9 @@ async function setup(page: Page, overrides: Record<string, unknown> = {}) {
     );
   });
   // Catch-all fallback so no shell endpoint (notifications, active sprints,
-  // presence, …) reaches a real backend, where the fixture token would 401 and
-  // raise the session-expired modal that blocks every click. Registered first,
-  // so Playwright (last-registered-wins) lets the specific routes below win.
+  // presence, …) falls through to the preview proxy, where it fails; the 404
+  // also never raises the session-expired modal that blocks every click.
+  // Registered first, so Playwright (last-registered-wins) lets the specific routes below win.
   // Shared 404 catch-all (issue 1513): unmocked endpoints 404 loudly instead of
   // being masked by a permissive 200-list body (the #1190 flake class).
   await setupCatchAll(page);

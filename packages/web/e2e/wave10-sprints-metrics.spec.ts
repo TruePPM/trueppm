@@ -251,8 +251,8 @@ async function setupCommon(
     }),
   );
   // Sprint backlog (#229) is rendered by SprintsView and queries /tasks/ —
-  // an unmocked call falls through to the real backend and triggers an auth
-  // redirect. Stub it with an empty list since this spec is metrics-only.
+  // an unmocked call falls through to the preview proxy and fails there
+  // (nothing answers). Stub it with an empty list since this spec is metrics-only.
   await page.route(/\/api\/v1\/tasks\//, (route) =>
     route.fulfill({
       status: 200,

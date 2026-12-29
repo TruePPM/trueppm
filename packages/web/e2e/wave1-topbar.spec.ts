@@ -67,8 +67,9 @@ async function setupBase(page: import('@playwright/test').Page, statusSummary: o
 
   // Catch-all 401-guard FIRST (last-registered-wins): the project shell + ⌘K
   // palette read endpoints this spec does not mock (notifications, ws ticket,
-  // calendars, …) which would otherwise fall through to the real backend and
-  // 401 into the session-expired modal mid-test (issue 1572 / #1190 class).
+  // calendars, …) which would otherwise fall through to the preview proxy and
+  // fail there; the 404 also avoids the 401 → session-expired modal (issue 1572 /
+  // #1190 class).
   await setupCatchAll(page);
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill({

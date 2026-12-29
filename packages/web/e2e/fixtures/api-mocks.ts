@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { installSchemaGuard } from './schema-guard';
 
 /**
- * Shared Playwright API mocks — kills `ECONNREFUSED 127.0.0.1:8000` log noise
+ * Shared Playwright API mocks — kills preview-proxy `ECONNREFUSED` log noise
  * and removes ~50 lines of boilerplate per spec. See ./README.md for the
  * pattern.
  *
@@ -312,8 +312,9 @@ export const EMPTY_CHANGESET = {
 /**
  * Register a final fallthrough route that returns 404 for any /api/v1/* request
  * not matched by a more-specific handler. Without this, unmocked endpoints fall
- * through Vite's dev-mode proxy to localhost:8000 and produce ECONNREFUSED log
- * noise.
+ * through to the `vite preview` proxy, which the mocked configs point at an
+ * address nothing answers on (`UNANSWERED_API_URL`), and produce ECONNREFUSED
+ * log noise.
  *
  * Register BEFORE setupApiMocks so more-specific routes win.
  */
