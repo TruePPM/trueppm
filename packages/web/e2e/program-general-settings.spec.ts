@@ -247,6 +247,7 @@ test.describe('Program Settings → General', () => {
     // The settings shell still rendered its own scroll-spy rail (ADR-0146) — the
     // section items are buttons, not links. Scope to the settings nav region.
     const settingsNav = page.getByRole('navigation', { name: 'Settings sections' });
+    await settingsNav.getByRole('button', { name: 'Advanced' }).click();
     await expect(
       settingsNav.getByRole('button', { name: 'Risk policy', exact: true }),
     ).toBeVisible();

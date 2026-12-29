@@ -272,9 +272,13 @@ test.describe('Settings shell — rail scroll & scroll-spy reachability (#2252)'
     const scroll = page.getByTestId('settings-content-scroll');
     await expect(scroll).toBeVisible();
 
-    // Before scrolling, the last section is not the active one.
+    // Before scrolling, the last section is folded away under Advanced (#3718).
     const lifecycle = page.getByRole('button', { name: 'Lifecycle' });
-    await expect(lifecycle).not.toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('button', { name: 'Advanced' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(lifecycle).toHaveCount(0);
 
     // Drive the content scroll container to its bottom.
     await scroll.evaluate((el) => {
@@ -298,6 +302,7 @@ test.describe('Settings shell — rail scroll & scroll-spy reachability (#2252)'
 
       const nav = page.getByRole('navigation', { name: 'Settings sections' });
       await expect(nav).toBeVisible();
+      await nav.getByRole('button', { name: 'Advanced' }).click();
 
       const { canScroll, minHeight, overflowY } = await nav.evaluate((el) => ({
         canScroll: el.scrollHeight > el.clientHeight,
@@ -317,6 +322,44 @@ test.describe('Settings shell — rail scroll & scroll-spy reachability (#2252)'
     });
   });
 });
+
+// #3718: the rail opens with a short Common list; everything else is one control away.
+for (const shellV2 of [false, true]) {
+  test(`Common / Advanced rail, ${shellV2 ? 'new' : 'current'} shell`, async ({ page }) => {
+    await setup(page);
+    await page.addInitScript((on) => {
+      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: on }));
+    }, shellV2);
+    await page.goto(`/projects/${PROJECT_ID}/settings/general`);
+
+    const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    const advanced = nav.getByRole('button', { name: /^Advanced/ });
+    await expect(nav.getByRole('button', { name: 'Working calendars' })).toBeVisible();
+    await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav.getByRole('button', { name: 'Baselines' })).toHaveCount(0);
+
+    // Keyboard: open it, Tab into the first advanced row, and go there.
+    await advanced.focus();
+    await page.keyboard.press('Enter');
+    await expect(advanced).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await expect(nav.getByRole('button', { name: 'Budget' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#budget$/);
+    await expect(nav.getByRole('button', { name: 'Budget' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    // An old route into an advanced section still lands, with its row showing.
+    await page.goto(`/projects/${PROJECT_ID}/settings/baselines`);
+    await expect(page).toHaveURL(/\/settings#baselines$/);
+    await expect(nav.getByRole('button', { name: 'Baselines' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+}
 
 test.describe('Settings shell — mobile responsive collapse (#539)', () => {
   test.use({ viewport: { width: 375, height: 812 } });

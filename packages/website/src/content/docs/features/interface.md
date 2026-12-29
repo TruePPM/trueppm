@@ -211,6 +211,26 @@ host of a particular email provider) or only to some roles (the project budget
 fields).
 :::
 
+### Common and Advanced settings
+
+:::note[Ships in 0.5]
+The settings navigation will open with a short **Common** list and put everything else
+behind one **Advanced** control:
+
+| Scope | Common |
+|---|---|
+| Workspace | General, Members, Methodology defaults, Working calendar, Email & SMTP |
+| Program | General, Projects, Access, Working calendar |
+| Project | General, Access, How this team works, Team, Working calendars, Labels |
+
+(**Team** appears on agile and hybrid projects only.) Nothing will be removed: every section
+stays on the page, below the common ones, and every existing link will still work. Advanced
+opens by itself when you scroll, search or follow a link into one of its sections. If you
+close it while you are in one, it names the section you are in. The filter box searches both
+lists. On a phone, the **Jump to section** menu lists every section, with the advanced ones
+under headings that start with "Advanced".
+:::
+
 ## The methodology-adaptive context bar
 
 The health cluster is a single bordered unit whose three segments adapt to the

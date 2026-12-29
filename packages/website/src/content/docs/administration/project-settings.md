@@ -51,6 +51,11 @@ or workspace, which you can override per setting whenever you choose.
 With the new shell turned on (`?ff=shell_v2`), settings keeps every page and every setting it has today and changes how they look and behave. The scope switch at the top of the settings navigation gains a **Personal** segment beside Workspace, Program and Project. Form rows keep a 240px label column with a hint and cap the control at 420px, and toggles write their state in words ("Enabled"). A **save bar** appears only while something is unsaved and names the sections that changed; **Cmd/Ctrl+S** saves, and leaving with unsaved changes asks first. In the current release these pages use the existing settings layout.
 :::
 
+:::note[Ships in 0.5]
+In either shell, the settings navigation will show a short **Common** list and fold the rest
+under **Advanced**. See [Common and Advanced settings](/features/interface/#common-and-advanced-settings).
+:::
+
 On **Lifecycle**, archiving a project under the new shell asks you to type the project code first and says what archiving does, keeping the existing danger treatment.
 
 ## General

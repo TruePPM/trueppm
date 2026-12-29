@@ -37,6 +37,7 @@ import { settingsDocsSlug } from './settingsDocs';
 import { docsUrl } from '../../lib/docsUrl';
 import { formatRelative } from '../../lib/formatRelative';
 import { useFeatureFlag } from '../../lib/featureFlags';
+import { ChevronRightIcon } from '../../components/Icons';
 import { FOCUS_RING, PAGE_BUTTON } from '../../components/page2/classes';
 
 /**
@@ -90,6 +91,12 @@ export interface SettingsNavItem {
 
 export interface SettingsNavGroup {
   label: string;
+  /**
+   * `advanced` groups are folded behind the rail's one "Advanced" control. They must
+   * come after every untiered group, and the page must render its sections in this same
+   * order: the scroll-spy resolves the active row by walking the ids in rail order.
+   */
+  tier?: 'advanced';
   items: SettingsNavItem[];
 }
 
@@ -367,17 +374,19 @@ export function SettingsShell({
   // whose `to` matches the current pathname instead, or an off-route shell
   // (`/settings/trash`, `/settings/health`) shows no "you are here" cue at all.
   // Longest prefix wins so `/settings/health/retention` activates Retention, not
-  // its `/settings/health` prefix; hash deep-links (`/settings#general`) are
-  // excluded — they point at a different page, not this pathname.
+  // its `/settings/health` prefix. An off-route shell links its rows as
+  // `/settings#trash`; that row is the current one on `/settings/trash`.
   const activeRouteTo = useMemo(() => {
-    const routeTos = navGroups
+    const matches = navGroups
       .flatMap((g) => g.items)
       .map((i) => i.to)
-      .filter((to): to is string => !!to && to.startsWith('/') && !to.includes('#'));
-    const matches = routeTos.filter((to) => pathname === to || pathname.startsWith(`${to}/`));
+      .filter((to): to is string => !!to && to.startsWith('/'))
+      // `/settings#trash` is the link; `/settings/trash` is the page it stands for.
+      .map((to) => ({ to, route: to.replace('#', '/') }))
+      .filter(({ route }) => pathname === route || pathname.startsWith(`${route}/`));
     // Longest match wins. Sorted on a copy — `.sort()` mutates in place (S4043).
-    const byLengthDesc = [...matches].sort((a, b) => b.length - a.length);
-    return byLengthDesc[0] ?? null;
+    const byLengthDesc = [...matches].sort((a, b) => b.route.length - a.route.length);
+    return byLengthDesc[0]?.to ?? null;
   }, [navGroups, pathname]);
 
   // Id of the active route-link item, so the mobile "Jump to section" <select>
@@ -640,6 +649,28 @@ export function SettingsShell({
 
   const railFilterHasMatches = filteredNavGroups.length > 0;
 
+  // The Advanced tier. Closed until asked for, and opened whenever the reader arrives in
+  // it by any route (deep link, scroll, ⌘K), so the current row is never folded away by
+  // default. It is not closed again on the way out: that would unmount a row that may
+  // hold focus. While filtering there are no tiers, so a match is never hidden.
+  const isFiltering = trimmedRailFilter !== '';
+  const commonGroups = isFiltering
+    ? filteredNavGroups
+    : navGroups.filter((g) => g.tier !== 'advanced');
+  const advancedGroups = isFiltering ? [] : navGroups.filter((g) => g.tier === 'advanced');
+  const currentItemId = activeRouteTo == null ? activeId : activeRouteId;
+  const currentAdvancedItem = advancedGroups
+    .flatMap((g) => g.items)
+    .find((i) => i.id === currentItemId);
+  const isInAdvanced = navGroups.some(
+    (g) => g.tier === 'advanced' && g.items.some((i) => i.id === currentItemId),
+  );
+  const [advancedOpen, setAdvancedOpen] = useState(isInAdvanced);
+  useEffect(() => {
+    if (isInAdvanced) setAdvancedOpen(true);
+  }, [isInAdvanced]);
+  const advancedListId = useId();
+
   // Enter in the filter jumps to the first match. Inline sections scroll and the
   // filter clears (rail restored for the next hop); a route-departure just
   // navigates. No match → no-op.
@@ -657,6 +688,153 @@ export function SettingsShell({
       railFilterInputRef.current?.focus();
     }
   }, [filteredNavGroups, activateItem, goToField, fieldMatches, trimmedRailFilter]);
+
+  // `GroupHeading` drops a level inside the Advanced tier, whose own title is the h2.
+  const renderNavGroup = (group: SettingsNavGroup, GroupHeading: 'h2' | 'h3') => {
+    // A group whose every item is a route-departure tool page (System
+    // health, Observability, Retention & purge, Trash — `external: true`)
+    // is NOT part of the consolidated page's scroll-spy flow: clicking one
+    // navigates away. Styled like the config groups above it, the rail
+    // reads top-to-bottom as one scroll flow, so users try to scroll down
+    // to it, never reach it (the last inline section is Danger), then
+    // resort to clicking — which breaks the single-page feel (#2291). Set
+    // it off with a top divider + an "Opens a separate page" caption so it
+    // reads as a distinct "tool pages you open" cluster, reinforcing the
+    // route-departure intent of ADR-0146/#2252 (which this does NOT
+    // reverse). Inferred from `external` (not `to`): on the off-route tool
+    // shells the config items also carry a `/settings#slug` `to`, but they
+    // are scroll anchors, not departures — only `external` marks a tool.
+    const isToolGroup = group.items.length > 0 && group.items.every((i) => i.external);
+    const captionId = isToolGroup ? `${railCaptionIdBase}-${group.label}` : undefined;
+    return (
+      <div
+        key={group.label}
+        className={isToolGroup ? 'mb-2 mt-2 pt-2 border-t border-neutral-border' : 'mb-2'}
+      >
+        <GroupHeading
+          className={`px-2 pt-1.5 ${isToolGroup ? 'pb-0' : 'pb-1.5'} text-xs font-semibold tracking-[.08em] uppercase text-neutral-text-secondary`}
+        >
+          {group.label}
+        </GroupHeading>
+        {isToolGroup && (
+          // Settings density (rule 118) permits text-[11px]; text-secondary
+          // clears WCAG 1.4.3 on the raised rail surface. This visible caption
+          // carries the "these navigate away" context that the per-item ↗ (an
+          // aria-hidden decoration) does not expose to screen readers.
+          <p
+            id={captionId}
+            className="px-2 pb-1.5 text-[11px] font-normal text-neutral-text-secondary"
+          >
+            Opens a separate page
+          </p>
+        )}
+        {group.items.map((item) => {
+          const isInline = !item.to;
+          // Inline sections track the scroll-spy; route links track the URL.
+          // On a route-link page the scroll-spy sections aren't mounted (yet
+          // `activeId` still seeds to the first section id), so suppress the
+          // inline highlight there — only the matching route item is active.
+          const isActive = isInline
+            ? activeRouteTo == null && activeId === item.id
+            : item.to === activeRouteTo;
+          const className = [
+            'w-full flex items-center gap-2 px-2.5 py-[7px] rounded-control text-[13px] text-left transition-colors',
+            // a11y rule 214: standalone shell-chrome controls (rail items,
+            // save-bar, scope switcher, copy-link) use focus: not focus-visible:
+            // so a pointer click still paints a ring in Firefox/desktop Safari
+            // (WCAG 2.4.7). The mobile <select> jump-to-section and the heading
+            // scroll-target below keep focus-visible: (form field / a11y target).
+            'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
+            isActive
+              ? 'font-semibold text-neutral-text-primary bg-neutral-surface-sunken -ml-0.5 pl-[9px] border-l-2 border-brand-primary'
+              : 'text-neutral-text-secondary hover:text-neutral-text-primary',
+          ].join(' ');
+          const fields = fieldMatches(item.id);
+          const itemButton = (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={isActive ? (isInline ? 'true' : 'page') : undefined}
+              // Tool-page buttons point at the group's "Opens a separate page"
+              // caption so AT announces the route-departure context on direct
+              // focus, not only when reading the rail top-to-bottom (#2291).
+              aria-describedby={captionId}
+              onClick={() => {
+                if (item.to) {
+                  if (guardedNavigate(item.to)) return;
+                  void navigate(item.to);
+                } else {
+                  handleSectionNav(item.id);
+                }
+              }}
+              className={className}
+            >
+              <span
+                className={isActive ? 'text-brand-primary' : 'text-neutral-text-disabled'}
+                aria-hidden="true"
+              >
+                {item.icon}
+              </span>
+              {item.label}
+              {/* Only on filter results (#2326): the unfiltered rail is
+                browsed by position, a search result is chosen blind. Real
+                text, so it is part of the button's accessible name. */}
+              {item.readOnly && trimmedRailFilter && (
+                <span className="tppm-mono ml-auto shrink-0 rounded-chip border border-neutral-border px-1.5 text-xs font-normal text-neutral-text-secondary">
+                  {READ_ONLY_BADGE}
+                </span>
+              )}
+              {/* Route-departure tool page (#2252): a trailing ↗ signals
+                "opens a separate page" so these items don't read as
+                scroll-spy sections. aria-hidden — the label carries the
+                accessible name (rule 6). */}
+              {item.external && (
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                  // The ↗ is the sole visual "opens a separate page" signifier
+                  // (#2252), so it must clear WCAG 1.4.11 3:1 — text-secondary,
+                  // not text-disabled, which fails on the active item's sunken
+                  // background (rule 87).
+                  className="ml-auto shrink-0 text-neutral-text-secondary"
+                >
+                  <path
+                    d="M6 3.5h6.5V10 M12.5 3.5L4 12"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </svg>
+              )}
+            </button>
+          );
+          if (fields.length === 0) return itemButton;
+          return (
+            <Fragment key={item.id}>
+              {itemButton}
+              <ul aria-label={`Matching settings in ${item.label}`}>
+                {fields.map((field) => (
+                  <li key={field.label}>
+                    <button
+                      type="button"
+                      onClick={() => goToField(item, field)}
+                      className="w-full rounded-control py-1 pl-9 pr-2.5 text-left text-xs text-neutral-text-secondary hover:text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                    >
+                      {field.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <div className="flex h-full min-h-0">
@@ -775,151 +953,35 @@ export function SettingsShell({
                 No settings match “{railFilter.trim()}”
               </p>
             )}
-            {filteredNavGroups.map((group, groupIdx) => {
-              // A group whose every item is a route-departure tool page (System
-              // health, Observability, Retention & purge, Trash — `external: true`)
-              // is NOT part of the consolidated page's scroll-spy flow: clicking one
-              // navigates away. Styled like the config groups above it, the rail
-              // reads top-to-bottom as one scroll flow, so users try to scroll down
-              // to it, never reach it (the last inline section is Danger), then
-              // resort to clicking — which breaks the single-page feel (#2291). Set
-              // it off with a top divider + an "Opens a separate page" caption so it
-              // reads as a distinct "tool pages you open" cluster, reinforcing the
-              // route-departure intent of ADR-0146/#2252 (which this does NOT
-              // reverse). Inferred from `external` (not `to`): on the off-route tool
-              // shells the config items also carry a `/settings#slug` `to`, but they
-              // are scroll anchors, not departures — only `external` marks a tool.
-              const isToolGroup = group.items.length > 0 && group.items.every((i) => i.external);
-              const captionId = isToolGroup ? `${railCaptionIdBase}-${groupIdx}` : undefined;
-              return (
-                <div
-                  key={group.label}
-                  className={isToolGroup ? 'mb-2 mt-2 pt-2 border-t border-neutral-border' : 'mb-2'}
-                >
-                  <h2
-                    className={`px-2 pt-1.5 ${isToolGroup ? 'pb-0' : 'pb-1.5'} text-xs font-semibold tracking-[.08em] uppercase text-neutral-text-secondary`}
+            {commonGroups.map((group) => renderNavGroup(group, 'h2'))}
+            {advancedGroups.length > 0 && (
+              <div className="mt-2 border-t border-neutral-border pt-2">
+                <h2>
+                  <button
+                    type="button"
+                    aria-expanded={advancedOpen}
+                    aria-controls={advancedListId}
+                    onClick={() => setAdvancedOpen((open) => !open)}
+                    className="flex w-full items-center gap-2 rounded-control px-2 py-[7px] text-left text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
                   >
-                    {group.label}
-                  </h2>
-                  {isToolGroup && (
-                    // Settings density (rule 118) permits text-[11px]; text-secondary
-                    // clears WCAG 1.4.3 on the raised rail surface. This visible caption
-                    // carries the "these navigate away" context that the per-item ↗ (an
-                    // aria-hidden decoration) does not expose to screen readers.
-                    <p
-                      id={captionId}
-                      className="px-2 pb-1.5 text-[11px] font-normal text-neutral-text-secondary"
-                    >
-                      Opens a separate page
-                    </p>
-                  )}
-                  {group.items.map((item) => {
-                    const isInline = !item.to;
-                    // Inline sections track the scroll-spy; route links track the URL.
-                    // On a route-link page the scroll-spy sections aren't mounted (yet
-                    // `activeId` still seeds to the first section id), so suppress the
-                    // inline highlight there — only the matching route item is active.
-                    const isActive = isInline
-                      ? activeRouteTo == null && activeId === item.id
-                      : item.to === activeRouteTo;
-                    const className = [
-                      'w-full flex items-center gap-2 px-2.5 py-[7px] rounded-control text-[13px] text-left transition-colors',
-                      // a11y rule 214: standalone shell-chrome controls (rail items,
-                      // save-bar, scope switcher, copy-link) use focus: not focus-visible:
-                      // so a pointer click still paints a ring in Firefox/desktop Safari
-                      // (WCAG 2.4.7). The mobile <select> jump-to-section and the heading
-                      // scroll-target below keep focus-visible: (form field / a11y target).
-                      'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
-                      isActive
-                        ? 'font-semibold text-neutral-text-primary bg-neutral-surface-sunken -ml-0.5 pl-[9px] border-l-2 border-brand-primary'
-                        : 'text-neutral-text-secondary hover:text-neutral-text-primary',
-                    ].join(' ');
-                    const fields = fieldMatches(item.id);
-                    const itemButton = (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-current={isActive ? (isInline ? 'true' : 'page') : undefined}
-                        // Tool-page buttons point at the group's "Opens a separate page"
-                        // caption so AT announces the route-departure context on direct
-                        // focus, not only when reading the rail top-to-bottom (#2291).
-                        aria-describedby={captionId}
-                        onClick={() => {
-                          if (item.to) {
-                            if (guardedNavigate(item.to)) return;
-                            void navigate(item.to);
-                          } else {
-                            handleSectionNav(item.id);
-                          }
-                        }}
-                        className={className}
-                      >
-                        <span
-                          className={isActive ? 'text-brand-primary' : 'text-neutral-text-disabled'}
-                          aria-hidden="true"
-                        >
-                          {item.icon}
-                        </span>
-                        {item.label}
-                        {/* Only on filter results (#2326): the unfiltered rail is
-                        browsed by position, a search result is chosen blind. Real
-                        text, so it is part of the button's accessible name. */}
-                        {item.readOnly && trimmedRailFilter && (
-                          <span className="tppm-mono ml-auto shrink-0 rounded-chip border border-neutral-border px-1.5 text-xs font-normal text-neutral-text-secondary">
-                            {READ_ONLY_BADGE}
-                          </span>
-                        )}
-                        {/* Route-departure tool page (#2252): a trailing ↗ signals
-                        "opens a separate page" so these items don't read as
-                        scroll-spy sections. aria-hidden — the label carries the
-                        accessible name (rule 6). */}
-                        {item.external && (
-                          <svg
-                            width="11"
-                            height="11"
-                            viewBox="0 0 16 16"
-                            aria-hidden="true"
-                            // The ↗ is the sole visual "opens a separate page" signifier
-                            // (#2252), so it must clear WCAG 1.4.11 3:1 — text-secondary,
-                            // not text-disabled, which fails on the active item's sunken
-                            // background (rule 87).
-                            className="ml-auto shrink-0 text-neutral-text-secondary"
-                          >
-                            <path
-                              d="M6 3.5h6.5V10 M12.5 3.5L4 12"
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              fill="none"
-                            />
-                          </svg>
-                        )}
-                      </button>
-                    );
-                    if (fields.length === 0) return itemButton;
-                    return (
-                      <Fragment key={item.id}>
-                        {itemButton}
-                        <ul aria-label={`Matching settings in ${item.label}`}>
-                          {fields.map((field) => (
-                            <li key={field.label}>
-                              <button
-                                type="button"
-                                onClick={() => goToField(item, field)}
-                                className="w-full rounded-control py-1 pl-9 pr-2.5 text-left text-xs text-neutral-text-secondary hover:text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
-                              >
-                                {field.label}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </Fragment>
-                    );
-                  })}
+                    <ChevronRightIcon
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 shrink-0 motion-safe:transition-transform ${advancedOpen ? 'rotate-90' : ''}`}
+                    />
+                    Advanced
+                    {/* Folding the tier must not hide where the reader is. */}
+                    {!advancedOpen && currentAdvancedItem && (
+                      <span className="ml-auto truncate text-xs font-normal text-neutral-text-secondary">
+                        Current: {currentAdvancedItem.label}
+                      </span>
+                    )}
+                  </button>
+                </h2>
+                <div id={advancedListId} hidden={!advancedOpen}>
+                  {advancedOpen && advancedGroups.map((group) => renderNavGroup(group, 'h3'))}
                 </div>
-              );
-            })}
+              </div>
+            )}
           </nav>
         </aside>
       )}
@@ -988,7 +1050,10 @@ export function SettingsShell({
               className="w-full min-h-[44px] rounded-control border border-neutral-border bg-neutral-surface px-3 text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
               {navGroups.map((group) => (
-                <optgroup key={group.label} label={group.label}>
+                <optgroup
+                  key={group.label}
+                  label={group.tier === 'advanced' ? `Advanced: ${group.label}` : group.label}
+                >
                   {group.items.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.label}
@@ -1386,9 +1451,7 @@ function dirtySummary(key: string): string {
     .map((id) => (id === DEFAULT_SECTION_KEY ? 'this page' : sectionTitle(id)));
   if (titles.length === 0) return 'You have unsaved changes';
   const list =
-    titles.length === 1
-      ? titles[0]
-      : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`;
+    titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`;
   return `Unsaved changes in ${list}`;
 }
 

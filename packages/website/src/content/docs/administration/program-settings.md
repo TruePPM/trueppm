@@ -22,7 +22,9 @@ Every program has a **Settings** area at `/programs/:programId/settings` — one
 scrolling page (ADR-0146) whose sections you can jump to from the settings nav:
 General, Projects, Access, External stakeholders, Rollup KPIs, Cadence, Working
 calendar, Risk policy, Attachments, Integrations, and Lifecycle (shown in the
-settings rail as **Archive / Close**).
+settings rail as **Archive / Close**). From 0.5 the nav will list General, Projects, Access
+and Working calendar first and fold the rest under
+[Advanced](/features/interface/#common-and-advanced-settings).
 
 Fields carrying jargon, a policy choice, or an inheritance cascade also carry a
 circled **ⓘ** contextual-help affordance that explains the setting and deep-links to

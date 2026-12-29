@@ -64,6 +64,10 @@ export function useScrollSpy({ sectionIds, scrollRef, offset = 96 }: UseScrollSp
     if (clickLockRef.current != null) return;
     const container = scrollRef.current;
     if (!container) return;
+    // Nothing to scroll (a short rail, or a page still loading its sections) means no
+    // position to read: keep the first or last-clicked section. Measured, every section
+    // would sit at the bottom and the last one would win.
+    if (container.scrollHeight <= container.clientHeight) return;
     const lineY = container.getBoundingClientRect().top + offset;
     const tops: Record<string, number> = {};
     for (const id of sectionIds) {

@@ -148,6 +148,9 @@ test.describe('Project Diagnostics: schedule export for a bug report', () => {
     await setup(page, null, { workspace_role: 300, can_access_admin_settings: true });
     await page.goto(`/projects/${PROJECT_ID}/settings`);
     await expect(page.getByRole('button', { name: 'General' })).toBeVisible();
+    const rail = page.getByRole('navigation', { name: 'Settings sections' });
+    await rail.getByRole('button', { name: 'Advanced' }).click();
+    await expect(rail.getByRole('button', { name: 'Baselines' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Diagnostics' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Download schedule file' })).toHaveCount(0);
   });

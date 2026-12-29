@@ -221,20 +221,28 @@ export function ProjectSettingsPage() {
       <SettingsSection id="access">
         <ProjectAccessPage />
       </SettingsSection>
-      <SettingsSection id="budget">
-        <ProjectBudgetPage />
-      </SettingsSection>
       <SettingsSection id={TEAM_WORKFLOW_SECTION_ID}>
         <ProjectTeamWorkflowPage />
       </SettingsSection>
-
-      {/* Beside Methodology on purpose: a template *is* a methodology decision
-          made concrete, and the publish act belongs where the evidence is —
-          in the project whose shape is being claimed as reusable (#2909). */}
+      {showTeamTab && (
+        <SettingsSection id="team">
+          <ProjectTeamPage />
+        </SettingsSection>
+      )}
+      <SettingsSection id="calendars">
+        <ProjectCalendarsPage />
+      </SettingsSection>
+      <SettingsSection id="labels">
+        <ProjectLabelsPage />
+      </SettingsSection>
+      <SettingsSection id="budget">
+        <ProjectBudgetPage />
+      </SettingsSection>
+      {/* The publish act belongs where the evidence is: in the project whose shape
+          is being claimed as reusable (#2909). */}
       <SettingsSection id="templates">
         <ProjectTemplatesPage />
       </SettingsSection>
-
       {/* Immediately after Templates, and unconditional — no role gate, no
           methodology gate. This is the section a team reads to see what is said
           about them, so anything that could hide it from a Viewer would recreate
@@ -242,29 +250,14 @@ export function ProjectSettingsPage() {
       <SettingsSection id="template-divergence">
         <ProjectTemplateDivergencePage />
       </SettingsSection>
-      {showTeamTab && (
-        <SettingsSection id="team">
-          <ProjectTeamPage />
-        </SettingsSection>
-      )}
       <SettingsSection id="effective-configuration">
         <ProjectEffectiveConfigurationPage linkToOwners showsTeamFields={showTeamTab} />
-      </SettingsSection>
-      <SettingsSection id="labels">
-        <ProjectLabelsPage />
-      </SettingsSection>
-      <SettingsSection id="calendars">
-        <ProjectCalendarsPage />
       </SettingsSection>
       {showTeamTab && (
         <SettingsSection id="signal-privacy">
           <ProjectSignalPrivacyPage />
         </SettingsSection>
       )}
-      <SettingsSection id="agents">
-        <ProjectAgentsPage />
-      </SettingsSection>
-
       <SettingsSection id="baselines">
         <ProjectBaselinesPage />
       </SettingsSection>
@@ -276,6 +269,9 @@ export function ProjectSettingsPage() {
       </SettingsSection>
       <SettingsSection id="sharing">
         <ProjectSharingPage />
+      </SettingsSection>
+      <SettingsSection id="agents">
+        <ProjectAgentsPage />
       </SettingsSection>
       <SettingsSection id="integrations">
         <ProjectIntegrationsPage />

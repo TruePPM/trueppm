@@ -79,6 +79,15 @@ export function WorkspaceSettingsPage() {
       <SettingsSection id="members">
         <WorkspaceMembersPage />
       </SettingsSection>
+      <SettingsSection id="methodology">
+        <WorkspaceMethodologyPage />
+      </SettingsSection>
+      <SettingsSection id="calendar">
+        <WorkspaceCalendarPage />
+      </SettingsSection>
+      <SettingsSection id="email">
+        <WorkspaceEmailPage />
+      </SettingsSection>
       <SettingsSection id="groups">
         <WorkspaceGroupsPage />
       </SettingsSection>
@@ -94,23 +103,14 @@ export function WorkspaceSettingsPage() {
       <SettingsSection id="areas">
         <WorkspaceAreasPage />
       </SettingsSection>
-      <SettingsSection id="methodology">
-        <WorkspaceMethodologyPage />
-      </SettingsSection>
       <SettingsSection id="schedule">
         <WorkspaceSchedulePage />
-      </SettingsSection>
-      <SettingsSection id="calendar">
-        <WorkspaceCalendarPage />
       </SettingsSection>
       <SettingsSection id="programs">
         <WorkspaceProgramsPage />
       </SettingsSection>
       <SettingsSection id="attachments">
         <WorkspaceAttachmentsPage />
-      </SettingsSection>
-      <SettingsSection id="email">
-        <WorkspaceEmailPage />
       </SettingsSection>
       <SettingsSection id="danger">
         <WorkspaceDangerPage />

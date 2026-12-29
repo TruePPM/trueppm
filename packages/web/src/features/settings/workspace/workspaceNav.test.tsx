@@ -17,22 +17,22 @@ describe('buildWorkspaceNavGroups (#2013 — one source of truth, no drift)', ()
     // The off-route Trash / System Health shells used to hand-copy NAV_GROUPS and
     // dropped `sso` plus most of Delivery; both modes must now be complete.
     // Danger sits before the System group, which stays LAST so the scroll order
-    // reads Organization → Delivery → Danger → System (#2298). Every item — System
+    // reads Common → Organization → Delivery → Danger → System (#2298). Every item — System
     // included — is now a scroll anchor, not a route departure.
     const expected = [
       'general',
       'members',
+      'methodology',
+      'calendar',
+      'email',
       'groups',
       'roles',
       'sso',
       'agents',
       'areas',
-      'methodology',
       'schedule',
-      'calendar',
       'programs',
       'attachments',
-      'email',
       'danger',
       'health',
       'rate-limit',

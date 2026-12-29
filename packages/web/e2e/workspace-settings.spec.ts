@@ -1942,6 +1942,7 @@ test.describe('Workspace settings — System group is part of the scroll surface
     // The rail lists the four System items as scroll-spy BUTTONS (no `to`), not
     // external route links — and the old "Opens a separate page" caption is gone.
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await nav.getByRole('button', { name: 'Advanced' }).click();
     for (const name of [
       'System health',
       'API rate limiting',
@@ -1991,7 +1992,7 @@ test.describe('Workspace settings — System group is part of the scroll surface
       .getByRole('button', {
         name: 'Trash',
       });
-    await expect(trashRail).not.toHaveAttribute('aria-current', 'true');
+    await expect(trashRail).toHaveCount(0); // folded under Advanced until reached (#3718)
 
     await scroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;

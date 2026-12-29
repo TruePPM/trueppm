@@ -225,8 +225,12 @@ export function buildProjectSettingsNav({
   canExportSchedule?: boolean;
 }): SettingsNavGroup[] {
   return [
+    // Common: what nearly every project has to decide before the team can use it (who is
+    // in, how they work, which days count), plus the one list people return to while
+    // working (labels). Everything else has a working default or is a policy, an
+    // occasional act or a report, so it sits in the Advanced tier below.
     {
-      label: 'Setup',
+      label: 'Common',
       items: [
         {
           id: 'general',
@@ -249,16 +253,6 @@ export function buildProjectSettingsNav({
           ),
         },
         {
-          id: 'budget',
-          label: 'Budget',
-          keywords: 'cost money currency actual spend bac',
-          icon: (
-            <NavIcon>
-              <BudgetIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
-        {
           // The three agile-configuration anchors collapsed into one row (#2969).
           // `keywords` carries every term the retired rows answered to — a rail
           // search for "guardrails", "statuses" or "waterfall" must still land
@@ -273,6 +267,56 @@ export function buildProjectSettingsNav({
           icon: (
             <NavIcon>
               <SprintIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+        ...(showTeamTab
+          ? [
+              {
+                id: 'team',
+                label: 'Team',
+                keywords: 'members capacity roster assignees',
+                icon: (
+                  <NavIcon>
+                    <ResourcesIcon aria-hidden="true" />
+                  </NavIcon>
+                ),
+              },
+            ]
+          : []),
+        {
+          id: 'calendars',
+          label: 'Working calendars',
+          keywords: 'holidays working days hours timezone',
+          icon: (
+            <NavIcon>
+              <CalendarIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+        {
+          id: 'labels',
+          label: 'Labels',
+          keywords: 'tags colors chips categorize',
+          icon: (
+            <NavIcon>
+              <TagIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+      ],
+    },
+    {
+      label: 'Setup',
+      tier: 'advanced',
+      items: [
+        {
+          id: 'budget',
+          label: 'Budget',
+          keywords: 'cost money currency actual spend bac',
+          icon: (
+            <NavIcon>
+              <BudgetIcon aria-hidden="true" />
             </NavIcon>
           ),
         },
@@ -300,46 +344,13 @@ export function buildProjectSettingsNav({
             </NavIcon>
           ),
         },
-        ...(showTeamTab
-          ? [
-              {
-                id: 'team',
-                label: 'Team',
-                keywords: 'members capacity roster assignees',
-                icon: (
-                  <NavIcon>
-                    <ResourcesIcon aria-hidden="true" />
-                  </NavIcon>
-                ),
-              },
-            ]
-          : []),
       ],
     },
     {
       label: 'Configuration',
+      tier: 'advanced',
       items: [
         EFFECTIVE_CONFIGURATION_NAV_ITEM,
-        {
-          id: 'labels',
-          label: 'Labels',
-          keywords: 'tags colors chips categorize',
-          icon: (
-            <NavIcon>
-              <TagIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
-        {
-          id: 'calendars',
-          label: 'Working calendars',
-          keywords: 'holidays working days hours timezone',
-          icon: (
-            <NavIcon>
-              <CalendarIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
         ...(showTeamTab
           ? [
               {
@@ -429,6 +440,7 @@ export function buildProjectSettingsNav({
     },
     {
       label: 'Danger',
+      tier: 'advanced',
       items: [
         {
           id: 'lifecycle',
