@@ -71,6 +71,20 @@ const SHARED_IMPORTS = new Set(["@astrojs/starlight/components"]);
 
 class CutError extends Error {}
 
+/** UTF-16 code-unit order, so a snapshot is listed the same way in any locale. */
+function compareCodeUnits(a, b) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
+/** Version order for `X.Y` slugs, where 0.10 follows 0.9. */
+function compareSlugs(a, b) {
+  const [aMajor, aMinor] = a.split(".").map(Number);
+  const [bMajor, bMinor] = b.split(".").map(Number);
+  // A stray file name in content/versions/ is not X.Y and yields NaN.
+  return aMajor - bMajor || aMinor - bMinor || compareCodeUnits(a, b);
+}
+
 // A git hook exports GIT_DIR and friends, which override `-C` and would point the
 // self-test's `init` and `commit` at the real repository.
 const gitEnv = Object.fromEntries(
@@ -92,7 +106,7 @@ function walk(dir, base = dir) {
         ? walk(full, base)
         : [path.relative(base, full)];
     })
-    .sort();
+    .sort(compareCodeUnits);
 }
 
 /** The published path of a docs file, as Astro derives it from the file name. */
@@ -206,7 +220,8 @@ function freezePage(text, { rel, tag, slug, date, needs }) {
         path.posix.join("content/docs", slug, pageDir),
         frozen,
       );
-      return `${open}${target.startsWith(".") ? target : `./${target}`}${close}`;
+      const href = target.startsWith(".") ? target : `./${target}`;
+      return `${open}${href}${close}`;
     }
     const callout =
       /^(\s*:::\w+\[)(?:Ships|Coming|Lands) in (\d+)\.(\d+)[^\]]*(\]\s*)$/.exec(
@@ -373,7 +388,7 @@ async function check(root) {
     differences += 1;
     console.error(`VIOLATION: ${message}`);
   };
-  for (const slug of [...slugs].sort()) {
+  for (const slug of [...slugs].sort(compareSlugs)) {
     const manifest = path.join(versions, `${slug}.json`);
     if (!existsSync(manifest)) {
       report(`content/docs/${slug}/ has no content/versions/${slug}.json`);
@@ -609,6 +624,23 @@ import { SHIPPED } from "../_status.mdx";
       (await quietCheck()) === 1,
     );
     rmSync(path.join(src, "content/docs/0.3"), { recursive: true });
+    write("src/content/docs/0.9/features/x.md", "x");
+    write("src/content/docs/0.10/features/x.md", "x");
+    const reported = [];
+    const { log, error } = console;
+    console.log = () => {};
+    console.error = (message) => reported.push(message);
+    try {
+      await check(root);
+    } finally {
+      Object.assign(console, { log, error });
+    }
+    expect(
+      "--check reports versions in numeric order",
+      /docs\/0\.9\/[\s\S]*docs\/0\.10\//.test(reported.join("\n")),
+    );
+    rmSync(path.join(src, "content/docs/0.9"), { recursive: true });
+    rmSync(path.join(src, "content/docs/0.10"), { recursive: true });
 
     await rejects("a second cut is refused", "already exists", () =>
       cut(root, "v0.4.0", "0.4"),

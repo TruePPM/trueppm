@@ -71,6 +71,18 @@ describe('dryRunResult', () => {
     );
   });
 
+  it('spans the earliest to the latest start, whatever order they arrive in', () => {
+    const starts = ['2027-04-02', '2027-10-01', '2027-03-31'].map((start, i) => ({
+      task_id: `t${i}`,
+      current_start: null,
+      start,
+      finish: start,
+    }));
+    expect(dryRunResult({ ...answer, starts, finish_change: null })).toBe(
+      '3 tasks start between Mar 31 and Oct 1.',
+    );
+  });
+
   it('counts people it may not name', () => {
     expect(dryRunResult({ ...answer, over_allocated_count: 2 })).toContain(
       '2 people go over 100%.',
