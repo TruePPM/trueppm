@@ -129,8 +129,9 @@ were is not returned again.
 
 ## Conflict resolution
 
-By default a stale write resolves last-writer-wins on `server_version`: whoever saves
-last wins the whole row. For the records people most often co-edit — **task, project,
+By default a stale write resolves last-writer-wins: whoever saves last wins, and for
+most records that is the whole row (projects and programs change in 0.5, see below).
+For the records people most often co-edit — **task, project,
 and risk** — the API instead does **field-level merge** so two people editing
 *different* fields of the same record both keep their work (ADR-0217).
 
@@ -161,11 +162,13 @@ header (or a `base_version` body key) on a `PATCH`:
 }
 ```
 
-**Ships in 0.5:** a project or program `PATCH` keeps a concurrent edit to a
-*different* field even without `X-Base-Version`: the server reloads the record under a
-row lock before saving. Two edits to the same field still resolve last-writer-wins.
+**Ships in 0.5:** a project or program `PATCH` will keep a concurrent edit to a
+*different* field even without `X-Base-Version`, including the program's rollup and
+risk-policy settings: the server reloads the record under a row lock before saving. Two
+edits to the same field still resolve last-writer-wins.
 
-Omitting `X-Base-Version` preserves the legacy last-writer-wins behavior, so the change
+Omitting `X-Base-Version` preserves the legacy last-writer-wins behavior for edits to
+the same field, so the change
 is fully backward compatible. `server_value` is drawn from the record's representation
 for the requesting user, so it never exposes a field the caller cannot otherwise read.
 

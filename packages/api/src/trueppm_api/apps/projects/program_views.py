@@ -131,6 +131,7 @@ from trueppm_api.apps.projects.serializers import (
     ProjectIntegrationsSummarySerializer,
     SeedImportRequestSerializer,
     SponsorshipTransferBodySerializer,
+    relock_for_write,
 )
 from trueppm_api.apps.projects.views import (
     _ALLOCATION_ASSIGNMENT_LIMIT,
@@ -1272,8 +1273,7 @@ class ProgramViewSet(
         # A program ``methodology`` change deliberately sends no surface notice (#3292):
         # under SUGGEST each project's own NOT-NULL value wins, so no child project's
         # effective preset moves and there is nothing to announce.
-        if serializer.instance is not None:
-            self._relock_for_token(serializer.instance)
+        relock_for_write(serializer)  # first: the capture below must read the stored row
         old_calendar_id = serializer.instance.calendar_id if serializer.instance else None
         instance = serializer.save()
         if instance.calendar_id != old_calendar_id:
@@ -2825,20 +2825,6 @@ class ProgramViewSet(
         ):
             refuse_token_commitment_move(self.request, self)
 
-    def _relock_for_token(self, program: Program) -> None:
-        """Lock and re-read ``program`` before a token's write saves the whole row.
-
-        The serializers save every column, so a copy read without the lock would put
-        back the target date a person was changing and move the line for them
-        (ADR-1464). The mode is the one :func:`projects_hold_commitment` takes.
-        """
-        if isinstance(self.request.auth, ApiToken):
-            locked = Program.objects.select_for_update(no_key=True)
-            try:
-                program.refresh_from_db(from_queryset=locked)
-            except Program.DoesNotExist as exc:
-                raise Http404("No Program matches the given query.") from exc
-
     def _refuse_token_detaching_commitments(
         self, program: Program, projects: QuerySet[Project], *, named: set[str] | None = None
     ) -> None:
@@ -3052,7 +3038,7 @@ class ProgramViewSet(
                 # A concurrent restore won the row lock after the unlocked lookup
                 # above: same outcome as a double-submit, so the same 404.
                 transaction.set_rollback(True)
-                raise Http404 from None
+                raise Http404("No Program matches the given query.") from None
 
         # Program-scoped events cannot reach a client yet (#836), so the signal an
         # open tab can act on is per project: each re-attached live project's
@@ -3797,7 +3783,6 @@ class ProgramViewSet(
         if request.method == "GET":
             return Response(ProgramRollupConfigSerializer(program).data)
 
-        self._relock_for_token(program)
         serializer = ProgramRollupConfigSerializer(program, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -4297,7 +4282,6 @@ class ProgramViewSet(
         if request.method == "GET":
             return Response(ProgramRiskPolicySerializer(program).data)
 
-        self._relock_for_token(program)
         serializer = ProgramRiskPolicySerializer(program, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()

@@ -40,6 +40,7 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.seed.exporter import export_program
+from trueppm_api.apps.projects.views import ProjectViewSet
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
 
@@ -1527,3 +1528,46 @@ def test_a_token_write_that_loses_to_a_permanent_delete_is_a_404(
     resp = getattr(client, method)(url, {"name": "renamed"}, format="json")
 
     assert resp.status_code == 404, resp.data
+
+
+def _commit_before_the_write(monkeypatch: pytest.MonkeyPatch, commit: Any) -> None:
+    """Run ``commit`` after validation has read its rows, before the view writes."""
+    original = ProjectViewSet.perform_update
+
+    def perform_update(view: Any, serializer: Any) -> None:
+        commit()
+        original(view, serializer)
+
+    monkeypatch.setattr(ProjectViewSet, "perform_update", perform_update)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("filed_on", ["target program", "project"])
+def test_a_token_patch_is_refused_on_state_committed_in_the_window(
+    monkeypatch: pytest.MonkeyPatch, filed_on: str
+) -> None:
+    owner = User.objects.create_user(username="hb-window", password="pw")
+    program, project = _commitment_setup(owner)
+    client = _bearer(_token(owner))
+    if filed_on == "target program":
+        # A standalone project joins a program that is given a target date meanwhile.
+        Project.objects.filter(pk=project.pk).update(program=None)
+        Program.objects.filter(pk=program.pk).update(target_date=None)
+        body: dict[str, Any] = {"program": str(program.pk)}
+        _commit_before_the_write(
+            monkeypatch,
+            lambda: Program.objects.filter(pk=program.pk).update(target_date=COMMITMENT),
+        )
+    else:
+        # A committed standalone project is moved into a program meanwhile, so the
+        # token's "no program" has become a move out of one.
+        Project.objects.filter(pk=project.pk).update(program=None, commitment_date=COMMITMENT)
+        body = {"program": None}
+        _commit_before_the_write(
+            monkeypatch,
+            lambda: Project.objects.filter(pk=project.pk).update(program=program),
+        )
+
+    resp = client.patch(f"/api/v1/projects/{project.pk}/", body, format="json")
+
+    assert resp.status_code == 403, resp.data

@@ -17,7 +17,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, NotFound
 from trueppm_scheduler import InvalidScheduleInput, find_cycle
 
 from trueppm_api.apps.projects.task_classification_defaults import ROLLUP_BASIS_CHOICES
@@ -175,6 +175,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.apps.projects.row_identity import parse_row_uuid
+from trueppm_api.apps.projects.row_locks import lock_and_reload, lock_project_for_write
 from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
     migrate_payload,
@@ -822,31 +823,58 @@ def _create_with_key(serializer: Any, validated_data: dict[str, Any]) -> Any:
     return instance
 
 
-def _reload_under_lock(
-    serializer: Any, instance: Any, validated_data: dict[str, Any], *, no_key: bool = False
-) -> None:
-    """Lock ``instance``'s row, reload every column, and re-check the edit against it.
+def relock_for_write(serializer: Any) -> None:
+    """Lock and reload ``serializer.instance``, then re-check the edit against it.
 
-    ``ModelSerializer.update`` saves every column as the instance holds it, and the
-    instance was loaded without a lock. Without this a request writes its stale
-    values back over a concurrent edit to a *different* field. Reloading rather than
-    narrowing ``update_fields`` also keeps the history row equal to the committed
-    row, which the field-level merge (ADR-0217) diffs.
+    Call before anything reads the instance as the "before" state of the write; the
+    serializer's ``update`` calls it too, for callers with no view, and the second call
+    is a no-op. It is the one relock of a request, so an API token's commitment
+    refusal (ADR-1464) is decided on what it read. A project takes its programs' rows
+    first, then its own (:func:`lock_project_for_write`). A program row takes the lock
+    an UPDATE takes anyway (``no_key``), so it does not block the inserts that
+    reference it.
 
     Validation ran against the stale row, so the gates that compare a value with the
-    stored one run again: an "unchanged" value may now be a change. Must run inside
-    a transaction that also holds the save.
+    stored one run again: an "unchanged" value may now be a change. A row deleted
+    meanwhile is a 404.
     """
-    model = type(instance)
-    instance.refresh_from_db(from_queryset=model.objects.select_for_update(no_key=no_key))
+    if getattr(serializer, "_relocked", False):
+        return
+    instance = serializer.instance
+    validated_data = serializer.validated_data
+    # The message ``get_object()`` gives for a miss, so losing the race to a delete
+    # reads the same as arriving after it.
+    gone = f"No {type(instance).__name__} matches the given query."
     try:
-        for field in ("program", "calendar", "methodology"):
-            check = getattr(serializer, f"validate_{field}", None)
-            if check is not None and field in validated_data:
+        if isinstance(instance, Project):
+            lock_project_for_write(instance, getattr(validated_data.get("program"), "pk", None))
+        else:
+            lock_and_reload(instance, no_key=True)
+    except type(instance).DoesNotExist:
+        raise NotFound(gone) from None
+    if instance.is_deleted:
+        raise NotFound(gone)
+    for field in ("program", "calendar", "methodology"):
+        check = getattr(serializer, f"validate_{field}", None)
+        if check is not None and field in validated_data:
+            try:
                 check(validated_data[field])
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({field: exc.detail}) from exc
+    try:
         serializer.validate(dict(validated_data))
     except serializers.ValidationError as exc:
         raise serializers.ValidationError(serializers.as_serializer_error(exc)) from exc
+    serializer._relocked = True
+
+
+class _RelockOnUpdateMixin:
+    """For a serializer that writes a few columns of a row but saves all of them."""
+
+    def update(self, instance: Any, validated_data: dict[str, Any]) -> Any:
+        with transaction.atomic(savepoint=False):
+            relock_for_write(self)
+            return super().update(instance, validated_data)  # type: ignore[misc]
 
 
 def _assign_key_on_update(serializer: Any, instance: Any, validated_data: dict[str, Any]) -> None:
@@ -1551,17 +1579,11 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         client can file a report that looks fresher or older than it is (ADR-1464).
         """
         from trueppm_api.apps.projects.share_services import erase_shared_cost
-        from trueppm_api.apps.sync.conflict import check_field_conflict
 
         # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
         # this only makes the lock, the save and the erase one for any other caller.
         with transaction.atomic(savepoint=False):
-            _reload_under_lock(self, instance, validated_data)
-            # The view's conflict check ran before the lock, so a write that committed
-            # in between is only visible now.
-            request = self.context.get("request")
-            if request is not None:
-                check_field_conflict(request, self)
+            relock_for_write(self)
             _assign_key_on_update(self, instance, validated_data)
             validated_data.update(
                 health_report_changes(instance, validated_data, now=timezone.now())
@@ -3539,9 +3561,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
     def update(self, instance: Program, validated_data: dict[str, Any]) -> Program:
         """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""
         with transaction.atomic(savepoint=False):
-            # ``no_key``: the lock an UPDATE takes anyway, so it does not block the
-            # inserts that reference the program.
-            _reload_under_lock(self, instance, validated_data, no_key=True)
+            relock_for_write(self)
             _assign_key_on_update(self, instance, validated_data)
             return super().update(instance, validated_data)
 
@@ -3978,7 +3998,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         return program_role_label(getattr(obj, "_my_role", None))
 
 
-class ProgramRollupConfigSerializer(serializers.ModelSerializer[Program]):
+class ProgramRollupConfigSerializer(_RelockOnUpdateMixin, serializers.ModelSerializer[Program]):
     """GET/PATCH payload for ``/api/v1/programs/{id}/rollup-config/`` (ADR-0169).
 
     Both writable fields are partial-updatable. ``enabled_kpis`` is validated
@@ -4778,7 +4798,7 @@ class ProgramResourceContentionSerializer(serializers.Serializer[dict[str, Any]]
     truncated = serializers.BooleanField(read_only=True)
 
 
-class ProgramRiskPolicySerializer(serializers.ModelSerializer[Program]):
+class ProgramRiskPolicySerializer(_RelockOnUpdateMixin, serializers.ModelSerializer[Program]):
     """GET/PATCH payload for ``/api/v1/programs/{id}/risk-policy/`` (#529).
 
     Wraps the two ``risk_*`` columns on Program. Both fields are partial-

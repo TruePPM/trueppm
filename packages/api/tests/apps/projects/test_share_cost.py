@@ -566,7 +566,7 @@ def _during(target: str, action: Any) -> Any:
     return patch(target, side_effect=hook)
 
 
-_BEFORE_SAVE = "trueppm_api.apps.projects.views.check_field_conflict"
+_BEFORE_SAVE = "trueppm_api.apps.projects.views.relock_for_write"
 
 
 def test_an_edit_that_overlaps_off_does_not_turn_it_on_again(world: dict[str, Any]) -> None:
