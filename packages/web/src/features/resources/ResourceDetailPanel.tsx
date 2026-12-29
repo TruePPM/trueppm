@@ -26,6 +26,21 @@ import { SkillCombobox } from '@/features/roster/SkillCombobox';
 import { ResourceAssignmentsSection } from './ResourceAssignmentsSection';
 import { ResourceRateField } from './ResourceRateField';
 import { JobRoleInput } from './JobRoleInput';
+import { ReasonRadioGroup } from '@/components/page2/ReasonRadioGroup';
+import { NonHumanTile } from '@/components/page2/NonHumanTile';
+import type { ResourceKind } from '@/api/types';
+import { ProfileFields } from './ProfileFields';
+import { ReviewVerdict } from './ReviewVerdict';
+import { NotCosted } from './NotCosted';
+import {
+  EMPTY_PROFILE,
+  RESOURCE_KINDS,
+  fieldErrors,
+  kindLabel,
+  profileBody,
+  tileKind,
+  type ProfileValues,
+} from './resourceKind';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { PROFICIENCY_LABEL } from '@/types';
@@ -76,6 +91,17 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
   const [maxUnits, setMaxUnits] = useState(resource.maxUnits);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const kind = resource.kind ?? 'person';
+  const stored = useMemo(() => storedProfile(resource), [resource]);
+  const [profile, setProfile] = useState(stored);
+  const [calendarId, setCalendarId] = useState(resource.calendarId ?? '');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setProfile(stored);
+    setCalendarId(resource.calendarId ?? '');
+    setErrors({});
+  }, [stored, resource.calendarId]);
 
   // Sync form when selection changes
   useEffect(() => {
@@ -89,6 +115,24 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
 
   function handleSave() {
     setSaveError(null);
+    setErrors({});
+    const onError = (err: Error) => {
+      setErrors(errorsFrom(err));
+      setSaveError(extractValidationMessage(err, err.message ?? 'Save failed.'));
+    };
+    if (kind !== 'person') {
+      updateMutation.mutate(
+        {
+          id: resource.id,
+          name,
+          jobRole,
+          calendarId: calendarId || null,
+          profile: profileBody(kind, profile, stored),
+        },
+        { onError },
+      );
+      return;
+    }
     updateMutation.mutate(
       // Omit `email` when it was withheld: sending the '' placeholder would erase an
       // address the caller could not see. `useUpdateResource` skips undefined keys.
@@ -134,6 +178,9 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
 
   const isSaving = updateMutation.isPending;
   const hasChanges =
+    (kind !== 'person' &&
+      (Object.keys(profileBody(kind, profile, stored)).length > 0 ||
+        calendarId !== (resource.calendarId ?? ''))) ||
     name !== resource.name ||
     (!emailWithheld && email !== resource.email) ||
     jobRole !== resource.jobRole ||
@@ -175,7 +222,9 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
           />
         </Field>
 
-        {/*
+        {kind === 'person' && (
+          <>
+            {/*
           The server omits `email` entirely unless the caller holds workspace ADMIN
           or is the resource's own user (#891/#3569). An editable input bound to an
           undefined value would render blank for a resource that *does* have an
@@ -183,26 +232,28 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
           was never allowed to see. So when it is withheld, say so and do not offer
           the field — the value is still there, it is just not ours to edit.
         */}
-        <Field label="Email" htmlFor="resource-email">
-          {emailWithheld ? (
-            <p
-              id="resource-email"
-              className="text-xs text-neutral-text-secondary h-8 flex items-center"
-            >
-              Hidden — requires workspace Admin
-            </p>
-          ) : (
-            <input
-              id="resource-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={resource.isDeleted || !canEdit}
-              // not a placeholder (rule 122 scope): disabled for a deactivated person or without permission
-              className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
-            />
-          )}
-        </Field>
+            <Field label="Email" htmlFor="resource-email">
+              {emailWithheld ? (
+                <p
+                  id="resource-email"
+                  className="text-xs text-neutral-text-secondary h-8 flex items-center"
+                >
+                  Hidden — requires workspace Admin
+                </p>
+              ) : (
+                <input
+                  id="resource-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={resource.isDeleted || !canEdit}
+                  // not a placeholder (rule 122 scope): disabled for a deactivated person or without permission
+                  className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+              )}
+            </Field>
+          </>
+        )}
 
         <Field label="Job role" htmlFor="resource-job-role">
           <JobRoleInput
@@ -215,26 +266,54 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
           />
         </Field>
 
-        <Field label="Capacity">
-          <CapacityInput
-            value={maxUnits}
-            onChange={setMaxUnits}
-            disabled={resource.isDeleted || !canEdit}
-          />
-        </Field>
+        {kind === 'person' ? (
+          <>
+            <Field label="Capacity">
+              <CapacityInput
+                value={maxUnits}
+                onChange={setMaxUnits}
+                disabled={resource.isDeleted || !canEdit}
+              />
+            </Field>
 
-        {/* The account behind "me" / My tasks (#5237). The server sends `user` only to a
+            {/* The account behind "me" / My tasks (#5237). The server sends `user` only to a
             workspace Admin, so `undefined` means withheld and the field is not shown. */}
-        {canEdit && resource.linkedUserId !== undefined && (
-          <LinkedAccountField
-            resource={resource}
-            onError={setSaveError}
-            disabled={resource.isDeleted && resource.linkedUserId === null}
-          />
-        )}
+            {kind === 'person' && canEdit && resource.linkedUserId !== undefined && (
+              <LinkedAccountField
+                resource={resource}
+                onError={setSaveError}
+                disabled={resource.isDeleted && resource.linkedUserId === null}
+              />
+            )}
 
-        {/* Sent only to people who may see rates (ADR-1462). Never on a project screen. */}
-        {resource.costRate !== undefined && <ResourceRateField resource={resource} />}
+            {/* Sent only to people who may see rates (ADR-1462). Never on a project screen. */}
+            {kind === 'person' && resource.costRate !== undefined && (
+              <ResourceRateField resource={resource} />
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              <NonHumanTile kind={tileKind(kind)!} label={kindLabel(kind)} size={36} />
+              <p className="m-0 text-sm text-p1-text-1">{kindLabel(kind)}</p>
+            </div>
+            {resource.review && <ReviewVerdict review={resource.review} />}
+            <ProfileFields
+              kind={kind}
+              values={profile}
+              onChange={(patch) => setProfile((v) => ({ ...v, ...patch }))}
+              calendarId={calendarId}
+              onCalendarChange={setCalendarId}
+              errors={errors}
+              withheld={{
+                reviewer: resource.reviewerId === undefined,
+                agent: resource.agentId === undefined,
+              }}
+              disabled={resource.isDeleted || !canEdit}
+            />
+            <NotCosted />
+          </>
+        )}
 
         {/* Skills */}
         <div>
@@ -518,6 +597,10 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
   const [email, setEmail] = useState('');
   const [jobRole, setJobRole] = useState('');
   const [maxUnits, setMaxUnits] = useState(1.0);
+  const [kind, setKind] = useState<ResourceKind>('person');
+  const [profile, setProfile] = useState<ProfileValues>(EMPTY_PROFILE);
+  const [calendarId, setCalendarId] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const createMutation = useCreateResource();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -529,12 +612,22 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
   function handleCreate() {
     if (!name.trim()) return;
     setError(null);
+    setErrors({});
     createMutation.mutate(
-      { name: name.trim(), email, jobRole, maxUnits },
+      kind === 'person'
+        ? { name: name.trim(), email, jobRole, maxUnits }
+        : {
+            name: name.trim(),
+            jobRole,
+            kind,
+            calendarId: calendarId || null,
+            profile: profileBody(kind, profile),
+          },
       {
         onSuccess: (created) => onCreated(created.id),
         onError: (err) => {
-          setError(err.message ?? 'Failed to create resource.');
+          setErrors(errorsFrom(err));
+          setError(extractValidationMessage(err, err.message ?? 'Failed to create resource.'));
         },
       },
     );
@@ -555,6 +648,19 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
           </div>
         )}
 
+        <ReasonRadioGroup
+          legend="Kind"
+          name="create-resource-kind"
+          options={[...RESOURCE_KINDS]}
+          value={kind}
+          onChange={(v) => {
+            setKind(v as ResourceKind);
+            setProfile(EMPTY_PROFILE);
+            setErrors({});
+            setError(null);
+          }}
+        />
+
         <Field label="Name" htmlFor="create-resource-name" required>
           <input
             ref={nameRef}
@@ -562,23 +668,25 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Maria Chen"
+            placeholder={kind === 'person' ? 'e.g. Maria Chen' : 'e.g. Planner bot'}
             // not a placeholder (rule 122 scope): no disabled prop is set, so these disabled: classes never apply
             className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </Field>
 
-        <Field label="Email" htmlFor="create-resource-email">
-          <input
-            id="create-resource-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="e.g. maria@company.com"
-            // not a placeholder (rule 122 scope): no disabled prop is set, so these disabled: classes never apply
-            className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-        </Field>
+        {kind === 'person' && (
+          <Field label="Email" htmlFor="create-resource-email">
+            <input
+              id="create-resource-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="e.g. maria@company.com"
+              // not a placeholder (rule 122 scope): no disabled prop is set, so these disabled: classes never apply
+              className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+          </Field>
+        )}
 
         <Field label="Job role" htmlFor="create-resource-job-role">
           <JobRoleInput
@@ -591,9 +699,23 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
           />
         </Field>
 
-        <Field label="Capacity">
-          <CapacityInput value={maxUnits} onChange={setMaxUnits} />
-        </Field>
+        {kind === 'person' ? (
+          <Field label="Capacity">
+            <CapacityInput value={maxUnits} onChange={setMaxUnits} />
+          </Field>
+        ) : (
+          <>
+            <ProfileFields
+              kind={kind}
+              values={profile}
+              onChange={(patch) => setProfile((v) => ({ ...v, ...patch }))}
+              calendarId={calendarId}
+              onCalendarChange={setCalendarId}
+              errors={errors}
+            />
+            <Preview name={name.trim()} kind={kind} profile={profile} />
+          </>
+        )}
       </div>
 
       <div className="shrink-0 border-t border-neutral-border px-4 py-3 flex items-center justify-end gap-2">
@@ -619,6 +741,63 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
       </div>
     </div>
   );
+}
+
+/**
+ * "How it appears": the row and the entered numbers only. There is no saved row yet,
+ * so there is no verdict, and the client must not work one out.
+ */
+function Preview({
+  name,
+  kind,
+  profile,
+}: {
+  name: string;
+  kind: Exclude<ResourceKind, 'person'>;
+  profile: ProfileValues;
+}) {
+  const notes = [
+    profile.concurrency && `Holds ${profile.concurrency} tasks at once.`,
+    profile.throughput && `Finishes ${profile.throughput} units a day.`,
+    profile.review_hours_per_day && `${profile.review_hours_per_day} hours of review a day.`,
+    profile.review_minutes_per_unit &&
+      `${profile.review_minutes_per_unit} minutes of review a unit.`,
+  ].filter(Boolean);
+  return (
+    <section
+      aria-labelledby="create-resource-preview"
+      className="flex flex-col gap-2 rounded-lg border border-p1-hairline bg-p1-surface-2 p-3"
+    >
+      <h2 id="create-resource-preview" className="m-0 text-xs font-medium text-p1-text-2">
+        How it appears
+      </h2>
+      <div className="flex items-center gap-3">
+        <NonHumanTile kind={tileKind(kind)!} label={kindLabel(kind)} />
+        <span className="min-w-0 break-words text-sm font-medium text-p1-text-1">
+          {name || 'Unnamed'}
+        </span>
+      </div>
+      {notes.length > 0 && <p className="m-0 text-sm text-p1-text-1">{notes.join(' ')}</p>}
+      <p className="m-0 text-xs text-p1-text-2">The review limit is worked out when you save.</p>
+    </section>
+  );
+}
+
+function errorsFrom(err: unknown): Record<string, string> {
+  return axios.isAxiosError(err) ? fieldErrors(err.response?.data) : {};
+}
+
+function storedProfile(r: OrgResource): ProfileValues {
+  return {
+    throughput: r.throughput ?? '',
+    concurrency: r.concurrency == null ? '' : String(r.concurrency),
+    review_hours_per_day: r.reviewHoursPerDay ?? '',
+    review_minutes_per_unit: r.reviewMinutesPerUnit ?? '',
+    reviewer: r.reviewerId ?? '',
+    usage_ceiling: r.usageCeiling == null ? '' : String(r.usageCeiling),
+    usage_ceiling_unit: r.usageCeilingUnit ?? '',
+    agent: r.agentId ?? '',
+  };
 }
 
 // ---------------------------------------------------------------------------

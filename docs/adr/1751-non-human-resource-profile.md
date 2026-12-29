@@ -1,9 +1,9 @@
 # ADR-1751: The non-human resource profile, and a review limit the server computes
 
 ## Status
-Accepted (2026-12-29), #1836. The maintainer decided the field name (`resource_kind`) and
-that the profile lives on the workspace `Resource`. The other choices below were made while
-building it and are open to change until 0.5 ships.
+Proposed (2026-12-29), #1836. The maintainer has decided two things only: the field name is
+`resource_kind`, and the profile lives on the workspace `Resource`. The other choices below
+were made while building it; they are listed under "Questions for the maintainer".
 
 ## Context
 
@@ -105,3 +105,12 @@ several resources, because that total would be a load figure about a person.
 - Migration `resources.0022`: columns with a database default or nullable, and two check
   constraints that every existing row satisfies.
 - Durable execution: n/a. No task, dispatch or broadcast; the catalog is not board state.
+
+## Questions for the maintainer
+
+1. Keep `review_minutes_per_unit`, an input the issue did not name, so the effective rate can
+   be derived? (yes / no)
+2. Does `throughput` cover the whole resource, rather than each concurrent task? (yes / no)
+3. Name the issue's "budget cliff" `usage_ceiling`? (yes / no)
+4. Refuse a cost rate on a non-human resource, superseding part of ADR-1324? (yes / no)
+5. Leave the reviewer and the agent out of seed schema 2.3? (yes / no)

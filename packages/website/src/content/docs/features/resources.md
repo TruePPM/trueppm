@@ -109,6 +109,16 @@ Admins and the reviewer will see who the reviewer is.
 These resources have no login, do not log time and are not costed in 0.5. An AI agent can be
 linked to its entry on the Agents page. The link is a label and gives the agent no access.
 
+A workspace Admin will add one from the Directory: **+ Add resource**, then pick the **Kind**.
+The form will show only the fields that kind has, and a **How it appears** card with the
+numbers entered so far. The review limit is worked out when you save. There is no "Always on"
+calendar preset: pick an existing calendar, or keep the workspace default.
+
+In the Directory, on the Team tab, in the load grids and on the allocation views, these
+resources will be drawn as a square tile with a tool icon instead of initials. On the Team tab
+a review-bound resource will read **◆ review-bound** in place of its peak percent. Headcount
+figures will count people only, and the Rates list will not include these resources.
+
 ### Deactivating a resource
 
 Removing a resource **deactivates** it rather than deleting it. Its task assignments are

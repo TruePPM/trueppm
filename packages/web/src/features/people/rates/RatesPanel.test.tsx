@@ -120,7 +120,7 @@ describe('RatesPanel', () => {
     });
     expect(await screen.findByText('The person you opened isn’t in this list.')).toBeVisible();
     expect(h.get).toHaveBeenCalledWith('/resources/', {
-      params: { page_size: 200, include_deleted: 'true' },
+      params: { page_size: 200, resource_kind: 'person', include_deleted: 'true' },
     });
   });
 
@@ -316,7 +316,7 @@ describe('RatesPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show deactivated' }));
     await waitFor(() =>
       expect(h.get).toHaveBeenCalledWith('/resources/', {
-        params: { page_size: 200, include_deleted: 'true' },
+        params: { page_size: 200, resource_kind: 'person', include_deleted: 'true' },
       }),
     );
   });
