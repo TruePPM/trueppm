@@ -2799,6 +2799,15 @@ SPECTACULAR_SETTINGS = {
         "MilestoneForecastStaleReasonEnum": (
             "trueppm_api.apps.projects.milestone_confidence.MilestoneForecastStaleReason.choices"
         ),
+        # ADR-1762: `source` and `status` are common field names, so without a pin these
+        # publish under hashed or borrowed component names.
+        "SettingSourceEnum": (
+            "trueppm_api.apps.projects.settings_provenance.SettingSource.choices"
+        ),
+        "SettingLockEnum": "trueppm_api.apps.projects.settings_provenance.SettingLock.choices",
+        "ComposedSectionStatusEnum": (
+            "trueppm_api.apps.projects.resolved_settings.SectionStatus.choices"
+        ),
         # #4501: the Board preferences `group` and `density`; pinned so a second choice
         # set on either field name cannot rename the published component.
         "DensityEnum": ["comfortable", "compact"],

@@ -37246,6 +37246,98 @@
                 "x-stability-window": "At least two minor releases of notice before a breaking change."
             }
         },
+        "/api/v1/projects/{id}/settings/": {
+            "get": {
+                "operationId": "v1_projects_settings_retrieve",
+                "description": "Every inherited setting with the value in force, the scope that supplied it and whether the project may change it, plus the settings that are resources of their own. Each entry in `sections` is what that resource's own endpoint returns to this caller, and is `withheld` where that endpoint refuses them. `notification_preferences` are the caller's own. Credentials are never included; `not_composed` names where they are managed. Any project member.",
+                "summary": "Get this project's resolved configuration",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this project.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "sections",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Comma-separated sections to include, or `none` for the inherited settings alone. Default: all of labels, custom_fields, calendars, board_config, guardrail_policy, decisions_policy, signal_privacy, mention_groups, notification_preferences, webhooks, members."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ResolvedProjectSettings"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/sprint-forecast/": {
             "get": {
                 "operationId": "v1_projects_sprint_forecast_retrieve",
@@ -89438,6 +89530,52 @@
                     "to_finish"
                 ]
             },
+            "ComposedSection": {
+                "type": "object",
+                "description": "One settings resource, exactly as its own endpoint returns it to this caller.",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "The endpoint this section was read from."
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ComposedSectionStatusEnum"
+                            }
+                        ],
+                        "description": "`withheld` when that endpoint refuses this caller.\n\n* `included` - Included\n* `withheld` - Withheld"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Rows in the section; null when it is a single object."
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "True when `data` is only the first page. Read `url` for the rest."
+                    },
+                    "data": {
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "data",
+                    "status",
+                    "truncated",
+                    "url"
+                ]
+            },
+            "ComposedSectionStatusEnum": {
+                "enum": [
+                    "included",
+                    "withheld"
+                ],
+                "type": "string",
+                "description": "* `included` - Included\n* `withheld` - Withheld",
+                "x-trueppm-enum": "open"
+            },
             "ConfiguredViaEnum": {
                 "enum": [
                     "database",
@@ -97574,6 +97712,22 @@
                     "minutes"
                 ]
             },
+            "NotComposed": {
+                "type": "object",
+                "description": "A settings resource this read leaves out because it is or holds a credential.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "key",
+                    "url"
+                ]
+            },
             "NoteSearchAncestor": {
                 "type": "object",
                 "properties": {
@@ -104125,6 +104279,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "methodology_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
                         "oneOf": [
@@ -104146,6 +104309,15 @@
                     "inherited_task_duration_change_percent_policy": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "task_duration_change_percent_policy_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "estimation_scale": {
                         "nullable": true,
@@ -104169,6 +104341,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "estimation_scale_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "near_critical_threshold_days": {
                         "type": "integer",
                         "maximum": 260,
@@ -104183,6 +104364,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "near_critical_threshold_days_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "nullable": true
@@ -104194,6 +104384,15 @@
                     "inherited_sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "sprint_picker_ready_only_default_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "iteration_label": {
                         "type": "string",
@@ -104221,6 +104420,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "public_sharing_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
@@ -104228,6 +104436,15 @@
                     "inherited_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "allow_guests_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "mc_history_enabled": {
                         "type": "boolean",
@@ -104258,6 +104475,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "mc_history_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_retention_cap": {
                         "type": "integer",
                         "readOnly": true
@@ -104266,6 +104492,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "mc_history_retention_cap_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
@@ -104273,6 +104508,15 @@
                     "inherited_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "mc_history_attribution_audience_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "attachments_enabled": {
                         "type": "boolean",
@@ -104294,6 +104538,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "attachments_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allowed_attachment_types": {
                         "type": "array",
                         "items": {
@@ -104308,6 +104561,15 @@
                         },
                         "readOnly": true
                     },
+                    "allowed_attachment_types_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "mcp_enabled": {
                         "type": "boolean",
                         "nullable": true
@@ -104320,6 +104582,15 @@
                     "inherited_mcp_enabled": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "mcp_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "calendar": {
                         "type": "string",
@@ -104479,6 +104750,9 @@
                     }
                 },
                 "required": [
+                    "allow_guests_source",
+                    "allowed_attachment_types_source",
+                    "attachments_enabled_source",
                     "calendar_source",
                     "closed_at",
                     "closed_by",
@@ -104498,6 +104772,7 @@
                     "effective_public_sharing",
                     "effective_sprint_picker_ready_only_default",
                     "effective_task_duration_change_percent_policy",
+                    "estimation_scale_source",
                     "id",
                     "inherited_allow_guests",
                     "inherited_allowed_attachment_types",
@@ -104518,11 +104793,18 @@
                     "is_pinned",
                     "is_sample",
                     "lead_detail",
+                    "mc_history_attribution_audience_source",
+                    "mc_history_enabled_source",
+                    "mc_history_retention_cap_source",
+                    "mcp_enabled_source",
                     "member_count",
+                    "methodology_source",
                     "my_role",
                     "my_role_label",
                     "name",
+                    "near_critical_threshold_days_source",
                     "project_count",
+                    "public_sharing_source",
                     "retired_key_count",
                     "risk_escalation_days",
                     "risk_slip_propagation",
@@ -104531,6 +104813,8 @@
                     "sample_anchor_date",
                     "sample_days_stale",
                     "server_version",
+                    "sprint_picker_ready_only_default_source",
+                    "task_duration_change_percent_policy_source",
                     "updated_at"
                 ]
             },
@@ -107431,6 +107715,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "methodology_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "default_delivery_mode": {
                         "allOf": [
                             {
@@ -107469,6 +107762,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "task_duration_change_percent_policy_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "estimation_scale": {
                         "nullable": true,
                         "oneOf": [
@@ -107491,6 +107793,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "estimation_scale_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "near_critical_threshold_days": {
                         "type": "integer",
                         "maximum": 260,
@@ -107505,6 +107816,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "near_critical_threshold_days_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "nullable": true
@@ -107516,6 +107836,15 @@
                     "inherited_sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "sprint_picker_ready_only_default_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "prioritization_model": {
                         "$ref": "#/components/schemas/PrioritizationModelEnum"
@@ -107548,6 +107877,15 @@
                         "description": "The label shown if this project's override were cleared (ADR-0116).\n\nProgram override ?? workspace default ?? \"Sprint\" — the project's own\noverride is intentionally skipped so the settings UI can show \"Inherit (X)\"\nregardless of the current override.",
                         "readOnly": true
                     },
+                    "iteration_label_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "public_sharing": {
                         "type": "boolean",
                         "nullable": true
@@ -107564,6 +107902,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "public_sharing_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
@@ -107571,6 +107918,15 @@
                     "inherited_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "allow_guests_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "mc_history_enabled": {
                         "type": "boolean",
@@ -107601,6 +107957,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "mc_history_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_retention_cap": {
                         "type": "integer",
                         "readOnly": true
@@ -107609,6 +107974,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "mc_history_retention_cap_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
@@ -107616,6 +107990,15 @@
                     "inherited_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "mc_history_attribution_audience_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "attachments_enabled": {
                         "type": "boolean",
@@ -107637,6 +108020,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "attachments_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allowed_attachment_types": {
                         "type": "array",
                         "items": {
@@ -107651,6 +108043,15 @@
                         },
                         "readOnly": true
                     },
+                    "allowed_attachment_types_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "mcp_enabled": {
                         "type": "boolean",
                         "nullable": true
@@ -107663,6 +108064,15 @@
                     "inherited_mcp_enabled": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "mcp_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "show_reporting": {
                         "type": "boolean",
@@ -107718,6 +108128,51 @@
                             },
                             "monte_carlo": {
                                 "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo"
+                        ],
+                        "readOnly": true
+                    },
+                    "surface_visibility_source": {
+                        "type": "object",
+                        "description": "Which scope supplied each `effective_surface_visibility` entry: `project` for an explicit choice, `default` for the default of the methodology in force.",
+                        "properties": {
+                            "reporting": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "time_tracking": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "baselines": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "monte_carlo": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
                             }
                         },
                         "required": [
@@ -107890,9 +108345,12 @@
                 },
                 "required": [
                     "agile_features",
+                    "allow_guests_source",
+                    "allowed_attachment_types_source",
                     "archived_at",
                     "archived_by",
                     "at_risk_count",
+                    "attachments_enabled_source",
                     "calendar_source",
                     "can_author",
                     "can_open_program",
@@ -107918,6 +108376,7 @@
                     "effective_sprint_picker_ready_only_default",
                     "effective_surface_visibility",
                     "effective_task_duration_change_percent_policy",
+                    "estimation_scale_source",
                     "health_reported_at",
                     "id",
                     "inherited_allow_guests",
@@ -107937,20 +108396,31 @@
                     "inherited_task_duration_change_percent_policy",
                     "is_archived",
                     "is_pinned",
+                    "iteration_label_source",
                     "lead_detail",
                     "lifecycle",
+                    "mc_history_attribution_audience_source",
+                    "mc_history_enabled_source",
+                    "mc_history_retention_cap_source",
+                    "mcp_enabled_source",
                     "member_count",
+                    "methodology_source",
                     "my_role",
                     "my_role_label",
                     "name",
+                    "near_critical_threshold_days_source",
                     "open_task_count",
                     "overdue_count",
                     "percent_complete",
                     "program_name",
+                    "public_sharing_source",
                     "server_date",
                     "server_version",
+                    "sprint_picker_ready_only_default_source",
                     "start_date",
-                    "surface_consumers"
+                    "surface_consumers",
+                    "surface_visibility_source",
+                    "task_duration_change_percent_policy_source"
                 ]
             },
             "ProjectApiToken": {
@@ -109168,6 +109638,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "methodology_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "default_delivery_mode": {
                         "allOf": [
                             {
@@ -109206,6 +109685,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "task_duration_change_percent_policy_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "estimation_scale": {
                         "nullable": true,
                         "oneOf": [
@@ -109228,6 +109716,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "estimation_scale_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "near_critical_threshold_days": {
                         "type": "integer",
                         "maximum": 260,
@@ -109242,6 +109739,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "near_critical_threshold_days_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "nullable": true
@@ -109253,6 +109759,15 @@
                     "inherited_sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "sprint_picker_ready_only_default_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "prioritization_model": {
                         "$ref": "#/components/schemas/PrioritizationModelEnum"
@@ -109285,6 +109800,15 @@
                         "description": "The label shown if this project's override were cleared (ADR-0116).\n\nProgram override ?? workspace default ?? \"Sprint\" — the project's own\noverride is intentionally skipped so the settings UI can show \"Inherit (X)\"\nregardless of the current override.",
                         "readOnly": true
                     },
+                    "iteration_label_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "public_sharing": {
                         "type": "boolean",
                         "nullable": true
@@ -109301,6 +109825,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "public_sharing_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
@@ -109308,6 +109841,15 @@
                     "inherited_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "allow_guests_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "mc_history_enabled": {
                         "type": "boolean",
@@ -109338,6 +109880,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "mc_history_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_retention_cap": {
                         "type": "integer",
                         "readOnly": true
@@ -109346,6 +109897,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "mc_history_retention_cap_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
@@ -109353,6 +109913,15 @@
                     "inherited_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "mc_history_attribution_audience_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "attachments_enabled": {
                         "type": "boolean",
@@ -109374,6 +109943,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "attachments_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allowed_attachment_types": {
                         "type": "array",
                         "items": {
@@ -109388,6 +109966,15 @@
                         },
                         "readOnly": true
                     },
+                    "allowed_attachment_types_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "mcp_enabled": {
                         "type": "boolean",
                         "nullable": true
@@ -109400,6 +109987,15 @@
                     "inherited_mcp_enabled": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "mcp_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "show_reporting": {
                         "type": "boolean",
@@ -109455,6 +110051,51 @@
                             },
                             "monte_carlo": {
                                 "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo"
+                        ],
+                        "readOnly": true
+                    },
+                    "surface_visibility_source": {
+                        "type": "object",
+                        "description": "Which scope supplied each `effective_surface_visibility` entry: `project` for an explicit choice, `default` for the default of the methodology in force.",
+                        "properties": {
+                            "reporting": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "time_tracking": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "baselines": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "monte_carlo": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
                             }
                         },
                         "required": [
@@ -109696,9 +110337,12 @@
                 },
                 "required": [
                     "agile_features",
+                    "allow_guests_source",
+                    "allowed_attachment_types_source",
                     "archived_at",
                     "archived_by",
                     "at_risk_count",
+                    "attachments_enabled_source",
                     "calendar_source",
                     "can_author",
                     "can_open_program",
@@ -109725,6 +110369,7 @@
                     "effective_sprint_picker_ready_only_default",
                     "effective_surface_visibility",
                     "effective_task_duration_change_percent_policy",
+                    "estimation_scale_source",
                     "health_reported_at",
                     "id",
                     "inherited_allow_guests",
@@ -109745,27 +110390,38 @@
                     "is_archived",
                     "is_pinned",
                     "is_sample",
+                    "iteration_label_source",
                     "lead_detail",
                     "lifecycle",
+                    "mc_history_attribution_audience_source",
+                    "mc_history_enabled_source",
+                    "mc_history_retention_cap_source",
+                    "mcp_enabled_source",
                     "member_count",
+                    "methodology_source",
                     "my_facets",
                     "my_role",
                     "my_role_label",
                     "name",
+                    "near_critical_threshold_days_source",
                     "open_task_count",
                     "overdue_count",
                     "percent_complete",
                     "program_detail",
                     "program_name",
+                    "public_sharing_source",
                     "recalculated_at",
                     "retired_key_count",
                     "schedule_failed_at",
                     "scheduling_calendar",
                     "server_date",
                     "server_version",
+                    "sprint_picker_ready_only_default_source",
                     "start_date",
                     "start_floor",
                     "surface_consumers",
+                    "surface_visibility_source",
+                    "task_duration_change_percent_policy_source",
                     "unresolved_assignee_count"
                 ]
             },
@@ -112377,6 +113033,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "methodology_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "default_delivery_mode": {
                         "allOf": [
                             {
@@ -112415,6 +113080,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "task_duration_change_percent_policy_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "estimation_scale": {
                         "nullable": true,
                         "oneOf": [
@@ -112437,6 +113111,15 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "estimation_scale_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "near_critical_threshold_days": {
                         "type": "integer",
                         "maximum": 260,
@@ -112451,6 +113134,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "near_critical_threshold_days_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "nullable": true
@@ -112462,6 +113154,15 @@
                     "inherited_sprint_picker_ready_only_default": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "sprint_picker_ready_only_default_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "prioritization_model": {
                         "$ref": "#/components/schemas/PrioritizationModelEnum"
@@ -112494,6 +113195,15 @@
                         "description": "The label shown if this project's override were cleared (ADR-0116).\n\nProgram override ?? workspace default ?? \"Sprint\" — the project's own\noverride is intentionally skipped so the settings UI can show \"Inherit (X)\"\nregardless of the current override.",
                         "readOnly": true
                     },
+                    "iteration_label_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "public_sharing": {
                         "type": "boolean",
                         "nullable": true
@@ -112510,6 +113220,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "public_sharing_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
@@ -112517,6 +113236,15 @@
                     "inherited_allow_guests": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "allow_guests_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "mc_history_enabled": {
                         "type": "boolean",
@@ -112547,6 +113275,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "mc_history_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_retention_cap": {
                         "type": "integer",
                         "readOnly": true
@@ -112555,6 +113292,15 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "mc_history_retention_cap_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
@@ -112562,6 +113308,15 @@
                     "inherited_mc_history_attribution_audience": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "mc_history_attribution_audience_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "attachments_enabled": {
                         "type": "boolean",
@@ -112583,6 +113338,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "attachments_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "effective_allowed_attachment_types": {
                         "type": "array",
                         "items": {
@@ -112597,6 +113361,15 @@
                         },
                         "readOnly": true
                     },
+                    "allowed_attachment_types_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
                     "mcp_enabled": {
                         "type": "boolean",
                         "nullable": true
@@ -112609,6 +113382,15 @@
                     "inherited_mcp_enabled": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "mcp_enabled_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which scope supplied the matching `effective_` value. `workspace` means the value stored on the workspace, which may never have been changed from its initial value; `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
                     },
                     "show_reporting": {
                         "type": "boolean",
@@ -112664,6 +113446,51 @@
                             },
                             "monte_carlo": {
                                 "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo"
+                        ],
+                        "readOnly": true
+                    },
+                    "surface_visibility_source": {
+                        "type": "object",
+                        "description": "Which scope supplied each `effective_surface_visibility` entry: `project` for an explicit choice, `default` for the default of the methodology in force.",
+                        "properties": {
+                            "reporting": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "time_tracking": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "baselines": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
+                            },
+                            "monte_carlo": {
+                                "type": "string",
+                                "enum": [
+                                    "project",
+                                    "default"
+                                ],
+                                "x-trueppm-enum": "open"
                             }
                         },
                         "required": [
@@ -112843,9 +113670,12 @@
                 },
                 "required": [
                     "agile_features",
+                    "allow_guests_source",
+                    "allowed_attachment_types_source",
                     "archived_at",
                     "archived_by",
                     "at_risk_count",
+                    "attachments_enabled_source",
                     "calendar_source",
                     "can_author",
                     "can_open_program",
@@ -112871,6 +113701,7 @@
                     "effective_sprint_picker_ready_only_default",
                     "effective_surface_visibility",
                     "effective_task_duration_change_percent_policy",
+                    "estimation_scale_source",
                     "health_reported_at",
                     "id",
                     "inherited_allow_guests",
@@ -112890,21 +113721,32 @@
                     "inherited_task_duration_change_percent_policy",
                     "is_archived",
                     "is_pinned",
+                    "iteration_label_source",
                     "lead_detail",
                     "lifecycle",
+                    "mc_history_attribution_audience_source",
+                    "mc_history_enabled_source",
+                    "mc_history_retention_cap_source",
+                    "mcp_enabled_source",
                     "member_count",
+                    "methodology_source",
                     "my_role",
                     "my_role_label",
                     "name",
+                    "near_critical_threshold_days_source",
                     "open_task_count",
                     "overdue_count",
                     "percent_complete",
                     "program_name",
+                    "public_sharing_source",
                     "server_date",
                     "server_version",
                     "skipped_links",
+                    "sprint_picker_ready_only_default_source",
                     "start_date",
-                    "surface_consumers"
+                    "surface_consumers",
+                    "surface_visibility_source",
+                    "task_duration_change_percent_policy_source"
                 ]
             },
             "ProjectRetroCarryover": {
@@ -116035,6 +116877,98 @@
                 "type": "string",
                 "description": "* `project` - project\n* `program` - program\n* `task` - task\n* `sprint` - sprint\n* `risk` - risk",
                 "x-trueppm-enum": "open"
+            },
+            "ResolvedProjectSettings": {
+                "type": "object",
+                "description": "Response of ``GET /projects/{id}/settings/``.",
+                "properties": {
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "program": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "settings": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/ResolvedSetting"
+                        },
+                        "description": "Inherited settings by key. The set is open: expect new keys."
+                    },
+                    "sections": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/ComposedSection"
+                        },
+                        "description": "Settings that are resources of their own. The set is open."
+                    },
+                    "not_composed": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NotComposed"
+                        }
+                    }
+                },
+                "required": [
+                    "not_composed",
+                    "program",
+                    "project",
+                    "sections",
+                    "settings"
+                ]
+            },
+            "ResolvedSetting": {
+                "type": "object",
+                "description": "One inherited setting.",
+                "properties": {
+                    "value": {
+                        "nullable": true,
+                        "description": "The value in force. Its type depends on the setting."
+                    },
+                    "inherited_value": {
+                        "nullable": true,
+                        "description": "What the project would get if its own value were cleared."
+                    },
+                    "source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingSourceEnum"
+                            }
+                        ],
+                        "description": "The scope that supplied `value`. `workspace` means the value stored on the workspace, which may never have been changed from its initial value. `default` means no scope stores one.\n\n* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default"
+                    },
+                    "overridable": {
+                        "type": "boolean",
+                        "description": "Whether a project value can change the outcome. About the setting, not the caller's role. For `mcp_enabled` a project may always refuse, but cannot allow what a wider scope refused, so this is false once one has."
+                    },
+                    "locked_by": {
+                        "nullable": true,
+                        "description": "Why `overridable` is false; null when it is true.\n\n* `inherit_policy` - Workspace policy: inherit\n* `enforce_policy` - Workspace policy: enforce\n* `parent_denial` - Turned off by a wider scope\n* `instance` - Set by the operator",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SettingLockEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "has_consumer": {
+                        "type": "boolean",
+                        "description": "False when nothing acts on the value: it is stored and returned, and at most displayed back. Do not read such a value as what users will see."
+                    }
+                },
+                "required": [
+                    "has_consumer",
+                    "inherited_value",
+                    "locked_by",
+                    "overridable",
+                    "source",
+                    "value"
+                ]
             },
             "ResolvedView": {
                 "type": "object",
@@ -121062,6 +121996,29 @@
                 "required": [
                     "sent"
                 ]
+            },
+            "SettingLockEnum": {
+                "enum": [
+                    "inherit_policy",
+                    "enforce_policy",
+                    "parent_denial",
+                    "instance"
+                ],
+                "type": "string",
+                "description": "* `inherit_policy` - Workspace policy: inherit\n* `enforce_policy` - Workspace policy: enforce\n* `parent_denial` - Turned off by a wider scope\n* `instance` - Set by the operator",
+                "x-trueppm-enum": "open"
+            },
+            "SettingSourceEnum": {
+                "enum": [
+                    "instance",
+                    "workspace",
+                    "program",
+                    "project",
+                    "default"
+                ],
+                "type": "string",
+                "description": "* `instance` - Instance\n* `workspace` - Workspace\n* `program` - Program\n* `project` - Project\n* `default` - Built-in default",
+                "x-trueppm-enum": "open"
             },
             "SeverityEnum": {
                 "enum": [

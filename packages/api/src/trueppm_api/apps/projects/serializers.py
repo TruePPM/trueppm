@@ -181,6 +181,10 @@ from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
     migrate_payload,
 )
+from trueppm_api.apps.projects.settings_provenance import (
+    SettingSource,
+    SettingSourceField,
+)
 from trueppm_api.apps.projects.sprint_cadence import (
     DEFAULT_SPRINT_LENGTH_DAYS,
     MAX_CAPACITY_POINTS,
@@ -697,6 +701,20 @@ _SURFACE_VISIBILITY_SCHEMA = {
     "required": ["reporting", "time_tracking", "baselines", "monte_carlo"],
 }
 
+# Inline schema for ``surface_visibility_source``: the same four keys, each naming the scope.
+_SURFACE_SOURCE_SCHEMA = {
+    "type": "object",
+    "description": (
+        "Which scope supplied each `effective_surface_visibility` entry: `project` for an "
+        "explicit choice, `default` for the default of the methodology in force."
+    ),
+    "properties": {
+        surface: {"type": "string", "enum": [SettingSource.PROJECT, SettingSource.DEFAULT]}
+        for surface in ("reporting", "time_tracking", "baselines", "monte_carlo")
+    },
+    "required": ["reporting", "time_tracking", "baselines", "monte_carlo"],
+}
+
 # Inline schema for the ``surface_consumers`` map (#3400): the leaf surfaces plus
 # ``default_view``, each a boolean "does any client act on this stored value".
 _SURFACE_CONSUMERS_SCHEMA = {
@@ -1113,24 +1131,30 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # override ?? workspace default ?? "Sprint"). Drives the settings "Inherit (X)"
     # affordance — read-only (ADR-0116, #1106).
     inherited_iteration_label = serializers.SerializerMethodField()
+    iteration_label_source = SettingSourceField()
     # Server-resolved sharing settings (ADR-0135, #978): project override ?? program
     # override ?? workspace value. Clients read the ``effective_*`` fields, never the
     # raw nullable overrides. The ``inherited_*`` fields are what the project would
     # show if its own override were cleared — they drive the "Inherit (On/Off)" chip.
     effective_public_sharing = serializers.SerializerMethodField()
     inherited_public_sharing = serializers.SerializerMethodField()
+    public_sharing_source = SettingSourceField()
     effective_allow_guests = serializers.SerializerMethodField()
     inherited_allow_guests = serializers.SerializerMethodField()
+    allow_guests_source = SettingSourceField()
     # Server-resolved Monte Carlo forecast-history config (ADR-0144, #1232): project
     # override ?? program override ?? workspace value. Clients read the
     # ``effective_mc_history_*`` fields; ``inherited_mc_history_*`` is what the project
     # would show if its own override were cleared (drives the "Inherit (…)" affordance).
     effective_mc_history_enabled = serializers.SerializerMethodField()
     inherited_mc_history_enabled = serializers.SerializerMethodField()
+    mc_history_enabled_source = SettingSourceField()
     effective_mc_history_retention_cap = serializers.SerializerMethodField()
     inherited_mc_history_retention_cap = serializers.SerializerMethodField()
+    mc_history_retention_cap_source = SettingSourceField()
     effective_mc_history_attribution_audience = serializers.SerializerMethodField()
     inherited_mc_history_attribution_audience = serializers.SerializerMethodField()
+    mc_history_attribution_audience_source = SettingSourceField()
     # Server-resolved planning methodology (ADR-0107, issue 955): project ?? program
     # ?? workspace, gated by the workspace override policy. The frontend tab-gate
     # reads THIS (not the raw ``methodology`` override) so web/mobile/MCP share one
@@ -1139,6 +1163,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # from workspace (X)" affordance and the policy-driven read-only treatment.
     effective_methodology = serializers.SerializerMethodField()
     inherited_methodology = serializers.SerializerMethodField()
+    methodology_source = SettingSourceField()
     # What a new task on this project starts as, so a client can say which mode is the
     # unmarked one without copying the rule.
     default_delivery_mode = serializers.SerializerMethodField()
@@ -1149,16 +1174,19 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # own override were cleared (drives the settings "Inherit (X)" affordance).
     effective_task_duration_change_percent_policy = serializers.SerializerMethodField()
     inherited_task_duration_change_percent_policy = serializers.SerializerMethodField()
+    task_duration_change_percent_policy_source = SettingSourceField()
     # Server-resolved estimation scale (ADR-0510, #2027): project ?? program ??
     # workspace. Clients read ``effective_estimation_scale`` to pick the point widget;
     # ``inherited_estimation_scale`` is what the project would resolve to if its own
     # override were cleared (drives the settings "Inherit (X)" affordance).
     effective_estimation_scale = serializers.SerializerMethodField()
     inherited_estimation_scale = serializers.SerializerMethodField()
+    estimation_scale_source = SettingSourceField()
     # Server-resolved near-critical float threshold, working days (ADR-1381, #4907):
     # project ?? program ?? workspace. ``inherited_*`` is the value if the override were cleared.
     effective_near_critical_threshold_days = serializers.SerializerMethodField()
     inherited_near_critical_threshold_days = serializers.SerializerMethodField()
+    near_critical_threshold_days_source = SettingSourceField()
     # Server-resolved sprint-picker "Ready only" default (ADR-0758, #2670): project
     # override ?? program ?? workspace. Clients read ``effective_*`` to seed the
     # picker's default filter state; ``inherited_*`` is what the project would
@@ -1166,6 +1194,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # (X)" affordance). Advisory only — never a commit-time block.
     effective_sprint_picker_ready_only_default = serializers.SerializerMethodField()
     inherited_sprint_picker_ready_only_default = serializers.SerializerMethodField()
+    sprint_picker_ready_only_default_source = SettingSourceField()
     # Server-resolved attachment policy (ADR-0153, #976): project override ??
     # program override ?? workspace value. Clients read the ``effective_*`` fields;
     # ``inherited_*`` is what the project would show if its own override were cleared
@@ -1173,8 +1202,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # the resolved type list, so it can never surface a permanently-blocked type.
     effective_attachments_enabled = serializers.SerializerMethodField()
     inherited_attachments_enabled = serializers.SerializerMethodField()
+    attachments_enabled_source = SettingSourceField()
     effective_allowed_attachment_types = serializers.SerializerMethodField()
     inherited_allowed_attachment_types = serializers.SerializerMethodField()
+    allowed_attachment_types_source = SettingSourceField()
     # Server-resolved MCP/agent read consent (ADR-0678, #2482). Unlike the settings
     # above, this cascade is RESTRICTIVE-ONLY: effective = workspace AND program AND
     # project, so any scope may deny and none may grant over another's denial.
@@ -1185,6 +1216,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # with its own value cleared to "no opinion" (drives the Inherit affordance).
     effective_mcp_enabled = serializers.SerializerMethodField()
     inherited_mcp_enabled = serializers.SerializerMethodField()
+    mcp_enabled_source = SettingSourceField()
     # Server-resolved leaf-surface visibility (ADR-0193, #956): per-surface project
     # override ?? the methodology default. Clients read ``effective_surface_visibility``
     # (an object keyed by surface) to gate the reports tab and the in-Schedule
@@ -1194,6 +1226,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # (ADR-0041): the data is always computed; these toggle chrome, not access.
     effective_surface_visibility = serializers.SerializerMethodField()
     inherited_surface_visibility = serializers.SerializerMethodField()
+    surface_visibility_source = serializers.SerializerMethodField()
     # Which of those preferences any client acts on (#3400). Without it an agent
     # reads ``time_tracking: false`` as "time tracking is hidden here".
     surface_consumers = serializers.SerializerMethodField()
@@ -1272,6 +1305,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             # for tab visibility — and the value inherited if the override were ignored.
             "effective_methodology",
             "inherited_methodology",
+            "methodology_source",
             "default_delivery_mode",
             "default_governance_class",
             # Duration-change percent policy OVERRIDE (ADR-0151, #414). Nullable: NULL
@@ -1280,6 +1314,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "task_duration_change_percent_policy",
             "effective_task_duration_change_percent_policy",
             "inherited_task_duration_change_percent_policy",
+            "task_duration_change_percent_policy_source",
             # Estimation-scale OVERRIDE (ADR-0510, #2027). Nullable: NULL = inherit
             # program/workspace. Scheduler+-writable — it is in _SCHEDULER_WRITABLE_FIELDS
             # (PO/team territory, beside methodology + estimation_mode), so the validate()
@@ -1287,11 +1322,13 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "estimation_scale",
             "effective_estimation_scale",
             "inherited_estimation_scale",
+            "estimation_scale_source",
             # Near-critical float threshold OVERRIDE in working days (ADR-1381, #4907).
             # Nullable: NULL = inherit. Scheduler+-writable at project scope.
             "near_critical_threshold_days",
             "effective_near_critical_threshold_days",
             "inherited_near_critical_threshold_days",
+            "near_critical_threshold_days_source",
             # Sprint-picker "Ready only" default OVERRIDE (ADR-0758, #2670). Nullable:
             # NULL = inherit program/workspace. Scheduler+-writable — it is in
             # _SCHEDULER_WRITABLE_FIELDS (PO/team territory, beside estimation_scale),
@@ -1299,6 +1336,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "sprint_picker_ready_only_default",
             "effective_sprint_picker_ready_only_default",
             "inherited_sprint_picker_ready_only_default",
+            "sprint_picker_ready_only_default_source",
             # Product-backlog prioritization model (ADR-0105 §3). Admin+-gated write,
             # enforced in ProjectViewSet alongside estimation_mode.
             "prioritization_model",
@@ -1315,6 +1353,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "effective_iteration_label",
             # Read-only label the project would inherit if its override were cleared.
             "inherited_iteration_label",
+            "iteration_label_source",
             # Sharing overrides (ADR-0135, #978). Nullable: NULL = inherit
             # program/workspace. Admin+-gated write by the allowlist default (not in
             # _SCHEDULER_WRITABLE_FIELDS, so the validate() gate below blocks Scheduler).
@@ -1323,8 +1362,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             # Read-only server-resolved effective values + inherited-if-cleared values.
             "effective_public_sharing",
             "inherited_public_sharing",
+            "public_sharing_source",
             "effective_allow_guests",
             "inherited_allow_guests",
+            "allow_guests_source",
             # MC forecast-history overrides (ADR-0144, #1232). Nullable: NULL =
             # inherit program/workspace. Admin+-gated write by the allowlist default
             # (not in _SCHEDULER_WRITABLE_FIELDS, so the validate() gate blocks Scheduler).
@@ -1333,10 +1374,13 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "mc_history_attribution_audience",
             "effective_mc_history_enabled",
             "inherited_mc_history_enabled",
+            "mc_history_enabled_source",
             "effective_mc_history_retention_cap",
             "inherited_mc_history_retention_cap",
+            "mc_history_retention_cap_source",
             "effective_mc_history_attribution_audience",
             "inherited_mc_history_attribution_audience",
+            "mc_history_attribution_audience_source",
             # Attachment-policy overrides (ADR-0153, #976). Nullable: NULL = inherit
             # program/workspace; allowed_attachment_types is tri-state (NULL/[]/[...]).
             # Admin+-gated write by the allowlist default (not in
@@ -1345,8 +1389,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "allowed_attachment_types",
             "effective_attachments_enabled",
             "inherited_attachments_enabled",
+            "attachments_enabled_source",
             "effective_allowed_attachment_types",
             "inherited_allowed_attachment_types",
+            "allowed_attachment_types_source",
             # Team/program MCP read consent (ADR-0678, #2482). Nullable: NULL = "no
             # opinion" (never "yes"), False = closed to agent reads. Admin+-gated
             # write by the allowlist default — deliberately NOT in
@@ -1355,6 +1401,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "mcp_enabled",
             "effective_mcp_enabled",
             "inherited_mcp_enabled",
+            "mcp_enabled_source",
             # Leaf-surface visibility overrides (ADR-0193, #956). Nullable: NULL =
             # inherit the methodology default. Admin+-gated write by the allowlist
             # default (not in _SCHEDULER_WRITABLE_FIELDS, so the validate() gate below
@@ -1365,6 +1412,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "show_monte_carlo",
             "effective_surface_visibility",
             "inherited_surface_visibility",
+            "surface_visibility_source",
             "surface_consumers",
             # Forecast-calibration capture consent (ADR-1511, #4747). Admin+-gated
             # write by the allowlist default (not in _SCHEDULER_WRITABLE_FIELDS): the
@@ -2534,6 +2582,12 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
 
         return resolve_inherited_visibility(obj, workspace=self._iteration_workspace())
 
+    @extend_schema_field(_SURFACE_SOURCE_SCHEMA)
+    def get_surface_visibility_source(self, obj: Project) -> dict[str, str]:
+        from .settings_provenance import resolve_surface_visibility_source
+
+        return resolve_surface_visibility_source(obj)
+
     @extend_schema_field(_SURFACE_CONSUMERS_SCHEMA)
     def get_surface_consumers(self, obj: Project) -> dict[str, bool]:
         """Which stored view preferences some client acts on (same for every project)."""
@@ -2631,6 +2685,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
                 obj, "mc_history_attribution_audience", workspace=self._iteration_workspace()
             ),
         )
+
+    def settings_workspace(self) -> Workspace:
+        """The cached workspace, for ``SettingSourceField``."""
+        return self._iteration_workspace()
 
     def _iteration_workspace(self) -> Workspace:
         """Load the Workspace singleton once per serializer instance.
@@ -3289,50 +3347,62 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
     # default the program shows under an active lock or when its own value is ignored.
     effective_methodology = serializers.SerializerMethodField()
     inherited_methodology = serializers.SerializerMethodField()
+    methodology_source = SettingSourceField()
     # Server-resolved duration-change percent policy (ADR-0151, #414): program ??
     # workspace. Clients read ``effective_*``; ``inherited_*`` is the workspace value
     # the program shows when its own override is cleared.
     effective_task_duration_change_percent_policy = serializers.SerializerMethodField()
     inherited_task_duration_change_percent_policy = serializers.SerializerMethodField()
+    task_duration_change_percent_policy_source = SettingSourceField()
     # Server-resolved estimation scale (ADR-0510, #2027): program ?? workspace.
     # Clients read ``effective_estimation_scale``; ``inherited_estimation_scale`` is the
     # workspace value the program shows when its own override is cleared.
     effective_estimation_scale = serializers.SerializerMethodField()
     inherited_estimation_scale = serializers.SerializerMethodField()
+    estimation_scale_source = SettingSourceField()
     # Server-resolved near-critical float threshold, working days (ADR-1381, #4907):
     # program ?? workspace. ``inherited_*`` is the value if the override were cleared.
     effective_near_critical_threshold_days = serializers.SerializerMethodField()
     inherited_near_critical_threshold_days = serializers.SerializerMethodField()
+    near_critical_threshold_days_source = SettingSourceField()
     # Server-resolved sprint-picker "Ready only" default (ADR-0758, #2670): program
     # ?? workspace. Clients read ``effective_*``; ``inherited_*`` is the workspace
     # value the program shows when its own override is cleared.
     effective_sprint_picker_ready_only_default = serializers.SerializerMethodField()
     inherited_sprint_picker_ready_only_default = serializers.SerializerMethodField()
+    sprint_picker_ready_only_default_source = SettingSourceField()
     # Server-resolved sharing settings (ADR-0135, #978): program override ?? workspace
     # value. Clients read ``effective_*``; ``inherited_*`` is the workspace value the
     # program shows when its own override is cleared (drives the "Inherit (On/Off)" chip).
     effective_public_sharing = serializers.SerializerMethodField()
     inherited_public_sharing = serializers.SerializerMethodField()
+    public_sharing_source = SettingSourceField()
     effective_allow_guests = serializers.SerializerMethodField()
     inherited_allow_guests = serializers.SerializerMethodField()
+    allow_guests_source = SettingSourceField()
     # Server-resolved Monte Carlo forecast-history config (ADR-0144, #1232): program
     # override ?? workspace value. Clients read the ``effective_mc_history_*`` fields;
     # ``inherited_mc_history_*`` is the workspace value the program shows when its own
     # override is cleared (drives the "Inherit (…)" affordance).
     effective_mc_history_enabled = serializers.SerializerMethodField()
     inherited_mc_history_enabled = serializers.SerializerMethodField()
+    mc_history_enabled_source = SettingSourceField()
     effective_mc_history_retention_cap = serializers.SerializerMethodField()
     inherited_mc_history_retention_cap = serializers.SerializerMethodField()
+    mc_history_retention_cap_source = SettingSourceField()
     effective_mc_history_attribution_audience = serializers.SerializerMethodField()
     inherited_mc_history_attribution_audience = serializers.SerializerMethodField()
+    mc_history_attribution_audience_source = SettingSourceField()
     # Server-resolved attachment policy (ADR-0153, #976): program override ??
     # workspace value. Clients read the ``effective_*`` fields; ``inherited_*`` is
     # the value the program shows when its own override is cleared. The security
     # denylist is already applied to the resolved type list.
     effective_attachments_enabled = serializers.SerializerMethodField()
     inherited_attachments_enabled = serializers.SerializerMethodField()
+    attachments_enabled_source = SettingSourceField()
     effective_allowed_attachment_types = serializers.SerializerMethodField()
     inherited_allowed_attachment_types = serializers.SerializerMethodField()
+    allowed_attachment_types_source = SettingSourceField()
     # Server-resolved MCP/agent read consent (ADR-0678, #2482). Unlike the settings
     # above, this cascade is RESTRICTIVE-ONLY: effective = workspace AND program AND
     # project, so any scope may deny and none may grant over another's denial.
@@ -3343,6 +3413,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
     # with its own value cleared to "no opinion" (drives the Inherit affordance).
     effective_mcp_enabled = serializers.SerializerMethodField()
     inherited_mcp_enabled = serializers.SerializerMethodField()
+    mcp_enabled_source = SettingSourceField()
     # Server-resolved working calendar (ADR-0441, #1987): program override ?? workspace
     # calendar, or null for the system default (Mon-Fri/8h/UTC). Clients read
     # ``effective_calendar``; ``inherited_calendar`` is the workspace value the program
@@ -3368,11 +3439,13 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             # program's own value is ignored (ADR-0107).
             "effective_methodology",
             "inherited_methodology",
+            "methodology_source",
             # Duration-change percent policy override (ADR-0151, #414). Nullable: NULL
             # = inherit workspace. Admin+-gated write (program viewset gates at ADMIN).
             "task_duration_change_percent_policy",
             "effective_task_duration_change_percent_policy",
             "inherited_task_duration_change_percent_policy",
+            "task_duration_change_percent_policy_source",
             # Estimation-scale override for the program (ADR-0510, #2027). Nullable:
             # NULL = inherit workspace. Admin+-gated write (program update is
             # IsProgramAdmin; ProgramSerializer has no Scheduler field seam — the
@@ -3380,17 +3453,20 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             "estimation_scale",
             "effective_estimation_scale",
             "inherited_estimation_scale",
+            "estimation_scale_source",
             # Near-critical float threshold OVERRIDE in working days (ADR-1381, #4907).
             # Nullable: NULL = inherit. Program-Admin-writable (IsProgramAdmin).
             "near_critical_threshold_days",
             "effective_near_critical_threshold_days",
             "inherited_near_critical_threshold_days",
+            "near_critical_threshold_days_source",
             # Sprint-picker "Ready only" default override for the program (ADR-0758,
             # #2670). Nullable: NULL = inherit workspace. Admin+-gated write (program
             # update is IsProgramAdmin).
             "sprint_picker_ready_only_default",
             "effective_sprint_picker_ready_only_default",
             "inherited_sprint_picker_ready_only_default",
+            "sprint_picker_ready_only_default_source",
             # Iteration-container label override for the program (ADR-0116, #1106).
             # Nullable: NULL = inherit the workspace default.
             "iteration_label",
@@ -3401,8 +3477,10 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             "allow_guests",
             "effective_public_sharing",
             "inherited_public_sharing",
+            "public_sharing_source",
             "effective_allow_guests",
             "inherited_allow_guests",
+            "allow_guests_source",
             # MC forecast-history overrides (ADR-0144, #1232). Nullable: NULL =
             # inherit workspace. Admin+-gated write (program viewset gates at ADMIN).
             "mc_history_enabled",
@@ -3410,18 +3488,23 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             "mc_history_attribution_audience",
             "effective_mc_history_enabled",
             "inherited_mc_history_enabled",
+            "mc_history_enabled_source",
             "effective_mc_history_retention_cap",
             "inherited_mc_history_retention_cap",
+            "mc_history_retention_cap_source",
             "effective_mc_history_attribution_audience",
             "inherited_mc_history_attribution_audience",
+            "mc_history_attribution_audience_source",
             # Attachment-policy overrides (ADR-0153, #976). Nullable: NULL = inherit
             # workspace; allowed_attachment_types is tri-state. Admin+-gated write.
             "attachments_enabled",
             "allowed_attachment_types",
             "effective_attachments_enabled",
             "inherited_attachments_enabled",
+            "attachments_enabled_source",
             "effective_allowed_attachment_types",
             "inherited_allowed_attachment_types",
+            "allowed_attachment_types_source",
             # Team/program MCP read consent (ADR-0678, #2482). Nullable: NULL = "no
             # opinion" (never "yes"), False = closed to agent reads. Admin+-gated
             # write by the allowlist default — deliberately NOT in
@@ -3430,6 +3513,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             "mcp_enabled",
             "effective_mcp_enabled",
             "inherited_mcp_enabled",
+            "mcp_enabled_source",
             # Program working-calendar override (ADR-0441, #1987). Nullable: NULL =
             # inherit the workspace calendar. Admin+-gated write (program viewset gates
             # update at ADMIN). effective_/inherited_/source are read-only resolved facts.
@@ -3742,6 +3826,10 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         from .sprint_picker_settings import resolve_inherited_sprint_picker_ready_only
 
         return resolve_inherited_sprint_picker_ready_only(obj, workspace=self._sharing_workspace())
+
+    def settings_workspace(self) -> Workspace:
+        """The cached workspace, for ``SettingSourceField``."""
+        return self._sharing_workspace()
 
     def _sharing_workspace(self) -> Workspace:
         """Load the Workspace singleton once per serializer instance so a list of

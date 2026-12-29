@@ -160,6 +160,7 @@
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resources/heatmap/$::heatmap
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resources/summary/$::resources_summary
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/retrospective/carryover/$::retro_carryover
+-++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/settings/$::resolved_settings
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/status-summary/$::status_summary
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/template-divergence/$::template_divergence
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/utilization/$::utilization

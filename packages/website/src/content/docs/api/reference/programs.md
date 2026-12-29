@@ -50,6 +50,11 @@ A program is a container for related projects (see [Programs](/features/programs
 | GET | `/api/v1/programs/{id}/split-drafts/` | Draft projects a split covers, which the project list leaves out: `{projects: [{id, name}], hidden_count}`. `projects` holds the drafts you are a member of. `hidden_count` counts the rest, which are not named: drafts you are not a member of and, for an agent token, drafts in a project that has turned MCP access off. Program Admin only. Ships in 0.5 |
 | POST | `/api/v1/programs/{id}/split/` | Split a program into sub-programs and close the original (Program Admin only). Body: `{"splits": [{"name": str, "project_ids": [uuid]}, ...]}`. `409` when the split would separate the two ends of a cross-project dependency |
 
+From 0.5, each `effective_<setting>` field on a program will have a matching
+`<setting>_source` that names the scope that supplied it: `program`, `workspace` or `default`.
+See [Resolved configuration](/api/reference/projects/#resolved-configuration) for what each
+one means.
+
 Both write endpoints carry a `6/min` per-account scoped limit (see
 [Rate limiting](/api/reference/#rate-limiting) below).
 

@@ -259,6 +259,12 @@ from trueppm_api.apps.projects.refusal_codes import (
     CAPABILITY_DEPENDENCIES,
     BulkRefusalCode,
 )
+from trueppm_api.apps.projects.resolved_settings import (
+    SETTINGS_SECTIONS,
+    ResolvedProjectSettingsSerializer,
+    compose_project_settings,
+    parse_sections,
+)
 from trueppm_api.apps.projects.row_locks import lock_project_for_write
 from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
@@ -5589,6 +5595,37 @@ class ProjectViewSet(
             request, role=effective_project_role(request, project.pk), floor=Role.SCHEDULER
         )
         return Response(object_provenance(project, show_actor=show_actor))
+
+    @extend_schema(
+        summary="Get this project's resolved configuration",
+        description=(
+            "Every inherited setting with the value in force, the scope that supplied it "
+            "and whether the project may change it, plus the settings that are resources "
+            "of their own. Each entry in `sections` is what that resource's own endpoint "
+            "returns to this caller, and is `withheld` where that endpoint refuses them. "
+            "`notification_preferences` are the caller's own. Credentials are never "
+            "included; `not_composed` names where they are managed. Any project member."
+        ),
+        parameters=[
+            OpenApiParameter(
+                name="sections",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Comma-separated sections to include, or `none` for the inherited "
+                    f"settings alone. Default: all of {', '.join(SETTINGS_SECTIONS)}."
+                ),
+            )
+        ],
+        responses={200: ResolvedProjectSettingsSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="settings")
+    def resolved_settings(self, request: Request, pk: str | None = None) -> Response:
+        """The project's configuration in one read (ADR-1762, #2660)."""
+        sections = parse_sections(request.query_params.get("sections"))
+        project = self.get_object()
+        return Response(compose_project_settings(request, project, sections))
 
     @extend_schema(
         summary="Get this project's template-divergence digest",

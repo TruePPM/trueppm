@@ -31,6 +31,7 @@ In 0.5, `POST /api/v1/projects/{project_pk}/labels/copy/` with `{"source_project
 | GET | `/api/v1/projects/{id}/` | Retrieve — see [Project detail](#project-detail) |
 | PUT / PATCH | `/api/v1/projects/{id}/` | Update |
 | GET | `/api/v1/projects/{id}/methodology-provenance/` | When the saved methodology last changed, and who changed it: `{created_at, set_at, set_by}`. Any project member; MCP (`mcp:read`) tokens too. `set_at` is `null` when it never changed and missing when the server does not know. `set_by` is a name for a signed-in Scheduler or above, and `null` for everyone else and for every API token. Ships in 0.5. |
+| GET | `/api/v1/projects/{id}/settings/` | The project's resolved configuration in one read. Any project member; MCP (`mcp:read`) tokens too. See [Resolved configuration](#resolved-configuration). Ships in 0.5. |
 | DELETE | `/api/v1/projects/{id}/` | Soft-delete (Owner only). `?force=true` deletes an archived project for good. From 0.5 a token gets a 403 on both when the project [holds a commitment](/administration/rbac/#health-report-and-commitment-date) |
 | GET | `/api/v1/projects/{id}/status-summary/` | Health and recency summary for the shell — see [Status summary](#status-summary) |
 | GET | `/api/v1/projects/{id}/cost/` | Budget, actual cost (hours × rate), earned value, cost variance, budget utilization (spend against budget, not a CPI), and CPI, EAC, ETC, VAC and TCPI with a reason when unavailable, a `provenance` block, per-person lines, labor cost `by_role`, `p80_cost_vs_budget` and definitions, with `cost_computable`, `missing_rate_count` and `cost_people_count` — **Project Manager or Owner** (ships in 0.5; see [Cost model](/features/cost-model/#the-project-cost-breakdown)) |
@@ -56,6 +57,48 @@ OpenAPI schema. The two that say how current the stored schedule is:
 `schedule_failed_at` ships in 0.5. In 0.4 nothing on the project records a failed
 pass, so a reader cannot tell the stored dates are stale.
 :::
+
+### Resolved configuration
+
+:::note[Ships in 0.5]
+The `_source` fields and `GET /api/v1/projects/{id}/settings/` ship in 0.5. In 0.4 only
+`calendar_source` says where a value came from.
+:::
+
+Many settings are inherited from the workspace or the program. From 0.5, each
+`effective_<setting>` field on a project or program will have a matching `<setting>_source`:
+
+| Source | Meaning |
+|---|---|
+| `project`, `program` | That scope holds the value |
+| `workspace` | The value stored on the workspace. It may never have been changed from its initial value |
+| `default` | No scope stores one, so the built-in default applies |
+
+`methodology_source` will be `project` unless a workspace policy locks the methodology, because
+every project stores its own. `mcp_enabled_source` will name the widest scope that refused agent
+reads. `surface_visibility_source` will be a map with one source per surface.
+`calendar_source` keeps the value `system_default` where the others say `default`.
+
+`GET /api/v1/projects/{id}/settings/` will return the whole configuration:
+
+| Field | Meaning |
+|---|---|
+| `settings` | One entry per inherited setting: `value`, `inherited_value`, `source`, `overridable`, `locked_by` and `has_consumer` |
+| `sections` | Settings with endpoints of their own: `labels`, `custom_fields`, `calendars`, `board_config`, `guardrail_policy`, `decisions_policy`, `signal_privacy`, `mention_groups`, `notification_preferences` (your own), `webhooks` and `members` |
+| `not_composed` | Settings left out because they are or hold credentials: API tokens, share links and git automation, each with its URL |
+
+- `overridable` is about the setting, not your role. When it is `false`, `locked_by` will say
+  why: `inherit_policy` or `enforce_policy` (a workspace policy), `parent_denial` (a wider scope
+  blocked agent reads) or `instance` (the operator's switch).
+- `has_consumer: false` means nothing acts on the value. This applies to
+  `surface_visibility.time_tracking` and `allow_guests`.
+- `instance.mcp_enabled` and `instance.public_sharing_enabled` will report the operator's
+  switches, with the source `instance`.
+- Each section is what its own endpoint returns to you. If that endpoint refuses you, the
+  section's `status` is `withheld` and its `data` is `null`. `truncated: true` means `data` is
+  the first page; read the section's `url` for the rest.
+- `?sections=labels,webhooks` limits the read to those sections, and `?sections=none` returns
+  the inherited settings alone. An unknown name is a `400`.
 
 ### Status summary
 
