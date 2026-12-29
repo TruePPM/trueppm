@@ -31,6 +31,8 @@ export interface BulkFormProps {
   actions: UnscheduledActions;
   /** `written` is true when the act changed something. */
   onClose: (written: boolean) => void;
+  /** Raises Cancel and submit to the 44px touch floor; the desktop popover leaves it off. */
+  touch?: boolean;
 }
 
 const FIELD =
@@ -51,25 +53,34 @@ function Footer({
   disabled,
   busy,
   onClose,
+  touch,
 }: {
   label: string;
   disabled: boolean;
   busy: boolean;
   onClose: (written: boolean) => void;
+  touch: boolean | undefined;
 }) {
+  const height = touch ? 'min-h-11' : undefined;
   return (
     <div className="flex justify-end gap-2 pt-1">
-      <Button variant="secondary" size="md" onClick={() => onClose(false)}>
+      <Button variant="secondary" size="md" className={height} onClick={() => onClose(false)}>
         Cancel
       </Button>
-      <Button type="submit" variant="primary" size="md" disabled={disabled || busy}>
+      <Button
+        type="submit"
+        variant="primary"
+        size="md"
+        className={height}
+        disabled={disabled || busy}
+      >
         {label}
       </Button>
     </div>
   );
 }
 
-function LinkAfterForm({ projectId, taskIds, allTasks, actions, onClose }: BulkFormProps) {
+function LinkAfterForm({ projectId, taskIds, allTasks, actions, onClose, touch }: BulkFormProps) {
   const uid = useId();
   const [query, setQuery] = useState('');
   const [predecessor, setPredecessor] = useState<Task | null>(null);
@@ -198,12 +209,13 @@ function LinkAfterForm({ projectId, taskIds, allTasks, actions, onClose }: BulkF
         disabled={!link}
         busy={actions.isPending}
         onClose={onClose}
+        touch={touch}
       />
     </form>
   );
 }
 
-function SetStartForm({ taskIds, today, actions, onClose }: BulkFormProps) {
+function SetStartForm({ taskIds, today, actions, onClose, touch }: BulkFormProps) {
   const uid = useId();
   const [date, setDate] = useState(today ?? '');
   const past = !!date && !!today && date < today;
@@ -237,12 +249,18 @@ function SetStartForm({ taskIds, today, actions, onClose }: BulkFormProps) {
       >
         {past ? 'This date is in the past. The tasks stay To do.' : ''}
       </p>
-      <Footer label="Set start" disabled={!date} busy={actions.isPending} onClose={onClose} />
+      <Footer
+        label="Set start"
+        disabled={!date}
+        busy={actions.isPending}
+        onClose={onClose}
+        touch={touch}
+      />
     </form>
   );
 }
 
-function AssignSprintForm({ taskIds, sprints, actions, onClose }: BulkFormProps) {
+function AssignSprintForm({ taskIds, sprints, actions, onClose, touch }: BulkFormProps) {
   const uid = useId();
   const itl = useIterationLabel();
   const open = sprints.filter((s) => s.state === 'ACTIVE' || s.state === 'PLANNED');
@@ -288,7 +306,13 @@ function AssignSprintForm({ taskIds, sprints, actions, onClose }: BulkFormProps)
           ? `${sprint.name} is already running, so this is a request. It joins the ${itl.lower} once accepted.`
           : ''}
       </p>
-      <Footer label="Assign" disabled={!sprint} busy={actions.isPending} onClose={onClose} />
+      <Footer
+        label="Assign"
+        disabled={!sprint}
+        busy={actions.isPending}
+        onClose={onClose}
+        touch={touch}
+      />
     </form>
   );
 }

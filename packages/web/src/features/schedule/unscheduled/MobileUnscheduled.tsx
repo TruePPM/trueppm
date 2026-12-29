@@ -109,7 +109,7 @@ export function MobileUnscheduled(props: MobileUnscheduledProps) {
         className="flex items-center gap-3 px-4 py-2 text-sm text-neutral-text-primary"
       >
         Counts couldn&apos;t load. Dated rows are unaffected.
-        <Button variant="secondary" size="md" onClick={() => void refetch()}>
+        <Button variant="secondary" size="md" className="min-h-11" onClick={() => void refetch()}>
           Retry
         </Button>
       </div>
@@ -357,6 +357,7 @@ function UnscheduledSheet({
               today={project?.server_date}
               actions={actions}
               onClose={closeForm}
+              touch
             />
           </div>
         ) : (
@@ -418,6 +419,7 @@ function UnscheduledSheet({
                     <Button
                       variant="secondary"
                       size="lg"
+                      className="min-h-11"
                       disabled={n === 0}
                       onClick={() => pick('start')}
                     >
@@ -426,6 +428,7 @@ function UnscheduledSheet({
                     <Button
                       variant="secondary"
                       size="lg"
+                      className="min-h-11"
                       disabled={n === 0}
                       onClick={() => pick('sprint')}
                     >
@@ -438,7 +441,7 @@ function UnscheduledSheet({
                     <Button
                       variant="primary"
                       size="lg"
-                      className="flex-1"
+                      className="min-h-11 flex-1"
                       aria-disabled={!ready || n === 0 || actions.isPending || undefined}
                       onClick={() => {
                         if (ready && n > 0) {
@@ -453,7 +456,7 @@ function UnscheduledSheet({
                       <Button
                         variant="primary"
                         size="lg"
-                        className="flex-1"
+                        className="min-h-11 flex-1"
                         disabled={n === 0}
                         onClick={() => pick(canLink ? 'link' : 'start')}
                       >
@@ -462,6 +465,7 @@ function UnscheduledSheet({
                       <Button
                         variant="secondary"
                         size="lg"
+                        className="min-h-11 min-w-11"
                         aria-expanded={more}
                         aria-label="More actions"
                         onClick={() => setMore((v) => !v)}
