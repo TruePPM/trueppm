@@ -38,13 +38,14 @@ describe('viewBadgesFrom (#1465)', () => {
 });
 
 describe('useViewBadges freshness', () => {
-  it('refetches after any successful local write', async () => {
+  it('refetches once after a successful local write, however many surfaces mount it', async () => {
     const qc = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client: qc }, children);
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(
       () => {
+        useViewBadges('proj-1');
         useViewBadges('proj-1');
         return useMutation({ mutationFn: () => Promise.resolve('ok') });
       },
@@ -58,5 +59,6 @@ describe('useViewBadges freshness', () => {
         queryKey: ['shellStats', 'proj-1', 'viewBadges'],
       }),
     );
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 });

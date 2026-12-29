@@ -19,6 +19,9 @@ export interface ViewBadgeText {
 
 export type ViewBadges = Partial<Record<string, ViewBadgeText>>;
 
+/** Writes already handled: several shell surfaces mount the hook, and one refetch is enough. */
+const handledWrites = new WeakSet<object>();
+
 /** Turn the server's facts into per-view badge copy, keyed by route segment. */
 export function viewBadgesFrom(facts: ProjectViewBadgeFacts | undefined): ViewBadges {
   const badges: ViewBadges = {};
@@ -63,6 +66,8 @@ export function useViewBadges(projectId: string | null | undefined): ViewBadges 
     if (!enabled) return undefined;
     return queryClient.getMutationCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return;
+      if (handledWrites.has(event.action)) return;
+      handledWrites.add(event.action);
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId, 'viewBadges'] });
     });
   }, [enabled, projectId, queryClient]);
