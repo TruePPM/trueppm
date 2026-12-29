@@ -383,7 +383,8 @@ task: `downstream_count` (always the total), up to 50 `tasks` with `task_id`, `q
 The count is reachability over dependency links through open critical tasks, from the last
 recalculation. It is not a slip and runs no schedule calculation; use the schedule what-if
 for days. Both routes need **Scheduler or above** and will answer `403` otherwise, the same
-rule `shows_planning_detail` reports.
+rule `shows_planning_detail` reports. The rows name tasks and dates, so an agent token needs
+`read` on both the Schedule and the Dependencies areas.
 
 ### Driving chain
 

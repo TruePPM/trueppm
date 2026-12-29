@@ -61,8 +61,9 @@ class CriticalDownstreamDetailSerializer(serializers.Serializer[dict[str, Any]])
 
 class _CriticalDownstreamBase(McpReadableViewMixin, APIView):
     mcp_scope = McpScope.PATH
-    # Derived from dependency links, like the driving chain (#4814).
-    agent_area = "dependencies"
+    # Derived from dependency links, and the rows carry task names and dates, so an
+    # agent needs both areas.
+    agent_area = ("schedule", "dependencies")
     project_url_kwarg = "pk"
     permission_classes = [IsAuthenticated, IsPlanningDetailReader, IsProjectNotArchived]  # noqa: RUF012
 

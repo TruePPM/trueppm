@@ -44,6 +44,7 @@ from trueppm_api.apps.projects.models import (
     Calendar,
     Program,
     Project,
+    Task,
 )
 from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
 
@@ -851,6 +852,27 @@ def test_dependencies_none_refuses_driving_chain_and_derivation(world: dict[str,
         f"/api/v1/projects/{pk}/schedule/feasibility/",
         f"/api/v1/dependencies/?project={pk}",
     ):
+        refused = agent.get(path)
+        assert refused.status_code == 403, path
+        assert refused.data["refusal"]["constraint"] == RefusalConstraint.CAPABILITY_SCOPE
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("area", ["schedule", "dependencies"])
+def test_critical_downstream_needs_schedule_and_dependencies(
+    world: dict[str, Any], area: str
+) -> None:
+    """The rows name tasks and their dates and are derived from links (#610)."""
+    project = world["project"]
+    task = Task.objects.create(project=project, name="Pour", duration=1)
+    base = f"/api/v1/projects/{project.id}/critical-downstream/"
+    paths = (base, f"{base}{task.pk}/")
+    agent = _bearer(world["raw"])
+    for path in paths:
+        assert agent.get(path).status_code == 200, path
+
+    _set_scope(world, **{area: "none"})
+    for path in paths:
         refused = agent.get(path)
         assert refused.status_code == 403, path
         assert refused.data["refusal"]["constraint"] == RefusalConstraint.CAPABILITY_SCOPE
