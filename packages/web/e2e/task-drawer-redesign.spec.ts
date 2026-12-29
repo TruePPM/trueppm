@@ -150,10 +150,9 @@ async function gotoSchedule(
 
   // Hermetic 401-guard net, registered FIRST so every specific route below wins
   // (Playwright matches routes LIFO). Any endpoint the app-wide shell reads that
-  // this spec does not mock would otherwise fall through Vite's proxy to a real
-  // backend on :8000, take a genuine 401 for the fixture token, and racily trip
-  // the SessionExpired modal — which then intercepts every click. The 404 keeps
-  // requests hermetic (404 ≠ 401, so no session-expired cascade).
+  // this spec does not mock would otherwise fall through to Vite's preview proxy
+  // and fail there (nothing answers). The 404 keeps requests inside the browser
+  // (404 ≠ 401, so no session-expired cascade to intercept clicks).
   await setupCatchAll(page);
 
   // Boot-time auth endpoints. Without these, an unmocked GET /auth/me/ (and its

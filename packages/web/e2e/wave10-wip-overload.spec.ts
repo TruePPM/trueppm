@@ -129,8 +129,8 @@ const BOARD_CONFIG = {
 
 async function setupCommon(page: import('@playwright/test').Page) {
   // Shared harness (e2e/fixtures): setupCatchAll returns 404 for any stray
-  // endpoint instead of letting it proxy to the real backend and 401 on the
-  // dummy e2e token — a 401 cascades through auth/token/refresh into the
+  // endpoint instead of letting it fail at the preview proxy (nothing answers).
+  // It must not be a 401, which cascades through auth/token/refresh into the
   // session-expired modal, which then intercepts board clicks. setupApiMocks
   // supplies correct shapes for every board endpoint (tasks, members?self,
   // board-config, monte-carlo/latest, ws/ticket, notifications, sprints, …).

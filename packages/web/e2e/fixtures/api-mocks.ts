@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { installSchemaGuard } from './schema-guard';
 
 /**
- * Shared Playwright API mocks — kills `ECONNREFUSED 127.0.0.1:8000` log noise
+ * Shared Playwright API mocks — kills preview-proxy `ECONNREFUSED` log noise
  * and removes ~50 lines of boilerplate per spec. See ./README.md for the
  * pattern.
  *

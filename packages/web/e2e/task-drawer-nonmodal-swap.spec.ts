@@ -138,10 +138,9 @@ async function setup(page: Page) {
   // Hermetic 401-guard net FIRST (Playwright matches routes LIFO, so every
   // specific route below wins). Any shell endpoint this spec does not mock —
   // notifications, timer, ws/ticket, monte-carlo, programs, … — would otherwise
-  // fall through Vite's proxy to the live shared backend on :8000, take a real
-  // 401 for the fixture token, and racily trip the SessionExpired modal, which
-  // then intercepts every click. setupCatchAll returns 404 (≠ 401), keeping the
-  // page hermetic.
+  // fall through to Vite's preview proxy and fail there (nothing answers).
+  // setupCatchAll returns a 404 instead (≠ 401, so no SessionExpired modal to
+  // intercept clicks), keeping the page hermetic.
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>

@@ -74,7 +74,7 @@ async function setupCommon(page: Page) {
     );
   });
 
-  // 404 for anything unmocked so requests never proxy to the dev backend.
+  // 404 for anything unmocked so requests never reach the preview proxy, where they fail.
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>

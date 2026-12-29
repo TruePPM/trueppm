@@ -91,8 +91,8 @@ async function setupCommon(page: import('@playwright/test').Page) {
 
   // Catch-all returns 404 for unmocked endpoints. Register FIRST so
   // more-specific routes registered below win. Without this, unmocked
-  // requests proxy to the dev backend, fail, and trigger the global
-  // session-expired dialog under test.
+  // requests fail at the preview proxy (nothing answers) instead of returning a
+  // predictable status.
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>

@@ -99,8 +99,9 @@ async function setup(page: Page, contention: { status: number; body: unknown }) 
 
   // Catch-all 401-guard FIRST (last-registered-wins): the program shell + ⌘K
   // palette read endpoints this spec does not mock (notifications, ws ticket,
-  // calendars, …) which would otherwise fall through to the real backend and
-  // 401 into the session-expired modal mid-test (issue 1572 / #1190 class).
+  // calendars, …) which would otherwise fall through to the preview proxy and
+  // fail there; the 404 also avoids the 401 → session-expired modal (issue 1572 /
+  // #1190 class).
   await setupCatchAll(page);
   await page.route('**/api/v1/auth/me/', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj(FIXTURE_ME) }),

@@ -133,8 +133,8 @@ async function setup(page: Page) {
 
   // Hermetic 401-guard net FIRST (Playwright matches routes LIFO, so every
   // specific route below wins). Any unmocked shell endpoint falls through to
-  // setupCatchAll's 404 (≠ 401) rather than racily tripping the SessionExpired
-  // modal against the shared backend.
+  // setupCatchAll's 404 (≠ 401) rather than failing at the preview proxy
+  // (nothing answers).
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>

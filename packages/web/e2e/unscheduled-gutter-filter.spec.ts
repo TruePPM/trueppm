@@ -144,10 +144,10 @@ async function setupRoutes(page: import('@playwright/test').Page, tasks = FIXTUR
   });
 
   // 401-guard: 404 every unmocked /api/v1 endpoint (e.g. /auth/me/,
-  // /projects/:id/ detail) rather than letting it hit the real backend and 401,
-  // which triggers the refresh → expireSession → session-expired modal chain
-  // that then intercepts pointer events (a pre-existing flake this spec's newer
-  // interaction tests exposed). A 404 is tolerated by the queries; 401 is not.
+  // /projects/:id/ detail) rather than letting it fail at the preview proxy.
+  // A 404 is tolerated by the queries; a 401 is not: it triggers the refresh →
+  // expireSession → session-expired modal chain that then intercepts pointer
+  // events (a pre-existing flake this spec's newer interaction tests exposed).
   // Registered FIRST so every specific route below wins (last-registered wins).
   await setupCatchAll(page);
   await page.route('**/api/v1/projects/', (route) =>
