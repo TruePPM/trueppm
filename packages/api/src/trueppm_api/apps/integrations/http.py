@@ -120,7 +120,7 @@ class EgressResponse:
         """
         try:
             return json.loads(self.body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except ValueError:
             return None
 
 

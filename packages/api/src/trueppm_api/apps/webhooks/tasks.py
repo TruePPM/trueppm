@@ -525,7 +525,7 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
         # permanent, guard-neutral outcome as the pre-flight refusal.
         _fail_ssrf_blocked(self, delivery, webhook, exc)
         return
-    except (urllib.error.URLError, OSError) as exc:
+    except OSError as exc:
         # Network error — retry.
         logger.warning(
             "deliver_webhook: delivery %s network error: %s (attempt %d/%d)",

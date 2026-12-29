@@ -116,7 +116,7 @@ def make_getter(base: str, headers: dict[str, str]) -> PagedGetter:
             return _open(req, 60)
         except urllib.error.HTTPError as exc:
             raise FetchError(f"HTTP {exc.code} for {where}") from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except OSError as exc:
             # Name the failure class only: str(exc) of a URLError is safe, but keep the
             # message to the path and type so no request detail can leak.
             raise FetchError(

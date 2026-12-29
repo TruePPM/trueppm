@@ -41,7 +41,6 @@ so this module trusts ``project_ids`` and never re-checks membership.
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 import uuid
 from dataclasses import dataclass
@@ -122,7 +121,7 @@ class AssetCursor:
                 parsed = bounded
             rank = int(data["r"])
             row_id = uuid.UUID(str(data["id"]))
-        except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError) as err:
+        except (ValueError, KeyError, TypeError) as err:
             raise ValidationError({"cursor": "Malformed pagination cursor."}) from err
         if rank not in (_RANK_FILE, _RANK_LINK):
             raise ValidationError({"cursor": "Malformed pagination cursor."})
