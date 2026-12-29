@@ -269,7 +269,8 @@ tell you what a slip costs.
 - **Keep Jira.** Each contributor can mirror their own assigned issues into My Work, one
   way and read-only. That is a personal view, not a project-wide sync: it does not build
   the schedule from your Jira project. For that there is a basic
-  [offline import](/features/jira-import/) of a Jira Server or Data Center XML export.
+  [offline import](/features/jira-import/) of a Jira Server or Data Center XML export,
+  run through the API.
 - **What you give up.** A spreadsheet takes any column and any formula you like, and
   TruePPM does not. Jira stays the better issue tracker.
 

@@ -120,6 +120,11 @@ runs older than `TASK_RUN_RETENTION_DAYS` (default 30, configurable in settings)
 - `useTaskRun(id)` hook: subscribes to WS events for a specific `task_run_id`, falls
   back to polling `/api/v1/task-runs/{id}/` at 2s interval if WS is unavailable.
 
+> **Status note (2026-12-29, #3359).** Neither the import-dialog `useTaskRun` hook nor
+> the `TaskRunDrawer` was built, and the unused `useTaskRun` selector has been removed.
+> What ships is the `TaskRunIndicator` count badge (v1 top bar only, no click, no role
+> gate). Browsing and canceling runs are API-only.
+
 ## Alternatives Considered
 
 | Option | Pros | Cons |

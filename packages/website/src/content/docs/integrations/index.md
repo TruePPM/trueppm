@@ -19,7 +19,7 @@ one person, one project, or the whole workspace.
 | Inbound task sync | **Inbound, push-only** — an external tracker pushes tasks in; TruePPM does not pull | Per project, with a project-scoped API token | [Inbound task sync](/features/inbound-task-sync/) |
 | Personal access tokens | **Your scripts → the REST API**, acting as you | Each user | [Personal access tokens](/features/personal-access-tokens/), [API authentication](/api/reference/authentication/) |
 | MCP server | **Read-only queries** from an AI client against the live plan | Each user mints a read-only token; an operator runs the server | [MCP server](/features/mcp-server/), [Connect a client](/features/mcp-connect/), [Operate it](/administration/mcp-server/) |
-| Jira XML import | **One-time import** of a Jira Server / Data Center export into a project | A project admin | [Jira import](/features/jira-import/) |
+| Jira XML import | **One-time import** of a Jira Server / Data Center export into a project, through the REST API (no in-app upload) | A project admin | [Jira import](/features/jira-import/) |
 | Single sign-on (OIDC / OAuth) | **Login federation** through your own identity provider | A workspace admin | [Single sign-on](/administration/single-sign-on/) |
 
 ## Which one do I want?

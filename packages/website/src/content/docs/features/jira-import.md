@@ -7,12 +7,15 @@ documentedFor: "0.5"
 This page is for a Project Manager bringing an existing Jira issue set into
 TruePPM as a real, schedulable plan. TruePPM can turn a **Jira Server / Data
 Center** issue export into a project the scheduling engine can compute dates
-for: upload the XML you get from Jira's issue navigator, and TruePPM creates one
-task per issue, sets each task's duration from its original estimate, and draws
+for: send the XML you get from Jira's issue navigator to the
+[import API](#using-the-api), and TruePPM creates one task per issue, sets each task's duration from its original estimate, and draws
 a **Finish-to-Start** dependency (the successor task can't start until its
 predecessor finishes) for every **Blocks** link. The result is a real
 critical-path network — durations plus dependencies are exactly what the
 [scheduling engine](/features/scheduler/) needs to compute dates.
+
+Jira import is **API-only by design**. The web app has no upload button or wizard
+for it, unlike MS Project and CSV / Excel import.
 
 This is the **minimal "get real data in and computable" slice**: enough to lift
 a Jira issue set into a schedule and see a critical path, not a full-fidelity
@@ -22,7 +25,7 @@ exclusions.
 :::note[This is an offline import, not a live Jira connector]
 Jira import is an **offline, one-way, file-based** migration — the same shape as
 [MS Project import](/features/msproject-import-export/). You export a file from
-Jira and upload it; **this importer** never talks to Jira, never authenticates
+Jira and send it to the API; **this importer** never talks to Jira, never authenticates
 against it, and never writes anything back. It is a point-in-time snapshot
 import, and it is **not** the bidirectional, org-wide Integration Hub (that
 lives in the enterprise edition).
@@ -42,7 +45,7 @@ by what you want at the end:
 |---|---|---|
 | What you get | Tasks in a TruePPM project | Your assigned Jira issues mirrored into [My Work](/features/my-work/) |
 | Enters the schedule? | **Yes** — real tasks with durations and Finish-to-Start dependencies, scheduled by CPM | **No** — a read-only pointer; never enters CPM, sprints, the board, or your load |
-| How it connects | An `.xml` file you upload; no connection to Jira | A live, authenticated connection to your own Jira account |
+| How it connects | An `.xml` file you send to the API; no connection to Jira | A live, authenticated connection to your own Jira account |
 | Jira Cloud | **Not supported** — Cloud has no XML export | **Supported**, as well as Data Center / Server |
 | Who sets it up | A **Project Manager**, once per file | **You**, for your own account |
 | How it refreshes | It doesn't. Importing the same issues again **adds a second set of tasks** rather than updating the first — the import-into-existing-project path is additive | **Sync now**, an automatic pull when you open My Work and the cached items have gone stale, and an optional check about every 15 minutes |
@@ -92,8 +95,8 @@ but it needs no file, and no XML export.
 
 ## Import the file into a project (Project Manager or above)
 
-Jira import lands issues into an **existing** project. Upload runs through the
-API described below; the import is enforced server-side to require the
+Jira import lands issues into an **existing** project. There is no in-app upload:
+you send the file with the [API call below](#using-the-api), and the import is enforced server-side to require the
 **Project Manager** role or above on the destination project — members below
 Project Manager cannot import.
 
@@ -222,7 +225,7 @@ form-data in the `file` field, and requires **Project Manager** or above.
 
 ```bash
 # POST a Jira Server/DC XML export as multipart form-data (field: "file").
-# Requires project Admin. Default upload cap 25 MB (TRUEPPM_JIRA_IMPORT_MAX_UPLOAD_MB).
+# Requires Project Manager (the project Admin role) or above. Default upload cap 25 MB (TRUEPPM_JIRA_IMPORT_MAX_UPLOAD_MB).
 curl -X POST \
   -H "Authorization: Bearer $JWT" \
   -F "file=@jira-export.xml" \
