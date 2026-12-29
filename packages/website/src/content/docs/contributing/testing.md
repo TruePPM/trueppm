@@ -69,7 +69,7 @@ Lint gates complexity: ruff `C901` for the Python packages, and ESLint
 `complexity`, `max-depth` and `max-params` for the web app. Each ceiling can only
 move down. Cognitive complexity is **not** gated. The ESLint rule set for it,
 `eslint-plugin-sonarjs`, is LGPL-3.0-only, which is not on the web license
-allowlist, so it is not installed. The nightly SonarCloud scan reports cognitive
+allowlist, so it has been declined. The nightly SonarCloud scan reports cognitive
 complexity (rule S3776).
 
 ## What is excluded from coverage — and why
