@@ -349,8 +349,8 @@ only_mutate = [
 #     exclusion and estimate rules.
 #   - test_overview.py::TestTeamUtilization: compute_team_utilization (the
 #     Overview KPI card). Scoped to the class, not the whole module.
-#   - test_people_load.py: compute_people_load, compute_person_week,
-#     _project_engine_rows and bare_assignee_resource_ids.
+#   - test_people_load.py: compute_people_load, _project_engine_rows and
+#     bare_assignee_resource_ids.
 #   - test_availability_baseline_5113.py::TestWorstBreach:
 #     worst_capacity_breach. Scoped to the class, which needs no database.
 #   - test_planned_start_floor.py: first_working_day.
