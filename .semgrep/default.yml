@@ -38410,10 +38410,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11757
-        rv_id: 833272
+        rv_id: 1587716
         rule_id: QrUp7k
-        version_id: yeTN1ek
-        url: https://semgrep.dev/playground/r/yeTN1ek/trailofbits.go.servercodec-readrequestbody-unhandled-nil.servercodec-readrequestbody-unhandled-nil
+        version_id: K3T3ZbO
+        url: https://semgrep.dev/playground/r/K3T3ZbO/trailofbits.go.servercodec-readrequestbody-unhandled-nil.servercodec-readrequestbody-unhandled-nil
         origin: community
         path: trailofbits.go.servercodec-readrequestbody-unhandled-nil.servercodec-readrequestbody-unhandled-nil
   patterns:
@@ -38459,10 +38459,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11759
-        rv_id: 833273
+        rv_id: 1587717
         rule_id: 4bU2AZ
-        version_id: rxTDzNy
-        url: https://semgrep.dev/playground/r/rxTDzNy/trailofbits.go.string-to-int-signedness-cast.string-to-int-signedness-cast
+        version_id: qkTJEj9
+        url: https://semgrep.dev/playground/r/qkTJEj9/trailofbits.go.string-to-int-signedness-cast.string-to-int-signedness-cast
         origin: community
         path: trailofbits.go.string-to-int-signedness-cast.string-to-int-signedness-cast
   pattern-either:
@@ -38584,10 +38584,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11760
-        rv_id: 833274
+        rv_id: 1587718
         rule_id: PeUBW1
-        version_id: bZTBelR
-        url: https://semgrep.dev/playground/r/bZTBelR/trailofbits.go.sync-mutex-value-copied.sync-mutex-value-copied
+        version_id: l4T1g9Y
+        url: https://semgrep.dev/playground/r/l4T1g9Y/trailofbits.go.sync-mutex-value-copied.sync-mutex-value-copied
         origin: community
         path: trailofbits.go.sync-mutex-value-copied.sync-mutex-value-copied
   patterns:
@@ -38636,10 +38636,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11761
-        rv_id: 833276
+        rv_id: 1587722
         rule_id: JDUQ3v
-        version_id: kbT2l5k
-        url: https://semgrep.dev/playground/r/kbT2l5k/trailofbits.go.waitgroup-add-called-inside-goroutine.waitgroup-add-called-inside-goroutine
+        version_id: GxTB37K
+        url: https://semgrep.dev/playground/r/GxTB37K/trailofbits.go.waitgroup-add-called-inside-goroutine.waitgroup-add-called-inside-goroutine
         origin: community
         path: trailofbits.go.waitgroup-add-called-inside-goroutine.waitgroup-add-called-inside-goroutine
   patterns:
@@ -38696,10 +38696,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11762
-        rv_id: 833277
+        rv_id: 1587723
         rule_id: 5rU8Po
-        version_id: w8TAx58
-        url: https://semgrep.dev/playground/r/w8TAx58/trailofbits.go.waitgroup-wait-inside-loop.waitgroup-wait-inside-loop
+        version_id: RGT98g6
+        url: https://semgrep.dev/playground/r/RGT98g6/trailofbits.go.waitgroup-wait-inside-loop.waitgroup-wait-inside-loop
         origin: community
         path: trailofbits.go.waitgroup-wait-inside-loop.waitgroup-wait-inside-loop
   patterns:
@@ -38788,10 +38788,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11763
-        rv_id: 833310
+        rv_id: 1587764
         rule_id: GdUZxq
-        version_id: pZTXjAW
-        url: https://semgrep.dev/playground/r/pZTXjAW/trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
+        version_id: JdTKEPw
+        url: https://semgrep.dev/playground/r/JdTKEPw/trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
         origin: community
         path: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
   patterns:
@@ -38843,10 +38843,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11865
-        rv_id: 833270
+        rv_id: 1587714
         rule_id: ReUoP7
-        version_id: 1QTPL3x
-        url: https://semgrep.dev/playground/r/1QTPL3x/trailofbits.go.racy-append-to-slice.racy-append-to-slice
+        version_id: WrTJDoJ
+        url: https://semgrep.dev/playground/r/WrTJDoJ/trailofbits.go.racy-append-to-slice.racy-append-to-slice
         origin: community
         path: trailofbits.go.racy-append-to-slice.racy-append-to-slice
   patterns:
@@ -38913,10 +38913,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 11866
-        rv_id: 833271
+        rv_id: 1587715
         rule_id: AbUGWD
-        version_id: 9lTJ0qD
-        url: https://semgrep.dev/playground/r/9lTJ0qD/trailofbits.go.racy-write-to-map.racy-write-to-map
+        version_id: 0bTqD59
+        url: https://semgrep.dev/playground/r/0bTqD59/trailofbits.go.racy-write-to-map.racy-write-to-map
         origin: community
         path: trailofbits.go.racy-write-to-map.racy-write-to-map
   patterns:
@@ -44550,10 +44550,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 14222
-        rv_id: 937959
+        rv_id: 1587712
         rule_id: L1U5Gz
-        version_id: O9TXj4X
-        url: https://semgrep.dev/playground/r/O9TXj4X/trailofbits.go.missing-unlock-before-return.missing-unlock-before-return
+        version_id: BjTvlNy
+        url: https://semgrep.dev/playground/r/BjTvlNy/trailofbits.go.missing-unlock-before-return.missing-unlock-before-return
         origin: community
         path: trailofbits.go.missing-unlock-before-return.missing-unlock-before-return
   patterns:
@@ -44616,10 +44616,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 14223
-        rv_id: 937958
+        rv_id: 1587711
         rule_id: 8GUzNK
-        version_id: xyTqL9d
-        url: https://semgrep.dev/playground/r/xyTqL9d/trailofbits.go.missing-runlock-on-rwmutex.missing-runlock-on-rwmutex
+        version_id: A8TpKzq
+        url: https://semgrep.dev/playground/r/A8TpKzq/trailofbits.go.missing-runlock-on-rwmutex.missing-runlock-on-rwmutex
         origin: community
         path: trailofbits.go.missing-runlock-on-rwmutex.missing-runlock-on-rwmutex
   patterns:
@@ -50019,10 +50019,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17165
-        rv_id: 833289
+        rv_id: 1587744
         rule_id: WAUN1Z
-        version_id: gETy20E
-        url: https://semgrep.dev/playground/r/gETy20E/trailofbits.python.automatic-memory-pinning.automatic-memory-pinning
+        version_id: bZTlnOw
+        url: https://semgrep.dev/playground/r/bZTlnOw/trailofbits.python.automatic-memory-pinning.automatic-memory-pinning
         origin: community
         path: trailofbits.python.automatic-memory-pinning.automatic-memory-pinning
   pattern-either:
@@ -50057,10 +50057,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17166
-        rv_id: 833290
+        rv_id: 1587745
         rule_id: 0oUrdJ
-        version_id: QkTkr22
-        url: https://semgrep.dev/playground/r/QkTkr22/trailofbits.python.lxml-in-pandas.lxml-in-pandas
+        version_id: NdTJbAA
+        url: https://semgrep.dev/playground/r/NdTJbAA/trailofbits.python.lxml-in-pandas.lxml-in-pandas
         origin: community
         path: trailofbits.python.lxml-in-pandas.lxml-in-pandas
   pattern-either:
@@ -50107,10 +50107,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17167
-        rv_id: 833295
+        rv_id: 1587750
         rule_id: KxU507
-        version_id: 5PTyDEK
-        url: https://semgrep.dev/playground/r/5PTyDEK/trailofbits.python.numpy-in-pytorch-modules.numpy-in-pytorch-modules
+        version_id: e1TqlvZ
+        url: https://semgrep.dev/playground/r/e1TqlvZ/trailofbits.python.numpy-in-pytorch-modules.numpy-in-pytorch-modules
         origin: community
         path: trailofbits.python.numpy-in-pytorch-modules.numpy-in-pytorch-modules
   patterns:
@@ -50148,10 +50148,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17169
-        rv_id: 833301
+        rv_id: 1587756
         rule_id: lBUWjy
-        version_id: WrTdpJ9
-        url: https://semgrep.dev/playground/r/WrTdpJ9/trailofbits.python.pickles-in-numpy.pickles-in-numpy
+        version_id: 7ZTPGeK
+        url: https://semgrep.dev/playground/r/7ZTPGeK/trailofbits.python.pickles-in-numpy.pickles-in-numpy
         origin: community
         path: trailofbits.python.pickles-in-numpy.pickles-in-numpy
   patterns:
@@ -50197,10 +50197,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17170
-        rv_id: 833302
+        rv_id: 1587757
         rule_id: PeU06j
-        version_id: 0bTwbqN
-        url: https://semgrep.dev/playground/r/0bTwbqN/trailofbits.python.pickles-in-pandas.pickles-in-pandas
+        version_id: LjTBn49
+        url: https://semgrep.dev/playground/r/LjTBn49/trailofbits.python.pickles-in-pandas.pickles-in-pandas
         origin: community
         path: trailofbits.python.pickles-in-pandas.pickles-in-pandas
   patterns:
@@ -50244,10 +50244,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17171
-        rv_id: 833304
+        rv_id: 1587759
         rule_id: JDU6WD
-        version_id: qkTQnJ3
-        url: https://semgrep.dev/playground/r/qkTQnJ3/trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
+        version_id: gET0zWn
+        url: https://semgrep.dev/playground/r/gET0zWn/trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
         origin: community
         path: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
   patterns:
@@ -50291,10 +50291,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17197
-        rv_id: 833265
+        rv_id: 1587709
         rule_id: kxU6Xb
-        version_id: zyTWJNZ
-        url: https://semgrep.dev/playground/r/zyTWJNZ/trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
+        version_id: GxTB378
+        url: https://semgrep.dev/playground/r/GxTB378/trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
         origin: community
         path: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
   patterns:
@@ -50365,10 +50365,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 17198
-        rv_id: 1039527
+        rv_id: 1587710
         rule_id: wdUlww
-        version_id: ExTNqnL
-        url: https://semgrep.dev/playground/r/ExTNqnL/trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
+        version_id: RGT98g0
+        url: https://semgrep.dev/playground/r/RGT98g0/trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
         origin: community
         path: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
   patterns:
