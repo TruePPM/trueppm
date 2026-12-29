@@ -511,6 +511,35 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
   });
 
+  it.each([
+    'task_updated',
+    'task_created',
+    'sprint_updated',
+    'sprint_scope_changed',
+    'board_config_updated',
+  ])('refreshes the view badges on %s (#1465)', (eventType) => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchEvent(eventType);
+    flushDebounce();
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['shellStats', 'proj-1', 'viewBadges'],
+    });
+  });
+
+  it('refetches the project detail on sprint_closed, not on other sprint events (#3339)', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const detail = { queryKey: ['project', 'proj-1'], exact: true };
+
+    dispatchEvent('sprint_updated');
+    expect(invalidateSpy).not.toHaveBeenCalledWith(detail);
+    dispatchEvent('sprint_closed');
+    expect(invalidateSpy).toHaveBeenCalledWith(detail);
+  });
+
   it('invalidates every mounted sprint burndown on sprint_activated', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });

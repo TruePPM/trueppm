@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { viewBadgesFrom } from './useViewBadges';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { useViewBadges, viewBadgesFrom } from './useViewBadges';
+
+const optedIn = vi.hoisted(() => ({ view_badges: true }));
+vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: optedIn }) }));
+vi.mock('@/api/client', () => ({
+  apiClient: { get: vi.fn().mockResolvedValue({ data: {} }), patch: vi.fn() },
+}));
 
 const quiet = { sprint: null, wip_over: false, critical_overdue_count: 0 };
 
@@ -25,5 +34,29 @@ describe('viewBadgesFrom (#1465)', () => {
     const badges = viewBadgesFrom({ ...quiet, wip_over: true, critical_overdue_count: 2 });
     expect(badges.board).toEqual({ short: 'WIP', label: 'over WIP limit' });
     expect(badges.schedule).toEqual({ short: 'Slip', label: '2 critical tasks overdue' });
+  });
+});
+
+describe('useViewBadges freshness', () => {
+  it('refetches after any successful local write', async () => {
+    const qc = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: qc }, children);
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(
+      () => {
+        useViewBadges('proj-1');
+        return useMutation({ mutationFn: () => Promise.resolve('ok') });
+      },
+      { wrapper },
+    );
+
+    result.current.mutate();
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ['shellStats', 'proj-1', 'viewBadges'],
+      }),
+    );
   });
 });

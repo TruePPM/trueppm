@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -46,13 +47,25 @@ export function viewBadgesFrom(facts: ProjectViewBadgeFacts | undefined): ViewBa
 }
 
 /**
- * The open project's tab badges. Fetches nothing unless the user opted in. The key
- * sits under `['shellStats', id]`, so the live updates that refresh the shell's
- * summary refresh these too.
+ * The open project's tab badges. Fetches nothing unless the user opted in.
+ *
+ * Kept fresh two ways: `useProjectWebSocket` invalidates this key on task, sprint,
+ * and board-config events, and any successful local write invalidates it here.
+ * The second is deliberately not per-mutation: task and sprint writers are spread
+ * over many hooks, and one that forgot would leave a stale badge. The cost is one
+ * small read after an unrelated write, only for users who opted in.
  */
 export function useViewBadges(projectId: string | null | undefined): ViewBadges {
   const { user } = useCurrentUser();
   const enabled = Boolean(projectId) && user?.view_badges === true;
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return undefined;
+    return queryClient.getMutationCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return;
+      void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId, 'viewBadges'] });
+    });
+  }, [enabled, projectId, queryClient]);
   const { data } = useQuery({
     queryKey: ['shellStats', projectId, 'viewBadges'],
     queryFn: async () => {

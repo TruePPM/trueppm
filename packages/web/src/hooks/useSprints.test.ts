@@ -337,6 +337,7 @@ describe('useSprintMutations', () => {
   it('closeSprint POSTs to the outbox close endpoint with carry-over policy', async () => {
     postMock.mockResolvedValueOnce({ data: { queued: true, request_id: 'req-1' } });
 
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useSprintMutations('proj-1'), { wrapper: makeWrapper(qc) });
     result.current.closeSprint.mutate({
       sprintId: 'sp-9',
@@ -349,6 +350,7 @@ describe('useSprintMutations', () => {
       pending_disposition: 'carry',
     });
     expect(result.current.closeSprint.data?.request_id).toBe('req-1');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'], exact: true });
   });
 
   it('activateSprint POSTs an empty body to the activate action', async () => {
