@@ -7,6 +7,7 @@ import {
   openingExpandedIds,
   openingWindow,
   shiftIso,
+  fitV2Grid,
 } from './scheduleV2Opening';
 
 const t = (over: Partial<Task> & { id: string }): Task =>
@@ -101,5 +102,44 @@ describe('gridWarnings', () => {
       '3 tasks · 1 blocked',
     );
     expect(gridFooterText({ total: 1, noCommittedStart: 0, blocked: 0 })).toBe('1 task');
+  });
+});
+
+describe('fitV2Grid (#4503)', () => {
+  const widths = {
+    wbs: 48,
+    task: 220,
+    mode: 96,
+    links: 104,
+    dur: 52,
+    start: 74,
+    finish: 74,
+    progress: 60,
+    owner: 72,
+    totalFloat: 56,
+    freeFloat: 56,
+  };
+  const fit = (pane: number, explicit = {}) => fitV2Grid(pane, 66, widths, explicit);
+
+  it('keeps every default column when 40% holds them', () => {
+    // 0.4 * 1662 = 665; 665 - (66 + 346) = 253.
+    expect(fit(1662)).toEqual({ hidden: [], taskWidth: 253 });
+  });
+
+  it('gives up Mode and Float first, then Finish', () => {
+    expect(fit(1182)).toEqual({ hidden: ['mode', 'totalFloat'], taskWidth: 213 });
+    expect(fit(1022)).toEqual({ hidden: ['mode', 'totalFloat', 'finish'], taskWidth: 223 });
+  });
+
+  it('lets the grid pass 40% rather than squeeze the name', () => {
+    expect(fit(700)).toEqual({ hidden: ['mode', 'totalFloat', 'finish'], taskWidth: 208 });
+  });
+
+  it('counts a column the reader turned on against the budget', () => {
+    expect(fit(1182, { mode: true }).hidden).toEqual(['mode', 'totalFloat', 'finish']);
+  });
+
+  it('falls back to the fixed width until the pane is measured', () => {
+    expect(fit(0)).toEqual({ hidden: [], taskWidth: 220 });
   });
 });

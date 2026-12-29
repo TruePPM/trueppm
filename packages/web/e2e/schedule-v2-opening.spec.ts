@@ -1,5 +1,5 @@
 /**
- * Shell v2 Schedule opening state (#5106), behind `shell_v2`: the 632px grid, today's
+ * Shell v2 Schedule opening state (#5106), behind `shell_v2`: the 40% grid (#4503), today's
  * phase open and the others folded, children capped at ten with "N more", the per-row
  * "no committed start" chips rolled up into one footer count with a filter.
  */
@@ -222,35 +222,102 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     await open(page, 0, { deep: true });
     const name = page.getByTestId('row-task-name').filter({ hasText: 'Deeply nested work item' });
     await expect(name).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('mode-chip').first()).toBeVisible();
+    // At this width 40% cannot hold Mode and Float beside a readable name (#4503).
+    await expect(page.getByRole('columnheader', { name: 'Delivery mode' })).toHaveCount(0);
     const box = await name.boundingBox();
-    // Measured with this fixture at 1520px: 136px at V2_GRID_WIDTH 632 and 104px at 600 (the
-    // negative control). 120 keeps 16px of headroom on each side for font-metric drift.
+    // 120 is the readable floor: the name measured 36px with all six columns in a 40% grid.
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(MIN_NAME_WIDTH);
   });
 
-  test('the grid opens at 632px', async ({ page }) => {
+  const COLUMNS = {
+    wbs: 'Work breakdown structure',
+    item: 'Item',
+    mode: 'Delivery mode',
+    owner: 'Owner',
+    finish: 'Finish date',
+    float: 'Total float',
+  };
+  const { wbs, item, mode, owner, finish, float } = COLUMNS;
+
+  /** The grid's share of the split pane (the divider's parent). */
+  async function gridShare(page: Page) {
+    const panel = await page.getByTestId('task-list-panel').boundingBox();
+    const pane = await page
+      .getByRole('separator', { name: 'Resize item list panel' })
+      .evaluate((el) => el.parentElement!.getBoundingClientRect().width);
+    return (panel?.width ?? 0) / pane;
+  }
+
+  for (const { width, columns } of [
+    { width: 1024, columns: [wbs, item, owner] },
+    { width: 1280, columns: [wbs, item, owner] },
+    { width: 1440, columns: [wbs, item, finish, owner] },
+    { width: 1920, columns: [wbs, item, mode, finish, owner, float] },
+  ]) {
+    test(`the grid opens at about 40% with the columns that fit, at ${width}px (#4503)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, 0, { deep: true });
+      await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('columnheader')).toHaveCount(columns.length);
+      for (const name of columns) {
+        await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible();
+      }
+      // At 1024 a readable name needs a little more than 40%.
+      await expect.poll(() => gridShare(page)).toBeGreaterThan(0.395);
+      expect(await gridShare(page)).toBeLessThan(0.42);
+      const name = page.getByTestId('row-task-name').filter({ hasText: 'Deeply nested work item' });
+      expect((await name.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(MIN_NAME_WIDTH);
+    });
+  }
+
+  test('a dragged divider survives a reload and a window resize (#4503)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
+    const panel = page.getByTestId('task-list-panel');
     await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
-    const box = await page.getByTestId('task-list-panel').boundingBox();
-    expect(Math.round(box?.width ?? 0)).toBe(632);
-    // Exactly the six default columns: ID (WBS), task, mode, owner, finish, total float.
-    const headers = page.getByRole('columnheader');
-    await expect(headers).toHaveCount(6);
-    for (const name of [
-      'Work breakdown structure',
-      'Item',
-      'Delivery mode',
-      'Owner',
-      'Finish date',
-      'Total float',
-    ]) {
-      await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible();
-    }
-    for (const name of ['Duration', 'Start date', 'Progress', 'Free float']) {
-      await expect(page.getByRole('columnheader', { name, exact: true })).toHaveCount(0);
-    }
+    const width = async () => Math.round((await panel.boundingBox())?.width ?? 0);
+    const opened = await width();
+    // The default is derived, never stored: every saved layout, as one string.
+    const stored = () =>
+      page.evaluate((): string => {
+        let out = '';
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i) ?? '';
+          if (key.startsWith('trueppm.schedule.layout.')) out += localStorage.getItem(key) ?? '';
+        }
+        return out;
+      });
+    expect(await stored()).not.toContain('taskWidth');
+    const separator = page.getByRole('separator', { name: 'Resize item list panel' });
+    await separator.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(width).toBe(opened + 32);
+    expect(await stored()).toContain('taskWidth');
+    await page.reload();
+    await expect.poll(width, { timeout: 15_000 }).toBe(opened + 32);
+    // The Task column is the reader's now; widening the window does not move it.
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await expect.poll(width).toBe(opened + 32);
+  });
+
+  test('a hidden column can be shown again and stays through a resize (#4503)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    const header = page.getByRole('columnheader', { name: mode, exact: true });
+    await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
+    await expect(header).toHaveCount(0);
+    await page.getByTestId('schedule-v2-overflow').click();
+    await page.getByRole('menuitemcheckbox', { name: /mode/i }).click();
+    await expect(header).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(header).toBeVisible();
+    await page.reload();
+    await expect(header).toBeVisible({ timeout: 15_000 });
   });
 
   test('opens with today in the left fifth of the chart', async ({ page }) => {

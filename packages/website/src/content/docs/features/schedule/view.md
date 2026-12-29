@@ -165,7 +165,17 @@ If the dependency links form a loop (task A waits on B, B on C, and C on A), no 
 
 ### How the redesigned page will open
 
-A project will open on a fixed 632-pixel item list showing ID, task, delivery mode, owner, finish and float, and a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Resizing a column or turning a column on in the Display menu overrides these defaults, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
+A project will open with the item list taking 40% of the chart area and the timeline 60%. Which columns the list shows will depend on the room, so that task names stay readable:
+
+| Browser window (left rail open), about | Columns on open |
+|---|---|
+| 1600px and wider | ID, task, delivery mode, owner, finish, float |
+| 1400 to 1600px | ID, task, owner, finish |
+| Narrower | ID, task, owner |
+
+On a window too narrow for even the last set (around 1024px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. While **Mode** is hidden, rows will not show their delivery-mode chip.
+
+It will also open on a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Turning a column on or off overrides the column default, dragging the divider overrides the 40% split, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
 
 The amber "no committed start" chip will no longer repeat on every row. The item list's footer will say how many tasks there are and how many are blocked, and one **N no committed start** button will filter the list to those tasks (select it again to show everything). The one warning a row still carries is a **Blocked** pill on a blocked task. An empty project will offer **Import plan** and **Add phase** next to **Add item**.
 

@@ -310,3 +310,22 @@ describe('useColumnWidths — shell v2 opening profile (#5106)', () => {
     expect(result.current.hasCustomWidths).toBe(true);
   });
 });
+
+describe('useColumnWidths autoHide (#4503)', () => {
+  const autoHide = () => ['mode'] as const;
+
+  it('drops the column from the default without storing anything', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHide }));
+    expect(result.current.visible.mode).toBe(false);
+    expect(localStorage.getItem('trueppm.schedule.columnVisibility.v1')).toBeNull();
+  });
+
+  it('lets the reader turn a hidden column back on', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useColumnWidths(null, { shellV2: true, autoHide }));
+    act(() => result.current.toggleColumn('mode'));
+    expect(result.current.visible.mode).toBe(true);
+    expect(result.current.explicitVisible).toEqual({ mode: true });
+  });
+});

@@ -11,8 +11,7 @@ import { ScheduleFeasibilityBanner } from './v2/ScheduleFeasibilityBanner';
 import { useCapExemptIds } from './v2/useCapExemptIds';
 import { isMissingCommittedStart } from './missingCommittedStart';
 import {
-  V2_FIXED_COLUMNS_WIDTH,
-  V2_GRID_WIDTH,
+  fitV2Grid,
   capChildren,
   gridFooterText,
   gridWarnings,
@@ -74,7 +73,7 @@ import { useWbsStore } from '@/stores/wbsStore';
 import { useDragCpm } from '@/hooks/useDragCpm';
 import { useKeyboardReschedule } from '@/hooks/useKeyboardReschedule';
 import { useDragStore } from '@/stores/dragStore';
-import { useColumnWidths, type ColumnKey } from '@/hooks/useColumnWidths';
+import { DEFAULT_TASK_WIDTH, useColumnWidths, type ColumnKey } from '@/hooks/useColumnWidths';
 import { useScheduleChartPrefs, hiddenChartCountForView } from '@/hooks/useScheduleChartPrefs';
 import {
   buildWbsTree,
@@ -599,6 +598,23 @@ export function maxTaskWidthFor(
  */
 export function clampTaskWidth(next: number, max: number): number {
   return Math.min(Math.max(max, MIN_TASK_WIDTH), Math.max(MIN_TASK_WIDTH, next));
+}
+
+/** The width of `el`, measured before paint and then observed. 0 until it mounts. */
+function useElementWidth(el: HTMLElement | null): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!el) return;
+    setWidth(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (typeof w === 'number') setWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return width;
 }
 
 /**
@@ -2160,6 +2176,35 @@ export function ScheduleView() {
       (effectiveMask != null ? { working_days: effectiveMask, exceptions: [] } : null),
     [schedulingCalendar, effectiveMask],
   );
+  // Ref to the split-pane container for MilestoneDeltaTooltip positioning (rule 31)
+  const timelineContainerRef = useRef<HTMLDivElement>(null);
+  // The same node tracked as state (web rule 279): the overlay layer positions the
+  // milestone-delta tooltip from its rect, and a RefObject read in render is null
+  // on the first commit and never prompts a re-render when the node mounts.
+  const { el: timelineEl, setEl: setTimelineEl } = useElementRef<HTMLDivElement>();
+  const setTimelineContainer = useCallback(
+    (node: HTMLDivElement | null) => {
+      timelineContainerRef.current = node;
+      setTimelineEl(node);
+    },
+    [setTimelineEl],
+  );
+
+  // Shell v2 opens the grid at 40% of the split pane (#4503), dropping default
+  // columns when that cannot hold a readable name (#5368). All derived: nothing
+  // is stored, so a window resize refits and only the reader's own acts persist.
+  const splitPaneWidth = useElementWidth(timelineEl);
+  const gridReserve = resolveOutlineLeftReserve(
+    coarsePointer,
+    canAuthorPlan(projectDetail?.can_author),
+  );
+  const autoHideColumns = useCallback(
+    (
+      w: Record<ColumnKey, number>,
+      explicit: Partial<Record<ColumnKey, boolean>>,
+    ): readonly ColumnKey[] => fitV2Grid(splitPaneWidth, gridReserve, w, explicit).hidden,
+    [splitPaneWidth, gridReserve],
+  );
   const {
     widths: storedWidths,
     visible,
@@ -2167,7 +2212,11 @@ export function ScheduleView() {
     toggleColumn,
     totalWidth,
     hasCustomWidths,
-  } = useColumnWidths(projectDetail?.effective_methodology, { shellV2 });
+    explicitVisible,
+  } = useColumnWidths(projectDetail?.effective_methodology, {
+    shellV2,
+    autoHide: shellV2 ? autoHideColumns : undefined,
+  });
   // The divider is this project's own (#4503). A width dragged before it was, or with
   // nobody signed in to keep it for, is the shared one and still applies as the default.
   const {
@@ -2184,32 +2233,22 @@ export function ScheduleView() {
     },
     [setProjectTaskWidth, setSharedWidth],
   );
-  // Shell v2 opens the grid at a fixed `V2_GRID_WIDTH`: the Task column takes whatever the
-  // four fixed columns and the grip/nudge lanes leave (#5106). Once the reader
-  // resizes anything their widths win.
+  // The Task column takes what the 40% leaves. A divider dragged on this project
+  // wins, as does a shared Task width from before the divider was per project.
   const widths = useMemo(() => {
     const own = projectTaskWidth === null ? {} : { task: projectTaskWidth };
-    if (!shellV2 || hasCustomWidths) return { ...storedWidths, ...own };
-    const reserve = resolveOutlineLeftReserve(
-      coarsePointer,
-      canAuthorPlan(projectDetail?.can_author),
-    );
-    return {
-      ...storedWidths,
-      wbs: 48,
-      owner: 72,
-      finish: 74,
-      totalFloat: 56,
-      task: Math.max(120, V2_GRID_WIDTH - V2_FIXED_COLUMNS_WIDTH - reserve),
-      ...own,
-    };
+    const sharedTask = hasCustomWidths && storedWidths.task !== DEFAULT_TASK_WIDTH;
+    if (!shellV2 || sharedTask) return { ...storedWidths, ...own };
+    const { taskWidth } = fitV2Grid(splitPaneWidth, gridReserve, storedWidths, explicitVisible);
+    return { ...storedWidths, task: taskWidth, ...own };
   }, [
     shellV2,
     hasCustomWidths,
     storedWidths,
     projectTaskWidth,
-    coarsePointer,
-    projectDetail?.can_author,
+    splitPaneWidth,
+    gridReserve,
+    explicitVisible,
   ]);
 
   /**
@@ -2231,20 +2270,6 @@ export function ScheduleView() {
   const surfaceWidth = useMemo(
     () => surfaceOutlineWidth(effectiveViewMode, widths, visible),
     [effectiveViewMode, widths, visible],
-  );
-
-  // Ref to the split-pane container for MilestoneDeltaTooltip positioning (rule 31)
-  const timelineContainerRef = useRef<HTMLDivElement>(null);
-  // The same node tracked as state (web rule 279): the overlay layer positions the
-  // milestone-delta tooltip from its rect, and a RefObject read in render is null
-  // on the first commit and never prompts a re-render when the node mounts.
-  const { el: timelineEl, setEl: setTimelineEl } = useElementRef<HTMLDivElement>();
-  const setTimelineContainer = useCallback(
-    (node: HTMLDivElement | null) => {
-      timelineContainerRef.current = node;
-      setTimelineEl(node);
-    },
-    [setTimelineEl],
   );
 
   // Scrollable container that the canvases sit inside
@@ -4910,9 +4935,7 @@ export function ScheduleView() {
         // fails to reverse something is worse than no undo at all.
         out['mod+z'] = (e) => {
           if (isUndoShortcutClaimed()) return;
-          const entry = newestUndoableEntry(
-            entriesForProject(useTrailStore.getState(), projectId),
-          );
+          const entry = newestUndoableEntry(entriesForProject(useTrailStore.getState(), projectId));
           if (!entry?.operationId) return;
           e.preventDefault();
           undoStructuralAct(entry.id, entry.operationId);

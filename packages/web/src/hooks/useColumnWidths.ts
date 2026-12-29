@@ -43,9 +43,11 @@ export const MIN_COL_WIDTHS = {
 
 export type ColumnKey = keyof typeof MIN_COL_WIDTHS;
 
+export const DEFAULT_TASK_WIDTH = 220;
+
 const DEFAULTS: Record<ColumnKey, number> = {
   wbs: 48,
-  task: 220,
+  task: DEFAULT_TASK_WIDTH,
   mode: 96,
   links: 104,
   dur: 52,
@@ -90,8 +92,9 @@ export function defaultVisibilityFor(
   methodology: Methodology | null | undefined,
   shellV2 = false,
 ): Record<ColumnKey, boolean> {
-  // Shell v2 (#5106): the grid opens as ID · Task · Mode · Owner · Finish · Float and
-  // nothing else, so the timeline gets the width. Explicit user toggles still win.
+  // Shell v2 (#5106): at most ID · Task · Mode · Owner · Finish · Float, so the timeline
+  // gets the width. Narrower panes drop some of these through `autoHide` (#4503).
+  // Explicit user toggles still win.
   if (shellV2) {
     return {
       wbs: true,
@@ -185,11 +188,12 @@ export function resolveVisibility(
   explicit: Partial<Record<ColumnKey, boolean>>,
   methodology: Methodology | null | undefined,
   shellV2 = false,
+  autoHidden: readonly ColumnKey[] = [],
 ): Record<ColumnKey, boolean> {
   const defaults = defaultVisibilityFor(methodology, shellV2);
   return (Object.keys(defaults) as ColumnKey[]).reduce(
     (acc, k) => {
-      acc[k] = k === 'task' ? true : (explicit[k] ?? defaults[k]);
+      acc[k] = k === 'task' ? true : (explicit[k] ?? (defaults[k] && !autoHidden.includes(k)));
       return acc;
     },
     {} as Record<ColumnKey, boolean>,
@@ -204,6 +208,8 @@ export interface ColumnWidths {
   totalWidth: number;
   /** True once the user has resized a column (or had saved widths from before). */
   hasCustomWidths: boolean;
+  /** Only the columns the user has toggled themselves. */
+  explicitVisible: Partial<Record<ColumnKey, boolean>>;
 }
 
 /**
@@ -224,7 +230,18 @@ export interface ColumnWidths {
  */
 export function useColumnWidths(
   methodology?: Methodology | null,
-  options?: { shellV2?: boolean },
+  options?: {
+    shellV2?: boolean;
+    /**
+     * Columns to drop from the DEFAULT set because there is no room for them
+     * (#4503). Derived on every render and never stored; an explicit user choice
+     * beats it, so a hidden column can be turned on and stays on.
+     */
+    autoHide?: (
+      widths: Record<ColumnKey, number>,
+      explicit: Partial<Record<ColumnKey, boolean>>,
+    ) => readonly ColumnKey[];
+  },
 ): ColumnWidths {
   const shellV2 = options?.shellV2 ?? false;
   const [hasCustomWidths, setHasCustomWidths] = useState<boolean>(() => {
@@ -237,9 +254,11 @@ export function useColumnWidths(
   const [widths, setWidths] = useState<Record<ColumnKey, number>>(loadWidths);
   const [explicitVisible, setExplicitVisible] =
     useState<Partial<Record<ColumnKey, boolean>>>(loadExplicitVisibility);
+  const autoHide = options?.autoHide;
   const visible = useMemo(
-    () => resolveVisibility(explicitVisible, methodology, shellV2),
-    [explicitVisible, methodology, shellV2],
+    () =>
+      resolveVisibility(explicitVisible, methodology, shellV2, autoHide?.(widths, explicitVisible)),
+    [explicitVisible, methodology, shellV2, autoHide, widths],
   );
 
   const setWidth = useCallback((col: ColumnKey, width: number) => {
@@ -278,5 +297,13 @@ export function useColumnWidths(
     0,
   );
 
-  return { widths, visible, setWidth, toggleColumn, totalWidth, hasCustomWidths };
+  return {
+    widths,
+    visible,
+    setWidth,
+    toggleColumn,
+    totalWidth,
+    hasCustomWidths,
+    explicitVisible,
+  };
 }

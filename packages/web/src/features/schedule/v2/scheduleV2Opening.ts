@@ -1,14 +1,61 @@
+import { defaultVisibilityFor, MIN_COL_WIDTHS, type ColumnKey } from '@/hooks/useColumnWidths';
 import type { Task } from '@/types';
 import { isMissingCommittedStart } from '../missingCommittedStart';
 
+/** The grid's share of the split pane when the reader has not moved the divider (#4503). */
+export const V2_GRID_SHARE = 0.4;
 /**
- * The grid's fixed opening width in shell v2: ID, task, mode, owner, finish, float. At
- * 448 a level-3 row with a chip and two assignees left ~86px for the name (#5368). The
- * chip now has its own 96px column, of which the name gives up 24px: it no longer shares its cell with the chip.
+ * The narrowest Task column the default will open with. A level-3 row with a chip
+ * spends ~84px of it on indent and chip, leaving ~124px of name (#5368).
  */
+export const V2_READABLE_TASK_WIDTH = 208;
+/** The grid width used only until the split pane has been measured. */
 export const V2_GRID_WIDTH = 632;
-/** Sum of the non-task columns of the v2 default set (wbs 48 + mode 96 + owner 72 + finish 74 + float 56). */
+/** Non-task columns of the full v2 set (wbs 48 + mode 96 + owner 72 + finish 74 + float 56); pre-measure only. */
 export const V2_FIXED_COLUMNS_WIDTH = 346;
+/** Default columns given up, one step at a time, when 40% cannot hold them and a readable name. */
+const V2_HIDE_STEPS: readonly (readonly ColumnKey[])[] = [
+  [],
+  ['mode', 'totalFloat'],
+  ['mode', 'totalFloat', 'finish'],
+];
+
+/**
+ * The default grid for a split pane `paneWidth` px wide: which default columns to
+ * leave out and how wide the Task column opens. The grid takes 40% of the pane; a
+ * readable name outranks the ratio, so below the last step the grid is wider than 40%.
+ *
+ * `reserve` is the row's grip and nudge lanes; `explicit` is the reader's own column
+ * choices, which count against the budget and are never dropped.
+ */
+export function fitV2Grid(
+  paneWidth: number,
+  reserve: number,
+  widths: Readonly<Record<ColumnKey, number>>,
+  explicit: Partial<Record<ColumnKey, boolean>>,
+): { hidden: readonly ColumnKey[]; taskWidth: number } {
+  if (paneWidth <= 0) {
+    return {
+      hidden: [],
+      taskWidth: Math.max(MIN_COL_WIDTHS.task, V2_GRID_WIDTH - V2_FIXED_COLUMNS_WIDTH - reserve),
+    };
+  }
+  const target = Math.round(paneWidth * V2_GRID_SHARE);
+  const defaults = defaultVisibilityFor(null, true);
+  let hidden: readonly ColumnKey[] = [];
+  let taken = 0;
+  for (hidden of V2_HIDE_STEPS) {
+    taken = (Object.keys(widths) as ColumnKey[]).reduce(
+      (sum, k) =>
+        k !== 'task' && (explicit[k] ?? (defaults[k] && !hidden.includes(k)))
+          ? sum + widths[k]
+          : sum,
+      reserve,
+    );
+    if (taken + V2_READABLE_TASK_WIDTH <= target) break;
+  }
+  return { hidden, taskWidth: Math.max(V2_READABLE_TASK_WIDTH, target - taken) };
+}
 /** The opening window: 12 weeks, starting 16 days before today (#5106). */
 export const V2_WINDOW_DAYS = 84;
 /**

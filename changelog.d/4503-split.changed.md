@@ -1,0 +1,1 @@
+- In the redesigned Schedule (`shell_v2` preview), the item list now opens at 40% of the chart area instead of a fixed 632px, and a divider you drag still wins. To keep task names readable, the Mode and Float columns are off by default on windows narrower than about 1600px, and Finish too below about 1400px; turn them on from **More** → **Columns**. (#4503)
