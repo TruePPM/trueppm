@@ -8,9 +8,10 @@ import type { ResolvedProjectSettings } from '@/api/types';
  * `sections=none` leaves out the settings that are resources of their own: this read backs
  * one table of inherited values, and composing the rest costs the server a view per section.
  *
- * The key starts with `['project', id]`, so every project save that invalidates the project
- * record invalidates this too. Otherwise the page would contradict a setting just saved
- * further down the same screen.
+ * The key starts with `['project', id]`, so a project save that invalidates the project
+ * record invalidates this too. Program and workspace saves also change the answer but do
+ * not know this key, so the read is always stale (`staleTime: 0`): every visit refetches
+ * instead of showing the old value and the old deciding scope.
  */
 export function useResolvedProjectSettings(
   projectId: string | null | undefined,
@@ -24,5 +25,6 @@ export function useResolvedProjectSettings(
       return res.data;
     },
     enabled: !!projectId,
+    staleTime: 0,
   });
 }

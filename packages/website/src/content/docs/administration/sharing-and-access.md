@@ -193,7 +193,7 @@ override them when a local exception is genuinely needed.
 | Setting | Why inheritable |
 |---|---|
 | **Public sharing** | Sharing posture is usually uniform, but one program or project may legitimately need to be public (or kept private) independent of the rest. |
-| **Guest access** | Whether external collaborators are allowed is usually a workspace default, but a single program/project may need to admit (or exclude) guests on its own. |
+| **Guest access** | Whether external collaborators are meant to be added is usually a workspace default, but a single program/project may need to record its own answer. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. |
 | **Iteration label** (sprint/iteration terminology) | Teams differ in vocabulary; the term inherits the workspace default but a program or team may rename it locally. |
 
 ### Scope-specific by design

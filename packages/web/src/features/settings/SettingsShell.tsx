@@ -705,7 +705,10 @@ export function SettingsShell({
     // shells the config items also carry a `/settings#slug` `to`, but they
     // are scroll anchors, not departures — only `external` marks a tool.
     const isToolGroup = group.items.length > 0 && group.items.every((i) => i.external);
-    const captionId = isToolGroup ? `${railCaptionIdBase}-${group.label}` : undefined;
+    // `aria-describedby` is a space-separated id list, so the label must be slugged.
+    const captionId = isToolGroup
+      ? `${railCaptionIdBase}-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+      : undefined;
     return (
       <div
         key={group.label}

@@ -101,7 +101,7 @@ here affect every project in the program.
 | Estimation scale | The estimate scale (story points, hours, T-shirt…) projects inherit. Inherits the workspace default. |
 | Near-critical threshold *(ships in 0.5)* | How many working days of float or less make a task "near-critical" in the driving chain. Defaults to 10 at the workspace; a program can override it and its projects inherit. See [Near-critical threshold](/administration/project-settings/#near-critical-threshold). |
 | Story picker shows Ready stories only, by default *(shipped in 0.4)* | Whether the [sprint story picker](/features/sprint-backlog/#story-picker) starts filtered to Definition-of-Ready stories for this program's projects. Advisory only — never a commit-time block. Inherits the workspace default. |
-| Allow guests | Whether guests may be added to this program's projects. Inherits the workspace value — see [Sharing & Access](/administration/sharing-and-access/). |
+| Allow guests | Whether guests are meant to be added to this program's projects. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. Inherits the workspace value — see [Sharing & Access](/administration/sharing-and-access/). |
 | Public sharing | Whether read-only view links may be shared. Inherits the workspace value. |
 | Keep Monte Carlo run history | Whether the program retains past [Monte Carlo](/features/monte-carlo/) forecast runs. Inherits the workspace policy. |
 | Run history limit | How many forecast runs to keep before the oldest are pruned. |
