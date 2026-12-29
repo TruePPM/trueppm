@@ -1406,7 +1406,8 @@ class ProgramViewSet(
                 name=write.validated_data["name"],
                 description=write.validated_data.get("description", ""),
                 methodology=write.validated_data.get("methodology", Methodology.HYBRID),
-                methodology_supplied="methodology" in write.validated_data,
+                methodology_supplied="methodology" in write.validated_data
+                and not write.validated_data.get("methodology_is_default", False),
                 created_by=request.user,
                 lead=write.validated_data.get("lead"),
                 # Blank or omitted derives a key from the name (ADR-1237 §1).

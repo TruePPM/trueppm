@@ -297,6 +297,27 @@ def test_nothing_that_identifies_a_person_org_host_or_work_item(
     assert bundle["counts"]["tasks"] == 1
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # After the exception line: the message imitating one more frame.
+        "Traceback (most recent call last):\n"
+        '  File "/x/django/db/utils.py", line 91, in run\n'
+        "    raise error\n"
+        "ValueError: bad\n"
+        '  File "/x/django/db/utils.py", line 12\n',
+        # A line number the named file does not have, in the real stack or an imitated one.
+        "Traceback (most recent call last):\n"
+        '  File "/x/django/db/utils.py", line 91, in run\n'
+        '  File "/x/django/db/utils.py", line 5551234567, in run\n'
+        '  File "/x/django/db/utils.py", line 0, in run\n'
+        "ValueError: bad\n",
+    ],
+)
+def test_an_imitated_frame_gives_nothing(text: str) -> None:
+    assert diagnostics._known_frames(text) == [("django.db.utils", 91)]
+
+
 def test_a_real_failure_is_reduced_to_class_module_and_line() -> None:
     from trueppm_api.apps.scheduling.deadletter import record_failed_task
 

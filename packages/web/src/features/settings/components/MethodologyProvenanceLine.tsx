@@ -73,7 +73,7 @@ export function MethodologyProvenanceLine({
     case 'never':
       sentence = (
         <>
-          {label} — never configured since this {scope} was created
+          {label}. No choice recorded since the {scope} was created
           {provenance.createdAt && <> on {date(provenance.createdAt)}</>}
           {continued}
         </>

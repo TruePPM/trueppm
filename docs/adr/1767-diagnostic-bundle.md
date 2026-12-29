@@ -27,8 +27,10 @@ project's Schedulers. This record is about **the instance**, for whoever runs it
    timestamp, a TruePPM app or migration, or a module or exception class that exists in a fixed
    list of published packages. The OpenAPI shape is generated from the same table.
 3. **Error signatures are read from the stored traceback, never copied.** Only
-   `File "…", line N` and the class line are parsed, and each result must resolve to a real file
-   or a real exception class. A message that imitates a traceback therefore gives nothing.
+   `File "…", line N` (up to the exception line) and the class line are parsed. A frame must name a
+   real module file and a line inside it, and a class must be a real exception class. A message that
+   imitates a whole traceback block can still name such a location, so it can add a false frame, but
+   no text and no number larger than that file's line count.
 4. **The install operator only** (`IsWorkspaceOperator`, a superuser), the same gate as System
    Health and the dead-letter queue, which already serve these facts. It is stricter than
    `IsWorkspaceAdminStrict`: a workspace Admin cannot read queue depths today, and this must not

@@ -597,7 +597,7 @@ test.describe('Project methodology', () => {
     healed = true;
     await page.getByRole('button', { name: 'Retry loading who set the methodology' }).click();
     await expect(
-      page.getByText(/^Agile — never configured since this project was created on .*2026$/),
+      page.getByText(/^Agile\. No choice recorded since the project was created on .*2026$/),
     ).toBeVisible();
   });
 

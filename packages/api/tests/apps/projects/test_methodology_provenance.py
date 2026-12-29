@@ -261,14 +261,39 @@ def test_copying_settings_records_nothing(owner: Any, project: Project) -> None:
     assert made.methodology_set_at is None
 
 
-@pytest.mark.parametrize(("extra", "stamped"), [({"methodology": "HYBRID"}, True), ({}, False)])
+@pytest.mark.parametrize(
+    ("extra", "stamped"),
+    [
+        ({"methodology": "HYBRID"}, True),
+        ({}, False),
+        ({"methodology": "AGILE", "methodology_is_default": True}, False),
+    ],
+)
 def test_a_program_create_records_only_a_named_methodology(
     owner: Any, extra: dict[str, Any], stamped: bool
 ) -> None:
     resp = _client(owner).post("/api/v1/programs/", {"name": "P2", **extra}, format="json")
     assert resp.status_code == 201, resp.content
+    assert "methodology_is_default" not in resp.json()
     made = Program.objects.get(pk=resp.json()["id"])
+    assert made.methodology == extra.get("methodology", "HYBRID")
     assert (made.methodology_set_at is not None) is stamped
+
+
+def test_the_default_marker_is_refused_on_update(obj: Any, owner: Any) -> None:
+    kind = "programs" if isinstance(obj, Program) else "projects"
+    url = f"/api/v1/{kind}/{obj.pk}/"
+    resp = _client(owner).patch(
+        url,
+        {"methodology": obj.methodology, "methodology_is_default": True},
+        format="json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "methodology_is_default" in resp.json()
+    obj.refresh_from_db()
+    assert obj.methodology_set_at is None
+    resp = _client(owner).patch(url, {"methodology_is_default": False}, format="json")
+    assert resp.status_code == 200, resp.content
 
 
 def test_the_bulk_matrix_stamps(owner: Any, program: Program, project: Project) -> None:

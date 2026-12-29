@@ -101477,6 +101477,11 @@
                     "lead": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "methodology_is_default": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Create only. `true` says the `methodology` in this request is a default the client filled in, so it is stored but not recorded as set by the caller."
                     }
                 }
             },
@@ -106578,6 +106583,11 @@
                     "lead": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "methodology_is_default": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Create only. `true` says the `methodology` in this request is a default the client filled in, so it is stored but not recorded as set by the caller."
                     }
                 },
                 "required": [

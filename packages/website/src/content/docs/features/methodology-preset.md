@@ -146,8 +146,8 @@ settings pages show the value only.
 
 From 0.5, one line under the methodology control on the project, program and workspace
 settings pages will say who set the value and on what date, for example "Set to
-**Waterfall** by K. Hair on 12 Aug 2026". If nobody has set the value, the line will say it
-was never configured.
+**Waterfall** by K. Hair on 12 Aug 2026". If no choice is recorded, the line will say
+"No choice recorded since the project was created" and give the date.
 
 A value will count as set when:
 
@@ -223,8 +223,9 @@ From 0.5, `GET /api/v1/projects/{id}/methodology-provenance/`,
 `GET /api/v1/programs/{id}/methodology-provenance/` and
 `GET /api/v1/workspace/methodology-provenance/` will return `created_at`, `set_at` and
 `set_by`. `set_at` will be `null` when nobody has set the value, and missing when the server
-does not know. A create call that has to send a value nobody chose, such as a template's,
-will pass `methodology_is_default: true` so that no one is recorded. `set_by` will be `null` for a reader who may not see the name and for a
+does not know. A project or program create call that has to send a value nobody chose, such as a template's,
+will pass `methodology_is_default: true` so that no one is recorded. An update that sends it will be
+refused with `400`. `set_by` will be `null` for a reader who may not see the name and for a
 change that no person made.
 
 ## Related ADRs

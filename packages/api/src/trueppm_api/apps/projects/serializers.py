@@ -1049,7 +1049,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # a caller who sends it on PATCH should be told it did nothing rather than get a 200.
     # Says the ``methodology`` sent with a create is not a person's choice (#3430): a
     # client that must send a derived value, such as a template's, sets it so the
-    # project still reads as never configured. Ignored on update.
+    # project records no choice. Rejected on update.
     methodology_is_default = serializers.BooleanField(
         write_only=True,
         required=False,
@@ -1672,7 +1672,6 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         """
         from trueppm_api.apps.projects.share_services import erase_shared_cost
 
-        validated_data.pop("methodology_is_default", None)
         # ``savepoint=False``: a request is already one transaction (ATOMIC_REQUESTS), and
         # this only makes the lock, the save and the erase one for any other caller.
         with transaction.atomic(savepoint=False):
@@ -2769,6 +2768,8 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         # transition with an endpoint, and it runs one way (#3127).
         if instance is not None and attrs.pop("start_as_draft", False):
             raise serializers.ValidationError({"start_as_draft": _CREATE_ONLY_FIELD_MSG})
+        if instance is not None and attrs.pop("methodology_is_default", False):
+            raise serializers.ValidationError({"methodology_is_default": _CREATE_ONLY_FIELD_MSG})
         if instance is None:
             _reject_conflicting_settings_sources(attrs)
             return attrs
@@ -3335,6 +3336,15 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
     viewset queryset via annotate() to avoid N+1.
     """
 
+    # Create-only, as on ProjectSerializer (#3430). Rejected on update.
+    methodology_is_default = serializers.BooleanField(
+        write_only=True,
+        required=False,
+        help_text=(
+            "Create only. `true` says the `methodology` in this request is a default the "
+            "client filled in, so it is stored but not recorded as set by the caller."
+        ),
+    )
     my_role = serializers.SerializerMethodField()
     my_role_label = serializers.SerializerMethodField()
     is_pinned = serializers.SerializerMethodField()
@@ -3581,6 +3591,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             "is_closed",
             "closed_at",
             "closed_by",
+            "methodology_is_default",
         ]
         read_only_fields = [
             "id",
@@ -3686,6 +3697,15 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         program code that is not slug-shaped is grandfathered.
         """
         return _validate_key_field(self, value, "program")
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Refuse the create-only ``methodology_is_default`` on an update."""
+        attrs = super().validate(attrs)
+        if self.instance is not None and attrs.pop("methodology_is_default", False):
+            raise serializers.ValidationError(
+                {"methodology_is_default": "This field is only accepted when creating a program."}
+            )
+        return attrs
 
     def update(self, instance: Program, validated_data: dict[str, Any]) -> Program:
         """Route a ``code`` change through ``assign_key`` (ADR-1237 §3)."""

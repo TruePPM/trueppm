@@ -72,7 +72,7 @@ _APP_VERSION = re.compile(r"\d+\.\d+\.\d+([-.]?(alpha|beta|rc|a|b|dev|post)[-.]?
 _SHA = re.compile(r"[0-9a-f]{7,40}")
 _MIGRATION = re.compile(r"\d{4}_\w+")
 _TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
-_FRAME = re.compile(r'^\s*File "([^"\n]+)", line (\d+)', re.MULTILINE)
+_FRAME = re.compile(r'^\s*File "([^"\n]+)", line (\d{1,9})\b', re.MULTILINE)
 _EXCEPTION_LINE = re.compile(r"^([A-Za-z_][\w.]*)(?::|$)")
 
 
@@ -395,8 +395,10 @@ def _error_signatures() -> dict[str, Any]:
 
     A stored traceback carries source lines, absolute paths and the exception message, and
     a message routinely quotes user data. Only the class and (module, line) pairs are read
-    out of it, and each must resolve to something that exists in :data:`KNOWN_PACKAGES`, so
-    text a message smuggles into the traceback's own format cannot pass.
+    out of it: the class must resolve in :data:`KNOWN_PACKAGES`, and the line must lie
+    inside a module file that exists there. A message that imitates a whole traceback block
+    can still name such a location, so a frame is evidence, not proof; it cannot carry text
+    or a number larger than the named file's line count.
     """
     from trueppm_api.apps.scheduling.models import FailedTask
 
@@ -428,12 +430,25 @@ def _known_frames(text: str) -> list[tuple[str, int]]:
     """The innermost frames that lie in a known package, outermost first."""
     # A chained exception prints its causes first; the last block is the one raised.
     last = text.rsplit("Traceback (most recent call last):", 1)[-1]
+    # Frames and their source lines are indented. The first unindented line is the
+    # exception line, and everything from there on is the message.
+    stack: list[str] = []
+    for row in last.lstrip("\n").splitlines():
+        if not row[:1].isspace():
+            break
+        stack.append(row)
     frames = [
         (module, int(line))
-        for path, line in _FRAME.findall(last)
-        if (module := _module_for_path(path)) is not None
+        for path, line in _FRAME.findall("\n".join(stack))
+        if (module := _module_for_path(path)) is not None and 1 <= int(line) <= _line_count(module)
     ]
     return frames[-_FRAMES_PER_SIGNATURE:]
+
+
+@lru_cache(maxsize=1024)
+def _line_count(module: str) -> int:
+    source = _module_file(module)
+    return len(source.read_bytes().splitlines()) if source else 0
 
 
 def _module_for_path(path: str) -> str | None:

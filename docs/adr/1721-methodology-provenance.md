@@ -114,8 +114,9 @@ written:
   row marked `methodology_origin_unknown`, which it settles).
 
 It is not written by a create that fills the value from a default, a template, a seed, an
-import or `copy_settings_from`. A client that has to send such a value passes the create-only
-`methodology_is_default: true`. There is no new column.
+import or `copy_settings_from`. A client that has to send such a value on a project or program create
+passes the create-only `methodology_is_default: true`; an update that sends it `true` is refused
+with `400`. There is no new column.
 
 **Workspace.** The settings record stays the source. A save that names the stored methodology
 lists it in `fields` only when no `fields_basis: "changed"` row names it yet, so a later
@@ -127,7 +128,7 @@ that save a whole form (workspace methodology, program general, onboarding) send
 when it moved; the create forms leave a preselected value out.
 
 **No backfill.** An existing row keeps what it had. A value picked at create before this
-change still reads "never configured" until someone sets it, because nothing recorded it.
+change still reads "No choice recorded" until someone sets it, because nothing recorded it.
 
 **Offline sync.** No column, payload field or tombstone rule changes. The stamp columns are
 not in the sync delta. The first-time record on an update is part of an ordinary save,
