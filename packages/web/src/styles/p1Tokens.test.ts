@@ -20,7 +20,8 @@ import { describe, expect, it } from 'vitest';
  * translucent value that no user ever sees.
  */
 const here = dirname(fileURLToPath(import.meta.url)); // packages/web/src/styles
-const globals = readFileSync(resolve(here, 'globals.css'), 'utf8');
+// Comments are stripped because blocks are sliced on the first `}`, and prose holds braces.
+const globals = readFileSync(resolve(here, 'globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const tailwind = readFileSync(resolve(here, '../../tailwind.config.ts'), 'utf8');
 
 const AA_NORMAL_TEXT = 4.5;
@@ -49,22 +50,17 @@ function parseP1Block(body: string): Record<string, Oklch> {
   return out;
 }
 
-/** Returns the body of the first `<selector> { … }` scope AFTER `marker` in the file. */
-function scopeAfter(marker: string, selector: RegExp): string {
-  const start = globals.indexOf(marker);
-  if (start < 0) throw new Error(`marker not found: ${marker}`);
-  const rest = globals.slice(start);
-  const m = selector.exec(rest);
-  if (!m || m.index === undefined)
-    throw new Error(`selector not found after marker: ${String(selector)}`);
-  const open = rest.indexOf('{', m.index);
-  const close = rest.indexOf('}', open);
-  return rest.slice(open + 1, close);
+/** Returns the body of the first `<selector> { … }` scope in the file. */
+function scope(selector: RegExp): string {
+  const m = selector.exec(globals);
+  if (!m) throw new Error(`selector not found: ${String(selector)}`);
+  const open = globals.indexOf('{', m.index);
+  const close = globals.indexOf('}', open);
+  return globals.slice(open + 1, close);
 }
 
-const MARKER = 'Shell v2 semantic tokens (Pass 1 redesign)';
-const light = parseP1Block(scopeAfter(MARKER, /:root,\s*\.theme-light\s*\{/));
-const dark = parseP1Block(scopeAfter(MARKER, /\.dark\s*\{/));
+const light = parseP1Block(scope(/:root,\s*\.theme-light\s*\{/));
+const dark = parseP1Block(scope(/\n\s*\.dark\s*\{/));
 
 /** OKLCH → linear sRGB (D65), per CSS Color 4 §Oklab. Returns [r, g, b] in linear light, unclamped. */
 function oklchToLinearSrgb({ l, c, h }: Oklch): [number, number, number] {
