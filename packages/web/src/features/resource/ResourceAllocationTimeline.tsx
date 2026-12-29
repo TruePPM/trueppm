@@ -28,6 +28,7 @@ import {
 } from './resourceUtils';
 import { AllocationSpan, type SpanVariant } from './AllocationSpan';
 import { AllocationEditPopover } from './AllocationEditPopover';
+import { KindTile } from '@/features/resources/KindTile';
 
 interface Props {
   data: AllocationResponse;
@@ -200,6 +201,7 @@ export function ResourceAllocationTimeline({
           style={{ minWidth: '12rem' }}
         >
           <div className="flex items-center gap-1 min-w-0">
+            <KindTile kind={resource.resource_kind} size={22} />
             <span className="text-[13px] font-medium text-neutral-text-primary truncate">
               {resource.name}
             </span>

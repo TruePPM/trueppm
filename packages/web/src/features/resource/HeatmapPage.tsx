@@ -75,7 +75,8 @@ function KpiSection({ summary, heatmap }: { summary: SummaryResult; heatmap: Hea
     // successful KPI row.
     const headcount =
       heatmap.status === 'success' && heatmap.data
-        ? heatmap.data.resources.length
+        ? // Headcount is people: an agent, machine or crew row is not a head.
+          heatmap.data.resources.filter((r) => (r.resource_kind ?? 'person') === 'person').length
         : summary.data!.headcount;
     return <ResourcesKpiRow data={summary.data!} headcount={headcount} />;
   }

@@ -17,6 +17,8 @@ interface Props {
   errors: Record<string, string>;
   /** Stored values the caller was not shown: the key was omitted, which is not "none". */
   withheld?: { reviewer: boolean; agent: boolean };
+  /** Stored names, so a choice missing from the option list still reads as itself. */
+  storedNames?: { reviewer?: string | null; agent?: string | null };
   disabled?: boolean;
 }
 
@@ -29,6 +31,7 @@ export function ProfileFields({
   onCalendarChange,
   errors,
   withheld,
+  storedNames,
   disabled,
 }: Props) {
   const fields = FIELDS_BY_KIND[kind];
@@ -43,7 +46,11 @@ export function ProfileFields({
           {withheld?.agent ? (
             <Withheld />
           ) : (
-            <AgentSelect value={values.agent} onChange={(agent) => onChange({ agent })} />
+            <AgentSelect
+              value={values.agent}
+              storedName={storedNames?.agent}
+              onChange={(agent) => onChange({ agent })}
+            />
           )}
         </Row>
       )}
@@ -124,6 +131,9 @@ export function ProfileFields({
             className={INPUT}
           >
             <option value="">None</option>
+            {values.reviewer && !people.data?.some((p) => p.id === values.reviewer) && (
+              <option value={values.reviewer}>{storedNames?.reviewer ?? 'Current reviewer'}</option>
+            )}
             {(people.data ?? []).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -183,7 +193,15 @@ export function ProfileFields({
 }
 
 /** Mounted only for an AI agent, so other kinds never ask for the agent list. */
-function AgentSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+function AgentSelect({
+  value,
+  storedName,
+  onChange,
+}: {
+  value: string;
+  storedName?: string | null;
+  onChange: (id: string) => void;
+}) {
   const agents = useAgents();
   return (
     <>
@@ -195,6 +213,9 @@ function AgentSelect({ value, onChange }: { value: string; onChange: (id: string
         className={INPUT}
       >
         <option value="">None</option>
+        {value && !agents.data?.agents.some((a) => a.id === value) && (
+          <option value={value}>{storedName ?? 'Current agent'}</option>
+        )}
         {(agents.data?.agents ?? []).map((a) => (
           <option key={a.id} value={a.id}>
             {a.name}

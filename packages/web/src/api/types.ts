@@ -1501,6 +1501,7 @@ export interface PeopleLoadCell {
 }
 
 export interface PeopleLoadPerson {
+  resource_kind?: ResourceKind;
   resource_id: string;
   name: string;
   initials: string;
@@ -1762,6 +1763,9 @@ export interface ReviewLimit {
 }
 
 export interface RosterLoadPerson {
+  resource_kind?: ResourceKind;
+  /** Null for a person. */
+  review?: ReviewLimit | null;
   /** The roster entry (`/project-resources/{id}/`). */
   id: string;
   resource: string;

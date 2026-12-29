@@ -12,6 +12,7 @@ import { CascadeDeleteDialog } from './CascadeDeleteDialog';
 import { useUpdateProjectResource, useRemoveProjectResource } from '@/hooks/useProjectResourcePool';
 import { toast } from '@/components/Toast/toast';
 import { isRetryableConflict } from '@/lib/retryableConflict';
+import { KindTile } from '@/features/resources/KindTile';
 
 interface RosterDetailPanelProps {
   projectResource: ProjectResource;
@@ -103,6 +104,7 @@ export function RosterDetailPanel({
       {/* Header */}
       <div className="flex items-start justify-between p-4 border-b border-neutral-border">
         <div>
+          <KindTile kind={resource.kind} size={36} />
           <h2 className="text-base font-semibold text-neutral-text-primary">
             <PersonLink to={links.directory(resource.id)} className="inline-block py-2.5 -my-2.5">
               {resource.name}

@@ -213,6 +213,31 @@ describe('RosterList: booking and load', () => {
     expect(screen.getByText('Over, week of Mar 9')).toBeInTheDocument();
   });
 
+  it('shows the server review-bound verdict in place of the peak percent', () => {
+    const item = makeProjectResource();
+    renderList({
+      items: [{ ...item, resource: { ...item.resource, kind: 'ai_agent' } }],
+      load: load(
+        person({
+          resource_kind: 'ai_agent',
+          review: {
+            status: 'review_bound',
+            reason: null,
+            throughput: '12.00',
+            review_hours_per_day: '2.00',
+            review_minutes_per_unit: '15.00',
+            review_rate: '8.00',
+            effective_rate: '8.00',
+          },
+        }),
+      ),
+    });
+    expect(screen.getByText('◆ review-bound')).toBeInTheDocument();
+    expect(screen.queryByText('70%')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'AI agent' })).toBeInTheDocument();
+    expect(screen.getByTestId('not-costed')).toBeInTheDocument();
+  });
+
   it('writes withheld figures as withheld, never as 0 and never blank', () => {
     const { container } = renderList({ load: load(WITHHELD) });
     expect(screen.getByText('Load withheld')).toBeInTheDocument();

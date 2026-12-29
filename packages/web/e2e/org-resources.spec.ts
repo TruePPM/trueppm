@@ -476,7 +476,7 @@ test('the list says how many people are hidden when the page is truncated', asyn
   );
   await seedAuthAndNavigate(page);
 
-  await expect(page.getByText('Showing 2 of 120 people', { exact: false })).toBeVisible();
+  await expect(page.getByText('Showing 2 of 120 resources', { exact: false })).toBeVisible();
 });
 
 test('no truncation cue when every person is loaded', async ({ page }) => {
@@ -484,7 +484,7 @@ test('no truncation cue when every person is loaded', async ({ page }) => {
   await seedAuthAndNavigate(page);
 
   await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
-  await expect(page.getByText(/Showing \d+ of \d+ people/)).toHaveCount(0);
+  await expect(page.getByText(/Showing \d+ of \d+ resources/)).toHaveCount(0);
 });
 
 test('a stale ?person= falls back to the first person and drops the param', async ({ page }) => {

@@ -5,6 +5,8 @@ import type { HeatmapResource } from '@/hooks/useResourceHeatmap';
 import { HeatmapCell } from './HeatmapCell';
 import { HeatmapCellDrawer } from './HeatmapCellDrawer';
 import { cellColor, isWeekOverallocated } from './cellColor';
+import { KindTile } from '@/features/resources/KindTile';
+import { kindLabel, tileKind } from '@/features/resources/resourceKind';
 
 interface DrawerState {
   resourceId: string;
@@ -129,13 +131,17 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
           >
             {/* Resource identity cell */}
             <div role="rowheader" className="flex items-center gap-2.5 px-[14px] h-[52px]">
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
-                style={{ backgroundColor: resource.color }}
-                aria-hidden="true"
-              >
-                {resource.initials}
-              </div>
+              {tileKind(resource.resource_kind) ? (
+                <KindTile kind={resource.resource_kind} />
+              ) : (
+                <div
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
+                  style={{ backgroundColor: resource.color }}
+                  aria-hidden="true"
+                >
+                  {resource.initials}
+                </div>
+              )}
               <div className="min-w-0">
                 <p className="text-[13px] font-medium text-neutral-text-primary truncate">
                   {resource.name}
@@ -188,16 +194,20 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
               type="button"
               onClick={() => openDrawer(resource, isOver ? peakWeekIndex : 0)}
               className="w-full flex items-center gap-3 px-4 py-3 bg-neutral-surface border-b border-neutral-border/40 last:border-0 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-inset"
-              aria-label={`${resource.name}${isOver ? ', over-allocated' : ''}, peak ${peakText} in ${peakWeekNum}`}
+              aria-label={`${resource.name}${tileKind(resource.resource_kind) ? `, ${kindLabel(resource.resource_kind!)}` : ''}${isOver ? ', over-allocated' : ''}, peak ${peakText} in ${peakWeekNum}`}
             >
               {/* Avatar */}
-              <div
-                className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
-                style={{ backgroundColor: resource.color }}
-                aria-hidden="true"
-              >
-                {resource.initials}
-              </div>
+              {tileKind(resource.resource_kind) ? (
+                <KindTile kind={resource.resource_kind} />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
+                  style={{ backgroundColor: resource.color }}
+                  aria-hidden="true"
+                >
+                  {resource.initials}
+                </div>
+              )}
 
               {/* Name + peak */}
               <div className="flex-1 min-w-0">
@@ -205,7 +215,11 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
                   {resource.name}
                 </p>
                 <p className="text-xs text-neutral-text-secondary truncate">
-                  {resource.job_role || 'Team member'} · peak {peakWeekNum} ({peakText})
+                  {resource.job_role ||
+                    (tileKind(resource.resource_kind)
+                      ? kindLabel(resource.resource_kind!)
+                      : 'Team member')}{' '}
+                  · peak {peakWeekNum} ({peakText})
                 </p>
               </div>
 

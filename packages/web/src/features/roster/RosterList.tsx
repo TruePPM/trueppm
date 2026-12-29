@@ -28,6 +28,9 @@ import {
 import { fmtUtcRange, fmtUtcShort } from '@/lib/formatUtcDate';
 import { BookingEditor, draftDateError, type BookingDraft } from './BookingEditor';
 import { SkillChip } from './SkillChip';
+import { KindTile } from '@/features/resources/KindTile';
+import { NotCosted } from '@/features/resources/NotCosted';
+import { tileKind } from '@/features/resources/resourceKind';
 
 /** The most a booking may hold, as `POST /allocations/` bounds it. */
 const MAX_SHARE_PCT = 400;
@@ -310,6 +313,8 @@ function RosterRow({
         </div>
       </div>
 
+      {tileKind(item.resource.kind) && <NotCosted />}
+
       {draft && bookable && (
         <BookingEditor
           personName={name}
@@ -353,7 +358,11 @@ function PersonButton({
       onClick={() => onSelect(item.id)}
       className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded text-left hover:bg-neutral-surface-raised ${FOCUS_RING}`}
     >
-      <AvatarInitials initials={initials} size="lg" />
+      {tileKind(item.resource.kind) ? (
+        <KindTile kind={item.resource.kind} size={36} />
+      ) : (
+        <AvatarInitials initials={initials} size="lg" />
+      )}
       <span className="flex min-w-0 flex-col">
         <span className="break-words text-sm font-medium text-neutral-text-primary">{name}</span>{' '}
         <span className="flex flex-wrap gap-x-2 text-xs text-neutral-text-secondary">
@@ -397,7 +406,9 @@ function BookedShare({
   loadFailed: boolean;
 }) {
   if (!person) return <Pending loadFailed={loadFailed} />;
-  return <span className="tabular-nums">{person.booking ? `${person.booking.share_pct}%` : '—'}</span>;
+  return (
+    <span className="tabular-nums">{person.booking ? `${person.booking.share_pct}%` : '—'}</span>
+  );
 }
 
 const SHARE_LABEL: Record<AllocationContribution['kind'], string> = {
@@ -411,7 +422,10 @@ const SHARE_LABEL: Record<AllocationContribution['kind'], string> = {
 function toShare(line: AllocationContribution): SplitBarShare {
   const isThis = line.kind === 'this_project' || line.kind === 'this_change';
   return {
-    label: line.kind === 'other_project' && line.project_name ? line.project_name : SHARE_LABEL[line.kind],
+    label:
+      line.kind === 'other_project' && line.project_name
+        ? line.project_name
+        : SHARE_LABEL[line.kind],
     pct: line.pct,
     tone: isThis ? 'this' : line.kind === 'time_off' ? 'time_off' : 'other',
   };
@@ -441,7 +455,14 @@ function Shares({
 
 function Peak({ person }: { person: RosterLoadPerson }) {
   const { over, peak_pct: peak, peak_week: week } = person;
-  const value = peak === null ? 'Withheld' : `${peak}%`;
+  // The server's verdict, never worked out here, takes the percent's place. The
+  // over-allocated mark and week stay: that is a second, separate fact.
+  const value =
+    person.review?.status === 'review_bound'
+      ? '◆ review-bound'
+      : peak === null
+        ? 'Withheld'
+        : `${peak}%`;
   return (
     <>
       {over ? <OverallocBadge value={value} /> : <span className="tabular-nums">{value}</span>}{' '}

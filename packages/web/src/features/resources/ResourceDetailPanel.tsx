@@ -305,6 +305,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
               calendarId={calendarId}
               onCalendarChange={setCalendarId}
               errors={errors}
+              storedNames={{ reviewer: resource.reviewerName, agent: resource.agentName }}
               withheld={{
                 reviewer: resource.reviewerId === undefined,
                 agent: resource.agentId === undefined,

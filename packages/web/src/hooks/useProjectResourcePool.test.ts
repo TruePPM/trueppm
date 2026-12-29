@@ -128,6 +128,7 @@ describe('useProjectResourcePool', () => {
           calendarId: null,
           skills: [],
           isMe: undefined,
+          kind: 'person',
         },
         roleTitle: 'Lead',
         unitsOverride: null,

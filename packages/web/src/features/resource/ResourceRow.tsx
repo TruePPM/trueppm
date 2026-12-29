@@ -5,6 +5,7 @@ import { CalendarMismatchTooltip } from './CalendarMismatchTooltip';
 import { ResourceCell } from './ResourceCell';
 import type { UtilizationResource } from './resourceUtils';
 import type { OverallocationTarget } from './ResourceOverallocationDrawer';
+import { KindTile } from '@/features/resources/KindTile';
 
 interface Props {
   resource: UtilizationResource;
@@ -33,6 +34,7 @@ export function ResourceRow({ resource, days, rowIndex, onOpenDrawer }: Props) {
         `}
         title={resource.resource_name}
       >
+        <KindTile kind={resource.resource_kind} size={22} />
         <span className="truncate">{resource.resource_name}</span>
         {resource.calendar_differs_from_project && <CalendarMismatchTooltip />}
       </div>

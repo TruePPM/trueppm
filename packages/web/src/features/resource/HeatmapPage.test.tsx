@@ -315,6 +315,23 @@ describe('HeatmapPage — KPI section', () => {
     expect(screen.queryByText('3 active')).not.toBeInTheDocument();
   });
 
+  it('counts people only in the headcount, not agents or machines', () => {
+    summaryMock.mockReturnValue({
+      data: summary({ headcount: 1 }),
+      status: 'success',
+      error: null,
+    });
+    heatmapMock.mockReturnValue(
+      heatmapSuccess([
+        person({ id: 'a' }),
+        person({ id: 'b', name: 'Planner bot', resource_kind: 'ai_agent' }),
+      ]),
+    );
+    renderWithProvidersAndRouter(<HeatmapPage />);
+
+    expect(screen.getByText('1 active')).toBeInTheDocument();
+  });
+
   it('falls back to the summary headcount while the heatmap is still loading', () => {
     summaryMock.mockReturnValue({
       data: summary({ headcount: 5 }),
