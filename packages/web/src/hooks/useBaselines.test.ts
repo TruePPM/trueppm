@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
@@ -10,7 +11,7 @@ import {
   useActivateBaseline,
   useDeleteBaseline,
   useRenameBaseline,
-  useActiveBaselineDates,
+  useDrawnBaseline,
 } from './useBaselines';
 import type { ApiBaseline, ApiBaselineDetail } from './useBaselines';
 
@@ -364,35 +365,69 @@ describe('useDeleteBaseline', () => {
   });
 });
 
-describe('useActiveBaselineDates — loading gate (#3821)', () => {
-  it('reports an active baseline but null dates until the detail loads', async () => {
+describe('useDrawnBaseline (#3821, #5609)', () => {
+  const ACTIVE = { ...BASELINE, id: 'bl-2', name: 'Baseline 2', is_active: true };
+  const task = (start: string) => ({ task_id: 't1', start, finish: start });
+
+  function wrapperAt(url: string) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    let resolveDetail: (v: unknown) => void = () => {};
+    return function RouterWrapper({ children }: { children: ReactNode }) {
+      return createElement(
+        MemoryRouter,
+        { initialEntries: [url] },
+        createElement(QueryClientProvider, { client: qc }, children),
+      );
+    };
+  }
+
+  function serve(detail: (id: string) => Promise<unknown>) {
     getMock.mockImplementation((url: string) => {
       if (url.endsWith('/baselines/')) {
-        return Promise.resolve({ data: { results: [{ ...BASELINE, is_active: true }] } });
+        return Promise.resolve({ data: { results: [BASELINE, ACTIVE] } });
       }
-      return new Promise((resolve) => {
-        resolveDetail = resolve;
-      });
+      return detail(url.split('/').at(-2) ?? '');
+    });
+  }
+
+  const ok = (id: string) =>
+    Promise.resolve({
+      data: { ...BASELINE, id, tasks: [task(id === 'bl-1' ? '2026-05-01' : '2026-06-01')] },
     });
 
-    const { result } = renderHook(() => useActiveBaselineDates('proj-1'), {
-      wrapper: makeWrapper(qc),
-    });
+  it('draws the active baseline with no parameter', async () => {
+    serve(ok);
+    const { result } = renderHook(() => useDrawnBaseline('proj-1'), { wrapper: wrapperAt('/') });
+    await waitFor(() => expect(result.current.dates?.get('t1')?.start).toBe('2026-06-01'));
+    expect(result.current.isNonActive).toBe(false);
+  });
 
-    await waitFor(() => expect(result.current.hasActiveBaseline).toBe(true));
+  it('draws the baseline ?baseline= names, and keeps naming the active one', async () => {
+    serve(ok);
+    const { result } = renderHook(() => useDrawnBaseline('proj-1'), {
+      wrapper: wrapperAt('/?baseline=bl-1'),
+    });
+    await waitFor(() => expect(result.current.dates?.get('t1')?.start).toBe('2026-05-01'));
+    expect(result.current.isNonActive).toBe(true);
+    expect(result.current.activeBaseline?.name).toBe('Baseline 2');
+  });
+
+  it('never draws the active bars while the requested detail is pending or failed', async () => {
+    serve((id) => (id === 'bl-1' ? Promise.reject(new Error('nope')) : ok(id)));
+    const { result } = renderHook(() => useDrawnBaseline('proj-1'), {
+      wrapper: wrapperAt('/?baseline=bl-1'),
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.dates).toBeNull();
+    expect(result.current.baseline?.id).toBe('bl-1');
+  });
 
-    resolveDetail({
-      data: {
-        ...BASELINE,
-        is_active: true,
-        tasks: [{ task_id: 't1', start: '2026-05-01', finish: '2026-05-05' }],
-      },
+  it('reports an unknown id and draws the active baseline', async () => {
+    serve(ok);
+    const { result } = renderHook(() => useDrawnBaseline('proj-1'), {
+      wrapper: wrapperAt('/?baseline=gone'),
     });
-    await waitFor(() => expect(result.current.dates).not.toBeNull());
-    expect(result.current.dates?.get('t1')).toEqual({ start: '2026-05-01', finish: '2026-05-05' });
+    await waitFor(() => expect(result.current.unknownId).toBe('gone'));
+    expect(result.current.baseline?.id).toBe('bl-2');
   });
 });
 

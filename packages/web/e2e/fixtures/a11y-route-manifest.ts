@@ -58,6 +58,7 @@ export const A11Y_ROUTE_MANIFEST: readonly ManifestEntry[] = [
   { route: '/projects/:projectId/resources/roster', scan: 'project Resources (Roster)' },
   { route: '/projects/:projectId/risk', scan: 'project Risk Register' },
   { route: '/projects/:projectId/reports', scan: 'project Reports has' },
+  { route: '/projects/:projectId/baselines/compare', scan: 'table', heading: 'Compare baselines' },
   { route: '/projects/:projectId/settings', scan: 'project Settings lifecycle' },
   { route: '/programs/:programId/members', scan: 'program Members has' },
   { route: '/programs/:programId/backlog', scan: 'program Backlog has' },

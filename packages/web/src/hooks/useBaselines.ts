@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { fetchAllPages } from '@/api/pagination';
 import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
 
@@ -70,31 +71,67 @@ export function useBaselineDetail(
   });
 }
 
-/**
- * Join the ACTIVE baseline's snapshot to a `task_id → {start, finish}` map for
- * the canvas ghost bars (#3821).
- *
- * Built once per baseline-detail change (react-query returns a stable `data`
- * reference), never per paint or per zoom: the engine converts these ISO dates
- * through its memoized date→x map, so a zoom re-derives x without re-parsing.
- * `dates` is null when there is no active baseline, or its detail has not
- * loaded — in both cases nothing is drawn. Rows with an empty start/finish
- * (a task unscheduled at capture) are skipped rather than drawn at the epoch.
- * One list read (every page) + one detail read per project, shared with the baseline
- * manager's cache keys, so there is no per-task fetch.
- */
-export function useActiveBaselineDates(projectId: string | null | undefined): {
-  hasActiveBaseline: boolean;
+/** URL search parameter naming the baseline the Schedule draws (ADR-1756 U2). */
+export const DRAWN_BASELINE_PARAM = 'baseline';
+
+export interface DrawnBaseline {
+  /** The baseline being drawn: the one `?baseline=` names, else the active one. */
+  baseline: ApiBaseline | null;
+  /** The baseline health is measured against (ADR-1464). Drawing never changes it. */
+  activeBaseline: ApiBaseline | null;
+  /** True while the drawn baseline is not the active one, so it has to be named. */
+  isNonActive: boolean;
+  /** `task_id → {start, finish}`; null until the drawn baseline's detail is loaded. */
   dates: ReadonlyMap<string, { start: string; finish: string }> | null;
-} {
-  const { data: baselines } = useBaselines(projectId);
-  const activeId = baselines?.find((b) => b.is_active)?.id ?? null;
-  const { data: detail } = useBaselineDetail(projectId, activeId);
-  const dates = useMemo(() => buildBaselineDateMap(detail?.tasks), [detail]);
-  return { hasActiveBaseline: activeId !== null, dates };
+  isLoading: boolean;
+  isError: boolean;
+  retry: () => void;
+  /** A `?baseline=` id the loaded list does not hold (deleted, or a bad link). */
+  unknownId: string | null;
 }
 
-/** Pure join used by {@link useActiveBaselineDates}; exported for unit tests. */
+/**
+ * The baseline whose ghost bars the Gantt draws (#3821, #5609).
+ *
+ * One resolver for the host and the canvas, so the two can never name one
+ * baseline and draw another. A requested baseline that is still loading, or
+ * failed to load, yields no dates: the active bars are never drawn under the
+ * other baseline's name. Only an id the loaded list does not hold falls back to
+ * the active baseline; the host removes the parameter and says so.
+ *
+ * Built once per baseline-detail change (react-query returns a stable `data`
+ * reference), never per paint or per zoom. One list read (every page) plus one
+ * detail read, shared with the baseline manager's cache keys.
+ */
+export function useDrawnBaseline(projectId: string | null | undefined): DrawnBaseline {
+  const [searchParams] = usePageSearchParams();
+  const requestedId = searchParams.get(DRAWN_BASELINE_PARAM);
+  const list = useBaselines(projectId);
+  const activeBaseline = list.data?.find((b) => b.is_active) ?? null;
+  const requested = list.data?.find((b) => b.id === requestedId) ?? null;
+  // With a request and no list yet, which baseline to draw is not known.
+  const baseline = requestedId && !list.data ? null : (requested ?? activeBaseline);
+  const detail = useBaselineDetail(projectId, baseline?.id ?? null);
+  const dates = useMemo(() => buildBaselineDateMap(detail.data?.tasks), [detail.data]);
+  const refetchList = list.refetch;
+  const refetchDetail = detail.refetch;
+  const retry = useCallback(() => {
+    void refetchList();
+    void refetchDetail();
+  }, [refetchList, refetchDetail]);
+  return {
+    baseline,
+    activeBaseline,
+    isNonActive: baseline !== null && !baseline.is_active,
+    dates,
+    isLoading: detail.isLoading,
+    isError: detail.isError && !detail.data,
+    retry,
+    unknownId: requestedId && list.data && !requested ? requestedId : null,
+  };
+}
+
+/** Pure join used by {@link useDrawnBaseline}; exported for unit tests. */
 export function buildBaselineDateMap(
   tasks: readonly ApiBaselineTask[] | undefined,
 ): ReadonlyMap<string, { start: string; finish: string }> | null {

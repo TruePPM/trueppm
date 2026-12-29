@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
+vi.mock('@/hooks/useBaselines', () => ({ useBaselines: () => ({ data: [] }) }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({ data: { id: 'p1', lifecycle: state.lifecycle, program: 'prog1' } }),
 }));

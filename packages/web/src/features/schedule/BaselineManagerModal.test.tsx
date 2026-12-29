@@ -63,6 +63,7 @@ const renameMut = vi.hoisted(() => ({
 const toastSpies = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 
 vi.mock('@/hooks/useBaselines', () => ({
+  DRAWN_BASELINE_PARAM: 'baseline',
   useBaselines: () => listSpy(),
   useCreateBaseline: () => createMut,
   useActivateBaseline: () => activateMut,
@@ -756,5 +757,40 @@ describe('BaselineManagerModal — rename', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(renameMut.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('BaselineManagerModal — draw on the Gantt and compare (ADR-1756)', () => {
+  const two = [
+    baseline({ id: 'b1', name: 'Baseline 1', is_active: false }),
+    baseline({ id: 'b2', name: 'Baseline 2', is_active: true }),
+  ];
+
+  it('offers every member Show on Gantt without activating, and marks the drawn row', () => {
+    setList(two);
+    const onClose = vi.fn();
+    render(0, onClose);
+    expect(screen.getByRole('button', { name: 'Shown on Gantt' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show on Gantt' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(activateMut.mutate).not.toHaveBeenCalled();
+  });
+
+  it('links to the comparison only with two or more baselines', () => {
+    setList(two);
+    render(0);
+    expect(screen.getByRole('link', { name: 'Compare baselines' })).toHaveAttribute(
+      'href',
+      '/projects/p1/baselines/compare',
+    );
+  });
+
+  it('has no comparison link with one baseline', () => {
+    setList([baseline()]);
+    render(0);
+    expect(screen.queryByRole('link', { name: 'Compare baselines' })).not.toBeInTheDocument();
   });
 });

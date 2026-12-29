@@ -265,6 +265,7 @@ export function ladderSignature(
     | 'canAddTask'
     | 'baselineShown'
     | 'baselineBarsDrawn'
+    | 'baselineLabel'
     | 'filter'
     | 'filterViewOnlyCount'
   >,
@@ -275,6 +276,7 @@ export function ladderSignature(
     p.canAddTask,
     p.baselineShown,
     p.baselineBarsDrawn,
+    p.baselineLabel,
     // What the Filter zone's rigid parts say: button count, result line, chips or none.
     p.filter.entries.map((e) => e.label).join(','),
     p.filter.chipsHidden,
@@ -291,11 +293,13 @@ export interface ScheduleToolbarV2Props {
   onAddTask: () => void;
   createPending: boolean;
   onToday: () => void;
-  /** False when the project has no active baseline: the toggle is then absent. */
+  /** False when there is no baseline to draw: the toggle is then absent. */
   baselineAvailable: boolean;
   baselineShown: boolean;
   /** True once baseline bars are actually drawable (detail resolved); the legend's Baseline entry keys on it, so it changes the bar's content width. */
   baselineBarsDrawn: boolean;
+  /** The legend's name for a drawn non-active baseline; also a width input. */
+  baselineLabel?: string;
   onToggleBaseline: () => void;
   /** The shared filter, which this bar mounts as its flexible zone. */
   filter: ViewFilters;

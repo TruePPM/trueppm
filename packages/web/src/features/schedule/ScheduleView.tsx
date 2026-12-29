@@ -122,7 +122,7 @@ import { useScheduleKeyboard } from './useScheduleKeyboard';
 import { claimActUndo, claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { inferNearestSummaryParent } from './inferMilestoneParent';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
-import { useActiveBaselineDates, useBaselines, useCreateBaseline } from '@/hooks/useBaselines';
+import { useBaselines, useCreateBaseline } from '@/hooks/useBaselines';
 import { useSurfaceVisibility } from '@/hooks/useSurfaceVisibility';
 import {
   ROLE_ADMIN,
@@ -132,6 +132,7 @@ import {
   progressCompleteAutoStatus,
 } from '@/lib/roles';
 import { BaselineManagerModal } from './BaselineManagerModal';
+import { useDrawnBaselineOverlay } from './useDrawnBaselineOverlay';
 import { ChangesetStrip } from './ChangesetIndicator';
 import { TaskTrashDialog } from '@/features/project/TaskTrashDialog';
 import { BaselinedAuthorConfirmDialog } from './BaselinedAuthorConfirmDialog';
@@ -1495,12 +1496,16 @@ export function ScheduleView() {
     setBaselineBarsVisible,
   } = useScheduleChartPrefs();
 
-  // Ghost bars only exist when the project has an ACTIVE baseline (#3821).
-  // The menu item follows `hasActiveBaseline`; the canvas flag and the legend row
-  // follow `dates !== null` too, so neither claims a mark while the baseline
-  // detail is still loading or has errored and nothing is drawn.
-  const { hasActiveBaseline, dates: activeBaselineDates } = useActiveBaselineDates(projectId);
-  const baselineDrawable = hasActiveBaseline && activeBaselineDates !== null;
+  // Ghost bars need a baseline to draw (#3821, #5609). The menu item follows
+  // `hasBaseline`; the canvas flag and the legend row follow `dates !== null` too.
+  const {
+    hasBaseline,
+    activeBaselineDates,
+    baselineDrawable,
+    drawnBaselineName,
+    baselineLabel,
+    drawnBaselineChip,
+  } = useDrawnBaselineOverlay(projectId, chartPrefs.baselineBarsVisible);
 
   // Filter links to critical-path only when showCpOnly is active, and drop them
   // entirely when the Chart menu hides dependency lines (#2097) — passing [] also
@@ -1979,11 +1984,7 @@ export function ScheduleView() {
   // Display menu. (`effectiveViewMode`, not the stored `viewMode`, so mobile's
   // forced-Timeline layout paints and edits Timeline's placement.)
   const activeNamePlacement = chartPrefs.taskNamePlacementByView[effectiveViewMode];
-  const hiddenChartCount = hiddenChartCountForView(
-    chartPrefs,
-    sprintBands.length > 0,
-    hasActiveBaseline,
-  );
+  const hiddenChartCount = hiddenChartCountForView(chartPrefs, sprintBands.length > 0, hasBaseline);
 
   // Engine chart options (name placement + progress pills). Dependency-line
   // visibility is handled by the `links` filter above, not here. The canvas no
@@ -5325,7 +5326,8 @@ export function ScheduleView() {
           onAddTask={isMobile ? () => setShowAddForm(true) : handleToolbarAddTask}
           createPending={createTaskMut.isPending}
           onToday={isMobile ? () => setMobileTodaySignal((n) => n + 1) : handleScrollToToday}
-          baselineAvailable={hasActiveBaseline}
+          baselineAvailable={hasBaseline}
+          baselineLabel={baselineLabel}
           baselineShown={chartPrefs.baselineBarsVisible}
           baselineBarsDrawn={chartOptions.showBaselineBars === true}
           onToggleBaseline={() => setBaselineBarsVisible(!chartPrefs.baselineBarsVisible)}
@@ -5385,6 +5387,7 @@ export function ScheduleView() {
             <ScheduleLegendV2
               placement={placement}
               baselineShown={chartOptions.showBaselineBars === true}
+              baselineLabel={baselineLabel}
               baselineSlipShown={baselineSlipShown}
               modes={columnLegendModes}
             />
@@ -5447,7 +5450,8 @@ export function ScheduleView() {
           // Offered only when the project actually has a window to draw — an
           // inert checkbox on a pure waterfall plan is a control that lies (#2738).
           setSprintBandsVisible={sprintBands.length > 0 ? setSprintBandsVisible : undefined}
-          setBaselineBarsVisible={hasActiveBaseline ? setBaselineBarsVisible : undefined}
+          setBaselineBarsVisible={hasBaseline ? setBaselineBarsVisible : undefined}
+          drawnBaselineName={drawnBaselineName}
           hiddenChartCount={hiddenChartCount}
           breakpoint={breakpoint}
           handleScrollToToday={handleScrollToToday}
@@ -5665,6 +5669,8 @@ export function ScheduleView() {
         zoomLevel={zoomLevel}
         chartOptions={chartOptions}
         baselineSlipShown={baselineSlipShown}
+        baselineLabel={baselineLabel}
+        drawnBaselineChip={drawnBaselineChip}
         handleEngineReady={handleEngineReady}
         mcResult={mcResult}
         scheduleScales={scheduleScales}
@@ -6941,6 +6947,7 @@ interface ScheduleToolbarProps {
   setSprintBandsVisible: ChartPrefsHook['setSprintBandsVisible'] | undefined;
   /** Undefined when the project has no active baseline (#3821). */
   setBaselineBarsVisible: ChartPrefsHook['setBaselineBarsVisible'] | undefined;
+  drawnBaselineName: string | undefined;
   hiddenChartCount: number;
   breakpoint: ReturnType<typeof useBreakpoint>;
   handleScrollToToday: () => void;
@@ -7013,6 +7020,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     setProgressPillsVisible,
     setSprintBandsVisible,
     setBaselineBarsVisible,
+    drawnBaselineName,
     hiddenChartCount,
     breakpoint,
     handleScrollToToday,
@@ -7334,6 +7342,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           setSprintBandsVisible,
           baselineBarsVisible: chartPrefs.baselineBarsVisible,
           setBaselineBarsVisible,
+          drawnBaselineName,
         }}
         hiddenChartCount={hiddenChartCount}
         iconOnly={breakpoint !== 'lg'}
@@ -7691,6 +7700,9 @@ interface ScheduleMainAreaProps {
   zoomLevel: ComponentProps<typeof CanvasScheduleTimeline>['zoomLevel'];
   chartOptions: ComponentProps<typeof CanvasScheduleTimeline>['chartOptions'];
   baselineSlipShown: boolean;
+  baselineLabel: string | undefined;
+  /** Set only while a non-active baseline is drawn (ADR-1756 U2). */
+  drawnBaselineChip: ReactNode;
   handleEngineReady: (eng: GanttEngine) => void;
   mcResult: ReturnType<typeof useMonteCarloResult>['data'];
   scheduleScales: GanttScaleData | null;
@@ -8319,30 +8331,42 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
 
         {/* Floating legend overlay (#474, ADR-0064) — anchored to the bottom-left of
             the canvas viewport. Hidden below `lg` per design rule 12. */}
-        {props.shellV2LegendPlacement === null ? (
+        {props.shellV2LegendPlacement === null && (
           <ScheduleLegend
             taskListWidth={overlayAnchorWidth}
             canLink={props.canLinkDependencies}
             closeFocusRef={props.legendTriggerRef}
             baselineShown={props.chartOptions?.showBaselineBars === true}
+            baselineLabel={props.baselineLabel}
             baselineSlipShown={props.baselineSlipShown}
           />
-        ) : (
-          props.shellV2LegendPlacement === 'timeline-header' && (
-            <div
-              className="pointer-events-none absolute right-2 top-1 z-10"
-              style={{ left: overlayAnchorWidth + 8 }}
-            >
-              <div className="flex justify-end">
+        )}
+        {/* The timeline header band: the drawn-baseline chip at the left (both
+            shells), v2's legend at the right. One row, so neither adds chrome
+            (rules 439, 488); the chip truncates and the legend does not. */}
+        {(props.drawnBaselineChip !== null ||
+          props.shellV2LegendPlacement === 'timeline-header') && (
+          <div
+            className="pointer-events-none absolute right-2 top-1 z-10 hidden flex-wrap items-start gap-2 md:flex"
+            style={{ left: overlayAnchorWidth + 8 }}
+          >
+            {/* A floor, so a narrow track wraps the legend below the chip instead
+                of squeezing the chip to nothing. */}
+            {props.drawnBaselineChip !== null && (
+              <div className="flex min-w-56 flex-1 basis-0">{props.drawnBaselineChip}</div>
+            )}
+            {props.shellV2LegendPlacement === 'timeline-header' && (
+              <div className="ml-auto flex max-w-full justify-end">
                 <ScheduleLegendV2
                   placement="timeline-header"
                   baselineShown={props.chartOptions?.showBaselineBars === true}
+                  baselineLabel={props.baselineLabel}
                   baselineSlipShown={props.baselineSlipShown}
                   modes={props.legendModes}
                 />
               </div>
-            </div>
-          )
+            )}
+          </div>
         )}
       </div>
 

@@ -7,6 +7,8 @@ interface ScheduleLegendProps {
   /** The canvas is drawing the active baseline's ghost bars (#3821). Gates the
    *  "Baseline" row so the legend only names marks that are on screen. */
   baselineShown?: boolean;
+  /** Names a drawn non-active baseline (ADR-1756 U2). */
+  baselineLabel?: string;
   /** At least one summary row or milestone is drawing a baseline slip mark
    *  (#5065). Gates the "Baseline slip" row — named only while drawn (rule 460). */
   baselineSlipShown?: boolean;
@@ -64,6 +66,7 @@ export function ScheduleLegend({
   canLink,
   closeFocusRef,
   baselineShown = false,
+  baselineLabel = 'Baseline (planned)',
   baselineSlipShown = false,
 }: ScheduleLegendProps) {
   const { collapsed, setCollapsed } = useScheduleLegendCollapsed();
@@ -126,7 +129,7 @@ export function ScheduleLegend({
               on screen, which is why the stray "Planned baseline" swatch was
               removed in #2696 and why this one is gated on the toggle. */}
           {baselineShown && (
-            <LegendRow label="Baseline (planned)">
+            <LegendRow label={baselineLabel}>
               <BaselineSwatch />
             </LegendRow>
           )}

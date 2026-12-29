@@ -6,6 +6,9 @@ import { EmptyState } from '@/components/EmptyState';
 import { ClockIcon, CloseIcon, PencilIcon, WarningIcon } from '@/components/Icons';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { toast } from '@/components/Toast';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { usePageSearchParams } from '@/hooks/usePageSearchParams';
+import { setSearchParam } from '@/hooks/useUrlSelectedId';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
 import { ChangesetIndicator } from './ChangesetIndicator';
 import { RebaselineButton } from './RebaselineButton';
@@ -15,6 +18,7 @@ import { useProject } from '@/hooks/useProject';
 import { useChangeset } from '@/hooks/useChangeset';
 import {
   useActivateBaseline,
+  DRAWN_BASELINE_PARAM,
   useBaselines,
   useCreateBaseline,
   useDeleteBaseline,
@@ -95,6 +99,20 @@ export function BaselineManagerModal({
   );
 
   const activeBaselineName = baselines.find((b) => b.is_active)?.name;
+
+  // Drawing a baseline on the Gantt is a view choice kept in the URL (ADR-1756
+  // U2): it never activates anything, so every member gets it. A phone draws no
+  // ghost bars, so the row action is absent there.
+  const phone = useBreakpoint() === 'sm';
+  const [searchParams, setSearchParams] = usePageSearchParams();
+  const requestedId = searchParams.get(DRAWN_BASELINE_PARAM);
+  const drawnId =
+    baselines.find((b) => b.id === requestedId)?.id ?? baselines.find((b) => b.is_active)?.id;
+
+  function handleShowOnGantt(b: ApiBaseline) {
+    setSearchParam(setSearchParams, DRAWN_BASELINE_PARAM, b.is_active ? null : b.id);
+    onClose();
+  }
 
   function handleCaptureConfirmed() {
     if (!navigator.onLine) {
@@ -236,9 +254,19 @@ export function BaselineManagerModal({
                     activating={activateBaseline.isPending}
                     onActivate={handleActivate}
                     onDelete={setDeleteTarget}
+                    drawn={b.id === drawnId}
+                    onShowOnGantt={phone ? undefined : handleShowOnGantt}
                   />
                 ))}
               </ul>
+              {baselines.length >= 2 && (
+                <Link
+                  to={`/projects/${projectId}/baselines/compare`}
+                  className="mt-3 inline-block rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                >
+                  Compare baselines
+                </Link>
+              )}
               {/* A committed plan's baseline moves through the changeset decision
                   (ADR-1477), which replaces "Set active" here. */}
               {committed && (
@@ -317,6 +345,9 @@ interface BaselineRowProps {
   activating: boolean;
   onActivate: (b: ApiBaseline) => void;
   onDelete: (b: ApiBaseline) => void;
+  /** The Gantt is set to draw this baseline. */
+  drawn: boolean;
+  onShowOnGantt?: (b: ApiBaseline) => void;
 }
 
 function BaselineRow({
@@ -329,6 +360,8 @@ function BaselineRow({
   activating,
   onActivate,
   onDelete,
+  drawn,
+  onShowOnGantt,
 }: BaselineRowProps) {
   const { formatInstantDate } = useUserDateFormat();
   const active = baseline.is_active;
@@ -486,6 +519,17 @@ function BaselineRow({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {/* Quiet, and set apart from "Set active": this one changes only the view. */}
+        {onShowOnGantt && (
+          <button
+            type="button"
+            aria-pressed={drawn}
+            onClick={() => onShowOnGantt(baseline)}
+            className="mr-2 rounded-control px-2 py-1 text-xs text-neutral-text-secondary hover:bg-neutral-surface-sunken hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary aria-pressed:font-medium aria-pressed:text-neutral-text-primary"
+          >
+            {drawn ? 'Shown on Gantt' : 'Show on Gantt'}
+          </button>
+        )}
         {canActivate && !active && (
           <Button
             variant="ghost"

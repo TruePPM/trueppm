@@ -2159,3 +2159,81 @@ export interface ProjectTemplatePreview {
   /** Links the template carries that applying it would leave out. */
   warnings: string[];
 }
+
+/** One side of a baseline comparison (ADR-1756 B2). */
+export interface ComparedBaseline {
+  id: string;
+  name: string;
+  created_at: string;
+  is_active: boolean;
+  has_cpm_dates: boolean;
+  calendar_matches_capture: boolean | null;
+}
+
+export interface BaselineComparisonRow {
+  task_id: string;
+  task_qualified_id: string | null;
+  task_name: string;
+  is_milestone: boolean;
+  is_summary: boolean;
+  presence: 'both' | 'only_in_from' | 'only_in_to';
+  from_start: string | null;
+  from_finish: string | null;
+  to_start: string | null;
+  to_finish: string | null;
+  /** Signed working days, positive = later in `to`. */
+  start_delta_working_days: number | null;
+  finish_delta_working_days: number | null;
+}
+
+export interface ComparisonCalendarRef {
+  id: string;
+  name: string;
+}
+
+export interface ComparisonCalendar {
+  calendars: ComparisonCalendarRef[];
+  working_days: number;
+}
+
+export interface ComparisonTopSlip {
+  task_id: string;
+  task_qualified_id: string | null;
+  task_name: string;
+  from_finish: string | null;
+  to_finish: string | null;
+  finish_delta_working_days: number;
+}
+
+export interface ComparisonProjectFinish {
+  from_finish: string | null;
+  to_finish: string | null;
+  delta_working_days: number | null;
+}
+
+export interface BaselineComparisonSummary {
+  tasks_compared: number;
+  tasks_moved: number;
+  tasks_finishing_later: number;
+  tasks_finishing_earlier: number;
+  finish_slip_working_days_total: number;
+  top_slip: ComparisonTopSlip | null;
+  project_finish: ComparisonProjectFinish;
+}
+
+/** `GET /projects/{id}/baselines/{from}/compare/{to}/` — one page of rows. */
+export interface BaselineComparison {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: BaselineComparisonRow[];
+  from_baseline: ComparedBaseline;
+  to_baseline: ComparedBaseline;
+  calendar: ComparisonCalendar;
+  min_days: number;
+  only_in_from: number;
+  only_in_to: number;
+  summary: BaselineComparisonSummary;
+  definitions: Record<string, string>;
+  as_of: string;
+}

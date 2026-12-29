@@ -357,19 +357,32 @@ vi.mock('@/hooks/useBreakpoint', () => ({
 // `undefined` models an unsettled read — the Read → Author gate must ask then (#3748).
 let mockBaselines: Array<{ id: string; name: string; is_active: boolean }> | undefined = [];
 let mockBaselineDatesLoaded = true;
+let mockDrawn: Record<string, unknown> = {};
 vi.mock('@/hooks/useBaselines', () => ({
   useCreateBaseline: () => ({ mutate: createBaselineMutate, isPending: false }),
   // ScheduleView reads the baseline list to pass activeBaselineName into the
   // capture confirm dialog (#2215), and to gate Read → Author (#3748). Default
   // to no baselines.
   useBaselines: () => ({ data: mockBaselines, isLoading: false, isError: false }),
-  // Ghost-bar gating (#3821): the menu item follows the active flag, the
-  // canvas/legend follow a LOADED date map. `mockBaselineDatesLoaded` models the
-  // detail read still being in flight.
-  useActiveBaselineDates: () => ({
-    hasActiveBaseline: !!mockBaselines?.some((b) => b.is_active),
-    dates: mockBaselines?.some((b) => b.is_active) && mockBaselineDatesLoaded ? new Map() : null,
-  }),
+  // Ghost-bar gating (#3821): the menu item follows there being a baseline to
+  // draw, the canvas/legend follow a LOADED date map. `mockBaselineDatesLoaded`
+  // models the detail read still being in flight; `mockDrawn` overrides the
+  // resolver for the non-active and unknown-id cases (#5609).
+  DRAWN_BASELINE_PARAM: 'baseline',
+  useDrawnBaseline: () => {
+    const active = mockBaselines?.find((b) => b.is_active) ?? null;
+    return {
+      baseline: active,
+      activeBaseline: active,
+      isNonActive: false,
+      dates: active && mockBaselineDatesLoaded ? new Map() : null,
+      isLoading: false,
+      isError: false,
+      retry: vi.fn(),
+      unknownId: null,
+      ...mockDrawn,
+    };
+  },
 }));
 vi.mock('@/hooks/useMsProjectImportExport', () => ({
   useExportMsProject: () => ({
@@ -1064,6 +1077,7 @@ beforeEach(() => {
   window.localStorage.removeItem('trueppm.schedule.authorMode.test-user-1.project-1');
   // The baselined-Author acknowledgment persists the same way (#3748).
   window.localStorage.removeItem('trueppm.schedule.baselineAck.test-user-1.project-1');
+  mockDrawn = {};
   mockBaselines = [];
   mockBaselineDatesLoaded = true;
   createBaselineMutate.mockReset();
@@ -1307,6 +1321,23 @@ describe('ScheduleView — populated desktop', () => {
   });
 
   describe('baseline ghost bars wiring (#3821)', () => {
+    it('names a non-active drawn baseline in the header chip (#5609)', () => {
+      const drawn = { id: 'bl-0', name: 'Baseline 1', is_active: false };
+      mockDrawn = { baseline: drawn, isNonActive: true, dates: new Map() };
+      renderSchedule();
+      expect(screen.getByTestId('drawn-baseline-chip')).toHaveTextContent(
+        'Showing Baseline 1 · no active baseline',
+      );
+    });
+
+    it('says once that an unknown ?baseline= no longer exists (#5609)', () => {
+      mockDrawn = { unknownId: 'gone' };
+      renderSchedule();
+      expect(toastInfo).toHaveBeenCalledWith(
+        'That baseline no longer exists. Showing the active baseline.',
+      );
+    });
+
     it('offers "Baseline bars" only when the project has an active baseline', () => {
       mockBaselines = [];
       const { unmount } = renderSchedule();

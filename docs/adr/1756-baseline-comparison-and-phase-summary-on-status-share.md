@@ -4,10 +4,6 @@
 
 Accepted (2026-12-29)
 
-> **Implementation status (2026-12-29):** design only. At this commit no comparison endpoint,
-> `show_phases` field or `snapshot.phases` key exists under `packages/`. Delete this note when the
-> branch that carries this ADR has implemented both features.
-
 ## Context
 
 P3M layer: Programs and Projects. Issues: #5609 (split from #101) and #5610 (split from #147).
