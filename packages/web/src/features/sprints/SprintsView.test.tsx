@@ -540,8 +540,8 @@ const PLANNED_FAR = makeSprint({
   state: 'PLANNED',
   name: 'Way ahead',
   // Far enough from "now" that the timeline shows Edit, not Activate.
-  start_date: '2027-01-01',
-  finish_date: '2027-01-14',
+  start_date: '2099-01-01',
+  finish_date: '2099-01-14',
 });
 
 const CLOSED = makeSprint({
