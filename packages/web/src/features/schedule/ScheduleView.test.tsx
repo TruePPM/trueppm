@@ -311,6 +311,9 @@ vi.mock('@/hooks/useSprints', () => ({
   useSprints: () => ({ sprints: [], isLoading: false }),
   useLiveSprints: () => [],
 }));
+vi.mock('@/hooks/useShellStats', () => ({
+  useShellStats: () => ({ data: { healthBand: 'on_track', healthBandSource: 'computed' } }),
+}));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
     data: {
@@ -396,7 +399,7 @@ vi.mock('@/hooks/useGlobalShortcut', async (orig) => ({
   claimHelpShortcut: () => vi.fn(),
 }));
 // Read by the useProject / useScheduleTasks mocks above; only the preview specs set them.
-let mockLifecycle: 'draft' | undefined;
+let mockLifecycle: 'draft' | 'active' | undefined;
 const mockExternalLinks: TaskLink[] = [];
 const useDragCpmMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
 const useKeyboardRescheduleMock =
@@ -4603,5 +4606,47 @@ describe('ScheduleView — ⌘Z reverses one act, not also the template apply', 
     await act(async () => {});
     pressUndo();
     expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ScheduleView — plan state in the context bar (#3260)', () => {
+  afterEach(() => {
+    mockLifecycle = undefined;
+    mockRole = ROLE_MEMBER;
+  });
+
+  it('states Draft, and the mode reads Author', () => {
+    mockLifecycle = 'draft';
+    renderSchedule();
+    expect(screen.getByTestId('schedule-plan-state')).toHaveTextContent('State · Draft');
+    expect(screen.getByTestId('schedule-mode-chip')).toHaveTextContent(/^Author/);
+  });
+
+  it('states health vs the baseline once committed, and the mode reads Amend', () => {
+    mockLifecycle = 'active';
+    mockBaselines = [{ id: 'b1', name: 'Baseline v1', is_active: true }];
+    window.localStorage.setItem('trueppm.schedule.authorMode.test-user-1.project-1', 'author');
+    renderSchedule();
+    expect(screen.getByTestId('schedule-plan-state')).toHaveTextContent(
+      'Health · On track vs Baseline v1',
+    );
+    expect(screen.getByTestId('schedule-mode-chip')).toHaveAccessibleName(/Amend/);
+  });
+
+  it('states it in the shell v2 toolbar too', () => {
+    mockLifecycle = 'draft';
+    setFeatureFlag('shell_v2', true);
+    onTestFinished(() => act(() => setFeatureFlag('shell_v2', false)));
+    renderSchedule();
+    expect(screen.getByTestId('schedule-toolbar-v2')).toContainElement(
+      screen.getByTestId('schedule-plan-state'),
+    );
+  });
+
+  it('has no readout for a viewer', () => {
+    mockLifecycle = 'draft';
+    mockRole = ROLE_VIEWER;
+    renderSchedule();
+    expect(screen.queryByTestId('schedule-plan-state')).not.toBeInTheDocument();
   });
 });

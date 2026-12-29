@@ -411,3 +411,4 @@ the surfaces they govern; they are simply not part of the set indexed above.
 484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)
 
 500. **A deployment-mode disclosure (read-only demo) is a top-bar marker with an explainer, never a chrome row or a status-slot state.** → [rule](../../docs/design/invariants/500-a-deployment-mode-disclosure-is-a-top-bar-marker.md)
+505. **The editing mode word (`Author`/`Amend`) and the Schedule plan-state readout follow `lifecycle`; no literal mode word in new copy.** → [rule](../../docs/design/invariants/505-the-mode-word-and-plan-state-follow-lifecycle.md)

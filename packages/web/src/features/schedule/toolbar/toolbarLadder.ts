@@ -60,6 +60,8 @@ export interface ToolbarComposition {
    * up.
    */
   legend: Placement;
+  /** The plan-state readout (#3260). Not pinnable; in `···` it is a link to Overview. */
+  planState: Placement;
 }
 
 /**
@@ -157,23 +159,103 @@ export interface LadderRung {
  */
 export const TOOLBAR_LADDER: readonly LadderRung[] = [
   // --- Collapses: nothing leaves the bar. -------------------------------
-  { id: 'counts-mid', estimate: 100, apply: (c) => { if (c.counts === 'full') c.counts = 'mid'; } },
-  { id: 'sentence-short', estimate: 94, apply: (c) => { if (c.sentence === 'full') c.sentence = 'short'; } },
-  { id: 'structure-collapse', estimate: 152, apply: (c) => { if (c.structure === 'bar') c.structure = 'collapsed'; } },
-  { id: 'zoom-collapse', estimate: 180, apply: (c) => { c.zoom = 'collapsed'; } },
-  { id: 'counts-min', estimate: 34, apply: (c) => { if (c.counts === 'mid') c.counts = 'min'; } },
-  { id: 'trail-min', estimate: 86, apply: (c) => { c.trail = 'min'; } },
-  { id: 'recalc-min', estimate: 90, apply: (c) => { c.recalc = 'min'; } },
-  { id: 'sentence-drop', estimate: 104, apply: (c) => { c.sentence = 'none'; } },
+  {
+    id: 'counts-mid',
+    estimate: 100,
+    apply: (c) => {
+      if (c.counts === 'full') c.counts = 'mid';
+    },
+  },
+  {
+    id: 'sentence-short',
+    estimate: 94,
+    apply: (c) => {
+      if (c.sentence === 'full') c.sentence = 'short';
+    },
+  },
+  {
+    id: 'structure-collapse',
+    estimate: 152,
+    apply: (c) => {
+      if (c.structure === 'bar') c.structure = 'collapsed';
+    },
+  },
+  {
+    id: 'zoom-collapse',
+    estimate: 180,
+    apply: (c) => {
+      c.zoom = 'collapsed';
+    },
+  },
+  {
+    id: 'counts-min',
+    estimate: 34,
+    apply: (c) => {
+      if (c.counts === 'mid') c.counts = 'min';
+    },
+  },
+  {
+    id: 'trail-min',
+    estimate: 86,
+    apply: (c) => {
+      c.trail = 'min';
+    },
+  },
+  {
+    id: 'recalc-min',
+    estimate: 90,
+    apply: (c) => {
+      c.recalc = 'min';
+    },
+  },
+  {
+    id: 'sentence-drop',
+    estimate: 104,
+    apply: (c) => {
+      c.sentence = 'none';
+    },
+  },
   // --- Demotions: a control moves into `···`, least-used first. ---------
   // Legend demotes before Export PDF — a client-ready PDF is a weekly,
   // client-facing task (#2703); a reference panel's visibility is not.
-  { id: 'legend-overflow', estimate: 70, apply: (c) => { c.legend = 'overflow'; } },
-  { id: 'pdf-overflow', estimate: 108, apply: (c) => { c.pdf = 'overflow'; } },
-  { id: 'milestone-overflow', estimate: 116, apply: (c) => { c.milestone = 'overflow'; } },
+  {
+    id: 'legend-overflow',
+    estimate: 70,
+    apply: (c) => {
+      c.legend = 'overflow';
+    },
+  },
+  {
+    id: 'pdf-overflow',
+    estimate: 108,
+    apply: (c) => {
+      c.pdf = 'overflow';
+    },
+  },
+  {
+    id: 'milestone-overflow',
+    estimate: 116,
+    apply: (c) => {
+      c.milestone = 'overflow';
+    },
+  },
+  // Plan state (#3260) is also on Overview, and the mode chip still says Amend.
+  {
+    id: 'plan-state-overflow',
+    estimate: 64,
+    apply: (c) => {
+      c.planState = 'overflow';
+    },
+  },
   // Today is the single concession the ladder ever asks of a Team Member,
   // whose whole control set is otherwise tier A.
-  { id: 'today-overflow', estimate: 70, apply: (c) => { c.today = 'overflow'; } },
+  {
+    id: 'today-overflow',
+    estimate: 70,
+    apply: (c) => {
+      c.today = 'overflow';
+    },
+  },
 ] as const;
 
 export const MAX_LADDER_STEP = TOOLBAR_LADDER.length;
@@ -212,6 +294,7 @@ export function baseComposition(pins: ToolbarPins): ToolbarComposition {
     today: pins.today ? 'bar' : 'overflow',
     recalc: 'full',
     legend: 'bar',
+    planState: 'bar',
   };
 }
 
@@ -297,9 +380,7 @@ export function nextFitStep({
  * the footer's count — the popover is the only place in the product that can
  * answer "where did my button go", so the three must not be able to disagree.
  */
-export function placementLabel(
-  placement: Placement | StructurePlacement | CountsDensity,
-): string {
+export function placementLabel(placement: Placement | StructurePlacement | CountsDensity): string {
   switch (placement) {
     case 'bar':
     case 'collapsed':
@@ -322,10 +403,7 @@ export function placementLabel(
  * Counted from what the user asked for versus what the bar could honour, so a
  * pin the ladder had to overrule is stated rather than silently dropped.
  */
-export function pinFooterSentence(
-  pins: ToolbarPins,
-  composition: ToolbarComposition,
-): string {
+export function pinFooterSentence(pins: ToolbarPins, composition: ToolbarComposition): string {
   const pinned: Array<[boolean, boolean]> = [
     [pins.milestone, composition.milestone === 'bar'],
     [pins.structure, composition.structure !== 'overflow'],

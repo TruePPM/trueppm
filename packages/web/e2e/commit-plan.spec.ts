@@ -116,7 +116,29 @@ async function setupRoutes(
 
   // Stateful project detail — serves whatever the commit route last wrote.
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route: Route) =>
-    route.fulfill(json({ ...FIXTURE_PROJECT, lifecycle: state.lifecycle })),
+    route.fulfill(
+      json({
+        ...FIXTURE_PROJECT,
+        lifecycle: state.lifecycle,
+        // The server's authoring verdict (ADR-0773): Member and up, minus the
+        // 200-299 resource-management band.
+        can_author: opts.role >= 100 && !(opts.role >= 200 && opts.role < 300),
+      }),
+    ),
+  );
+  // The commit captures and activates Baseline v1, so the list is stateful too.
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/baselines/`, (route: Route) =>
+    route.fulfill(
+      json({
+        count: state.lifecycle === 'active' ? 1 : 0,
+        next: null,
+        previous: null,
+        results:
+          state.lifecycle === 'active'
+            ? [{ id: 'b-3129', name: 'Baseline v1', is_active: true }]
+            : [],
+      }),
+    ),
   );
 
   await page.route(`**/api/v1/projects/${PROJECT_ID}/commit/`, async (route: Route) => {
@@ -155,7 +177,9 @@ async function setupRoutes(
     route.fulfill(json({ tasks: [] })),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/sprint-forecast/`, (route: Route) =>
-    route.fulfill(json({ status: 'warming_up', remaining_points: 0, sample_count: 0, horizon_saturated: null })),
+    route.fulfill(
+      json({ status: 'warming_up', remaining_points: 0, sample_count: 0, horizon_saturated: null }),
+    ),
   );
   await page.route('**/api/v1/projects/*/status-summary/', (route: Route) =>
     route.fulfill(
@@ -319,5 +343,34 @@ test.describe('Commit plan (#3129)', () => {
 
     await expect(page.getByLabel('Project lifecycle: Draft')).toBeVisible();
     await expect(commitButton(page)).toHaveCount(0);
+  });
+
+  test('the Schedule states Draft, then health vs the baseline, and Author becomes Amend (#3260)', async ({
+    page,
+  }) => {
+    await setupRoutes(page, { role: 300 });
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+
+    const readout = page.getByTestId('schedule-plan-state');
+    const mode = page.getByTestId('schedule-mode-chip');
+    await expect(readout).toHaveAccessibleName('State · Draft. Open project overview.');
+    await expect(mode).toHaveAccessibleName(/^Mode: Author/);
+
+    // Read-only: the readout leads to the one Commit control on Overview.
+    await readout.click();
+    await commitButton(page).click();
+    await page
+      .getByRole('dialog', { name: /commit this plan/i })
+      .getByRole('button', { name: 'Commit plan' })
+      .click();
+    await expect(page.getByText(/Plan committed/)).toBeVisible();
+
+    // Back through history, not a reload: the relabel must come from the cache
+    // invalidation the commit performs.
+    await page.goBack();
+    await expect(readout).toHaveAccessibleName(
+      'Health · On track vs Baseline v1. Open project overview.',
+    );
+    await expect(mode).toHaveAccessibleName(/Amend/);
   });
 });

@@ -42,6 +42,7 @@ import { TaskViewLinks } from './TaskViewLinks';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
+import type { AuthorModeWord } from './authorModeWord';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useLastTaskStore } from '@/stores/lastTaskStore';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -141,6 +142,8 @@ export interface TaskDetailDrawerProps {
    * `false` for hosts with no author-mode concept (Board, Sprints, ⌘K).
    */
   readOnly?: boolean;
+  /** The host's word for the editing mode: `Amend` once the plan is committed (#3260). */
+  authorWord?: AuthorModeWord;
   /**
    * Called instead of committing when the user leaves an edited field while
    * `readOnly` is true. The drawer has no toast surface of its own — each host
@@ -188,6 +191,7 @@ export function TaskDetailDrawer({
   getRestoreTarget,
   onSwapCanceled,
   readOnly = false,
+  authorWord = 'Author',
   onReadOnlyRefusal,
   showWhyCritical = false,
   onOpenTask,
@@ -743,6 +747,7 @@ export function TaskDetailDrawer({
             onCopyDeletedDraft={handleCopyDeletedDraft}
             onDismissDeleted={handleDismissDeleted}
             readOnly={readOnly}
+            authorWord={authorWord}
             whyCritical={
               whyCritical && {
                 ...whyCritical,
@@ -900,6 +905,7 @@ interface DrawerContentProps {
    *  chip gets a second, distinguishing condition, but no field is disabled
    *  because of it — only the commit refuses. */
   readOnly: boolean;
+  authorWord: AuthorModeWord;
   /** Why critical section + header badge (#4892); `null` outside the Schedule view. */
   whyCritical: WhyCriticalDrawerProps | null;
   /** Offer the duration what-if (#3899): Schedule view only, in the visible shell only. */
@@ -919,7 +925,10 @@ interface WhyCriticalDrawerProps {
 }
 
 /** Tooltip and accessible name for the "View only" chip; RBAC wins over Read mode. */
-function viewOnlyLabels(canEdit: boolean): { title: string; ariaLabel: string } {
+function viewOnlyLabels(
+  canEdit: boolean,
+  word: AuthorModeWord,
+): { title: string; ariaLabel: string } {
   if (!canEdit) {
     return {
       title: 'Viewer access — ask an admin for edit access',
@@ -927,8 +936,8 @@ function viewOnlyLabels(canEdit: boolean): { title: string; ariaLabel: string } 
     };
   }
   return {
-    title: `Read mode — press ${formatChord('alt+a')} to switch to Author mode`,
-    ariaLabel: `View only — Read mode, press ${formatChord('alt+a')} to switch to Author mode`,
+    title: `Read mode — press ${formatChord('alt+a')} to switch to ${word} mode`,
+    ariaLabel: `View only — Read mode, press ${formatChord('alt+a')} to switch to ${word} mode`,
   };
 }
 
@@ -960,6 +969,7 @@ function DrawerContent({
   onCopyDeletedDraft,
   onDismissDeleted,
   readOnly,
+  authorWord,
   whyCritical,
   showWhatIf,
 }: DrawerContentProps) {
@@ -1058,9 +1068,9 @@ function DrawerContent({
           {(!canEdit || readOnly) && (
             <span
               className="inline-flex items-center gap-1 text-xs font-medium text-neutral-text-secondary bg-neutral-surface-sunken px-1.5 py-0.5 rounded-chip"
-              title={viewOnlyLabels(canEdit).title}
+              title={viewOnlyLabels(canEdit, authorWord).title}
               role="img"
-              aria-label={viewOnlyLabels(canEdit).ariaLabel}
+              aria-label={viewOnlyLabels(canEdit, authorWord).ariaLabel}
             >
               <svg
                 width="11"

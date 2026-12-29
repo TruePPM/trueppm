@@ -28,6 +28,7 @@
 import { ToolbarOverflowMenu } from '@/components/toolbar/ToolbarOverflowMenu';
 import { formatChord } from '@/lib/platform';
 import type { ScheduleAuthorMode } from '@/hooks/useScheduleAuthorMode';
+import type { AuthorModeWord } from '../authorModeWord';
 
 export interface ScheduleModeChipProps {
   mode: ScheduleAuthorMode;
@@ -39,6 +40,8 @@ export interface ScheduleModeChipProps {
    * the fact the confirm stated does not leave the screen with the dialog.
    */
   baselineName?: string;
+  /** `Amend` once the plan is committed (#3260). */
+  word?: AuthorModeWord;
 }
 
 export function ScheduleModeChip({
@@ -46,6 +49,7 @@ export function ScheduleModeChip({
   onToggleMode,
   onShowCheatsheet,
   baselineName,
+  word = 'Author',
 }: ScheduleModeChipProps) {
   const isRead = mode === 'read';
   // Derived, never spelled — the same rule 326(b)/339(b) reason as the menu row
@@ -58,12 +62,15 @@ export function ScheduleModeChip({
   // The hint names the menu row it leads to ("Author mode") rather than a
   // gesture, so the words match the thing you will click. Visible text sits
   // inside the accessible name verbatim (WCAG 2.5.3, label in name).
-  const primary = isRead ? 'Read only' : 'Author';
+  const primary = isRead ? 'Read only' : word;
+  // After commit an edit is a change to an agreed plan, and the name says so.
+  const allowed =
+    word === 'Amend' ? 'edits are allowed and amend the committed plan' : 'edits are allowed';
   // Author: the baseline is what edits are measured against ("vs …"). Read: it is
   // only the plan's reference, so the name rides plain (#3757) ahead of the hint
   // that leads out of Read. Unsettled/absent => no name, and no "no baseline" claim.
   const secondary = isRead
-    ? 'Switch to Author to edit'
+    ? `Switch to ${word} to edit`
     : baselineName
       ? `vs ${baselineName}`
       : null;
@@ -83,10 +90,10 @@ export function ScheduleModeChip({
       // one-keystroke way out that the pointer path costs two interactions.
       triggerAriaLabel={
         isRead
-          ? `Read only${baselineSuffix} · Switch to Author to edit — edits are blocked (${chord}).`
+          ? `Read only${baselineSuffix} · Switch to ${word} to edit — edits are blocked (${chord}).`
           : baselineName
-            ? `Mode: Author vs ${baselineName} — edits are allowed and show as differences from ${baselineName}. ${chord} switches to Read.`
-            : `Mode: Author — edits are allowed. ${chord} switches to Read.`
+            ? `Mode: ${word} vs ${baselineName} — ${allowed} and show as differences from ${baselineName}. ${chord} switches to Read.`
+            : `Mode: ${word} — ${allowed}. ${chord} switches to Read.`
       }
       // No leading glyph. The word *is* the signal (rule 6 — colour is never
       // the sole carrier), and there is no house icon for "read" —
@@ -150,7 +157,7 @@ export function ScheduleModeChip({
           // and `aria-checked` is what carries the current answer.
           kind: 'checkbox',
           id: 'author-mode',
-          label: 'Author mode',
+          label: `${word} mode`,
           checked: !isRead,
           onChange: onToggleMode,
           // The only checkbox in this menu, so "stay open to toggle several"

@@ -1,5 +1,6 @@
 import { Button } from '@/components/Button';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import type { AuthorModeWord } from './authorModeWord';
 
 interface BaselinedAuthorConfirmDialogProps {
   /**
@@ -17,6 +18,8 @@ interface BaselinedAuthorConfirmDialogProps {
   canCaptureBaseline: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  /** `Amend` once the plan is committed (#3260). */
+  word?: AuthorModeWord;
 }
 
 /**
@@ -45,6 +48,7 @@ export function BaselinedAuthorConfirmDialog({
   canCaptureBaseline,
   onCancel,
   onConfirm,
+  word = 'Author',
 }: BaselinedAuthorConfirmDialogProps) {
   const trapRef = useFocusTrap<HTMLDivElement>(true, onCancel);
   const known = baselineName !== null;
@@ -85,7 +89,7 @@ export function BaselinedAuthorConfirmDialog({
             ) : (
               <>We couldn&apos;t check whether this plan has a baseline.</>
             )}{' '}
-            Changes you make in Author mode will show as differences from it. The baseline itself is
+            Changes you make in {word} mode will show as differences from it. The baseline itself is
             not changed.
           </p>
           <p>
@@ -111,7 +115,7 @@ export function BaselinedAuthorConfirmDialog({
             Stay in Read
           </Button>
           <Button variant="primary" size="sm" onClick={onConfirm}>
-            Switch to Author
+            Switch to {word}
           </Button>
         </div>
       </div>
