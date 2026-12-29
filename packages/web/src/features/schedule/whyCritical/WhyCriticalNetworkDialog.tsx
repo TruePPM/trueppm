@@ -211,9 +211,10 @@ export function WhyCriticalNetworkDialog({ chain, view, copyText, onClose, onOpe
               </p>
               {col.cards.map((card) => {
                 const word = bandWord(card.band);
+                const wordSentence = word ? ` ${word}.` : '';
                 const label = `${nameOf(card)}. ${card.subtitle}. ${card.float} working ${
                   card.float === 1 ? 'day' : 'days'
-                } float.${word ? ` ${word}.` : ''}`;
+                } float.${wordSentence}`;
                 return (
                   <button
                     key={card.key}

@@ -11,10 +11,11 @@ export function HeatCellBox({
 }: Readonly<{ loadPct: number | null | undefined; label?: string }>) {
   const cell = heatCell(loadPct);
   const text = loadPct == null || cell.kind === 'none' ? '–' : `${Math.round(loadPct)}%`;
+  const labelPrefix = label ? `${label}: ` : '';
   return (
     <div
       role="img"
-      aria-label={`${label ? `${label}: ` : ''}${text === '–' ? 'no load' : text}, ${heatLabel(cell)}`}
+      aria-label={`${labelPrefix}${text === '–' ? 'no load' : text}, ${heatLabel(cell)}`}
       className="chart-heat flex h-8 min-w-[3rem] items-center justify-center rounded text-xs font-medium"
       style={{ background: heatFill(cell), color: heatInk(cell) }}
     >

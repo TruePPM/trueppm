@@ -121,5 +121,6 @@ export function spellDuration(
   const value = fromStoredDays(days, unit, hoursPerDay);
   const shown = Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, '');
   const noun = unit === 'days' ? 'day' : 'hour';
-  return `${shown} ${value === 1 ? noun : `${noun}s`}`;
+  const nounForm = value === 1 ? noun : `${noun}s`;
+  return `${shown} ${nounForm}`;
 }

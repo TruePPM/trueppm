@@ -69,9 +69,8 @@ export function NotificationRow({ notification, onNavigate }: Props) {
   const mentioner = notification.mention?.mentioner?.display_name ?? 'Someone';
   const isGroup = !!notification.mention?.mentioned_group_key;
   const groupKey = notification.mention?.mentioned_group_key;
-  const title = isEvent
-    ? notification.subject
-    : `${mentioner} ${isGroup ? `mentioned @${groupKey}` : 'mentioned you'}`;
+  const mentionText = isGroup ? `mentioned @${groupKey}` : 'mentioned you';
+  const title = isEvent ? notification.subject : `${mentioner} ${mentionText}`;
   const ts = formatRelative(new Date(notification.created_at));
   const preview = isEvent ? notification.body : notification.snippet || '(comment unavailable)';
   const ariaLabel = isEvent

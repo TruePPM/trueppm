@@ -168,6 +168,7 @@ export function SeedBanner({
 
   const leftOut = describeLeftOut(application);
 
+  const leftOutSuffix = leftOut ? ` ${leftOut}` : '';
   return (
     <section
       data-testid="seed-banner"
@@ -177,7 +178,7 @@ export function SeedBanner({
       {/* Always present once mounted, so the region is in the accessibility tree
           before its text can change (mirrors ScheduleReconcileStrip's rationale). */}
       <span role="status" aria-live="polite" data-testid="seed-banner-live" className="sr-only">
-        {`Skeleton written from "${application.template_name}". ${countParts.join(', ')}.${leftOut ? ` ${leftOut}` : ''}`}
+        {`Skeleton written from "${application.template_name}". ${countParts.join(', ')}.${leftOutSuffix}`}
       </span>
 
       <div className="flex flex-wrap items-start gap-3">

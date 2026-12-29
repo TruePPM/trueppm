@@ -61,7 +61,8 @@ export function buildRows(
       locked = lastPlan ? "The last Plan layout can't be hidden." : 'This view is always on.';
     } else if (view.binding === 'enforced') {
       const area = areaForProjectView(view.key);
-      status = `⊘ Off in ${workspaceName || 'this workspace'}${area ? ` (${AREA_LABEL[area]})` : ''}`;
+      const areaSuffix = area ? ` (${AREA_LABEL[area]})` : '';
+      status = `⊘ Off in ${workspaceName || 'this workspace'}${areaSuffix}`;
       locked = 'A workspace admin turned this area off.';
       askAdmin = true;
     } else if (!view.visible && view.source === 'seed') {

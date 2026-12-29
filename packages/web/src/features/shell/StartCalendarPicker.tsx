@@ -40,6 +40,7 @@ export function StartCalendarPicker({
   const { data: library, isLoading: libraryLoading } = useCalendarLibrary();
   const options = (library ?? []).filter((c) => c.id !== inherited.id);
 
+  const sourceSuffix = inherited.source === 'system_default' ? '' : ` from ${inherited.source}`;
   return (
     <label className="flex flex-col gap-1">
       <span className="text-xs font-medium text-neutral-text-secondary">Working calendar</span>
@@ -71,7 +72,7 @@ export function StartCalendarPicker({
           <>
             {' '}
             {value === null
-              ? `Inherited${inherited.source === 'system_default' ? '' : ` from ${inherited.source}`}: ${inherited.summary}.`
+              ? `Inherited${sourceSuffix}: ${inherited.summary}.`
               : 'Overridden for this project.'}
           </>
         )}

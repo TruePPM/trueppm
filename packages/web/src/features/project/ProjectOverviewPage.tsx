@@ -571,11 +571,13 @@ function KpiCard({
   // action. `min-h-[44px]` guarantees the rule-5 touch target (the cards are
   // taller than that in practice, but the floor is explicit).
   if (to) {
+    const noteSuffix = note ? ` ${note}` : '';
+    const subSuffix = sub ? `, ${sub}` : '';
     return (
       <Link
         to={to}
         title={title}
-        aria-label={`${label}: ${value}${sub ? `, ${sub}` : ''}.${note ? ` ${note}` : ''} View ${toLabel ?? 'details'}.`}
+        aria-label={`${label}: ${value}${subSuffix}.${noteSuffix} View ${toLabel ?? 'details'}.`}
         className={`${baseClass} min-h-[44px] transition-[transform,border-color] motion-safe:hover:-translate-y-px hover:border-brand-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1`}
       >
         {body}

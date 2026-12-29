@@ -39,6 +39,7 @@ export function exportErrorText(opts: {
 }): string | null {
   const { downloadError, failed, errorDetail, startError } = opts;
   if (downloadError) return downloadError;
-  if (failed) return `Export failed${errorDetail ? `: ${errorDetail}` : ''}. Try again.`;
+  const errorSuffix = errorDetail ? `: ${errorDetail}` : '';
+  if (failed) return `Export failed${errorSuffix}. Try again.`;
   return startError;
 }

@@ -631,7 +631,8 @@ function describeRule(rule: TaskRecurrenceRule): string {
       const days = WEEKDAYS.filter((wd) => rule.weekdays & wd.bit)
         .map((wd) => wd.label.slice(0, 3))
         .join(', ');
-      base = `Every ${n}week${rule.interval > 1 ? 's' : ''}${days ? ` on ${days}` : ''}`;
+      const daysSuffix = days ? ` on ${days}` : '';
+      base = `Every ${n}week${rule.interval > 1 ? 's' : ''}${daysSuffix}`;
       break;
     }
     case 'MONTHLY':

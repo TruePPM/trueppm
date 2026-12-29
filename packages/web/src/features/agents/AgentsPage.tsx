@@ -93,6 +93,11 @@ function AgentListRow({
   onSelect: () => void;
 }) {
   const last = row.last_action;
+  const lastDetail = last?.redacted
+    ? ' · in a project you cannot read'
+    : last?.summary
+      ? ` · ${last.summary}`
+      : '';
   return (
     <li>
       <button
@@ -114,7 +119,7 @@ function AgentListRow({
         </span>
         <span className="text-xs text-neutral-text-secondary">
           {last
-            ? `Last action ${formatRelative(new Date(last.occurred_at))}${last.redacted ? ' · in a project you cannot read' : last.summary ? ` · ${last.summary}` : ''}`
+            ? `Last action ${formatRelative(new Date(last.occurred_at))}${lastDetail}`
             : 'No actions yet'}
         </span>
       </button>

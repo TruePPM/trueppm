@@ -435,10 +435,11 @@ function KpiCard({
   // target. A deferred (muted) or real-zero KPI never receives `to`, so a
   // data-less card stays a static read (rule 172).
   if (to) {
+    const subSuffix = sub ? `, ${sub}` : '';
     return (
       <Link
         to={to}
-        aria-label={`${label}: ${value}${sub ? `, ${sub}` : ''}. View ${toLabel ?? 'details'}.`}
+        aria-label={`${label}: ${value}${subSuffix}. View ${toLabel ?? 'details'}.`}
         className={`${baseClass} min-h-[44px] transition-[transform,border-color] motion-safe:hover:-translate-y-px hover:border-brand-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1`}
       >
         {body}

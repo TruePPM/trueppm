@@ -49,13 +49,16 @@ export function describeBatch(op: ProjectBatchOperation): string {
       return `Changed the classification of ${tasks(op.task_count)}`;
     case 'template':
       return `Applied the template “${op.label}”: ${tasks(op.task_count)}`;
-    case 'csv_import':
-      return `Imported ${op.label ? `“${op.label}”` : 'a spreadsheet'}: ${tasks(op.task_count)}`;
+    case 'csv_import': {
+      const sourceName = op.label ? `“${op.label}”` : 'a spreadsheet';
+      return `Imported ${sourceName}: ${tasks(op.task_count)}`;
+    }
     case 'bulk_edit': {
       const names = op.changed_fields.map((f) => (f === 'owners' ? 'Owners' : fieldLabel(f)));
       const more = names.length - MAX_FIELDS;
       const list = names.slice(0, MAX_FIELDS).join(', ') + (more > 0 ? ` and ${more} more` : '');
-      return `Edited ${tasks(op.task_count)}${list ? `: ${list}` : ''}`;
+      const listSuffix = list ? `: ${list}` : '';
+      return `Edited ${tasks(op.task_count)}${listSuffix}`;
     }
   }
 }
@@ -66,7 +69,8 @@ export function describeBatchState(op: ProjectBatchOperation): string {
     case 'already_undone': {
       const when = op.undone_at ? ` ${formatRelative(new Date(op.undone_at))}` : '';
       const kept = op.undo_result?.kept ?? 0;
-      return `Undone${when}${kept > 0 ? `, ${tasks(kept)} kept` : ''}`;
+      const keptSuffix = kept > 0 ? `, ${tasks(kept)} kept` : '';
+      return `Undone${when}${keptSuffix}`;
     }
     case 'rows_changed': {
       const subject = op.task_count === 1 ? 'The task' : 'Every task';

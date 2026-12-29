@@ -25,11 +25,12 @@ export function HeatmapCell({ util, overallocated, resourceName, weekLabel, onCl
   const { bg, fg, border } = cellColor(util, overallocated);
   const noCapacity = overallocated && util <= 100;
 
+  const loadText = noCapacity ? 'no capacity' : `${util}% utilized`;
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${resourceName}, ${weekNum}, ${noCapacity ? 'no capacity' : `${util}% utilized`}${overallocated ? ', over-allocated' : ''}`}
+      aria-label={`${resourceName}, ${weekNum}, ${loadText}${overallocated ? ', over-allocated' : ''}`}
       className={[
         'flex items-center justify-center rounded h-9 text-xs font-medium tppm-mono',
         // 4px vertical / 2px horizontal margin matches the design spec

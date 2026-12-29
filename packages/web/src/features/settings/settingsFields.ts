@@ -497,7 +497,8 @@ export function settingsFieldMatches(field: SettingsField, query: string): boole
 /** `/settings#retention` (or a bare path + section) → the same place with `?field=`. */
 export function settingsFieldHref(href: string, label: string): string {
   const [path, hash] = href.split('#');
-  return `${path}?field=${encodeURIComponent(label)}${hash ? `#${hash}` : ''}`;
+  const hashSuffix = hash ? `#${hash}` : '';
+  return `${path}?field=${encodeURIComponent(label)}${hashSuffix}`;
 }
 
 // An outline, not an inset ring: a card's own background would paint over a ring.

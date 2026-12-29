@@ -69,6 +69,7 @@ export function ScheduleModeChip({
       : null;
   const readBaseline = isRead && baselineName ? baselineName : null;
 
+  const baselineSuffix = readBaseline ? ` · ${readBaseline}` : '';
   return (
     <ToolbarOverflowMenu
       triggerTestId="schedule-mode-chip"
@@ -82,7 +83,7 @@ export function ScheduleModeChip({
       // one-keystroke way out that the pointer path costs two interactions.
       triggerAriaLabel={
         isRead
-          ? `Read only${readBaseline ? ` · ${readBaseline}` : ''} · Switch to Author to edit — edits are blocked (${chord}).`
+          ? `Read only${baselineSuffix} · Switch to Author to edit — edits are blocked (${chord}).`
           : baselineName
             ? `Mode: Author vs ${baselineName} — edits are allowed and show as differences from ${baselineName}. ${chord} switches to Read.`
             : `Mode: Author — edits are allowed. ${chord} switches to Read.`

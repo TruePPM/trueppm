@@ -158,12 +158,10 @@ function describeEdges(
     (a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.lag - b.lag,
   );
 
-  const parts = ordered
-    .slice(0, MAX_DETAIL_GROUPS)
-    .map(
-      (g) =>
-        `${g.count > 1 ? `${g.count} × ` : ''}${TYPE_NAMES[g.type] ?? g.type}${lagSuffix(g.lag)}`,
-    );
+  const parts = ordered.slice(0, MAX_DETAIL_GROUPS).map((g) => {
+    const countPrefix = g.count > 1 ? `${g.count} × ` : '';
+    return `${countPrefix}${TYPE_NAMES[g.type] ?? g.type}${lagSuffix(g.lag)}`;
+  });
   if (ordered.length > MAX_DETAIL_GROUPS) {
     parts.push(`and ${ordered.length - MAX_DETAIL_GROUPS} more`);
   }

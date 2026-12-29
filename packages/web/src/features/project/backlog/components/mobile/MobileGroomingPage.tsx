@@ -119,13 +119,14 @@ function MobileGroomingBody({
       </div>
     );
   }
+  const capacitySuffix = health.capacityPoints != null ? `/${health.capacityPoints}` : '';
   return (
     <>
       {/* Condensed health summary */}
       <div className="flex gap-5 overflow-x-auto border-b border-neutral-border px-4 py-2">
         <HealthStat value={`${health.dorPct}%`} label="Ready (DoR)" tone={dorTone} />
         <HealthStat
-          value={`${health.readyPoints}${health.capacityPoints != null ? `/${health.capacityPoints}` : ''}`}
+          value={`${health.readyPoints}${capacitySuffix}`}
           label={`Ready ${itlLower} pts`}
         />
         <HealthStat value={`${health.unestimated}`} label="Unestimated" />

@@ -40,7 +40,8 @@ export function BoardActivityRow({ event, onOpen }: BoardActivityRowProps) {
   const actor = event.actor ?? 'System';
   const summary = event.event_type === 'task_updated' ? summarize(event.changes) : '';
   const when = formatRelative(new Date(event.timestamp));
-  const label = `${actor} ${meta.verb} ${event.task_name}${summary ? `, ${summary}` : ''}, ${when}`;
+  const summarySuffix = summary ? `, ${summary}` : '';
+  const label = `${actor} ${meta.verb} ${event.task_name}${summarySuffix}, ${when}`;
 
   const body = (
     <>

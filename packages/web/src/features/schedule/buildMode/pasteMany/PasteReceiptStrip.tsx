@@ -42,8 +42,8 @@ export function buildPasteReceiptMessage(summary: PasteSummary): string {
     const n = summary.ignoredColumnCount;
     const shown = summary.ignoredColumnNames.slice(0, 3).map((h) => `\u201c${h}\u201d`);
     const more = summary.ignoredColumnNames.length - shown.length;
-    const names =
-      shown.length > 0 ? `: ${shown.join(', ')}${more > 0 ? ` +${more} more` : ''}` : '';
+    const moreSuffix = more > 0 ? ` +${more} more` : '';
+    const names = shown.length > 0 ? `: ${shown.join(', ')}${moreSuffix}` : '';
     clauses.push(`${n} column${n !== 1 ? 's' : ''} not recognized and ignored${names}`);
   }
   if (summary.needsDurationCount > 0) {

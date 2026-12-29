@@ -722,6 +722,7 @@ export function cycleDependencyTypeInDraft(draft: string, caret: number, steps =
   const body = /\s/.test(target.query) ? `"${target.query}"` : target.query;
   // FS is the default spelling, so cycling back to it drops the suffix rather than
   // leaving a redundant `:FS` behind.
-  const rewritten = `>${body}${next === 'FS' ? '' : `:${next}`}${lagSuffix}`;
+  const typeSuffix = next === 'FS' ? '' : `:${next}`;
+  const rewritten = `>${body}${typeSuffix}${lagSuffix}`;
   return draft.slice(0, target.start) + rewritten + draft.slice(target.start + target.raw.length);
 }

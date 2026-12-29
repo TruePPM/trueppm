@@ -12,14 +12,7 @@
  * transform performs NO new compute and reads NO new endpoint (ADR-0188:
  * "no API/migration/permission surface").
  */
-import type {
-  ApiSprint,
-  Task,
-  TaskLabel,
-  TaskLink,
-  LinkType,
-  MonteCarloResult,
-} from '@/types';
+import type { ApiSprint, Task, TaskLabel, TaskLink, LinkType, MonteCarloResult } from '@/types';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { initialsOf } from '@/lib/initials';
 import { compareCodeUnits } from '@/lib/compareStrings';
@@ -657,13 +650,16 @@ export function scheduleContentSha(
   kpis: SchedulePrintKpis,
 ): string {
   const rowPart = rows
-    .map(
-      (r) =>
+    .map((r) => {
+      // Appended only when labelled so a label-free sheet keeps its prior stamp.
+      const labelList = r.labels?.map((l) => `${l.id}:${l.color}`).join(',');
+      const labelKey = labelList ? `|${labelList}` : '';
+      return (
         `${r.id}|${r.wbsCode}|${r.start ?? ''}|${r.finish ?? ''}|${r.pctComplete}|` +
         `${r.isCritical ? 1 : 0}|${r.isMilestone ? 1 : 0}|${r.milestoneAtDayEnd ? 1 : 0}` +
-        // Appended only when labelled so a label-free sheet keeps its prior stamp.
-        (r.labels?.length ? `|${r.labels.map((l) => `${l.id}:${l.color}`).join(',')}` : ''),
-    )
+        labelKey
+      );
+    })
     .join(';');
   const linkPart = links.map((l) => `${l.id}>${l.fromId}>${l.toId}>${l.hard ? 1 : 0}`).join(';');
   const kpiPart = [

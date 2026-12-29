@@ -209,6 +209,7 @@ export function PlaceableTray({ id, data, byId, actions, canEdit, onDragStart }:
     });
   };
   const why = stale ? 'recomputing…' : (blocked ?? undefined);
+  const whySuffix = why ? `, ${why}` : '';
   const n = selection.checked.length;
 
   return (
@@ -284,7 +285,7 @@ export function PlaceableTray({ id, data, byId, actions, canEdit, onDragStart }:
                 variant="secondary"
                 size="sm"
                 aria-disabled={!ready || !row.start || actions.isPending || undefined}
-                aria-label={`Accept ${task.name}${why ? `, ${why}` : ''}`}
+                aria-label={`Accept ${task.name}${whySuffix}`}
                 onClick={() => {
                   if (row.start) accept([row.id]);
                 }}

@@ -127,6 +127,8 @@ export function forecastPresentation(
     };
   }
 
+  const deltaSuffix =
+    baseline && baseline.deltaDays !== 0 ? ` (${deltaLabel(baseline.deltaDays)})` : '';
   const chips: ForecastChip[] = [
     {
       key: 'p50',
@@ -137,7 +139,7 @@ export function forecastPresentation(
     {
       key: 'p80',
       // The delta renders once, on the commit chip.
-      text: `P80: ${fmtUtcShort(result.p80)}${baseline && baseline.deltaDays !== 0 ? ` (${deltaLabel(baseline.deltaDays)})` : ''}`,
+      text: `P80: ${fmtUtcShort(result.p80)}${deltaSuffix}`,
       border: 'border-semantic-at-risk/40',
       textClass: 'text-semantic-at-risk',
     },

@@ -70,6 +70,7 @@ export function IterationLabelField({ value, onChange }: IterationLabelFieldProp
         : 'border-neutral-border text-neutral-text-secondary hover:bg-neutral-surface-sunken',
     ].join(' ');
 
+  const errorIdSuffix = customEmpty ? ` ${errorId}` : '';
   return (
     <fieldset className="flex flex-col gap-2.5 border-0 p-0 m-0">
       <legend className="sr-only">Iteration terminology</legend>
@@ -113,7 +114,7 @@ export function IterationLabelField({ value, onChange }: IterationLabelFieldProp
               onBlur={(e) => onChange(e.target.value.trim())}
               aria-label="Custom iteration label"
               aria-invalid={customEmpty ? 'true' : undefined}
-              aria-describedby={`${previewId}${customEmpty ? ` ${errorId}` : ''}`}
+              aria-describedby={`${previewId}${errorIdSuffix}`}
               placeholder="e.g. Cycle"
               className="w-[200px] h-8 px-2.5 rounded-control border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             />

@@ -52,7 +52,8 @@ function WithheldNote({ count }: { count: number }) {
 
 /** "1 project" / "3 projects" — a count and its noun, agreeing. */
 function countOf(n: number, noun: string): string {
-  return `${n} ${n === 1 ? noun : `${noun}s`}`;
+  const nounForm = n === 1 ? noun : `${noun}s`;
+  return `${n} ${nounForm}`;
 }
 
 export function ProgramLabelsPage() {

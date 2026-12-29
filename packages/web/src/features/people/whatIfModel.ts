@@ -100,7 +100,8 @@ export function remainingSentence(data: CapacityWhatIfResponse): string {
   });
   if (parts.length === 1)
     return `The ${after} that ${after === 1 ? 'remains' : 'remain'} ${parts[0].text}.`;
-  return `Of the ${after} that remain, ${parts.map((p) => `${p.n} ${p.text}`).join('; ')}.`;
+  const partList = parts.map((p) => `${p.n} ${p.text}`).join('; ');
+  return `Of the ${after} that remain, ${partList}.`;
 }
 
 /** The other roles' overflow, which no hire in this role changes; null when there is none. */

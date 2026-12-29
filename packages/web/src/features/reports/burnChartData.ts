@@ -165,7 +165,8 @@ export function describeBurnSeries(
   ].filter((part): part is string => part !== null);
 
   const body = parts.length ? parts.join('; ') : 'no data yet';
-  return `${variantLabel(variant)} chart${asOf ? ` as of ${asOf}` : ''}: ${body}.`;
+  const asOfSuffix = asOf ? ` as of ${asOf}` : '';
+  return `${variantLabel(variant)} chart${asOfSuffix}: ${body}.`;
 }
 
 export function deriveProjectSeries(

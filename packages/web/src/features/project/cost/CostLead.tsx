@@ -29,16 +29,13 @@ function CostPeer({
   definition?: string;
   phone: boolean;
 }) {
+  const sizeClass = phone ? `${TYPE.mono} font-semibold` : `${TYPE.section} font-mono tabular-nums`;
   return (
     <div className="min-w-0 sm:min-w-[88px]" data-testid="overview2-cost-peer">
       <div className="text-xs text-p1-text-2">
         <DefinitionTip term={label} definition={definition} />
       </div>
-      <div
-        className={`${phone ? `${TYPE.mono} font-semibold` : `${TYPE.section} font-mono tabular-nums`} text-p1-text-1`}
-      >
-        {value}
-      </div>
+      <div className={`${sizeClass} text-p1-text-1`}>{value}</div>
     </div>
   );
 }
@@ -54,10 +51,10 @@ export function CostLead({ cost, phone }: { cost: ProjectCost; phone: boolean })
   if (p80.value == null) return null;
   const chip = budgetChip(cost);
   const figure = formatMoneyWhole(p80.value, currency);
-  const spoken = [
-    `P80 cost, ${figure}${p80.as_of ? `, as of ${clock(p80.as_of)}` : ''}`,
-    ...(p80.stale ? [STALE_COST] : []),
-  ].join('. ');
+  const asOfSuffix = p80.as_of ? `, as of ${clock(p80.as_of)}` : '';
+  const spoken = [`P80 cost, ${figure}${asOfSuffix}`, ...(p80.stale ? [STALE_COST] : [])].join(
+    '. ',
+  );
   return (
     <div
       data-testid="overview2-cost-lead"
