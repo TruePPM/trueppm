@@ -80,7 +80,7 @@ print(schedule(estimated).project_finish)  # 2026-01-23: the CPM finish, the opt
 print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03 (0.4.0, the latest stable, prints P95 2026-02-02)
 ```
 
-The [notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/scheduler/notebooks) are executable versions of these examples.
+The [notebooks](https://docs.trueppm.com/embedding/notebooks/) are runnable walkthroughs, with links to open them in Colab or nbviewer. Step-by-step pages: [critical path method in Python](https://docs.trueppm.com/embedding/critical-path-method-python/), [Monte Carlo schedule risk in Python](https://docs.trueppm.com/embedding/monte-carlo-schedule-risk-python/) and [PERT estimates in Python](https://docs.trueppm.com/embedding/pert-estimate-python/).
 
 ## Read the result: which date to commit to
 

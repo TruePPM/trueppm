@@ -17,6 +17,8 @@ with where each differs from MS Project and Primavera P6:
 
 ## Interactive notebooks
 
+[Scheduler notebooks](/embedding/notebooks/) has links to open each one in Colab or nbviewer.
+
 | Notebook | Contents |
 |----------|----------|
 | [`01-cpm-quickstart.ipynb`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/notebooks/01-cpm-quickstart.ipynb) | Project definition, CPM run, per-task float table, custom calendar, SS dependency, cycle detection, JSON round-trip |
