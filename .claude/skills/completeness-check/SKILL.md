@@ -58,6 +58,9 @@ What it caught, by class — use these as the checklist, they are the ones that 
 
 ## How to run
 
+If you are a subagent that wrote the branch, you cannot spawn the auditor and must not
+audit your own work: say the audit is still owed and hand back to your caller.
+
 Spawn **one agent that did not write the branch**: a fresh `completeness-check` agent
 (`.claude/agents/completeness-check.md`; never the implementing agent, never via
 `SendMessage` to it), literally `Agent(subagent_type: "completeness-check", model: "<sonnet|opus>")`.

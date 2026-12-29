@@ -39,6 +39,8 @@ stay identical. The same split applies to `/fix-mr` and `/release`.
 
 ## Step 1 — Gather context & pre-flight (Sonnet sub-agents, in parallel)
 
+If you are a subagent, you cannot spawn; do these scans yourself in order.
+
 Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
 **State the expected cost in each prompt:** *"Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover."* No band has been measured for these scans; 170k is the top of the measured `/pre-release` wave-agent band (2026-06-09), and these are scoped narrower.
@@ -220,7 +222,7 @@ Rules:
   the template**: a template slot only invites an estimate. `/wave` is the writer that holds real
   figures and sends them in its go-ahead message; paste them under the gates, unchanged.
   - `subagent-tokens: <N>`: digits only. The cumulative usage of the agents the orchestrator
-    spawned or resumed for the branch and of their descendants (the implementer's own gate batch),
+    spawned or resumed for the branch and of any descendants,
     summed per response (input + cache-write + cache-read + output), the `subagent-tokens:` line
     `python3 scripts/post-mr-cost.py --measure` prints (trueppm#4865; it posts nothing, and you
     never run the three measuring scripts by hand). State its scope

@@ -582,7 +582,7 @@ means the script did not run; fix the command and ask again.
   and never write a window marker: `post-mr-cost.py` is the only code that measures and posts a
   record. It measures the window this session has not yet claimed in an earlier record: the
   orchestrator since its previous cost record, and each subagent only for usage after its own
-  previous record, with descendants (the implementer's own gate batch) included. `--measure` posts
+  previous record, with any descendants included. `--measure` posts
   nothing and advances nothing, so the hook still claims the same tokens at `glab mr create`.
   Which top-level agents it counts is decided first by where the agent acts, read from its own
   transcript (the git worktree, and so the branch, its Edit/Write calls land in, else the one its

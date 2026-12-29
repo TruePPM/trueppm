@@ -35,11 +35,9 @@ Defaults, each overridable: `EVALS_MODEL=claude-sonnet-5-5`,
 
 ## Cost
 
-**Unmeasured here.** Blueprint's guide estimates $60-120 for 37 cases at 3 runs and 2
-arms, itself unmeasured. Its one measured run was $0.47 (one with-arm run of an Opus
-agent). Scaling the estimate to 8 cases (48 agent runs plus judge calls) gives about
-$13-26. A run stopped by the cost ceiling is partial. The result file's `costUsd` is the
-real figure.
+The one full run here (2026-12-29: 8 cases, 3 runs, 2 arms, 48 agent runs plus judge
+calls) cost USD 4.77, and the one-case trial cost USD 0.13. A run stopped by the cost
+ceiling is partial. The result file's `costUsd` is the real figure.
 
 ## What a run does not measure
 
@@ -49,8 +47,10 @@ real figure.
   appended to the assembled agent copy for this reason.
 - Fixtures are a few files each. A catch here does not show a catch in a large diff.
 - The case format follows blueprint's guide, checked there against Claude Code 2.1.304.
-  It has passed this repository's lint only: no case has been loaded by
-  `claude plugin eval` yet.
+  `claude plugin eval` 2.1.358 loaded and ran all eight cases on 2026-12-29.
+- **What the gate adds.** Every prompt says "Run the `<gate>` gate", and the without arm has
+  no gate by that name (see below). A neutral prompt, one that asks for a review and names
+  no gate, would be needed to measure uplift.
 
 ## Recorded runs
 
@@ -69,11 +69,16 @@ from the result file.
 | 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | rbac-clean-control (3 runs per arm) | 1.00 | 0.00 | 0.48 |
 | 2026-12-29 | 2.1.358 | claude-sonnet-5-5 / claude-opus-5-5 | rbac-missing-permission-class (3 runs per arm) | 1.00 | 0.00 | 0.47 |
 
-In the full run (USD 4.77, 48 agent runs) every case scored 1.00 with its skill. Three
-cases also scored 1.00 without it (`completeness-clean-control`,
-`instance-fixed-class-missed`, `broadcast-missing-on-commit`), so they do not yet show that
-the skill changes the result: they need harder fixtures. The discrimination check below has
-not been run on any case.
+In the full run every case scored 1.00 with its skill.
+
+**The Without column, and any delta from it, does not measure the gate's uplift.** All 24
+without-arm replies in the full run, and the one in the trial, say that no gate by that name
+exists. Scores then turn mostly on what the model did next. The two completeness cases,
+`broadcast-missing-on-commit` and two of three `migration-not-null-no-default` runs passed
+on a hand review. The clean controls for `broadcast-check`, `migration-check` and
+`rbac-check`, and `rbac-missing-permission-class`, failed because no passing verdict or
+finding was given in the gate's name. None of the eight cases shows that loading the skill
+improves a review. The discrimination check below has not been run on any case.
 
 Before trusting a new case, check that it discriminates: run it with `--ablation none`,
 delete the rule it exercises from the assembled plugin copy, and run it again. If the

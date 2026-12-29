@@ -47,6 +47,8 @@ If any tier-1 check fails, stop here and report. Do not delegate.
 
 ### Tier 2 — Scoped pattern audits (Sonnet sub-agents, parallel)
 
+If you are a subagent, you cannot spawn; do these scans yourself in order.
+
 For the changes that survive tier 1, spawn parallel Sonnet sub-agents — one per
 audit dimension, each scoped to the changed files only. Use the `Agent` tool with
 `subagent_type: "Explore"` and `model: "sonnet"` in a single message. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*

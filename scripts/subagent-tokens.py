@@ -6,7 +6,7 @@ Why this exists. The ledger's old `tokens:` line summed `subagent_tokens` from e
 latest notification, which tracks about one context plus output, not usage across turns: a
 median ~30x below cumulative usage (range 5x-83x) on 35 merged MRs, and not comparable with
 `orchestrator-tokens:`. This sums every response of the named agents and of their descendants
-(the implementer's own gate batch), in the same unit as scripts/orchestrator-tokens.py:
+(none while nesting is capped, docs/harness/subagent-depth.md), in the same unit as scripts/orchestrator-tokens.py:
 input + cache-write + cache-read + output tokens, per response, once per message id. The
 parser is shared (scripts/lib/transcript_usage.py).
 

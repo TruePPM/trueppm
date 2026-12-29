@@ -89,6 +89,8 @@ State the selected personas and the one-line reason for each at the top of the r
 
 ## Step 3 — Spawn parallel persona sub-agents
 
+If you are a subagent, you cannot spawn; do these scans yourself in order. Say in the verdict that no independent panel ran.
+
 In a **single message** with multiple `Agent` tool calls in parallel (one per persona), spawn sub-agents with `subagent_type: "Explore"` and `model: "sonnet"`.
 Never more than 11 agents per surface. Each receives:
 

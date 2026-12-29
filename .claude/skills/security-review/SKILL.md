@@ -47,6 +47,8 @@ Count a finding once, under the checklist whose item caught it.
 
 ### Phase 1 — Research (Sonnet sub-agents, in parallel)
 
+If you are a subagent, you cannot spawn; do these scans yourself in order.
+
 Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
 **State the expected cost in each prompt:** *"Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover."* No band has been measured for these scans; 170k is the top of the measured `/pre-release` wave-agent band (2026-06-09), and these are scoped narrower.

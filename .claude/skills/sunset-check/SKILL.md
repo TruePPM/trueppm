@@ -113,6 +113,8 @@ Two additions specific to a removal decision:
 
 ## Step 2 — Spawn the panel with the question inverted
 
+If you are a subagent, you cannot spawn; do these scans yourself in order. Say in the verdict that no independent panel ran.
+
 Using the `Agent` tool, in a **single message** with parallel tool calls, spawn one
 sub-agent per relevant persona, each with `subagent_type: "Explore"` and `model: "sonnet"`. Never more
 than 11 agents in a panel.

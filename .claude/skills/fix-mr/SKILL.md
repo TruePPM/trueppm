@@ -426,6 +426,9 @@ header filter drops it). It narrows the agent's job; it does not replace reading
 
 #### Tier 2 / 3 — one narrow fix-diff re-check
 
+If you are a subagent, you cannot spawn: skip to reporting that this re-check is still owed,
+and let your caller run it.
+
 Run the guard, then spawn **one** fresh agent that did not write the fix: the
 `completeness-check` agent (`.claude/agents/completeness-check.md`, which reads the skill of
 the same name and carries `maxTurns: 61`), spawned as `completeness-check/SKILL.md` § How to run says (spawn form and the

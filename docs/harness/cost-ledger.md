@@ -110,7 +110,7 @@ lines are only as consistent as the skills that write them.
 - `subagent-tokens:` and `orchestrator-tokens:` are measured counts, never estimates, summed per
   response from transcripts in one unit (input + cache-write + cache-read + output), so they are
   comparable. `subagent-tokens:` covers the agents the orchestrator named and their descendants
-  (the implementer's own gate batch). `est-cost-usd:` is the one estimate, its own labelled line
+  (none while nesting is capped, `subagent-depth.md`). `est-cost-usd:` is the one estimate, its own labelled line
   (below), covered by this same setting.
 - **`orchestrator-tokens:` is session spend over the window, not attribution.** It includes work that is
   not this MR's. Do not add the two lines up as the MR's cost.

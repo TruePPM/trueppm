@@ -205,7 +205,7 @@ EVALS_THRESHOLD ?= 0.8
 
 eval: ## PAID: run the gate-skill evals with claude plugin eval (needs EVALS_CONFIRM=1; never in CI)
 	@if [ "$${EVALS_CONFIRM:-}" != "1" ]; then \
-		echo "make eval spends real money (an unmeasured estimate: about \$$13-26 for the full suite)."; \
+		echo "make eval spends real money (the full suite cost USD 4.77 on 2026-12-29)."; \
 		echo "Re-run with EVALS_CONFIRM=1; narrow it with EVAL_ARGS='--case <name> --runs 1'. See docs/harness/evals.md."; \
 		exit 2; fi
 	@plugin="$$(bash scripts/eval-plugin-dir.sh)" && \

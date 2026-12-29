@@ -211,6 +211,8 @@ leading recommendation. The list was correct and arrived after it could change a
 
 ### Step 1 — Spawn 8 parallel Sonnet sub-agents
 
+If you are a subagent, you cannot spawn; do these scans yourself in order. Say in the verdict that no independent panel ran.
+
 Using the `Agent` tool, in a **single message** with **8 tool calls in parallel**, spawn
 one sub-agent per persona, each with `subagent_type: "Explore"` and `model: "sonnet"` (conditional
 specialists too). Never more than 11 agents in a panel. Each sub-agent receives:
