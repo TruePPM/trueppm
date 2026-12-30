@@ -1,4 +1,6 @@
 import { test, expect } from './fixtures/coverage';
+import { openMoreViews, openView } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
@@ -221,10 +223,12 @@ test.describe('Reports tab — golden path', () => {
     await expect(projectChart(page).getByRole('button', { name: /export chart/i })).toBeVisible();
   });
 
-  test('Reports tab is active in ViewTabs', async ({ page }) => {
-    const tab = page.getByRole('navigation', { name: 'View' })
-      .getByRole('link', { name: 'Reports' });
-    await expect(tab).toHaveAttribute('aria-current', 'page');
+  test('Reports is marked current in the header More menu', async ({ page }) => {
+    const menu = await openMoreViews(page);
+    await expect(menu.getByRole('menuitem', { name: 'Reports' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 });
 
@@ -386,11 +390,10 @@ test.describe('Reports tab — sprint read cache (#3568)', () => {
     const sprintBefore = sprintListHits;
     const burndownBefore = burndownHits;
 
-    const views = page.getByRole('navigation', { name: 'View' });
-    await views.getByRole('link', { name: 'Schedule' }).click();
+    await openView(page, 'Schedule');
     await expect(page.getByLabel(/to chart/i)).toBeHidden();
     await page.clock.fastForward('02:00');
-    await views.getByRole('link', { name: 'Reports' }).click();
+    await openView(page, 'Reports');
     await expect(page.getByLabel(/to chart/i)).toHaveValue(SPRINT.id, { timeout: 10_000 });
     await page.waitForLoadState('networkidle');
     expect(sprintListHits).toBe(sprintBefore);
@@ -564,14 +567,15 @@ test.describe('Reports tab — refused date window', () => {
 });
 
 test.describe('Compact burn chart - clean console (#3620)', () => {
-  // The compact chart mounts only in the Board sprint header; it shares BurnChart
-  // with Reports. Recharts warns through console.warn when a ResponsiveContainer
+  // The compact chart mounts only in the previous layout's Board sprint header (shell
+  // v2's sprint line draws no chart); it shares BurnChart with Reports. Recharts warns through console.warn when a ResponsiveContainer
   // renders at its default -1x-1 size.
   test('mounts without a Recharts zero-size warning', async ({ page }) => {
     const sizeWarnings: string[] = [];
     page.on('console', (msg) => {
       if (msg.text().includes('should be greater than 0')) sizeWarnings.push(msg.text());
     });
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/board`);
     // The chart mounts only once the sprint header strip is expanded.

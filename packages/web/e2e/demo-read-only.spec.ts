@@ -495,7 +495,7 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     expect(v1Painted).toBe(false);
   });
 
-  test('a slow /edition/ on a normal install settles on the v1 shell (#5326)', async ({ page }) => {
+  test('a slow /edition/ on a normal install settles on the default shell (#5326)', async ({ page }) => {
     await mock(page, false);
     await page.route('**/api/v1/edition/', async (route) => {
       await new Promise((r) => setTimeout(r, 1500));
@@ -503,7 +503,7 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     });
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
-    await expect(page.getByTestId('shell2')).toHaveCount(0);
+    await expect(page.getByTestId('shell2')).toBeVisible();
   });
 
   test('a failing /edition/ (500) retries once, then opens the normal app (#5326)', async ({
@@ -518,8 +518,9 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await page.goto(BASE_URL);
     // Retry delay (0.5 s) plus two round trips: far under the 8 s request bound.
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({ timeout: 4000 });
-    await expect(page.getByTestId('shell2')).toHaveCount(0);
-    expect(editionRequests).toBe(2);
+    await expect(page.getByTestId('shell2')).toBeVisible();
+    // The shell no longer waits for the edition read, so the retry can still be pending.
+    await expect.poll(() => editionRequests).toBe(2);
   });
 
   test('a /edition/ that never answers still opens the normal app within the bound (#5326)', async ({
@@ -534,7 +535,7 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByTestId('shell2')).toHaveCount(0);
+    await expect(page.getByTestId('shell2')).toBeVisible();
   });
 
   test("a visitor's explicit v1 choice still wins on the demo", async ({ page }) => {
@@ -545,8 +546,9 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 
-  test('a normal install keeps the v1 shell', async ({ page }) => {
+  test("a normal install keeps a visitor's v1 choice", async ({ page }) => {
     await mock(page, false);
+    await pinShellV1(page);
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
     await expect(page.getByTestId('shell2')).toHaveCount(0);

@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { viewTabs } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures';
 
 /**
@@ -279,23 +280,19 @@ async function setup(page: Page, memberRows = MEMBER_SCHEDULER) {
 test.describe('Team tab RBAC', () => {
   test('Team tab is hidden for MEMBER role', async ({ page }) => {
     await setup(page, MEMBER_MEMBER);
-    await page.goto('/');
-    await page.waitForURL(/\/projects\/.+\/overview/, { timeout: 10_000 });
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    // With role=MEMBER, ViewTabs hides the Team link pessimistically.
-    await expect(
-      page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Team' }),
-    ).toHaveCount(0);
+    // With role=MEMBER the header tabs leave the Team view ("People") out. The
+    // Overview tab proves the row is up, so the absence means something.
+    await expect(viewTabs(page).getByRole('link', { name: 'Overview' })).toBeVisible();
+    await expect(viewTabs(page).getByRole('link', { name: 'People' })).toHaveCount(0);
   });
 
   test('Team tab is visible for SCHEDULER role', async ({ page }) => {
     await setup(page, MEMBER_SCHEDULER);
-    await page.goto('/');
-    await page.waitForURL(/\/projects\/.+\/overview/, { timeout: 10_000 });
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    await expect(
-      page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Team' }),
-    ).toBeVisible();
+    await expect(viewTabs(page).getByRole('link', { name: 'People' })).toBeVisible();
   });
 });
 

@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { viewTabs } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures';
 import { expectNoA11yViolations } from './fixtures/a11y';
 
@@ -202,13 +203,10 @@ async function seedAuthAndNavigate(
   await expect(page.getByRole('link', { name: 'Roster' })).toBeVisible({ timeout: 10_000 });
 }
 
-test('Team tab is present in ViewTabs and labelled "Team"', async ({ page }) => {
+test('the Team view is a header tab, labelled "People"', async ({ page }) => {
   await seedAuthAndNavigate(page);
-  // Scope to the TopBar's view nav: the left-rail "This project" tier (issue 1642)
-  // now also renders a "Team" row, so an unscoped locator is strict-mode ambiguous.
-  await expect(
-    page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Team' }),
-  ).toBeVisible();
+  // Scoped to the header's tabs: the rail has a "People" destination of its own.
+  await expect(viewTabs(page).getByRole('link', { name: 'People' })).toBeVisible();
 });
 
 test('Roster sub-nav shows Roster and Allocation tabs', async ({ page }) => {

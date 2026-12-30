@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { pinShellV1, pinShellV2 } from './fixtures/shell-pin';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 import { expectNoA11yViolations } from './fixtures/a11y';
 import { DEFAULT_USER } from './fixtures/api-mocks';
@@ -28,11 +29,7 @@ async function setup(page: Page, account: Account, { v2 = true } = {}) {
     body: JSON.stringify(body),
   });
   await setupAuth(page);
-  if (v2) {
-    await page.addInitScript(() =>
-      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true })),
-    );
-  }
+  await (v2 ? pinShellV2(page) : pinShellV1(page));
   await setupCatchAll(page);
   await setupApiMocks(page, { projects: [], projectId: PROJECT_ID, tasks: [] });
   await page.route('**/api/v1/me/work/**', (route) =>
