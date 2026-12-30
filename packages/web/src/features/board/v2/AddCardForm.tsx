@@ -20,6 +20,7 @@ export function AddCardForm({
   phases,
   initialPhaseId,
   initialName = '',
+  takeFocus = true,
   onSubmit,
   onCancel,
 }: {
@@ -29,6 +30,8 @@ export function AddCardForm({
   phases: readonly { id: string; name: string }[];
   initialPhaseId: string | null;
   initialName?: string;
+  /** False when the form comes back by itself and the person has moved on (rule 457). */
+  takeFocus?: boolean;
   onSubmit: (card: NewCard) => void;
   onCancel: () => void;
 }) {
@@ -39,11 +42,13 @@ export function AddCardForm({
   const phaseId = phases.some((p) => p.id === picked) ? picked : null;
   useEffect(() => {
     const opener = document.activeElement;
-    input.current?.focus();
+    if (takeFocus) input.current?.focus();
     // The form unmounts on submit and on cancel; hand focus back to what opened it.
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
+    // Mount only: focus is taken, or left alone, as the form appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     // Escape bubbles here from either field.

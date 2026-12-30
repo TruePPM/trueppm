@@ -2,3 +2,5 @@
 - The `nav.portfolio_section` extension slot has a render point in the new layout again: the People page (ADR-1298). The community edition renders nothing there (#4758).
 - The new Overview again shows a committed plan its open changes, with **Review**, to Schedulers and above (#4758).
 - In a task's Assignees, picking a person can no longer silently replace an allocation you had just typed for someone else: typing an allocation closes an open person picker, and **Replace** waits while a change is being checked (#4758).
+- On the new Board, a card added while a sprint is selected now says it went outside the sprint, with **Show all tasks**; on a phone the status tab follows the new card; and a card that could not be added comes back with what you typed (#4758).
+- On both Boards, **Columns & WIP limits** after a failed load now reads the columns again, and says they are still loading when they are (#4758).

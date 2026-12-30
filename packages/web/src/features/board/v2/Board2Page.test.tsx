@@ -50,6 +50,8 @@ const h = vi.hoisted(() => ({
     Promise.resolve(),
   ),
   configFailed: false,
+  configLoading: false,
+  retryColumns: vi.fn(),
   lanes: {} as Record<string, { key: string; label: string; wipLimit: number | null }[]>,
   canConfigure: true,
   customFields: [] as unknown[],
@@ -71,8 +73,9 @@ vi.mock('@/hooks/useProjectViews', () => ({
 }));
 vi.mock('@/hooks/useBoardConfig', () => ({
   useBoardConfig: () => ({
-    isLoading: false,
+    isLoading: h.configLoading,
     loadFailed: h.configFailed,
+    retry: h.retryColumns,
     save: h.saveColumns,
     columns: [
       {
@@ -121,7 +124,7 @@ vi.mock('@/hooks/useBoardTasks', () => ({
   useUpdateTaskStatus: () => ({ mutate: h.move, isPending: false }),
 }));
 vi.mock('@/hooks/useTaskMutations', () => ({
-  useCreateTask: () => ({ mutate: h.create }),
+  useCreateTask: () => ({ mutateAsync: h.create }),
 }));
 vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
   TaskDetailDrawer: ({ task }: { task: { id: string } | null }) => (
@@ -264,10 +267,14 @@ describe('Board2Page', () => {
     h.patchViews.mockClear();
     h.setSprint.mockClear();
     h.move.mockClear();
-    h.create.mockClear();
+    // Unanswered unless a test answers it, so nothing updates state after the test.
+    h.create.mockReset().mockReturnValue(new Promise(() => {}));
     h.saveColumns.mockClear();
     h.toastError.mockClear();
     h.configFailed = false;
+    h.configLoading = false;
+    h.retryColumns.mockClear();
+    h.toastInfo.mockClear();
     h.lanes = {};
     h.canConfigure = true;
     h.customFields = [];
@@ -684,10 +691,7 @@ describe('Board2Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
     fireEvent.change(screen.getByLabelText('New card name'), { target: { value: 'Ship it' } });
     fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
-    expect(h.create).toHaveBeenCalledWith(
-      { name: 'Ship it', duration: 1, status: 'NOT_STARTED' },
-      expect.anything(),
-    );
+    expect(h.create).toHaveBeenCalledWith({ name: 'Ship it', duration: 1, status: 'NOT_STARTED' });
   });
 
   describe('adding into a phase', () => {
@@ -739,12 +743,63 @@ describe('Board2Page', () => {
       expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { collapsed_lanes: [] } });
     });
 
-    it('says so when the card could not be added', () => {
+    /** Submit and hold the answer back, so a test can act before the add fails. */
+    const submitThenFail = (form: HTMLElement, name: string) => {
+      let fail = () => {};
+      h.create.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('500'));
+        }),
+      );
+      submit(form, name);
+      return () =>
+        act(async () => {
+          fail();
+          await Promise.resolve();
+        });
+    };
+
+    it('gives the typed card back, phase and all, when it could not be added', async () => {
       renderWithRouter(<Board2Page />);
-      submit(openForm('Add a card to Discovery'), 'Ship it');
-      const opts = h.create.mock.calls[0][1] as { onError: () => void };
-      opts.onError();
+      await submitThenFail(openForm('Add a card to Discovery'), 'Ship it')();
       expect(h.toastError).toHaveBeenCalledWith('Couldn\'t add "Ship it" — try again.');
+      expect(screen.getByLabelText('New card name')).toHaveValue('Ship it');
+      expect(screen.getByLabelText('Phase')).toHaveValue('ph');
+      expect(screen.getByLabelText('New card name')).toHaveFocus();
+    });
+
+    it('keeps the phase picked in the form, not the lane it was opened from', async () => {
+      renderWithRouter(<Board2Page />);
+      const form = openForm('Add a card to Discovery');
+      fireEvent.change(screen.getByLabelText('Phase'), { target: { value: '' } });
+      await submitThenFail(form, 'Ship it')();
+      expect(screen.getByLabelText('Phase')).toHaveValue('');
+    });
+
+    it('does not take focus from someone who has moved on', async () => {
+      renderWithRouter(<Board2Page />);
+      const fail = submitThenFail(openForm('Add a card to Discovery'), 'Ship it');
+      const elsewhere = screen.getByRole('button', { name: /More board options/ });
+      act(() => elsewhere.focus());
+      await fail();
+      expect(screen.getByLabelText('New card name')).toHaveValue('Ship it');
+      expect(elsewhere).toHaveFocus();
+    });
+
+    it('leaves a card already being typed alone', async () => {
+      renderWithRouter(<Board2Page />);
+      const fail = submitThenFail(openForm('Add a card to Discovery'), 'Ship it');
+      openForm('Add card');
+      await fail();
+      expect(screen.getByLabelText('New card name')).toHaveValue('');
+    });
+
+    it('starts the next card empty after a cancel', async () => {
+      renderWithRouter(<Board2Page />);
+      await submitThenFail(openForm('Add a card to Discovery'), 'Ship it')();
+      fireEvent.keyDown(screen.getByRole('form', { name: 'Add card' }), { key: 'Escape' });
+      openForm('Add a card to Discovery');
+      expect(screen.getByLabelText('New card name')).toHaveValue('');
     });
 
     it('lanes that are not phases, and viewers, get no +', () => {
@@ -757,6 +812,75 @@ describe('Board2Page', () => {
       renderWithRouter(<Board2Page />);
       expect(screen.queryByRole('button', { name: /^Add a card to/ })).toBeNull();
     });
+  });
+
+  // The add sends no sprint and a sprint view hides such a card, so the page says so (#4758).
+  describe('a card added while a sprint is selected', () => {
+    const add = async (opener = 'Add card') => {
+      fireEvent.click(screen.getByRole('button', { name: opener }));
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ship it' } });
+      await act(async () => {
+        fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
+        await Promise.resolve();
+      });
+    };
+    beforeEach(() => {
+      h.sprintId = 's1';
+      h.create.mockResolvedValue({ id: 'New' });
+    });
+
+    it('says it went outside the sprint, and Show all tasks lands on it', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      const notice = screen.getByTestId('added-outside');
+      expect(notice).toHaveTextContent('“Ship it” was added outside Sprint 1');
+      expect(screen.getByText('Ship it added to To Do, outside Sprint 1')).toBeInTheDocument();
+
+      // The refetched card, in no sprint, shows once the scope is widened.
+      h.tasks = [...(h.tasks as Task[]), t({ id: 'New' })];
+      h.setSprint.mockImplementationOnce((id) => {
+        h.sprintId = id as string | null;
+      });
+      fireEvent.click(
+        within(notice.parentElement!).getByRole('button', { name: 'Show all tasks' }),
+      );
+      expect(h.setSprint).toHaveBeenCalledWith(null);
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+      await waitFor(() =>
+        expect(document.querySelector('[data-board2-card="New"]')).toHaveFocus(),
+      );
+    });
+
+    it('can be dismissed', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('says nothing for a card that goes to the backlog, which every sprint shows', async () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Backlog, 0 items' }));
+      await add('Add to backlog');
+      expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'BACKLOG' }));
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('says nothing with no sprint selected', async () => {
+      h.sprintId = null;
+      renderWithRouter(<Board2Page />);
+      await add();
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+  });
+
+  it('on a phone, shows the status the new card will land in', () => {
+    h.desktop = false;
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('tab', { name: /In Progress/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Board options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+    expect(screen.getByRole('tab', { name: /To Do/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   describe('columns and WIP limits', () => {
@@ -790,12 +914,46 @@ describe('Board2Page', () => {
       expect(within(panel).queryByRole('button', { name: 'Save' })).toBeNull();
     });
 
-    it('does not open on stand-in columns when the read failed', () => {
+    it('does not open on stand-in columns when the read failed, and reads them again', () => {
       h.configFailed = true;
       renderWithRouter(<Board2Page />);
       openPanel();
       expect(screen.queryByRole('dialog', { name: 'Board columns' })).toBeNull();
-      expect(h.toastError).toHaveBeenCalled();
+      expect(h.retryColumns).toHaveBeenCalledTimes(1);
+      expect(h.toastError).toHaveBeenCalledWith(
+        "Couldn't load this board's columns — try again.",
+      );
+    });
+
+    it('says the columns are still loading, without calling that a failure', () => {
+      h.configLoading = true;
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      expect(screen.queryByRole('dialog', { name: 'Board columns' })).toBeNull();
+      expect(h.toastInfo).toHaveBeenCalledWith(
+        "Still loading this board's columns — try again in a moment.",
+      );
+      expect(h.toastError).not.toHaveBeenCalled();
+      expect(h.retryColumns).not.toHaveBeenCalled();
+    });
+
+    it('sorts the backlog pane by the same choice', () => {
+      h.views = { views: [], board_prefs: { backlog_open: true } };
+      seed([
+        t({ id: 'Low', status: 'BACKLOG', priorityRank: 9, progress: 80 }),
+        t({ id: 'High', status: 'BACKLOG', priorityRank: 1, progress: 5 }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      const order = () =>
+        [
+          ...screen
+            .getByTestId('board2-backlog')
+            .querySelectorAll<HTMLElement>('[data-board2-card]'),
+        ].map((c) => c.dataset.board2Card);
+      expect(order()).toEqual(['High', 'Low']);
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '% complete' }));
+      expect(order()).toEqual(['Low', 'High']);
     });
 
     it('sorts the cards in a column', () => {

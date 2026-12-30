@@ -1752,6 +1752,7 @@ export function BoardView() {
     save: saveBoardConfig,
     isLoading: boardConfigLoading,
     loadFailed: boardConfigFailed,
+    retry: retryBoardConfig,
   } = useBoardConfig(projectIdOrNull);
   const { tasks, isLoading, error } = useScheduleTasks();
   // Board-local transient notices (web rule 183). Two writers, both ephemeral and
@@ -3536,7 +3537,12 @@ export function BoardView() {
             onEvmChange={setEvmMode}
             onOpenColumns={() => {
               // Saving writes every column, so the panel never opens on the stand-in defaults.
-              if (boardConfigLoading || boardConfigFailed) {
+              if (boardConfigLoading) {
+                toast.info("Still loading this board's columns — try again in a moment.");
+                return;
+              }
+              if (boardConfigFailed) {
+                retryBoardConfig();
                 toast.error("Couldn't load this board's columns — try again.");
                 return;
               }

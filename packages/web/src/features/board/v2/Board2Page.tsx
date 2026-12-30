@@ -41,6 +41,7 @@ import { BoardSettingsPanel } from '../BoardSettingsPanel';
 import { collectLaneHeads } from '../laneAssignment';
 import { expandColumnTracks, parseTrackKey, type BoardTrack } from '../statusLanes';
 import { AddCardForm, type NewCard } from './AddCardForm';
+import { AddedOutsideNotice, type AddedOutside } from './AddedOutsideNotice';
 import { BoardCardContextProvider } from './BoardCardContextProvider';
 import { sortCards, type BoardSort } from './boardSort';
 import { BoardLocalFilterRows, dropLocalKeys, useBoardLocalFilters } from './boardLocalFilters';
@@ -339,6 +340,19 @@ export function Board2Page() {
   const [adding, setAdding] = useState<null | 'NOT_STARTED' | 'BACKLOG'>(null);
   // The lane whose + opened the form; null when a page-level control did.
   const [addLane, setAddLane] = useState<string | null>(null);
+  // What a failed add had typed, as the props of the form that reopens with it.
+  const [unsaved, setUnsaved] = useState<{
+    initialPhaseId: string | null;
+    initialName: string;
+    takeFocus: boolean;
+  } | null>(null);
+  // A card added while a sprint is selected is created outside it, so the view hides it.
+  const [addedOutside, setAddedOutside] = useState<AddedOutside | null>(null);
+  // A failed add answers late, so it reads what is on screen then.
+  const latestAdd = useRef({ adding, projectId });
+  latestAdd.current = { adding, projectId };
+  // The control that opened the add form, which the closing form hands focus back to.
+  const addOpener = useRef<Element | null>(null);
   const [held, setHeld] = useState<{ id: string; target: number } | null>(null);
   const [announce, setAnnounce] = useState('');
   const dragged = useRef<Task | null>(null);
@@ -670,28 +684,59 @@ export function Board2Page() {
     [tasks],
   );
   const startAdd = (status: 'NOT_STARTED' | 'BACKLOG', laneId: string | null = null) => {
+    addOpener.current = document.activeElement;
     setAdding(status);
     setAddLane(laneId);
+    setUnsaved(null);
+    // A phone shows one status at a time: show the one the card will land in.
+    if (!isDesktop) setPhoneStatus(status);
   };
   const submitNew = ({ name, phaseId }: NewCard) => {
     if (!adding) return;
-    const into = phases.find((p) => p.id === phaseId)?.name ?? labelOf(adding);
+    const status = adding;
+    const into = phases.find((p) => p.id === phaseId)?.name ?? labelOf(status);
     // Named outright, so reordering the lanes later does not move the card.
-    const firstLane = split.tracks.find((t) => t.status === adding)?.laneKey;
-    createTask.mutate(
-      {
+    const firstLane = split.tracks.find((t) => t.status === status)?.laneKey;
+    // The add names no sprint, and a sprint view hides committed cards outside its sprint.
+    const hiddenBy = status === 'BACKLOG' ? null : selectedSprintId;
+    // `mutateAsync`, not `mutate` callbacks: a second add would drop the first one's outcome.
+    createTask
+      .mutateAsync({
         name,
         duration: 1,
-        status: adding,
+        status,
         ...(phaseId ? { parent_id: phaseId } : {}),
         ...(firstLane ? { board_lane: firstLane } : {}),
-      },
-      {
-        onSuccess: () => setAnnounce(`${name} added to ${into}`),
-        onError: () => toast.error(`Couldn't add "${name}" — try again.`),
-      },
-    );
+      })
+      .then(
+        (created) => {
+          const outside = `, outside ${selectedSprint?.name ?? `the selected ${itl.lower}`}`;
+          setAnnounce(`${name} added to ${into}${hiddenBy ? outside : ''}`);
+          if (hiddenBy) setAddedOutside({ id: created.id, name, sprintId: hiddenBy });
+        },
+        () => {
+          toast.error(`Couldn't add "${name}" — try again.`);
+          // Give the typed card back, unless another is being typed or the project changed.
+          const latest = latestAdd.current;
+          if (latest.adding !== null || latest.projectId !== projectId) return;
+          // Take focus only if it has not moved on since the form closed.
+          const at = document.activeElement;
+          const takeFocus = at === null || at === document.body || at === addOpener.current;
+          setUnsaved({ initialPhaseId: phaseId, initialName: name, takeFocus });
+          setAddLane(addLane);
+          setAdding(status);
+        },
+      );
     setAdding(null);
+    setUnsaved(null);
+  };
+  const showAddedCard = (id: string) => {
+    setSelectedSprintId(null);
+    setAddedOutside(null);
+    // The button leaves with the notice, so land on the card it was about.
+    setTimeout(() =>
+      board.current?.querySelector<HTMLElement>(`[data-board2-card="${id}"]`)?.focus(),
+    );
   };
 
   const viewOptions: BoardViewOptions = {
@@ -701,7 +746,12 @@ export function Board2Page() {
     onShowSpi: () => setShowSpi((v) => !v),
     onOpenColumns: () => {
       // Saving writes every column, so the panel must never open on the stand-in defaults.
-      if (boardConfig.isLoading || boardConfig.loadFailed) {
+      if (boardConfig.isLoading) {
+        toast.info("Still loading this board's columns — try again in a moment.");
+        return;
+      }
+      if (boardConfig.loadFailed) {
+        boardConfig.retry();
         toast.error("Couldn't load this board's columns — try again.");
         return;
       }
@@ -1088,8 +1138,12 @@ export function Board2Page() {
       submitLabel={adding === 'BACKLOG' ? copy.addTo : 'Add'}
       phases={adding === 'BACKLOG' ? [] : phases}
       initialPhaseId={addLane ?? phonePhase}
+      {...unsaved}
       onSubmit={submitNew}
-      onCancel={() => setAdding(null)}
+      onCancel={() => {
+        setAdding(null);
+        setUnsaved(null);
+      }}
     />
   );
 
@@ -1099,6 +1153,14 @@ export function Board2Page() {
     <>
       {staleBanner}
       {sprintClosed && projectIdOrNull && <ClosedSprintBanner projectId={projectIdOrNull} />}
+      <AddedOutsideNotice
+        added={addedOutside}
+        selectedSprintId={selectedSprintId}
+        sprint={selectedSprint}
+        iteration={itl.lower}
+        onShowAll={showAddedCard}
+        onDismiss={() => setAddedOutside(null)}
+      />
       {formLane === null && addForm}
     </>
   );
