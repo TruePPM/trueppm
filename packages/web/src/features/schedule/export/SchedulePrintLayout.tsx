@@ -1016,20 +1016,22 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                   {unscheduled.groups.map((group) => (
                     <div key={group.key}>
                       {/* The program payload serves no sprint, so no group is named. */}
-                      <div
-                        data-print-text="unscheduled"
-                        className={data.program ? 'hidden' : 'mb-0.5 flex items-baseline gap-2'}
-                      >
-                        <span className="text-xs font-medium text-neutral-text-primary">
-                          {group.sprintName ? `Targeted: ${group.sprintName}` : 'No sprint'}
-                          {group.stateLabel ? ` · ${group.stateLabel}` : ''}
-                        </span>
-                        {group.windowLabel && (
-                          <span className="tppm-mono text-xs text-neutral-text-secondary">
-                            {group.windowLabel}
+                      {!data.program && (
+                        <div
+                          data-print-text="unscheduled"
+                          className="mb-0.5 flex items-baseline gap-2"
+                        >
+                          <span className="text-xs font-medium text-neutral-text-primary">
+                            {group.sprintName ? `Targeted: ${group.sprintName}` : 'No sprint'}
+                            {group.stateLabel ? ` · ${group.stateLabel}` : ''}
                           </span>
-                        )}
-                      </div>
+                          {group.windowLabel && (
+                            <span className="tppm-mono text-xs text-neutral-text-secondary">
+                              {group.windowLabel}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <ul className="grid grid-cols-2 gap-x-6 gap-y-0.5">
                         {group.tasks.map((t) => (
                           <li

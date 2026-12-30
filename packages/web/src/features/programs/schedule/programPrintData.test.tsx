@@ -126,12 +126,7 @@ describe('program print projection (issue 1292)', () => {
       expect(container.innerHTML).not.toMatch(
         /data date|Planned Work|committed date|CPM · finish-to-start/i,
       );
-      // Layout A keeps the sprint sub-header hidden; Layout B omits it.
-      expect(
-        [...container.querySelectorAll('[data-print-text="unscheduled"]:not(.hidden)')]
-          .map((n) => n.textContent)
-          .join(),
-      ).not.toContain('No sprint');
+      expect(container.textContent).not.toContain('No sprint');
     }
   });
 
