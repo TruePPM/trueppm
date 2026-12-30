@@ -1,6 +1,9 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { openScheduleMore } from './fixtures/shell2';
+import { expectScheduleMode, toggleAuthorMode } from './fixtures/schedule-mode';
+import { draftChip } from './fixtures/shell2-1';
 
 /**
  * The commit moment (#3129) — `draft ──Commit plan──▶ baseline v1`.
@@ -222,11 +225,12 @@ const commitButton = (page: Page) => page.getByRole('button', { name: 'Commit pl
 
 async function gotoOverview(page: Page) {
   await page.goto(`/projects/${PROJECT_ID}/overview`);
-  // Gate on a "page rendered" signal before touching header chrome — the header only
-  // mounts once the overview query resolves, and clicking before that races a remount.
-  await expect(
-    page.getByRole('region', { name: /holding steady|needs attention|project health/i }).first(),
-  ).toBeVisible({ timeout: 10_000 });
+  // Gate on a "page rendered" signal before touching the Overview's controls — the
+  // section only mounts once the overview query resolves, and clicking before that races
+  // a remount.
+  await expect(page.getByRole('region', { name: 'Plan and health status' })).toBeVisible({
+    timeout: 10_000,
+  });
 }
 
 test.describe('Commit plan (#3129)', () => {
@@ -236,16 +240,16 @@ test.describe('Commit plan (#3129)', () => {
     const state = await setupRoutes(page, { role: 300 });
     await gotoOverview(page);
 
-    const pill = page.getByLabel('Project lifecycle: Draft');
-    await expect(pill).toBeVisible();
+    // The header chip says Draft on every view; the Overview states what that costs.
+    const chip = draftChip(page);
+    await expect(chip).toBeVisible();
     // Rendered text, never the attribute alone (rule 328b) — and the consequence line
     // must carry the whole list, My Work included; it lived only in a bare `title`
     // until this review, which is unreachable on touch and to keyboard focus (287).
-    await expect(pill).toHaveText('Draft');
-    await expect(
-      page.getByText(/A draft is held out of .*My Work until the plan is committed\./),
-    ).toBeVisible();
-    await expect(pill).not.toHaveAttribute('title', /./);
+    await expect(page.getByTestId('overview2-draft')).toHaveText(
+      /A draft is held out of .*My Work until the plan is committed\./,
+    );
+    await expect(chip).not.toHaveAttribute('title', /./);
     await commitButton(page).click();
 
     const dialog = page.getByRole('dialog', { name: /commit this plan/i });
@@ -275,7 +279,8 @@ test.describe('Commit plan (#3129)', () => {
 
     // The stateful detail mock now serves `active`, so the draft affordances must be
     // gone after the invalidation refetch — not merely gone for a moment.
-    await expect(page.getByLabel('Project lifecycle: Draft')).toHaveCount(0);
+    await expect(draftChip(page)).toHaveCount(0);
+    await expect(page.getByTestId('overview2-draft')).toHaveCount(0);
     await expect(commitButton(page)).toHaveCount(0);
 
     // The focus trap restores its trigger — but that trigger just unmounted with the
@@ -283,7 +288,7 @@ test.describe('Commit plan (#3129)', () => {
     // the top of the document, immediately after the one action the user came for
     // (rule 206's unmounting-trigger clause, WCAG 2.4.3). It must be seated on the
     // neighbour that survives the flip instead.
-    await expect(page.getByRole('button', { name: 'Update Status' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Update status' })).toBeFocused();
   });
 
   test('a 409 double-commit says so and retires the button instead of offering a retry', async ({
@@ -341,7 +346,8 @@ test.describe('Commit plan (#3129)', () => {
     await setupRoutes(page, { role: 200 });
     await gotoOverview(page);
 
-    await expect(page.getByLabel('Project lifecycle: Draft')).toBeVisible();
+    await expect(draftChip(page)).toBeVisible();
+    await expect(page.getByTestId('overview2-draft')).toBeVisible();
     await expect(commitButton(page)).toHaveCount(0);
   });
 
@@ -352,9 +358,13 @@ test.describe('Commit plan (#3129)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
 
     const readout = page.getByTestId('schedule-plan-state');
-    const mode = page.getByTestId('schedule-mode-chip');
     await expect(readout).toHaveAccessibleName('State · Draft. Open project overview.');
-    await expect(mode).toHaveAccessibleName(/^Mode: Author/);
+    // The mode word is only in the More menu's row, which names the mode to switch TO:
+    // leaving Author shows that the word for editing is "Author" before commit.
+    await expectScheduleMode(page, 'author');
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+    await toggleAuthorMode(page);
 
     // Read-only: the readout leads to the one Commit control on Overview.
     await readout.click();
@@ -371,6 +381,9 @@ test.describe('Commit plan (#3129)', () => {
     await expect(readout).toHaveAccessibleName(
       'Health · On track vs Baseline v1. Open project overview.',
     );
-    await expect(mode).toHaveAccessibleName(/Amend/);
+    // After commit, the same row offers to go back to "Amend".
+    await toggleAuthorMode(page);
+    const menu = await openScheduleMore(page);
+    await expect(menu.getByRole('menuitem', { name: 'Switch to Amend mode' })).toBeVisible();
   });
 });

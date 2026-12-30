@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { inbox, railNav } from './fixtures/shell2';
 
 /**
  * E2E coverage for the task collaboration cluster (#310 attachments + #311
@@ -11,7 +12,7 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
  *   - Task drawer Comments section: @-mention autocomplete (groups +
  *     individuals + Admin-gated @all), Cmd+Enter submit, ack + react do not
  *     trigger notifications
- *   - TopBar notification bell + slide-out panel: badge count, list, click
+ *   - Rail Inbox link + notifications page: unread count, list, click
  *     navigates + auto-marks read, empty state
  *   - /me/settings/notifications preference matrix: desktop table layout,
  *     mobile stacked card layout, debounced auto-save toast
@@ -904,6 +905,9 @@ test.describe('Task collaboration — comments + @mention (#311)', () => {
 // 3. Acknowledge + react do not trigger notifications
 // =============================================================================
 
+/** The rail's Inbox link; its name is "Inbox", or "Inbox unread: N". */
+const inboxLink = (page: Page) => railNav(page).getByRole('link', { name: /^Inbox/ });
+
 test.describe('Task collaboration — ack/react are silent signals (#311)', () => {
   test('clicking the ack button bumps acknowledged_count but not the bell', async ({ page }) => {
     const existingComment = {
@@ -939,9 +943,8 @@ test.describe('Task collaboration — ack/react are silent signals (#311)', () =
     await expect(removeAckButton).toBeVisible({ timeout: 5_000 });
     await expect(removeAckButton).toContainText('1');
 
-    // Bell badge is unchanged — ack never triggers a notification.
-    const bell = page.getByRole('button', { name: /Notifications/ });
-    await expect(bell).toHaveAccessibleName(/^Notifications$/);
+    // The Inbox count is unchanged — ack never triggers a notification.
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
   });
 
   test('clicking the 👍 reaction bumps reaction_count but not the bell', async ({ page }) => {
@@ -970,8 +973,7 @@ test.describe('Task collaboration — ack/react are silent signals (#311)', () =
     const reacted = drawer.getByRole('button', { name: 'Remove your 👍 reaction' });
     await expect(reacted).toContainText('1', { timeout: 5_000 });
 
-    const bell = page.getByRole('button', { name: /Notifications/ });
-    await expect(bell).toHaveAccessibleName(/^Notifications$/);
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
   });
 });
 
@@ -1114,7 +1116,7 @@ const FIXTURE_EVENT_NOTIFICATION = {
 };
 
 test.describe('Task collaboration — notification panel (#311)', () => {
-  test('opens the slide-out and lists mentions', async ({ page }) => {
+  test('opens the Inbox and lists mentions', async ({ page }) => {
     await bootProjectPage(page, {
       notifications: [FIXTURE_NOTIFICATION],
       unreadCount: 1,
@@ -1122,10 +1124,10 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    const bell = page.getByRole('button', { name: /Notifications, 1 unread/ });
-    await bell.click();
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox unread: 1');
+    await inboxLink(page).click();
 
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
     await expect(panel.getByText('Sarah Chen', { exact: false })).toBeVisible();
     await expect(panel.getByText(/load calcs/)).toBeVisible();
@@ -1139,9 +1141,9 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    const bell = page.getByRole('button', { name: /Notifications, 1 unread/ });
-    await bell.click();
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox unread: 1');
+    await inboxLink(page).click();
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
 
     // The row's inner clickable is the mentioner + subject button. Filter
@@ -1158,11 +1160,8 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     ).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/schedule\\?task=${TASK_ID}`));
 
-    // Reopen the bell — count should be 0 (auto-mark-read fired). Bell
-    // changes its accessible name when count drops to 0.
-    await expect(page.getByRole('button', { name: /^Notifications$/ })).toBeVisible({
-      timeout: 10_000,
-    });
+    // The count should be 0 (auto-mark-read fired): the link's name drops it.
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox', { timeout: 10_000 });
   });
 
   test('lists an event-sourced reschedule notification and deep-links to the task (#497)', async ({
@@ -1175,8 +1174,9 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: /Notifications, 1 unread/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox unread: 1');
+    await inboxLink(page).click();
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
 
     // The event row renders its own subject + body, not a mention string.
@@ -1194,8 +1194,8 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: /^Notifications$/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await inboxLink(page).click();
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
     // Default filter is "Unread"; the empty-state copy below.
     await expect(panel.getByText(/Caught up/i)).toBeVisible();
@@ -1209,8 +1209,9 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: /Notifications, 2 unread/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox unread: 2');
+    await inboxLink(page).click();
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
 
     // Both rows show under the default (All-category) view.
@@ -1236,8 +1237,9 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: /Notifications, 1 unread/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox unread: 1');
+    await inboxLink(page).click();
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
     await expect(panel.getByText(/load calcs/)).toBeVisible();
 

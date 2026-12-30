@@ -13,13 +13,14 @@
  * from a legible one.
  *
  * **#3026(a)** is a *coupling* defect, not a rendering one: indent and outdent
- * lived inside the WBS cell, so a Display ▸ Columns preference that has nothing
+ * lived inside the WBS cell, so a column preference that has nothing
  * to do with restructuring deleted both controls from every row. Proving the
  * coupling is gone means driving the actual menu the user drives, and the
  * persisted-column path only exists end to end.
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { runScheduleAction, setScheduleLayout } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-rowchrome-0000-0000-0000-000000003025';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -86,17 +87,6 @@ function outlineRow(page: Page, name: string) {
   return page.getByRole('row').filter({ hasText: name }).first();
 }
 
-/** Open Display ▸ Columns and toggle a column by its checkbox name. */
-async function toggleColumn(page: Page, column: string) {
-  await page
-    .getByRole('toolbar', { name: 'Schedule toolbar' })
-    .getByRole('button', { name: 'Display' })
-    .click();
-  const menu = page.getByRole('menu', { name: 'Display options' });
-  await expect(menu).toBeVisible();
-  await menu.getByRole('menuitemcheckbox', { name: column, exact: true }).click();
-  await page.keyboard.press('Escape');
-}
 
 test.describe('Schedule outline row chrome (#3025, #3026)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -149,7 +139,8 @@ test.describe('Schedule outline row chrome (#3025, #3026)', () => {
     const row = outlineRow(page, 'Survey');
     await expect(row.getByRole('button', { name: /^Indent Survey/ })).toBeVisible();
 
-    await toggleColumn(page, 'WBS');
+    // The WBS column is "ID" in shell v2's More menu.
+    await runScheduleAction(page, 'ID');
 
     await expect(row.getByRole('gridcell', { name: /^WBS/ })).toHaveCount(0);
     await expect(row.getByRole('button', { name: /^Indent Survey/ })).toBeVisible();
@@ -199,10 +190,7 @@ test.describe('Schedule outline row chrome (#3025, #3026)', () => {
     // outline is ~268px of columns and now gives 52px of that to the nudge lane.
     // `toBeVisible` on the narrow surface is the assertion rule 316(c) asks for;
     // a chip clipped to zero width would still pass `toHaveText`.
-    await page
-      .getByRole('radiogroup', { name: 'Schedule layout' })
-      .getByRole('radio', { name: 'Timeline' })
-      .click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
     const chip = outlineRow(page, 'Mobilization').getByText('2 inside');
     await expect(chip).toBeVisible();

@@ -19,13 +19,10 @@
  * The specs that DO assert DOM state after a write use it (#2752).
  */
 import { test, expect, type Page } from './fixtures/coverage';
-import {
-  setupAuth,
-  setupApiMocks,
-  setupCatchAll,
-  modeChip,
-  toggleAuthorMode,
-} from './fixtures';
+import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setScheduleLayout, setupScheduleColumns } from './fixtures/shell2';
+import { expectScheduleMode, toggleAuthorMode } from './fixtures/schedule-mode';
+import { expectScheduleLayout } from './fixtures/shell2-1';
 import { resolveOutlineLeftReserve } from '../src/features/schedule/scheduleConstants';
 
 const PROJECT_ID = 'e2e-vm-00000000-0000-0000-0000-000000002960';
@@ -65,7 +62,6 @@ const TASKS = [
   { ...baseRow, id: 'r2', wbs_path: '2', name: 'Backend implementation', is_summary: false, parent_id: null },
 ];
 
-const layout = (page: Page) => page.getByRole('radiogroup', { name: 'Schedule layout' });
 const outline = (page: Page) => page.getByRole('treegrid', { name: 'Item list' });
 
 /** Row id + depth + fold state, in render order — the whole shared row model. */
@@ -79,8 +75,25 @@ async function rowModel(page: Page) {
   );
 }
 
+/**
+ * Shell v2 opens the Grid on a curated column set and drops columns when the pane is
+ * narrow, so the Grid-versus-Timeline comparison asks for the data columns it counts.
+ */
+const GRID_COLUMNS = [
+  'wbs',
+  'mode',
+  'links',
+  'dur',
+  'start',
+  'finish',
+  'progress',
+  'owner',
+  'totalFloat',
+] as const;
+
 async function goto(page: Page) {
   await setupAuth(page);
+  await setupScheduleColumns(page, [...GRID_COLUMNS]);
   await setupCatchAll(page);
   await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
   await page.goto(BASE_URL);
@@ -91,10 +104,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
   test.beforeEach(({ page }) => goto(page));
 
   test('defaults to Grid with the full column set', async ({ page }) => {
-    await expect(layout(page).getByRole('radio', { name: 'Grid' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    await expectScheduleLayout(page, 'Grid');
     await expect(outline(page)).toBeVisible();
     await expect(page.getByRole('columnheader')).toHaveCount(10);
   });
@@ -105,11 +115,8 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     const before = await rowModel(page);
     expect(before.map((r) => r.id)).toEqual(['ph', 'c1', 'c2', 'r2']);
 
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
-    await expect(layout(page).getByRole('radio', { name: 'Timeline' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    await setScheduleLayout(page, 'Timeline');
+    await expectScheduleLayout(page, 'Timeline');
 
     // The outline is STILL THERE — this is the inversion of the #1221 spec.
     await expect(outline(page)).toBeVisible();
@@ -136,7 +143,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     // no panel. A box at x<0 would pass toBeVisible and be unreachable (web
     // rule 319(a)), so assert the geometry rather than visibility alone.
     const gridBox = await outline(page).boundingBox();
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
     const timelineBox = await outline(page).boundingBox();
 
@@ -150,7 +157,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
   test('fold state is shared, not re-derived — collapsing on Timeline survives the switch back', async ({
     page,
   }) => {
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
 
     // The phase's own fold caret — the same control the Grid has, because it is
@@ -161,7 +168,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     await expect(phaseRow).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('[data-row-id="c1"]')).toHaveCount(0);
 
-    await layout(page).getByRole('radio', { name: 'Grid' }).click();
+    await setScheduleLayout(page, 'Grid');
     await expect(page.getByRole('columnheader')).toHaveCount(10);
     // Still collapsed: one fold state, not one per surface.
     await expect(page.locator('[data-row-id="ph"]')).toHaveAttribute('aria-expanded', 'false');
@@ -172,7 +179,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     // The reload round-trip is exercised by the scheduleStore unit test; doing
     // it here races the post-reload fetch against the auth re-seed and trips the
     // session-expired modal (CLAUDE.md). Verify the persisted value directly.
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('schedule.viewMode')))
@@ -181,14 +188,9 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
 });
 
 test.describe('Grid ↔ Timeline — the layout follows the mode (#3114)', () => {
-  // Since #3263 the mode control is `ScheduleModeChip` at every width, so the
-  // viewport no longer decides which control this spec is driving. Kept wide so
+  // Shell v2 states the mode and the layout in the toolbar's More menu. Kept wide so
   // the rest of the toolbar is not competing for the same clicks.
   test.use({ viewport: { width: 1600, height: 900 } });
-
-  const pill = (page: Page) => modeChip(page);
-  const checked = (page: Page, name: 'Grid' | 'Timeline') =>
-    expect(layout(page).getByRole('radio', { name })).toHaveAttribute('aria-checked', 'true');
 
   test.beforeEach(({ page }) => goto(page));
 
@@ -199,18 +201,18 @@ test.describe('Grid ↔ Timeline — the layout follows the mode (#3114)', () =>
     // below is made in reading mode, which is the situation this is about: a
     // planner reviewing a plan who decides to start editing.
     await toggleAuthorMode(page);
-    await expect(pill(page)).toHaveText(/Read/);
+    await expectScheduleMode(page, 'read');
 
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
-    await checked(page, 'Timeline');
-
-    await toggleAuthorMode(page);
-    await expect(pill(page)).toHaveText(/Author/);
-    await checked(page, 'Grid');
+    await setScheduleLayout(page, 'Timeline');
+    await expectScheduleLayout(page, 'Timeline');
 
     await toggleAuthorMode(page);
-    await expect(pill(page)).toHaveText(/Read/);
-    await checked(page, 'Timeline');
+    await expectScheduleMode(page, 'author');
+    await expectScheduleLayout(page, 'Grid');
+
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+    await expectScheduleLayout(page, 'Timeline');
   });
 
   test('a layout chosen during Author survives the return to Read', async ({ page }) => {
@@ -218,18 +220,18 @@ test.describe('Grid ↔ Timeline — the layout follows the mode (#3114)', () =>
     // deliberate choice. Starts in Grid so the remembered layout ('grid') and
     // the manual choice ('timeline') differ; if they matched, remembering and
     // forgetting would look identical.
-    await checked(page, 'Grid');
+    await expectScheduleLayout(page, 'Grid');
     await toggleAuthorMode(page);
-    await expect(pill(page)).toHaveText(/Read/);
+    await expectScheduleMode(page, 'read');
     await toggleAuthorMode(page);
-    await expect(pill(page)).toHaveText(/Author/);
+    await expectScheduleMode(page, 'author');
 
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
-    await checked(page, 'Timeline');
+    await setScheduleLayout(page, 'Timeline');
+    await expectScheduleLayout(page, 'Timeline');
 
     await toggleAuthorMode(page);
-    await expect(pill(page)).toHaveText(/Read/);
-    await checked(page, 'Timeline');
+    await expectScheduleMode(page, 'read');
+    await expectScheduleLayout(page, 'Timeline');
   });
 });
 
@@ -271,7 +273,7 @@ test.describe('Grid ↔ Timeline — a viewer gets absence on BOTH surfaces (#29
   });
 
   test('reads the plan on the Timeline with no authoring apparatus offered', async ({ page }) => {
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
 
     // The rows are all there — absence must remove what AUTHORS the plan, never
@@ -279,7 +281,7 @@ test.describe('Grid ↔ Timeline — a viewer gets absence on BOTH surfaces (#29
     expect((await rowModel(page)).map((r) => r.id)).toEqual(['ph', 'c1', 'c2', 'r2']);
 
     // …and nothing that mutates it is on offer, disabled or otherwise.
-    await expect(page.getByRole('button', { name: /^Add item/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Add task/ })).toHaveCount(0);
     await expect(page.getByTestId('row-reorder-grip')).toHaveCount(0);
 
     // A right-click over the bar track offers the browser's own menu rather than
@@ -301,7 +303,7 @@ test.describe('Grid ↔ Timeline — a coarse pointer on the Timeline (#2960/#29
 
   test('the outline reserves BOTH left-edge lanes in its own box', async ({ page }) => {
     await goto(page);
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
 
     // The grip is present (this reader can author) and the outline is wider than
@@ -335,7 +337,7 @@ test.describe('Grid ↔ Timeline — an empty project (#2960)', () => {
     // fill options to its right. That arrangement is the Grid's already; the
     // Timeline inherits it verbatim rather than dropping half of it.
     await expect(page.getByRole('columnheader')).toHaveCount(10);
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByRole('columnheader')).toHaveCount(2);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible();
     await expect(page.locator('[data-row-id]')).toHaveCount(0);

@@ -1,17 +1,17 @@
 /**
- * The Schedule mode chip leads the toolbar, Read hides the create controls, and
- * Read → Author on a baselined plan asks once per baseline (#3748).
+ * Read hides the create controls, and Read → Author on a baselined plan asks once
+ * per baseline (#3748).
  *
- * Toggles are driven through a local helper rather than the shared
- * `toggleAuthorMode` fixture: that fixture presses Escape after the click to
- * dismiss the popover, and on a baselined plan the thing on screen after the
- * click is the confirm — so Escape would cancel it and the spec would assert
- * against a dialog it had itself dismissed.
+ * Shell v2 has no mode chip: the mode is a row of the toolbar's More menu, so the
+ * toggle and the check go through `fixtures/schedule-mode.ts`, which returns with
+ * the confirm still open. The tests that state the mode (and the baseline it
+ * protects) at rest expect the toolbar to say it, which shell v2 does not do yet.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
-import { modeChip } from './fixtures/schedule-mode';
+import { expectScheduleMode, toggleAuthorMode } from './fixtures/schedule-mode';
+import { scheduleToolbar } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-baseauth-0000-0000-0000-000000003748';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -91,70 +91,64 @@ async function gotoSchedule(
   await expect(page.getByText('Foundation').first()).toBeVisible();
 }
 
-/** Open the chip and flip Author mode — no Escape afterwards (see file header). */
-async function pickAuthorMode(page: Page): Promise<void> {
-  await modeChip(page).click();
-  await page.getByRole('menuitemcheckbox', { name: /Author mode/ }).click();
-}
+/** The toolbar's baseline toggle, which appears once the baselines read has answered. */
+const baselineToggle = (page: Page) => page.getByTestId('schedule-v2-baseline');
+const confirm = (page: Page) => page.getByTestId('baselined-author-confirm');
 
-test.describe('Schedule mode chip and baselined Author (#3748)', () => {
-  test('the chip leads the toolbar, and Read hides the create controls', async ({ page }) => {
+test.describe('Schedule Read mode and baselined Author (#3748)', () => {
+  test('Read hides the create controls, and the way back is immediate', async ({ page }) => {
     await gotoSchedule(page, { status: 200, results: [] });
 
-    const addItem = page.getByRole('button', { name: 'Add item' });
-    await expect(addItem).toBeVisible();
-    const chipBox = await modeChip(page).boundingBox();
-    const addBox = await addItem.boundingBox();
-    expect(chipBox && addBox && chipBox.x < addBox.x).toBe(true);
+    const addTask = page.getByRole('button', { name: /^Add task/ });
+    await expect(addTask).toBeVisible();
 
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toHaveText(/Read only\s*·\s*Switch to Author to edit/);
-    await expect(addItem).toHaveCount(0);
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+    await expect(addTask).toHaveCount(0);
 
     // No baseline, so the way back is immediate.
-    await pickAuthorMode(page);
-    await expect(page.getByTestId('baselined-author-confirm')).toHaveCount(0);
-    await expect(modeChip(page)).toHaveText(/^Author$/);
-    await expect(addItem).toBeVisible();
+    await toggleAuthorMode(page);
+    await expect(confirm(page)).toHaveCount(0);
+    await expectScheduleMode(page, 'author');
+    await expect(addTask).toBeVisible();
   });
 
   test('entering Author on a baselined plan asks once per baseline', async ({ page }) => {
     await gotoSchedule(page, { status: 200, results: [BASELINE_V1] });
-    await expect(modeChip(page)).toContainText('vs Baseline v1');
+    await expect(baselineToggle(page)).toBeVisible();
 
     // Author → Read never asks.
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toContainText('Read only');
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
 
     // Read → Author asks, and backing out stays in Read.
-    await pickAuthorMode(page);
+    await toggleAuthorMode(page);
     const dialog = page.getByRole('dialog', { name: 'This plan has a baseline' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Baseline v1');
     await dialog.getByRole('button', { name: 'Stay in Read' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(modeChip(page)).toContainText('Read only');
+    await expectScheduleMode(page, 'read');
 
-    // Continuing enters Author, with the baseline on the chip.
-    await pickAuthorMode(page);
+    // Continuing enters Author.
+    await toggleAuthorMode(page);
     await dialog.getByRole('button', { name: 'Switch to Author' }).click();
-    // Anchored: the Read label also contains the word "Author".
-    await expect(modeChip(page)).toHaveText(/^Author\s*·\s*vs Baseline v1$/);
+    await expectScheduleMode(page, 'author');
 
     // Same baseline: the next round trip does not ask again.
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toContainText('Read only');
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toContainText('vs Baseline v1');
-    await expect(page.getByTestId('baselined-author-confirm')).toHaveCount(0);
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+    await toggleAuthorMode(page);
+    await expect(confirm(page)).toHaveCount(0);
+    await expectScheduleMode(page, 'author');
   });
 
   test('a failed baselines read still asks rather than assuming none', async ({ page }) => {
     await gotoSchedule(page, { status: 500 });
 
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toContainText('Read only');
-    await pickAuthorMode(page);
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+    await toggleAuthorMode(page);
     await expect(page.getByRole('dialog', { name: 'This plan may have a baseline' })).toBeVisible();
   });
 
@@ -162,28 +156,33 @@ test.describe('Schedule mode chip and baselined Author (#3748)', () => {
     page,
   }) => {
     await gotoSchedule(page, { status: 200, results: [BASELINE_V1] });
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toHaveText(
-      /Read only\s*·\s*Baseline v1\s*·\s*Switch to Author to edit/,
-    );
-    await expect(modeChip(page)).toHaveAccessibleName(
-      /^Read only · Baseline v1 · Switch to Author to edit/,
-    );
-    await expect(modeChip(page)).not.toContainText('vs Baseline v1');
+    await expect(baselineToggle(page)).toBeVisible();
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+
+    await expect(scheduleToolbar(page)).toContainText('Read only');
+    await expect(scheduleToolbar(page)).toContainText('Baseline v1');
+    await expect(scheduleToolbar(page)).not.toContainText('vs Baseline v1');
   });
 
   test('Read claims no baseline when there is none or the read failed (#3757)', async ({
     page,
   }) => {
     await gotoSchedule(page, { status: 200, results: [] });
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toHaveText(/^Read only\s*·\s*Switch to Author to edit$/);
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+
+    await expect(scheduleToolbar(page)).not.toContainText('Baseline');
+    await expect(scheduleToolbar(page)).toContainText('Read only');
   });
 
   test('Read claims no baseline while the baselines read has failed (#3757)', async ({ page }) => {
     await gotoSchedule(page, { status: 500 });
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toHaveText(/^Read only\s*·\s*Switch to Author to edit$/);
+    await toggleAuthorMode(page);
+    await expectScheduleMode(page, 'read');
+
+    await expect(scheduleToolbar(page)).not.toContainText('Baseline');
+    await expect(scheduleToolbar(page)).toContainText('Read only');
   });
 });
 
@@ -197,12 +196,12 @@ test.describe('Baselined Author acknowledgment on the server (#3756)', () => {
     await gotoSchedule(page, { status: 200, results: [BASELINE_V1] });
     await page.route(ACK_URL, (route) => route.fulfill({ json: ACKED }));
     await page.reload();
-    await expect(modeChip(page)).toContainText('vs Baseline v1');
+    await expect(baselineToggle(page)).toBeVisible();
 
-    await pickAuthorMode(page);
-    await pickAuthorMode(page);
-    await expect(modeChip(page)).toHaveText(/^Author\s*·\s*vs Baseline v1$/);
-    await expect(page.getByTestId('baselined-author-confirm')).toHaveCount(0);
+    await toggleAuthorMode(page);
+    await toggleAuthorMode(page);
+    await expect(confirm(page)).toHaveCount(0);
+    await expectScheduleMode(page, 'author');
   });
 
   test('a failed acknowledgment read asks, and confirming still enters Author', async ({
@@ -211,15 +210,15 @@ test.describe('Baselined Author acknowledgment on the server (#3756)', () => {
     await gotoSchedule(page, { status: 200, results: [BASELINE_V1] });
     await page.route(ACK_URL, (route) => route.fulfill({ status: 500, json: {} }));
     await page.reload();
-    await expect(modeChip(page)).toContainText('vs Baseline v1');
+    await expect(baselineToggle(page)).toBeVisible();
 
-    await pickAuthorMode(page);
-    await pickAuthorMode(page);
+    await toggleAuthorMode(page);
+    await toggleAuthorMode(page);
     const posted = page.waitForRequest(
       (request) => request.method() === 'POST' && ACK_URL.test(request.url()),
     );
     await page.getByRole('button', { name: 'Switch to Author', exact: true }).click();
     await posted;
-    await expect(modeChip(page)).toHaveText(/^Author\s*·\s*vs Baseline v1$/);
+    await expectScheduleMode(page, 'author');
   });
 });

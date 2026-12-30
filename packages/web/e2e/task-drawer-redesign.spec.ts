@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { toggleAuthorMode } from './fixtures/schedule-mode';
 
 /**
  * E2E coverage for the redesigned TaskDetailDrawer (#962, "Direction B").
@@ -246,7 +247,7 @@ async function gotoSchedule(
         is_sample: false,
         program_detail: null,
         server_version: 1,
-        // ScheduleView's `hasEditRights` (the toolbar's mode chip / "+ Item" /
+        // ScheduleView's `hasEditRights` (the More menu's mode row / "Add task" /
         // structure gate, and — since #3812 — the drawer's Save gate) is
         // `canAuthorPlan(project.can_author)`, a project-level verdict
         // distinct from the per-task `can_edit` above. Every spec in this file
@@ -952,13 +953,12 @@ test.describe('TaskDetailDrawer — editor sees controls (ADR-0133 contrast)', (
 test.describe('TaskDetailDrawer — Read mode (#3812, ADR-0776 §5, web rule 302)', () => {
   test.beforeEach(async ({ page }) => {
     // An editor with edit rights (matches #3809's own fixture) who has chosen
-    // Read mode via the toolbar's mode chip — the click path, parity with how
+    // Read mode via the toolbar's More menu — the click path, parity with how
     // #3809 exercised the row (the chord itself only binds in build mode).
-    // `canAuthor: true` is what makes the mode chip itself render — it is
+    // `canAuthor: true` is what makes the menu offer the mode row — it is
     // gated on the project-level `hasEditRights`, not the per-task `canEdit`.
     await gotoSchedule(page, { role: 300, canEdit: true, canAuthor: true });
-    await page.getByTestId('schedule-mode-chip').click();
-    await page.getByRole('menuitemcheckbox', { name: /Author mode/ }).click();
+    await toggleAuthorMode(page);
   });
 
   test('shows a Read-mode chip distinct from the RBAC View-only chip, and keeps the name field typeable', async ({

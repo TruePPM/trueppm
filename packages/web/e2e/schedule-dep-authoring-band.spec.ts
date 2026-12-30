@@ -245,17 +245,8 @@ test.describe('Schedule — the dependency band is not the task-content band (#3
 
     // The task-content apparatus really is absent for this reader — which is
     // what makes the assertion below meaningful rather than a re-test of #3034.
-    const badge = page.getByTestId('schedule-view-only');
-    await expect(badge).toBeVisible();
-
-    // …and the badge standing in its place does not DENY the capability this
-    // reader is about to exercise. "Ask for edit rights to change anything here"
-    // is placed by the task-content gate, so it lands on the one role that still
-    // holds drag-to-link — and the likeliest reading of it is that the link they
-    // just drew will not stick.
-    await expect(badge).toContainText('Links only');
-    await expect(badge).toContainText(/You can link tasks here/);
-    await expect(badge).not.toContainText(/change anything here/);
+    await expect(page.getByText('Foundation').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Add task/ })).toHaveCount(0);
 
     const foundation = await barRect(page, 'Foundation');
     const framing = await barRect(page, 'Framing');
@@ -269,6 +260,17 @@ test.describe('Schedule — the dependency band is not the task-content band (#3
     expect(dep.body()?.predecessor).toBe('bm1');
     expect(dep.body()?.successor).toBe('bm2');
     expect(dep.body()?.dep_type).toBe('FS');
+
+    // The reader is told what they may do, and it does not DENY the capability
+    // they just used. "Ask for edit rights to change anything here" is placed by
+    // the task-content gate, so it lands on the one role that still holds
+    // drag-to-link — and the likeliest reading of it is that the link they just
+    // drew will not stick.
+    const badge = page.getByTestId('schedule-view-only');
+    await expect(badge).toBeVisible();
+    await expect(badge).toContainText('Links only');
+    await expect(badge).toContainText(/You can link tasks here/);
+    await expect(badge).not.toContainText(/change anything here/);
   });
 
   test('a Member — allowed task content — is not offered the link gesture', async ({ page }) => {
@@ -282,14 +284,12 @@ test.describe('Schedule — the dependency band is not the task-content band (#3
     // Gate on a "page rendered" signal before asserting absence (#1190) — and
     // this one doubles as the proof the reader IS an author of task content, so
     // a false pass cannot come from the page having refused them outright.
-    await expect(page.getByTestId('schedule-mode-chip')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Add task/ })).toBeVisible();
 
-    // The legend's standing instruction goes with the handle. Leaving "drag the
-    // ◌ handle…" up while the engine declines to paint it sends this reader
-    // hunting for a dot that is genuinely not there.
-    await expect(page.getByTestId('schedule-legend')).not.toContainText(
-      /handle at a bar’s right edge/,
-    );
+    // No standing instruction to drag the ◌ handle anywhere on the page: the
+    // engine declines to paint it, so saying so would send this reader hunting
+    // for a dot that is genuinely not there.
+    await expect(page.getByText(/handle at a bar’s right edge/)).toHaveCount(0);
 
     const foundation = await barRect(page, 'Foundation');
     const framing = await barRect(page, 'Framing');
