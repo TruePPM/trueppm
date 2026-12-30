@@ -11,33 +11,53 @@ export interface PresenceUser {
 }
 
 interface PresenceState {
+  /**
+   * The project `users` belongs to. One project's list is held at a time, and it is
+   * only ever read for that project: without the tag the next project's header
+   * showed these names until its own list arrived.
+   */
+  projectId: string | null;
   /** Users currently online, keyed by user_id for O(1) join/leave. */
   users: Record<string, PresenceUser>;
   /** Replace the entire presence set (called on initial REST fetch). */
-  setUsers: (users: PresenceUser[]) => void;
+  setUsers: (projectId: string, users: PresenceUser[]) => void;
   /** Add or refresh a user (called on presence_join). */
-  addUser: (user: PresenceUser) => void;
+  addUser: (projectId: string, user: PresenceUser) => void;
   /** Remove a user (called on presence_leave). */
-  removeUser: (userId: string) => void;
+  removeUser: (projectId: string, userId: string) => void;
+  /** Forget everyone: the session ended or changed user. */
+  reset: () => void;
+}
+
+const NOBODY: Record<string, PresenceUser> = {};
+
+/** The users online in `projectId`, or nobody when the list held is another project's. */
+export function selectProjectUsers(projectId: string | null | undefined) {
+  return (s: PresenceState) => (projectId && s.projectId === projectId ? s.users : NOBODY);
 }
 
 export const usePresenceStore = create<PresenceState>()((set) => ({
+  projectId: null,
   users: {},
 
-  setUsers: (users) => {
+  setUsers: (projectId, users) => {
     const byId = Object.fromEntries(users.map((u) => [u.user_id, u]));
-    set({ users: byId });
+    set({ projectId, users: byId });
   },
 
-  addUser: (user) =>
+  addUser: (projectId, user) =>
     set((state) => ({
-      users: { ...state.users, [user.user_id]: user },
+      projectId,
+      users: { ...(state.projectId === projectId ? state.users : NOBODY), [user.user_id]: user },
     })),
 
-  removeUser: (userId) =>
+  removeUser: (projectId, userId) =>
     set((state) => {
+      if (state.projectId !== projectId) return state;
       const next = { ...state.users };
       delete next[userId];
       return { users: next };
     }),
+
+  reset: () => set({ projectId: null, users: {} }),
 }));

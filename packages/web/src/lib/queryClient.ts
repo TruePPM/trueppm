@@ -3,6 +3,7 @@ import { purgePwaUserData } from '@/lib/pwa/pwaStore';
 import axios from 'axios';
 import { lastServerAckAt, useSyncStatusStore } from '@/stores/syncStatusStore';
 import { useFieldWriteStore } from '@/stores/fieldWriteStore';
+import { usePresenceStore } from '@/stores/presenceStore';
 import { registerSessionBridge, useAuthStore } from '@/stores/authStore';
 import { toast } from '@/components/Toast/toast';
 
@@ -75,6 +76,8 @@ export function clearUserData(): void {
   queryClient.clear();
   // Refused values are the previous user's text.
   useFieldWriteStore.getState().reset();
+  // Who was online is what the previous user could see.
+  usePresenceStore.getState().reset();
   for (const listener of clearListeners) listener();
   // Keep the outbox: its entries are bound to their user, and the replayer deletes
   // any not belonging to whoever this sign-in confirms (ADR-1523 §6).
