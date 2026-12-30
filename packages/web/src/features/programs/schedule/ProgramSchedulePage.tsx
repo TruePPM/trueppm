@@ -31,6 +31,7 @@ import {
   takeProgramScheduleView,
   type ProgramScheduleView,
 } from './drillDownReturn';
+import { ProgramScheduleExport } from './ProgramScheduleExport';
 import { ProgramScheduleLegend } from './ProgramScheduleLegend';
 import { ExternalTaskHoverCard } from './ExternalTaskHoverCard';
 import { ProgramScheduleMobileList } from './ProgramScheduleMobileList';
@@ -276,7 +277,15 @@ export function ProgramSchedulePage() {
           )}
         </div>
         {!isPhone && data && data.tasks.length > 0 && (
-          <ZoomControl onFit={() => engine?.fitToProject()} />
+          <div className="flex shrink-0 items-center gap-2">
+            <ProgramScheduleExport
+              programName={programName}
+              schedule={data}
+              tasks={tasks}
+              links={links}
+            />
+            <ZoomControl onFit={() => engine?.fitToProject()} />
+          </div>
         )}
       </div>
       {!isPhone && data && data.tasks.length > 0 && (

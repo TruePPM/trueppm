@@ -23,6 +23,10 @@ vi.mock('../ProgramOverviewPage', () => ({ useProgramRollup: () => useProgramRol
 const useProgram = vi.fn<() => unknown>();
 vi.mock('@/hooks/useProgram', () => ({ useProgram: () => useProgram() }));
 
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { display_name: 'Sarah PM' } }),
+}));
+
 const useBreakpoint = vi.fn(() => 'lg');
 vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => useBreakpoint() }));
 
