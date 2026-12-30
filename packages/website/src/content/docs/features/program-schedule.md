@@ -93,6 +93,16 @@ Use the zoom stepper to move between day, week, month, and quarter scales, or **
 
 Because an accepted cross-project dependency now recomputes across the boundary on every member project — not just in this view — an upstream slip can push a downstream task in an **active sprint** past its sprint boundary, measured in working time: a milestone shown at the start of the Monday after a sprint that ends on Friday sits at the end of that Friday, so it has not crossed the boundary. When a task does cross it, the program records a **cross-project slip conflict** for the downstream team. The schedule stays honest: the firewall never moves the sprint, its membership, or its commitment math — it only surfaces the conflict so the team can decide how to handle it (move the task out, extend the sprint, or accept the risk) and acknowledge it. Only the threatened team's Scrum Master / Product Owner (or an Admin) can acknowledge. See the [API reference](/api/reference/tasks/#cross-project-slip-conflicts).
 
+## Export or print
+
+:::note[Ships in 0.5]
+TruePPM 0.4 has no export on the program schedule.
+:::
+
+Choose **Export / Print** in the header, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. The dialog will offer the same [Layout A and Layout B](/features/schedule/view/#export-to-pdf), paper sizes and **Download** or **Print** destinations as a project export. The sheet will show project lanes, dependencies including cross-project ones, the program critical path and milestones.
+
+The export is built from the schedule already on screen, so it shows you nothing the page does not. A [limited-view task](#limited-view-tasks) prints its title and dates only. The program sheet will not print progress, owners, a forecast or overdue marks, because the program schedule does not carry them. It is not offered on a phone.
+
 ## Not included yet
 
 A couple of related surfaces are planned for a later release and are not part of this view:

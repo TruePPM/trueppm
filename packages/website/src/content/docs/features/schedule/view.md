@@ -427,6 +427,22 @@ The PDF is **not a screenshot**. It is a light-themed static re-projection of th
 
 The document is rasterized **entirely in your browser** (html-to-image + jsPDF) — nothing is uploaded, and the export is private to the person who runs it. The action is **desktop-only**: it is hidden below the 768px breakpoint, mirroring the [board PDF export](/features/board/#export-to-pdf).
 
+### Layout B: the report
+
+:::note[Ships in 0.5]
+In TruePPM 0.4 the **B — Report** choice is shown but cannot be selected.
+:::
+
+In the export dialog, set **Layout** to **B — Report** for a stakeholder packet. It will print three sections, each starting on a new page:
+
+1. **Cover and summary**: project facts, five KPI cells (schedule performance index and P80 slip, critical path, progress, P50 and P80 forecast, open critical and high risks) and summary chips.
+2. **The Gantt**, beside an activity table with number, activity, finish, float and owner. Critical activities carry a `CP` chip, and activities linked to an open critical or high risk carry a `RISK` chip.
+3. **The critical-path register**: the driving chain, a table with early start, early finish, float, owner and critical predecessor, and cards for float on the chain, the calendar span of the chain and the top schedule-risk driver from the last simulation.
+
+A short schedule will be three pages. A large or long one will add pages to the Gantt or register section. Every page will carry the project name, the data date and **Page X of N**.
+
+A value the server does not provide prints as an em-dash, including planned progress. The report will not print client, contract or scheduler fields, because a project has none. **Critical-path summary box** and **Steering snapshot** apply to Layout A only.
+
 ### Steering snapshot
 
 :::note[Ships in 0.5]
