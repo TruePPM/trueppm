@@ -116822,6 +116822,14 @@
                     "as_of": {
                         "type": "string"
                     },
+                    "slip_unit": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DrivingChainDurationUnitEnum"
+                            }
+                        ],
+                        "description": "Unit of the headline and milestone variance. An update posted before working days were recorded reads `calendar_days`. Phase `variance_days` is always working days.\n\n* `working_days` - working_days\n* `calendar_days` - calendar_days"
+                    },
                     "forecast": {
                         "$ref": "#/components/schemas/PublicStatusForecast"
                     },
@@ -116904,7 +116912,8 @@
                     "show_decisions",
                     "show_milestone_dates",
                     "show_phases",
-                    "show_risks"
+                    "show_risks",
+                    "slip_unit"
                 ]
             },
             "PublicStatusVarianceMetric": {

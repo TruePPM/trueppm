@@ -8,6 +8,7 @@ import {
   draftKey,
   firstLine,
   loadDraft,
+  fmtSlip,
   milestoneNow,
   saveDraft,
   snapshotRows,
@@ -73,7 +74,9 @@ describe('diff tags', () => {
     expect(p80.value).toMatch(/Dec 7, 2026|7 Dec 2026/);
     expect(p80.now).toMatch(/Dec 14, 2026|14 Dec 2026/);
     expect(p50.now).toBeUndefined();
-    expect(rows.find((r) => r.id === 'forecast.baseline_finish_variance_days')!.value).toBe('-3d');
+    expect(rows.find((r) => r.id === 'forecast.baseline_finish_variance_days')!.value).toBe(
+      '-3 calendar days',
+    );
   });
 
   it('a moved figure that is now null reads not computable; a null frozen figure says why', () => {
@@ -88,8 +91,22 @@ describe('diff tags', () => {
     expect(milestoneNow({ 'milestones.m1': { value: null, reason: 'removed' } }, 'm1')).toBe(
       'removed from the plan',
     );
-    expect(milestoneNow({ 'milestones.m1.variance_days': { value: 4 } }, 'm1')).toBe('+4d');
+    expect(
+      milestoneNow({ 'milestones.m1.variance_days': { value: 4 } }, 'm1', 'working_days'),
+    ).toBe('+4 working days');
     expect(milestoneNow({}, 'm1')).toBeUndefined();
+  });
+
+  it('labels the slip in the unit the update froze it in', () => {
+    const value = (unit?: 'working_days' | 'calendar_days') =>
+      snapshotRows({ ...SNAPSHOT, slip_unit: unit }).find(
+        (r) => r.id === 'forecast.baseline_finish_variance_days',
+      )!.value;
+    expect(value('working_days')).toBe('-3 working days');
+    expect(value('calendar_days')).toBe('-3 calendar days');
+    // Posted before the unit was recorded.
+    expect(value(undefined)).toBe('-3 calendar days');
+    expect(fmtSlip(1, 'working_days')).toBe('+1 working day');
   });
 
   it('the computed band now is the diff value when moved, else the frozen one', () => {

@@ -28,6 +28,7 @@ const SHARE = {
   author: null,
   computed_health: 'at_risk',
   as_of: '2026-11-20T09:12:00Z',
+  slip_unit: 'working_days',
   forecast: {
     p50: metric('2026-12-01'),
     p80: metric('2026-12-07'),
@@ -40,7 +41,7 @@ const SHARE = {
     slipped_since_previous: metric(1),
   },
   milestones: [
-    { name: 'Beta', cpm_finish: '2026-12-01', baseline_finish: null, variance_days: null },
+    { name: 'Beta', cpm_finish: '2026-12-01', baseline_finish: '2026-11-26', variance_days: 3 },
   ],
   risks: null,
   decisions: null,
@@ -85,6 +86,7 @@ test.describe('Public status update share', () => {
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expectNoA11yViolationsBothThemes(page, testInfo);
     expect(authed).toEqual([]);
+    await expect(page.getByTestId('share-milestones')).toContainText('+3 working days');
   });
 
   test('a link that opted in draws each phase with its slip (#5610)', async ({

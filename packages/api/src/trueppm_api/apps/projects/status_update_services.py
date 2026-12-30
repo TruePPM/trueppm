@@ -43,9 +43,13 @@ from trueppm_api.apps.workspace.serializers import display_name_for
 
 logger = logging.getLogger(__name__)
 
-#: 2 adds ``phases`` and ``phases_truncated``. Stored rows are never back-filled, so a
-#: reader tests for the ``phases`` key, not for this number.
-SNAPSHOT_SCHEMA_VERSION = 2
+#: 2 adds ``phases`` and ``phases_truncated``; 3 adds ``slip_unit``. Stored rows are
+#: never back-filled, so a reader tests for the key, not for this number.
+SNAPSHOT_SCHEMA_VERSION = 3
+#: The unit of the headline and milestone slip in a snapshot (#5626). A row with no
+#: ``slip_unit`` was posted when those two figures were calendar days. Phase slip has
+#: been working days since phases were first recorded, whatever this says.
+SLIP_UNITS = ("working_days", "calendar_days")
 #: Milestone rows frozen per update. Bounded so one post cannot write an unbounded
 #: document; ``milestones_truncated`` says when the cap bit.
 SNAPSHOT_MAX_MILESTONES = 50
@@ -194,6 +198,11 @@ def derived_health(project: Project) -> str:
     return engine_band
 
 
+def snapshot_slip_unit(snapshot: dict[str, Any]) -> str:
+    """The unit of a stored snapshot's headline and milestone slip."""
+    return str(snapshot.get("slip_unit") or "calendar_days")
+
+
 def _calendar_for(project: Project) -> Callable[[], Any]:
     """A memoized project-calendar composer for ``lazy_finish_shift_days``."""
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
@@ -208,8 +217,19 @@ def _calendar_for(project: Project) -> Callable[[], Any]:
     return compose
 
 
-def _forecast(project: Project, calendar_for: Callable[[], Any]) -> dict[str, Any]:
-    """P50, P80, CPM finish and the CPM finish's variance against the active baseline."""
+def _forecast(
+    project: Project,
+    calendar_for: Callable[[], Any],
+    *,
+    with_calendar_days: bool = False,
+) -> dict[str, Any]:
+    """P50, P80, CPM finish and the CPM finish's variance against the active baseline.
+
+    The variance is working days, the baseline variance read's own counter.
+    ``with_calendar_days`` adds ``variance_calendar_days`` for the live diff of an
+    update frozen before #5626; it is never stored.
+    """
+    from trueppm_api.apps.projects.baseline_variance import finish_delta, memoized_count
     from trueppm_api.apps.projects.metric_provenance import (
         _active_baseline_commitment,
         latest_forecast_result,
@@ -240,15 +260,19 @@ def _forecast(project: Project, calendar_for: Callable[[], Any]) -> dict[str, An
 
     commitment = _active_baseline_commitment(project.pk)
     variance: int | None = None
+    calendar_days: int | None = None
     variance_reason: str | None = None
     if commitment is None:
         variance_reason = "no_baseline"
     elif cpm is None:
         variance_reason = "no_cpm_finish"
     else:
-        variance = lazy_finish_shift_days(commitment, cpm, calendar_for)
+        calendar = calendar_for()
+        variance = finish_delta(commitment, cpm, calendar, memoized_count(calendar))
+        if with_calendar_days:
+            calendar_days = lazy_finish_shift_days(commitment, cpm, calendar_for)
 
-    return {
+    out = {
         "p50": _metric(p50, run_at, "p50", no_run),
         "p80": _metric(p80, run_at, "p80", no_run),
         "cpm_finish": _metric(
@@ -260,6 +284,9 @@ def _forecast(project: Project, calendar_for: Callable[[], Any]) -> dict[str, An
             variance, recalculated, "status_update.baseline_finish_variance_days", variance_reason
         ),
     }
+    if with_calendar_days:
+        out["variance_calendar_days"] = calendar_days
+    return out
 
 
 def _active_baseline_id(project: Project) -> Any:
@@ -274,9 +301,17 @@ def _active_baseline_id(project: Project) -> Any:
 
 
 def _milestones(
-    project: Project, calendar_for: Callable[[], Any], baseline_id: Any
+    project: Project,
+    calendar_for: Callable[[], Any],
+    baseline_id: Any,
+    *,
+    with_calendar_days: bool = False,
 ) -> tuple[list[Any], bool]:
-    """Milestone rows: CPM finish, active-baseline finish and the working-time variance."""
+    """Milestone rows: CPM finish, active-baseline finish and the working-day variance.
+
+    ``with_calendar_days`` is as in :func:`_forecast`.
+    """
+    from trueppm_api.apps.projects.baseline_variance import finish_delta, memoized_count
     from trueppm_api.apps.scheduling.finish_reading import (
         lazy_finish_shift_days,
         task_finish_at_day_start,
@@ -298,15 +333,19 @@ def _milestones(
         ).values_list("task_id", "finish", "finish_at_day_start"):
             base[str(task_id)] = (finish, at_start)
 
+    calendar = calendar_for() if base else None
+    count = memoized_count(calendar)
     out = []
     for task in rows:
         cur_start = task_finish_at_day_start(task)
         baseline = base.get(str(task.id))
-        variance = (
-            lazy_finish_shift_days(baseline, (task.early_finish, cur_start), calendar_for)
-            if baseline is not None and task.early_finish is not None
-            else None
-        )
+        variance: int | None = None
+        calendar_days: int | None = None
+        if baseline is not None and task.early_finish is not None:
+            current = (task.early_finish, cur_start)
+            variance = finish_delta(baseline, current, calendar, count)
+            if with_calendar_days:
+                calendar_days = lazy_finish_shift_days(baseline, current, calendar_for)
         out.append(
             {
                 "task_id": str(task.id),
@@ -319,6 +358,8 @@ def _milestones(
                 "variance_days": variance,
             }
         )
+        if with_calendar_days:
+            out[-1]["variance_calendar_days"] = calendar_days
     return out, truncated
 
 
@@ -594,6 +635,7 @@ def build_snapshot(
     return {
         "schema_version": SNAPSHOT_SCHEMA_VERSION,
         "as_of": as_of,
+        "slip_unit": "working_days",
         "previous_seq": previous.seq if previous is not None else None,
         "forecast": _forecast(project, calendar_for),
         "milestones": milestones,
@@ -661,9 +703,11 @@ def post_status_update(project: Project, user: Any, *, rag: str, narrative: str)
 def current_values(project: Project) -> dict[str, Any]:
     """The values the live diff compares against, built once per request."""
     calendar_for = _calendar_for(project)
-    milestones, _truncated = _milestones(project, calendar_for, _active_baseline_id(project))
+    milestones, _truncated = _milestones(
+        project, calendar_for, _active_baseline_id(project), with_calendar_days=True
+    )
     return {
-        "forecast": _forecast(project, calendar_for),
+        "forecast": _forecast(project, calendar_for, with_calendar_days=True),
         "milestones": {m["task_id"]: m for m in milestones},
         "computed_health": derived_health(project),
     }
@@ -675,13 +719,19 @@ def live_diff(update: StatusUpdate, current: dict[str, Any]) -> dict[str, Any]:
     Keys are dotted paths into the snapshot (``forecast.p80``,
     ``milestones.<task_id>.cpm_finish``, ``computed_health``). A milestone that is gone
     from the plan reports ``{"value": null, "reason": "removed"}``. Never on a share.
+
+    A slip figure is compared, and reported, in the unit the update froze it in, so a
+    calendar-day value is never set against a working-day one (#5626).
     """
+    in_calendar_days = snapshot_slip_unit(update.snapshot) == "calendar_days"
     diff: dict[str, Any] = {}
     frozen_forecast = update.snapshot.get("forecast") or {}
     now_forecast = current["forecast"]
     for key in _FORECAST_KEYS:
         then = (frozen_forecast.get(key) or {}).get("value")
         now = now_forecast[key]
+        if key == "baseline_finish_variance_days" and in_calendar_days:
+            now = {**now, "value": now_forecast["variance_calendar_days"]}
         if now["value"] != then:
             diff[f"forecast.{key}"] = {"value": now["value"], "as_of": now["as_of"]}
     for row in update.snapshot.get("milestones") or []:
@@ -690,8 +740,11 @@ def live_diff(update: StatusUpdate, current: dict[str, Any]) -> dict[str, Any]:
             diff[f"milestones.{row['task_id']}"] = {"value": None, "reason": "removed"}
             continue
         for field in ("cpm_finish", "variance_days"):
-            if now_row[field] != row.get(field):
-                diff[f"milestones.{row['task_id']}.{field}"] = {"value": now_row[field]}
+            source = (
+                "variance_calendar_days" if field == "variance_days" and in_calendar_days else field
+            )
+            if now_row[source] != row.get(field):
+                diff[f"milestones.{row['task_id']}.{field}"] = {"value": now_row[source]}
     if current["computed_health"] != update.computed_health:
         diff["computed_health"] = {"value": current["computed_health"]}
     return diff
@@ -773,6 +826,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "author": None,
         "computed_health": update.computed_health,
         "as_of": snap.get("as_of"),
+        "slip_unit": snapshot_slip_unit(snap),
         "forecast": _public_forecast(snap.get("forecast") or {}),
         "counts": _public_counts(snap.get("counts") or {}),
         "milestones": None,

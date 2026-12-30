@@ -23,7 +23,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects import share_services, status_update_pdf
+from trueppm_api.apps.projects import share_services, status_update_pdf, status_update_services
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
     SCOPE_MCP_READ,
@@ -669,3 +669,10 @@ def test_summary_refuses_an_altered_latest_update(project: Project, pm_client: A
     created = _post(pm_client, project)
     StatusUpdate._base_manager.filter(pk=created["id"]).update(narrative="Rewritten.")
     assert pm_client.get(_summary_url(project)).status_code == 409
+
+
+def test_slip_is_labeled_in_the_unit_the_update_froze() -> None:
+    """A snapshot with no ``slip_unit`` was posted when the figures were calendar days (#5626)."""
+    assert status_update_pdf._fmt_variance(1, "working_days") == "+1 working day"
+    assert status_update_pdf._fmt_variance(3, "calendar_days") == "+3 calendar days"
+    assert status_update_services.snapshot_slip_unit({}) == "calendar_days"

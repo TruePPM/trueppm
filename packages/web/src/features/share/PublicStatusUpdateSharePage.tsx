@@ -4,7 +4,7 @@ import { FOCUS_RING } from '@/components/page2/classes';
 import { SnapshotPanel } from '@/components/page2/SnapshotPanel';
 import { HealthBandChip, StatusChip, BAND_TONE } from '@/components/page2/StatusChip';
 import { useMinWidth } from '@/features/shell2/useMinWidth';
-import { snapshotRows } from '@/features/project/statusUpdates/statusUpdateModel';
+import { fmtSlip, snapshotRows } from '@/features/project/statusUpdates/statusUpdateModel';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { formatMoney, formatMoneyWhole } from '@/lib/formatMoney';
 import { RAG_BAND, asHealthBand, ragLabel } from '@/lib/ragBand';
@@ -81,10 +81,9 @@ function Narrative({ text }: { text: string }) {
   );
 }
 
-function variance(days: number | null): string {
-  if (days == null) return '—';
+function variance(days: number | null, unit: PublicStatusUpdate['slip_unit']): string {
   if (days === 0) return 'On commitment';
-  return days > 0 ? `+${days}d` : `${days}d`;
+  return fmtSlip(days, unit) ?? '—';
 }
 
 /** A total the server rounded: no cents, which would claim precision it does not have. */
@@ -216,7 +215,7 @@ function ShareBody({ data }: { data: PublicStatusUpdate }) {
                       {m.cpm_finish ? fmtUtcMedium(m.cpm_finish) : 'no finish'}
                     </span>
                     <span className="text-xs text-p1-text-2">
-                      vs. commitment {variance(m.variance_days)}
+                      vs. commitment {variance(m.variance_days, data.slip_unit)}
                     </span>
                   </li>
                 ))}

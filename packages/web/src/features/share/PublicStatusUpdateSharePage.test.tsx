@@ -30,6 +30,7 @@ const SHARE: PublicStatusUpdate = {
   author: null,
   computed_health: 'at_risk',
   as_of: '2026-11-20T09:00:00Z',
+  slip_unit: 'working_days',
   forecast: {
     p50: metric('2026-12-01'),
     p80: metric('2026-12-07'),
@@ -39,7 +40,7 @@ const SHARE: PublicStatusUpdate = {
   },
   counts: { completed_since_previous: metric(2), slipped_since_previous: metric(1) },
   milestones: [
-    { name: 'Beta', cpm_finish: '2026-12-01', baseline_finish: null, variance_days: null },
+    { name: 'Beta', cpm_finish: '2026-12-01', baseline_finish: '2026-11-26', variance_days: 3 },
   ],
   risks: null,
   decisions: null,
@@ -92,6 +93,13 @@ describe('PublicStatusUpdateSharePage', () => {
       'content',
       'no-referrer',
     );
+  });
+
+  it('labels the milestone and headline slip with the unit the update froze', async () => {
+    h.get.mockResolvedValue({ data: { ...SHARE, slip_unit: 'calendar_days' } });
+    renderAt();
+    expect(await screen.findByTestId('share-milestones')).toHaveTextContent('+3 calendar days');
+    expect(screen.getByText('-3 calendar days')).toBeInTheDocument();
   });
 
   it('truncates the narrative on a phone and reveals all paragraphs on request', async () => {

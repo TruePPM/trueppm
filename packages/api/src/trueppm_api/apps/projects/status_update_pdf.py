@@ -35,6 +35,8 @@ from typing import Any
 
 from django.core.cache import cache
 
+from trueppm_api.apps.projects.status_update_services import snapshot_slip_unit
+
 #: Page sizes in PDF points (1/72 in). Letter is 8.5 x 11 in; A4 is 210 x 297 mm.
 PAGE_SIZES: dict[str, tuple[float, float]] = {
     "letter": (612.0, 792.0),
@@ -271,13 +273,14 @@ def _fmt_instant(value: Any) -> str:
     return f"{_fmt_day(dt.date().isoformat())} {dt:%H:%M} UTC"
 
 
-def _fmt_variance(days: Any) -> str:
+def _fmt_variance(days: Any, slip_unit: str) -> str:
     if days is None:
         return EM_DASH
     n = int(days)
     if n == 0:
         return "On commitment"
-    unit = "working day" if abs(n) == 1 else "working days"
+    kind = "working" if slip_unit == "working_days" else "calendar"
+    unit = f"{kind} day" if abs(n) == 1 else f"{kind} days"
     return f"{n:+d} {unit}".replace("-", MINUS)
 
 
@@ -569,7 +572,9 @@ def _draw_milestones(
     milestones = list(snap.get("milestones") or [])
     y += 22
     page.text(left, y, "Milestones", 9, bold=True, color=MUTED)
-    cols = (left, left + inner * 0.52, left + inner * 0.70, left + inner * 0.86)
+    cols = (left, left + inner * 0.52, left + inner * 0.68, left + inner * 0.84)
+    unit = "working" if snapshot_slip_unit(snap) == "working_days" else "calendar"
+    slip_head = f"Slip, {unit} days"
     shown = milestones[:rows]
     if not milestones:
         y += 13
@@ -578,7 +583,7 @@ def _draw_milestones(
         if shown:
             y += 13
             for x, head in zip(
-                cols, ("Milestone", "CPM finish", "Commitment", "Variance"), strict=True
+                cols, ("Milestone", "CPM finish", "Commitment", slip_head), strict=True
             ):
                 page.text(x, y, head, 8, color=MUTED)
         for m in shown:
@@ -780,7 +785,10 @@ def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, 
     y += 46
     variance = forecast.get("baseline_finish_variance_days")
     vtext, vreason = (
-        (_fmt_variance(variance.get("value")), REASON.get(str(variance.get("reason"))))
+        (
+            _fmt_variance(variance.get("value"), snapshot_slip_unit(snap)),
+            REASON.get(str(variance.get("reason"))),
+        )
         if isinstance(variance, dict)
         else (EM_DASH, None)
     )

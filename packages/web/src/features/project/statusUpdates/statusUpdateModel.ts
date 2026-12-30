@@ -4,6 +4,7 @@ import type {
   StatusUpdateLiveDiffEntry,
   StatusUpdateMetric,
   StatusUpdateSnapshot,
+  StatusSlipUnit,
 } from '@/api/types';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { Rag } from '@/lib/ragBand';
@@ -103,9 +104,17 @@ function fmtDate(v: string | number | null | undefined): string | null {
   return typeof v === 'string' ? fmtUtcMedium(v) : null;
 }
 
-function fmtDays(v: string | number | null | undefined): string | null {
+/**
+ * A signed slip with the unit it was counted in. An update posted before #5626 has
+ * no unit and its headline and milestone figures are calendar days.
+ */
+export function fmtSlip(
+  v: string | number | null | undefined,
+  unit: StatusSlipUnit | undefined,
+): string | null {
   if (typeof v !== 'number') return null;
-  return v > 0 ? `+${v}d` : `${v}d`;
+  const kind = unit === 'working_days' ? 'working' : 'calendar';
+  return `${v > 0 ? `+${v}` : v} ${kind} ${Math.abs(v) === 1 ? 'day' : 'days'}`;
 }
 
 function fmtCount(v: string | number | null | undefined): string | null {
@@ -138,6 +147,7 @@ function row(
  * of one (#4805), which carries the same metric shapes minus the internal fields.
  */
 export interface SnapshotFacts {
+  slip_unit?: StatusSlipUnit;
   forecast?: Partial<
     Pick<
       StatusUpdateSnapshot['forecast'],
@@ -166,7 +176,7 @@ export function snapshotRows(
       'forecast.baseline_finish_variance_days',
       'Versus baseline',
       f?.baseline_finish_variance_days,
-      fmtDays,
+      (v) => fmtSlip(v, snapshot.slip_unit),
       diff,
     ),
     row(
@@ -190,13 +200,14 @@ export function snapshotRows(
 export function milestoneNow(
   diff: Record<string, StatusUpdateLiveDiffEntry> | undefined,
   taskId: string,
+  unit?: StatusSlipUnit,
 ): string | undefined {
   if (!diff) return undefined;
   if (diff[`milestones.${taskId}`]?.reason === 'removed') return 'removed from the plan';
   const finish = diff[`milestones.${taskId}.cpm_finish`];
   if (finish) return fmtDate(finish.value) ?? 'not computable';
   const variance = diff[`milestones.${taskId}.variance_days`];
-  if (variance) return fmtDays(variance.value) ?? 'not computable';
+  if (variance) return fmtSlip(variance.value, unit) ?? 'not computable';
   return undefined;
 }
 

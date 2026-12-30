@@ -153,8 +153,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "of any committed task, from the last recalculation."
     ),
     "status_update.baseline_finish_variance_days": (
-        "The CPM finish at post time minus the active baseline's finish, in calendar "
-        "days measured in working time; positive means late."
+        "The CPM finish at post time minus the active baseline's finish, in working "
+        "days on the project calendar; positive means late."
     ),
     "status_update.completed_since_previous": (
         "Leaf tasks complete at post time whose actual finish falls on or after the "

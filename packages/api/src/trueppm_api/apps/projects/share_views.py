@@ -680,6 +680,14 @@ class PublicStatusUpdateShareView(APIView):
                         "author": serializers.CharField(allow_null=True),
                         "computed_health": serializers.CharField(),
                         "as_of": serializers.CharField(),
+                        "slip_unit": serializers.ChoiceField(
+                            choices=status_update_services.SLIP_UNITS,
+                            help_text=(
+                                "Unit of the headline and milestone variance. An update "
+                                "posted before working days were recorded reads "
+                                "`calendar_days`. Phase `variance_days` is always working days."
+                            ),
+                        ),
                         "forecast": _public_status_forecast_schema(),
                         "counts": _public_status_counts_schema(),
                         "milestones": inline_serializer(
