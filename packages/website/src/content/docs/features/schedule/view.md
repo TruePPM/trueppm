@@ -143,6 +143,7 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Export**: **Share this schedule…** beside the exports.
   - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
+  - **View**: **Grid** or **Timeline** (the layout), **Comfortable rows**, **Enter creates a new row** and **How-to bar**, which the current toolbar keeps in its layout switch and in **Display → Outline**. The fiscal or calendar quarter button, shown at quarter zoom when the fiscal year does not start in January, will sit beside **Zoom**.
   - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The redesigned bar has no mode chip, so this row is how you change mode there.
 
 The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
@@ -151,7 +152,7 @@ The toolbar will be a single stop for the `Tab` key. Use the left and right arro
 
 ### On a phone
 
-Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links** and **Columns**, which act on the desktop item list and chart.
+Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links**, **Columns** and the **View** settings, which act on the desktop item list and chart.
 
 ### Legend and the critical path
 

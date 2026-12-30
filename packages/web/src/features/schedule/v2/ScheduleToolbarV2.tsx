@@ -10,6 +10,12 @@ import {
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { ZoomControl } from '../ZoomControl';
+import { QuarterModeControl } from '../QuarterModeControl';
+import { useFiscalYearStartMonth } from '@/hooks/useFiscalYearStartMonth';
+import type {
+  ScheduleDisplayOptionKey,
+  ScheduleDisplayOptions,
+} from '@/hooks/useScheduleDisplayOptions';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useDemotionAnnounce } from '../toolbar/useDemotionAnnounce';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
@@ -29,7 +35,13 @@ import { useLadderFit } from './useLadderFit';
 export type V2MenuItem =
   | { kind: 'heading'; label: string }
   | { kind: 'item'; label: string; onSelect: () => void; disabled?: boolean; shortcut?: string }
-  | { kind: 'checkbox'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean };
+  | {
+      kind: 'checkbox' | 'radio';
+      label: string;
+      checked: boolean;
+      onSelect: () => void;
+      disabled?: boolean;
+    };
 
 /** One v1 action carried into the v2 overflow (#5106's parity decision). */
 export interface V2ActionItem {
@@ -221,8 +233,8 @@ function V2Menu({
               return (
                 <div
                   key={it.label}
-                  role={it.kind === 'checkbox' ? 'menuitemcheckbox' : 'menuitem'}
-                  aria-checked={it.kind === 'checkbox' ? it.checked : undefined}
+                  role={it.kind === 'item' ? 'menuitem' : `menuitem${it.kind}`}
+                  aria-checked={it.kind === 'item' ? undefined : it.checked}
                   aria-disabled={it.disabled ? true : undefined}
                   aria-keyshortcuts={it.kind === 'item' ? it.shortcut : undefined}
                   data-section={section || undefined}
@@ -241,7 +253,7 @@ function V2Menu({
                   // not a placeholder (rule 122 scope): disabled when the toolbar item is unavailable (boundary)
                   className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-raised focus:bg-neutral-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 >
-                  {it.kind === 'checkbox' && (
+                  {it.kind !== 'item' && (
                     <span aria-hidden="true" className="w-3">
                       {it.checked ? '✓' : ''}
                     </span>
@@ -340,7 +352,20 @@ export interface ScheduleToolbarV2Props {
    * offered there — a control that does nothing is worse than an absent one.
    */
   phone?: boolean;
+  /**
+   * The Schedule's stored view settings. With both, the overflow gains a View
+   * section: the Grid/Timeline layout and the Display menu's outline rows.
+   */
+  displayOptions?: ScheduleDisplayOptions;
+  onToggleDisplayOption?: (key: ScheduleDisplayOptionKey) => void;
 }
+
+/** v1's Display → Outline rows, under the names it gives them. */
+const OUTLINE_OPTIONS = [
+  ['comfortableRows', 'Comfortable rows'],
+  ['enterCreatesRow', 'Enter creates a new row'],
+  ['coach', 'How-to bar'],
+] as const;
 
 /**
  * The shell v2 Schedule toolbar (#4796): three primary controls that never
@@ -357,7 +382,12 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   // Everything that changes the bar's CONTENT width without changing its box
   // (rule 343): the legend gains/loses its Baseline entry, the filter gains a
   // count, a result line or its first chip, and the collapsed Zoom trigger shows the tier name.
-  const signature = ladderSignature(props, zoomLevel);
+  // The quarter-mode button appears by zoom and fiscal year, so both are width inputs.
+  const quarterMode = useScheduleStore((s) => s.quarterMode);
+  const fiscalStartMonth = useFiscalYearStartMonth();
+  const viewMode = useScheduleStore((s) => s.viewMode);
+  const setViewMode = useScheduleStore((s) => s.setViewMode);
+  const signature = `${ladderSignature(props, zoomLevel)}|${quarterMode}|${fiscalStartMonth}`;
   const step = useLadderFit(ref, SCHEDULE_V2_LADDER, signature);
   const liveRef = useRef<HTMLSpanElement>(null);
   const overflowTriggerRef = useRef<HTMLElement | null>(null);
@@ -382,7 +412,8 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   const rovingItems = useCallback(
     () =>
       Array.from(
-        ref.current?.querySelectorAll<HTMLElement>('a[href], button, select, [role="combobox"]') ?? [],
+        ref.current?.querySelectorAll<HTMLElement>('a[href], button, select, [role="combobox"]') ??
+          [],
       ).filter((el) => !el.closest('[role="menu"], [role="dialog"], [role="listbox"]')),
     [],
   );
@@ -474,6 +505,24 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
     ...(props.structureExtras ?? []).map<V2MenuItem>((x) => ({ kind: 'item', ...x })),
     ...(props.phone ? [] : outlineRows),
   ];
+  const { displayOptions, onToggleDisplayOption } = props;
+  const viewRows: V2MenuItem[] =
+    displayOptions && onToggleDisplayOption && !props.phone
+      ? [
+          ...(['grid', 'timeline'] as const).map<V2MenuItem>((mode) => ({
+            kind: 'radio',
+            label: mode === 'grid' ? 'Grid' : 'Timeline',
+            checked: viewMode === mode,
+            onSelect: () => setViewMode(mode),
+          })),
+          ...OUTLINE_OPTIONS.map<V2MenuItem>(([key, label]) => ({
+            kind: 'checkbox',
+            label,
+            checked: displayOptions[key],
+            onSelect: () => onToggleDisplayOption(key),
+          })),
+        ]
+      : [];
   const sectionRows = (position: V2ActionSection['position']): V2MenuItem[] =>
     (props.actionSections ?? [])
       .filter((sec) => sec.position === position && sec.items.length > 0)
@@ -500,6 +549,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       checked: col.visible,
       onSelect: () => props.onToggleColumn(col.key),
     })),
+    ...(viewRows.length > 0 ? [{ kind: 'heading', label: 'View' } as V2MenuItem, ...viewRows] : []),
     ...(props.exportItems.length > 0 ? [{ kind: 'heading', label: 'Export' } as V2MenuItem] : []),
     ...props.exportItems.map<V2MenuItem>((x) => ({ kind: 'item', ...x })),
     ...sectionRows('end'),
@@ -514,6 +564,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
     exportItems: props.exportItems.length > 0,
     demoted: demoted.length,
     actions:
+      viewRows.length +
       (props.structureExtras?.length ?? 0) +
       (props.actionSections ?? []).reduce((n, sec) => n + sec.items.length, 0),
   });
@@ -549,8 +600,9 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
         />
       </div>
       {!props.phone && (
-        <div className="shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           <ZoomControl onFit={props.onFit} collapsed={c.zoom === 'select'} />
+          <QuarterModeControl />
         </div>
       )}
       {props.planState?.(step > 0 || props.phone === true)}

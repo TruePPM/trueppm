@@ -5469,6 +5469,8 @@ export function ScheduleView() {
             />
           )}
           onLegendPlacementChange={setLegendV2Placement}
+          displayOptions={displayOptions}
+          onToggleDisplayOption={toggleDisplayOption}
         />
       ) : (
         <ScheduleToolbar

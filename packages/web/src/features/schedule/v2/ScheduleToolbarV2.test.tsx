@@ -4,6 +4,8 @@ import { parseSharedFilters, SCHEDULE_FILTERS } from '@/components/filters/share
 import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
+import { DEFAULT_DISPLAY_OPTIONS } from '@/hooks/useScheduleDisplayOptions';
+import { useScheduleStore } from '@/stores/scheduleStore';
 import {
   HIT_TARGET,
   ladderSignature,
@@ -55,6 +57,12 @@ vi.mock('../ZoomControl', () => ({
   ZoomControl: ({ collapsed }: { collapsed?: boolean }) => (
     <button type="button">{collapsed ? 'Month ▾' : 'Zoom'}</button>
   ),
+}));
+
+// The quarter-mode control reads the workspace fiscal year; these renders have no query client.
+const fiscal = vi.hoisted(() => ({ month: 1 }));
+vi.mock('@/hooks/useFiscalYearStartMonth', () => ({
+  useFiscalYearStartMonth: () => fiscal.month,
 }));
 
 function props(over: Partial<ScheduleToolbarV2Props> = {}): ScheduleToolbarV2Props {
@@ -328,5 +336,57 @@ describe('ScheduleToolbarV2 v1 action parity and phone (#5106)', () => {
     expect(screen.queryByRole('button', { name: 'Baseline' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
     expect(screen.getByRole('toolbar')).toHaveAttribute('data-phone', 'true');
+  });
+});
+
+describe('ScheduleToolbarV2 view settings (#4758)', () => {
+  const view = () =>
+    props({ displayOptions: DEFAULT_DISPLAY_OPTIONS, onToggleDisplayOption: vi.fn() });
+  const openMore = () => fireEvent.click(screen.getByTestId('schedule-v2-overflow'));
+
+  it('offers the layout switch and applies it to the stored layout', () => {
+    useScheduleStore.getState().setViewMode('timeline');
+    render(<ScheduleToolbarV2 {...view()} />);
+    openMore();
+    expect(screen.getByRole('menuitemradio', { name: 'Timeline' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Grid' }));
+    expect(useScheduleStore.getState().viewMode).toBe('grid');
+  });
+
+  it('toggles the outline settings the v1 Display menu held, the how-to bar included', () => {
+    const p = view();
+    render(<ScheduleToolbarV2 {...p} />);
+    const rows: [string, string, string][] = [
+      ['Comfortable rows', 'comfortableRows', 'false'],
+      ['Enter creates a new row', 'enterCreatesRow', 'true'],
+      ['How-to bar', 'coach', 'true'],
+    ];
+    for (const [name, key, checked] of rows) {
+      openMore();
+      const row = screen.getByRole('menuitemcheckbox', { name });
+      expect(row).toHaveAttribute('aria-checked', checked);
+      fireEvent.click(row);
+      expect(p.onToggleDisplayOption).toHaveBeenLastCalledWith(key);
+    }
+  });
+
+  it('offers none of them on a phone, whose list draws no layout or outline rows', () => {
+    render(<ScheduleToolbarV2 {...view()} phone />);
+    openMore();
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'How-to bar' })).toBeNull();
+  });
+
+  it('offers the fiscal/calendar quarter switch at quarter zoom for an off-January year', () => {
+    fiscal.month = 4;
+    useScheduleStore.setState({ zoomLevel: 'quarter' });
+    const { unmount } = render(<ScheduleToolbarV2 {...view()} />);
+    expect(screen.getByRole('button', { name: /quarter/i })).toBeInTheDocument();
+    unmount();
+    fiscal.month = 1;
+    useScheduleStore.setState({ zoomLevel: 'week' });
   });
 });

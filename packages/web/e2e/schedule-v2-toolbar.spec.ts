@@ -350,6 +350,35 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
+  test('More switches Grid/Timeline and brings the How-to bar back (#4758)', async ({ page }) => {
+    await goto(page);
+    const more = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
+    const pick = async (role: 'menuitemradio' | 'menuitemcheckbox', name: string) => {
+      await more.click();
+      await page.getByRole('menu').getByRole(role, { name, exact: true }).click();
+    };
+    const checked = async (role: 'menuitemradio' | 'menuitemcheckbox', name: string) => {
+      await more.click();
+      const state = await page
+        .getByRole('menu')
+        .getByRole(role, { name, exact: true })
+        .getAttribute('aria-checked');
+      await page.keyboard.press('Escape');
+      return state;
+    };
+
+    await pick('menuitemradio', 'Timeline');
+    expect(await checked('menuitemradio', 'Timeline')).toBe('true');
+    // The stored choice is not stuck: Grid comes back from the same menu.
+    await pick('menuitemradio', 'Grid');
+    expect(await checked('menuitemradio', 'Grid')).toBe('true');
+
+    await pick('menuitemcheckbox', 'How-to bar');
+    expect(await checked('menuitemcheckbox', 'How-to bar')).toBe('false');
+    await pick('menuitemcheckbox', 'How-to bar');
+    expect(await checked('menuitemcheckbox', 'How-to bar')).toBe('true');
+  });
+
   test('demoting the focused control moves focus to More and says where it went', async ({
     page,
   }) => {
