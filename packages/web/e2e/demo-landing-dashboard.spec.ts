@@ -249,6 +249,17 @@ async function setup(page: Page) {
     }),
   );
   await json(page, `**/api/v1/projects/${PROJECT_ID}/overview/`, OVERVIEW);
+  // Shell v2's lead card reads the latest run itself; without it the card says no forecast.
+  await json(page, `**/api/v1/projects/${PROJECT_ID}/monte-carlo/latest/**`, {
+    project_id: PROJECT_ID,
+    runs: 1000,
+    p50: '2026-12-24',
+    p80: '2026-12-28',
+    p95: '2027-01-04',
+    cpm_finish: '2026-12-31',
+    last_run_at: '2026-07-27T09:12:00Z',
+    histogram_buckets: [],
+  });
   await json(page, `**/api/v1/projects/${PROJECT_ID}/attention/`, { items: [] });
   await json(page, `**/api/v1/projects/${PROJECT_ID}/my-tasks/`, { tasks: [] });
   await json(page, '**/api/v1/projects/*/presence/', []);
@@ -288,7 +299,7 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     // Shell v2's Overview has no Critical path panel (its driver chain sits behind
     // the lead card's "Why this date?"), so the v1 panel assertions have no v2 target.
     // What carries over is that the forecast panel is populated, not its empty copy.
-    await expect(page.getByText(/No forecast available/)).toHaveCount(0);
+    await expect(page.getByText(/No forecast (yet|available)/)).toHaveCount(0);
   });
 
   test('the Program Overview, when visited, renders the seeded KPI tiles and no empty state', async ({
