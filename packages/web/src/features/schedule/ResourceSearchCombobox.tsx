@@ -108,6 +108,9 @@ export function ResourceSearchCombobox({
         break;
       case 'Escape':
         e.preventDefault();
+        // The host drawer closes on an Escape that reaches the document; this one only
+        // closes the picker (rule 489).
+        e.stopPropagation();
         onDismiss();
         break;
     }

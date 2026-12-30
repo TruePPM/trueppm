@@ -475,3 +475,18 @@ describe('ResourceSearchCombobox — cut-off list', () => {
     expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
   });
 });
+
+describe('ResourceSearchCombobox — Escape', () => {
+  it('closes only the picker, so the host drawer stays open', () => {
+    const onDocumentKey = vi.fn();
+    document.addEventListener('keydown', onDocumentKey);
+    try {
+      const { onDismiss } = renderCombobox();
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(onDocumentKey).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('keydown', onDocumentKey);
+    }
+  });
+});
