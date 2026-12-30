@@ -4,6 +4,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RosterList } from './RosterList';
+import { ASSIGNMENTS_ONLY_NOTE } from '@/features/allocation/verdictText';
 import type { AllocationVerdict, RosterLoad, RosterLoadPerson } from '@/api/types';
 import type { ProjectResource } from '@/types';
 
@@ -445,6 +446,32 @@ describe('RosterList: booking someone', () => {
     expect(saves()[0][1]).not.toHaveProperty('accept_overage');
     expect(screen.queryByRole('button', { name: 'Save booking' })).toBeNull();
     expect(screen.getByRole('button', { name: /booking dates/ })).toHaveFocus();
+  });
+
+  it('says what a fitting or breaking verdict leaves out, and nothing on a removal', async () => {
+    postMock.mockImplementation((_url: string, body: { share_pct: number }) =>
+      Promise.resolve(reply(body.share_pct === 15 ? BREAKS : verdict())),
+    );
+    renderList({
+      load: load(person({ booking: { share_pct: 5, start: '2026-03-02', end: '2026-03-29' } })),
+      canBook: true,
+    });
+    raise();
+    expect(await screen.findByText(/^Fits\./)).toBeInTheDocument();
+    expect(screen.getByText(ASSIGNMENTS_ONLY_NOTE)).toBeInTheDocument();
+
+    raise();
+    expect(await screen.findByText(/Over the ceiling in the week of/)).toBeInTheDocument();
+    expect(screen.getByText(ASSIGNMENTS_ONLY_NOTE)).toBeInTheDocument();
+
+    const lower = screen.getByRole('button', {
+      name: "Decrease Alice Smith's share of this project",
+    });
+    fireEvent.click(lower);
+    fireEvent.click(lower);
+    fireEvent.click(lower);
+    expect(await screen.findByText('This removes the booking.')).toBeInTheDocument();
+    expect(screen.queryByText(ASSIGNMENTS_ONLY_NOTE)).not.toBeInTheDocument();
   });
 
   it('offers the roster span to someone with no booking', async () => {

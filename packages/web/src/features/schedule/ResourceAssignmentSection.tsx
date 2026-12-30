@@ -9,7 +9,7 @@ import {
   type AssignmentWarning,
 } from '@/hooks/useAssignmentMutations';
 import { AssignmentCheckNotice } from '@/features/allocation/AssignmentCheckNotice';
-import { fitsText, notCheckedText } from '@/features/allocation/verdictText';
+import { ASSIGNMENTS_ONLY_NOTE, fitsText, notCheckedText } from '@/features/allocation/verdictText';
 import {
   allocationRefusalVerdict,
   checkBreaks,
@@ -43,8 +43,9 @@ interface HeldAssignment {
 function savedText(held: HeldAssignment, check: AssignmentCheckState): string {
   const { result } = check;
   if (!result) return '';
+  // A verdict kept after the save still says what it left out (#3882).
   const found = result.verdict
-    ? fitsText(result.verdict)
+    ? `${fitsText(result.verdict)} ${ASSIGNMENTS_ONLY_NOTE}`
     : notCheckedText(held.resourceName, result.not_judged_reason);
   return `Saved ${held.resourceName} at ${Math.round(held.units * 100)}%. ${found}`;
 }

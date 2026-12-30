@@ -2,7 +2,7 @@ import { useId, type RefObject } from 'react';
 import { Button } from '@/components/Button';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { AllocationVerdictSurface } from '@/features/allocation/AllocationVerdictSurface';
-import { fitsText } from '@/features/allocation/verdictText';
+import { ASSIGNMENTS_ONLY_NOTE, fitsText } from '@/features/allocation/verdictText';
 import { allocationRefusalVerdict, type AllocationCheckState } from '@/hooks/useAllocation';
 import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 
@@ -102,6 +102,9 @@ export function BookingEditor({
       <p role="status" className={breaks ? 'sr-only' : 'min-h-5 text-sm text-p1-text-1'}>
         {status}
       </p>
+      {verdict && !removing && !check.error && (
+        <p className="text-xs text-p1-text-2">{ASSIGNMENTS_ONLY_NOTE}</p>
+      )}
 
       {check.error && !dateError && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-semantic-critical">

@@ -76,7 +76,9 @@ describe('adding a person', () => {
       accept_overage: false,
     });
     expect(checks()[0][1]).toMatchObject({ params: { task: 't1', resource: 'r1', units: '1.00' } });
-    expect(await screen.findByText(new RegExp(`Fits. Peak ${load}%`))).toBeInTheDocument();
+    const saved = await screen.findByText(new RegExp(`Fits. Peak ${load}%`));
+    // The sentence that outlives the check still says what it did not count (#3882).
+    expect(saved).toHaveTextContent('work held only by an assignee is not counted');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
