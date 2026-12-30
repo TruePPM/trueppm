@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProjectViewSet, ResolvedView } from '@/api/types';
+import { ModalDialog } from '@/components/page2/ModalDialog';
 import { Toggle } from '@/features/settings/components/Toggle';
 import {
   useResetProjectViews,
@@ -8,7 +9,6 @@ import {
   viewsErrorDetail,
 } from '@/hooks/useProjectViews';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useUpdateViewBadges } from '@/hooks/useViewBadges';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
@@ -18,9 +18,10 @@ import { lensLabel } from './ViewsRow3';
 /** Plan layouts: the server refuses hiding the last visible one (`last_plan_layout`). */
 const PLAN_LAYOUTS = new Set(['schedule', 'grid', 'calendar']);
 
-// not a placeholder (rule 122 scope): disabled while the request is pending
+// not a placeholder (rule 122 scope): aria-disabled while the request is pending. Never
+// `disabled`, so the pressed button keeps focus (rule 486).
 const BTN =
-  'inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium text-p1-brand hover:bg-p1-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus disabled:opacity-50';
+  'inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium text-p1-brand hover:bg-p1-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus aria-disabled:cursor-default aria-disabled:opacity-50';
 
 interface Props {
   projectId: string;
@@ -90,7 +91,7 @@ export function CustomizeViewsDialog({
   labelFor,
   onClose,
 }: Props) {
-  const titleId = useId();
+  const idBase = useId();
   const errorId = useId();
   const update = useUpdateProjectViews(projectId);
   const reset = useResetProjectViews(projectId);
@@ -103,37 +104,46 @@ export function CustomizeViewsDialog({
     formatInstantDate(iso, 'short'),
   );
   const busy = update.isPending || reset.isPending;
-  // Always active while mounted: seats focus, wraps Tab, Escape closes, restores the opener.
-  // `busy` disables the buttons mid-request, so it is the focusKey that re-seats focus.
-  const dialogRef = useFocusTrap<HTMLDivElement>(true, onClose, busy);
   const error = viewsErrorDetail(update.error ?? reset.error);
   const failed = (update.isError || reset.isError) && !error;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 md:items-center">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="w-full max-w-lg rounded-lg border border-p1-hairline-strong bg-p1-surface-1 p-4 text-p1-text-1 shadow-pop"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <h2 id={titleId} className="text-base font-semibold">
-            Views in {projectName}
-          </h2>
-          <button type="button" className={BTN} aria-label="Close" onClick={onClose}>
-            <span aria-hidden="true">✕</span>
+    // `busy` stays off the dialog: each switch saves on its own, so closing during a
+    // write loses nothing, and a write paused offline must not hold the dialog shut.
+    <ModalDialog
+      open
+      onClose={onClose}
+      title={`Views in ${projectName}`}
+      description="Only for you, in this project. Hiding a view removes it from your tabs, but it stays reachable from More and by link. It never changes what anyone can see or do."
+      footer={
+        <>
+          <button
+            type="button"
+            className={BTN}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) reset.mutate();
+            }}
+          >
+            Reset to {lensLabel(viewSet.lens)} suggestions
           </button>
-        </div>
-        <p className="mt-1 text-sm text-p1-text-2">
-          Only for you, in this project. Hiding a view removes it from your tabs, but it stays
-          reachable from More and by link. It never changes what anyone can see or do.
-        </p>
-        <ul className="mt-3 divide-y divide-p1-hairline">
+          <button
+            type="button"
+            className={BTN}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) update.mutate({ clear_seed: true });
+            }}
+          >
+            Show all
+          </button>
+        </>
+      }
+    >
+      <div className="text-p1-text-1">
+        <ul className="divide-y divide-p1-hairline">
           {rows.map((r) => {
-            const captionId = `${titleId}-${r.view.key}`;
+            const captionId = `${idBase}-${r.view.key}`;
             return (
               <li key={r.view.key} className="flex min-h-12 items-center gap-3 py-1.5">
                 <div className="min-w-0 flex-1">
@@ -167,7 +177,7 @@ export function CustomizeViewsDialog({
         <div className="flex min-h-12 items-center gap-3 border-t border-p1-hairline py-1.5">
           <div className="min-w-0 flex-1">
             <div className="text-sm">Live-state badges on tabs</div>
-            <div id={`${titleId}-badges`} className="text-xs text-p1-text-3">
+            <div id={`${idBase}-badges`} className="text-xs text-p1-text-3">
               Sprint day, WIP limit and critical slip. Applies to all your projects.
             </div>
           </div>
@@ -177,7 +187,7 @@ export function CustomizeViewsDialog({
             onLabel="On"
             offLabel="Off"
             ariaLabel="Live-state badges on tabs"
-            describedBy={`${titleId}-badges`}
+            describedBy={`${idBase}-badges`}
             softDisabled={!user}
             busy={badges.isPending}
           />
@@ -192,21 +202,8 @@ export function CustomizeViewsDialog({
             {error ?? "Your views couldn't be saved. Try again."}
           </p>
         )}
-        <div className="mt-3 flex flex-wrap justify-end gap-2">
-          <button type="button" className={BTN} disabled={busy} onClick={() => reset.mutate()}>
-            Reset to {lensLabel(viewSet.lens)} suggestions
-          </button>
-          <button
-            type="button"
-            className={BTN}
-            disabled={busy}
-            onClick={() => update.mutate({ clear_seed: true })}
-          >
-            Show all
-          </button>
-        </div>
       </div>
-    </div>,
+    </ModalDialog>,
     document.body,
   );
 }

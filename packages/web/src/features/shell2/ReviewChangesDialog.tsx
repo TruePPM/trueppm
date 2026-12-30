@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button';
 import { FieldWriteActions } from '@/components/FieldWrite';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { ModalDialog } from '@/components/page2/ModalDialog';
 import { useRetrySync, type PendingWrite } from '@/hooks/useSyncStatus';
 import { revertAllFieldWrites, useFieldWriteStore } from '@/stores/fieldWriteStore';
 
@@ -27,17 +27,23 @@ export function ReviewChangesDialog({ others, onClose }: ReviewChangesDialogProp
     .sort((a, b) => a.label.localeCompare(b.label) || a.taskId.localeCompare(b.taskId));
   const failed = rows.filter((w) => w.status === 'failed').length + others.length;
   const total = rows.length + others.length;
-  const trapRef = useFocusTrap<HTMLDivElement>(true, onClose);
   const listRef = useRef<HTMLUListElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Open on the first refusal's own action rather than the dialog's Close button.
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>('button')?.focus();
+  }, []);
 
   // Resolving a row removes the button that was pressed. Step to the next refusal, or to
   // Close once there is none, so focus never falls out of the dialog.
   useEffect(() => {
-    if (trapRef.current?.contains(document.activeElement)) return;
-    const next = listRef.current?.querySelector<HTMLElement>('button') ?? closeRef.current;
+    const dialog = listRef.current?.closest('[role="dialog"]');
+    if (!dialog || dialog.contains(document.activeElement)) return;
+    const next =
+      listRef.current?.querySelector<HTMLElement>('button') ??
+      dialog.querySelector<HTMLElement>('button[aria-label="Close"]');
     next?.focus();
-  }, [failed, total, trapRef]);
+  }, [failed, total]);
 
   const revertAll = () => {
     revertAllFieldWrites();
@@ -51,25 +57,30 @@ export function ReviewChangesDialog({ others, onClose }: ReviewChangesDialogProp
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Changes not saved"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <ModalDialog
+      open
+      onClose={onClose}
+      title="Changes not saved"
+      footer={
+        failed > 0 ? (
+          <>
+            <Button variant="secondary" size="sm" onClick={revertAll}>
+              Revert all
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => void retryAll()}>
+              Retry all
+            </Button>
+          </>
+        ) : undefined
+      }
     >
-      <div className="fixed inset-0 bg-neutral-overlay" aria-hidden="true" onClick={onClose} />
-      <div
-        ref={trapRef}
-        tabIndex={-1}
-        className="relative z-10 flex max-h-[80vh] w-[min(92vw,30rem)] flex-col gap-3 overflow-hidden rounded-card border border-neutral-border bg-neutral-surface p-5 focus:outline-none"
-      >
-        <h2 className="text-sm font-semibold text-neutral-text-primary">Changes not saved</h2>
+      <div className="flex flex-col gap-3">
         <p role="status" className="text-xs text-neutral-text-secondary">
           {total === 0
             ? 'Nothing left to review.'
             : `${total} ${total === 1 ? 'change' : 'changes'} to review. Your values are kept until you retry or revert.`}
         </p>
-        <ul ref={listRef} className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+        <ul ref={listRef} className="flex flex-col gap-2">
           {rows.map((w) => (
             <li
               key={`${w.taskId}:${w.field}`}
@@ -101,22 +112,7 @@ export function ReviewChangesDialog({ others, onClose }: ReviewChangesDialogProp
             </li>
           ))}
         </ul>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button ref={closeRef} variant="ghost" size="sm" onClick={onClose}>
-            Close
-          </Button>
-          {failed > 0 && (
-            <>
-              <Button variant="secondary" size="sm" onClick={revertAll}>
-                Revert all
-              </Button>
-              <Button variant="primary" size="sm" onClick={() => void retryAll()}>
-                Retry all
-              </Button>
-            </>
-          )}
-        </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
