@@ -19,13 +19,14 @@ import { useDemoOverlayStore } from '@/stores/demoOverlayStore';
 import { DEMO_REFUSAL_BOARD_NOTICE } from '@/lib/demoReadOnly';
 import { queryClient as appQueryClient } from '@/lib/queryClient';
 
-const { patchMock, toastMock } = vi.hoisted(() => ({
+const { patchMock, postMock, toastMock } = vi.hoisted(() => ({
   patchMock: vi.fn(),
+  postMock: vi.fn(),
   toastMock: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warm: vi.fn(), dismiss: vi.fn() },
 }));
 
 vi.mock('@/api/client', () => ({
-  apiClient: { patch: patchMock },
+  apiClient: { patch: patchMock, post: postMock },
 }));
 
 vi.mock('@/components/Toast/toast', () => ({ toast: toastMock }));
@@ -136,6 +137,76 @@ describe('useUpdateTaskStatus (online)', () => {
     );
     // The optimistic patch is reverted to the pre-move snapshot on error.
     expect(qc.getQueryData<Task[]>(['tasks', 'p1'])?.[0].status).toBe('NOT_STARTED');
+  });
+});
+
+describe('useUpdateTaskStatus — a move into another phase (#4758)', () => {
+  const vars = { projectId: 'p1', taskId: 't1', status: 'NOT_STARTED' as const, parentId: 'ph2' };
+
+  it('reparents first, then writes the status without parent_id', async () => {
+    postMock.mockResolvedValueOnce({ data: { updated: [] } });
+    patchMock.mockResolvedValueOnce({ data: { id: 't1', status: 'NOT_STARTED' } });
+    const { result } = renderHook(() => useUpdateTaskStatus(), { wrapper: makeWrapper(makeQC()) });
+
+    result.current.mutate(vars);
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled());
+    expect(postMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/reparent/', {
+      new_parent_id: 'ph2',
+    });
+    expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { status: 'NOT_STARTED' });
+    expect(postMock.mock.invocationCallOrder[0]).toBeLessThan(
+      patchMock.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('writes no status when the reparent is refused, and shows the server sentence', async () => {
+    const refused = new AxiosError('400');
+    refused.response = {
+      status: 400,
+      data: { code: 'summary_start_link', detail: '“Slab” drives “Walls” (SS).' },
+    } as AxiosError['response'];
+    postMock.mockRejectedValueOnce(refused);
+    const { result } = renderHook(() => useUpdateTaskStatus(), { wrapper: makeWrapper(makeQC()) });
+
+    result.current.mutate(vars);
+
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('“Slab” drives “Walls” (SS).', 10000),
+    );
+    expect(patchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks the server again when the status write fails after the phase moved', async () => {
+    postMock.mockResolvedValueOnce({ data: { updated: [] } });
+    patchMock.mockRejectedValueOnce(new Error('boom'));
+    const qc = makeQC();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useUpdateTaskStatus(), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate(vars);
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] }));
+  });
+
+  it('keeps the queued phase move when a later offline move replaces the row', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const qc = makeQC();
+    qc.setQueryData(['current-user'], { id: 7 });
+    qc.setQueryData<Task[]>(
+      ['tasks', 'p1'],
+      [{ id: 't1', name: 'Frame wall', status: 'BACKLOG', serverVersion: 3 } as Task],
+    );
+    const { result } = renderHook(() => useUpdateTaskStatus(), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ ...vars, sprintId: 's9' });
+    result.current.mutate({ projectId: 'p1', taskId: 't1', status: 'IN_PROGRESS' });
+
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toMatchObject({
+      status: 'IN_PROGRESS',
+      parentId: 'ph2',
+      sprintId: 's9',
+    });
   });
 });
 

@@ -356,9 +356,22 @@ test.describe('Board BACKLOG rail (ADR-0057, epic #361 child A)', () => {
  */
 test.describe('Backlog rail — File under… (#2952)', () => {
   test('files an idea under a phase and lands it in To Do', async ({ page }) => {
-    const tasks = [SUMMARY_TASK, COMMITTED_TASK, BACKLOG_TASK_A];
+    // A root-level idea, so filing it is a real phase move and not just a status change.
+    const rootIdea = { ...BACKLOG_TASK_A, wbs_path: '2', parent_id: null };
+    const tasks = [SUMMARY_TASK, COMMITTED_TASK, rootIdea];
     await setup(page, tasks);
     const store = await setupTaskStore(page, { tasks });
+    const reparents: unknown[] = [];
+    // The server ignores `parent_id` on a task PATCH; a phase move is this action.
+    await page.route('**/api/v1/projects/*/tasks/*/reparent/', async (route) => {
+      reparents.push(route.request().postDataJSON());
+      store.updateRow(rootIdea.id, (row) => ({ ...row, parent_id: 'phase-1' }));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ updated: [], warning: null }),
+      });
+    });
 
     await page.goto(`${BASE_URL}/board`);
     const rail = page.getByTestId('backlog-band');
@@ -370,7 +383,9 @@ test.describe('Backlog rail — File under… (#2952)', () => {
 
     // Same move the rail→phase drag performs, through the same mutation.
     await expect.poll(() => store.patches.length, { timeout: 10_000 }).toBeGreaterThan(0);
-    expect(store.patches[0]).toMatchObject({ status: 'NOT_STARTED', parent_id: 'phase-1' });
+    expect(store.patches[0]).toMatchObject({ status: 'NOT_STARTED' });
+    expect(store.patches[0]).not.toHaveProperty('parent_id');
+    expect(reparents).toEqual([expect.objectContaining({ new_parent_id: 'phase-1' })]);
 
     // And the outcome the user sees: the idea has left the inbox.
     await expect(rail.getByText('Tone-of-voice study')).toHaveCount(0);

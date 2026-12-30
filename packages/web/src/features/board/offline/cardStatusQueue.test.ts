@@ -4,6 +4,7 @@ import {
   collapseLatestPerTask,
   hasServerAdvanced,
   optimisticStatusPatch,
+  reparentRequest,
   type QueuedCardStatusOp,
 } from './cardStatusQueue';
 
@@ -92,7 +93,18 @@ describe('buildStatusPatchBody', () => {
   it('produces the same snake_case body the online path sends', () => {
     expect(
       buildStatusPatchBody(op({ status: 'REVIEW', parentId: 'root', sprintId: 's9' })),
-    ).toEqual({ status: 'REVIEW', parent_id: null, sprint: 's9' });
+    ).toEqual({ status: 'REVIEW', sprint: 's9' });
+  });
+
+  it('never carries parent_id: the server ignores it, the reparent request moves the card', () => {
+    expect(buildStatusPatchBody(op({ status: 'REVIEW', parentId: 'ph2' }))).not.toHaveProperty(
+      'parent_id',
+    );
+    expect(reparentRequest('p1', 't1', 'ph2')).toEqual([
+      '/projects/p1/tasks/t1/reparent/',
+      { new_parent_id: 'ph2' },
+    ]);
+    expect(reparentRequest('p1', 't1', 'root')[1]).toEqual({ new_parent_id: null });
   });
 
   it('replays a row queued by an earlier build with the server write field', () => {

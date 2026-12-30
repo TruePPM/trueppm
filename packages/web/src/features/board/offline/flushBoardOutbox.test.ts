@@ -4,13 +4,16 @@ import type { Task } from '@/types';
 
 // Standalone hoisted mocks so assertions reference plain vi.fn()s, not object
 // methods (which trip @typescript-eslint/unbound-method).
-const { patchMock, authMock, unauthorizedMock, ownerMock, toastMock } = vi.hoisted(() => ({
-  patchMock: vi.fn(),
-  authMock: vi.fn(),
-  unauthorizedMock: vi.fn(),
-  ownerMock: vi.fn(),
-  toastMock: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warm: vi.fn() },
-}));
+const { patchMock, postMock, authMock, unauthorizedMock, ownerMock, toastMock } = vi.hoisted(
+  () => ({
+    patchMock: vi.fn(),
+    postMock: vi.fn(),
+    authMock: vi.fn(),
+    unauthorizedMock: vi.fn(),
+    ownerMock: vi.fn(),
+    toastMock: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warm: vi.fn() },
+  }),
+);
 
 vi.mock('@/lib/pwa/outboxReplay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pwa/outboxReplay')>()),
@@ -21,7 +24,7 @@ vi.mock('@/lib/pwa/outbox', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pwa/outbox')>()),
   resolveOutboxUserId: ownerMock,
 }));
-vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
+vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock, post: postMock } }));
 vi.mock('@/components/Toast/toast', () => ({ toast: toastMock }));
 vi.mock('./cardStatusQueue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./cardStatusQueue')>()),
@@ -57,6 +60,7 @@ describe('flushBoardOutbox', () => {
     useBoardOutboxStore.setState({ opsByTask: {}, hydrated: true });
     vi.clearAllMocks();
     patchMock.mockResolvedValue({ data: {} });
+    postMock.mockResolvedValue({ data: {} });
     authMock.mockResolvedValue(AUTH);
   });
 
@@ -133,6 +137,50 @@ describe('flushBoardOutbox', () => {
     expect(patchMock).toHaveBeenCalledOnce();
     expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { status: 'REVIEW' }, AUTH);
     expect(useBoardOutboxStore.getState().opsByTask['other']).toBeDefined();
+  });
+
+  const phaseMove = {
+    taskId: 't1',
+    projectId: PID,
+    status: 'NOT_STARTED' as const,
+    parentId: 'ph2',
+    baseServerVersion: 2,
+    queuedAt: 100,
+    userId: '1',
+  };
+
+  it('replays a queued phase move as a reparent, then the status PATCH', async () => {
+    useBoardOutboxStore.setState({ opsByTask: { t1: phaseMove } });
+    const { qc } = makeClient([serverTask('t1', 2)]);
+
+    await flushBoardOutbox(qc, PID);
+
+    expect(postMock).toHaveBeenCalledWith(
+      `/projects/${PID}/tasks/t1/reparent/`,
+      { new_parent_id: 'ph2' },
+      AUTH,
+    );
+    expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { status: 'NOT_STARTED' }, AUTH);
+    expect(postMock.mock.invocationCallOrder[0]).toBeLessThan(
+      patchMock.mock.invocationCallOrder[0],
+    );
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeUndefined();
+  });
+
+  it('does not read its own reparent as a conflict when the status write is retried', async () => {
+    useBoardOutboxStore.setState({ opsByTask: { t1: phaseMove } });
+    patchMock.mockRejectedValueOnce(new OutboxIdentityError());
+    const { qc } = makeClient([serverTask('t1', 2)]);
+    await flushBoardOutbox(qc, PID);
+    expect(useBoardOutboxStore.getState().opsByTask['t1']?.parentId).toBeUndefined();
+
+    // The server's version moved on with the reparent.
+    qc.setQueryData(['tasks', PID], [serverTask('t1', 3)]);
+    await flushBoardOutbox(qc, PID);
+
+    expect(toastMock.info).not.toHaveBeenCalled();
+    expect(postMock).toHaveBeenCalledOnce();
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeUndefined();
   });
 
   it('is a no-op when nothing is queued for the project', async () => {

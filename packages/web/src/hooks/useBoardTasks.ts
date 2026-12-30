@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
+import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusal';
 import { DEMO_REFUSAL_BOARD_NOTICE } from '@/lib/demoReadOnly';
 import type { TaskStatus, Task } from '@/types';
 import { queueOfflineCardStatus } from '@/features/board/offline/useBoardOffline';
 import {
   optimisticStatusPatch,
+  reparentRequest,
   type CardStatusVars,
 } from '@/features/board/offline/cardStatusQueue';
 import { captureDemoOverlayEntry } from '@/stores/demoOverlayStore';
@@ -38,8 +40,9 @@ export interface UpdateTaskStatusHandle {
 }
 
 /**
- * PATCH /api/v1/tasks/{id}/ — update task status and optionally reparent (used by
- * Kanban board drag-and-drop and keyboard move).
+ * PATCH /api/v1/tasks/{id}/ — update task status, after a
+ * POST .../reparent/ when the move also changes phase (used by Kanban board
+ * drag-and-drop and keyboard move).
  *
  * Connectivity-aware (ADR-0220) without changing its call sites: online it runs
  * the network mutation unchanged (so board moves stay server-authoritative and
@@ -57,9 +60,16 @@ export function useUpdateTaskStatus(options?: UpdateTaskStatusOptions): UpdateTa
   }, [options?.onDemoRefusal]);
 
   const netMutation = useMutation({
-    mutationFn: async ({ taskId, status, parentId, sprintId, boardLane }: UpdateTaskStatusVars) => {
+    mutationFn: async (vars: UpdateTaskStatusVars) => {
+      const { projectId, taskId, status, parentId, sprintId, boardLane } = vars;
+      // Phase first: it is the guarded half, so a refusal leaves the status alone too.
+      if (parentId !== undefined) {
+        const [reparentUrl, reparentBody] = reparentRequest(projectId, taskId, parentId);
+        await (onDemoRefusalRef.current
+          ? apiClient.post(reparentUrl, reparentBody, { demoRefusalHandled: true })
+          : apiClient.post(reparentUrl, reparentBody));
+      }
       const body: Record<string, unknown> = { status };
-      if (parentId !== undefined) body['parent_id'] = parentId === 'root' ? null : parentId;
       // #429: sprintId is set when a card is dragged into a phase under a sprint
       // view, to assign it to that sprint. The backend flags sprint_pending for an
       // ACTIVE sprint (ADR-0102). Omitted for Project view. The write field is
@@ -111,12 +121,20 @@ export function useUpdateTaskStatus(options?: UpdateTaskStatusOptions): UpdateTa
       void queryClient.invalidateQueries({
         queryKey: ['tasks', variables.projectId],
       });
+      // A phase move rewrites WBS paths across the subtree (#1867).
+      if (variables.parentId !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: ['task-history', variables.projectId] });
+      }
     },
     // Roll the optimistic patch back to the pre-move snapshot, then surface an
     // explicit toast so the user knows the move did not stick (issue 1631).
     onError: (err, variables, context) => {
       if (context?.snapshot) {
         queryClient.setQueryData(['tasks', variables.projectId], context.snapshot);
+      }
+      // The phase move may have landed before the status write failed: ask the server.
+      if (variables.parentId !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       }
       // ADR-1198 (#3967): in the read-only demo the dropped card STAYS in the column
       // the visitor dropped it in, and the columns recount around it. The rollback
@@ -131,7 +149,9 @@ export function useUpdateTaskStatus(options?: UpdateTaskStatusOptions): UpdateTa
         onDemoRefusalRef.current?.(DEMO_REFUSAL_BOARD_NOTICE);
         return;
       }
-      toast.error("Couldn't move the card — try again.");
+      const refusal = linkRefusalMessage(err);
+      if (refusal) toast.error(refusal, LINK_REFUSAL_TOAST_MS);
+      else toast.error("Couldn't move the card — try again.");
     },
   });
 
