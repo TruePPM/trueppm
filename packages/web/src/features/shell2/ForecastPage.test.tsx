@@ -67,6 +67,14 @@ describe('ForecastPage', () => {
     expect(screen.getByText(/As of/)).toBeInTheDocument();
   });
 
+  it('says the risk register is left out, and explains the dates in one click (#3882)', () => {
+    renderWithRouter(<ForecastPage />, { initialEntries: ['/projects/proj/forecast'] });
+    expect(screen.getByText('The risk register does not move these dates.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /How these dates are computed/ }));
+    const help = screen.getByRole('dialog', { name: 'How these dates are computed' });
+    expect(help).toHaveTextContent('Not included: the risk register.');
+  });
+
   it('draws the histogram from the server buckets, and omits it when there are none', () => {
     set({ data: { ...result, buckets: [{ weekStart: '2026-06-01', count: 3 }] } });
     const { unmount } = renderWithRouter(<ForecastPage />, {

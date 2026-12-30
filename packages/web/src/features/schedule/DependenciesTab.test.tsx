@@ -911,3 +911,23 @@ describe('DependenciesTab — every link control names the link it acts on (#291
     ).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// What a lag value counts (#3882)
+// ---------------------------------------------------------------------------
+
+describe('lag explainer', () => {
+  it('says lag counts calendar days and explains the rule in one click', () => {
+    renderTab('task-b', [], [TASK_A, TASK_B], null, false);
+    expect(
+      screen.getByText('Lag counts calendar days; task durations count working days.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /How lag is counted/ }));
+    const help = screen.getByRole('dialog', { name: 'How lag is counted' });
+    expect(help).toHaveTextContent('Weekends and holidays count toward lag');
+    expect(within(help).getByRole('link', { name: /Lag in the scheduling rules/ })).toHaveAttribute(
+      'href',
+      'https://docs.trueppm.com/features/scheduler-conventions/#lag',
+    );
+  });
+});

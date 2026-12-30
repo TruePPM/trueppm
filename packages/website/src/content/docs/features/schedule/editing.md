@@ -159,7 +159,7 @@ The **picker** — a search-and-pick dialog for the same result, and the way to 
 
 ![The dependency picker: a program-scoped task search with the Dependency type direction, the Relationship and lag fields, and the plain-language line restating the link about to be created](../../../../assets/screenshots/dependency-editor.webp)
 
-The task detail drawer's own **Dependencies** section lists existing predecessors and successors with their type and lag inline, and offers the same add controls without opening the picker:
+The task detail drawer's own **Dependencies** section lists existing predecessors and successors with their type and lag inline, and offers the same add controls without opening the picker. Under the lists it will say that lag counts calendar days while durations count working days, with an info button that explains the rule:
 
 ![The Dependencies section of a task's detail page, expanded: predecessor and successor lists each with an inline type and lag field, and the cross-project search link below each](../../../../assets/screenshots/task-detail-dependencies.webp)
 

@@ -5,6 +5,7 @@ import {
   useUpdateDependency,
   useDeleteDependency,
 } from '@/hooks/useDependencyMutations';
+import { FieldHelp } from '@/components/FieldHelp';
 import { describeDependencyWriteError } from '@/hooks/useTaskMutations';
 import { ScheduleDependencyPicker } from './ScheduleDependencyPicker';
 import {
@@ -17,6 +18,7 @@ import {
   LAG_UNIT_SUFFIX,
   clampLagDays,
   LINK_TYPE_PROSE_NAME,
+  LAG_HELP,
 } from './deps/linkTypes';
 
 /** The drawer's `<select>` options. Sourced from `deps/linkTypes` so the drawer
@@ -97,7 +99,12 @@ export function DependenciesTab({
     if (!addPredId) return;
     setErrorMessage(null);
     createDep.mutate(
-      { predecessor: addPredId, successor: taskId, dep_type: addPredType, lag: clampLagDays(addPredLag) },
+      {
+        predecessor: addPredId,
+        successor: taskId,
+        dep_type: addPredType,
+        lag: clampLagDays(addPredLag),
+      },
       {
         onSuccess: () => {
           setAddPredId('');
@@ -117,7 +124,12 @@ export function DependenciesTab({
     if (!addSuccId) return;
     setErrorMessage(null);
     createDep.mutate(
-      { predecessor: taskId, successor: addSuccId, dep_type: addSuccType, lag: clampLagDays(addSuccLag) },
+      {
+        predecessor: taskId,
+        successor: addSuccId,
+        dep_type: addSuccType,
+        lag: clampLagDays(addSuccLag),
+      },
       {
         onSuccess: () => {
           setAddSuccId('');
@@ -237,9 +249,23 @@ export function DependenciesTab({
         </div>
       )}
 
-      <p className="text-xs text-neutral-text-disabled border-t border-neutral-border pt-4">
-        Successors are automatically rescheduled by the CPM engine after dependency changes.
-      </p>
+      <div className="border-t border-neutral-border pt-4">
+        <p className="text-xs text-neutral-text-disabled">
+          Successors are automatically rescheduled by the CPM engine after dependency changes.
+        </p>
+        {/* #3882: lag and duration count different days, said where the lag is read. */}
+        <div className="mt-1 flex items-center gap-2">
+          <p className="text-xs text-neutral-text-secondary">
+            Lag counts calendar days; task durations count working days.
+          </p>
+          <FieldHelp
+            label="How lag is counted"
+            docHref="features/scheduler-conventions/#lag"
+            docLabel="Lag in the scheduling rules"
+            body={<p>{LAG_HELP}</p>}
+          />
+        </div>
+      </div>
     </div>
   );
 }

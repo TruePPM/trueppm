@@ -163,8 +163,10 @@ export function burnPaceDetail(
 ): { text: string; tone: OverviewMetricVariant } | undefined {
   if (status === 'no_data' || trendPoints === null) return undefined;
   const pts = Math.abs(trendPoints);
-  if (status === 'behind') return { text: `${pts} pt${pts === 1 ? '' : 's'} behind`, tone: 'at-risk' };
-  if (status === 'ahead') return { text: `${pts} pt${pts === 1 ? '' : 's'} ahead`, tone: 'on-track' };
+  if (status === 'behind')
+    return { text: `${pts} pt${pts === 1 ? '' : 's'} behind`, tone: 'at-risk' };
+  if (status === 'ahead')
+    return { text: `${pts} pt${pts === 1 ? '' : 's'} ahead`, tone: 'on-track' };
   return { text: 'On track', tone: 'neutral' };
 }
 
@@ -218,7 +220,7 @@ export function utilizationCard(
         noCapacity
           ? `${committed}h committed`
           : `${committed}h of ${Math.round(utilization.available_hours)}h`
-      } · ${utilization.sprint_name}`,
+      } · ${utilization.sprint_name} · assignments only`,
       tone: 'neutral',
     },
   };
