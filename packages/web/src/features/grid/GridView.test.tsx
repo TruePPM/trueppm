@@ -146,6 +146,7 @@ let scheduleTasksMockReturn: {
   links: never[];
   isLoading: boolean;
   error: unknown;
+  isSlim?: boolean;
 } = { tasks: mockTasks, links: [], isLoading: false, error: null };
 
 // The server decides what matches; this answers from the same mocked rows.
@@ -841,6 +842,15 @@ describe('GridView — authoring gate (#2145, rewired to can_author in #3034)', 
     expect(screen.queryByLabelText(/select all tasks/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^\+ task$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /^Select /i })).not.toBeInTheDocument();
+  });
+
+  it('an author sees no write controls while the rows are slim (#3382)', async () => {
+    projectCanAuthorMock = true;
+    scheduleTasksMockReturn = { ...scheduleTasksMockReturn, isSlim: true };
+    await renderGrid();
+    expect(await screen.findByText('Planning')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/select all tasks/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^\+ task$/i })).not.toBeInTheDocument();
   });
 
   it('the empty-state CTA is hidden for a Viewer', async () => {
