@@ -81,7 +81,12 @@ export function CostGapLine({
       fix = <span>Set them in People in the new layout, or through the API.</span>;
     }
   } else if (reason === 'rates_added_since' || reason === 'no_simulation') {
-    fix = (
+    // The shell v2 preview has no Run button on the Schedule; it has a Forecast page.
+    fix = shellV2 ? (
+      <Link className={LINK} to={`${base}/forecast`}>
+        Run the forecast
+      </Link>
+    ) : (
       <Link className={LINK} to={`${base}/schedule`}>
         Run the forecast in Schedule
       </Link>

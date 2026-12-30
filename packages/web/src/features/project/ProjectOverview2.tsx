@@ -23,6 +23,9 @@ import {
 } from '@/features/schedule/whyCritical/whyCriticalModel';
 import type { SnapshotRow } from '@/components/page2/SnapshotPanel';
 import { StatusUpdatesSection } from '@/features/project/statusUpdates/StatusUpdatesSection';
+import { AttentionPanel, useProjectAttention } from '@/features/project/AttentionPanel';
+import { ImportProvenanceSection } from '@/features/project/ImportProvenanceSection';
+import { OverviewStatus2 } from '@/features/project/OverviewStatus2';
 import { useAfterRecalculation } from '@/hooks/useAfterRecalculation';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { refusedPollInterval, useWsConnectionStore } from '@/stores/wsConnectionStore';
@@ -47,7 +50,7 @@ import type { AddedTimeFacts, MetricDefinitions, MonteCarloResult } from '@/type
 import { AddedTimeCard } from '@/features/project/AddedTimeCard';
 import { addedTimePresentation } from '@/features/project/addedTime';
 import { useDemoMode } from '@/hooks/useDemoMode';
-import { useCanRunMonteCarlo } from '@/hooks/useCanRunMonteCarlo';
+import { useCanRunMonteCarlo, MC_RUN_ROLE_NOTE } from '@/hooks/useCanRunMonteCarlo';
 
 /** The slice of `GET /projects/:id/overview/` this page reads. Every figure is the server's. */
 export interface Overview2Data extends AddedTimeFacts {
@@ -634,6 +637,33 @@ function ChangesSince({
   );
 }
 
+/**
+ * The server's attention rows: late critical tasks, unassigned work coming due,
+ * baseline drift and over-allocation. The counts above state how many tasks are
+ * overdue or blocked; this names the items (#4758).
+ */
+function AttentionList({ projectId }: { projectId: string }) {
+  const q = useProjectAttention(projectId);
+  return (
+    <section aria-labelledby="ov2-attention-h" className="flex flex-col gap-2">
+      <SectionHeading id="ov2-attention-h">Items needing attention</SectionHeading>
+      {q.isLoading ? (
+        <p role="status" className="text-xs text-p1-text-2">
+          Loading attention items…
+        </p>
+      ) : q.isError ? (
+        <QueryErrorState
+          variant="inline"
+          message="Couldn’t load attention items."
+          onRetry={() => void q.refetch()}
+        />
+      ) : (
+        <AttentionPanel items={q.data ?? []} projectId={projectId} />
+      )}
+    </section>
+  );
+}
+
 const VARIANCE_GAPS: ReadonlySet<string> = new Set([
   'missing_rates',
   'no_budget',
@@ -751,11 +781,14 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   ) : null;
   return (
     <PageFrame width="contained" header={<PageTitle visuallyHidden>Overview</PageTitle>}>
-      <AttentionCounts
-        projectId={projectId}
-        overdue={overview.isError ? undefined : o?.tasks_late_count}
-        blocked={shellStats?.blockedCount}
-      />
+      <div className="flex flex-col gap-3">
+        <OverviewStatus2 projectId={projectId} />
+        <AttentionCounts
+          projectId={projectId}
+          overdue={overview.isError ? undefined : o?.tasks_late_count}
+          blocked={shellStats?.blockedCount}
+        />
+      </div>
       <div className="flex flex-col gap-6 py-4" data-testid="overview2">
         <SeedUnconfirmedNote
           projectId={projectId}
@@ -787,13 +820,17 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
                 {o.tasks_with_duration_count} of {o.total_tasks} tasks have durations
               </p>
             )}
-            <p className="text-xs text-p1-text-2">
-              Run the forecast from the{' '}
-              <Link className="text-p1-brand underline" to={`${base}/schedule`}>
-                schedule
-              </Link>
-              .
-            </p>
+            {canRun ? (
+              <p className="text-xs text-p1-text-2">
+                Run the forecast from the{' '}
+                <Link className="text-p1-brand underline" to={`${base}/forecast`}>
+                  Forecast page
+                </Link>
+                .
+              </p>
+            ) : (
+              <p className="text-xs text-p1-text-2">{MC_RUN_ROLE_NOTE}</p>
+            )}
           </div>
         )}
 
@@ -823,6 +860,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
             <>
               {tiles}
               {cost && <CostVariance projectId={projectId} cost={cost} ratesStated={!!mc?.p80} />}
+              <AttentionList projectId={projectId} />
               {o.next_milestone && (
                 <section aria-labelledby="ov2-ms-h" className="flex flex-col gap-2">
                   <SectionHeading id="ov2-ms-h">Milestones</SectionHeading>
@@ -895,6 +933,9 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           }
           liveRows={liveSnapshotRows(mc ?? undefined)}
         />
+
+        {/* Import provenance (#799); renders nothing for a project with no imports. */}
+        <ImportProvenanceSection projectId={projectId} />
       </div>
     </PageFrame>
   );

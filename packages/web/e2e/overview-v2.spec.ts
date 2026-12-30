@@ -243,7 +243,14 @@ async function open(
     cost = COST,
     role = 300,
     blocked = 0,
-  }: { baseline?: boolean; cost?: object; role?: number; blocked?: number } = {},
+    draft = false,
+  }: {
+    baseline?: boolean;
+    cost?: object;
+    role?: number;
+    blocked?: number;
+    draft?: boolean;
+  } = {},
 ) {
   await setupAuth(page);
   await setupCatchAll(page);
@@ -260,10 +267,44 @@ async function open(
   await page.route('**/api/v1/programs/', (r) =>
     r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
   );
+  let lifecycle = draft ? 'draft' : 'active';
+  await page.route(`**/api/v1/projects/${PID}/commit/`, async (r) => {
+    lifecycle = 'active';
+    await r.fulfill(
+      json({
+        baseline_id: BASELINE_ID,
+        baseline_name: 'Baseline v1',
+        task_count: 20,
+        assigned_resource_count: 3,
+      }),
+    );
+  });
+  await page.route(`**/api/v1/projects/${PID}/attention/`, (r) =>
+    r.fulfill(
+      json({
+        items: [
+          {
+            severity: 'critical',
+            type: 'critical_task_late',
+            task_id: 't9',
+            task_name: 'Pour foundation',
+            assignee_name: null,
+            date: '2026-06-20',
+            detail: '3 days late',
+            link_target: null,
+          },
+        ],
+      }),
+    ),
+  );
+  await page.route(`**/api/v1/projects/${PID}/imports/**`, (r) =>
+    r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
   // The shell's project detail read: without it the shell swaps the page for "project unavailable".
   await page.route(`**/api/v1/projects/${PID}/`, (r) =>
     r.fulfill(
       json({
+        lifecycle,
         id: PID,
         name: 'Overview V2 Project',
         description: '',
@@ -514,8 +555,29 @@ test.describe('shell v2 project overview', () => {
 
   test('empty state when there is no forecast', async ({ page }) => {
     await open(page, 'none');
-    await expect(page.getByTestId('overview2-empty')).toContainText('No forecast yet');
+    const empty = page.getByTestId('overview2-empty');
+    await expect(empty).toContainText('No forecast yet');
+    // The Schedule has no Run button here; the Forecast page does (#4758).
+    await expect(empty.getByRole('link', { name: 'Forecast page' })).toHaveAttribute(
+      'href',
+      `/projects/${PID}/forecast`,
+    );
     await expect(page.getByTestId('overview2-tiles')).toBeVisible();
+  });
+
+  test('a draft states itself and is committed from the Overview (#4758)', async ({ page }) => {
+    await open(page, 'ready', { draft: true });
+    await expect(page.getByTestId('overview2-draft')).toContainText('A draft is held out of');
+    await expect(
+      page.getByRole('list', { name: 'Items needing attention' }).getByRole('link', {
+        name: 'Pour foundation: 3 days late. View task.',
+      }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Commit plan' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Commit this plan?' });
+    await dialog.getByRole('button', { name: 'Commit plan' }).click();
+    await expect(page.getByTestId('overview2-draft')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Update status' })).toBeFocused();
   });
 
   test('error state keeps the tiles', async ({ page }) => {

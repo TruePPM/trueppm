@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { useSchedulerStore } from '@/stores/schedulerStore';
@@ -41,7 +41,13 @@ const h = vi.hoisted(() => ({
   role: 300 as number | null,
   methodology: 'HYBRID' as string,
   demo: false,
-  stats: undefined as { blockedCount?: number } | undefined,
+  stats: undefined as Record<string, unknown> | undefined,
+  project: {} as Record<string, unknown>,
+  attention: [] as unknown[],
+  imports: [] as unknown[],
+  posts: [] as string[],
+  onPost: undefined as undefined | (() => void),
+  canRun: true,
   me: { workspace_role: 300 } as Record<string, unknown>,
 }));
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -60,10 +66,13 @@ vi.mock('@/features/blocker/BlockedRollupPanel', () => ({
     <div data-testid="blocked-list">{`${projectId} ${listOnly ? 'list-only' : 'panel'}`}</div>
   ),
 }));
-vi.mock('@/hooks/useCanRunMonteCarlo', () => ({ useCanRunMonteCarlo: () => true }));
+vi.mock('@/hooks/useCanRunMonteCarlo', () => ({
+  useCanRunMonteCarlo: () => h.canRun,
+  MC_RUN_ROLE_NOTE: 'Only Schedulers and above can update the shared forecast.',
+}));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
-    data: { effective_methodology: h.methodology, is_archived: h.archived },
+    data: { effective_methodology: h.methodology, is_archived: h.archived, ...h.project },
   }),
 }));
 vi.mock('@/features/project/BaselineDriftSummary', () => ({
@@ -88,6 +97,12 @@ vi.mock('@/api/client', () => ({
     get: (url: string) => {
       h.urls.push(url);
       if (url.endsWith('/cost/') && h.costError) return Promise.reject(h.costError);
+      if (url.endsWith('/attention/')) return Promise.resolve({ data: { items: h.attention } });
+      if (url.endsWith('/imports/')) {
+        return Promise.resolve({
+          data: { count: h.imports.length, next: null, previous: null, results: h.imports },
+        });
+      }
       return Promise.resolve({
         data: url.includes('/changelog/')
           ? h.changelog
@@ -98,6 +113,13 @@ vi.mock('@/api/client', () => ({
               : url.includes('/driving-chain/')
                 ? h.chain
                 : h.overview,
+      });
+    },
+    post: (url: string) => {
+      h.posts.push(url);
+      h.onPost?.();
+      return Promise.resolve({
+        data: { baseline_name: 'Baseline v1', task_count: 12, assigned_resource_count: 3 },
       });
     },
   },
@@ -196,7 +218,17 @@ beforeEach(() => {
   h.methodology = 'HYBRID';
   h.demo = false;
   h.stats = undefined;
+  h.project = {};
+  h.attention = [];
+  h.imports = [];
+  h.posts = [];
+  h.onPost = undefined;
+  h.canRun = true;
 });
+
+function LocationProbe() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -204,6 +236,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <ProjectOverview2 projectId="p1" />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -954,7 +987,10 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     renderPage();
     const line = await screen.findByTestId('not-computable');
     expect(line).toHaveTextContent('P80 cost can’t be computed: no forecast has recorded a cost');
-    expect(within(line).getByRole('link')).toHaveAttribute('href', '/projects/p1/schedule');
+    expect(within(line).getByRole('link', { name: 'Run the forecast' })).toHaveAttribute(
+      'href',
+      '/projects/p1/forecast',
+    );
     // Rates were missing at the run, not now: naming people to rate would be wrong.
     expect(leadCostGap({ ...PRICED, p80_cost: { ...noRun, reason: 'missing_rates' } })).toBe(
       'rates_added_since',
@@ -979,5 +1015,173 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     await screen.findByTestId('overview2-tiles');
     expect(screen.queryByTestId('baseline-drift-summary')).not.toBeInTheDocument();
     expect(screen.queryByText('Critical tasks')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectOverview2 plan state and reported health (#4758)', () => {
+  const REPORTED = {
+    bandBasis: 'commitment',
+    healthBand: 'at_risk',
+    engineBand: 'on_track',
+    healthBandSource: 'reported',
+    healthReason: null,
+    healthReportNote: 'Steel delivery slipped a week.',
+    healthReportedAt: null,
+    derivation: {
+      p80: '2026-12-07',
+      commitment_date: '2026-12-05',
+      delta: 2,
+      commitment_source: 'project_target',
+    },
+  };
+
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = OVERVIEW;
+    h.history = undefined;
+  });
+
+  it('states a draft, what it is held out of, and commits it', async () => {
+    h.project = { lifecycle: 'draft' };
+    // The refetch after a commit reports the project as committed.
+    h.onPost = () => {
+      h.project = { lifecycle: 'active' };
+    };
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByTestId('overview2-draft')).toHaveTextContent(
+      /A draft is held out of program rollup/,
+    );
+    await user.click(screen.getByRole('button', { name: 'Commit plan' }));
+    const dialog = screen.getByRole('dialog', { name: 'Commit this plan?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Commit plan' }));
+    expect(h.posts).toContain('/projects/p1/commit/');
+    // The trigger unmounts with the draft state, so focus moves to the surviving action.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Update status' })).toHaveFocus(),
+    );
+    expect(screen.queryByTestId('overview2-draft')).not.toBeInTheDocument();
+  });
+
+  it('shows the draft state below Admin without offering Commit', async () => {
+    h.project = { lifecycle: 'draft' };
+    h.role = 100;
+    renderPage();
+    expect(await screen.findByTestId('overview2-draft')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Commit plan' })).not.toBeInTheDocument();
+  });
+
+  it('offers neither on a committed project', async () => {
+    h.project = { lifecycle: 'active' };
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    expect(screen.queryByTestId('overview2-draft')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Commit plan' })).not.toBeInTheDocument();
+  });
+
+  it('reads the report beside the engine and opens the commitment editor', async () => {
+    h.project = { health: 'AT_RISK', health_report_note: 'Steel delivery slipped a week.' };
+    h.stats = REPORTED;
+    const user = userEvent.setup();
+    renderPage();
+    const evidence = await screen.findByTestId('health-evidence');
+    expect(evidence).toHaveTextContent('PM reports At risk · engine says On track');
+    expect(evidence).toHaveTextContent('Note: Steel delivery slipped a week.');
+    await user.click(within(evidence).getByRole('button', { name: 'Change commitment' }));
+    expect(screen.getByTestId('search')).toHaveTextContent('?commitment=1');
+  });
+
+  it('says why there is no band and offers to set the commitment', async () => {
+    h.stats = {
+      bandBasis: 'none',
+      engineBand: 'not_computable',
+      healthReason: 'no_commitment',
+    };
+    renderPage();
+    const evidence = await screen.findByTestId('health-evidence');
+    expect(evidence).toHaveTextContent('No commitment date to measure against.');
+    expect(within(evidence).getByRole('button', { name: 'Set commitment' })).toBeInTheDocument();
+  });
+
+  it('writes the report from the status editor', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Update status' }));
+    const dialog = screen.getByRole('dialog', { name: 'Update project status' });
+    expect(within(dialog).getByRole('button', { name: 'Save status' })).toBeInTheDocument();
+  });
+});
+
+describe('ProjectOverview2 attention, imports and forecast links (#4758)', () => {
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = OVERVIEW;
+    h.history = undefined;
+  });
+
+  it('names the items that need attention and links each to its task', async () => {
+    h.attention = [
+      {
+        severity: 'critical',
+        type: 'critical_task_late',
+        task_id: 't9',
+        task_name: 'Pour foundation',
+        assignee_name: null,
+        date: '2026-11-18',
+        detail: '3 days late',
+        link_target: null,
+      },
+    ];
+    renderPage();
+    const list = await screen.findByRole('list', { name: 'Items needing attention' });
+    expect(
+      within(list).getByRole('link', { name: 'Pour foundation: 3 days late. View task.' }),
+    ).toHaveAttribute('href', '/projects/p1/tasks/t9');
+  });
+
+  it('says so when nothing needs attention', async () => {
+    renderPage();
+    expect(await screen.findByText('No items need attention right now.')).toBeInTheDocument();
+  });
+
+  it('keeps the import history, and renders nothing for a project with none', async () => {
+    const { unmount } = renderPage();
+    await screen.findByText('No items need attention right now.');
+    expect(screen.queryByRole('region', { name: 'Project history' })).not.toBeInTheDocument();
+    unmount();
+    h.imports = [
+      {
+        id: 'i1',
+        filename: 'plan.xml',
+        status: 'done',
+        creates_project: true,
+        requested_at: '2026-11-01T00:00:00Z',
+        initiated_by_username: 'dana',
+        task_count: 40,
+        warnings: [],
+      },
+    ];
+    renderPage();
+    const history = await screen.findByRole('region', { name: 'Project history' });
+    expect(history).toHaveTextContent('plan.xml');
+  });
+
+  it('sends a reader with no forecast to the Forecast page', async () => {
+    h.mc = { data: undefined, isLoading: false, error: null };
+    renderPage();
+    const empty = await screen.findByTestId('overview2-empty');
+    expect(within(empty).getByRole('link', { name: 'Forecast page' })).toHaveAttribute(
+      'href',
+      '/projects/p1/forecast',
+    );
+  });
+
+  it('tells a reader who cannot run one why, with no link', async () => {
+    h.mc = { data: undefined, isLoading: false, error: null };
+    h.canRun = false;
+    renderPage();
+    const empty = await screen.findByTestId('overview2-empty');
+    expect(empty).toHaveTextContent('Only Schedulers and above can update the shared forecast.');
+    expect(within(empty).queryByRole('link')).not.toBeInTheDocument();
   });
 });

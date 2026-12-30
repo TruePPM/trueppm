@@ -1,0 +1,1 @@
+The redesigned project Overview will carry what the current one does: a **Draft** mark on every view with **Commit plan**, the reported health and its note beside what the schedule says, **Set** or **Change commitment**, the list of items needing attention, and the import history. Links that run a forecast now open the Forecast page.
