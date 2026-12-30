@@ -534,6 +534,8 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
   });
 
   test('Sidebar surfaces a "due today" badge when due_today_count > 0', async ({ page }) => {
+    // Only the previous layout has the "due today" badge on My Work (#5638).
+    await pinShellV1(page);
     // Shared 404 catch-all (issue 1513/1572): unmocked endpoints 404 loudly
     // instead of being masked by a permissive 200-list body (the #1190 flake
     // class). Registered first — last-registered-wins lets setupWithTasks'
@@ -628,7 +630,10 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: /^name/i })).toBeVisible();
     // The three peer ways in, same row — Blank selected by default from this CTA.
-    await expect(dialog.getByRole('radio', { name: /^blank/i })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.getByRole('radio', { name: /^blank/i })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   test('empty state — loading the demo lands the contributor on a board (#1054)', async ({

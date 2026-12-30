@@ -1,1 +1,1 @@
-The redesigned shell's account menu will have a **Timesheet** entry, so the weekly grid is reachable from any screen without typing its address. The entry is left out when the workspace has the time and cost area off.
+The redesigned shell's account menu has a **Timesheet** entry, so the weekly grid is reachable from any screen without typing its address. The entry is left out when the workspace has the time and cost area off.

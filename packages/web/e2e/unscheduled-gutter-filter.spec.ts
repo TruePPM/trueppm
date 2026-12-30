@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * The `⚠ no committed start` chip on started work with no dates (#317, #2313, #5355).
@@ -294,6 +295,8 @@ test.describe('No-committed-start chip (#317)', () => {
   test('IN_PROGRESS task with no dates renders the missing-dates chip in the task list', async ({
     page,
   }) => {
+    // Only the previous layout has the "no committed start" chip (#5638).
+    await pinShellV1(page);
     await gotoSchedule(page);
     // Chip lives on the task list row, not in the unscheduled gutter region.
     const chip = page
@@ -303,6 +306,8 @@ test.describe('No-committed-start chip (#317)', () => {
   });
 
   test('the flagged row keeps its name readable beside the badges (#5355)', async ({ page }) => {
+    // Only the previous layout has the "no committed start" chip (#5638).
+    await pinShellV1(page);
     await gotoSchedule(page);
     const row = page.getByRole('row').filter({ hasText: 'In Progress No Dates' });
     // `toBeVisible` passes on a clipped element, so assert it is really on screen.
@@ -384,6 +389,8 @@ test.describe('No-committed-start chip — point-of-fix popover (#2313)', () => 
   test('chip opens a remediation popover and Set committed start PATCHes planned_start', async ({
     page,
   }) => {
+    // Only the previous layout has the "no committed start" chip (#5638).
+    await pinShellV1(page);
     await gotoSchedule(page);
     const chip = page.getByTestId('missing-dates-chip').first();
     await expect(chip).toBeVisible();
@@ -406,6 +413,8 @@ test.describe('No-committed-start chip — point-of-fix popover (#2313)', () => 
   test('popover deep-links to the docs section explaining how dates work (#2484)', async ({
     page,
   }) => {
+    // Only the previous layout has the "no committed start" chip (#5638).
+    await pinShellV1(page);
     await gotoSchedule(page);
     const chip = page.getByTestId('missing-dates-chip').first();
     await chip.click();
@@ -429,6 +438,8 @@ test.describe('No-committed-start chip — point-of-fix popover (#2313)', () => 
   });
 
   test('Escape closes the popover and returns focus to the chip', async ({ page }) => {
+    // Only the previous layout has the "no committed start" chip (#5638).
+    await pinShellV1(page);
     await gotoSchedule(page);
     const chip = page.getByTestId('missing-dates-chip').first();
     await chip.click();

@@ -1,0 +1,1 @@
+On the redesigned layout, Escape cancels a row drag even when a tooltip is open, Add milestone names its keyboard shortcut, the "Explore a demo project" button keeps focus while the demo loads, and the notice for a card added outside the sprint goes away once it stops being true. Links in Connected accounts are underlined.

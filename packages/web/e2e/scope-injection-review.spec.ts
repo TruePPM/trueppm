@@ -234,6 +234,8 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
   test('non-facet Member taps the pending chip → self-explanatory disclosure, no accept/reject (#1472)', async ({
     page,
   }) => {
+    // Only the previous layout has the pending-acceptance explanation (#5638).
+    await pinShellV1(page);
     await setupRoutes(page);
     // Re-cast the viewer as a plain Member (100): the banner Review affordance
     // is gated off for her (useCanManageScope), so the pending chip is her only
@@ -246,22 +248,17 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
       }),
     );
 
-    await mockScopeChanges(page, [PENDING_EVENT]);
     await page.goto(BASE_URL);
 
-    // A Member starts on "Mine"; the injected task is unassigned, so clear it to reveal it.
-    // At this width the chip itself is folded into "+1 more", so clear through the toolbar.
-    await page.getByRole('button', { name: 'Clear all' }).click();
-    await expect(page.getByText('Urgent hotfix').first()).toBeVisible();
+    // The board opens on the "My tasks" filter; the injected task is unassigned,
+    // so turn the filter off to reveal it.
+    const myTasks = page.getByRole('button', { name: 'My tasks' });
+    await expect(myTasks).toHaveAttribute('aria-pressed', 'true');
+    await myTasks.click();
 
-    // No decide control for a Member on the sprint card.
-    await page.getByRole('button', { name: /\+1\s*pending/ }).click();
-    const sprintCard = page.getByRole('dialog', { name: 'Iteration 14 details' });
-    await expect(
-      sprintCard.getByRole('listitem').filter({ hasText: 'Urgent hotfix' }),
-    ).toBeVisible();
-    await expect(sprintCard.getByRole('button', { name: /^(Accept|Reject) / })).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    // The card renders and the Review affordance is gated off for a Member.
+    await expect(page.getByText('Urgent hotfix').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Review \(/ })).toHaveCount(0);
 
     // The pending chip is now an interactive disclosure trigger.
     const chip = page.getByRole('button', { name: /Pending acceptance\. What does this mean\?/ });
@@ -337,9 +334,11 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     });
   }
 
-  test('the sprint card lists a recorded removal and a reverted removal (#5282)', async ({
+  test('scope-change drawer lists a recorded removal and a reverted removal (#5282)', async ({
     page,
   }) => {
+    // Only the previous layout has reverted removals on the sprint card (#5638).
+    await pinShellV1(page);
     await setupRoutes(page);
     await page.route('**/api/v1/sprints/sp-active/scope-changes/', (route) =>
       route.fulfill({
@@ -392,17 +391,20 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     );
 
     await page.goto(BASE_URL);
-    await page.getByRole('button', { name: /1\s*removed/ }).click();
+    await page
+      .getByRole('button', { name: /added mid-/ })
+      .first()
+      .click();
 
-    const card = page.getByRole('dialog', { name: 'Iteration 14 details' });
-    await expect(card).toBeVisible();
-    const removed = card.getByRole('listitem').filter({ hasText: 'Retired report' });
+    const drawer = page.getByRole('dialog', { name: /Scope changes/ });
+    await expect(drawer).toBeVisible();
+    const removed = drawer.getByRole('listitem').filter({ hasText: 'Retired report' });
     await expect(removed).toContainText('Removed');
-    await expect(removed).toContainText('5 pts');
-    const reverted = card.getByRole('listitem').filter({ hasText: 'Deleted by mistake' });
+    await expect(removed.getByLabel('removed 5 points')).toBeVisible();
+    const reverted = drawer.getByRole('listitem').filter({ hasText: 'Deleted by mistake' });
     await expect(reverted).toContainText('Reverted');
-    // A reverted row carries no points: it counts toward neither side.
-    await expect(reverted).not.toContainText('pts');
+    // A reverted row carries no signed points: it counts toward neither side.
+    await expect(reverted.getByLabel(/points$/)).toHaveCount(0);
   });
 
   test('the sprint card tells an admin override from a team decision', async ({ page }) => {

@@ -246,7 +246,7 @@ test.describe('Schedule — the dependency band is not the task-content band (#3
     // The task-content apparatus really is absent for this reader — which is
     // what makes the assertion below meaningful rather than a re-test of #3034.
     await expect(page.getByText('Foundation').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Add task/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Add item/ })).toHaveCount(0);
 
     const foundation = await barRect(page, 'Foundation');
     const framing = await barRect(page, 'Framing');
@@ -284,7 +284,7 @@ test.describe('Schedule — the dependency band is not the task-content band (#3
     // Gate on a "page rendered" signal before asserting absence (#1190) — and
     // this one doubles as the proof the reader IS an author of task content, so
     // a false pass cannot come from the page having refused them outright.
-    await expect(page.getByRole('button', { name: /^Add task/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Add item/ })).toBeVisible();
 
     // No standing instruction to drag the ◌ handle anywhere on the page: the
     // engine declines to paint it, so saying so would send this reader hunting

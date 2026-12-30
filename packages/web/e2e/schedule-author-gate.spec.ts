@@ -80,7 +80,7 @@ test.describe('Schedule authoring gate — can_author (#3034)', () => {
 
     // Nothing that would let this reader start authoring: no Add task button, and
     // no authoring row in the More menu. Read acts may stay.
-    await expect(page.getByRole('button', { name: /^Add task/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Add item/ })).toHaveCount(0);
     const menu = await openScheduleMore(page);
     await expect(menu.getByRole('menuitem', { name: /^Switch to .* mode$/ })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: 'Add milestone' })).toHaveCount(0);
@@ -102,7 +102,7 @@ test.describe('Schedule authoring gate — can_author (#3034)', () => {
 
     await page.goto(BASE_URL);
 
-    await expect(page.getByRole('button', { name: /^Add task/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Add item/ })).toBeVisible();
     await expectScheduleMode(page, 'author');
     await expect(page.getByTestId('schedule-view-only')).toHaveCount(0);
   });

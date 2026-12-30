@@ -944,6 +944,50 @@ describe('Board2Page', () => {
       h.create.mockResolvedValue({ id: 'New' });
     });
 
+    // Any state change re-reads the task list the mock now holds.
+    let nudges = 0;
+    const rerenderBoard = () => act(() => h.onDemoRefusal!(`nudge ${nudges++}`));
+
+    it('withdraws once the card turns out to be in the sprint after all', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      h.tasks = [...(h.tasks as Task[]), t({ id: 'New', sprintId: 's1' })];
+      rerenderBoard();
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('withdraws when the card is deleted', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      const before = h.tasks as Task[];
+      h.tasks = [...before, t({ id: 'New' })];
+      rerenderBoard();
+      expect(screen.getByTestId('added-outside')).toBeTruthy();
+      h.tasks = before;
+      rerenderBoard();
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('does not give a failed card back in another project', async () => {
+      let fail!: (e: Error) => void;
+      h.create.mockReturnValue(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+      const was = h.projectId;
+      renderWithRouter(<Board2Page />);
+      await add();
+      h.projectId = 'p2';
+      rerenderBoard();
+      await act(async () => {
+        fail(new Error('no'));
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('form', { name: 'Add card' })).toBeNull();
+      h.projectId = was;
+    });
+
     it('says it went outside the sprint, and Show all tasks lands on it', async () => {
       renderWithRouter(<Board2Page />);
       await add();

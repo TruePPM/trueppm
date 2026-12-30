@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { openWork, railNav } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Smoke tests — verify the app shell loads and key structural elements are present.
@@ -121,6 +122,8 @@ test('the Work page exposes the Programs section header', async ({ page }) => {
 });
 
 test('status bar shows build hash and omits the connection pill off-project', async ({ page }) => {
+  // Only the previous layout has the status bar with its build hash (#5638).
+  await pinShellV1(page);
   await page.goto('/');
   // StatusBar (#201) shows the build hash on every view. The connection pill
   // (#643) is gated on projectId — off a project there is no live channel, so

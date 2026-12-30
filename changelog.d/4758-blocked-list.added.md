@@ -1,1 +1,1 @@
-The redesigned project Overview will let you open the blocked tasks it counts: **View blocked tasks** lists them oldest first, each linking to the task. A blocked list that fails to load now says so instead of reading as empty.
+The redesigned project Overview lets you open the blocked tasks it counts: **View blocked tasks** lists them oldest first, each linking to the task. A blocked list that fails to load now says so instead of reading as empty.

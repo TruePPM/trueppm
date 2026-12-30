@@ -99,7 +99,7 @@ test.describe('Schedule Read mode and baselined Author (#3748)', () => {
   test('Read hides the create controls, and the way back is immediate', async ({ page }) => {
     await gotoSchedule(page, { status: 200, results: [] });
 
-    const addTask = page.getByRole('button', { name: /^Add task/ });
+    const addTask = page.getByRole('button', { name: /^Add item/ });
     await expect(addTask).toBeVisible();
 
     await toggleAuthorMode(page);

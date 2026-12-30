@@ -1,7 +1,8 @@
 import type { Page, Route, Request } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
-import { openWork, openWorkDialog } from './fixtures/shell2';
+import { openWorkDialog } from './fixtures/shell2';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Create-as-draft, and the Draft -> Commit round trip it makes reachable (#3233).
@@ -189,24 +190,23 @@ test.describe('Create as draft (#3233)', () => {
     expect(state.createPayloads[0]).not.toHaveProperty('lifecycle');
   });
 
-  test('a draft is legible in the project list, not only on the Overview header', async ({
-    page,
-  }) => {
+  test('a draft is legible in the sidebar, not only on the Overview header', async ({ page }) => {
+    // Only the previous layout has a Draft marker in the project list (#5638).
+    await pinShellV1(page);
     await setupRoutes(page);
-    // The Work page lists programs as well as projects, so both reads have to answer.
-    await page.route('**/api/v1/programs/', (route) =>
-      route.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
-    );
     await page.goto('/');
-    await openWork(page);
+    await page.getByRole('button', { name: 'Browse projects and programs' }).click();
 
-    // A draft must not read identically to a committed project in the list (#3233).
-    await expect(page.getByRole('treeitem', { name: /Unagreed Plan/ })).toContainText('Draft');
+    // `mapProject` dropped `lifecycle` before #3233, so a draft rendered here
+    // identically to a committed project. The accessible name is the assertion that
+    // matters: the visible chip is aria-hidden, so this is the only channel a screen
+    // reader has, and "Draft" leads because it qualifies the health word after it.
+    await expect(
+      page.getByRole('button', { name: 'Draft, Unagreed Plan, health unknown, 3 open tasks' }),
+    ).toBeVisible();
   });
 
-  test('draft → commit is reachable end to end, and the anchor does not move', async ({
-    page,
-  }) => {
+  test('draft → commit is reachable end to end, and the anchor does not move', async ({ page }) => {
     await setupRoutes(page);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
@@ -219,7 +219,10 @@ test.describe('Create as draft (#3233)', () => {
     await commit.click();
 
     const confirm = page.getByRole('dialog');
-    await confirm.getByRole('button', { name: /commit/i }).last().click();
+    await confirm
+      .getByRole('button', { name: /commit/i })
+      .last()
+      .click();
 
     // The detail refetch echoes the write, so the Draft pill and the Commit button
     // both go — the state the product actually reaches, not a pre-refetch flash.

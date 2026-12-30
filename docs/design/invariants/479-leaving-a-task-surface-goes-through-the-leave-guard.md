@@ -7,3 +7,5 @@
 **Why.** The task drawer and the full task page hold unsaved text (the staged scalar draft, an unsent comment or note). The drawer's guard covered close, swap and expand only, so the "View Decisions" toast closed the drawer and dropped that text with no prompt.
 
 **How to apply.** Wrap the navigation: `requestLeave(() => void navigate(path))`. A host that holds unsaved text registers with `useLeaveGuard({ dirty, onLeave })` and renders `UnsavedChangesDialog` while `guardOpen`. A callback prop is not enough: a toast outlives the row that raised it, so dirty state is read at click time.
+
+A switch between the two layouts asks the same guard, so it covers every form registered with it, not only a task.

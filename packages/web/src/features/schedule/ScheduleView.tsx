@@ -5323,6 +5323,7 @@ export function ScheduleView() {
         ? [
             {
               label: 'Add milestone',
+              shortcut: 'Meta+M',
               onSelect: handleAddMilestone,
               disabled: createTaskMut.isPending,
             },

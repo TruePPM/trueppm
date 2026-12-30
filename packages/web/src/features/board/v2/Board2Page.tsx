@@ -800,6 +800,16 @@ export function Board2Page() {
     setAdding(null);
     setUnsaved(null);
   };
+  // The notice says the view does not show the card: withdraw it once that stops being true,
+  // because the card came into the sprint after all, or was deleted after the list held it.
+  const addedSeen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!addedOutside || addedOutside.sprintId !== selectedSprintId) return;
+    const listed = (tasks ?? []).some((t) => t.id === addedOutside.id);
+    if (listed) addedSeen.current = addedOutside.id;
+    const shown = committed.some((t) => t.id === addedOutside.id);
+    if (shown || (!listed && addedSeen.current === addedOutside.id)) setAddedOutside(null);
+  }, [addedOutside, selectedSprintId, tasks, committed]);
   const showAddedCard = (id: string) => {
     setSelectedSprintId(null);
     setAddedOutside(null);

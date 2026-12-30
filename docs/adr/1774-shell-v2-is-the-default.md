@@ -54,7 +54,7 @@ has: with the flag off, `/home` redirects to the landing path, `/work` to `/prog
 Overview. The switch itself is not a navigation, so no router leave-guard runs, yet the page
 remounts and would drop whatever is half typed. So the switch
 asks for itself: with an unsaved settings form open it refuses and says why, and whatever else
-holds unsent text (the task drawer, the task page) is asked first through `requestLeave`. A
+holds unsent text (any form registered with the leave guard, such as the task drawer or the task page) is asked first through `requestLeave`. A
 switch made in another tab applies only when this tab next loads, so it cannot redraw the page
 under someone who is typing.
 

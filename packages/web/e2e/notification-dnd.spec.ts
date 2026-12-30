@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { railNav } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Account-wide Do-Not-Disturb E2E (#1707, ADR-0292).
@@ -156,18 +157,36 @@ test.describe('Account-wide Do Not Disturb (#1707)', () => {
     await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
   });
 
-  test('the Inbox link reflects the muted state', async ({ page }) => {
+  test('the bell reflects the muted state', async ({ page }) => {
+    // Only the previous layout has a Do Not Disturb mark in the chrome (#5638).
+    await pinShellV1(page);
     const state: State = { dnd: false, patches: [], failPatch: false };
     await setup(page, state);
     await page.goto('/me/settings/notifications');
 
+    // Gate on the page having rendered before touching shell chrome.
     const dndSwitch = page.getByRole('switch', { name: 'Do Not Disturb' });
     await expect(dndSwitch).toBeVisible();
+    await expect(dndSwitch).toHaveAttribute('aria-checked', 'false');
+
+    // The bell starts in the plain (non-DND) state.
+    await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
+
     await dndSwitch.click();
+
+    // The setting is PATCHed with dnd_enabled: true.
+    await expect.poll(() => state.patches.length).toBeGreaterThan(0);
+    expect(state.patches[0]).toEqual({ dnd_enabled: true });
     await expect(dndSwitch).toHaveAttribute('aria-checked', 'true');
 
-    // The Inbox link advertises the real DND state (web-rule 240).
-    await expect(inboxLink(page)).toHaveAccessibleName(/Do Not Disturb on/);
+    // The TopBar bell now advertises the real DND state (web-rule 240).
+    await expect(page.getByRole('button', { name: /Do Not Disturb on/ })).toBeVisible();
+
+    // Toggling back off reverts both the switch and the bell.
+    await dndSwitch.click();
+    await expect.poll(() => state.patches.length).toBe(2);
+    expect(state.patches[1]).toEqual({ dnd_enabled: false });
+    await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
   });
 
   test('a failed PATCH rolls the switch back (optimistic)', async ({ page }) => {

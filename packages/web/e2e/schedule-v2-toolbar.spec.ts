@@ -231,7 +231,7 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     const bar = toolbar(page);
     await expect(bar).toHaveAttribute('data-testid', 'schedule-toolbar-v2');
     await expect(bar.getByRole('button', { name: 'Filter' })).toBeVisible();
-    await expect(bar.getByRole('button', { name: /Add task/ })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /Add item/ })).toBeVisible();
     await expect(
       bar.getByRole('button', { name: /^More schedule actions, \d+ items?$/ }),
     ).toBeVisible();
@@ -268,7 +268,7 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
       previous = s;
       // Primary controls never fold.
       await expect(toolbar(page).getByRole('button', { name: 'Filter' })).toBeVisible();
-      await expect(toolbar(page).getByRole('button', { name: /Add task/ })).toBeVisible();
+      await expect(toolbar(page).getByRole('button', { name: /Add item/ })).toBeVisible();
       // A demoted command appears in exactly one place: the overflow, counted in its name.
       const inBar = await toolbar(page).getByRole('button', { name: 'Baseline' }).count();
       const trigger = toolbar(page).getByRole('button', { name: /^More schedule actions/ });

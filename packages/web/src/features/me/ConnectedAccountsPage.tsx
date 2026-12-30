@@ -125,7 +125,7 @@ export function ConnectedAccountsPage() {
             stored encrypted and never returned to your browser.{' '}
             <a
               href={docsUrl('features/connected-accounts')}
-              className="text-brand-primary underline-offset-2 hover:underline"
+              className="text-brand-primary underline underline-offset-2"
             >
               Learn more
             </a>
@@ -156,7 +156,7 @@ export function ConnectedAccountsPage() {
         tokens) live under{' '}
         <a
           href="/settings/integrations"
-          className="text-brand-primary underline-offset-2 hover:underline"
+          className="text-brand-primary underline underline-offset-2"
         >
           Project → Settings → Integrations
         </a>

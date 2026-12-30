@@ -551,7 +551,7 @@ security and data-loss fixes only. To use it:
 
 - **From the app:** open your account menu and choose **Switch to previous layout**. The same
   menu offers **Switch to new layout** when you want to return. If a settings form has
-  unsaved changes, save or discard them first. If an open task holds text you have not sent,
+  unsaved changes, save or discard them first. If another form, such as an open task, holds text you have not sent,
   you are asked before it is dropped.
 - **From a link:** add `?ff=-shell_v2` to any TruePPM address. `?ff=shell_v2` returns you to
   the new layout.

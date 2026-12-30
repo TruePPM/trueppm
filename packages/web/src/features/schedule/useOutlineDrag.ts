@@ -110,37 +110,34 @@ export function useOutlineDrag({
     setSession(null);
   }, []);
 
-  const startDrag = useCallback(
-    (taskId: string, e: React.PointerEvent) => {
-      if (!latest.current.onMove) return;
-      // Left button / primary contact only — a right-click on the grip should
-      // still reach the row's context menu.
-      if (e.button !== 0) return;
-      e.stopPropagation();
+  const startDrag = useCallback((taskId: string, e: React.PointerEvent) => {
+    if (!latest.current.onMove) return;
+    // Left button / primary contact only — a right-click on the grip should
+    // still reach the row's context menu.
+    if (e.button !== 0) return;
+    e.stopPropagation();
 
-      const isCoarse = latest.current.coarse ?? prefersCoarsePointer();
-      const g = {
-        taskId,
-        startX: e.clientX,
-        startY: e.clientY,
-        active: false,
-        longPressTimer: null as ReturnType<typeof setTimeout> | null,
-      };
-      gesture.current = g;
-      setSession({ draggedId: taskId, intent: { kind: 'none' }, active: false });
+    const isCoarse = latest.current.coarse ?? prefersCoarsePointer();
+    const g = {
+      taskId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      longPressTimer: null as ReturnType<typeof setTimeout> | null,
+    };
+    gesture.current = g;
+    setSession({ draggedId: taskId, intent: { kind: 'none' }, active: false });
 
-      // Coarse pointer: a press that stays put lifts the row, so a swipe that
-      // starts on the grip still scrolls the list.
-      if (isCoarse) {
-        g.longPressTimer = setTimeout(() => {
-          if (gesture.current !== g) return;
-          g.active = true;
-          setSession({ draggedId: taskId, intent: { kind: 'none' }, active: true });
-        }, LONG_PRESS_MS);
-      }
-    },
-    [],
-  );
+    // Coarse pointer: a press that stays put lifts the row, so a swipe that
+    // starts on the grip still scrolls the list.
+    if (isCoarse) {
+      g.longPressTimer = setTimeout(() => {
+        if (gesture.current !== g) return;
+        g.active = true;
+        setSession({ draggedId: taskId, intent: { kind: 'none' }, active: true });
+      }, LONG_PRESS_MS);
+    }
+  }, []);
 
   // Keyed on "is a gesture live", NOT on `session` — the session object changes
   // on every pointermove, and re-attaching window listeners at that rate drops
@@ -218,12 +215,14 @@ export function useOutlineDrag({
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', endGesture);
-    window.addEventListener('keydown', onKeyDown);
+    // Capture, so an open tooltip (which stops Escape at the document) cannot take the key
+    // that cancels a drag in progress.
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', endGesture);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [dragging, endGesture]);
 

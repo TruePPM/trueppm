@@ -6,6 +6,7 @@
  * pointer (mobile web) the chip never appears — `confirm` behaves as `keep`.
  */
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupScheduleColumns } from './fixtures/shell2';
 
@@ -222,42 +223,46 @@ const CROWDED_TASKS = [
 ];
 
 test.describe('Schedule row names and controls at the default width (#5355)', () => {
-  test('the prompt, Open button and planned badge stay on screen beside the name', async ({
-    page,
-  }) => {
-    await setupAuth(page);
-    await setupScheduleColumns(page, ['dur', 'progress']);
-    await setupCatchAll(page);
-    await setupApiMocks(page, {
-      projects: [PROJECT_CONFIRM],
-      projectId: PROJECT_ID,
-      tasks: CROWDED_TASKS,
+  for (const v1 of [true, false]) {
+    test(`the prompt, Open button and planned badge stay on screen beside the name, ${v1 ? 'in the previous layout' : 'in shell v2'}`, async ({
+      page,
+    }) => {
+      if (v1) await pinShellV1(page);
+      await setupAuth(page);
+      await setupScheduleColumns(page, ['dur', 'progress']);
+      await setupCatchAll(page);
+      await setupApiMocks(page, {
+        projects: [PROJECT_CONFIRM],
+        projectId: PROJECT_ID,
+        tasks: CROWDED_TASKS,
+      });
+      await page.route('**/api/v1/tasks/c-leaf/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(CROWDED_TASKS[2]),
+        }),
+      );
+      await page.goto(BASE_URL);
+
+      const phase = page.getByRole('row').filter({ hasText: 'Data Migration' });
+      const leaf = page.getByRole('row').filter({ hasText: 'Positioning and pricing review' });
+      // Only the previous layout has the "no committed start" chip (#5638).
+      if (v1) await expect(leaf.getByTestId('missing-dates-chip')).toBeInViewport({ ratio: 0.9 });
+      await expect(phase.getByTestId('planned-badge')).toBeInViewport({ ratio: 0.9 });
+      await expectNameWidth(leaf, 40);
+      await expectNameWidth(phase, 30);
+
+      await leaf.locator('[aria-label*="Duration: 5 days"]').first().click();
+      const input = page.locator('[data-editing="true"] input');
+      await input.fill('10');
+      await input.press('Enter');
+
+      const dismiss = leaf.getByRole('button', { name: 'Keep current percent complete' });
+      await expect(dismiss).toBeInViewport({ ratio: 0.9 });
+      await expect(leaf.getByTestId('row-open-task')).toBeInViewport({ ratio: 0.9 });
     });
-    await page.route('**/api/v1/tasks/c-leaf/', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(CROWDED_TASKS[2]),
-      }),
-    );
-    await page.goto(BASE_URL);
-
-    const phase = page.getByRole('row').filter({ hasText: 'Data Migration' });
-    const leaf = page.getByRole('row').filter({ hasText: 'Positioning and pricing review' });
-    await expect(leaf.getByTestId('missing-dates-chip')).toBeInViewport({ ratio: 0.9 });
-    await expect(phase.getByTestId('planned-badge')).toBeInViewport({ ratio: 0.9 });
-    await expectNameWidth(leaf, 40);
-    await expectNameWidth(phase, 30);
-
-    await leaf.locator('[aria-label*="Duration: 5 days"]').first().click();
-    const input = page.locator('[data-editing="true"] input');
-    await input.fill('10');
-    await input.press('Enter');
-
-    const dismiss = leaf.getByRole('button', { name: 'Keep current percent complete' });
-    await expect(dismiss).toBeInViewport({ ratio: 0.9 });
-    await expect(leaf.getByTestId('row-open-task')).toBeInViewport({ ratio: 0.9 });
-  });
+  }
 });
 
 async function expectNameWidth(row: import('@playwright/test').Locator, min: number) {

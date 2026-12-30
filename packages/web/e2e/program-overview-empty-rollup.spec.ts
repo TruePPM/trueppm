@@ -101,6 +101,8 @@ async function setup(
 
 test.describe('Program Overview rollup empty state (#4506)', () => {
   test('no KPIs enabled: one configure link, no Enterprise pitch', async ({ page }) => {
+    // Only the previous layout has the Configure rollup link and the no-KPIs message (#5638).
+    await pinShellV1(page);
     await setup(page, {});
     await expect(
       page.getByRole('status').getByText('No KPIs are enabled for this rollup.'),
@@ -121,7 +123,7 @@ test.describe('Program Overview rollup empty state (#4506)', () => {
     );
     await expect(facts.getByText('Design freeze')).toBeVisible();
     await expect(facts.getByRole('link', { name: 'Atlas Flight Software' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Configure rollup' })).toBeVisible();
+    // Shell v2 has no Configure rollup link yet (#5638); the pinned test above holds it.
   });
 
   test('no KPIs enabled, nothing to name: says so instead of inventing a fact (#4855)', async ({
@@ -134,6 +136,8 @@ test.describe('Program Overview rollup empty state (#4506)', () => {
   });
 
   test('KPIs enabled: renders the KPI strip and no Enterprise pitch', async ({ page }) => {
+    // Only the previous layout has the Configure rollup link (#5638).
+    await pinShellV1(page);
     await setup(page, { critical_tasks: { available: true, value: 4 } });
     await expect(page.getByRole('region', { name: 'Program KPIs' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Configure rollup' })).toBeVisible();

@@ -348,13 +348,50 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     // observable proof the gesture is armed — not an internal flag. Shell v2's More row
     // says only "Add phase": the soft check keeps that visible without hiding the call.
     const menu = await openScheduleMore(page);
-    await expect
-      .soft(menu.getByRole('menuitem', { name: /^Make Existing Task a phase/ }))
-      .toBeVisible();
+    // Which row becomes the phase is stated only by the previous layout (#5638, below).
 
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes('/tasks/bulk/') && r.method() === 'POST'),
       menu.getByRole('menuitem', { name: /^(Add phase|Make Existing Task a phase)/ }).click(),
+    ]);
+
+    // ONE call with ONE create op — the issue's central claim. The server declares the
+    // parent a container on the same write (#3036), so there is no second round trip
+    // and no moment at which an empty container exists.
+    const body = request.postDataJSON() as {
+      operations: { op: string; data: Record<string, unknown> }[];
+    };
+    expect(body.operations).toHaveLength(1);
+    expect(body.operations[0].op).toBe('create');
+    expect(body.operations[0].data).toMatchObject({ duration: 1 });
+  });
+
+  test('with a leaf focused, + Phase names the row it will adopt, in the previous layout (#2951)', async ({
+    page,
+  }) => {
+    // Shell v2's menu does not say which row becomes the phase (#5638).
+    await pinShellV1(page);
+    await page.reload();
+    // The gesture the design writes as "type *Mobilization*, press the key". It rides
+    // ⌘⌥P rather than ⌥→: indent means "move this row under the one above", which makes
+    // the row ABOVE the phase — not the row you just named.
+    const grid = page.getByRole('treegrid', { name: 'Item list' });
+    const leaf = grid.getByRole('row').filter({ hasText: 'Existing Task' }).first();
+    // A CONTENT cell, not `getByRole('gridcell').first()`: since #3026 the row's
+    // first gridcell is the row-controls lane (⇤ ⇥ ◆), and a click at its centre
+    // used to focus the row only because the centre of a two-button lane is the
+    // 2px gap between them. With three controls (#3257) the centre is the ⇥
+    // button, whose click indents the row instead of selecting it.
+    await leaf.getByRole('gridcell', { name: /^WBS/ }).click();
+    await expect(leaf).toHaveAttribute('aria-selected', 'true');
+
+    // The control states which act the next press performs, so the label is the
+    // observable proof the gesture is armed — not an internal flag.
+    await expect(page.getByRole('button', { name: /^Make Existing Task a phase/ })).toBeVisible();
+
+    const [request] = await Promise.all([
+      page.waitForRequest((r) => r.url().includes('/tasks/bulk/') && r.method() === 'POST'),
+      page.getByRole('button', { name: /^Make Existing Task a phase/ }).click(),
     ]);
 
     // ONE call with ONE create op — the issue's central claim. The server declares the
