@@ -29,6 +29,8 @@ import { useThemeStore, type Theme } from '@/stores/themeStore';
 import { useCommandPaletteStore, type LogTimeTarget } from '@/stores/commandPaletteStore';
 import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
 import type { Methodology } from '@/types';
 import type { CommandItem, PinTarget } from './commandItems';
@@ -519,6 +521,25 @@ function buildLogTimeAction(
   ];
 }
 
+// ---- "Log time…" (shell v2) ------------------------------------------------
+/**
+ * The full quick-log form (any task, date, note). Shell v2 only: v1 has the top bar's
+ * Log time button, and v2's bar takes no further control (ADR-1298).
+ */
+function buildQuickLogAction(available: boolean, openQuickLog: () => void): CommandItem[] {
+  if (!available) return [];
+  return [
+    {
+      id: 'action:log-time',
+      label: 'Log time…',
+      group: 'action',
+      tag: 'Action',
+      keywords: 'log time hours minutes timesheet track any task date note quick log',
+      run: openQuickLog,
+    },
+  ];
+}
+
 // ---- Global actions --------------------------------------------------------
 function buildActions(
   theme: Theme,
@@ -602,6 +623,8 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   const setOpen = useCommandPaletteStore((s) => s.setOpen);
   const openTask = useTaskDrawerStore((s) => s.openTask);
   const startLogTime = useCommandPaletteStore((s) => s.setLogTimeTarget);
+  const openQuickLog = useCommandPaletteStore((s) => s.openQuickLog);
+  const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
 
   // Current project context (Tier 2). Undefined off a project route — every
   // Tier-2 hook below is no-op'd in that case, and while the palette is closed.
@@ -761,6 +784,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
       // Logging time is part of Time & cost; it swaps the palette body, not the route.
+      ...buildQuickLogAction(shellV2 && !isPathOff('/me/timesheet'), openQuickLog),
       ...buildLogTimeAction(
         lastTask,
         canEditTask(lastTaskRole) && !isPathOff('/me/timesheet'),
@@ -817,6 +841,8 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     setOpen,
     openTask,
     startLogTime,
+    openQuickLog,
+    shellV2,
     lastTask,
     lastTaskRole,
     tier2Id,

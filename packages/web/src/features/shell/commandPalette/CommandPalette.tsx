@@ -15,6 +15,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
+import { QuickLogTime } from '@/features/timeentry/QuickLogTime';
 import { filterCommandItems, type CommandItem } from './commandItems';
 import { promoteTopMatches } from './searchRanking';
 import { useCrossProjectViewItems } from './useCrossProjectViewItems';
@@ -432,6 +433,7 @@ export function CommandPalette() {
   const setOpen = useCommandPaletteStore((s) => s.setOpen);
   const logTimeTarget = useCommandPaletteStore((s) => s.logTimeTarget);
   const setLogTimeTarget = useCommandPaletteStore((s) => s.setLogTimeTarget);
+  const quickLog = useCommandPaletteStore((s) => s.quickLog);
   const online = useOnlineStatus();
 
   const [query, setQuery] = useState('');
@@ -523,7 +525,7 @@ export function CommandPalette() {
 
   // Returning from the inline log-time form remounts the search field; put the
   // caret back in it so keyboard users are not left on <body> (#1211).
-  const inLogTime = logTimeTarget !== null;
+  const inLogTime = logTimeTarget !== null || quickLog;
   useEffect(() => {
     if (open && !inLogTime) inputRef.current?.focus();
   }, [open, inLogTime]);
@@ -595,6 +597,10 @@ export function CommandPalette() {
             onBack={() => setLogTimeTarget(null)}
             onDone={() => setOpen(false)}
           />
+        ) : quickLog ? (
+          <div className="max-h-[70vh] overflow-y-auto p-4">
+            <QuickLogTime inline onDone={() => setOpen(false)} />
+          </div>
         ) : (
           <>
             {/* Search field — owns all keyboard interaction (focus lives here). */}

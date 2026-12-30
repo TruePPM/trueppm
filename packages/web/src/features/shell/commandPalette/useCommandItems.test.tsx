@@ -211,8 +211,9 @@ vi.mock('@/stores/shellStore', () => ({
 const setLogTimeTarget = vi.fn();
 vi.mock('@/stores/commandPaletteStore', () => ({
   useCommandPaletteStore: (sel: (s: unknown) => unknown) =>
-    sel({ setOpen: vi.fn(), setLogTimeTarget }),
+    sel({ setOpen: vi.fn(), setLogTimeTarget, openQuickLog }),
 }));
+const openQuickLog = vi.fn();
 // Role in the LAST task's project (#1211). A spy so the gate argument is assertable.
 let lastTaskRole: number | null = 100;
 const roleFor = vi.fn((_pid?: string) => ({ role: lastTaskRole }));
@@ -1073,5 +1074,20 @@ describe('useCommandItems — task search with Agile off (ADR-1460)', () => {
     row?.run();
     expect(navigate).toHaveBeenCalledWith('/projects/p2/schedule?task=t9');
     userRoleContext = undefined;
+  });
+});
+
+describe('"Log time…" (shell v2)', () => {
+  afterEach(() => localStorage.removeItem('trueppm.featureFlags'));
+
+  it('is offered only under shell v2, and opens the full quick-log form', () => {
+    localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: false }));
+    const off = renderHook(() => useCommandItems(true));
+    expect(off.result.current.find((i) => i.id === 'action:log-time')).toBeUndefined();
+    off.unmount();
+    localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
+    const { result } = renderHook(() => useCommandItems(true));
+    result.current.find((i) => i.id === 'action:log-time')?.run();
+    expect(openQuickLog).toHaveBeenCalled();
   });
 });

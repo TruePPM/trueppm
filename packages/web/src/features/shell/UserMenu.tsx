@@ -37,6 +37,8 @@ interface MenuContentProps {
   onOpenShortcuts: () => void;
   /** Opens the feedback dialog (#2392); absent when the operator disabled it. */
   onOpenFeedback?: () => void;
+  /** Shell v2's rail passes it: that shell has no top-bar Log time button. */
+  onLogTime?: () => void;
   onClose: () => void;
   /** true for mobile bottom sheet (52px row height); false for desktop (36px). */
   isMobile: boolean;
@@ -61,6 +63,7 @@ function MenuContent({
   onSignOut,
   onOpenShortcuts,
   onOpenFeedback,
+  onLogTime,
   onClose,
   isMobile,
   projectId,
@@ -241,6 +244,19 @@ function MenuContent({
           route other than `/home`. */}
       <GettingStartedMenuRow onClose={onClose} className={rowInteractive} />
 
+      {onLogTime && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onLogTime();
+          }}
+          className={`${rowInteractive} w-full text-left text-sm text-neutral-text-primary`}
+        >
+          Log time…
+        </button>
+      )}
+
       {/* Keyboard shortcuts row */}
       <button
         type="button"
@@ -361,7 +377,7 @@ function AvatarChip({
 // UserMenu — top-level exported component
 // ---------------------------------------------------------------------------
 
-export function UserMenu() {
+export function UserMenu({ onLogTime }: { onLogTime?: () => void } = {}) {
   const [isOpen, setIsOpen] = useState(false);
   // The keyboard-shortcuts modal is a single shell-level instance (#2058);
   // opening it just flips the shared store, so the modal survives this menu's
@@ -509,6 +525,13 @@ export function UserMenu() {
     onSignOut: handleSignOut,
     onOpenShortcuts: openShortcutsModal,
     onOpenFeedback: feedbackAvailable ? () => openFeedback(true) : undefined,
+    // Focus returns to the avatar first, so what this opens restores it there (WCAG 2.4.3).
+    onLogTime: onLogTime
+      ? () => {
+          buttonRef.current?.focus();
+          onLogTime();
+        }
+      : undefined,
     onClose: close,
     projectId,
     // Strict `!== false`: keep the row visible while the role signal loads and

@@ -11,6 +11,10 @@ week. Whichever you use, the same entry shows up in the others — stop a timer 
 appears in today's grid cell immediately; log time from the grid and it counts toward the same
 task total the timer would show.
 
+With the new layout, which 0.5 will make the default, the top bar will have no **Log time**
+button. The same quick-log form will open from **Log time…** in the **⌘K** palette or in your
+account menu, and a running timer's chip will sit beside the status pill.
+
 ## The running timer
 
 A **timer chip** appears in the TopBar's right cluster — but only while a timer is running; the
