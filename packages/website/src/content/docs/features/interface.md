@@ -551,9 +551,9 @@ An operator who builds the web app can start everyone on the previous layout wit
 
 Shell v2 separates two questions the previous layout answers in one place:
 
-- **Where am I** is the **global rail** on the left: Home, Inbox, Work, People,
-  and — when a program is in context — Agents, followed by your pins and your
-  account menu. The rail carries no view list, no health dots and no gear.
+- **Where am I** is the **global rail** on the left: Home, Inbox, Work, People
+  and Agents, followed by your pins and your account menu. The rail carries no
+  view list, no health dots and no gear.
 - **How am I looking at it** is the **context header** above a project or
   program: its name, its health band (shown once, here and nowhere else), the
   P80 finish with when it was computed, and a row of at most five tabs —

@@ -54,7 +54,7 @@ The board is your daily view. Four working columns, **To Do → In Progress → 
 ### Daily standup — walk the board
 
 :::note[Ships in 0.5]
-The redesigned board in 0.5 will not have the standup walkthrough. It is described here as it works in the current release.
+The redesigned board that 0.5 opens by default will not have the standup walkthrough. The previous layout's board keeps it, and you will be able to switch back to that layout from your account menu until 0.6. It is described here as it works in the current release.
 :::
 
 The active sprint board has a **Standup** button in the sprint panel header. It opens a focused walk-the-board mode that guides the team through each person one at a time, with three columns per teammate:
@@ -140,7 +140,7 @@ Your job is still just: run good sprints, protect the team, facilitate retrospec
 ## Evaluate it yourself (~10 minutes)
 
 :::note[Ships in 0.5]
-The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups. The **Standup** walkthrough is on the current release's board only; the 0.5 board will not have it.
+The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups. The redesigned board in 0.5 will not have the **Standup** walkthrough; it stays on the previous layout's board, which you will be able to switch back to from your account menu until 0.6.
 :::
 
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Platform Core** project for steps 3–6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.

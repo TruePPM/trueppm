@@ -60,8 +60,10 @@ yet can be pulled into a sprint first and estimated with poker (step 4).
 ## 5. Run the sprint
 
 1. Open the **Board** and move cards as work progresses.
-2. Click **Standup** in the sprint header to walk the board one person at a time
-   ([Daily standup](/features/daily-standup/)).
+2. To walk the board one person at a time, choose **Switch to previous layout** from
+   your account menu, then click **Standup** in the sprint header
+   ([Daily standup](/features/daily-standup/)). The redesigned board that 0.5 opens by
+   default will not have the walkthrough.
 3. **A mid-sprint scope change:** work added to an active sprint is marked as a scope
    change and can wait for acceptance. See [Sprints](/features/sprints/).
 

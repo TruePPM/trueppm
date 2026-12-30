@@ -159,7 +159,7 @@ before you start clicking:
   **People** shows for the Resource Manager role and above. A program's header is
   **Overview**, **Plan** (Schedule), **Deliver** (Backlog), **People** and **More**.
 - **The left rail** holds the places: Home, Inbox, **Work** (where you open a
-  program or project) and People, with your account menu at the bottom.
+  program or project), People and **Agents**, with your account menu at the bottom.
 - **The top bar** carries the `Program › Project` breadcrumb, sync status and ⌘K.
 - **⌘K** opens the command palette — the fastest way to jump to a view or find a
   task by name if a walkthrough step names something you cannot spot.
@@ -333,7 +333,7 @@ name if you would rather not read URLs.
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| App shell | any · any | Top bar, left rail and project header | A top bar with the `Program › Project` breadcrumb, sync status and ⌘K; a rail with Home, Inbox, Work and People; and the project's views as tabs in its header. **View switching lives in those tabs**, not in the rail |
+| App shell | any · any | Top bar, left rail and project header | A top bar with the `Program › Project` breadcrumb, sync status and ⌘K; a rail with Home, Inbox, Work, People and Agents; and the project's views as tabs in its header. **View switching lives in those tabs**, not in the rail |
 | Command palette | any · any | Press **⌘K** | Jump to backlog/board and search tasks inline |
 | Role-based landing | any · sign in as different roles | Post-login screen | Each role lands on the surface it lives on (a Viewer lands read-only) |
 
