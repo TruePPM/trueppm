@@ -609,27 +609,27 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Experimental in 0.4: enables the external-Sentinel topology. See the parent `sentinel` description.",
+              "description": "Experimental in 0.4, supported from 0.5: enables the external-Sentinel topology. See the parent `sentinel` description.",
               "type": "boolean"
             },
             "nodes": {
-              "description": "EXPERIMENTAL in 0.4: comma-separated host:port list of the Sentinel nodes. See the parent `sentinel` description.",
+              "description": "Experimental in 0.4, supported from 0.5: comma-separated host:port list of the Sentinel nodes. See the parent `sentinel` description.",
               "type": "string"
             },
             "masterName": {
-              "description": "EXPERIMENTAL in 0.4: the name the Sentinels monitor the primary under. See the parent `sentinel` description.",
+              "description": "Experimental in 0.4, supported from 0.5: the name the Sentinels monitor the primary under. See the parent `sentinel` description.",
               "type": "string"
             },
             "password": {
-              "description": "EXPERIMENTAL in 0.4: password for the Sentinel-managed data nodes (primary/replicas). See the parent `sentinel` description.",
+              "description": "Experimental in 0.4, supported from 0.5: password for the Sentinel-managed data nodes (primary/replicas). See the parent `sentinel` description.",
               "type": "string"
             },
             "sentinelPassword": {
-              "description": "EXPERIMENTAL in 0.4: password for the Sentinel nodes themselves. See the parent `sentinel` description.",
+              "description": "Experimental in 0.4, supported from 0.5: password for the Sentinel nodes themselves. See the parent `sentinel` description.",
               "type": "string"
             },
             "tls": {
-              "description": "EXPERIMENTAL in 0.4: use TLS to the Sentinel-managed data nodes. See the parent `sentinel` description.",
+              "description": "Experimental in 0.4, supported from 0.5: use TLS to the Sentinel-managed data nodes. See the parent `sentinel` description.",
               "type": "boolean"
             }
           }

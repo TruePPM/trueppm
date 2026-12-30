@@ -88,7 +88,8 @@ postgresql:
   #     the chart render an HA Cluster (3 instances, synchronous standby,
   #     automatic failover); drop env.DATABASE_URL and set
   #       mode: operator     # keep enabled: false
-  #     Not yet verified by a live failover drill in CI.
+  #     CI kills the primary on a kind cluster and checks that another instance
+  #     is promoted and /readyz recovers; it does not exercise barman or PITR.
   #   bundled — the single-node subchart (enabled: true). Dev and demo only;
   #     never production.
   enabled: false
@@ -98,8 +99,8 @@ valkey:
   # ADR-1532): set enabled: true, drop env.REDIS_URL below, and turn on
   #   replication:
   #     enabled: true    # 3 pods, each a data node plus a Sentinel
-  # Every TruePPM process then connects through the Sentinels. Not yet verified
-  # by a live failover drill in CI; see /administration/valkey-ha/.
+  # Every TruePPM process then connects through the Sentinels. CI kills the
+  # primary on a kind cluster and checks recovery; see /administration/valkey-ha/.
 
 env:
   # REQUIRED. The render FAILS with a named error if either is missing.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-29)
+Accepted (2026-12-30; proposed 2026-11-29)
 
 > **Implementation status (2026-12-02, #3404):** the topology, the values, the client
 > wiring, the NetworkPolicy and the kind failover drill for both the in-cluster
@@ -15,6 +15,12 @@ Proposed (2026-11-29)
 > criteria also name. Until it passes repeatedly inside the window, the replicated mode carries the same "not
 > verified against a live failover in CI" warning as external Sentinel. Move this ADR to
 > Accepted when the drill passes repeatedly inside its window.
+>
+> **Accepted (2026-12-30, #5253):** that condition is met. Both legs of
+> `helm:valkey-failover` passed inside the failover window on 30 consecutive `main`
+> pipelines (2026-12-25 to 2026-12-30), and the job now blocks. It still does not
+> reconnect a browser WebSocket or exercise event replay. The text above is kept as
+> written on 2026-12-02.
 
 ## Context
 

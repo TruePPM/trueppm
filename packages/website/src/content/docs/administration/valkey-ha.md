@@ -93,9 +93,9 @@ So the goal is reachable two ways: **no single Valkey process whose loss takes
 down real-time, async, and caching together** — via replication behind one
 endpoint that survives failover, or via Sentinel.
 
-**For a production deployment you can only rely on today, choose a replicated
-primary behind one stable endpoint.** That path is the one this project exercises;
-Sentinel is new and carries the caveat below.
+**For a production deployment on 0.4, rely on a replicated primary behind one
+stable endpoint.** Sentinel is experimental in that release and carries the
+caveat below.
 
 ## Configuring Sentinel
 

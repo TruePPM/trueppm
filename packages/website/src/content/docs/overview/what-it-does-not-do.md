@@ -401,7 +401,9 @@ on the roadmap.
   real HA you disable it and bring your own: a replicated primary behind one
   stable endpoint (`REDIS_URL`) is the path to rely on today. **Sentinel** is
   configurable via the `TRUEPPM_VALKEY_*` settings but shipped **experimental** in
-  0.4 — wired and unit-tested, not yet verified against a live quorum failover.
+  0.4. It will be supported from 0.5, where a CI drill kills the primary and
+  checks recovery; validate a failover on your own Sentinels before you depend
+  on it.
   **Cluster mode is not supported** — TruePPM uses four logical databases and a
   clustered endpoint exposes only one. See
   [Valkey HA](/administration/valkey-ha/).

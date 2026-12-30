@@ -514,8 +514,8 @@ valkey:
   # `valkey.sentinel` below.
   #
   # Supported HA topologies (ADR-0716): a replicated primary behind ONE stable
-  # endpoint (managed service, Service, or VIP), or Sentinel (EXPERIMENTAL in
-  # 0.4 — see the sentinel block below). Cluster mode is
+  # endpoint (managed service, Service, or VIP), or Sentinel (experimental in
+  # 0.4, supported from 0.5 — see the sentinel block below). Cluster mode is
   # NOT supported — a clustered endpoint exposes only database 0 and TruePPM
   # uses four (0 Celery, 1 Channels, 2 cache, 3 notification throttles).
   # See docs → Administration → Valkey High Availability
@@ -539,8 +539,9 @@ valkey:
   # it with no restart. Replication is asynchronous, so a write the old primary
   # acknowledged just before dying can be lost. Needs `enabled: true`, and is
   # mutually exclusive with the external `sentinel` block below. A kind failover
-  # drill (scripts/helm-valkey-failover-drill.sh) exists but has not yet passed
-  # within its failover window in CI (#5253); see /administration/valkey-ha/.
+  # drill (scripts/helm-valkey-failover-drill.sh, CI job helm:valkey-failover)
+  # kills the primary and holds recovery to a 90 s window; see
+  # /administration/valkey-ha/.
   replication:
     enabled: false
     replicas: 3          # data nodes AND Sentinels; 3 is the minimum
@@ -557,13 +558,12 @@ valkey:
     runAsGroup: 999
     fsGroup: 999
 
-  # External Valkey Sentinel (#2554, ADR-0716). EXPERIMENTAL in 0.4: the wiring
-  # is unit-tested (every consumer gets the right topology, database, and
-  # credentials) but has NOT been verified against a live Sentinel quorum
-  # performing a real failover — the bundled dev stack is single-node, so there
-  # is no end-to-end promotion test. Validate a full failover in staging before
-  # depending on it; prefer a replicated primary behind one stable endpoint if
-  # you need an already-proven path.
+  # External Valkey Sentinel (#2554, ADR-0716). Experimental in 0.4, supported
+  # from 0.5: the wiring is unit-tested (every consumer gets the right topology,
+  # database, and credentials), and the helm:valkey-failover CI drill kills the
+  # primary under this topology and holds recovery to its failover window. The
+  # drill runs against its own Sentinels, not yours, so validate a full failover
+  # in staging before depending on it.
   #
   # Only consulted when `valkey.enabled: false` — Sentinel replaces the bundled
   # pod, it does not front it. When `sentinel.enabled: true`, `env.REDIS_URL` is
