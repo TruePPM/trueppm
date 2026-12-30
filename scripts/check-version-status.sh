@@ -566,7 +566,9 @@ for m in re.finditer(r"\bbadge\s*:", src):
     owner = innermost(m.start())
     if owner is None:
         continue
-    ver = re.search(r"0\.[0-9]+(?:\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?)?", src[m.end() : m.end() + 200])
+    # The whole version-like token, so "0.5-beta.2" stays itself and disagrees with
+    # a page declaring 0.5 instead of being read as its prefix (#3229).
+    ver = re.search(r"0\.[0-9]+(?:[A-Za-z0-9.-]*[A-Za-z0-9-])?", src[m.end() : m.end() + 200])
     badges.setdefault(owner, ver.group(0) if ver else "?")
 
 for m in re.finditer(r"""\bslug\s*:\s*["'`]([^"'`]+)["'`]""", src):
@@ -1900,6 +1902,10 @@ Available today.'
 
   badge_case "badge-disagrees-with-declaration" expect-fail "$unshipped_page" \
     '{ slug: "getting-started/page", badge: { text: "0.4", variant: "caution" } }' || return 1
+
+  # A prerelease suffix on a bare declaration is a different target, not a match.
+  badge_case "badge-suffix-on-bare-declaration" expect-fail "$unshipped_page" \
+    '{ slug: "getting-started/page", badge: { text: "0.3-beta.2", variant: "caution" } }' || return 1
 
   badge_case "badged-page-declares-nothing" expect-fail "$plain_page" \
     '{ slug: "getting-started/page", badge: "0.3" }' || return 1
