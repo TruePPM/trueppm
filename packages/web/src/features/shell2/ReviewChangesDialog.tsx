@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button';
 import { FieldWriteActions } from '@/components/FieldWrite';
+import { PAGE_BUTTON } from '@/components/page2/classes';
 import { ModalDialog } from '@/components/page2/ModalDialog';
 import { useRetrySync, type PendingWrite } from '@/hooks/useSyncStatus';
 import { revertAllFieldWrites, useFieldWriteStore } from '@/stores/fieldWriteStore';
@@ -64,10 +65,15 @@ export function ReviewChangesDialog({ others, onClose }: ReviewChangesDialogProp
       footer={
         failed > 0 ? (
           <>
-            <Button variant="secondary" size="sm" onClick={revertAll}>
+            <Button variant="secondary" size="sm" className={PAGE_BUTTON} onClick={revertAll}>
               Revert all
             </Button>
-            <Button variant="primary" size="sm" onClick={() => void retryAll()}>
+            <Button
+              variant="primary"
+              size="sm"
+              className={PAGE_BUTTON}
+              onClick={() => void retryAll()}
+            >
               Retry all
             </Button>
           </>

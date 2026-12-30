@@ -21,7 +21,7 @@ const PLAN_LAYOUTS = new Set(['schedule', 'grid', 'calendar']);
 // not a placeholder (rule 122 scope): aria-disabled while the request is pending. Never
 // `disabled`, so the pressed button keeps focus (rule 486).
 const BTN =
-  'inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium text-p1-brand hover:bg-p1-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus aria-disabled:cursor-default aria-disabled:opacity-50';
+  'inline-flex h-9 items-center justify-center rounded-md px-3 [@media(pointer:coarse)]:h-11 max-md:h-11 text-sm font-medium text-p1-brand hover:bg-p1-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus aria-disabled:cursor-default aria-disabled:opacity-50';
 
 interface Props {
   projectId: string;
