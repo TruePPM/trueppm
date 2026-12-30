@@ -12,10 +12,11 @@ import { auditDialogsAfterEach } from '@/test/a11y';
 auditDialogsAfterEach();
 
 // Real ids are UUIDs, and the shared filter refuses anything else.
-const { KAY, ANA, LEGAL } = vi.hoisted(() => ({
+const { KAY, ANA, LEGAL, GONE } = vi.hoisted(() => ({
   KAY: '11111111-1111-4111-8111-111111111111',
   ANA: '22222222-2222-4222-8222-222222222222',
   LEGAL: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  GONE: '33333333-3333-4333-8333-333333333333',
 }));
 const h = vi.hoisted(() => ({
   tasks: [] as unknown[],
@@ -33,6 +34,8 @@ const h = vi.hoisted(() => ({
   offline: vi.fn(),
   sprintId: null as string | null,
   sprintClosed: false,
+  sprintStateUnknown: false,
+  sprintsRead: { isLoading: false, error: null as Error | null, empty: false },
   realScope: false,
   setSprint: vi.fn(),
   match: null as unknown,
@@ -161,9 +164,14 @@ vi.mock('../export/exportBoardPdf', () => ({
 vi.mock('@/hooks/useSprints', async (importOriginal) => {
   // One stable array, as the query cache returns it.
   const sprints = [{ id: 's1', name: 'Sprint 1', state: 'ACTIVE' }];
+  const none: typeof sprints = [];
   return {
     ...(await importOriginal<typeof import('@/hooks/useSprints')>()),
-    useSprints: () => ({ sprints, isLoading: false, error: null }),
+    useSprints: () => ({
+      sprints: h.sprintsRead.empty ? none : sprints,
+      isLoading: h.sprintsRead.isLoading,
+      error: h.sprintsRead.error,
+    }),
     useSprintScopeChanges: () => ({ data: undefined }),
   };
 });
@@ -179,7 +187,7 @@ vi.mock('../boardView/useBoardSprintScope', async (importOriginal) => {
     selectedSprintName: undefined,
     setSelectedSprintId: h.setSprint,
     sprintClosed: h.sprintClosed,
-    sprintStateUnknown: false,
+    sprintStateUnknown: h.sprintStateUnknown,
   });
   return {
     useBoardSprintScope: (...args: Parameters<typeof real.useBoardSprintScope>) =>
@@ -240,6 +248,8 @@ describe('Board2Page', () => {
     localStorage.clear();
     h.sprintId = null;
     h.sprintClosed = false;
+    h.sprintStateUnknown = false;
+    h.sprintsRead = { isLoading: false, error: null, empty: false };
     h.realScope = false;
     h.match = null;
     h.views = { views: [], board_prefs: {}, sprint_cards_seen: ['s1'] };
@@ -1341,6 +1351,23 @@ describe('Board2Page', () => {
     expect(screen.queryByText(/No tasks yet/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
     expect(h.setSprint).toHaveBeenCalledWith(null);
+  });
+
+  // The cards are scoped by the id in the link, so the cause is the same whether or not the
+  // sprint behind it can be named. Run through the real scope hook, not its stub.
+  it.each([
+    ['is still loading', { isLoading: true, error: null, empty: true }],
+    ['could not be read', { isLoading: false, error: new Error('500'), empty: true }],
+    ['no longer has it (deleted)', { isLoading: false, error: null, empty: false }],
+  ])('an empty sprint is still the cause when the sprint list %s', (_, read) => {
+    h.realScope = true;
+    h.sprintsRead = read;
+    seed([t({ id: 'Other sprint', sprintId: 's2' })]);
+    renderWithRouter(<Board2Page />, { initialEntries: [`/?sprint=${GONE}`] });
+    expect(screen.getByText(/The selected sprint has no cards yet/)).toBeTruthy();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+    expect(screen.getByText('Other sprint')).toBeTruthy();
   });
 
   it('a project with no cards is not blamed on the selected sprint', () => {

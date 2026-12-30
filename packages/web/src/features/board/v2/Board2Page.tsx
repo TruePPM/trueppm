@@ -1083,8 +1083,10 @@ export function Board2Page() {
   );
   // Blames the filter or the sprint scope only when there are cards it is hiding
   // (rule 495): `committed` is the scoped set, so "outside the sprint" reads all tasks.
+  // Keyed on the id, which is what the cards are scoped by: the sprint itself is unresolved
+  // while its list loads, after that read fails, and for a sprint since deleted.
   const sprintHidesCards =
-    selectedSprint !== null &&
+    selectedSprintId !== null &&
     groupIntoLanes(tasks ?? [], undefined, false)
       .flatMap((l) => l.tasks)
       .some((t) => t.status !== 'BACKLOG' && (group !== 'epic' || t.taskType !== 'epic'));
@@ -1098,7 +1100,10 @@ export function Board2Page() {
         <>
           {sprintHidesCards ? (
             <>
-              This {itl.lower} ({selectedSprint.name}) has no cards yet ·{' '}
+              {selectedSprint
+                ? `This ${itl.lower} (${selectedSprint.name})`
+                : `The selected ${itl.lower}`}{' '}
+              has no cards yet ·{' '}
               <button
                 type="button"
                 onClick={() => setSelectedSprintId(null)}
