@@ -65,7 +65,7 @@ export function MethodologyProvenanceLine({
         </>
       ) : (
         <>
-          Set to {label} on {date(provenance.setAt)}. Who changed it is visible to admins.
+          Set to {label} on {date(provenance.setAt)}. Who set it is visible to admins.
           {asSentence}
         </>
       );
@@ -73,7 +73,7 @@ export function MethodologyProvenanceLine({
     case 'never':
       sentence = (
         <>
-          {label} — never configured since this {scope} was created
+          {label}. No choice recorded since the {scope} was created
           {provenance.createdAt && <> on {date(provenance.createdAt)}</>}
           {continued}
         </>

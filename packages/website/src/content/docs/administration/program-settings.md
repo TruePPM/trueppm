@@ -22,7 +22,9 @@ Every program has a **Settings** area at `/programs/:programId/settings` — one
 scrolling page (ADR-0146) whose sections you can jump to from the settings nav:
 General, Projects, Access, External stakeholders, Rollup KPIs, Cadence, Working
 calendar, Risk policy, Attachments, Integrations, and Lifecycle (shown in the
-settings rail as **Archive / Close**).
+settings rail as **Archive / Close**). From 0.5 the nav will list General, Projects, Access
+and Working calendar first and fold the rest under
+[Advanced](/features/interface/#common-and-advanced-settings).
 
 Fields carrying jargon, a policy choice, or an inheritance cascade also carry a
 circled **ⓘ** contextual-help affordance that explains the setting and deep-links to
@@ -99,7 +101,7 @@ here affect every project in the program.
 | Estimation scale | The estimate scale (story points, hours, T-shirt…) projects inherit. Inherits the workspace default. |
 | Near-critical threshold *(ships in 0.5)* | How many working days of float or less make a task "near-critical" in the driving chain. Defaults to 10 at the workspace; a program can override it and its projects inherit. See [Near-critical threshold](/administration/project-settings/#near-critical-threshold). |
 | Story picker shows Ready stories only, by default *(shipped in 0.4)* | Whether the [sprint story picker](/features/sprint-backlog/#story-picker) starts filtered to Definition-of-Ready stories for this program's projects. Advisory only — never a commit-time block. Inherits the workspace default. |
-| Allow guests | Whether guests may be added to this program's projects. Inherits the workspace value — see [Sharing & Access](/administration/sharing-and-access/). |
+| Allow guests | Whether guests are meant to be added to this program's projects. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. Inherits the workspace value — see [Sharing & Access](/administration/sharing-and-access/). |
 | Public sharing | Whether read-only view links may be shared. Inherits the workspace value. |
 | Keep Monte Carlo run history | Whether the program retains past [Monte Carlo](/features/monte-carlo/) forecast runs. Inherits the workspace policy. |
 | Run history limit | How many forecast runs to keep before the oldest are pruned. |
@@ -187,7 +189,9 @@ closed program, where the bulk-edit controls do not.
 Hybrid and a project nobody ever configured are identical on the wire. The marker
 therefore answers *"does this differ from the value it would inherit?"* — which
 is the question a scan is actually asking — and cannot tell you whether anyone
-made a decision. There is no stored provenance for methodology today.
+made a decision. From 0.5 each program's and project's General or Methodology settings
+page will say [who set it](/features/methodology-preset/#who-set-it-and-when); the matrix
+marker will not.
 :::
 
 On a screen narrower than 768px the matrix becomes a read-only card list: the

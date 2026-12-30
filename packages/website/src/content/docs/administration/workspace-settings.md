@@ -102,6 +102,11 @@ The same affordance appears throughout the
 With the new shell turned on (`?ff=shell_v2`), settings keeps every page and every setting it has today and changes how they look and behave. The scope switch at the top of the settings navigation gains a **Personal** segment beside Workspace, Program and Project. Form rows keep a 240px label column with a hint and cap the control at 420px, and toggles write their state in words ("Enabled"). A **save bar** appears only while something is unsaved and names the sections that changed; **Cmd/Ctrl+S** saves, and leaving with unsaved changes asks first. In the current release these pages use the existing settings layout.
 :::
 
+:::note[Ships in 0.5]
+In either shell, the settings navigation will show a short **Common** list and fold the rest
+under **Advanced**. See [Common and Advanced settings](/features/interface/#common-and-advanced-settings).
+:::
+
 ## General (`/settings/general`)
 
 ### Fields
@@ -117,7 +122,7 @@ With the new shell turned on (`?ff=shell_v2`), settings keeps every page and eve
 | `work_week` | array of 7 booleans | Mon–Fri `true`, Sat–Sun `false` | Working-day flags, Monday through Sunday. **Stored and returned, but no scheduling path reads it.** Working days come from the project's effective [working calendar](/administration/working-calendars/), never from this field. See [Settings that are stored but not yet read](#settings-that-are-stored-but-not-yet-read). |
 | `default_project_view` | string | `"board"` | Intended as the view tab a project opens on (`"board"`, `"schedule"`, etc.). **Stored and returned, but nothing reads it** — and no *project* setting decides it either: opening a project follows the viewer's own [view focus](/features/view-focus/), and from 0.5 the view they last used there will come first. See [Settings that are stored but not yet read](#settings-that-are-stored-but-not-yet-read). |
 | `guest_count` | integer, read-only | — | How many members currently have `guest` status. Ships in 0.5: with the new shell on, the **Allow guests** switch will read "Enabled - N guests". |
-| `allow_guests` | boolean | `true` | Whether users with `guest` status may be added to projects. This is the **workspace default**; programs and projects inherit it and may override it per scope. See [Sharing & Access Inheritance](/administration/sharing-and-access/). |
+| `allow_guests` | boolean | `true` | Whether users with `guest` status are meant to be added to projects. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. This is the **workspace default**; programs and projects inherit it and may override it per scope. See [Sharing & Access Inheritance](/administration/sharing-and-access/). |
 | `public_sharing` | boolean | `false` | When `true`, designated read-only views may be shared via link so anyone with the link can view without signing in. This is the **workspace default**; programs and projects inherit it and may override it per scope. See [Sharing & Access Inheritance](/administration/sharing-and-access/). |
 | `public_sharing_override_policy` | string | `"suggest"` | Whether downstream scopes may override the workspace sharing values. `"suggest"` (default) lets programs/projects override; `"enforce"` makes the workspace value a hard ceiling. **`enforce` is an Enterprise capability — in the community edition it degrades to `suggest` (no lock).** |
 | `sprint_picker_ready_only_default` <br/>*(shipped in 0.4)* | boolean | `true` | Whether the [sprint story picker](/features/sprint-backlog/#story-picker) starts filtered to Definition-of-Ready stories. This is the **workspace default**; programs and projects inherit it and may override it per scope (Shape A: `null` override = inherit). Advisory only — the picker's own "Show all" toggle always reveals a not-ready story, and committing one is never blocked. There is no override policy / enforcement seam for this field. |
@@ -308,7 +313,7 @@ automatically an admin on any project.
 | Status | Meaning |
 |---|---|
 | `active` | Normal — the user can authenticate and access their projects. |
-| `guest` | External collaborator. Permitted only when `allow_guests` is enabled on the workspace. |
+| `guest` | External collaborator. The `allow_guests` setting records whether guests are meant to be added to projects, but no membership check reads it: turning it off does not stop a guest from being added. |
 | `deactivated` | The user's Django account is disabled (`is_active=false`) and they cannot authenticate. Deactivation does **not** delete the user or their data. |
 
 Deactivating a user sets `auth.User.is_active = false` atomically inside the same

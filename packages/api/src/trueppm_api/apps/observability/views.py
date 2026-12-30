@@ -19,7 +19,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 
-from trueppm_api.apps.access.permissions import IsWorkspaceOperator
+from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated, IsWorkspaceOperator
+from trueppm_api.apps.observability.diagnostics import SCHEMA, Leaf, Rows, build_bundle
 from trueppm_api.apps.observability.models import BeatHeartbeat, PurgeRun
 from trueppm_api.apps.observability.selectors import (
     get_readiness,
@@ -43,6 +44,7 @@ from trueppm_api.apps.observability.services import (
     start_purge_run,
 )
 from trueppm_api.apps.scheduling.models import FailedTask, FailedTaskStatus
+from trueppm_api.core.demo_read_only import DEMO_READ_ONLY_CODE
 from trueppm_api.core.schema_fields import open_object_field
 from trueppm_api.core.throttling import ReadyzRateThrottle
 
@@ -634,3 +636,65 @@ def telemetry_test_export(request: Request) -> Response:
     """
     result = run_telemetry_test_export()
     return Response(TelemetryTestExportResultSerializer(result).data)
+
+
+def _diagnostics_field(name: str, rule: Any) -> serializers.Field[Any, Any, Any, Any]:
+    """Declare one ``diagnostics.SCHEMA`` entry, so the OpenAPI shape is the allowlist."""
+    if isinstance(rule, Leaf):
+        kinds: dict[str, Any] = {
+            "integer": serializers.IntegerField,
+            "boolean": serializers.BooleanField,
+            "string": serializers.CharField,
+        }
+        leaf: serializers.Field[Any, Any, Any, Any] = kinds[rule.json_type](allow_null=True)
+        return leaf
+    fields = rule.fields if isinstance(rule, Rows) else rule
+    declared: serializers.Field[Any, Any, Any, Any] = inline_serializer(
+        name,
+        {
+            key: _diagnostics_field(f"{name}{key.title().replace('_', '')}", child)
+            for key, child in fields.items()
+        },
+        many=isinstance(rule, Rows),
+    )
+    return declared
+
+
+@extend_schema(
+    operation_id="diagnostics_bundle",
+    summary="Diagnostic bundle for a bug report",
+    description=(
+        "A document an operator can read, save and attach to a bug report by hand: "
+        "versions, migration heads, record counts, queue depths, telemetry export state, "
+        "recent error signatures (class, module and line only) and a fixed set of boolean "
+        "and integer settings. Built from an allowlist, so it carries no name, address, "
+        "URL, credential or work content. The request is answered from this instance's own "
+        "database and Valkey, and nothing is sent anywhere. A value that could not be read "
+        "is `null`. Requires a workspace operator (superuser) signed in to the app: every "
+        "API token is refused, and so is a read-only demo (`code: demo_read_only`)."
+    ),
+    responses={
+        200: _diagnostics_field("DiagnosticsBundle", SCHEMA),
+        403: OpenApiResponse(
+            description="Not a workspace operator, an API token, or a read-only demo."
+        ),
+    },
+    tags=["meta"],
+)
+@api_view(["GET"])
+@permission_classes([IsWorkspaceOperator, IsNotTokenAuthenticated])
+def diagnostics_bundle(_request: Request) -> Response:
+    """Return the allowlisted diagnostic bundle (#2398, ADR-1767).
+
+    The demo is refused here because its write fence passes every GET, and a deployment
+    with a published login must not serve instance internals whoever the account is.
+    """
+    if getattr(settings, "DEMO_READ_ONLY", False):
+        return Response(
+            {
+                "detail": "Diagnostics are not available on this read-only demo.",
+                "code": DEMO_READ_ONLY_CODE,
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return Response(build_bundle(), headers={"Cache-Control": "no-store"})

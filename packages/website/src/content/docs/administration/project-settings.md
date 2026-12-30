@@ -51,6 +51,11 @@ or workspace, which you can override per setting whenever you choose.
 With the new shell turned on (`?ff=shell_v2`), settings keeps every page and every setting it has today and changes how they look and behave. The scope switch at the top of the settings navigation gains a **Personal** segment beside Workspace, Program and Project. Form rows keep a 240px label column with a hint and cap the control at 420px, and toggles write their state in words ("Enabled"). A **save bar** appears only while something is unsaved and names the sections that changed; **Cmd/Ctrl+S** saves, and leaving with unsaved changes asks first. In the current release these pages use the existing settings layout.
 :::
 
+:::note[Ships in 0.5]
+In either shell, the settings navigation will show a short **Common** list and fold the rest
+under **Advanced**. See [Common and Advanced settings](/features/interface/#common-and-advanced-settings).
+:::
+
 On **Lifecycle**, archiving a project under the new shell asks you to type the project code first and says what archiving does, keeping the existing danger treatment.
 
 ## General
@@ -345,6 +350,40 @@ carries `status = REVIEW`, so burndown, throughput rollups, MS Project export an
 API integration are unaffected. Lane names must be unique across the whole project.
 Removing a lane never deletes or hides a card — anything left in it reappears in the
 column's first lane.
+
+## Effective configuration
+
+:::note[Ships in 0.5]
+The **Effective configuration** page ships in 0.5. In 0.4, each settings page shows only where
+its own values come from.
+:::
+
+This page will answer "why is this project configured like this?" in one table, so you do not
+have to open the project, program and workspace settings in turn. Every project member will be
+able to read it, and nothing on it can be edited.
+
+| Column | What it will show |
+|---|---|
+| Setting | Each setting the project can inherit |
+| Value | The value in force |
+| Decided by | **This project**, **Program**, **Workspace**, **Server**, **Methodology default** or **Built-in default** |
+| Can this project change it? | Yes, with a link to the control for project admins, or what holds the value |
+
+A few rows need care:
+
+- **Workspace** means the value stored on the workspace. It may be the initial value that
+  nobody has changed.
+- **Methodology** is stored on every project, so **This project** will decide it unless a
+  workspace policy locks it. The row will also say when it was set, or that no choice has
+  been recorded since the project was created. A project created before 0.5 has no record
+  of a value picked at creation.
+- **Time tracking view** and **Allow guests** will be marked **Not enforced**, because nothing
+  in TruePPM reads them.
+- **Public links on this server** and **Agent access on this server** are the operator's
+  switches. While one is off, the matching project setting has no effect.
+
+The same facts will be available from
+[`GET /api/v1/projects/{id}/settings/`](/api/reference/projects/#resolved-configuration).
 
 ## Labels
 

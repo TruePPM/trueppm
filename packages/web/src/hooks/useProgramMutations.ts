@@ -28,7 +28,8 @@ export function useCreateProgram(): UseMutationResult<Program, Error, CreateProg
       const res = await apiClient.post<Program>('/programs/', {
         name: input.name,
         description: input.description ?? '',
-        methodology: input.methodology ?? 'HYBRID',
+        // Omitted unless picked: the server fills HYBRID and records nobody (ADR-1721).
+        ...(input.methodology ? { methodology: input.methodology } : {}),
         ...(input.code ? { code: input.code } : {}),
       });
       return res.data;

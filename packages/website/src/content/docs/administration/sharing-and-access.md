@@ -26,7 +26,7 @@ to *lock* the workspace value as a hard ceiling that downstream scopes cannot lo
 | Setting | API field | What it controls |
 |---|---|---|
 | **Public sharing** | `public_sharing` | When on, designated read-only views can be shared via link so that **anyone with the link can view, without signing in**. When off, every view requires authentication. |
-| **Guest access** | `allow_guests` | When on, **external collaborators** (users with `guest` status) may be added to projects. When off, only full workspace members may be added. |
+| **Guest access** | `allow_guests` | Whether **external collaborators** (users with `guest` status) are meant to be added to projects. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. |
 
 Both are booleans, both default at the workspace, and both behave the same way under
 inheritance.
@@ -193,7 +193,7 @@ override them when a local exception is genuinely needed.
 | Setting | Why inheritable |
 |---|---|
 | **Public sharing** | Sharing posture is usually uniform, but one program or project may legitimately need to be public (or kept private) independent of the rest. |
-| **Guest access** | Whether external collaborators are allowed is usually a workspace default, but a single program/project may need to admit (or exclude) guests on its own. |
+| **Guest access** | Whether external collaborators are meant to be added is usually a workspace default, but a single program/project may need to record its own answer. It is stored and inherited, but no membership check reads it: turning it off does not stop a guest from being added. |
 | **Iteration label** (sprint/iteration terminology) | Teams differ in vocabulary; the term inherits the workspace default but a program or team may rename it locally. |
 
 ### Scope-specific by design

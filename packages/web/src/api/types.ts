@@ -234,7 +234,7 @@ export type ProgramMethodology = 'WATERFALL' | 'AGILE' | 'HYBRID';
  * `GET /{projects|programs}/{id}/methodology-provenance/` and
  * `GET /workspace/methodology-provenance/` (ADR-1721).
  *
- * `set_at: null` means the methodology was never changed. A missing `set_at` means the
+ * `set_at: null` means nobody has set the methodology. A missing `set_at` means the
  * server does not know, which is not the same thing.
  */
 export interface MethodologyProvenanceResponse {
@@ -2236,4 +2236,41 @@ export interface BaselineComparison {
   summary: BaselineComparisonSummary;
   definitions: Record<string, string>;
   as_of: string;
+}
+
+/** The scope that supplied a resolved setting (ADR-1762). `workspace` = stored there, not "chosen". */
+export type SettingSource = 'instance' | 'workspace' | 'program' | 'project' | 'default';
+
+/** Why a project cannot change a resolved setting (ADR-1762). */
+export type SettingLock = 'inherit_policy' | 'enforce_policy' | 'parent_denial' | 'instance';
+
+/** One inherited setting in `GET /projects/{id}/settings/`. */
+export interface ResolvedSetting {
+  value: unknown;
+  inherited_value: unknown;
+  source: SettingSource;
+  /** About the setting, never the caller's role. */
+  overridable: boolean;
+  /** Null exactly when `overridable` is true. */
+  locked_by: SettingLock | null;
+  /** False when nothing acts on the value: it is stored and at most displayed back. */
+  has_consumer: boolean;
+}
+
+/** One settings resource, as its own endpoint returns it to this caller. */
+export interface ComposedSection {
+  url: string;
+  status: 'included' | 'withheld';
+  count: number | null;
+  truncated: boolean;
+  data: unknown;
+}
+
+/** `GET /projects/{id}/settings/` (ADR-1762). Both maps are open sets. */
+export interface ResolvedProjectSettings {
+  project: string;
+  program: string | null;
+  settings: Record<string, ResolvedSetting>;
+  sections: Record<string, ComposedSection>;
+  not_composed: { key: string; url: string }[];
 }

@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-27
 - **Issues:** #3297, #2824
+- **Amended:** 2026-12-29 (#3430), see the amendment at the end
 - **Relates to:** ADR-0041 (methodology preset), ADR-0107 (workspace default and lock),
   ADR-1460 (workspace switches and who may see the name behind one)
 
@@ -96,3 +97,42 @@ value that returns when the lock is lifted, and the control above already says i
   Admin. The rule here follows who may change the setting.
 - Workspace changes made before the settings record existed cannot be told from "never
   changed". Both arrived in 0.3, so only pre-release builds of 0.3 can have this gap.
+
+## Amendment, 2026-12-29: choosing the value already stored counts (#3430)
+
+**Why.** Methodology is NOT NULL with a Hybrid default at every scope, so a project whose
+team chose Hybrid still read "never configured". The maintainer chose to widen the facts
+above over adding a nullable methodology column. Resolution (ADR-0107) is unchanged: it
+never reads these columns.
+
+`set_at` now means "when the value was last set". `null` means nobody has set it. It is
+written:
+
+- on any change of the stored value, as before;
+- on a project or program create whose request names `methodology`;
+- on an update that names the stored value, only while `set_at` is null (this includes a
+  row marked `methodology_origin_unknown`, which it settles).
+
+It is not written by a create that fills the value from a default, a template, a seed, an
+import or `copy_settings_from`. A client that has to send such a value on a project or program create
+passes the create-only `methodology_is_default: true`; an update that sends it `true` is refused
+with `400`. There is no new column.
+
+**Workspace.** The settings record stays the source. A save that names the stored methodology
+lists it in `fields` only when no `fields_basis: "changed"` row names it yet, so a later
+repeat takes no attribution. `fields_basis: "changed"` therefore also covers that first
+choice.
+
+**Clients.** A client must send `methodology` only when a person picked it. The web pages
+that save a whole form (workspace methodology, program general, onboarding) send it only
+when it moved; the create forms leave a preselected value out.
+
+**No backfill.** An existing row keeps what it had. A value picked at create before this
+change still reads "No choice recorded" until someone sets it, because nothing recorded it.
+
+**Offline sync.** No column, payload field or tombstone rule changes. The stamp columns are
+not in the sync delta. The first-time record on an update is part of an ordinary save,
+which already bumps `server_version`.
+
+Section 3's `set_at: null` and Section 1's "when the stored value moves" read as above from
+this date.

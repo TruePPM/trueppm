@@ -625,7 +625,8 @@ test.describe('Workspace Attachments / Calendar / Feedback / Groups — failed G
     // The section's accessible name carries the live count ("Groups & teams N
     // groups"), so match by substring rather than the bare title.
     const groups = page.getByRole('region', { name: /Groups & teams/ });
-    await expect(groups.getByText("Couldn't load groups.")).toBeVisible();
+    // The first load plus the query's one retry (1s backoff) can pass 5s on a loaded runner.
+    await expect(groups.getByText("Couldn't load groups.")).toBeVisible({ timeout: 15_000 });
     await expect(groups.getByText(/No groups yet/i)).not.toBeVisible();
 
     serverRecovered = true;
@@ -1942,6 +1943,7 @@ test.describe('Workspace settings — System group is part of the scroll surface
     // The rail lists the four System items as scroll-spy BUTTONS (no `to`), not
     // external route links — and the old "Opens a separate page" caption is gone.
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await nav.getByRole('button', { name: 'Advanced' }).click();
     for (const name of [
       'System health',
       'API rate limiting',
@@ -1991,7 +1993,7 @@ test.describe('Workspace settings — System group is part of the scroll surface
       .getByRole('button', {
         name: 'Trash',
       });
-    await expect(trashRail).not.toHaveAttribute('aria-current', 'true');
+    await expect(trashRail).toHaveCount(0); // folded under Advanced until reached (#3718)
 
     await scroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;

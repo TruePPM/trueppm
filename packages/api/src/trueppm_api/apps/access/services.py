@@ -25,7 +25,12 @@ from trueppm_api.apps.access.models import (
     RateEditorGrant,
     Role,
 )
-from trueppm_api.apps.projects.models import Methodology, Program, Project
+from trueppm_api.apps.projects.models import (
+    Methodology,
+    Program,
+    Project,
+    methodology_stamp,
+)
 
 # Shared detail copy for "this user cannot be the transfer target" (#4575).
 #
@@ -259,6 +264,7 @@ def create_program(
     created_by: Any,
     lead: Any | None = None,
     code: str | None = "",
+    methodology_supplied: bool = False,
 ) -> Program:
     """Create a ``Program`` and the creator's OWNER membership in one transaction.
 
@@ -275,6 +281,8 @@ def create_program(
         methodology: One of ``Methodology`` values; default ``HYBRID``.
         created_by: The user creating the program — recorded on the Program row
             and inserted as the OWNER ``ProgramMembership``.
+        methodology_supplied: The caller named ``methodology``, so it is recorded as
+            set by them (#3430). False for a default or a copied value.
         lead: Optional program lead (#2025). At create time the only member that
             will exist is ``created_by`` (the OWNER row inserted below), so the
             serializer only admits ``lead == created_by`` — the "lead must be a
@@ -296,6 +304,7 @@ def create_program(
         methodology=methodology,
         created_by=created_by,
         lead=lead,
+        **(methodology_stamp() if methodology_supplied else {}),
     )
     ProgramMembership.objects.create(
         program=program,

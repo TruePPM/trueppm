@@ -436,7 +436,10 @@ test.describe('Project methodology', () => {
 
     const methodology = page.locator('[data-settings-section="how-this-team-works"]');
     // Gate on the section's own rendered content before asserting the copy.
-    await expect(methodology.getByRole('radio', { name: /Agile/i, checked: true })).toBeVisible();
+    // Cold load of the whole settings page can pass 5s on a loaded runner.
+    await expect(methodology.getByRole('radio', { name: /Agile/i, checked: true })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(methodology.getByText(/Inherited from the program default/i)).toBeVisible();
     await expect(methodology.getByText(/Inherited from the workspace default/i)).toHaveCount(0);
   });
@@ -593,11 +596,14 @@ test.describe('Project methodology', () => {
 
     await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
 
-    await expect(page.getByText('Agile. Who set it could not be loaded.')).toBeVisible();
+    // The first load plus the query's one retry (1s backoff) can pass 5s on a loaded runner.
+    await expect(page.getByText('Agile. Who set it could not be loaded.')).toBeVisible({
+      timeout: 15_000,
+    });
     healed = true;
     await page.getByRole('button', { name: 'Retry loading who set the methodology' }).click();
     await expect(
-      page.getByText(/^Agile — never configured since this project was created on .*2026$/),
+      page.getByText(/^Agile\. No choice recorded since the project was created on .*2026$/),
     ).toBeVisible();
   });
 
@@ -628,7 +634,9 @@ test.describe('Project methodology', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
 
     const block = page.locator('[data-settings-anchor="methodology"]');
-    await expect(block.getByText("Couldn't load this project's methodology.")).toBeVisible();
+    await expect(block.getByText("Couldn't load this project's methodology.")).toBeVisible({
+      timeout: 15_000, // one retry backoff plus load, as above
+    });
     await expect(block.getByRole('heading', { name: 'Methodology', exact: true })).toBeVisible();
 
     healed = true;

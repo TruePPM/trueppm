@@ -36,20 +36,20 @@ describe('MethodologyProvenanceLine', () => {
 
   it('withholds the name without implying nobody made the change', () => {
     renderLine({ status: 'changed', setAt: AT, setBy: null });
-    expect(text()).toMatch(/^Set to Waterfall on .*2026\. Who changed it is visible to admins\.$/);
+    expect(text()).toMatch(/^Set to Waterfall on .*2026\. Who set it is visible to admins\.$/);
   });
 
-  it('says a value that never moved was never configured, with the creation date', () => {
+  it('says no choice is recorded for a value that never moved, with the creation date', () => {
     renderLine({ status: 'never', createdAt: '2026-01-14T12:00:00Z' }, 'program');
     expect(text()).toMatch(
-      /^Waterfall — never configured since this program was created on .*Jan.*2026/,
+      /^Waterfall\. No choice recorded since the program was created on .*Jan.*2026/,
     );
   });
 
   it('drops only the date when the creation date is not known', () => {
     renderLine({ status: 'never', createdAt: null }, 'workspace');
     expect(text()).toBe(
-      'Waterfall — never configured since this workspace was created · applies to new programs and projects',
+      'Waterfall. No choice recorded since the workspace was created · applies to new programs and projects',
     );
   });
 

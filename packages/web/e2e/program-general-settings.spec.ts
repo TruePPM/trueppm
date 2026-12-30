@@ -178,7 +178,7 @@ test.describe('Program Settings → General', () => {
 
   // #3297: a program whose methodology nobody changed says so, and keeps saying that the
   // setting does not reach existing projects.
-  test('says the methodology was never configured, and what it applies to', async ({ page }) => {
+  test('says no methodology choice is recorded, and what it applies to', async ({ page }) => {
     await setup(page);
     await page.route(`**/api/v1/programs/${PROGRAM_ID}/methodology-provenance/`, (r) =>
       r.fulfill({
@@ -191,7 +191,7 @@ test.describe('Program Settings → General', () => {
 
     const general = page.locator('[data-settings-section="general"]');
     const sentence =
-      /Hybrid — never configured since this program was created on .*2026 · applies to new projects only$/;
+      /Hybrid\. No choice recorded since the program was created on .*2026 · applies to new projects only$/;
     await expect(general.getByText(sentence)).toBeVisible();
     await expect(
       general.getByRole('radiogroup', { name: 'Methodology' }),
@@ -247,6 +247,7 @@ test.describe('Program Settings → General', () => {
     // The settings shell still rendered its own scroll-spy rail (ADR-0146) — the
     // section items are buttons, not links. Scope to the settings nav region.
     const settingsNav = page.getByRole('navigation', { name: 'Settings sections' });
+    await settingsNav.getByRole('button', { name: 'Advanced' }).click();
     await expect(
       settingsNav.getByRole('button', { name: 'Risk policy', exact: true }),
     ).toBeVisible();

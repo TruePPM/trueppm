@@ -67,6 +67,11 @@ class _InheritedMethodologyMixin:
     instance: Any  # set by DRF when the serializer wraps a model row
     context: dict[str, Any]  # provided by the DRF serializer this mixes into
 
+    def update(self, instance: Any, validated_data: dict[str, Any]) -> Any:
+        """A bulk edit that names the methodology is a person setting it (#3430)."""
+        instance.methodology_supplied = "methodology" in validated_data
+        return super().update(instance, validated_data)  # type: ignore[misc]
+
     def validate_methodology(self, value: str) -> str:
         instance = getattr(self, "instance", None)
         if instance is not None and value == instance.methodology:

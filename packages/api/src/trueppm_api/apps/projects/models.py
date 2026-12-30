@@ -911,14 +911,22 @@ _HISTORY_EXCLUDED_METHODOLOGY_STAMP = [
 
 
 class MethodologyStampedModel(VersionedModel):
-    """Remembers who last changed ``methodology``, and when (ADR-1721).
+    """Remembers who last set ``methodology``, and when (ADR-1721).
 
     The change is also in simple-history, but ``HistoricalProject`` rows are purged after
     ``HISTORY_RETENTION_DAYS`` (90 by default), so history cannot tell "never changed" from
     "changed before the purge". The stamp outlives the purge.
 
-    Creation is not a change: a new row has no stamp, whatever methodology it starts with.
+    "Set" means a change of the stored value, or a person naming the value: at create (the
+    caller adds :func:`methodology_stamp` to the new row), or on an update that repeats
+    the stored value while nothing is recorded yet (the caller sets
+    ``methodology_supplied`` before ``save()``). A create that fills the value from a
+    default, a template, a seed, an import or ``copy_settings_from`` records nothing.
     """
+
+    # Not a column. True for one save() when the write named ``methodology`` itself, so
+    # that choosing the value already stored can be told from not choosing at all (#3430).
+    methodology_supplied = False
 
     methodology_set_at = models.DateTimeField(null=True, blank=True, editable=False)
     # A name, not a foreign key: it has to survive the account being deleted. Blank when no
@@ -937,7 +945,7 @@ class MethodologyStampedModel(VersionedModel):
         abstract = True
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Stamp the change when the ``methodology`` column actually moves.
+        """Stamp when ``methodology`` moves, or is first named at its stored value.
 
         Compared with the stored row, not with the value this instance was loaded with: a
         full save from a stale instance puts the old methodology back, and that is a change.
@@ -947,16 +955,30 @@ class MethodologyStampedModel(VersionedModel):
             stored = (
                 type(self)  # type: ignore[attr-defined]
                 .objects.filter(pk=self.pk)
-                .values_list("methodology", flat=True)
+                .values_list("methodology", "methodology_set_at")
                 .first()
             )
-            if stored is not None and stored != self.methodology:  # type: ignore[attr-defined]
-                self.methodology_set_at = timezone.now()
-                self.methodology_set_by_label = _signed_in_person_label()
+            if stored is not None and (
+                stored[0] != self.methodology  # type: ignore[attr-defined]
+                # A repeat of the stored value records only the first time, so a client
+                # that resends it cannot take the attribution from whoever set it.
+                or (self.methodology_supplied and stored[1] is None)
+            ):
+                for name, value in methodology_stamp().items():
+                    setattr(self, name, value)
                 self.methodology_origin_unknown = False
                 if requested is not None:
                     kwargs["update_fields"] = [*requested, *_HISTORY_EXCLUDED_METHODOLOGY_STAMP]
+        self.methodology_supplied = False
         super().save(*args, **kwargs)
+
+
+def methodology_stamp() -> dict[str, Any]:
+    """The stamp columns for a methodology a person is setting right now."""
+    return {
+        "methodology_set_at": timezone.now(),
+        "methodology_set_by_label": _signed_in_person_label(),
+    }
 
 
 def _signed_in_person_label() -> str:

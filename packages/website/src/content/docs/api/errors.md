@@ -587,7 +587,8 @@ is routed, and answers `403` with a stable `code`:
 ```
 
 The body is exactly those two keys, and `code` is the contract; `detail` may be
-reworded. The response schema is published as `DemoReadOnlyError` in
+reworded. From 0.5, `GET /api/v1/health/diagnostics/` will answer with the same `code` on a
+read-only demo. The response schema is published as `DemoReadOnlyError` in
 `docs/api/openapi.json`. It is not attached to individual operations, because the
 refusal is a property of the deployment, not of any one route.
 

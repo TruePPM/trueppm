@@ -306,6 +306,7 @@ These rules are enforced at review time. Violations block merge.
 
 242. **A glyph that stands in for a *UI icon* — a status/affordance mark like a warning, lock, target, chart, pin, or disabled sign — must be a house SVG from `components/Icons.tsx`, never a Unicode emoji.** → [rule](../../docs/design/invariants/242-a-glyph-that-stands-in-for-a-ui-icon-a-status-affordance.md)
 283. **An icon column carries information or it does not exist: no glyph repeats inside a single settings nav group, `ExternalLinkIcon` means "this leaves the app", and `WarningIcon` means "exception" (#2425).** → [rule](../../docs/design/invariants/283-an-icon-column-carries-information-or-it-does-not-exist-no.md)
+509. **A settings nav row is `advanced` unless nearly every install, program or project has to decide it; Advanced groups come last and the page renders its sections in rail order.** → [rule](../../docs/design/invariants/509-settings-nav-tiers-advanced-groups-come-last-and-the-page-follows-the-rail-order.md)
 292. **A 2px brand-primary left rule (`border-l-2 border-brand-primary`) is this app's SELECTION/ACTIVE idiom — a static informational block uses `border-l-4`.** → [rule](../../docs/design/invariants/292-a-2px-brand-primary-left-rule-border-l-2-border-brand.md)
 293. **A `text-[12px]` paragraph of running prose in `features/settings/` carries a measure cap of `max-w-[440px]`–`max-w-[480px]`.** → [rule](../../docs/design/invariants/293-a-text-12px-paragraph-of-running-prose-in-features-settings.md)
 

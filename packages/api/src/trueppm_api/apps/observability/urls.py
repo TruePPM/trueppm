@@ -7,6 +7,7 @@ from django.urls import path
 from trueppm_api.apps.observability.views import (
     beat_health,
     dead_letter_metrics,
+    diagnostics_bundle,
     email_metrics,
     retention_impact,
     retention_runs,
@@ -18,6 +19,7 @@ from trueppm_api.apps.observability.views import (
 urlpatterns = [
     path("health/beat/", beat_health, name="beat-health"),
     path("health/dead-letter/", dead_letter_metrics, name="dead-letter-metrics"),
+    path("health/diagnostics/", diagnostics_bundle, name="diagnostics-bundle"),
     path("health/email/", email_metrics, name="email-metrics"),
     path("health/system/", system_health, name="system-health"),
     path("health/retention/", retention_settings, name="retention-settings"),

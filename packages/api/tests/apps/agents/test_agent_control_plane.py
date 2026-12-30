@@ -1250,6 +1250,7 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProjectViewSet.export_jobs": _PROGRAM_JOBS,
     "ProjectViewSet.integrations_summary": "integration connection counts",
     "ProjectViewSet.methodology_provenance": "when the methodology last changed; no plan fields",
+    "ProjectViewSet.resolved_settings": "configuration; each section keeps its own guards",
     "ProjectViewSet.product_backlog": "backlog task rows without baseline/assignment fields",
     "ProjectViewSet.retro_carryover": "carried-over retro action items",
     "ProjectViewSet.template_divergence": "template structure diff",
@@ -2233,6 +2234,8 @@ _OTHER_AREA_KEY = re.compile(
 _BODY_SCAN_REVIEWED: dict[str, str] = {
     "effective_surface_visibility.baselines": "whether the Baselines tab is shown",
     "inherited_surface_visibility.baselines": "whether the Baselines tab is shown",
+    "surface_visibility_source.baselines": "which scope decided the Baselines tab; a UI flag",
+    "settings.surface_visibility.baselines": "the Baselines tab flag and its scope (ADR-1762)",
     "surface_consumers.baselines": "whether any client reads the Baselines toggle; a constant",
     "show_baselines": "whether the Baselines tab is shown; a UI flag",
     "forecast_diagnostic.tasks_with_variance": "tasks with a three-point spread; not a baseline",

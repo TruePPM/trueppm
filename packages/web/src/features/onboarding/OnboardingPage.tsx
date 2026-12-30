@@ -135,7 +135,13 @@ export function OnboardingPage() {
     }
     try {
       if (stage === 'workspace' && draft) {
-        await saveSettings.mutateAsync({ name: draft.name.trim(), methodology: draft.methodology });
+        await saveSettings.mutateAsync({
+          name: draft.name.trim(),
+          // Only when picked: the preselected value is not a choice (ADR-1721).
+          ...(draft.methodology !== settings.data?.methodology
+            ? { methodology: draft.methodology }
+            : {}),
+        });
       }
       const next = nextStage(stage);
       if (next) {

@@ -124,6 +124,19 @@ describe('WorkspaceMethodologyPage', () => {
     useMethodologyProvenance.mockReset();
   });
 
+  it('leaves an unmoved method out of the PATCH, so it is not attributed (ADR-1721)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('radio', { name: /^Inherit/i }));
+    await act(async () => {
+      await useSettingsSaveStore.getState().triggerSave();
+    });
+    expect(mutateAsync).toHaveBeenCalledWith({
+      methodologyOverridePolicy: 'inherit',
+      estimationScale: 'fibonacci',
+    });
+  });
+
   it('saves the chosen method and policy via PATCH', async () => {
     const user = userEvent.setup();
     renderPage();

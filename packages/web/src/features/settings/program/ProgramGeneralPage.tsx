@@ -469,7 +469,9 @@ export function ProgramGeneralPage() {
           health,
           // '' clears the target date — the program becomes open-ended (issue 560).
           target_date: targetDate || null,
-          methodology,
+          // Only when it was moved: saving another field must not record this person
+          // as having set the methodology (ADR-1721).
+          ...(methodology !== initialMethodology ? { methodology } : {}),
           // null clears the override (inherit); blank custom normalizes to null (ADR-0116).
           iteration_label: iterationLabel === null ? null : iterationLabel.trim() || null,
           // null clears the sharing override so the program inherits the workspace value (ADR-0135).

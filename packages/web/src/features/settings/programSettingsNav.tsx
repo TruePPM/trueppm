@@ -31,8 +31,10 @@ function NavIcon({ children }: { children: ReactNode }) {
  */
 export function buildProgramSettingsNav(): SettingsNavGroup[] {
   return [
+    // Common: what the program is, which projects are in it, who can see it and which
+    // days count. The rest is a policy or report with a working default (Advanced).
     {
-      label: 'Program',
+      label: 'Common',
       items: [
         {
           id: 'general',
@@ -65,6 +67,22 @@ export function buildProgramSettingsNav(): SettingsNavGroup[] {
           ),
         },
         {
+          id: 'calendar',
+          label: 'Working calendar',
+          keywords: 'holidays working days hours timezone',
+          icon: (
+            <NavIcon>
+              <CalendarIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+      ],
+    },
+    {
+      label: 'Program',
+      tier: 'advanced',
+      items: [
+        {
           id: 'stakeholders',
           label: 'External stakeholders',
           keywords: 'sponsors contacts external people governance',
@@ -87,20 +105,11 @@ export function buildProgramSettingsNav(): SettingsNavGroup[] {
         {
           id: 'cadence',
           label: 'Cadence',
-          keywords: 'rhythm sync meetings frequency schedule reporting weekly email digest recipients',
+          keywords:
+            'rhythm sync meetings frequency schedule reporting weekly email digest recipients',
           icon: (
             <NavIcon>
               <SprintIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
-        {
-          id: 'calendar',
-          label: 'Working calendar',
-          keywords: 'holidays working days hours timezone',
-          icon: (
-            <NavIcon>
-              <CalendarIcon aria-hidden="true" />
             </NavIcon>
           ),
         },
@@ -118,6 +127,7 @@ export function buildProgramSettingsNav(): SettingsNavGroup[] {
     },
     {
       label: 'Configuration',
+      tier: 'advanced',
       items: [
         {
           id: 'attachments',
@@ -153,6 +163,7 @@ export function buildProgramSettingsNav(): SettingsNavGroup[] {
     },
     {
       label: 'Danger',
+      tier: 'advanced',
       items: [
         {
           id: 'lifecycle',

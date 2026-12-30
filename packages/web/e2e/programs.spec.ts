@@ -141,7 +141,11 @@ async function setup(page: Page, { existingPrograms = [] as (typeof FIXTURE_PROG
     r.fulfill({ status: 200, contentType: 'application/json', body: pj([]) }),
   );
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/backlog-items/**`, (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: pj({ count: 0, next: null, previous: null, results: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/**`, (r) =>
     r.fulfill({
@@ -252,7 +256,7 @@ test.describe('Programs — New project derives methodology from the program (#2
   // creating under a program always carries that program's effective_methodology,
   // with no toggle to turn on or off. Golden path: assert the create POST carries
   // the program's methodology with no explicit opt-in needed.
-  test('creating a project under a program sends that program’s derived methodology', async ({
+  test('creating a project under a program shows the derived methodology and sends none', async ({
     page,
   }) => {
     await setup(page, { existingPrograms: [FIXTURE_PROGRAM] });
@@ -310,10 +314,11 @@ test.describe('Programs — New project derives methodology from the program (#2
     await expect(dialog.getByText(/agile —/i)).toBeVisible();
     await dialog.getByRole('button', { name: /create project/i }).click();
 
-    await expect.poll(() => captures.post?.methodology).toBe('AGILE');
+    await expect.poll(() => captures.post?.program).toBe(PROGRAM_ID);
+    // The server fills the same value; sending it would record a choice nobody made.
+    expect(captures.post).not.toHaveProperty('methodology');
     expect(captures.post).not.toHaveProperty('inherit_program_defaults');
     expect(captures.post).not.toHaveProperty('copy_settings_from');
-    expect(captures.post?.program).toBe(PROGRAM_ID);
   });
 });
 
@@ -1476,7 +1481,9 @@ test.describe('Programs — a running import survives navigation and reload (#38
     return state;
   }
 
-  test('after a reload the job is found again and offers the finished program', async ({ page }) => {
+  test('after a reload the job is found again and offers the finished program', async ({
+    page,
+  }) => {
     const state = await startImport(page);
     await page.reload();
     await expect(page.getByRole('button', { name: 'Building…' })).toBeVisible();
@@ -1487,9 +1494,12 @@ test.describe('Programs — a running import survives navigation and reload (#38
 
   test('a job that fails after a reload reports why', async ({ page }) => {
     const state = await startImport(page);
-    state.status = 'failed';
-    state.error = 'Calendar missing';
     await page.reload();
+    await expect(page.getByRole('button', { name: 'Building…' })).toBeVisible();
+    // Fail only once the reloaded page holds the job: the page being unloaded still polls,
+    // and if it reads the failure first it drops the job before the reload.
+    state.error = 'Calendar missing';
+    state.status = 'failed';
     await expect(page.getByRole('alert').filter({ hasText: 'Calendar missing' })).toBeVisible();
   });
 });

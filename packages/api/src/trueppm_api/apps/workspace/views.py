@@ -474,8 +474,15 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         # Audit the change (ADR-0157). Record which settings changed, not their values,
         # which may be large or sensitive (e.g. branding blobs). ``fields_basis`` marks the
         # row as one that can support an attribution: rows written before it list whatever
-        # the client sent. A save that changed nothing leaves no row.
+        # the client sent. A save that set nothing leaves no row.
         changed = sorted(key for key in sent if getattr(workspace, key) != before[key])
+        # Naming the stored methodology is a choice the first time only (#3430).
+        if (
+            "methodology" in sent
+            and "methodology" not in changed
+            and not services.workspace_methodology_recorded()
+        ):
+            changed = sorted([*changed, "methodology"])
         if changed:
             metadata: dict[str, Any] = {
                 "fields": changed,
@@ -573,7 +580,7 @@ class WorkspaceCapabilitiesView(McpReadableViewMixin, APIView):
 
 
 class WorkspaceMethodologyProvenanceView(McpReadableViewMixin, APIView):
-    """GET /api/v1/workspace/methodology-provenance/ — last change to the default (ADR-1721).
+    """GET /api/v1/workspace/methodology-provenance/ — when the default was last set (ADR-1721).
 
     Any active member may read when. ``set_by`` is ``null`` unless the caller is a workspace
     Admin signed in as a person, the same rule as ``changed_by`` on an area switch.
@@ -585,7 +592,7 @@ class WorkspaceMethodologyProvenanceView(McpReadableViewMixin, APIView):
     permission_classes = [IsAuthenticated, IsWorkspaceMember]
 
     @extend_schema(
-        summary="Get who last changed the workspace default methodology, and when",
+        summary="Get who last set the workspace default methodology, and when",
         responses={200: MethodologyProvenanceSerializer},
     )
     def get(self, request: Request) -> Response:

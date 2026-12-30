@@ -327,7 +327,7 @@ def test_settings_patch_logs_changed_fields(admin: object) -> None:
 @pytest.mark.django_db
 def test_settings_patch_logs_what_changed_not_what_was_sent(admin: object) -> None:
     """A page that saves all its fields must not claim it changed all of them (#3297)."""
-    body = {"methodology": "HYBRID", "estimation_scale": "linear"}
+    body = {"methodology_override_policy": "suggest", "estimation_scale": "linear"}
     assert _client(admin).patch(SETTINGS_URL, body, format="json").status_code == 200
     event = AuditEvent.objects.get(event_type=AuditEventType.SETTINGS_CHANGED)
     assert event.metadata["fields"] == ["estimation_scale"]

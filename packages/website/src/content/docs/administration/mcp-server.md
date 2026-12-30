@@ -498,6 +498,13 @@ scope's serializer also exposes read-only `effective_mcp_enabled` and
 `inherited_mcp_enabled` fields so a client can show the resolved value without
 re-implementing the cascade.
 
+To find out who blocked agent reads, use `mcp_enabled_source` on the project or program. From
+0.5 it will name the widest scope that refused: `workspace`, `program` or `project`. The
+operator's switch is separate. `GET /api/v1/projects/{id}/settings/` will report it as
+`instance.mcp_enabled`. See
+[Resolved configuration](/api/reference/projects/#resolved-configuration). Use a signed-in
+session or a full-access token: an agent that a project refuses cannot read its settings.
+
 **Project** and **program** scope are three-state: **Inherit** (no opinion of
 its own), **Allowed**, or **Blocked**. The **workspace** root has no scope above
 it to inherit from, so it is two-state — **Allowed** or **Blocked** — and

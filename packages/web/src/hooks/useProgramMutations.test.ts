@@ -44,7 +44,7 @@ describe('useCreateProgram', () => {
     vi.clearAllMocks();
   });
 
-  it('POSTs to /programs/ applying HYBRID + empty-description defaults', async () => {
+  it('POSTs to /programs/ with an empty description and no unchosen methodology', async () => {
     postMock.mockResolvedValue({ data: { id: 'prog-1', name: 'Apollo' } });
     const { result } = renderHook(() => useCreateProgram(), { wrapper: makeWrapper(qc) });
     result.current.mutate({ name: 'Apollo' });
@@ -52,7 +52,6 @@ describe('useCreateProgram', () => {
     expect(postMock).toHaveBeenCalledWith('/programs/', {
       name: 'Apollo',
       description: '',
-      methodology: 'HYBRID',
     });
   });
 

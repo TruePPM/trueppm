@@ -40,8 +40,14 @@ test.describe('first-run: first project from a template', () => {
     await create.click();
 
     await expect(page.getByRole('heading', { name: 'Invite your team', level: 1 })).toBeVisible();
+    // The template supplies the methodology, so the create says nobody picked it (#3430).
     expect(captures.creates).toEqual([
-      { name: 'Clinic fit-out', start_date: '2027-03-01', methodology: 'WATERFALL' },
+      {
+        name: 'Clinic fit-out',
+        start_date: '2027-03-01',
+        methodology: 'WATERFALL',
+        methodology_is_default: true,
+      },
     ]);
     expect(captures.deletes).toBe(0);
     await expect(page.getByText('Your workspace is live')).toBeVisible();

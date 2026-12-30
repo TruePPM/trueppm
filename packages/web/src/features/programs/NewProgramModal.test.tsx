@@ -50,7 +50,21 @@ describe('NewProgramModal', () => {
     expect(postMock).not.toHaveBeenCalled();
   });
 
-  it('submits with HYBRID methodology by default', async () => {
+  it('sends the preselected methodology once the user clicks it', async () => {
+    postMock.mockResolvedValueOnce({ data: { id: 'p-1', name: 'Phase 2' } });
+    renderWithClient(<NewProgramModal onClose={() => {}} onCreated={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: 'Phase 2' } });
+    fireEvent.click(screen.getByRole('radio', { name: /hybrid/i }));
+    fireEvent.click(screen.getByRole('button', { name: /create program/i }));
+    await waitFor(() => {
+      expect(postMock).toHaveBeenCalledWith(
+        '/programs/',
+        expect.objectContaining({ methodology: 'HYBRID' }),
+      );
+    });
+  });
+
+  it('omits the preselected methodology, which nobody picked', async () => {
     postMock.mockResolvedValueOnce({
       data: { id: 'p-1', name: 'Phase 2', methodology: 'HYBRID' },
     });
@@ -64,7 +78,6 @@ describe('NewProgramModal', () => {
     expect(postMock).toHaveBeenCalledWith('/programs/', {
       name: 'Phase 2',
       description: '',
-      methodology: 'HYBRID',
       // No `code`: submitted before the debounced suggestion landed, which is legal —
       // the server derives the key from the name (ADR-1237 §1).
     });

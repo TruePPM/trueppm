@@ -8,6 +8,30 @@ Accepted — status corrected 2026-08-03 when #2723 implemented it (verified:
 #2719 (0.4). Cross-cutting prerequisite for the Project Designer epics #2739 / #2740 /
 #2741, and a hard predecessor of ADR-0772 and #2723.
 
+### Implementation status: root-level rows have two floors (#2748, maintainer decision 2026-12-29)
+
+A root-level task is a Phase (same rows, same table), and the floor for creating one
+depends on the endpoint. This is deliberate and stays:
+
+| Path | Floor |
+|---|---|
+| `POST /projects/{id}/phases/` | Admin (`PhaseViewSet`) |
+| `POST /tasks/` with no parent | plan author: Member, or Admin and above |
+| `POST /projects/{id}/tasks/bulk/` create with no parent | plan author: Member, or Admin and above |
+
+Why keep both: "Create one new row: Member" (§1) is the everyday authoring path, and
+raising bulk or single-row create to Admin would take root-level rows away from the
+default collaborator. The phases endpoint edits the project's swim-lane structure from
+the Workflow settings page, which is a configuration surface, so it stays at Admin.
+The consequence, stated plainly: the phases endpoint's Admin floor is not a guarantee
+that only an Admin can create a root-level row. §3's argument that a Member-level
+floor elsewhere would make `PhaseViewSet`'s gate decorative applies to template apply,
+which seeds many rows at once, and not to authoring one row.
+`tests/apps/projects/test_workflow_settings.py` pins all three floors.
+
+The other two findings of #2748 (importer floors, custom-role bands) were closed by
+raising CSV import to Admin and reading `can_user_edit_task` by band (§2).
+
 ## Context
 
 The Project Designer package assumes edit rights throughout and never names the 5-role

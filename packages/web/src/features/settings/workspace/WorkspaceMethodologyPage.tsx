@@ -149,12 +149,14 @@ export function WorkspaceMethodologyPage() {
 
   const onSave = useCallback(async () => {
     await updateSettings.mutateAsync({
-      methodology,
+      // Only when it was moved: naming the stored value records its sender as the
+      // person who set it (ADR-1721).
+      ...(methodology !== initial.methodology ? { methodology } : {}),
       methodologyOverridePolicy: overridePolicy,
       estimationScale,
     });
     setInitial({ methodology, overridePolicy, estimationScale });
-  }, [methodology, overridePolicy, estimationScale, updateSettings]);
+  }, [methodology, initial.methodology, overridePolicy, estimationScale, updateSettings]);
 
   const onReset = useCallback(() => {
     setMethodology(initial.methodology);

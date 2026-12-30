@@ -119,6 +119,8 @@ _WRAPPED_READS = [
     # Who set the methodology (ADR-1721); a token never gets the name.
     "/api/v1/workspace/methodology-provenance/",
     "/api/v1/projects/{project}/methodology-provenance/",
+    # The resolved configuration (ADR-1762); sections keep their own token rules.
+    "/api/v1/projects/{project}/settings/",
 ]
 
 _UNSAFE_CASES = [

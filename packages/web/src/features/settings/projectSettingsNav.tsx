@@ -21,6 +21,7 @@ import {
   CopyIcon,
   SeededUntouchedIcon,
   ToolsIcon,
+  ListIcon,
 } from '@/components/Icons';
 
 function NavIcon({ children }: { children: ReactNode }) {
@@ -161,6 +162,18 @@ const DIAGNOSTICS_NAV_ITEM = {
   ),
 };
 
+/** Read-only, and every member may read the same facts off the project record (#3717). */
+const EFFECTIVE_CONFIGURATION_NAV_ITEM = {
+  id: 'effective-configuration',
+  label: 'Effective configuration',
+  keywords: 'why inherited resolved override scope source workspace program default policy locked',
+  icon: (
+    <NavIcon>
+      <ListIcon aria-hidden="true" />
+    </NavIcon>
+  ),
+};
+
 export function buildProjectSettingsMemberNav(
   options: { canExportSchedule?: boolean } = {},
 ): SettingsNavGroup[] {
@@ -178,6 +191,7 @@ export function buildProjectSettingsMemberNav(
             </NavIcon>
           ),
         },
+        EFFECTIVE_CONFIGURATION_NAV_ITEM,
         // Read-only here: why the plan's reference moved is the team's to read (#4813),
         // and the server's floor for the trail is any project member.
         {
@@ -211,8 +225,12 @@ export function buildProjectSettingsNav({
   canExportSchedule?: boolean;
 }): SettingsNavGroup[] {
   return [
+    // Common: what nearly every project has to decide before the team can use it (who is
+    // in, how they work, which days count), plus the one list people return to while
+    // working (labels). Everything else has a working default or is a policy, an
+    // occasional act or a report, so it sits in the Advanced tier below.
     {
-      label: 'Setup',
+      label: 'Common',
       items: [
         {
           id: 'general',
@@ -235,16 +253,6 @@ export function buildProjectSettingsNav({
           ),
         },
         {
-          id: 'budget',
-          label: 'Budget',
-          keywords: 'cost money currency actual spend bac',
-          icon: (
-            <NavIcon>
-              <BudgetIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
-        {
           // The three agile-configuration anchors collapsed into one row (#2969).
           // `keywords` carries every term the retired rows answered to — a rail
           // search for "guardrails", "statuses" or "waterfall" must still land
@@ -259,6 +267,56 @@ export function buildProjectSettingsNav({
           icon: (
             <NavIcon>
               <SprintIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+        ...(showTeamTab
+          ? [
+              {
+                id: 'team',
+                label: 'Team',
+                keywords: 'members capacity roster assignees',
+                icon: (
+                  <NavIcon>
+                    <ResourcesIcon aria-hidden="true" />
+                  </NavIcon>
+                ),
+              },
+            ]
+          : []),
+        {
+          id: 'calendars',
+          label: 'Working calendars',
+          keywords: 'holidays working days hours timezone',
+          icon: (
+            <NavIcon>
+              <CalendarIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+        {
+          id: 'labels',
+          label: 'Labels',
+          keywords: 'tags colors chips categorize',
+          icon: (
+            <NavIcon>
+              <TagIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+      ],
+    },
+    {
+      label: 'Setup',
+      tier: 'advanced',
+      items: [
+        {
+          id: 'budget',
+          label: 'Budget',
+          keywords: 'cost money currency actual spend bac',
+          icon: (
+            <NavIcon>
+              <BudgetIcon aria-hidden="true" />
             </NavIcon>
           ),
         },
@@ -286,45 +344,13 @@ export function buildProjectSettingsNav({
             </NavIcon>
           ),
         },
-        ...(showTeamTab
-          ? [
-              {
-                id: 'team',
-                label: 'Team',
-                keywords: 'members capacity roster assignees',
-                icon: (
-                  <NavIcon>
-                    <ResourcesIcon aria-hidden="true" />
-                  </NavIcon>
-                ),
-              },
-            ]
-          : []),
       ],
     },
     {
       label: 'Configuration',
+      tier: 'advanced',
       items: [
-        {
-          id: 'labels',
-          label: 'Labels',
-          keywords: 'tags colors chips categorize',
-          icon: (
-            <NavIcon>
-              <TagIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
-        {
-          id: 'calendars',
-          label: 'Working calendars',
-          keywords: 'holidays working days hours timezone',
-          icon: (
-            <NavIcon>
-              <CalendarIcon aria-hidden="true" />
-            </NavIcon>
-          ),
-        },
+        EFFECTIVE_CONFIGURATION_NAV_ITEM,
         ...(showTeamTab
           ? [
               {
@@ -414,6 +440,7 @@ export function buildProjectSettingsNav({
     },
     {
       label: 'Danger',
+      tier: 'advanced',
       items: [
         {
           id: 'lifecycle',

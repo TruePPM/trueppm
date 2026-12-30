@@ -259,6 +259,12 @@ from trueppm_api.apps.projects.refusal_codes import (
     CAPABILITY_DEPENDENCIES,
     BulkRefusalCode,
 )
+from trueppm_api.apps.projects.resolved_settings import (
+    SETTINGS_SECTIONS,
+    ResolvedProjectSettingsSerializer,
+    compose_project_settings,
+    parse_sections,
+)
 from trueppm_api.apps.projects.row_locks import lock_project_for_write
 from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
@@ -5571,12 +5577,12 @@ class ProjectViewSet(
         return Response(sections, status=status.HTTP_200_OK)
 
     @extend_schema(
-        summary="Get who last changed this project's methodology, and when",
+        summary="Get who last set this project's methodology, and when",
         responses={200: MethodologyProvenanceSerializer},
     )
     @action(detail=True, methods=["get"], url_path="methodology-provenance")
     def methodology_provenance(self, request: Request, pk: str | None = None) -> Response:
-        """The last change to this project's own methodology (ADR-1721, #3297).
+        """When this project's own methodology was last set (ADR-1721, #3297).
 
         Any project member may read when. ``set_by`` is ``null`` below Scheduler, the role
         that may write the field (``_SCHEDULER_WRITABLE_FIELDS``), and for every API token.
@@ -5589,6 +5595,37 @@ class ProjectViewSet(
             request, role=effective_project_role(request, project.pk), floor=Role.SCHEDULER
         )
         return Response(object_provenance(project, show_actor=show_actor))
+
+    @extend_schema(
+        summary="Get this project's resolved configuration",
+        description=(
+            "Every inherited setting with the value in force, the scope that supplied it "
+            "and whether the project may change it, plus the settings that are resources "
+            "of their own. Each entry in `sections` is what that resource's own endpoint "
+            "returns to this caller, and is `withheld` where that endpoint refuses them. "
+            "`notification_preferences` are the caller's own. Credentials are never "
+            "included; `not_composed` names where they are managed. Any project member."
+        ),
+        parameters=[
+            OpenApiParameter(
+                name="sections",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Comma-separated sections to include, or `none` for the inherited "
+                    f"settings alone. Default: all of {', '.join(SETTINGS_SECTIONS)}."
+                ),
+            )
+        ],
+        responses={200: ResolvedProjectSettingsSerializer},
+    )
+    @action(detail=True, methods=["get"], url_path="settings")
+    def resolved_settings(self, request: Request, pk: str | None = None) -> Response:
+        """The project's configuration in one read (ADR-1762, #2660)."""
+        sections = parse_sections(request.query_params.get("sections"))
+        project = self.get_object()
+        return Response(compose_project_settings(request, project, sections))
 
     @extend_schema(
         summary="Get this project's template-divergence digest",
@@ -10895,30 +10932,37 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         serializer = BaselineRenameSerializer(instance, data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
-            # The save writes every column, ``is_active`` included.
-            self._relock(instance)
+            # The save writes every column, ``is_active`` and ``is_deleted`` included.
+            self._lock_and_reread(instance)
             serializer.save()
             self._broadcast_renamed(instance)
         return Response(BaselineSerializer(instance).data)
 
-    def _relock(self, baseline: Baseline) -> None:
-        """Lock the project, then re-read ``baseline``, before a write judges or saves it.
+    def _lock_and_reread(self, baseline: Baseline) -> str:
+        """Lock the project, re-read ``baseline`` under it and return the lifecycle.
 
-        Activating a baseline holds the project row, so this waits and sees which
-        baseline is active now: a stale ``is_active`` written back would make two, and a
-        token's refusal is decided on it (ADR-1464). Needs the request's transaction.
+        Commit and activation hold the same row while they move ``is_active``
+        (#5608). Judging or saving a copy read before the lock writes that stale
+        flag back: ``save`` writes every column. Needs a transaction.
+
+        Raises:
+            Http404: the project or the baseline was deleted while we waited.
         """
-        list(
+        lifecycle = (
             Project.objects.select_for_update(no_key=True)
-            .filter(pk=baseline.project_id)
-            .values_list("pk", flat=True)
+            .filter(pk=baseline.project_id, is_deleted=False)
+            .values_list("lifecycle", flat=True)
+            .first()
         )
+        if lifecycle is None:
+            raise Http404("No Baseline matches the given query.")
         try:
             baseline.refresh_from_db()
         except Baseline.DoesNotExist as exc:
             raise Http404("No Baseline matches the given query.") from exc
         if baseline.is_deleted:
             raise Http404("No Baseline matches the given query.")
+        return str(lifecycle)
 
     def _broadcast_renamed(self, instance: Baseline) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -10949,24 +10993,26 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         every baseline of a draft, stay deletable.
         """
         instance = self.get_object()
-        # ``is_active`` decides the refusals and the delete saves every column.
-        self._relock(instance)
-        if instance.is_active:
-            # A draft's active baseline is its commitment, so deleting it moves the
-            # date health is measured against (ADR-1464).
-            refuse_token_commitment_move(request, self)
-        if instance.is_active and instance.project.lifecycle == ProjectLifecycle.ACTIVE:
-            return Response(
-                {
-                    "code": "use_baseline_decision",
-                    "detail": (
-                        "This is the committed plan's active baseline. Take a new "
-                        "baseline through baseline-decisions/ instead of deleting it."
-                    ),
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        self.perform_destroy(instance)
+        with transaction.atomic():
+            # ``is_active`` and the lifecycle decide both refusals, so read both
+            # under the lock that commit and activation take.
+            lifecycle = self._lock_and_reread(instance)
+            if instance.is_active:
+                # A draft's active baseline is its commitment, so deleting it moves
+                # the date health is measured against (ADR-1464).
+                refuse_token_commitment_move(request, self)
+            if instance.is_active and lifecycle == ProjectLifecycle.ACTIVE:
+                return Response(
+                    {
+                        "code": "use_baseline_decision",
+                        "detail": (
+                            "This is the committed plan's active baseline. Take a new "
+                            "baseline through baseline-decisions/ instead of deleting it."
+                        ),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+            self.perform_destroy(instance)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def perform_destroy(self, instance: Baseline) -> None:
@@ -11020,18 +11066,20 @@ class BaselineActivateView(IdempotencyMixin, APIView):
         project = get_object_or_404(Project, pk=project_pk, is_deleted=False)
         self.check_object_permissions(request, project)
 
-        baseline = get_object_or_404(
-            Baseline, pk=baseline_pk, project_id=project_pk, is_deleted=False
-        )
-
         with transaction.atomic():
-            # Serializes with a commit, with a token's project delete (which judges this
-            # baseline under the same lock, ADR-1464) and with a concurrent activation.
-            # The lifecycle is judged on the locked row: a copy read before the lock
-            # still says draft after the commit this request waited behind, and would
-            # swap the committed baseline out from under it.
+            # Serializes with a delete or rename of the baseline (#5608), with a commit,
+            # with a token's project delete (which judges this baseline under the same
+            # lock, ADR-1464) and with a concurrent activation. The lifecycle is judged
+            # on the locked row: a copy read before the lock still says draft after the
+            # commit this request waited behind, and would swap the committed baseline
+            # out from under it.
             locked = get_object_or_404(
                 Project.objects.select_for_update(), pk=project_pk, is_deleted=False
+            )
+            # Read only now: a copy fetched before the lock can name a row that a
+            # delete removed while this request waited (#5608).
+            baseline = get_object_or_404(
+                Baseline, pk=baseline_pk, project_id=project_pk, is_deleted=False
             )
 
             # ADR-1477 §5: on a committed plan the active baseline moves only through

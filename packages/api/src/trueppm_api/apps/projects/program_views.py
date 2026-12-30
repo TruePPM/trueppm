@@ -1406,6 +1406,8 @@ class ProgramViewSet(
                 name=write.validated_data["name"],
                 description=write.validated_data.get("description", ""),
                 methodology=write.validated_data.get("methodology", Methodology.HYBRID),
+                methodology_supplied="methodology" in write.validated_data
+                and not write.validated_data.get("methodology_is_default", False),
                 created_by=request.user,
                 lead=write.validated_data.get("lead"),
                 # Blank or omitted derives a key from the name (ADR-1237 §1).
@@ -4299,12 +4301,12 @@ class ProgramViewSet(
         return Response(ProgramRiskPolicySerializer(program).data)
 
     @extend_schema(
-        summary="Get who last changed this program's methodology, and when",
+        summary="Get who last set this program's methodology, and when",
         responses={200: MethodologyProvenanceSerializer},
     )
     @action(detail=True, methods=["get"], url_path="methodology-provenance")
     def methodology_provenance(self, request: Request, pk: str | None = None) -> Response:
-        """The last change to this program's own methodology (ADR-1721, #3297).
+        """When this program's own methodology was last set (ADR-1721, #3297).
 
         URL: ``GET /api/v1/programs/{pk}/methodology-provenance/``
 

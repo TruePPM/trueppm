@@ -502,10 +502,13 @@ export function NewProjectModal({
         start_date: startDate,
         // Blank is legal: the server derives the key from the name (ADR-1237 §1).
         ...(keyField.value ? { code: keyField.value } : {}),
-        // Sent explicitly so the created project's stored methodology always
-        // matches the derived line the sheet just showed — never left to drift
-        // from a server-side default the sheet didn't display.
-        methodology: derived.methodology,
+        // Methodology is never asked here (#2728), so nobody is recorded as setting it
+        // (ADR-1721). Blank and Import leave it out: the server resolves the same
+        // program-then-workspace default the derived line shows. A template's value
+        // has to be sent, marked as filled in rather than chosen.
+        ...(way === 'template' && template
+          ? { methodology: derived.methodology, methodology_is_default: true }
+          : {}),
         ...(selectedProgramId ? { program: selectedProgramId } : {}),
         ...(calendarOverride ? { calendar: calendarOverride } : {}),
         // Omitted entirely when false rather than sent as `false`, so an ordinary

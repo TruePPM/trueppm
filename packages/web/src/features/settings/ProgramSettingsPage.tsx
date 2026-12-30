@@ -107,6 +107,9 @@ export function ProgramSettingsPage() {
       <SettingsSection id="access">
         <ProgramAccessPage />
       </SettingsSection>
+      <SettingsSection id="calendar">
+        <ProgramCalendarPage />
+      </SettingsSection>
       <SettingsSection id="stakeholders">
         <ProgramStakeholdersPage />
       </SettingsSection>
@@ -115,9 +118,6 @@ export function ProgramSettingsPage() {
       </SettingsSection>
       <SettingsSection id="cadence">
         <ProgramCadencePage />
-      </SettingsSection>
-      <SettingsSection id="calendar">
-        <ProgramCalendarPage />
       </SettingsSection>
       <SettingsSection id="risk">
         <ProgramRiskPolicyPage />

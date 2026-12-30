@@ -1,4 +1,4 @@
-"""Who last changed a methodology, and when (ADR-1721, #3297).
+"""Who last set a methodology, and when (ADR-1721, #3297, #3430).
 
 One narrow fact per object: the last change to one field. It is not a history read. It
 takes no filter, returns no list, and names no other object, which is what keeps it on the
@@ -6,8 +6,9 @@ OSS side of the line the Enterprise audit trail sits behind.
 
 Three outcomes, and the response keeps them apart:
 
-- ``set_at`` is a time: the methodology was changed then.
-- ``set_at`` is ``null``: it has never been changed since the object was created.
+- ``set_at`` is a time: the methodology was set then, by a change or by a person naming
+  the value already in place (:class:`~.models.MethodologyStampedModel`).
+- ``set_at`` is ``null``: nobody has set it since the object was created.
 - ``set_at`` is **absent**: the server does not know. A client must not read this as
   "never", so the key is left out rather than sent as ``null``.
 """
@@ -21,7 +22,7 @@ from rest_framework.request import Request
 
 
 class MethodologyProvenanceSerializer(serializers.Serializer[Any]):
-    """The last change to one object's methodology. See the module docstring.
+    """When one object's methodology was last set. See the module docstring.
 
     Declares the response shape only. Do not render a payload through it: DRF turns a
     missing ``allow_null`` key into ``null``, which would send "never" for "unknown".
@@ -38,7 +39,8 @@ class MethodologyProvenanceSerializer(serializers.Serializer[Any]):
         required=False,
         allow_null=True,
         help_text=(
-            "When the methodology was last changed. `null` means never, since creation. "
+            "When the methodology was last set: changed, or first chosen at its current "
+            "value. `null` means nobody has set it. "
             "Absent means the server does not know; do not read that as never."
         ),
     )
@@ -46,9 +48,9 @@ class MethodologyProvenanceSerializer(serializers.Serializer[Any]):
         required=False,
         allow_null=True,
         help_text=(
-            "Who made that change, as named at the time. `null` when the caller may not "
+            "Who set it, as named at the time. `null` when the caller may not "
             "change the methodology here, when the caller is an API token, or when no "
-            "signed-in person made the change (an API token, an import or a system "
+            "signed-in person set it (an API token, an import or a system "
             "write). Absent with `set_at`."
         ),
     )

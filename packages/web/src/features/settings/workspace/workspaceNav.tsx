@@ -91,8 +91,9 @@ function NavIcon({ children }: { children: ReactNode }) {
  * landing cards that link to their full route. So EVERY item is a scroll anchor —
  * there is no `external` route-departure group any more, and the "Opens a separate
  * page" caption / divider (#2291) drops out automatically once no item is external.
- * The System group stays LAST so the scroll order (Organization → Delivery → Danger
- * → System) reads top-to-bottom.
+ * The System group stays LAST so the scroll order (Common → Organization → Delivery →
+ * Danger → System) reads top-to-bottom. Every group but Common is in the `advanced`
+ * tier, which the shell folds behind one "Advanced" control.
  *
  * Keeping the three shells fed from this one builder prevents the rail from
  * drifting out of sync — the defect this replaced (#2013): the Trash and System
@@ -108,11 +109,23 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
   const anchor = (slug: string): string | undefined => (linked ? `/settings#${slug}` : undefined);
 
   return [
+    // Common: what an administrator sets before anyone else can work (the workspace,
+    // its people, mail so invitations arrive, and the two defaults every new project
+    // starts from). Everything else is a policy, an operator status or an occasional act.
     {
-      label: 'Organization',
+      label: 'Common',
       items: [
         { id: 'general', label: 'General',              to: anchor('general'), keywords: 'name workspace organization default view', icon: <NavIcon><SettingsIcon aria-hidden="true" /></NavIcon> },
         { id: 'members', label: 'Members',              to: anchor('members'), keywords: 'people users invite seats access', icon: <NavIcon><ResourcesIcon aria-hidden="true" /></NavIcon> },
+        { id: 'methodology', label: 'Methodology defaults', to: anchor('methodology'), keywords: 'agile scrum kanban waterfall hybrid sprint iteration', icon: <NavIcon><SprintIcon aria-hidden="true" /></NavIcon> },
+        { id: 'calendar',    label: 'Working calendar',     to: anchor('calendar'),    keywords: 'holidays working days hours timezone non-working', icon: <NavIcon><CalendarIcon aria-hidden="true" /></NavIcon> },
+        { id: 'email',       label: 'Email & SMTP',         to: anchor('email'),       keywords: 'smtp mail sender notifications ses sendgrid outbound relay mx starttls tls host port fastmail gmail microsoft 365', icon: <NavIcon><InboxIcon aria-hidden="true" /></NavIcon> },
+      ],
+    },
+    {
+      label: 'Organization',
+      tier: 'advanced',
+      items: [
         { id: 'groups',  label: 'Groups & teams',       to: anchor('groups'),  keywords: 'team squad membership roster', icon: <NavIcon><WbsIcon aria-hidden="true" /></NavIcon> },
         { id: 'roles',   label: 'Roles & permissions',  to: anchor('roles'),   keywords: 'rbac access control owner admin scheduler viewer permission', icon: <NavIcon><ShieldNavIcon /></NavIcon> },
         { id: 'sso',     label: 'Single sign-on',       to: anchor('sso'),     keywords: 'sso oidc oauth saml login identity provider keycloak authentik google github idp', icon: <NavIcon><LockNavIcon /></NavIcon> },
@@ -122,13 +135,11 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
     },
     {
       label: 'Delivery',
+      tier: 'advanced',
       items: [
-        { id: 'methodology', label: 'Methodology defaults', to: anchor('methodology'), keywords: 'agile scrum kanban waterfall hybrid sprint iteration', icon: <NavIcon><SprintIcon aria-hidden="true" /></NavIcon> },
         { id: 'schedule',    label: 'Schedule',             to: anchor('schedule'),    keywords: 'cpm critical path dependency lag baseline gantt', icon: <NavIcon><GanttIcon aria-hidden="true" /></NavIcon> },
-        { id: 'calendar',    label: 'Working calendar',     to: anchor('calendar'),    keywords: 'holidays working days hours timezone non-working', icon: <NavIcon><CalendarIcon aria-hidden="true" /></NavIcon> },
         { id: 'programs',    label: 'Programs',             to: anchor('programs'),    keywords: 'program defaults grouping', icon: <NavIcon><FolderIcon aria-hidden="true" /></NavIcon> },
         { id: 'attachments', label: 'Attachments',          to: anchor('attachments'), keywords: 'files uploads storage size limit', icon: <NavIcon><PaperclipIcon aria-hidden="true" /></NavIcon> },
-        { id: 'email',       label: 'Email & SMTP',         to: anchor('email'),       keywords: 'smtp mail sender notifications ses sendgrid outbound relay mx starttls tls host port fastmail gmail microsoft 365', icon: <NavIcon><InboxIcon aria-hidden="true" /></NavIcon> },
       ],
     },
     // The "Connections" nav group (Integrations + Webhooks & API) is removed from
@@ -136,18 +147,20 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
     // Enterprise re-injects this group via the slot registry.
     {
       label: 'Danger',
+      tier: 'advanced',
       items: [
         { id: 'danger', label: 'Archive / Delete', to: anchor('danger'), keywords: 'delete remove archive destroy danger zone', icon: <NavIcon><WarningIcon aria-hidden="true" /></NavIcon> },
       ],
     },
     // System is now part of the consolidated scroll surface (#2298), so its items
     // are scroll anchors like every other group — NOT `external` route departures.
-    // Kept LAST so the scroll order stays Organization → Delivery → Danger → System.
+    // Kept LAST so the scroll order stays Common → Organization → Delivery → Danger → System.
     // On the consolidated page (linked:false) these anchor-scroll to the inline
     // Observability/Retention sections and the System-health/Trash landing cards; on
     // the off-route shells (linked:true) they deep-link back to `/settings#<id>`.
     {
       label: 'System',
+      tier: 'advanced',
       items: [
         { id: 'health',        label: 'System health',     to: anchor('health'),        keywords: 'status monitoring uptime components diagnostics probe readyz healthz liveness readiness heartbeat', icon: <NavIcon><ActivityNavIcon /></NavIcon> },
         // API rate limiting (#2316) — read-only operator posture from the health

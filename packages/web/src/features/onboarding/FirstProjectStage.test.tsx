@@ -323,9 +323,11 @@ describe('first_project stage', () => {
     await userEvent.type(await screen.findByLabelText('Project name'), 'Clinic');
     await click('Create project');
     await click('Open my workspace');
-    expect(post).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith('/projects/', expect.objectContaining({ name: 'Clinic' }));
+    // The workspace default is the server's to fill: nobody chose it here (ADR-1721).
+    expect(post).not.toHaveBeenCalledWith(
       '/projects/',
-      expect.objectContaining({ name: 'Clinic', methodology: 'AGILE' }),
+      expect.objectContaining({ methodology: expect.anything() as unknown }),
     );
     await waitFor(() => expect(pathname).toBe('/projects/p1/product-backlog'));
   });

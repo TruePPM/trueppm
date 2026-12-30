@@ -199,6 +199,21 @@ describe('<SettingsShell>', () => {
     expect(within(setupGroup as HTMLElement).queryByText('Opens a separate page')).toBeNull();
   });
 
+  it('keeps the tool caption id a single token when the group label has a space', () => {
+    const label = NAV_GROUPS[1].label;
+    NAV_GROUPS[1].label = 'Tool pages';
+    try {
+      renderShell();
+      const caption = screen.getByText('Opens a separate page');
+      expect(caption.id).not.toMatch(/\s/);
+      expect(screen.getByRole('button', { name: 'System health' })).toHaveAccessibleDescription(
+        'Opens a separate page',
+      );
+    } finally {
+      NAV_GROUPS[1].label = label;
+    }
+  });
+
   it('renders inline sections as scroll-spy buttons, not links', () => {
     renderShell();
     // Inline sections are buttons (scroll-spy), not anchor links — no route swap.

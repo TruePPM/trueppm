@@ -78,6 +78,15 @@ describe('OnboardingPage', () => {
     ]);
   });
 
+  it('Continue without picking a methodology saves only the name (ADR-1721)', async () => {
+    const user = userEvent.setup();
+    setup('workspace');
+    const name = await screen.findByLabelText('Workspace name');
+    await waitFor(() => expect(name).toHaveValue('Acme'));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/workspace/', { name: 'Acme' }));
+  });
+
   it('Continue on stage 1 saves name + methodology, then advances the stage', async () => {
     const user = userEvent.setup();
     setup('workspace');
