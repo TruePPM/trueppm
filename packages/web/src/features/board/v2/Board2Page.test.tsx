@@ -42,6 +42,14 @@ const h = vi.hoisted(() => ({
   projectId: 'p1',
   roleLoading: false,
   patchViews: vi.fn(),
+  saveColumns: vi.fn((_columns: { status: string; wipLimit: number | null }[]) =>
+    Promise.resolve(),
+  ),
+  configFailed: false,
+  canConfigure: true,
+  customFields: [] as unknown[],
+  overalloc: new Map<string, number>(),
+  toastError: vi.fn(),
 }));
 
 vi.mock('@/hooks/useScheduleTasks', () => ({
@@ -59,7 +67,8 @@ vi.mock('@/hooks/useProjectViews', () => ({
 vi.mock('@/hooks/useBoardConfig', () => ({
   useBoardConfig: () => ({
     isLoading: false,
-    save: vi.fn(),
+    loadFailed: h.configFailed,
+    save: h.saveColumns,
     columns: [
       {
         status: 'BACKLOG',
@@ -89,6 +98,12 @@ vi.mock('@/hooks/useBoardConfig', () => ({
       { status: 'COMPLETE', label: 'Done', visible: true, wipLimit: null, color: null, lanes: [] },
     ],
   }),
+}));
+vi.mock('@/hooks/useProjectCustomFields', () => ({
+  useProjectCustomFields: () => ({ fields: h.customFields }),
+}));
+vi.mock('@/hooks/useBoardOverallocation', () => ({
+  useBoardOverallocation: () => ({ overallocByPair: h.overalloc }),
 }));
 vi.mock('@/hooks/useBoardTasks', () => ({
   useUpdateTaskStatus: () => ({ mutate: h.move, isPending: false }),
@@ -136,7 +151,7 @@ vi.mock('@/components/filters/shared/useTaskMatch', async () => {
 });
 // The print path confirms with a toast; mock it so its store update stays out of act().
 vi.mock('@/components/Toast/toast', () => ({
-  toast: { success: h.toastSuccess, error: vi.fn(), info: h.toastInfo, action: h.toastAction },
+  toast: { success: h.toastSuccess, error: h.toastError, info: h.toastInfo, action: h.toastAction },
 }));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
@@ -181,6 +196,7 @@ vi.mock('../boardView/useBoardIdentity', () => ({
     projectId: h.projectId,
     projectIdOrNull: h.projectId,
     currentRole: h.role,
+    canConfigureBoard: h.canConfigure,
   }),
   boardReadOnly: (role: number | null, closed: boolean, unknown: boolean) =>
     role == null || role < 2 || closed || unknown,
@@ -228,6 +244,12 @@ describe('Board2Page', () => {
     h.setSprint.mockClear();
     h.move.mockClear();
     h.create.mockClear();
+    h.saveColumns.mockClear();
+    h.toastError.mockClear();
+    h.configFailed = false;
+    h.canConfigure = true;
+    h.customFields = [];
+    h.overalloc = new Map();
     seed([
       t({ id: 'Write brief', isCritical: true }),
       t({ id: 'Get legal sign-off', status: 'IN_PROGRESS', blockedReason: 'Waiting on legal' }),
@@ -257,7 +279,7 @@ describe('Board2Page', () => {
       'Filter',
       'Group · Phase',
       'Density',
-      'More board options: card fields, WIP limits, collapse, export',
+      'More board options: card fields, WIP limits, sort, collapse, export',
       'Backlog, 0 items',
       'Add card',
     ]);
@@ -339,7 +361,7 @@ describe('Board2Page', () => {
     it('None draws the cards with no lane header', () => {
       renderWithRouter(<Board2Page />);
       pick(/^Group/, 'None');
-      expect(screen.queryByRole('button', { name: /Discovery/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Discovery/ })).toBeNull();
       expect(screen.getByText('Write brief')).toBeTruthy();
     });
 
@@ -374,7 +396,7 @@ describe('Board2Page', () => {
         board_prefs: { density: 'compact', collapsed_lanes: ['ph'], backlog_open: true },
       };
       renderWithRouter(<Board2Page />);
-      expect(screen.getByRole('button', { name: /Discovery/ }).getAttribute('aria-expanded')).toBe(
+      expect(screen.getByRole('button', { name: /^Discovery/ }).getAttribute('aria-expanded')).toBe(
         'false',
       );
       expect(screen.queryByText('A')).toBeNull();
@@ -390,9 +412,9 @@ describe('Board2Page', () => {
       renderWithRouter(<Board2Page />);
       const expanded = () =>
         ['Discovery', 'Build'].map((n) =>
-          screen.getByRole('button', { name: new RegExp(n) }).getAttribute('aria-expanded'),
+          screen.getByRole('button', { name: new RegExp(`^${n}`) }).getAttribute('aria-expanded'),
         );
-      fireEvent.click(screen.getByRole('button', { name: /Discovery/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Discovery/ }));
       expect(expanded()).toEqual(['false', 'true']);
       expect(h.patchViews).toHaveBeenLastCalledWith({ board_prefs: { collapsed_lanes: ['ph'] } });
       fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
@@ -407,7 +429,7 @@ describe('Board2Page', () => {
       seed([t({ id: 'ph', name: 'Discovery', isSummary: true, isPhase: true }), t({ id: 'A' })]);
       renderWithRouter(<Board2Page />);
       const lane = () =>
-        screen.getByRole('button', { name: /Discovery/ }).getAttribute('aria-expanded');
+        screen.getByRole('button', { name: /^Discovery/ }).getAttribute('aria-expanded');
       const press = () =>
         fireEvent.keyDown(document.body, { code: 'BracketLeft', key: '{', shiftKey: true });
       const overlay = document.body.appendChild(document.createElement('div'));
@@ -434,7 +456,7 @@ describe('Board2Page', () => {
 
   it('renders a phase lane header with count and critical count', () => {
     renderWithRouter(<Board2Page />);
-    const lane = screen.getByRole('button', { name: /Discovery/ });
+    const lane = screen.getByRole('button', { name: /^Discovery/ });
     expect(lane.textContent).toContain('6 cards');
     expect(lane.textContent).toContain('▲ 1 critical');
   });
@@ -632,7 +654,235 @@ describe('Board2Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
     fireEvent.change(screen.getByLabelText('New card name'), { target: { value: 'Ship it' } });
     fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
-    expect(h.create).toHaveBeenCalledWith({ name: 'Ship it', duration: 1, status: 'NOT_STARTED' });
+    expect(h.create).toHaveBeenCalledWith(
+      { name: 'Ship it', duration: 1, status: 'NOT_STARTED' },
+      expect.anything(),
+    );
+  });
+
+  describe('adding into a phase', () => {
+    const openForm = (name: string) => {
+      const opener = screen.getByRole('button', { name });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      return screen.getByRole('form', { name: 'Add card' });
+    };
+    const submit = (form: HTMLElement, name: string) => {
+      fireEvent.change(screen.getByLabelText('New card name'), { target: { value: name } });
+      fireEvent.submit(form);
+    };
+
+    it('the lane + files the card under that phase, from inside the lane', () => {
+      renderWithRouter(<Board2Page />);
+      const form = openForm('Add a card to Discovery');
+      expect(screen.getByTestId('board2-lane').contains(form)).toBe(true);
+      expect(screen.getByLabelText<HTMLSelectElement>('Phase').value).toBe('ph');
+      submit(form, 'Ship it');
+      expect(h.create.mock.calls[0][0]).toEqual({
+        name: 'Ship it',
+        duration: 1,
+        status: 'NOT_STARTED',
+        parent_id: 'ph',
+      });
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Add a card to Discovery' }),
+      );
+    });
+
+    it('a phase with no cards has no lane but can still be chosen', () => {
+      h.tasks = [
+        ...(h.tasks as Task[]),
+        t({ id: 'ph2', name: 'Cutover', parentId: null, isSummary: true }),
+      ];
+      renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('button', { name: 'Add a card to Cutover' })).toBeNull();
+      const form = openForm('Add card');
+      fireEvent.change(screen.getByLabelText('Phase'), { target: { value: 'ph2' } });
+      submit(form, 'Runbook');
+      expect(h.create.mock.calls[0][0]).toMatchObject({ parent_id: 'ph2' });
+    });
+
+    it('opens a folded lane, so the new card is seen to land', () => {
+      h.views = { views: [], board_prefs: { collapsed_lanes: ['ph'] } };
+      renderWithRouter(<Board2Page />);
+      openForm('Add a card to Discovery');
+      expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { collapsed_lanes: [] } });
+    });
+
+    it('says so when the card could not be added', () => {
+      renderWithRouter(<Board2Page />);
+      submit(openForm('Add a card to Discovery'), 'Ship it');
+      const opts = h.create.mock.calls[0][1] as { onError: () => void };
+      opts.onError();
+      expect(h.toastError).toHaveBeenCalledWith('Couldn\'t add "Ship it" — try again.');
+    });
+
+    it('lanes that are not phases, and viewers, get no +', () => {
+      h.views = { views: [], board_prefs: { group: 'person' } };
+      const { unmount } = renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('button', { name: /^Add a card to/ })).toBeNull();
+      unmount();
+      h.views = { views: [], board_prefs: {} };
+      h.role = 1;
+      renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('button', { name: /^Add a card to/ })).toBeNull();
+    });
+  });
+
+  describe('columns and WIP limits', () => {
+    const openMenu = () =>
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+    const openPanel = () => {
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Columns & WIP limits…' }));
+    };
+
+    it('sets a limit from the board and saves every column', async () => {
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      expect(screen.queryByRole('menu')).toBeNull();
+      const panel = screen.getByRole('dialog', { name: 'Board columns' });
+      const limits = within(panel).getAllByRole('spinbutton');
+      expect(limits).toHaveLength(5);
+      fireEvent.change(limits[3], { target: { value: '4' } });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const saved = h.saveColumns.mock.calls[0][0];
+      expect(saved).toHaveLength(5);
+      expect(saved.find((c) => c.status === 'REVIEW')?.wipLimit).toBe(4);
+    });
+
+    it('is view-only below Scheduler', () => {
+      h.canConfigure = false;
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      const panel = screen.getByRole('dialog', { name: 'Board columns' });
+      expect(within(panel).queryByRole('button', { name: 'Save' })).toBeNull();
+    });
+
+    it('does not open on stand-in columns when the read failed', () => {
+      h.configFailed = true;
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      expect(screen.queryByRole('dialog', { name: 'Board columns' })).toBeNull();
+      expect(h.toastError).toHaveBeenCalled();
+    });
+
+    it('sorts the cards in a column', () => {
+      seed([
+        t({ id: 'Low', priorityRank: 9, progress: 80 }),
+        t({ id: 'High', priorityRank: 1, progress: 5 }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      const order = () =>
+        [...document.querySelectorAll<HTMLElement>('[data-board2-card]')].map(
+          (c) => c.dataset.board2Card,
+        );
+      expect(order()).toEqual(['High', 'Low']);
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '% complete' }));
+      expect(order()).toEqual(['Low', 'High']);
+    });
+  });
+
+  describe('card details', () => {
+    const rich = () =>
+      t({
+        id: 'Card',
+        qualifiedId: 'POL-212',
+        storyPoints: 5,
+        parentEpic: 'ep',
+        labels: [{ id: LEGAL, name: 'Legal', color: 'blue', position: 0 }],
+        customFields: { cf: 'Phase gate' },
+        spi: 0.8,
+        spiBand: 'behind',
+        sprintPending: true,
+        assignees: [
+          { resourceId: 'r1', name: 'Ana Ruiz', units: 1 },
+          { resourceId: 'r2', name: 'Bo Li', units: 1 },
+        ],
+      });
+    const cardButton = () => document.querySelector('[data-board2-card="Card"]')!;
+    beforeEach(() => {
+      seed([rich()]);
+      (h.tasks as Task[]).push(t({ id: 'ep', name: 'Checkout', taskType: 'epic' }));
+      h.customFields = [
+        {
+          id: 'cf',
+          name: 'Gate',
+          fieldType: 'TEXT',
+          required: false,
+          options: [],
+          order: 0,
+          showOnCard: true,
+          serverVersion: 1,
+        },
+      ];
+      h.overalloc = new Map([['r2:Card', 1.4]]);
+    });
+
+    it('a comfortable card shows them and is described by them, not named by them', () => {
+      renderWithRouter(<Board2Page />);
+      const c = cardButton();
+      for (const text of ['POL-212', '5 pts', 'Epic: Checkout', 'Legal', 'Phase gate']) {
+        expect(within(c as HTMLElement).getByText(text)).toBeTruthy();
+      }
+      const details = document.getElementById(c.getAttribute('aria-describedby')!)!;
+      expect(details.textContent).toContain('5 pts');
+      expect(details.getAttribute('aria-hidden')).toBe('true');
+      expect(c.textContent).toContain('Pending acceptance');
+      expect(c.textContent).toContain('2 people');
+      expect(c.textContent).toContain('Booked 1.4× capacity');
+    });
+
+    it('SPI appears only once turned on', () => {
+      renderWithRouter(<Board2Page />);
+      expect(cardButton().textContent).not.toContain('SPI');
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'SPI on cards' }));
+      expect(cardButton().textContent).toContain('SPI 0.80, behind schedule');
+    });
+
+    it('grouped by epic, the card does not repeat the lane it is in', () => {
+      h.views = { views: [], board_prefs: { group: 'epic' } };
+      renderWithRouter(<Board2Page />);
+      expect(cardButton().textContent).not.toContain('Epic: Checkout');
+    });
+
+    it('compact stays one line, and turning Card fields off hides them', () => {
+      h.views = { views: [], board_prefs: { density: 'compact' } };
+      const { unmount } = renderWithRouter(<Board2Page />);
+      expect(cardButton().textContent).not.toContain('5 pts');
+      expect(cardButton().hasAttribute('aria-describedby')).toBe(false);
+      unmount();
+      h.views = { views: [], board_prefs: {} };
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Card fields' }));
+      expect(cardButton().textContent).toBe('Card');
+    });
+  });
+
+  it('Tech debt only narrows the board and counts as a filter', () => {
+    seed([t({ id: 'Refactor', taskType: 'tech_debt' }), t({ id: 'Feature' })]);
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    expect(screen.queryByText('Feature')).toBeNull();
+    expect(screen.getByText('Refactor')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter, 1 active' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    expect(screen.getByText('Feature')).toBeTruthy();
+  });
+
+  it('Tech debt only is named when it hides everything, and clears from there', () => {
+    seed([t({ id: 'Feature' })]);
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    expect(screen.getByText(/0 of 1 cards match Tech debt/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 1 filter' }));
+    expect(screen.getByText('Feature')).toBeTruthy();
   });
 
   it('puts the secondary controls in the overflow menu', () => {
@@ -1198,8 +1448,11 @@ describe('Board2Page', () => {
         'Backlog · empty',
         'GroupPhase ›',
         'DensityComfortable ›',
+        'SortPriority ›',
         'Collapse Done',
         'Card fields✓',
+        'Schedule Performance Index (SPI)',
+        'Columns & WIP limits…',
         'Collapse all phases',
         'Add card',
         'Recently deleted…',
@@ -1254,7 +1507,7 @@ describe('Board2Page', () => {
       const sheet = openSheet();
       fireEvent.click(within(sheet).getByRole('button', { name: 'Collapse all phases' }));
       expect(screen.queryByText('Write brief')).toBeNull();
-      const lane = screen.getByRole('button', { name: /Discovery/ });
+      const lane = screen.getByRole('button', { name: /^Discovery/ });
       expect(lane.getAttribute('aria-expanded')).toBe('false');
     });
   });

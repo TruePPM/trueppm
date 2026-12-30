@@ -65,6 +65,35 @@ const TASKS = [
   card(4, 'Kickoff', 'COMPLETE'),
 ];
 
+/** A card carrying most of what a Comfortable card can show. */
+const RICH = card(9, 'Saved cards', 'IN_PROGRESS', {
+  qualified_id: 'POL-T-9',
+  short_id_display: 'T-9',
+  planned_start: '2026-04-05',
+  story_points: 5,
+  priority_rank: 2,
+  percent_complete: 40,
+  total_float: 12,
+  predecessor_count: 2,
+  linked_risks_count: 1,
+  linked_risks_max_severity: 20,
+  baseline_finish: '2026-04-07',
+  baseline_finish_variance_days: 3,
+  sprint_pending: true,
+  labels: [
+    {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Legal review',
+      color: 'blue',
+      position: 0,
+    },
+  ],
+  assignments: [
+    { resource_id: 'r1', resource_name: 'Ana Ruiz', units: '1.00' },
+    { resource_id: 'r2', resource_name: 'Bo Li', units: '1.00' },
+  ],
+});
+
 const SPRINT_ID = '55555555-5555-4555-8555-555555555501';
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 /** A running sprint, with the live totals the sprint line reads. */
@@ -302,7 +331,7 @@ test.describe('shell v2 board', () => {
       const top = (await page.locator('[data-board2-card]').first().boundingBox())?.y ?? Infinity;
       expect(top).toBeLessThanOrEqual(315);
       await expect(
-        page.getByTestId('board2-lane').getByRole('button', { name: /Discovery/ }),
+        page.getByTestId('board2-lane').getByRole('button', { name: /^Discovery/ }),
       ).toContainText('▲ 1 critical');
     });
 
@@ -407,6 +436,68 @@ test.describe('shell v2 board', () => {
       await expect(page.getByRole('menu', { name: /More board options/ })).toHaveCount(0);
       await expect(more).toBeFocused();
     });
+
+    test('a WIP limit is set from the ⋯ menu and shows on the column', async ({
+      page,
+    }, testInfo) => {
+      await open(page);
+      await page.getByRole('button', { name: /More board options/ }).click();
+      await expect(page.getByRole('menuitemradio', { name: 'Priority' })).toBeVisible();
+      await expectNoA11yViolations(page, testInfo);
+      await page.getByRole('menuitem', { name: 'Columns & WIP limits…' }).click();
+      const panel = page.getByRole('dialog', { name: 'Board columns' });
+      await panel.locator('#col-IN_PROGRESS-wip').fill('7');
+      const saved = page.waitForRequest(
+        (r) => r.method() === 'PUT' && r.url().includes('/board-config/'),
+      );
+      await panel.getByRole('button', { name: 'Save' }).click();
+      const body = (await saved).postDataJSON() as {
+        columns: { status: string; wip_limit: number | null }[];
+      };
+      expect(body.columns.find((c) => c.status === 'IN_PROGRESS')?.wip_limit).toBe(7);
+      await expect(panel).toHaveCount(0);
+      await expect(page.getByTestId('board2-colhead-IN_PROGRESS')).toContainText('WIP 1/7');
+      await expect(page.getByRole('button', { name: /More board options/ })).toBeFocused();
+    });
+
+    test('the + on a phase adds a card under that phase', async ({ page }) => {
+      await open(page);
+      const post = page.waitForRequest(
+        (r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/tasks/'),
+      );
+      await page.getByRole('button', { name: 'Add a card to Discovery' }).click();
+      const name = page.getByRole('textbox', { name: 'New card name' });
+      await expect(name).toBeFocused();
+      await expect(page.getByRole('combobox', { name: 'Phase' })).toHaveValue('phase-1');
+      await name.fill('Recruit users');
+      await name.press('Enter');
+      expect((await post).postDataJSON()).toMatchObject({
+        name: 'Recruit users',
+        parent_id: 'phase-1',
+        status: 'NOT_STARTED',
+      });
+      await expect(page.getByRole('button', { name: 'Add a card to Discovery' })).toBeFocused();
+    });
+
+    for (const theme of [undefined, 'dark'] as const) {
+      test(`a card with every field stays inside its column at 1024 (${theme ?? 'light'})`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await open(page, [PHASE, RICH], theme);
+        const c = page.locator('[data-board2-card="c9"]');
+        for (const text of ['POL-T-9', '5 pts', 'Priority #2', '40% done', '12 wd float']) {
+          await expect(c.getByText(text, { exact: true })).toBeVisible();
+        }
+        await expect(c).toHaveAccessibleName(/^Saved cards Pending acceptance/);
+        await expect(c).toHaveAccessibleDescription(/5 pts.*2 dependencies/);
+        const over = await c.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(over).toBeLessThanOrEqual(0);
+        expect(await scrollsSideways(page)).toBe(false);
+        await testInfo.attach('card', { body: await c.screenshot(), contentType: 'image/png' });
+        await expectNoA11yViolations(page, testInfo);
+      });
+    }
 
     test('Group and a folded lane survive a reload', async ({ page }) => {
       await open(
