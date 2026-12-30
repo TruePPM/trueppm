@@ -12,6 +12,9 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import type { BacklogItem } from '../types';
 import { DetailView, type DetailViewProps } from './DetailView';
+import { ShellSwitchMenuRow } from '@/features/shell/ShellSwitchMenuRow';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { isFeatureFlagEnabled, setFeatureFlag } from '@/lib/featureFlags';
 import { axiosRefusal } from '@/test/axiosError';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
@@ -266,5 +269,30 @@ describe('DetailView — linked task in a project the caller has no access to', 
     );
     expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
     expect(screen.getByText('Backlog · Atlas')).toBeInTheDocument();
+  });
+});
+
+describe('DetailView and the layout switch (web-rule 479)', () => {
+  it('asks before the switch drops an unsaved description, and switches only on Discard', () => {
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    const onClose = vi.fn();
+    render(
+      <>
+        <DetailView {...makeProps({ onClose })} />
+        <ShellSwitchMenuRow onClose={vi.fn()} className="" />
+      </>,
+    );
+    makeDirty();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to previous layout' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(isFeatureFlagEnabled(SHELL_V2_FLAG)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to previous layout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(isFeatureFlagEnabled(SHELL_V2_FLAG)).toBe(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

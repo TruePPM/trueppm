@@ -461,6 +461,7 @@ export function TaskDetailDrawer({
   const { requestClose, guardOpen, keepEditing, discard } = useUnsavedChangesGuard({
     dirty: composerDirty,
     onClose: closeAndReset,
+    guardLeave: false,
     escapeToClose:
       isOpen && !expandGuardOpen && !swapGuardOpen && !leaveGuard.guardOpen && !pendingDelete,
   });

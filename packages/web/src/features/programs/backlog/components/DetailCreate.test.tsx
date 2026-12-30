@@ -1,12 +1,23 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DetailCreate } from './DetailCreate';
+import { ShellSwitchMenuRow } from '@/features/shell/ShellSwitchMenuRow';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { isFeatureFlagEnabled, setFeatureFlag } from '@/lib/featureFlags';
 import { expectNoAxeViolations } from '@/test/a11y';
 
 describe('DetailCreate', () => {
   it('blocks submit and shows an inline error when the title is empty', () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={vi.fn()} onCreate={onCreate} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Create item' }));
 
@@ -16,7 +27,15 @@ describe('DetailCreate', () => {
 
   it('Cancel with no edits closes immediately, without the unsaved guard (#1996)', () => {
     const onCancel = vi.fn();
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={onCancel} onCreate={vi.fn()} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={onCancel}
+        onCreate={vi.fn()}
+      />,
+    );
 
     // Footer "Cancel" (index 0 is the header ✕, which shares the accessible name).
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
@@ -27,7 +46,15 @@ describe('DetailCreate', () => {
 
   it('guards a typed draft on Cancel and discards only on confirm (#1996)', async () => {
     const onCancel = vi.fn();
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={onCancel} onCreate={vi.fn()} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={onCancel}
+        onCreate={vi.fn()}
+      />,
+    );
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Draft title' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
@@ -43,7 +70,15 @@ describe('DetailCreate', () => {
 
   it('submits the form values when a title is provided', async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={vi.fn()} onCreate={onCreate} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />,
+    );
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'New telemetry link' } });
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'spike' } });
@@ -58,7 +93,15 @@ describe('DetailCreate', () => {
 
   it('submits the entered story-points estimate', async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={vi.fn()} onCreate={onCreate} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />,
+    );
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Estimated work' } });
     fireEvent.change(screen.getByLabelText('Story points'), { target: { value: '5' } });
@@ -71,7 +114,15 @@ describe('DetailCreate', () => {
 
   it('submits null story points when the estimate is left blank', async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={vi.fn()} onCreate={onCreate} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />,
+    );
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Unestimated' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create item' }));
@@ -83,7 +134,15 @@ describe('DetailCreate', () => {
 
   it('hides the story-points field for container types (epic/feature) and clears any estimate', async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
-    render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={vi.fn()} onCreate={onCreate} />);
+    render(
+      <DetailCreate
+        tagSuggestions={[]}
+        estimationScale="fibonacci"
+        methodology="HYBRID"
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />,
+    );
 
     // Default type is Story → points visible and estimable.
     fireEvent.change(screen.getByLabelText('Story points'), { target: { value: '8' } });
@@ -190,9 +249,7 @@ describe('DetailCreate', () => {
       // on WATERFALL would make an existing story item unrepresentable in its
       // own dropdown the moment a program flips preset.
       const optionValues = () =>
-        Array.from(
-          screen.getByLabelText('Type').querySelectorAll('option'),
-        ).map((o) => o.value);
+        Array.from(screen.getByLabelText('Type').querySelectorAll('option')).map((o) => o.value);
 
       const { unmount } = render(
         <DetailCreate
@@ -257,9 +314,9 @@ describe('DetailCreate', () => {
 
       // The label and the option order both follow on re-render...
       expect(screen.getByLabelText('Estimate')).toBeInTheDocument();
-      const options = Array.from(
-        screen.getByLabelText('Type').querySelectorAll('option'),
-      ).map((o) => o.value);
+      const options = Array.from(screen.getByLabelText('Type').querySelectorAll('option')).map(
+        (o) => o.value,
+      );
       expect(options[0]).toBe('task');
 
       // ...and this is the divergence the gate exists to prevent: the frozen
@@ -280,7 +337,9 @@ describe('DetailCreate', () => {
         />,
       );
 
-      const hint = screen.getByText('Program-wide free text. On pull, each tag becomes a project label.');
+      const hint = screen.getByText(
+        'Program-wide free text. On pull, each tag becomes a project label.',
+      );
       expect(hint).toBeInTheDocument();
       // A visible sentence nobody's screen reader reaches is half a fix — assert
       // the description is actually wired to the combobox, not merely rendered
@@ -290,5 +349,28 @@ describe('DetailCreate', () => {
         hint.id,
       );
     });
+  });
+});
+
+describe('DetailCreate and the layout switch (web-rule 479)', () => {
+  it('asks before the switch drops a typed title', () => {
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    render(
+      <>
+        <DetailCreate
+          tagSuggestions={[]}
+          estimationScale="fibonacci"
+          methodology="HYBRID"
+          onCancel={vi.fn()}
+          onCreate={vi.fn()}
+        />
+        <ShellSwitchMenuRow onClose={vi.fn()} className="" />
+      </>,
+    );
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Draft title' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to previous layout' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(isFeatureFlagEnabled(SHELL_V2_FLAG)).toBe(true);
   });
 });
