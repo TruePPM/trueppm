@@ -11,6 +11,8 @@ import type { Page } from '@playwright/test';
  *
  * A row nested under a freshly-made phase can read `absent`: the Schedule folds a row
  * the moment it becomes a summary, so the child is genuinely not on screen.
+ * A row the virtualized list has not rendered because it is scrolled out of view reads
+ * `absent` too.
  *
  * All rows are read in one pass inside the page, never with a `count()` followed by a
  * `getAttribute()`. Locator reads wait for their element, so a row that folds away
