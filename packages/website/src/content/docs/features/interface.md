@@ -551,16 +551,19 @@ security and data-loss fixes only. To use it:
 
 - **From the app:** open your account menu and choose **Switch to previous layout**. The same
   menu offers **Switch to new layout** when you want to return. You stay on the page you were
-  on. If a settings form has unsaved changes, save or discard them first.
+  on. If a settings form has unsaved changes, save or discard them first. If an open task holds
+  text you have not sent, you are asked before it is dropped.
 - **From a link:** add `?ff=-shell_v2` to any TruePPM address. `?ff=shell_v2` returns you to
   the new layout.
 
 Either way the choice belongs to that browser. It survives a reload and signing out, and it
-does not follow you to another device. A browser where you had already used either link
-before the upgrade will keep that choice.
+does not follow you to another device. A switch made in one tab reaches your other open tabs
+when each next loads, so it cannot drop what you are typing there. A browser where you had
+already used either link before the upgrade will keep that choice.
 
 An operator who builds the web app can start everyone on the previous layout with
-`VITE_FEATURE_FLAGS='{"shell_v2": false}'`. A person's own choice still wins.
+`VITE_FEATURE_FLAGS='{"shell_v2": false}'`. For the container image, use the build command
+in [Upgrading to 0.5](/getting-started/upgrade/#the-app-opens-in-a-new-layout). A person's own choice still wins.
 
 ### What is different
 
@@ -656,7 +659,12 @@ Other changes you will notice:
   again. In the previous layout the address sends you to the project's Overview.
   Below the curve, a histogram shows how many runs finished in each day, or
   each few days when the spread is over 30 days, and marks the bars that hold
-  P50, P80 and P95. Each bar is dated by its last day. Open the view from the
+  P50, P80 and P95. Each bar is dated by its last day. Under the charts,
+  **What's holding the date** ranks the tasks that move the finish, with a
+  **Rank by** choice of what the bars measure, and **Forecast history**, collapsed
+  until you open it, lists earlier runs and how far the dates moved between them.
+  When some runs reach the sprint horizon, a line says that P80 and P95 are lower
+  bounds. Open the view from the
   **Forecast** link in the project's header, next to the P80 stamp. The link
   appears at desktop widths; on a phone, reach the forecast view from the
   **Why this date?** link on the home.

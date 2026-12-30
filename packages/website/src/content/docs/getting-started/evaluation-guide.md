@@ -10,7 +10,7 @@ pre-release (Jun 28, 2026). See the [roadmap](/overview/roadmap/).
 :::
 
 :::note[Ships in 0.5]
-The paths on this page follow the 0.5 shell. In the current release a project's views are in the left rail under the **Plan**, **Deliver** and **Track** groups, you switch project or program from the top bar, and the forecast is a bar along the bottom of the Schedule with **Details ›** for the distribution and the top drivers.
+The paths on this page follow the 0.5 shell. In the current release a project's views are in the left rail under the **Plan**, **Deliver** and **Track** groups, you switch project or program from the top bar, and the forecast is a bar along the bottom of the Schedule with **Details ›** for the distribution and the top drivers. The Schedule commands these paths find under **More** are under **Actions** there.
 :::
 
 This page is for someone evaluating TruePPM — or a reviewer doing a release
@@ -166,7 +166,9 @@ before you start clicking:
 - **The forecast is in the project header.** The header shows the P80 date and
   when it was computed; **Forecast** beside it opens P50/P80/P95, the distribution
   of finish dates and **Run forecast**, and says so when the forecast no longer
-  describes the current plan. To see which tasks drive the P80 date, open an
+  describes the current plan. **What's holding the date** on that page ranks the
+  tasks that move the finish (the forecast a sample is seeded with carries no
+  ranking until you run one). To trace the P80 date itself, open an
   unfinished task on **Plan → Schedule** and select **What drives the P80 date?**.
 
 ## The funnel map — install to your own first output
@@ -194,10 +196,10 @@ to **API**.
 | Create your own waterfall project | Start sheet → **New project** → Waterfall | UI |
 | Build a WBS: phases, tasks, milestones | [Schedule Build Mode](/features/schedule-build-mode/) | UI *(opt-in toggle on 0.3, on by default from 0.4)* |
 | Wire dependencies (all four types, lag) | Right-click a row → **Add dependency** | UI |
-| Capture a baseline | [Baselines](/features/baselines/) — **Actions** → **Capture baseline** | **UI from 0.4**; API-only on 0.3 |
+| Capture a baseline | [Baselines](/features/baselines/) — Schedule **More** → **Capture baseline** (**Actions** on 0.4) | **UI from 0.4**; API-only on 0.3 |
 | Set the status date so forecasts anchor on your data | Project settings → General → **Status date** | **UI from 0.4**; API-only (`PATCH /projects/{id}/`) on 0.3 |
-| Run Monte Carlo and read P50/P80/P95 | Schedule → **Forecast** bar | UI |
-| Hand the plan to a stakeholder | Schedule toolbar → **Export PDF** | UI |
+| Run Monte Carlo and read P50/P80/P95 | Project header → **Forecast** → **Run forecast** (0.4: the Schedule's **Forecast** bar) | UI |
+| Hand the plan to a stakeholder | Schedule toolbar → **More** → **Export PDF…** (0.4: **Export PDF**) | UI |
 
 Until this MR, the step from "create your own project" to "a WBS with phases and
 milestones" had no UI walkthrough anywhere in the docs — [quickstart.md](/getting-started/quickstart/)'s
@@ -303,6 +305,8 @@ name if you would rather not read URLs.
 
 ![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
 
+*The Schedule's forecast bar, as in 0.4 and the previous layout. From 0.5 the forecast will have its own **Forecast** page.*
+
 ### Risk register
 
 | Capability | Sample · persona | Look here | Expect |
@@ -369,9 +373,10 @@ sample it names.
    see the superseded **Contract baseline** alongside the active change-order
    rebaseline. For a single task's variance, click its row and read the
    **Baseline** section in the drawer.
-4. Select **Forecast** in the project header — confirm P50 ≤ P80 ≤ P95 and read
-   the distribution. Then, back on the Schedule, open an unfinished task and select
-   **What drives the P80 date?**.
+4. Select **Forecast** in the project header and confirm P50 ≤ P80 ≤ P95. Press
+   **Run forecast** to fill the distribution and **What's holding the date**, the
+   ranking of tasks that move the finish. Then, back on the Schedule, open an
+   unfinished task and select **What drives the P80 date?**.
 5. Open the **Risks** tab, find **soil conditions**, and read its trail: Open →
    Mitigating → Closed as the geotech survey cleared it.
 
@@ -428,9 +433,10 @@ Have them do this while you watch:
 1. Open a project in the program and select **Forecast** in its header. That page
    is the answer: a **range with a confidence level** (P50 ≤ P80 ≤ P95), computed
    from the live plan, not a hand-built status slide.
-2. On **Plan → Schedule**, open an unfinished task, select **What drives the P80
-   date?** and read the named tasks moving P80. That's the difference between "we're on track" and "we're 80%
-   likely by this date, and here's what would change it."
+2. Press **Run forecast** and read **What's holding the date**, the named tasks
+   moving the finish. Or, on **Plan → Schedule**, open an unfinished task and select
+   **What drives the P80 date?**. That's the difference between "we're on track" and
+   "we're 80% likely by this date, and here's what would change it."
 
 :::note[Prefer to drive it yourself?]
 Sign in as Atlas's executive-sponsor persona, **`atlas-ada`** — a read-only

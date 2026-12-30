@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # scripts/check-design-system-v2.sh — Design System v2 conformance gate (ADR-0126).
 #
-# This is the enforcement mechanism for "all future work inherits the v2 golden
-# standard" (docs/design/v2-golden-standard.md). It blocks the design-drift
-# antipatterns the standard forbids. The maintained registry of what this gate enforces,
+# This is the enforcement mechanism for the design system's hard rules (ADR-0126).
+# Author new UI from the `brand` skill (.claude/skills/brand/SKILL.md): shell v2's p1
+# token family is the current system (ADR-1298, ADR-1774), and
+# docs/design/v2-golden-standard.md describes the v1 shell only. This gate blocks the
+# design-drift antipatterns ADR-0126 forbids. The maintained registry of what this gate enforces,
 # with each check's mode (ratchet vs zero tolerance), is the table in ADR-0653 ("Registry of
 # check-design-system-v2.sh checks"); ADR-0126 §5 is the original four-check decision, kept
 # as history. Add, remove, or change the mode of a check -> update that table in the same
@@ -1126,7 +1128,7 @@ if (( status_glyph > 0 )); then
 fi
 
 if (( fail )); then
-  echo "design-system-v2 gate FAILED — see docs/design/v2-golden-standard.md / ADR-0126." >&2
+  echo "design-system-v2 gate FAILED — see ADR-0126 (rules), and the brand skill and ADR-1298 (current design system; docs/design/v2-golden-standard.md covers the v1 shell only)." >&2
   exit 1
 fi
 echo "design-system-v2 gate passed."

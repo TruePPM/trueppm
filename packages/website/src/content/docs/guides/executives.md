@@ -82,7 +82,7 @@ You don't need to learn the tool to judge it, and you don't need a terminal.
 
 2. **The forecast.** Open the **Migration Tooling** project and select **Forecast** in its header, beside the P80 date. That page is the answer: it reads as a *range with a confidence level* — P50 ≤ P80 ≤ P95 — not a flat "on track / off track." A forecast that won't admit uncertainty is the one that embarrasses you later.
 
-3. **Where it came from.** Ask the one question: *did anyone build this by hand?* No — go to **Plan → Schedule**, open an unfinished task and select **What drives the P80 date?**: it names the tasks behind that date, from the saved forecast of the live plan. That's the whole difference from the two-day Excel ritual.
+3. **Where it came from.** Ask the one question: *did anyone build this by hand?* No — go to **Plan → Schedule**, open an unfinished task and select **What drives the P80 date?**: it names the tasks behind that date, from the saved forecast of the live plan. That's the whole difference from the two-day Excel ritual. The **Forecast** page lists tasks under **What's holding the date** too; the forecast a sample is seeded with carries no ranking, so that list can be empty here.
 
 4. **The date you'd actually quote.** P80 is the defensible number to take to the board; P50 is the optimistic one most tools show as "the date."
 

@@ -55,7 +55,7 @@ TruePPM lets you add three-point estimates (optimistic, most likely, pessimistic
 
 ### Baselines
 
-Capture a baseline to freeze the planned dates at a point in time. **Capture baseline** and **Baselines…** shipped in the Schedule toolbar's **Actions** menu with the 0.4 beta, gated at **Project Manager** or above; the REST API remains available and is the way to script it. Once a baseline is active, the task detail drawer shows a read-only baseline-vs-current comparison so you can see schedule variance. Multiple baselines are supported for rebaseline events. See [Baselines](/features/baselines/) for both the in-app and API workflows.
+Capture a baseline to freeze the planned dates at a point in time. **Capture baseline** and **Baselines…** shipped in the Schedule toolbar's **Actions** menu with the 0.4 beta (on 0.5's redesigned page they will be under **More**), gated at **Project Manager** or above; the REST API remains available and is the way to script it. Once a baseline is active, the task detail drawer shows a read-only baseline-vs-current comparison so you can see schedule variance. Multiple baselines are supported for rebaseline events. See [Baselines](/features/baselines/) for both the in-app and API workflows.
 
 ### Working calendars
 
@@ -148,9 +148,9 @@ The fastest way to judge TruePPM as a PM is to watch the schedule react to a cha
 
 4. **Change something.** *(local install)* Drag a task bar on the timeline, or click a row and edit its duration in the drawer. Downstream tasks shift on their own, and the critical path re-highlights if it moved.
 
-5. **Read the forecast.** Select **Forecast** in the project header — the dates should climb P50 ≤ P80 ≤ P95, above the full distribution. To see what drives P80, go back to the Schedule, open an unfinished task and select **What drives the P80 date?**. P80 is the date to commit to a client; the gap between P80 and your CPM date is your schedule risk, measured in days.
+5. **Read the forecast.** Select **Forecast** in the project header — the dates should climb P50 ≤ P80 ≤ P95, above the full distribution. **What's holding the date**, under the charts, ranks the tasks that move the finish. If the list is empty (the forecast a sample is seeded with carries no ranking), press **Run forecast** on a local install, or open an unfinished task on the Schedule and select **What drives the P80 date?**. P80 is the date to commit to a client; the gap between P80 and your CPM date is your schedule risk, measured in days.
 
-6. **Compare against the baseline.** Atlas seeds a **Kickoff baseline** on Migration Tooling, superseded by a **Post-dry-run re-plan** — so there is a real re-baseline to read variance against. Click any completed task's row and read the **Baseline** section in the drawer to see planned-vs-actual variance. To see the baselines themselves, open the Schedule toolbar's **Actions** menu → **Baselines…**.
+6. **Compare against the baseline.** Atlas seeds a **Kickoff baseline** on Migration Tooling, superseded by a **Post-dry-run re-plan** — so there is a real re-baseline to read variance against. Click any completed task's row and read the **Baseline** section in the drawer to see planned-vs-actual variance. To see the baselines themselves, open the Schedule toolbar's **More** menu → **Baselines…**.
 
 :::note[Capturing a baseline needs Admin]
 **Capture baseline** and **Baselines…** live in the Schedule toolbar's **More** menu and are gated at **Project Manager** or above. `atlas-sam` is a Resource Manager, so Sam reads baseline variance but cannot capture a new one — sign in as `atlas-alex` (Alex Rivera, Program Manager, **Project Admin** on all three Atlas projects) to try the capture flow on the same plan.

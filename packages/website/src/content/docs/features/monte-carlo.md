@@ -206,23 +206,27 @@ number TruePPM raises only in a release that changes what a forecast computes fo
 an unchanged plan (an engine fix, or a change to how the plan is fed to it). A run
 recorded under an earlier epoch will read `engine_superseded`, whatever the plan
 did since. Runs recorded before 0.5 carry no epoch and keep reading as they do
-today — `unknown` on this question, never `engine_superseded`. The Schedule view
-will treat `engine_superseded` like `unknown`: it offers **Rerun** without a claim.
+today — `unknown` on this question, never `engine_superseded`. The app will treat
+`engine_superseded` like `unknown`: it asks for a rerun without claiming that
+anything changed.
 The epoch is not the scheduler package version, which moves on every release
 whether or not forecasts change. It is not sent on the forecast payload; only
 `forecast_staleness` reports it.
 :::
 
-On the Schedule view's forecast bar, anything other than `current` offers the
-**Rerun** button. The bar also says *Edited since this run* for
-`project_changed` — and deliberately does not say *your plan changed*, because
-the signal behind it is "something in this project was written", which includes
-a logged time entry or a renamed label. Treat it as a reason to rerun, not as
+From 0.5, anything other than `current` will replace the *as of* time on the
+**Forecast** page with a line asking you to run the forecast again. In 0.4, and in
+the [previous layout](/features/interface/#switch-back-to-the-previous-layout), the Schedule view's
+forecast bar offers **Rerun** instead, and says *Edited since this run* for
+`project_changed`. Neither says *your plan changed*, because the signal behind
+`project_changed` is "something in this project was written", which includes a
+logged time entry or a renamed label. Treat it as a reason to rerun, not as
 evidence that a date moved.
 
-`unknown` is the one value that offers **Rerun** without any accompanying claim:
-it means TruePPM does not know, and it will not present that as reassurance. It
-resolves itself the next time the forecast is run.
+`unknown` means TruePPM does not know, and it will not present that as
+reassurance: the bar offers **Rerun** without any accompanying claim, and the
+**Forecast** page will say it cannot tell whether the forecast matches the current
+plan. It resolves itself the next time the forecast is run.
 
 The added-time card's own `risk_premium_state: "stale"` is a separate, narrower
 question — whether the *added-time number* is still worth reporting — and stays
@@ -358,10 +362,12 @@ its leaf tasks — so you do not need to redraw them.
 
 ### Step 2 — Run the simulation
 
-In the app, open the Schedule view and expand the **Forecast** bar
-docked at the bottom, then run a simulation from the **Monte Carlo** row — no
-API call needed. See [Forecast](/features/schedule/#forecast)
-for what the collapsed and expanded states show.
+No API call is needed. From 0.5 you will select **Forecast** in the project
+header and then **Run forecast**. In 0.4, and in the [previous
+layout](/features/interface/#switch-back-to-the-previous-layout), open the Schedule view,
+expand the **Forecast** bar docked at the bottom, and run a simulation from the
+**Monte Carlo** row; see [Forecast](/features/schedule/view/#forecast) for what the
+collapsed and expanded states show.
 
 To script it instead, see [Queue a run](/api/reference/scheduling/#queue-a-run),
 which covers the request, caps, errors and polling. The simulation itself is fast:
@@ -384,6 +390,8 @@ and a large project gets fewer runs by default. See
 
 ![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
 
+*The Schedule's forecast bar, as in 0.4 and the previous layout. From 0.5 the forecast will have its own **Forecast** page.*
+
 | Field | Meaning |
 |---|---|
 | `p50` | 50% of simulated runs finished on or before this date. Later than the deterministic CPM date by the expected slip. |
@@ -401,7 +409,8 @@ the forecast is measured against. Every field is described in the
 **What's holding the date** will rank tasks by four measures: how closely the finish
 follows a task's duration, how often the task is on the critical path (its criticality
 index), the schedule sensitivity index, and cruciality. See
-[the Forecast bar](/features/schedule/view/#forecast) for the picker and
+[Forecast](/features/schedule/view/#forecast) for the picker, which will be on the
+**Forecast** page (and on the forecast bar in the previous layout), and
 [what each one means](/features/scheduler/#criticality-ssi-and-cruciality).
 :::
 
@@ -495,11 +504,12 @@ Each recorded run keeps its percentiles, CPM finish, run count, data date and th
 change from the run before it. The fields are listed under
 [Latest and history](/api/reference/scheduling/#latest-and-history).
 
-In the UI, the **Forecast** page (the finish-date stamp in the project header
-opens it) has a collapsible **Forecast history** list showing each run with its
-per-run delta (for example, `P80 ▲ +14d`), so the drift is legible at a glance.
-The page ranks **What's holding the date** above it. The mobile bottom sheet has
-the same history list.
+In the UI, from 0.5 the **Forecast** page (select **Forecast** in the project
+header) will have a collapsible **Forecast history** list showing each run with its
+per-run delta (for example, `P80 ▲ +14d`), so the drift is legible at a glance,
+below **What's holding the date**. In 0.4, and in the previous layout, the list is
+in the Schedule's **Forecast** bar. The mobile bottom sheet has the same history
+list.
 
 The latest-result endpoint (`GET .../monte-carlo/latest/`) also falls back to
 this persisted history once the 24-hour cache has expired, so your most recent

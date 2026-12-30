@@ -271,11 +271,11 @@ The board also renders from its last successful fetch when you reopen it offline
 ## The redesigned board
 
 :::note[Ships in 0.5]
-The redesigned board below ships in 0.5, with the new shell. In 0.4 the board is the
-one described in the rest of this page.
+The redesigned board below ships in 0.5 as the default. In 0.4, and in the
+previous layout, the board is the one described in the rest of this page.
 :::
 
-With the new shell on, the Board page is rebuilt so the work is on screen first:
+The redesigned Board page is rebuilt so the work is on screen first:
 
 - **One toolbar row**: the **sprint line**, **Filter**, **Group**, **Density**, the **⋯**
   menu, **Backlog** with its count, and **+** to add a card. The **⋯** menu will hold **Card

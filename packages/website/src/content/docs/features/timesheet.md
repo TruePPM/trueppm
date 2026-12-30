@@ -78,8 +78,8 @@ to log time on it, and it will be disabled in the read-only demo.
 ## The weekly grid
 
 Open the grid from **Timesheet** in the sidebar's Personal group, or go straight to
-`/me/timesheet`. In the new shell, which has no sidebar, **Timesheet** will be in your account
-menu. Where the timer and quick-log capture single entries fast, the grid is where you
+`/me/timesheet`. In the new layout (the default from 0.5), which has no sidebar,
+**Timesheet** will be in your account menu. Where the timer and quick-log capture single entries fast, the grid is where you
 fill gaps and submit at the end of the week — every project and task you logged against, laid out
 Monday to Sunday.
 

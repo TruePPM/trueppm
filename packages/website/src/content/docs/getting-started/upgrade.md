@@ -320,11 +320,27 @@ navigation changes:
 - The Schedule, Board, Overview and Settings pages change too, and some options are gone.
   [What moved and what was removed](/features/interface/#what-moved-and-what-was-removed)
   lists each one. Update your own training pages and screenshots from it.
+- Signing in opens a [home for your role](/features/interface/#what-is-different) instead of
+  your old landing page. A saved **A project's Dashboard** landing preference will open the
+  delivery home, not the project, and a saved **My Work** preference the contributor home. The
+  previous layout still reads that preference as before.
 
 **To go back**, a person opens the account menu and chooses **Switch to previous layout**. The
-choice is kept in that browser. If you build the web image yourself, you can start everyone on
-the previous layout with `VITE_FEATURE_FLAGS='{"shell_v2": false}'`; the published image has no
-setting for it. **0.6 will remove the previous layout**, so treat either as time to adjust.
+choice is kept in that browser. To start everyone on the previous layout you have to build the
+web image yourself (the published image has no setting for it), from the repository root:
+
+```bash
+docker build -f packages/web/Dockerfile \
+  --build-arg VITE_FEATURE_FLAGS='{"shell_v2": false}' \
+  -t <your-registry>/trueppm-web:<tag> packages/web
+```
+
+Deploy that image in place of the published web image. An image you build this way carries no
+files from the previous release, so a browser tab opened before the upgrade cannot load that
+release's page files from it ([Upgrading to 0.4](#upgrading-to-04) describes what the app does
+then). To include them, add
+`--build-arg PREV_WEB_IMAGE=<published previous web image>@<digest>` (ADR-1249).
+**0.6 will remove the previous layout**, so treat either way back as time to adjust.
 
 ### Existing accounts get a one-time layout notice
 

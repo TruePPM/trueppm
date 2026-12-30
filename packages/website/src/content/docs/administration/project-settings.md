@@ -56,7 +56,7 @@ In either shell, the settings navigation will show a short **Common** list and f
 under **Advanced**. See [Common and Advanced settings](/features/interface/#common-and-advanced-settings).
 :::
 
-On **Lifecycle**, archiving a project under the new shell asks you to type the project code first and says what archiving does, keeping the existing danger treatment.
+On **Lifecycle**, archiving a project in the new layout will ask you to type the project code first and say what archiving does, keeping the existing danger treatment.
 
 ## General
 

@@ -299,7 +299,9 @@ four controls appear at its left edge, in the order the how-to bar prints them:
 The **`◆`** is the same act as **Convert to milestone** in the row menu — one control,
 both directions. The toolbar's own **+ Milestone** button (which inserts a *new*
 milestone rather than converting the row you have) is unpinned by default and lives in
-the **Actions** menu; pin it back from **Display → Toolbar**.
+the **Actions** menu; pin it back from **Display → Toolbar**. That is the toolbar of
+0.4 and the previous layout. On the redesigned page (the default from 0.5) the same
+act will be **Add milestone** in the **More** menu, under **Add**.
 
 ## Indenting and emergent phases
 
@@ -538,7 +540,8 @@ The Schedule toolbar will say where the plan stands. For a draft it will read
 _baseline name_** (or **(reported)** when the project manager has set the health by
 hand). The readout is a link to the project Overview, which is where you commit a
 plan. It is shown to people who can edit the plan. When the toolbar is too narrow
-for it, it moves into **Actions**.
+for it, it will shorten in place; in the previous layout it will move into
+**Actions**.
 
 After a commit the mode will be called **Amend** instead of **Author**: the chip,
 its menu row, and the Read-mode hint all change, because every structural edit is
@@ -563,7 +566,8 @@ selection back to a single row.
 `⌘ ⇧ K` (`Ctrl + Shift + K`) opens a sheet that applies one change to every selected item
 at once. With no selection, it acts on the focused item alone — the same rule `Delete`
 uses. With a selection active you can also click **Edit N items** in the build-mode strip
-at the foot of the Schedule, or **Edit selected items…** in the toolbar's **Actions** menu.
+at the foot of the Schedule, or **Edit N items…** under **Structure** in the toolbar's
+**More** menu (in 0.4 and the previous layout, **Edit selected items…** in **Actions**).
 
 **It acts on exactly the items you selected, and never their children.** To change a whole
 subtree including descendants, use [`⌘ ⇧ M`](/features/task-classification/) instead — the

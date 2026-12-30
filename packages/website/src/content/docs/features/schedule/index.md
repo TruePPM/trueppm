@@ -95,10 +95,13 @@ sortable. Tasks with no computed float sort last in both directions.
 
 ## Forecast
 
-Below the timeline, a collapsible **Forecast** bar shows the Monte Carlo forecast:
-P50, P80, P95 and the task that moves the date most. Until you run a simulation the
-view shows only the CPM dates, which are the earliest the project can finish and not
-a date to commit to. See [the forecast bar](/features/schedule/view/#forecast).
+The Monte Carlo forecast gives the P50, P80 and P95 finish dates and the tasks that
+move the date most. From 0.5 you will run and read it on the project's **Forecast**
+page, opened from **Forecast** in the project header. In 0.4, and in the
+[previous layout](/features/interface/#switch-back-to-the-previous-layout), it is a collapsible
+**Forecast** bar below the timeline. Until a simulation has run, the Schedule shows
+only the CPM dates, which are the earliest the project can finish and not a date to
+commit to. See [Forecast](/features/schedule/view/#forecast).
 
 ## Why a task is critical
 

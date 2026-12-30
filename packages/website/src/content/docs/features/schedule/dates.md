@@ -308,7 +308,7 @@ That difference is always shown, never applied silently:
   marker and the value it replaced. The marker **stays until you acknowledge
   it** — you are never asked to spot the change yourself. Widen the Start or
   Finish column and the marker also shows the old date struck through.
-- **A strip above the forecast bar reports "N dates changed"** and announces the
+- **A strip below the chart reports "N dates changed"** and announces the
   recomputation to screen readers. **Show N changes** filters the outline down
   to just the changed rows; **Acknowledge all** clears the markers.
 - **A change the server refuses** — permission, a lock, a validation error —

@@ -105,8 +105,8 @@ the **critical path** automatically — no separate "recalculate" step.
 A baseline freezes today's planned dates so you can measure drift later — the
 snapshot you show a stakeholder alongside "here is where we actually are."
 
-Open the Schedule toolbar's **Actions** menu and choose **Capture
-baseline**. A short confirmation explains what a baseline is; confirm it. The
+Open the Schedule toolbar's **More** menu and choose **Capture
+baseline** (in 0.4 and the previous layout the menu is **Actions**). A short confirmation explains what a baseline is; confirm it. The
 snapshot is named automatically (`Baseline 1`) and becomes the active baseline.
 See [Baselines](/features/baselines/) for what gets captured, and for capturing
 a second baseline later without losing the first (every baseline stays in the
@@ -131,17 +131,21 @@ its drawer's **Details** tab, and fill in the **Estimates** section for at least
 your critical-path tasks — a task with no three-point estimate falls back to its
 single duration.
 
-Then expand the **Forecast** bar docked at the bottom of the
-Schedule view and run a simulation from the **Monte Carlo** row. Read the P50 /
-P80 / P95 chips, and press **Details ›** for the full distribution and the
-sensitivity tornado — which tasks are actually driving the finish date, not
-just which ones look uncertain. See [Monte Carlo](/features/monte-carlo/) for
-the full mechanics.
+Then select **Forecast** in the project header and press **Run forecast**. Read
+the P50, P80 and P95 dates, the distribution of finish dates, and **What's holding
+the date**: which tasks are actually driving the finish, not just which ones look
+uncertain. See [Monte Carlo](/features/monte-carlo/) for the full mechanics.
+
+In 0.4, and in the [previous layout](/features/interface/#switch-back-to-the-previous-layout), expand
+the **Forecast** bar docked at the bottom of the Schedule view instead, run a
+simulation from the **Monte Carlo** row, and press **Details ›** for the full
+distribution and the sensitivity tornado.
 
 ## 7. Export a PDF
 
-From the Schedule toolbar, choose **Export PDF** (in the toolbar by default; if
-the window is narrow it moves into the **Actions** menu — see [Schedule
+Open the Schedule toolbar's **More** menu and choose **Export PDF…**. In 0.4 and
+the previous layout, **Export PDF** is a toolbar button that moves into the
+**Actions** menu on a narrow window (see [Schedule
 Toolbar](/features/schedule-toolbar/)). The export matches what you currently
 see: hide the dependency lines first if you want a cleaner handoff copy.
 

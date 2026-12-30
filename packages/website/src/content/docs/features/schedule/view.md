@@ -30,6 +30,8 @@ Split-pane: a virtualized task list on the left (ten columns — WBS, Task, Link
 
 ![The Schedule view in Timeline layout: a compact task list with the full-width Gantt chart, critical path, summary rollups, and the P50/P80/P95 forecast bar](../../../../assets/screenshots/schedule-timeline.webp)
 
+*The Schedule in 0.4 and the previous layout.*
+
 :::tip[Build the plan from the keyboard]
 The task list is [Schedule build mode](/features/schedule-build-mode/) — a keyboard-first construction surface, on by default: type a task, `Alt + →` to indent, `Space` to complete, `F2` to edit. It builds the schedule; sprint planning still lives on the [Board](/features/board/).
 :::
@@ -253,6 +255,8 @@ Bar labels use `COLOR.text` (`#1A1917` light / palette swap in dark mode). The c
 
 ### Legend
 
+This is the legend of 0.4 and the [previous layout](/features/interface/#switch-back-to-the-previous-layout). The redesigned page will have a [persistent legend](#legend-and-the-critical-path) instead.
+
 A floating panel over the bottom-left of the timeline (1024px and wider) names every mark the canvas draws, grouped under **Bars** (task, summary, milestone, critical path, delivery-mode and sprint-window marks), **Lines** (today line and dependency arrows), and **Gestures** (pan, open details, drag-to-link). Every swatch keeps a text label. It will be closed by default from 0.5, so it never covers the bars until you ask for it — a toolbar toggle (**Legend**, next to the Grid/Timeline switch) and the panel's own close control both show and hide it, and stay in sync with each other. Whichever state you leave it in persists across reloads; at a narrower toolbar width the toggle moves into the **Actions** menu rather than disappearing. In the read-only demo, where it is the only way to find the legend, it is the last control to move there.
 
 ## Zoom
@@ -396,7 +400,11 @@ When a confirmed reschedule moves a task's planned start, the people it affects 
 
 ## Forecast
 
-Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo result inline. Collapsed, it shows a one-line summary (P50 · P80 · P95 · the top driver). Expanded, it has two columns:
+:::note[Ships in 0.5]
+The redesigned Schedule page will have no forecast bar. You will select **Forecast** in the project header to open the Forecast page, which will show the P50, P80 and P95 dates, the finish-date distribution, **What's holding the date**, **Forecast history** and **Run forecast**. The bar described below is what 0.4 and the [previous layout](/features/interface/#switch-back-to-the-previous-layout) have.
+:::
+
+In 0.4, and in the previous layout, a collapsible **Forecast** bar below the timeline surfaces the Monte Carlo result inline. Collapsed, it shows a one-line summary (P50 · P80 · P95 · the top driver). Expanded, it has two columns:
 
 - **Finish-date forecast** — the simulated finish-date histogram with the P50–P80 band and the P50/P80/P95 commit dates.
 - **What's holding the date** — a sensitivity ranking of the tasks whose duration moves the project finish most, shown as labeled percent bars (critical-path tasks in red). This is a real duration-sensitivity tornado from the simulation, not a guess based on estimate spread — a high-variance task with plenty of float ranks low, while a task on the binding path ranks high. See the [scheduler reference](/features/scheduler/#sensitivity-whats-holding-the-date) for the underlying metric.
@@ -405,9 +413,9 @@ Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo resu
 **Rank by** will change what the bars measure: **Duration sensitivity** (the ranking above, and the default), **Criticality index** (how often the task was on the critical path), **Schedule sensitivity index**, or **Cruciality**. A line under the picker says what the chosen measure means, and [the scheduler reference](/features/scheduler/#criticality-ssi-and-cruciality) defines each one. Use the criticality index to check that a task near the top actually drives the date before you spend contingency on it. A forecast saved before 0.5 has no picker until you run a new one.
 :::
 
-Run a simulation from the Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
+Run a simulation from the bar's Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
 
-Until you do, the view shows only the deterministic CPM dates — see
+Until a simulation has run, the Schedule shows only the deterministic CPM dates — see
 [How to read these dates](/features/schedule/#how-to-read-these-dates) for why that is the
 earliest the project can finish, not a date to commit to.
 
@@ -424,7 +432,7 @@ bars will stay and a **Retry** button will appear, on the Schedule and in the Gr
 outline.
 :::
 
-To export the schedule as a PDF, choose **Export PDF** in the Schedule toolbar, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. On a narrower window the command moves into the toolbar's **Actions** menu. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
+To export the schedule as a PDF, choose **Export PDF** in the Schedule toolbar, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. On a narrower window the command moves into the toolbar's **Actions** menu. From 0.5 the redesigned page will keep it in the **More** menu, as **Export PDF…**. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
 
 In the export dialog you pick a **Destination**: **Download** saves the PDF file, or **Print** sends the *same* rendered pages straight to your browser/OS print dialog — no need to download the file first, open it, and print from there. Both produce byte-identical output, so a printout matches the file exactly. Because we can't tell whether you completed or canceled the system print dialog, the dialog confirms only that it *opened*; if it doesn't appear, an **Open printable PDF** link on the confirmation opens the same document so you can print it manually.
 
@@ -531,9 +539,9 @@ mid-session:
 - **No demo bar.** A marker in the top bar discloses the demo and opens a short
   explainer, so the toolbar stays directly under the project header. See
   [the hosted read-only demo](/getting-started/try-it/#how-the-demo-says-it-is-read-only).
-  The sample-project strip, how-to bar and suggestions strip are not shown. In
-  the [new interface](/features/interface/) the docked forecast bar is not shown
-  either, and the project header carries the P80 finish.
+  The sample-project strip, how-to bar and suggestions strip are not shown. The
+  [redesigned page](#forecast) will have no docked forecast bar for anyone, and
+  the project header will carry the P80 finish.
 - **Read mode, every time.** The demo opens in **Read** even if someone on that
   browser previously chose Author — the demo login is shared, so a stored
   preference is the last visitor's choice, not yours. Switch to Author from the
