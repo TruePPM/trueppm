@@ -95,6 +95,28 @@ describe('product defaults (ADR-1774)', () => {
   });
 });
 
+describe("another tab's change", () => {
+  it('does not remount this tab: its layout holds until it changes the flag itself', () => {
+    const { result, rerender } = renderHook(() => useFeatureFlag('shell_v2'));
+    expect(result.current).toBe(true);
+
+    const next = JSON.stringify({ shell_v2: false });
+    act(() => {
+      localStorage.setItem(STORAGE_KEY, next);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: STORAGE_KEY, oldValue: null, newValue: next }),
+      );
+    });
+    rerender();
+    expect(result.current).toBe(true);
+    expect(isFeatureFlagEnabled('shell_v2')).toBe(true);
+
+    // This tab's own change releases the hold.
+    act(() => setFeatureFlag('example_flag', true));
+    expect(result.current).toBe(false);
+  });
+});
+
 describe('isFeatureFlagEnabled', () => {
   it('reads the same store as the hook', () => {
     expect(isFeatureFlagEnabled('example_flag')).toBe(false);

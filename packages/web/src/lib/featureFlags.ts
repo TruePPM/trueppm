@@ -32,11 +32,9 @@ function parseEnvDefaults(): FlagMap {
 
 const ENV_DEFAULTS = parseEnvDefaults();
 
-function readStoredFlags(): FlagMap {
-  if (typeof localStorage === 'undefined') return {};
+function parseFlags(raw: string | null): FlagMap {
+  if (!raw) return {};
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
     return coerceFlagMap(JSON.parse(raw));
   } catch {
     // Corrupted localStorage entry — ignore and treat as empty.
@@ -44,10 +42,32 @@ function readStoredFlags(): FlagMap {
   }
 }
 
+function readStoredFlags(): FlagMap {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    return parseFlags(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    // Storage blocked — the same as nothing stored.
+    return {};
+  }
+}
+
 function writeStoredFlags(flags: FlagMap): void {
   if (typeof localStorage === 'undefined') return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(flags));
+  held = null;
   notifySubscribers();
+}
+
+// What this tab was reading when another tab changed the flags. A flag swaps the
+// whole layout, which remounts the page and drops whatever is half typed, so
+// another tab's choice waits for this tab's next load or its own change.
+let held: FlagMap | null = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) held ??= parseFlags(e.oldValue);
+  });
 }
 
 const subscribers = new Set<() => void>();
@@ -58,18 +78,7 @@ function notifySubscribers(): void {
 
 function subscribe(cb: () => void): () => void {
   subscribers.add(cb);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) cb();
-  };
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', onStorage);
-  }
-  return () => {
-    subscribers.delete(cb);
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('storage', onStorage);
-    }
-  };
+  return () => void subscribers.delete(cb);
 }
 
 // What a flag resolves to when neither the browser nor the build says otherwise.
@@ -83,7 +92,7 @@ function defaultValue(name: string): boolean {
 }
 
 function getSnapshot(name: string): boolean {
-  const stored = readStoredFlags();
+  const stored = held ?? readStoredFlags();
   if (name in stored) return stored[name];
   return defaultValue(name);
 }
@@ -95,8 +104,8 @@ function getSnapshot(name: string): boolean {
  *   3. `PRODUCT_DEFAULTS`
  *   4. Off
  *
- * The hook re-renders when the flag is toggled in this tab (via setFeatureFlag)
- * or in another tab (via the `storage` event).
+ * The hook re-renders when the flag is toggled in this tab (via setFeatureFlag).
+ * A change made in another tab does not apply until this tab loads again.
  */
 export function useFeatureFlag(name: string): boolean {
   return useSyncExternalStore(

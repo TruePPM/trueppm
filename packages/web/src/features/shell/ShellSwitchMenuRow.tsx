@@ -2,6 +2,7 @@ import { flushSync } from 'react-dom';
 
 import { toast } from '@/components/Toast';
 import { TOAST_ACTION_DURATION_MS } from '@/components/Toast/toastStore';
+import { requestLeave } from '@/features/schedule/leaveGuard';
 import { useSettingsSaveStore } from '@/features/settings/hooks/useSettingsSaveStore';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { setFeatureFlag, useFeatureFlag } from '@/lib/featureFlags';
@@ -11,9 +12,10 @@ import { setFeatureFlag, useFeatureFlag } from '@/lib/featureFlags';
  * sits in both shells, so whoever leaves one can always get back. The choice is this
  * browser's (localStorage) and outranks the install's default.
  *
- * Switching remounts the page without a navigation, so no leave-guard runs: with a
- * dirty settings form open it refuses and says why, rather than drop the edits.
- * The menu that held focus is gone afterwards, so focus goes to the page.
+ * Switching remounts the page without a navigation, so no router guard runs. With a
+ * dirty settings form open it refuses and says why. Whatever holds unsent text (the
+ * task drawer, the task page) is asked first through `requestLeave` (rule 479). The
+ * menu that held focus is gone afterwards, so focus goes to the page.
  */
 export function ShellSwitchMenuRow({
   onClose,
@@ -30,6 +32,10 @@ export function ShellSwitchMenuRow({
       toast.error('Save or discard your settings changes, then switch layouts.');
       return;
     }
+    requestLeave(switchLayout);
+  }
+
+  function switchLayout() {
     flushSync(() => setFeatureFlag(SHELL_V2_FLAG, !v2));
     document.getElementById('main-content')?.focus();
     toast.info(
