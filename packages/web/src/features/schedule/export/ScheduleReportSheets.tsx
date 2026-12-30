@@ -59,15 +59,6 @@ function coverKpis(data: SchedulePrintData, facts: ReportFacts | null): Schedule
   ];
 }
 
-/** Calendar weeks the critical chain covers, or null when it has no dates. */
-function chainWeeks(data: SchedulePrintData): string | null {
-  const starts = data.cpChain.flatMap((t) => (t.start ? [Date.parse(t.start)] : []));
-  const finishes = data.cpChain.flatMap((t) => (t.finish ? [Date.parse(t.finish)] : []));
-  if (starts.length === 0 || finishes.length === 0) return null;
-  const days = (Math.max(...finishes) - Math.min(...starts)) / 86_400_000 + 1;
-  return `${(days / 7).toFixed(1)} weeks`;
-}
-
 interface ScheduleReportSheetsProps {
   data: SchedulePrintData;
   paper: SchedulePaper;
@@ -217,7 +208,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
                     style={{ height: ROW_H }}
                     className={`grid ${nameCols} items-center gap-1 px-2 text-xs ${
                       row.isCritical
-                        ? 'border-l-2 border-semantic-critical bg-semantic-critical/10'
+                        ? 'border-l-2 border-semantic-critical bg-semantic-critical-bg'
                         : ''
                     } ${row.kind === 'phase' ? 'font-semibold' : ''}`}
                   >
@@ -361,10 +352,9 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
             </>
           )}
           {page === slices.length - 1 && (
-            <div className="mt-3 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               {[
                 ['Total float on chain', cpChain.length ? (kpis.criticalPath.sub ?? DASH) : DASH],
-                ['Critical chain span (calendar)', chainWeeks(data) ?? DASH],
                 ['Top schedule-risk driver', facts?.topDriverName ?? DASH],
               ].map(([label, value]) => (
                 <div

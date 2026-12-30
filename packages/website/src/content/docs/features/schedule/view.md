@@ -437,7 +437,7 @@ In the export dialog, set **Layout** to **B — Report** for a stakeholder packe
 
 1. **Cover and summary**: project facts, five KPI cells (schedule performance index and P80 slip, critical path, progress, P50 and P80 forecast, open critical and high risks) and summary chips.
 2. **The Gantt**, beside an activity table with number, activity, finish, float and owner. Critical activities carry a `CP` chip, and activities linked to an open critical or high risk carry a `RISK` chip.
-3. **The critical-path register**: the driving chain, a table with early start, early finish, float, owner and critical predecessor, and cards for float on the chain, the calendar span of the chain and the top schedule-risk driver from the last simulation.
+3. **The critical-path register**: the driving chain, a table with early start, early finish, float, owner and critical predecessor, and cards for float on the chain and the top schedule-risk driver from the last simulation.
 
 A short schedule will be three pages. A large or long one will add pages to the Gantt or register section. Every page will carry the project name, the data date and **Page X of N**.
 

@@ -13,7 +13,7 @@ import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 export interface SegmentOption<V extends string> {
   value: V;
   label: string;
-  /** Inert placeholder (e.g. Layout B until #1439). */
+  /** Inert: the option is unavailable with the current choices. */
   disabled?: boolean;
   /** Hover/AT hint, e.g. "Available with Layout A". */
   title?: string;

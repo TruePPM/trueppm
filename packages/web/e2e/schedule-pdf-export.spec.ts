@@ -184,7 +184,10 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     // Fail the first rasterization only.
     await page.addInitScript(() => {
-      const original = HTMLCanvasElement.prototype.toDataURL;
+      const original = Reflect.get(HTMLCanvasElement.prototype, 'toDataURL') as (
+        this: HTMLCanvasElement,
+        ...args: [string?, number?]
+      ) => string;
       let failed = false;
       HTMLCanvasElement.prototype.toDataURL = function (...args) {
         if (!failed) {

@@ -130,6 +130,7 @@ export function ScheduleExportDialog({
         options.preset === 'steering'
           ? 'The steering snapshot is a one-page chart'
           : 'Cover, Gantt and critical-path register',
+      describedById: options.preset === 'steering' ? PRESET_HINT_ID : undefined,
     },
   ];
   const presetOptions: SegmentOption<ExportPresetChoice>[] = [
@@ -212,7 +213,10 @@ export function ScheduleExportDialog({
                 onChange={(v) => setOption('preset', v)}
               />
               <p id={PRESET_HINT_ID} className="mt-1 text-xs text-neutral-text-secondary">
-                Steering snapshot adds the forecast and why dates moved since the active baseline.
+                {options.layout === 'report'
+                  ? 'Steering snapshot is available with Layout A.'
+                  : 'Steering snapshot adds the forecast and why dates moved since the active baseline.'}
+                {options.preset === 'steering' && ' It is a one-page chart, so it uses Layout A.'}
               </p>
             </div>
 

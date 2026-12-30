@@ -83,6 +83,7 @@ export function ProgramScheduleExport({
         variant="secondary"
         onClick={openDialog}
         disabled={!canExport}
+        aria-keyshortcuts="Shift+Meta+E Shift+Control+E"
         title={`Export or print the program schedule (${formatChord('mod+shift+e')})`}
       >
         <FilePdfIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
