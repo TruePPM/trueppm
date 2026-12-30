@@ -211,6 +211,8 @@ test.describe('Read-only demo — board card preview (ADR-1198)', () => {
 
     await moveCardToDone(page);
     await expect.poll(() => refusals.count()).toBe(1);
+    // Wait for the card to land, so the next pick-up takes the card where it now is.
+    await expect(cell(page, 'COMPLETE').getByText('Checkout retry banner')).toBeVisible();
     // Back one column, from Done to Review.
     await card(page).focus();
     await page.keyboard.press('Space');
