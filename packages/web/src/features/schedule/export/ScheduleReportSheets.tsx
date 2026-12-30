@@ -50,8 +50,10 @@ function coverKpis(data: SchedulePrintData, facts: ReportFacts | null): Schedule
     },
     {
       label: 'Overall progress',
-      value: data.kpis.progress.value,
-      sub: `${done} done · planned ${DASH}`,
+      // The server's committed-leaf counts only: a browser mean over every
+      // charted row is a different population and must not sit beside them.
+      value: done,
+      sub: `tasks complete · planned ${DASH}`,
     },
     {
       label: 'Forecast finish',
@@ -75,6 +77,8 @@ interface ScheduleReportSheetsProps {
   facts: ReportFacts | null;
   /** Layout A's timeline block (scale header over rows); null with no dated rows. */
   chart: ReactNode;
+  /** The timeline's own width: the chart boxes are absolute, so they need it. */
+  chartW: number;
   chartContentPx: number;
   weekPx: number;
   watermark: ReactNode;
@@ -95,6 +99,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
       includeOwnerColumn,
       facts,
       chart,
+      chartW,
       chartContentPx,
       weekPx,
       watermark,
@@ -144,9 +149,13 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
           </p>
           <dl className="mt-6 grid max-w-xl grid-cols-[10rem_1fr] gap-y-1 rounded-card border border-neutral-border p-4 text-sm">
             {projectFacts.map(([term, value]) => (
-              <div key={term} data-print-text="facts" className="contents">
-                <dt className="text-neutral-text-secondary">{term}</dt>
-                <dd className="font-medium">{value}</dd>
+              <div key={term} className="contents">
+                <dt data-print-text="facts" className="text-neutral-text-secondary">
+                  {term}
+                </dt>
+                <dd data-print-text="facts" className="font-medium">
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -203,72 +212,83 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
               No activities to plot
             </div>
           ) : (
-            <div data-print-section="gantt" className="flex border border-neutral-border">
-              <div
-                style={{ width: REPORT_TABLE_PX }}
-                className="flex-shrink-0 border-r border-neutral-border"
-              >
+            <div data-print-section="gantt">
+              {facts !== null && facts.riskTaskIds === null && (
+                <p data-print-text="note" className="mb-1 text-xs text-neutral-text-secondary">
+                  Risk links could not be read, so no activity is marked RISK.
+                </p>
+              )}
+              <div className="flex border border-neutral-border">
                 <div
-                  style={{ height: HEADER_H }}
-                  className={`grid ${nameCols} items-end gap-1 border-b border-neutral-border px-2 pb-1 text-xs font-semibold uppercase text-neutral-text-secondary`}
+                  style={{ width: REPORT_TABLE_PX }}
+                  className="flex-shrink-0 border-r border-neutral-border"
                 >
-                  <span>#</span>
-                  <span>Activity</span>
-                  <span>Finish</span>
-                  <span>Float</span>
-                  {includeOwnerColumn && <span>Owner</span>}
-                </div>
-                {rows.slice(from, to).map((row, i) => (
                   <div
-                    key={row.id}
-                    data-print-text="row"
-                    style={{ height: ROW_H }}
-                    className={`grid ${nameCols} items-center gap-1 px-2 text-xs ${
-                      row.isCritical
-                        ? 'border-l-2 border-semantic-critical bg-semantic-critical-bg'
-                        : ''
-                    } ${row.kind === 'phase' ? 'font-semibold' : ''}`}
+                    style={{ height: HEADER_H }}
+                    className={`grid ${nameCols} items-end gap-1 border-b border-neutral-border px-2 pb-1 text-xs font-semibold uppercase text-neutral-text-secondary`}
                   >
-                    <span className="tppm-mono text-neutral-text-secondary">{from + i + 1}</span>
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="tppm-mono flex-shrink-0 text-neutral-text-secondary">
-                        {row.wbsCode}
-                      </span>
-                      <span
-                        className="min-w-0 truncate"
-                        style={{ paddingLeft: (row.indentLevel - 1) * 8 }}
-                      >
-                        {row.name}
-                      </span>
-                      {row.isCritical && (
-                        <span className="flex-shrink-0 rounded-chip border border-semantic-critical px-1 text-semantic-critical">
-                          CP
-                        </span>
-                      )}
-                      {riskIds.has(row.id) && (
-                        <span className="flex-shrink-0 rounded-chip border border-semantic-at-risk px-1">
-                          RISK
-                        </span>
-                      )}
-                    </span>
-                    <span className="tppm-mono">{date(row.finish)}</span>
-                    <span className="tppm-mono">{floatLabel(row.totalFloat)}</span>
-                    {includeOwnerColumn && <span>{row.ownerInitials ?? DASH}</span>}
+                    <span>#</span>
+                    <span>Activity</span>
+                    <span>Finish</span>
+                    <span>Float</span>
+                    {includeOwnerColumn && <span>Owner</span>}
                   </div>
-                ))}
-              </div>
-              <div style={{ width: chartViewportW }} className="flex-shrink-0">
-                <div style={{ height: HEADER_H }} className="relative overflow-hidden">
-                  <div style={{ left: -band.chartSx }} className="absolute top-0">
-                    {chart}
-                  </div>
+                  {rows.slice(from, to).map((row, i) => (
+                    <div
+                      key={row.id}
+                      data-print-text="row"
+                      style={{ height: ROW_H }}
+                      className={`grid ${nameCols} items-center gap-1 px-2 text-xs ${
+                        row.isCritical
+                          ? 'border-l-2 border-semantic-critical bg-semantic-critical-bg'
+                          : ''
+                      } ${row.kind === 'phase' ? 'font-semibold' : ''}`}
+                    >
+                      <span className="tppm-mono text-neutral-text-secondary">{from + i + 1}</span>
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className="tppm-mono flex-shrink-0 text-neutral-text-secondary">
+                          {row.wbsCode}
+                        </span>
+                        <span
+                          className="min-w-0 truncate"
+                          style={{ paddingLeft: (row.indentLevel - 1) * 8 }}
+                        >
+                          {row.name}
+                        </span>
+                        {row.isCritical && (
+                          <span className="flex-shrink-0 rounded-chip border border-semantic-critical px-1 text-semantic-critical">
+                            CP
+                          </span>
+                        )}
+                        {riskIds.has(row.id) && (
+                          <span className="flex-shrink-0 rounded-chip border border-semantic-at-risk px-1">
+                            RISK
+                          </span>
+                        )}
+                      </span>
+                      <span className="tppm-mono">{date(row.finish)}</span>
+                      <span className="tppm-mono">{floatLabel(row.totalFloat)}</span>
+                      {includeOwnerColumn && <span>{row.ownerInitials ?? DASH}</span>}
+                    </div>
+                  ))}
                 </div>
-                <div style={{ height: (to - from) * ROW_H }} className="relative overflow-hidden">
-                  <div
-                    style={{ left: -band.chartSx, top: -(HEADER_H + from * ROW_H) }}
-                    className="absolute"
-                  >
-                    {chart}
+                <div style={{ width: chartViewportW }} className="flex-shrink-0">
+                  <div style={{ height: HEADER_H }} className="relative overflow-hidden">
+                    <div style={{ left: -band.chartSx, width: chartW }} className="absolute top-0">
+                      {chart}
+                    </div>
+                  </div>
+                  <div style={{ height: (to - from) * ROW_H }} className="relative overflow-hidden">
+                    <div
+                      style={{
+                        left: -band.chartSx,
+                        top: -(HEADER_H + from * ROW_H),
+                        width: chartW,
+                      }}
+                      className="absolute"
+                    >
+                      {chart}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -1,9 +1,11 @@
 import { render } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { apiClient } from '@/api/client';
+import { collectPrintTextRuns } from '@/features/export/pdfTextLayer';
 import type { Task, TaskLink } from '@/types';
 import { SchedulePrintLayout } from './SchedulePrintLayout';
 import { buildSchedulePrintData } from './schedulePrintData';
-import { toReportFacts } from './reportFacts';
+import { loadReportFacts, toReportFacts } from './reportFacts';
 
 function task(id: string, over: Partial<Task> = {}): Task {
   return {
@@ -32,7 +34,7 @@ const links: TaskLink[] = [
   { id: 'l', sourceId: '1', targetId: '2', type: 'FS', lag: 0, isCritical: true },
 ];
 
-function renderReport(tasks: Task[]) {
+function renderReport(tasks: Task[], risksRead = true) {
   const data = buildSchedulePrintData({
     projectName: 'Harbor',
     tasks,
@@ -49,11 +51,13 @@ function renderReport(tasks: Task[]) {
       complete_tasks: 0,
     },
     project: { start_date: '2026-03-02' },
-    risks: [
-      { status: 'OPEN', severity: 16, tasks: ['1'] },
-      { status: 'CLOSED', severity: 25, tasks: ['2'] },
-      { status: 'OPEN', severity: 4, tasks: ['2'] },
-    ],
+    risks: risksRead
+      ? [
+          { status: 'OPEN', severity: 16, tasks: ['1'] },
+          { status: 'CLOSED', severity: 25, tasks: ['2'] },
+          { status: 'OPEN', severity: 4, tasks: ['2'] },
+        ]
+      : null,
     forecast: null,
     tasks,
   });
@@ -122,7 +126,77 @@ describe('Layout B report', () => {
 
   it('prints an em-dash, not zero, when the risk register could not be read', () => {
     expect(
-      toReportFacts({ overview: null, project: null, risks: [], forecast: null, tasks: [] }),
-    ).toMatchObject({ openRiskCount: null, criticalTaskCount: null, totalTasks: null });
+      toReportFacts({ overview: null, project: null, risks: null, forecast: null, tasks: [] }),
+    ).toMatchObject({
+      openRiskCount: null,
+      criticalTaskCount: null,
+      totalTasks: null,
+      riskTaskIds: null,
+    });
+  });
+
+  it("states progress from the server's counts alone", () => {
+    const el = renderReport([task('1', { progress: 90 }), task('2')]);
+    const cell = [...el.querySelectorAll('[data-print-text="kpi"]')].find((c) =>
+      c.textContent?.startsWith('Overall progress'),
+    );
+    expect(cell?.textContent).toBe('Overall progress0 / 2tasks complete · planned —');
+  });
+
+  it('says so when the risk links could not be read', () => {
+    const note = 'Risk links could not be read';
+    expect(renderReport([task('1')], false).textContent).toContain(note);
+    expect(renderReport([task('1')]).textContent).not.toContain(note);
+  });
+
+  it('collects every project fact as selectable text', () => {
+    // A `display: contents` box has no rect in a browser, so the collector skips it.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const size = this.classList.contains('contents') ? 0 : 10;
+        return new DOMRect(0, 0, size, size);
+      });
+    const facts = collectPrintTextRuns(renderReport([task('1')]))
+      .filter((r) => r.role === 'facts')
+      .map((r) => r.text);
+    rect.mockRestore();
+    expect(facts).toEqual(expect.arrayContaining(['Start', 'Method', 'CPM']));
+  });
+});
+
+describe('loadReportFacts (a failed read is unknown, never zero)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const bodies: Record<string, unknown> = {
+    '/projects/p/overview/': {
+      spi: 1,
+      high_risk_count: 1,
+      critical_task_count: 1,
+      total_tasks: 2,
+      complete_tasks: 1,
+    },
+    '/projects/p/': { start_date: '2026-03-02' },
+    '/projects/p/risks/': {
+      next: null,
+      results: [{ status: 'OPEN', severity: 25, tasks: ['1'] }],
+    },
+  };
+  const loadWithout = (failed: string) => {
+    vi.spyOn(apiClient, 'get').mockImplementation((url: string) =>
+      url === failed ? Promise.reject(new Error('503')) : Promise.resolve({ data: bodies[url] }),
+    );
+    return loadReportFacts('p', null, []);
+  };
+
+  it.each([
+    [
+      '/projects/p/overview/',
+      { spi: null, openRiskCount: null, totalTasks: null, riskTaskIds: ['1'] },
+    ],
+    ['/projects/p/', { projectStart: null, openRiskCount: 1, riskTaskIds: ['1'] }],
+    ['/projects/p/risks/', { projectStart: '2026-03-02', openRiskCount: 1, riskTaskIds: null }],
+  ])('keeps the other reads when %s fails', async (url, expected) => {
+    expect(await loadWithout(url)).toMatchObject(expected);
   });
 });

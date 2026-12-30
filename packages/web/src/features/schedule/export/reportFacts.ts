@@ -27,8 +27,8 @@ export interface ReportFacts {
   criticalTaskCount: number | null;
   totalTasks: number | null;
   completeTasks: number | null;
-  /** Task ids linked to those risks (the `RISK` chip). */
-  riskTaskIds: string[];
+  /** Task ids linked to those risks (the `RISK` chip); null when not read. */
+  riskTaskIds: string[] | null;
   /** The server sensitivity ranking's first task, or null. */
   topDriverName: string | null;
 }
@@ -65,7 +65,7 @@ export function toReportFacts(input: {
     criticalTaskCount: overview?.critical_task_count ?? null,
     totalTasks: overview?.total_tasks ?? null,
     completeTasks: overview?.complete_tasks ?? null,
-    riskTaskIds: high ? high.flatMap((r) => r.tasks) : [],
+    riskTaskIds: high ? high.flatMap((r) => r.tasks) : null,
     topDriverName: top ? (tasks.find((t) => t.id === top.taskId)?.name ?? null) : null,
   };
 }

@@ -194,6 +194,80 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await expect(dialog.getByText(/3 pages/)).toBeVisible();
   });
 
+  test('Layout B draws a one-line date axis and no unsearchable or clipped text (#1439)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // 20 critical activities: the register count that used to end on an empty table.
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...FIXTURE_TASKS[0],
+      id: `task-${i + 1}`,
+      wbs_path: `${i + 1}`,
+      name: `Critical activity ${i + 1}`,
+      early_finish: '2026-07-20',
+    }));
+    // jsdom has no layout, so measure the real print surface while it is mounted.
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        const root = document.querySelector('[data-print-report-pages]');
+        if (!root) return;
+        const box = (el: Element) => el.getBoundingClientRect();
+        const runs = [...root.querySelectorAll('[data-print-text]')];
+        const state = window as unknown as { __print?: unknown };
+        state.__print = {
+          monthHeights: [...root.querySelectorAll('[data-print-month]')].map((m) => box(m).height),
+          unmeasured: runs.filter((r) => r.textContent?.trim() && !(box(r).width > 0)).length,
+          // A section taller than the room between header and footer is cut off.
+          overflowing: [...root.querySelectorAll('[data-print-section]')].filter(
+            (s) => box(s).bottom > box(s.parentElement as Element).bottom + 1,
+          ).length,
+          emptyRegisters: [...root.querySelectorAll('[data-print-section="register"]')].filter(
+            (s) => !s.querySelector('[data-print-register-row]'),
+          ).length,
+          riskNote: root.textContent?.includes('Risk links could not be read') ?? false,
+        };
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await setup(page, many);
+    await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/risks/**`, (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto(BASE_URL);
+
+    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
+    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export schedule' });
+    await dialog.getByRole('radio', { name: 'B — Report' }).click();
+    const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+    if (process.env.KEEP_PDF) await download.saveAs(process.env.KEEP_PDF);
+
+    const print = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __print: {
+              monthHeights: number[];
+              unmeasured: number;
+              overflowing: number;
+              emptyRegisters: number;
+              riskNote: boolean;
+            };
+          }
+        ).__print,
+    );
+    expect(print.monthHeights.length).toBeGreaterThan(0);
+    // text-xs is a 16px line; a wrapped label is two.
+    expect(Math.max(...print.monthHeights)).toBeLessThan(24);
+    expect(print).toMatchObject({
+      unmeasured: 0,
+      overflowing: 0,
+      emptyRegisters: 0,
+      riskNote: true,
+    });
+  });
+
   test('a failed render shows an error code and Try again recovers (#79)', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     // Fail the first rasterization only.

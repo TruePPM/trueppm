@@ -347,7 +347,8 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
             <span
               key={m.label + m.x}
               style={{ left: m.x }}
-              className="absolute bottom-1 pl-1 text-xs text-neutral-text-secondary"
+              data-print-month
+              className="absolute bottom-1 whitespace-nowrap pl-1 text-xs text-neutral-text-secondary"
             >
               {m.label}
             </span>
@@ -614,6 +615,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
           includeOwnerColumn={includeOwnerColumn}
           facts={reportFacts}
           chart={chartBlock}
+        chartW={layout?.chartW ?? 0}
           chartContentPx={layout?.contentW ?? 0}
           weekPx={weekPx ?? 0}
           watermark={watermark}

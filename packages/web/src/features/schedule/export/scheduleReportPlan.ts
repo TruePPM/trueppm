@@ -50,7 +50,8 @@ export function registerSlices(count: number, paper: SchedulePaper): [number, nu
       pages.push([start, count]);
       return pages;
     }
-    const take = Math.min(remaining, capacity);
+    // Always carry a row over: the last page must not be a header with no rows.
+    const take = Math.min(remaining - 1, capacity);
     pages.push([start, start + take]);
     start += take;
   }

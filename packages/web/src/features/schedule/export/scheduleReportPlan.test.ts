@@ -26,4 +26,17 @@ describe('Layout B page plan', () => {
       }
     }
   });
+
+  it('never ends on a table header with no rows', () => {
+    // 20 rows on Letter used to put all 20 on page one and leave page two empty.
+    expect(registerSlices(20, 'letter')).toEqual([
+      [0, 19],
+      [19, 20],
+    ]);
+    for (const paper of ['letter', 'a4'] as const) {
+      for (let count = 1; count <= 90; count++) {
+        for (const [from, to] of registerSlices(count, paper)) expect(to).toBeGreaterThan(from);
+      }
+    }
+  });
 });

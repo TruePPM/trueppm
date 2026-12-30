@@ -101,6 +101,30 @@ describe('program print projection (issue 1292)', () => {
     }
   });
 
+  it('marks a critical limited-view task critical, and still prints none of its values', () => {
+    const critical = {
+      ...schedule,
+      tasks: schedule.tasks.map((t) => (t.id === 't2' ? { ...t, is_critical: true } : t)),
+      critical_path: ['t1', 't2'],
+    } as ProgramSchedule;
+    const data = buildProgramPrintData({
+      schedule: critical,
+      programName: 'Harbor Program',
+      userName: null,
+      workspaceUrl: null,
+      generatedAtIso: '2026-04-01T00:00:00Z',
+      includeNonCritical: false,
+    });
+    expect(data.rows[3]).toMatchObject({ isCritical: true, totalFloat: null, owner: null });
+    const { container } = render(<SchedulePrintLayout data={data} layoutChoice="report" />);
+    const register = [...container.querySelectorAll('[data-print-register-row]')].map(
+      (r) => r.textContent,
+    );
+    expect(register.join()).toContain('Vendor handoff');
+    expect(container.textContent).toContain('CP');
+    expect(container.innerHTML).not.toMatch(/SECRET|Secret Person|IN_PROGRESS|55%|7d/);
+  });
+
   it('claims no data date, sprint, plan status or link type the payload lacks', () => {
     const undated = {
       ...schedule,

@@ -421,6 +421,8 @@ The PDF is **not a screenshot**. It is a light-themed static re-projection of th
 - **A KPI strip** — the schedule window, the critical path, the P80 forecast, overall progress, and the milestone count.
 - **Task labels** (from 0.5) — each activity row shows its [labels](/features/labels/) as colored pills next to the task name, using the same palette as the board and the task drawer. A row shows up to two pills plus a `+N` chip for the rest; the label name is always printed, so color is never the only signal.
 - **A "Critical path chain" box** — the activities that drive the finish date, listed in order, so a reader sees *what* is holding the date without reading every bar.
+- **The data date** (from 0.5) — the vertical line and the overdue marks will follow the project's data date (its status date, or today when none is set). In 0.4 they follow the day you export.
+- **The active baseline's name** (from 0.5) — the masthead will name it.
 - **A footer** — a content-fingerprint checksum (two identical schedules export the same stamp, so you can tell at a glance whether a printout is current) and a Community-edition watermark line.
 
 **Wide and edge-case schedules.** A timeline too wide to stay legible on one sheet **bands across multiple sheets at week boundaries** — every sheet repeats the activity (label) column so the rows line up when you lay the sheets side by side, and each carries a **"Sheet n of N"** caption. Long activity names ellipsize rather than wrap (the full name stays intact behind the ellipsis), while the mono WBS code is never clipped. An **empty schedule** still prints a dated cover — masthead and KPI strip with `—`/`0` cells and a "No activities to plot" panel — rather than a blank page.
@@ -435,7 +437,7 @@ In TruePPM 0.4 the **B — Report** choice is shown but cannot be selected.
 
 In the export dialog, set **Layout** to **B — Report** for a stakeholder packet. It will print three sections, each starting on a new page:
 
-1. **Cover and summary**: project facts, five KPI cells (schedule performance index and P80 slip, critical path, progress, P50 and P80 forecast, open critical and high risks) and summary chips.
+1. **Cover and summary**: project facts, five KPI cells (schedule performance index and P80 slip, critical path, progress (completed tasks out of all tasks, as the project Overview counts them; phases are not counted), P50 and P80 forecast, open critical and high risks) and summary chips.
 2. **The Gantt**, beside an activity table with number, activity, finish, float and owner. Critical activities carry a `CP` chip, and activities linked to an open critical or high risk carry a `RISK` chip.
 3. **The critical-path register**: the driving chain, a table with early start, early finish, float, owner and critical predecessor, and cards for float on the chain and the top schedule-risk driver from the last simulation.
 
@@ -445,7 +447,7 @@ The driving chain lists critical activities in start order. An arrow joins two n
 
 A short schedule will be three pages. A large or long one will add pages to the Gantt or register section. Every page will carry the project name, the data date (the project's status date, or today when none is set) and **Page X of N**.
 
-A value the server does not provide prints as an em-dash, including planned progress. A chip whose count could not be read is left out.
+A value the server does not provide prints as an em-dash, including planned progress. A chip whose count could not be read is left out. If the risk register cannot be read, the Gantt pages will say so and no activity will carry `RISK`.
 
 The report will not print:
 
@@ -455,7 +457,7 @@ The report will not print:
 - The length of the longest path in weeks.
 - The driving predecessor. The register lists each activity's predecessors that are also critical.
 
- **Critical-path summary box** and **Steering snapshot** apply to Layout A only.
+**Critical-path summary box** and **Steering snapshot** apply to Layout A only.
 
 ### Steering snapshot
 

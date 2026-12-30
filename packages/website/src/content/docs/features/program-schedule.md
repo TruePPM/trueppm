@@ -103,7 +103,7 @@ Choose **Export / Print** in the header, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>
 
 Unlike a project export, the program export starts with **Non-critical tasks** on. The program schedule carries no data date, so the sheet will mark today and print when it was generated.
 
-The export is built from the schedule already on screen, so it shows you nothing the page does not. A [limited-view task](#limited-view-tasks) prints its title and dates only. The program sheet will not print progress, owners, a forecast or overdue marks, because the program schedule does not carry them. It is not offered on a phone.
+The export is built from the schedule already on screen, so it shows you nothing the page does not. A [limited-view task](#limited-view-tasks) prints its title, dates and dependencies, and is marked critical when it is on the program critical path (the `CP` chip, the red frame and a row in the critical-path register). Its float, progress, status and owner are never printed. The program sheet will not print progress, owners, a forecast or overdue marks, because the program schedule does not carry them. It is not offered on a phone.
 
 ## Not included yet
 
