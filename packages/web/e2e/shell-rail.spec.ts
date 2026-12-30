@@ -6,6 +6,12 @@ import {
   setupPinned,
   type ProjectFixture,
 } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 left rail. v2 rail: shell-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Left-rail 3-tier restructure E2E (#1642).

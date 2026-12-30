@@ -12,6 +12,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, delayRoute } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// Panning the v1 grid. v2 columns fit the screen (board-v2.spec.ts).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-spacepan-0000-0000-0000-000000000010';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

@@ -12,6 +12,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Queue layout. v2 has one layout with a Backlog pane (board-v2.spec.ts).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-bq-00000000-0000-0000-0000-000000000384';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

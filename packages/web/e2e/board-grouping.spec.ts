@@ -8,6 +8,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 swimlanes. v2 Group: board-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-grouping-0000-0000-0000-000000000324';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

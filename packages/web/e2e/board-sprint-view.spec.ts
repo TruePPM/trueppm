@@ -13,6 +13,13 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 sprint chrome. v2's sprint line: board-v2.spec.ts and
+// shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-sv-00000000-0000-0000-0000-000000000429';
 const BASE_URL = `/projects/${PROJECT_ID}`;

@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// Drops on the v1 collapsed surfaces. v2 moves: board-v2.spec.ts and
+// shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * E2E for the collapsed-lane / collapsed-column drop targets (issue #2679).

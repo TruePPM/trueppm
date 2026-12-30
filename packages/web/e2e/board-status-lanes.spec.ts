@@ -3,6 +3,11 @@ import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { pinShellV1 } from './fixtures/shell-pin';
 
+// The v1 lane grid. v2 lanes: board-v2-lanes.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
+
 /**
  * Named board lanes over the five canonical statuses (#2967).
  *
@@ -165,8 +170,6 @@ async function setup(page: Page, initialTasks: Record<string, unknown>[]) {
   const liveTasks = initialTasks.map((t) => ({ ...t }));
   const patches: Record<string, unknown>[] = [];
 
-  // The v1 grid; the shell v2 Board's lanes are covered by `board-v2-lanes.spec.ts`.
-  await pinShellV1(page);
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {

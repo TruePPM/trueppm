@@ -14,6 +14,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 facet bar and saved views. v2's Filter: board-v2.spec.ts. v2 has no saved views.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-board-filter-0000-0000-0000-000000001091';
 const ROUTE = `/projects/${FIXTURE_PROJECT_ID}/board`;

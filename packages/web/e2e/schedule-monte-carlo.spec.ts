@@ -1,6 +1,13 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { pinFixtureClock } from './fixtures/fixture-clock';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 forecast bar. v2's Forecast page: shell-v2-forecast.spec.ts and
+// shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Monte Carlo integration tests for the Schedule view — issue #333, consolidated

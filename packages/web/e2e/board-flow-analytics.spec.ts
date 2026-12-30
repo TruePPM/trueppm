@@ -7,6 +7,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 flow panel. The v2 Board has none.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-flow-00000000-0000-0000-0000-000000000088';
 const BASE_URL = `/projects/${PROJECT_ID}`;

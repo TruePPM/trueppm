@@ -16,6 +16,12 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 // vite client types, so reaching through the component would drag its whole
 // graph into a project where `import.meta.env` does not type-check.
 import { MIN_BAR_TRACK } from '../src/features/schedule/paneFloors';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Schedule toolbar. v2: schedule-v2-toolbar.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-fixture-00000000-0000-0000-0000-000000000568';
 

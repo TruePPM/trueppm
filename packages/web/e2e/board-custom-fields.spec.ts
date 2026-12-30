@@ -13,6 +13,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 card marks. v2 card fields: board-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-board-cf-0000-0000-0000-000000002144';
 const ROUTE = `/projects/${FIXTURE_PROJECT_ID}/board`;

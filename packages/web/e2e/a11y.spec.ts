@@ -9,6 +9,7 @@ import {
 } from './fixtures';
 import { A11Y_ROUTE_MANIFEST, isWaiver, type ScanEntry } from './fixtures/a11y-route-manifest';
 import { searchButton } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Accessibility gate (#1685, expanded #2202).
@@ -520,6 +521,12 @@ test.describe('accessibility @a11y — TopBar popovers', () => {
   test('NotificationBell popover has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {
+    // The v1 bell popover; shell v2 opens the Inbox page instead. The beforeEach above
+    // already loaded the default layout, so reload for the pin to apply.
+    await pinShellV1(page);
+    await page.goto('/');
+    await expectShellReady(page);
+
     await page.getByRole('button', { name: /^Notifications/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
 
@@ -565,6 +572,8 @@ test.describe('accessibility @a11y — routes', () => {
   test('HealthCluster popover has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {
+    // The v1 health popover. v2 Overview status: overview-v2.spec.ts.
+    await pinShellV1(page);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({
       timeout: 10_000,

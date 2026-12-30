@@ -14,6 +14,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 label pills and saved views. The v2 label filter: command-palette-labels.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-board-labels-0000-0000-0000-000000001089';
 const ROUTE = `/projects/${FIXTURE_PROJECT_ID}/board`;

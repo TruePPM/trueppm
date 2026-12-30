@@ -11,6 +11,12 @@
 import { test, expect } from './fixtures/coverage';
 import type { Page } from '@playwright/test';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 phone BottomNav. v2's bottom bar: shell-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-botnav-0000-0000-0000-000000000014';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

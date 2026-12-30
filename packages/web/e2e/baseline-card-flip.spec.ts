@@ -20,6 +20,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 const PROJECT_ID = 'e2e-baseflip-00000000-0000-0000-0000-000000000001';
 const BASE_URL = `/projects/${PROJECT_ID}`;
@@ -189,6 +190,8 @@ test.describe('Baseline card flip (#2215)', () => {
   test('capturing the FIRST baseline auto-activates and flips the card to baselined', async ({
     page,
   }) => {
+    // The v1 card's readiness chip. v2 capture: baseline-manage.spec.ts.
+    await pinShellV1(page);
     await setup(page);
 
     // Deep-link straight into the Design Login card's drawer.

@@ -3,6 +3,7 @@ import { pinShellV1, pinShellV2 } from './fixtures/shell-pin';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 import { expectNoA11yViolations } from './fixtures/a11y';
 import { DEFAULT_USER } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * The one-time "what moved" notice of shell v2 (#5617).

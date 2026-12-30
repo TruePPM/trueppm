@@ -10,6 +10,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 card pills. v2: shell-v2-pin-coverage.spec.ts (Backlog pane).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-332-00000000-0000-0000-0000-000000000332';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

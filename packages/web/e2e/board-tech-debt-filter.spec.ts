@@ -10,6 +10,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 pill. v2 Filter > Tech debt only: shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-board-techdebt-0000-0000-0000-000000000001';
 const ROUTE = `/projects/${FIXTURE_PROJECT_ID}/board`;

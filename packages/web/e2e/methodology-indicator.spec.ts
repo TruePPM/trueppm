@@ -1,5 +1,11 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, type ProjectFixture } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 rail and bar methodology code. v2 draws none.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Always-visible methodology indicator (#1907, restoring #1469 after #1680).
