@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import {
   memoryOutboxStorage,
   setOutboxStorage,
@@ -34,7 +35,9 @@ function renderSlot() {
   const qc = new QueryClient();
   return render(
     <QueryClientProvider client={qc}>
-      <StatusSlot />
+      <MemoryRouter>
+        <StatusSlot />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -86,6 +89,10 @@ describe('StatusSlot offline states (#5244)', () => {
     expect(pill()).toHaveAttribute('data-kind', 'offline-unsaved');
     expect(pill()).toHaveTextContent('1 offline change not saved');
     expect(live()).toHaveTextContent('Some changes made offline were not saved.');
+    // The pill is the way to the list: the phone bar has no My Work item.
+    expect(
+      screen.getByRole('link', { name: '1 offline change not saved. Review on My Work' }),
+    ).toHaveAttribute('href', '/me/work');
   });
 
   it('never takes focus or adds a tab stop when nothing is folded', () => {

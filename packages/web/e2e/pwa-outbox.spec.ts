@@ -19,6 +19,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 import type { Page } from '@playwright/test';
 
 const PROJECT_ID = 'proj-outbox-aaaa';
@@ -213,6 +214,10 @@ async function logHalfHourOffline(page: Page): Promise<void> {
 }
 
 test.describe('PWA outbox on My Work (ADR-1523 §6)', () => {
+  // These assert the v1 banner. Shell v2's status pill is covered below and in
+  // pwa-offline.spec.ts, so the pin keeps both shells tested whatever the default is.
+  test.beforeEach(({ page }) => pinShellV1(page));
+
   test('a time entry queued offline survives a reload and syncs on reconnect, Pending to Synced', async ({
     page,
   }) => {

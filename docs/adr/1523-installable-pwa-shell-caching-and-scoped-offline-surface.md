@@ -30,6 +30,15 @@ Accepted (2026-11-27)
 > `apple-touch-icon` at an SVG, which iOS ignores; the only offline UI was the static
 > `src/features/shell/OfflineBanner.tsx`.
 
+> **Amendment (2026-12-30, #1428):** the phone review of shell v2 (the default shell from
+> #4758) found the offline gate (Decision 5) and the install nudge (Decision 7) mounted
+> only in `AppShell`. Both shells now mount them. Three refinements came with it: a cold
+> offline launch of `/` (what the Home Screen icon opens) goes to `/me/work` instead of
+> the "not cached" page; shell v2's contributor home saves the Decision 4 snapshot and
+> lists the Decision 6 dead letters, since a contributor lands there and may never open
+> `/me/work`; and the nudge is not shown while offline, sits above the phone's bottom
+> bar and below sheets and dialogs.
+
 ## Context
 
 Layer: **Operations** (one contributor's own time entries and task status) with a read of

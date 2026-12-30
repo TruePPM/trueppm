@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useAuthStore } from '@/stores/authStore';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -37,9 +38,11 @@ const ANNOUNCEMENT: Record<StatusSlotModel['kind'], string> = {
  * v1 shell (offline, rate-limit) and the sync badge with a single slot that shows
  * the highest-priority condition and folds the rest behind "+N". Bars that carry
  * an ACTION (the signed-out "Sign in again" bar) stay mounted by `AppShell2`. The slot
- * only states, with one exception: while the server has refused a change the pill is a
- * button that opens the list of them, because the surface that would have offered Retry
- * may already be closed.
+ * only states, with two exceptions, both for a change the server did not take and whose
+ * Retry lives on a surface that may already be closed: while the server has refused a
+ * change the pill is a button that opens the list of them, and while an offline change
+ * is waiting on the person it is a link to My Work, where each one is listed (the phone
+ * bar has no My Work item, so this is the way there).
  *
  * The live region is a permanently mounted `sr-only` element separate from the
  * visible pill (rule 335): it is in the tree from first paint, so a change is
@@ -108,13 +111,22 @@ export function StatusSlot() {
   const folded = model.more > 0 ? ` ${model.more} more: ${model.folded.join(', ')}.` : '';
 
   const foldedSuffix = folded ? `;${folded}` : '';
+  const toMyWork = !review && model.kind === 'offline-unsaved';
   return (
     <>
       <span role="status" className="sr-only">
         {ANNOUNCEMENT[model.kind]}
         {folded}
       </span>
-      {review ? (
+      {toMyWork ? (
+        <Link
+          to="/me/work"
+          aria-label={`${model.label}${foldedSuffix}. Review on My Work`}
+          className={PILL_BUTTON}
+        >
+          {pill}
+        </Link>
+      ) : review ? (
         <button
           type="button"
           aria-haspopup="dialog"

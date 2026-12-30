@@ -76,19 +76,27 @@ export function useSavedMyWork(wanted: boolean): {
 }
 
 /**
+ * Keeps the device's saved copy current: writes each live `/me/work/` load for
+ * the signed-in user. Every page that shows the person's work calls it (My Work,
+ * and shell v2's contributor home, which is where a contributor lands), so the
+ * copy exists whether or not they ever open `/me/work`.
+ */
+export function useSaveMyWorkSnapshot(data: MyWorkQuery['data']): void {
+  const { user } = useCurrentUser();
+  const userId = user ? String(user.id) : null;
+  useEffect(() => {
+    if (data && userId) void saveMyWorkSnapshot(userId, data);
+  }, [data, userId]);
+}
+
+/**
  * `useMyWork`, plus the offline fallback: saves each successful load and, when
  * the network is unreachable and there is no live data, serves the saved copy.
  */
 export function useMyWorkWithOfflineSnapshot(): MyWorkWithSnapshot {
   const query = useMyWork();
   const online = useOnlineStatus();
-  const { user } = useCurrentUser();
-  const userId = user ? String(user.id) : null;
-
-  // Save every live load for the signed-in user.
-  useEffect(() => {
-    if (query.data && userId) void saveMyWorkSnapshot(userId, query.data);
-  }, [query.data, userId]);
+  useSaveMyWorkSnapshot(query.data);
 
   const unreachable = !query.data && (!online || isNetworkFailure(query.error));
   const { snapshot, checked } = useSavedMyWork(unreachable);

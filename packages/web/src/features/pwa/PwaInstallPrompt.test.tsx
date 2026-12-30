@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PwaInstallPrompt } from './PwaInstallPrompt';
@@ -11,8 +11,12 @@ import {
   SNOOZE_MS,
 } from './installNudgePolicy';
 
+const online = vi.hoisted(() => ({ value: true }));
+vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => online.value }));
+
 afterEach(() => {
   localStorage.clear();
+  online.value = true;
 });
 
 describe('installNudgePolicy', () => {
@@ -53,11 +57,27 @@ describe('PwaInstallPrompt', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('stays out of the way while offline, without spending a dismissal', () => {
+    online.value = false;
+    const { container } = render(<PwaInstallPrompt eligible />);
+    expect(container).toBeEmptyDOMElement();
+    expect(readNudgeState().dismissCount).toBe(0);
+  });
+
+  it('sits below sheets and above the phone bar', () => {
+    render(<PwaInstallPrompt eligible />);
+    const card = screen.getByTestId('pwa-install-prompt');
+    // jsdom has no layout: the class is the contract, the pixels are asserted in
+    // e2e/pwa-install-nudge.spec.ts.
+    expect(card.className).toContain('z-30');
+    expect(card.className).toContain('var(--bottom-bar-height,0px)');
+  });
+
   it('"Not now" hides the nudge and records the dismissal', async () => {
     render(<PwaInstallPrompt eligible />);
     expect(screen.getByRole('region', { name: 'Install TruePPM' })).toBeInTheDocument();
     expect(screen.getByText(/Share, then Add to Home Screen/)).toBeInTheDocument();
-    // Claims only what ships (ADR-1523 Decision 6, the persistent outbox, is not built).
+    // Claims only what ships: the offline copy, and nothing about time tracking here.
     expect(
       screen.getByText(/opens without a signal and shows your last My Work list/),
     ).toBeInTheDocument();
@@ -73,7 +93,9 @@ describe('PwaInstallPrompt', () => {
     const steps = screen.getByRole('list', { name: 'How to install' });
     expect(steps).toHaveFocus();
     expect(steps).toHaveTextContent('Add to Home Screen');
-    expect(steps).toHaveTextContent('Changes made offline are kept only while the app stays open.');
+    expect(steps).toHaveTextContent(
+      'Time you log and task status changes you make offline are saved and sent when you reconnect.',
+    );
     expect(steps).not.toHaveTextContent('works offline');
     expect(screen.queryByRole('button', { name: 'Show me how' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));

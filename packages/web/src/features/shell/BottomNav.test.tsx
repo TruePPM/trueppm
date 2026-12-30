@@ -5,6 +5,8 @@ import { renderWithRouter } from '@/test/utils';
 import { BottomNav } from './BottomNav';
 
 const areas = vi.hoisted(() => ({ off: new Set<string>() }));
+const viewport = vi.hoisted(() => ({ bp: 'sm' }));
+vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => viewport.bp }));
 vi.mock('@/features/capabilities/useCapabilities', async () => {
   const { areaForPath } = await import('@/lib/capabilities');
   return {
@@ -338,5 +340,26 @@ describe('BottomNav with an area off (ADR-1460)', () => {
     expect(screen.queryByRole('link', { name: /Backlog/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Dashboard/ })).toBeInTheDocument();
     areas.off = new Set();
+  });
+});
+
+describe('BottomNav rail height', () => {
+  const height = () => document.documentElement.style.getPropertyValue('--bottom-bar-height');
+
+  it('publishes it on a phone, for the fixed controls above the rail', () => {
+    viewport.bp = 'sm';
+    const { unmount } = renderWithRouter(<BottomNav />, {
+      initialEntries: ['/projects/proj-1/board'],
+    });
+    expect(height()).toBe('3.5rem');
+    unmount();
+    expect(height()).toBe('');
+  });
+
+  it('publishes nothing where the rail is hidden', () => {
+    viewport.bp = 'md';
+    renderWithRouter(<BottomNav />, { initialEntries: ['/projects/proj-1/board'] });
+    expect(height()).toBe('');
+    viewport.bp = 'sm';
   });
 });

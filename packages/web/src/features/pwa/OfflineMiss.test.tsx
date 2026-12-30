@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { OfflineRouteGate, isOfflineCapableRoute } from './OfflineMiss';
 
 const online = vi.hoisted(() => ({ value: false }));
@@ -49,6 +49,21 @@ describe('OfflineRouteGate', () => {
   it('renders My Work on a cold offline launch', () => {
     renderAt('/me/work', true);
     expect(screen.getByText('route content')).toBeInTheDocument();
+  });
+
+  it('sends the Home Screen launch (`/`) straight to the saved My Work', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <OfflineRouteGate bootedOffline>
+          <Routes>
+            <Route path="/" element={<p>landing</p>} />
+            <Route path="/me/work" element={<p>saved work</p>} />
+          </Routes>
+        </OfflineRouteGate>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('saved work')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'This view isn’t cached' })).toBeNull();
   });
 
   it('never replaces a page in a warm session that lost its connection', () => {

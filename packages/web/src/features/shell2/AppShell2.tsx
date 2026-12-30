@@ -18,7 +18,9 @@ import {
   SessionExpiredReadOnlyBar,
 } from '@/features/shell/SessionExpiredBanner';
 import { PendingWritesGuard } from '@/features/shell/PendingWritesGuard';
+import { OfflineRouteGate } from '@/features/pwa/OfflineMiss';
 import { OutboxReplayer } from '@/features/pwa/OutboxReplayer';
+import { PwaInstallPrompt } from '@/features/pwa/PwaInstallPrompt';
 import { StartExploringCallout } from '@/features/shell/StartExploringCallout';
 import { CommandPalette } from '@/features/shell/commandPalette/CommandPalette';
 import { LastTaskRecorder } from '@/features/shell/commandPalette/LastTaskRecorder';
@@ -127,7 +129,11 @@ export function AppShell2() {
             >
               <StartExploringCallout />
               <WhatMovedNotice />
-              <Outlet />
+              {/* Cold offline launch on a route with no offline copy → "This view isn't
+                  cached" (ADR-1523 §5); otherwise the route as usual. */}
+              <OfflineRouteGate>
+                <Outlet />
+              </OfflineRouteGate>
             </main>
           </div>
           {phone && <BottomBar2 />}
@@ -139,6 +145,9 @@ export function AppShell2() {
           into it, so a shell without a replayer would leave those entries pending. */}
       <OutboxReplayer />
       <SessionExpiredBanner />
+      {/* iOS Add-to-Home-Screen nudge (ADR-1523 §7): a fixed, non-modal card that
+          sits above the phone bar (`--bottom-bar-height`) and below every sheet. */}
+      <PwaInstallPrompt />
       <CommandPalette />
       <LastTaskRecorder />
       <CreateDispatcher />
