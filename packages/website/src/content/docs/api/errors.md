@@ -711,7 +711,8 @@ it. See [Programs](/api/reference/programs/#programs).
 #### Digest recipient refusals
 
 `POST` and `DELETE` on `/api/v1/programs/{id}/digest-recipients/` ship in 0.5. Nothing is
-changed when they answer with one of these.
+changed when they answer with one of these. A `POST` whose `user` is missing or is not a
+valid user id answers `400` with the error under that field and no `code`.
 
 | Code | Status | Meaning |
 |---|---|---|

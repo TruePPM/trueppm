@@ -23069,32 +23069,37 @@
                                         {
                                             "type": "object",
                                             "properties": {
-                                                "code": {
-                                                    "type": "string"
-                                                },
                                                 "detail": {
-                                                    "type": "string"
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                                    "example": "Request body must be a JSON object."
+                                                },
+                                                "code": {
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                                    "example": "invalid_body"
                                                 }
                                             },
-                                            "required": [
-                                                "code",
-                                                "detail"
-                                            ]
+                                            "additionalProperties": {
+                                                "$ref": "#/components/schemas/ValidationErrorDetail"
+                                            }
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/NulByteError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
                             }
                         },
-                        "description": "``not_a_member``: not a current member of this program, or no such user. ``recipient_unreachable``: deactivated account or no email address."
+                        "description": "``not_a_member``: not a current member of this program, or no such user. ``recipient_unreachable``: deactivated account or no email address. A missing or out-of-range ``user`` is reported under that field, without ``code``."
                     },
                     "409": {
                         "content": {
@@ -75435,6 +75440,7 @@
                                                 "code": {
                                                     "type": "string",
                                                     "enum": [
+                                                        "invalid_body",
                                                         "invalid_undo_token",
                                                         "summary_start_link",
                                                         "cyclic_dependency",
@@ -75499,7 +75505,7 @@
                                 }
                             }
                         },
-                        "description": "The task's parent has no other live child and drives a Start-to-Start or Start-to-Finish link: restoring the task would make that parent a summary, which ADR-0370 forbids to drive one (#4830). Also returned (code ``cyclic_dependency`` or ``self_reference``, with ``offending``) when restoring would leave the dependency graph unschedulable, e.g. the row's old WBS position is now under a live task it is linked to (#4858). Code ``unschedulable_change`` when the restored task would be the first scheduled subtask of a parent whose other children are all backlog, epic or recurring, and that parent has a Finish-to-Finish or Start-to-Finish link into it, or the restore otherwise leaves a graph the recalculation refuses (#5046). Code ``invalid_undo_token`` when ``undo_token`` was altered or was issued to someone else. Nothing is restored."
+                        "description": "The task's parent has no other live child and drives a Start-to-Start or Start-to-Finish link: restoring the task would make that parent a summary, which ADR-0370 forbids to drive one (#4830). Also returned (code ``cyclic_dependency`` or ``self_reference``, with ``offending``) when restoring would leave the dependency graph unschedulable, e.g. the row's old WBS position is now under a live task it is linked to (#4858). Code ``unschedulable_change`` when the restored task would be the first scheduled subtask of a parent whose other children are all backlog, epic or recurring, and that parent has a Finish-to-Finish or Start-to-Finish link into it, or the restore otherwise leaves a graph the recalculation refuses (#5046). Code ``invalid_undo_token`` when ``undo_token`` was altered or was issued to someone else. Code ``invalid_body`` when the request body is not a JSON object. Nothing is restored."
                     },
                     "409": {
                         "description": "The task's WBS position was allocated to another live task while it was deleted. The body names the occupant (#3071)."
@@ -76491,6 +76497,7 @@
                                                 "code": {
                                                     "type": "string",
                                                     "enum": [
+                                                        "invalid_body",
                                                         "invalid_undo_token"
                                                     ],
                                                     "description": "Stable refusal code — branch on this, not on ``detail``.",
@@ -76511,7 +76518,7 @@
                                 }
                             }
                         },
-                        "description": "``undo_token`` is missing, was altered, or was issued to someone else."
+                        "description": "``undo_token`` is missing, was altered, or was issued to someone else. Code ``invalid_body`` when the request body is not a JSON object."
                     },
                     "409": {
                         "description": "At least one of the tasks cannot be restored, so none was. The body carries `detail` and `code`: `restore_unavailable` when a task is no longer in Trash, otherwise the code the single restore uses."
