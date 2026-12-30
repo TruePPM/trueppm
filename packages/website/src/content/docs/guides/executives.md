@@ -1,6 +1,7 @@
 ---
 title: For Executives
 description: How TruePPM gives executive sponsors confidence-weighted forecasts they can trust — without learning the tool or waiting on a hand-built status report.
+documentedFor: "0.5"
 ---
 
 You want one answer, fast: is the work on track, and can you say so out loud without it coming back to bite you? You don't operate the tool day to day — you need numbers you can trust and a forecast honest enough to admit its own uncertainty. This guide covers what TruePPM gives you today, stated plainly, and what's still on the way.
@@ -67,6 +68,10 @@ These features require coordinating across multiple programs and enforcing gover
 
 ## Evaluate it yourself (~5 minutes, no login of your own)
 
+:::note[Ships in 0.5]
+The directions below follow the 0.5 project header. In the current release the views are in the left rail, and the forecast is on the **Schedule** instead: a **Forecast** bar along the bottom, with **Details ›** for the distribution and the tornado of top drivers.
+:::
+
 You don't need to learn the tool to judge it, and you don't need a terminal.
 
 ### On the hosted demo
@@ -75,9 +80,9 @@ You don't need to learn the tool to judge it, and you don't need a terminal.
 
 **Then look at three things:**
 
-2. **The forecast.** Open the **Migration Tooling** project, then **Plan → Schedule** in the left navigation rail. The **Forecast** bar docked along the bottom is the answer: it reads as a *range with a confidence level* — P50 ≤ P80 ≤ P95 — not a flat "on track / off track." A forecast that won't admit uncertainty is the one that embarrasses you later.
+2. **The forecast.** Open the **Migration Tooling** project and select **Forecast** in its header, beside the P80 date. That page is the answer: it reads as a *range with a confidence level* — P50 ≤ P80 ≤ P95 — not a flat "on track / off track." A forecast that won't admit uncertainty is the one that embarrasses you later.
 
-3. **Where it came from.** Ask the one question: *did anyone build this by hand?* No — press **Details ›** and the tornado names the specific tasks and risks driving the spread, computed from the live plan. That's the whole difference from the two-day Excel ritual.
+3. **Where it came from.** Ask the one question: *did anyone build this by hand?* No — go to **Plan → Schedule**, open an unfinished task and select **What drives the P80 date?**: it names the tasks behind that date, from the saved forecast of the live plan. That's the whole difference from the two-day Excel ritual.
 
 4. **The date you'd actually quote.** P80 is the defensible number to take to the board; P50 is the optimistic one most tools show as "the date."
 

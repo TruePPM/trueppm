@@ -10,11 +10,15 @@ The **Calendar view** is for anyone on the team who needs a familiar week- or mo
 Everything this page says about the week start, non-working days, holidays and shutdowns lands in 0.5. In the current release the grid always runs Monday to Sunday, mutes the Saturday and Sunday date numbers whatever the project's working calendar says, shows no holidays or shutdowns, and its legend names only the first six marks.
 :::
 
-It lives in the **Plan** group of the project view bar, at `/projects/{projectId}/calendar`.
+It is one of the layouts under the **Plan** tab in the project header (**Plan → Calendar**), at `/projects/{projectId}/calendar`.
+
+:::note[Ships in 0.5]
+The header tabs ship in 0.5. In the current release, **Calendar** is in the **Plan** group of the left rail.
+:::
 
 ## Which projects show it, and which tasks appear
 
-The Calendar's nav entry is hidden on **Agile** projects and shown on **Waterfall** and **Hybrid** ones. Hidden means hidden from the view bar, not blocked: the route stays reachable by direct URL, because the methodology preset says "this is not how we work here", not "this is not allowed". See [Methodology presets](/features/methodology-preset/).
+The Calendar's nav entry is hidden on **Agile** projects and shown on **Waterfall** and **Hybrid** ones. Hidden means hidden from the navigation, not blocked: the route stays reachable by direct URL, because the methodology preset says "this is not how we work here", not "this is not allowed". See [Methodology presets](/features/methodology-preset/).
 
 Open it on an Agile project with no dated tasks and it says so plainly, with a link across to your iterations rather than an empty grid.
 

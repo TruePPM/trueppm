@@ -39,6 +39,12 @@ There are three focuses, and **Unified Today** is the default:
   removes nothing — the same views are all there, just reordered. Unified Today keeps the
   standard order.
 
+  :::note[Ships in 0.5]
+  From 0.5 the tabs in the project header will keep one fixed order whatever your focus
+  is. This reordering, and the third column of the table above, describe the left rail of
+  the current release.
+  :::
+
 ## Suggested views per focus
 
 :::note[Ships in 0.5]
@@ -123,10 +129,14 @@ the Board:
   collapsed, so on a typical laptop screen the first several rows of cards are visible
   without scrolling.
 
-`Today` is also a regular **Today** tab in the project view bar (in the *Track* group),
+`Today` is also a regular view, under **More** in the project header,
 so anyone can open it — Unified Today focus just makes it your starting point. On a
 project with no active sprint, the pulse simply reads "No active sprint" and the board
 shows its own empty state.
+
+:::note[Ships in 0.5]
+The **More** menu ships in 0.5. In the current release, **Today** is in the **Track** group of the left rail.
+:::
 
 :::note[Ships in 0.5]
 The links and the milestone confidence in this section ship in 0.5. In 0.4 the pulse shows

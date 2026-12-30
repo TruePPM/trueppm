@@ -164,9 +164,15 @@ would be rejected when you submit.
 
 ## The program shell
 
-`/programs/:id` is a ten-tab shell, in rail order: **Overview**, **Backlog**,
-**Labels**, **Projects**, **Schedule**, **Resources**, **Agents**, **Members**,
-**Assets**, and **Settings**:
+`/programs/:id` has a header with the tabs **Overview**, **Plan** (the program
+schedule), **Deliver** (the program backlog) and **People** (resources), and a
+**More** menu holding **Projects**, **Decisions**, **Labels**, **Agents**,
+**Members**, **Assets** and **Settings**:
+
+:::note[Ships in 0.5]
+The program header ships in 0.5. In the current release the program's views are a ten-tab shell in the left rail: **Overview**, **Backlog**, **Labels**, **Projects**, **Schedule**, **Resources**, **Agents**, **Members**, **Assets** and **Settings**.
+:::
+
 
 ![The Atlas Platform Launch program overview: schedule health, baseline variance, critical tasks, milestone health, and risk score tiles](../../../assets/screenshots/program-overview.webp)
 

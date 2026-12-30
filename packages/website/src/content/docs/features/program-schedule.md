@@ -14,7 +14,11 @@ This is a **read-only** view. It is the place to see and explain the cross-proje
 
 ## Opening it
 
-Open a program and choose the **Schedule** tab (between **Projects** and **Resources**). Any program member can view it — including on a closed program, so the cross-project schedule stays available for a retrospective. Tasks in member projects you don't have access to appear as [limited-view bars](#limited-view-tasks) rather than being hidden, so the chain is never broken by a `blocked by [redacted]` gap.
+Open a program and choose the **Plan** tab in its header. Any program member can view it — including on a closed program, so the cross-project schedule stays available for a retrospective. Tasks in member projects you don't have access to appear as [limited-view bars](#limited-view-tasks) rather than being hidden, so the chain is never broken by a `blocked by [redacted]` gap.
+
+:::note[Ships in 0.5]
+The program header ships in 0.5. In the current release, choose **Schedule** in the program's left rail, between **Projects** and **Resources**.
+:::
 
 ![The read-only program schedule: the cross-project critical path across three project lanes with cross-project links dashed](../../../assets/screenshots/program-schedule.webp)
 

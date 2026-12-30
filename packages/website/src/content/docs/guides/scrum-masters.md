@@ -1,6 +1,7 @@
 ---
 title: For Scrum Masters
 description: How TruePPM supports sprint facilitation, WIP management, velocity tracking, and hybrid delivery — without forcing you to learn CPM.
+documentedFor: "0.5"
 ---
 
 You run sprints. You care about the board, velocity, and whether your team is healthy. You don't want to learn CPM (Critical Path Method — the scheduling math behind a PM's Gantt chart), and you shouldn't have to. TruePPM is built so your agile surface is fully native — and the translation to the PM's Gantt happens automatically, behind the scenes.
@@ -51,6 +52,10 @@ The board is your daily view. Four working columns, **To Do → In Progress → 
 - Progress ring
 
 ### Daily standup — walk the board
+
+:::note[Ships in 0.5]
+The redesigned board in 0.5 will not have the standup walkthrough. It is described here as it works in the current release.
+:::
 
 The active sprint board has a **Standup** button in the sprint panel header. It opens a focused walk-the-board mode that guides the team through each person one at a time, with three columns per teammate:
 
@@ -134,6 +139,10 @@ Your job is still just: run good sprints, protect the team, facilitate retrospec
 
 ## Evaluate it yourself (~10 minutes)
 
+:::note[Ships in 0.5]
+The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups. The **Standup** walkthrough is on the current release's board only; the 0.5 board will not have it.
+:::
+
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Platform Core** project for steps 3–6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
 
@@ -150,13 +159,13 @@ The test: you should never need to open the Gantt. Run these steps in order. The
 
 2. **Sign in as the Scrum Master.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, flagged as Scrum Master on the Platform Core and GTM Readiness teams, with the **Resource Manager** project role. Other guides use the same account as the project scheduler. The agile-only **Aurora** sample has its own Scrum Master (`aurora-sam`), and the evaluation guide walks it.
 
-3. **Open the Sprints workspace.** In the left navigation rail, under **Deliver**, click **Sprints** (`/projects/:id/sprints`). Switch the sprint selector to a closed sprint: it carries a real burndown curve, and the velocity bar chart with its rolling average sits in the bottom half of the metrics row's right column — not a single fabricated number. Switch back to the active sprint and it sits mid-window.
+3. **Open the Sprints workspace.** In the project header, select the **Deliver** tab, then **Sprints** (`/projects/:id/sprints`). Switch the sprint selector to a closed sprint: it carries a real burndown curve, and the velocity bar chart with its rolling average sits in the bottom half of the metrics row's right column — not a single fabricated number. Switch back to the active sprint and it sits mid-window.
 
-4. **Walk the board.** Open **Deliver → Board** and find the column that has turned amber or red. That's WIP overload, surfaced *before* it becomes a team-health problem — not after. For the guided version, use the **Standup** button in the sprint panel header and step through the team with the ← / → keys.
+4. **Walk the board.** Open **Deliver → Board** and find the column that has turned amber or red. That's WIP overload, surfaced *before* it becomes a team-health problem — not after.
 
 5. **Open the retrospective.** Back on **Sprints**, select **Sprint 3** — the closed sprint whose retro the sample seeds — and scroll to the retrospective panel below the timeline. Two action items came out of that retro; "Split stories larger than 8 points" was promoted and carries a task chip that opens the real backlog task it became. No copy-paste out of Confluence.
 
-6. **Notice what you didn't touch.** No schedule, no milestone, no dependency — you never opened the **Plan** group in the rail. The velocity you just read is what feeds the PM's forecast automatically.
+6. **Notice what you didn't touch.** No schedule, no milestone, no dependency — you never opened the **Plan** tab. The velocity you just read is what feeds the PM's forecast automatically.
 
 If the sprint reads as a first-class container — goal, dates, burndown, velocity — rather than a board with date columns, it clears your one-question filter: *does this respect the sprint boundary?*
 
