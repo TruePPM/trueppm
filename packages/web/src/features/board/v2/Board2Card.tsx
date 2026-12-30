@@ -96,7 +96,7 @@ export function Board2Card({
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
         className={`flex w-full min-w-0 rounded-md border border-p1-hairline bg-p1-surface-1 text-left ${
           compact
-            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${hasMenu ? 'pr-9 max-md:pr-12' : ''}`
+            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${hasMenu ? 'pr-9 max-md:pr-12 [@media(pointer:coarse)]:pr-12' : ''}`
             : 'flex-col gap-1.5 p-2.5'
         } text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
           isCpmCritical(task) ? 'border-l-[3px] border-l-p1-critical' : ''
@@ -106,7 +106,7 @@ export function Board2Card({
           <CompactBody task={task} chips={chips} />
         ) : (
           <span
-            className={`line-clamp-2 break-words font-medium ${hasMenu ? 'pr-7 max-md:pr-9' : ''}`}
+            className={`line-clamp-2 break-words font-medium ${hasMenu ? 'pr-7 max-md:pr-9 [@media(pointer:coarse)]:pr-9' : ''}`}
           >
             {task.name}
           </span>
@@ -145,7 +145,7 @@ export function Board2Card({
           <TaskActionsMenu
             taskName={task.name}
             onDelete={() => onDelete(task)}
-            className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11"
+            className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           />
         )
       )}

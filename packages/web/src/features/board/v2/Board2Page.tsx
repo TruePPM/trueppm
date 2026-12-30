@@ -34,6 +34,7 @@ import { wipBreachInfo, type WipBreach } from '../wipBreach';
 import { sprintAssignTarget } from '../sprintAssign';
 import { useBoardSprintScope } from '../boardView/useBoardSprintScope';
 import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
+import { BoardDropNotice } from '../BoardDropNotice';
 import { useBoardOffline } from '../offline/useBoardOffline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useBoardToolbarPrefs } from '@/hooks/useBoardToolbarPrefs';
@@ -284,7 +285,14 @@ export function Board2Page() {
   const { tasks, isLoading, error, dataUpdatedAt } = useScheduleTasks();
   const [selectedTaskId, setSelectedTaskId] = useUrlSelectedId('task');
   useScrollLinkedCardIntoView();
-  const updateStatus = useUpdateTaskStatus();
+  // What a move did that the card alone cannot say (web rule 183): the read-only demo kept
+  // the card but saved nothing (ADR-1198), or an active sprint took it as pending scope.
+  const [dropNotice, setDropNotice] = useState<{ key: number; text: string } | null>(null);
+  const showDropNotice = useCallback((text: string) => {
+    // A fresh key, so the same sentence twice shows twice.
+    setDropNotice({ key: Date.now(), text });
+  }, []);
+  const updateStatus = useUpdateTaskStatus({ onDemoRefusal: showDropNotice });
   const createTask = useCreateTask(projectIdOrNull);
   const online = useOnlineStatus();
   const { formatInstantTime } = useUserDateFormat();
@@ -608,6 +616,12 @@ export function Board2Page() {
           ...(assignSprintId ? { sprintId: assignSprintId } : {}),
           ...(boardLane === undefined ? {} : { boardLane }),
         });
+        // Only an active sprint holds a new card for review; a planned one just takes it.
+        if (assignSprintId && selectedSprint?.state === 'ACTIVE') {
+          showDropNotice(
+            `Added to ${itl.lower} ${selectedSprint.name} as pending scope — awaiting acceptance.`,
+          );
+        }
         setAnnounce(
           into
             ? `${task.name} filed under ${into.name} and moved to ${placeOf(key)}`
@@ -1591,6 +1605,10 @@ export function Board2Page() {
             <BoardPrintLayout ref={printRef} data={printData} />
           </div>
         )}
+      </div>
+      {/* Fixed, so the notice is on screen however far the board has scrolled. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-0 max-md:bottom-16">
+        <BoardDropNotice notice={dropNotice} />
       </div>
       {wipPending && (
         <WipLimitConfirmDialog

@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   isLoading: false,
   online: true,
   move: vi.fn(),
+  onDemoRefusal: undefined as ((message: string) => void) | undefined,
   create: vi.fn(),
   promote: vi.fn(),
   role: 3 as number | null,
@@ -122,7 +123,10 @@ vi.mock('@/hooks/useBoardOverallocation', () => ({
   useBoardOverallocation: () => ({ overallocByPair: h.overalloc }),
 }));
 vi.mock('@/hooks/useBoardTasks', () => ({
-  useUpdateTaskStatus: () => ({ mutate: h.move, isPending: false }),
+  useUpdateTaskStatus: (options?: { onDemoRefusal?: (message: string) => void }) => {
+    h.onDemoRefusal = options?.onDemoRefusal;
+    return { mutate: h.move, isPending: false };
+  },
 }));
 vi.mock('@/hooks/useTaskMutations', () => ({
   useCreateTask: () => ({ mutateAsync: h.create }),
@@ -590,6 +594,28 @@ describe('Board2Page', () => {
       status: 'NOT_STARTED',
       sprintId: 's1',
     });
+  });
+
+  it('says on the board that the read-only demo saved nothing (ADR-1198)', () => {
+    seed([t({ id: 'Card' })]);
+    renderWithRouter(<Board2Page />);
+    act(() => h.onDemoRefusal!('Nothing was saved.'));
+    expect(screen.getByText('Nothing was saved.').closest('[role="status"]')).toBeTruthy();
+  });
+
+  it('says a card moved into the active sprint waits for acceptance (#1140)', () => {
+    h.sprintId = 's1';
+    seed([
+      t({ id: 'In sprint', sprintId: 's1', status: 'REVIEW' }),
+      t({ id: 'Idea', status: 'BACKLOG' }),
+    ]);
+    h.views = { views: [], board_prefs: { backlog_open: true } };
+    renderWithRouter(<Board2Page />);
+    fireEvent.dragStart(screen.getByText('Idea').closest('button')!);
+    fireEvent.drop(screen.getAllByTestId('board2-cell-NOT_STARTED')[0]);
+    expect(
+      screen.getByText(/Added to sprint Sprint 1 as pending scope — awaiting acceptance\./),
+    ).toBeTruthy();
   });
 
   describe('backlog actions (#4758)', () => {
@@ -1707,7 +1733,7 @@ describe('Board2Page', () => {
       taskId: 'Write brief',
       status: 'REVIEW',
     });
-    expect(screen.getByRole('status').textContent).toContain('Moved Write brief to Review');
+    expect(screen.getByText(/Moved Write brief to Review/).getAttribute('role')).toBe('status');
   });
 
   it('mounts the offline queue driver for the project, so queued moves flush on reconnect', () => {
@@ -1796,13 +1822,13 @@ describe('Board2Page', () => {
       renderWithRouter(<Board2Page />);
       const bug = screen.getByRole('button', { name: /^Bug 1/ });
       press(bug, ' ', 'ArrowLeft');
-      expect(screen.getByRole('status').textContent).toContain('Over In Progress · Build');
+      expect(screen.getByText(/Over In Progress · Build/).getAttribute('role')).toBe('status');
       press(bug, ' ');
       expect(h.move).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: 'IN_PROGRESS', boardLane: 'build' }),
       );
-      expect(screen.getByRole('status').textContent).toContain(
-        'Moved Bug 1 to In Progress · Build',
+      expect(screen.getByText(/Moved Bug 1 to In Progress · Build/).getAttribute('role')).toBe(
+        'status',
       );
       // Out of the column: the lane is cleared, because it belongs to the column.
       press(bug, ' ', 'ArrowRight', ' ');
