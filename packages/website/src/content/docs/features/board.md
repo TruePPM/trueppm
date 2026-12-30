@@ -399,7 +399,12 @@ The redesigned Board page is rebuilt so the work is on screen first:
   open it, and opens again on your next visit if you left it open. An empty backlog has no
   pane: the toggle says so and offers **Add to backlog** and, for Admins and above, **Import
   tasks**, which opens the schedule's spreadsheet import. Drop a card on the toggle or the
-  open pane to unplan it.
+  open pane to unplan it. **Capture an idea** sits at the top of the pane, and of the phone's
+  backlog column: type a title, press <kbd>Enter</kbd>, and type the next one.
+- **Promote a backlog card**: its **⋯** menu will offer **File under…**, which moves it into a
+  phase, or to the project itself, and into To Do, and **Schedule…**, which asks for a start
+  date and adds it to To Do, and to the sprint you are viewing when that sprint is active or
+  planned. **Delete** is in the same menu. Viewers and closed sprints offer neither move.
 - **Group** will offer phase, person, epic or none. Phase is the default when the
   project has phases. Grouped by epic, each epic heads a lane, cards without one sit
   in **(No epic)**, and dragging a card never changes its epic. Epic grouping ships in 0.5.

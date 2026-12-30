@@ -38,7 +38,9 @@ import { useBoardOffline } from '../offline/useBoardOffline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useBoardToolbarPrefs } from '@/hooks/useBoardToolbarPrefs';
 import { BoardSettingsPanel } from '../BoardSettingsPanel';
-import { collectLaneHeads } from '../laneAssignment';
+import { buildLaneIndex, collectLaneHeads, ROOT_LANE_ID } from '../laneAssignment';
+import { BacklogCapture } from './BacklogCapture';
+import { BacklogScheduleDialog, type ScheduleRequest } from './BacklogScheduleDialog';
 import { expandColumnTracks, parseTrackKey, type BoardTrack } from '../statusLanes';
 import { AddCardForm, type NewCard } from './AddCardForm';
 import { AddedOutsideNotice, type AddedOutside } from './AddedOutsideNotice';
@@ -353,6 +355,7 @@ export function Board2Page() {
   latestAdd.current = { adding, projectId };
   // The control that opened the add form, which the closing form hands focus back to.
   const addOpener = useRef<Element | null>(null);
+  const [scheduling, setScheduling] = useState<ScheduleRequest | null>(null);
   const [held, setHeld] = useState<{ id: string; target: number } | null>(null);
   const [announce, setAnnounce] = useState('');
   const dragged = useRef<Task | null>(null);
@@ -572,8 +575,22 @@ export function Board2Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exportRequested]);
 
+  // What takes focus when a card leaves its list: its neighbor, else any other card, else
+  // the capture field of an emptied backlog.
+  const neighborOf = (task: Task) => {
+    const cards = [...(board.current?.querySelectorAll<HTMLElement>('[data-board2-card]') ?? [])];
+    const i = cards.findIndex((c) => c.dataset['board2Card'] === task.id);
+    const col = cards[i]?.dataset['col'];
+    const next = [cards[i + 1], cards[i - 1]].find((c) => c?.dataset['col'] === col);
+    return (
+      next ??
+      cards.find((_, n) => n !== i) ??
+      board.current?.querySelector<HTMLElement>('[data-board2-capture]')
+    );
+  };
   const move = useCallback(
-    (task: Task, key: string) => {
+    // `into` is "File under…": the container picked, and its id when that moves the card.
+    (task: Task, key: string, into?: { name: string; parentId?: string }) => {
       const { status } = parseTrackKey(key);
       const boardLane = split.laneValue(key);
       if (readOnly || split.trackOf(task) === key) return;
@@ -581,14 +598,21 @@ export function Board2Page() {
       // exactly as on the v1 board (#429); a closed sprint assigns nothing.
       const assignSprintId = sprintAssignTarget(selectedSprint, task);
       const perform = () => {
+        // Filed from the backlog, the card and its ··· leave the list (rule 368).
+        if (into) neighborOf(task)?.focus();
         updateStatus.mutate({
           projectId,
           taskId: task.id,
           status,
+          ...(into?.parentId === undefined ? {} : { parentId: into.parentId }),
           ...(assignSprintId ? { sprintId: assignSprintId } : {}),
           ...(boardLane === undefined ? {} : { boardLane }),
         });
-        setAnnounce(`Moved ${task.name} to ${placeOf(key)}`);
+        setAnnounce(
+          into
+            ? `${task.name} filed under ${into.name} and moved to ${placeOf(key)}`
+            : `Moved ${task.name} to ${placeOf(key)}`,
+        );
       };
       // The WIP limit is advisory but the move is deliberate: confirm, cancel-first.
       const counts: Record<string, number> = {};
@@ -609,11 +633,7 @@ export function Board2Page() {
   useDeleteUndoKey(projectIdOrNull ?? null, undoDelete);
   const deleteCard = (task: Task) => {
     // The card goes at once, so focus moves to a neighbor before it does (rule 368).
-    const cards = [...(board.current?.querySelectorAll<HTMLElement>('[data-board2-card]') ?? [])];
-    const i = cards.findIndex((c) => c.dataset['board2Card'] === task.id);
-    const col = cards[i]?.dataset['col'];
-    const next = [cards[i + 1], cards[i - 1]].find((c) => c?.dataset['col'] === col);
-    (next ?? cards.find((_, n) => n !== i))?.focus();
+    neighborOf(task)?.focus();
     deleteTasks([task]);
   };
   const cardDelete = (task: Task) =>
@@ -683,6 +703,42 @@ export function Board2Page() {
     () => collectLaneHeads(tasks ?? []).map(({ id, name }) => ({ id, name })),
     [tasks],
   );
+  // "File under…" offers every phase and the project itself. A backlog card is re-parented
+  // only out of its own lane, as on the v1 board, so a nested container keeps it.
+  const fileUnderTargets = () => [
+    ...phases,
+    { id: ROOT_LANE_ID, name: projectDetail?.name ?? 'Project' },
+  ];
+  const fileUnder = (task: Task, targetId: string) => {
+    const lane = buildLaneIndex(tasks ?? []).get(task.id)?.laneId ?? ROOT_LANE_ID;
+    const todo = split.tracks.find((t) => t.status === 'NOT_STARTED')?.key ?? 'NOT_STARTED';
+    move(task, todo, {
+      name: fileUnderTargets().find((p) => p.id === targetId)?.name ?? 'the project',
+      ...(targetId === lane ? {} : { parentId: targetId }),
+    });
+  };
+  const backlogActions = (task: Task) => {
+    const may = !readOnly && task.canEdit !== false;
+    return {
+      fileUnderTargets: fileUnderTargets(),
+      onFileUnder: may ? fileUnder : undefined,
+      onSchedule: may
+        ? (t: Task, trigger: HTMLElement) =>
+            setScheduling({ task: t, trigger, next: neighborOf(t) })
+        : undefined,
+    };
+  };
+  const captureBacklog = (name: string, restore: () => void) => {
+    // `mutateAsync`: the pane can close before the create answers (rule 469).
+    createTask.mutateAsync({ name, duration: 0, status: 'BACKLOG', parent_id: null }).then(
+      () => setAnnounce(`${name} added to ${copy.listName}`),
+      () => {
+        toast.error(`Couldn't add "${name}" — try again.`);
+        restore();
+      },
+    );
+  };
+
   const startAdd = (status: 'NOT_STARTED' | 'BACKLOG', laneId: string | null = null) => {
     addOpener.current = document.activeElement;
     setAdding(status);
@@ -1334,6 +1390,13 @@ export function Board2Page() {
               <span>{copy.countSentence(shownBacklog.length)}</span>
             </Tooltip>
           </p>
+          <BacklogCapture
+            enabled={canCompose}
+            className="mb-2"
+            copy={copy}
+            pending={createTask.isPending}
+            onCapture={captureBacklog}
+          />
           {shownBacklog.length === 0 ? (
             <p className="m-0 text-sm text-p1-text-2">{copy.paneNoMatch}</p>
           ) : (
@@ -1352,6 +1415,7 @@ export function Board2Page() {
                   onDragStart={(task) => (dragged.current = task)}
                   onOpen={(task) => setSelectedTaskId(task.id)}
                   onDelete={cardDelete(t)}
+                  backlogActions={backlogActions(t)}
                 />
               ))}
             </ul>
@@ -1395,6 +1459,7 @@ export function Board2Page() {
       }
       onMoveTo={readOnly ? undefined : move}
       onDelete={cardDelete(t)}
+      backlogActions={t.status === 'BACKLOG' ? backlogActions(t) : undefined}
     />
   );
   const phoneBoard = (
@@ -1437,9 +1502,17 @@ export function Board2Page() {
       {notices}
       <div role="tabpanel" aria-label={labelOf(phoneActive)} className="flex flex-col gap-2">
         {onBacklog && (
-          <p className="m-0 text-xs text-p1-text-2">
-            {STATUS_COLUMN_GLYPH.BACKLOG} {copy.listName} · {shownBacklog.length}
-          </p>
+          <>
+            <p className="m-0 text-xs text-p1-text-2">
+              {STATUS_COLUMN_GLYPH.BACKLOG} {copy.listName} · {shownBacklog.length}
+            </p>
+            <BacklogCapture
+              enabled={canCompose}
+              copy={copy}
+              pending={createTask.isPending}
+              onCapture={captureBacklog}
+            />
+          </>
         )}
         {phoneHead && (
           <p className="m-0 text-xs text-p1-text-2">
@@ -1533,6 +1606,12 @@ export function Board2Page() {
           }}
         />
       )}
+      <BacklogScheduleDialog
+        request={scheduling}
+        projectId={projectIdOrNull}
+        sprint={selectedSprint}
+        onClose={() => setScheduling(null)}
+      />
       {columnsOpen && (
         <BoardSettingsPanel
           columns={rawColumns}

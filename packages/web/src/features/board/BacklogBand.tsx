@@ -232,17 +232,22 @@ export interface FileUnderTarget {
  *
  * `File under…` is the same move the drag performs (`dropOnCell`): re-parent
  * into the chosen container and land in **To do**. `Schedule…` is unchanged.
+ *
+ * The redesigned board uses the same menu on its backlog cards, with `onDelete`
+ * for the Delete item that its other cards keep in `TaskActionsMenu`.
  */
-function BacklogCardMenu({
+export function BacklogCardMenu({
   task,
   onSchedule,
-  fileUnderTargets,
+  fileUnderTargets = [],
   onFileUnder,
+  onDelete,
 }: {
   task: Task;
   onSchedule?: (task: Task, trigger: HTMLElement) => void;
-  fileUnderTargets: FileUnderTarget[];
+  fileUnderTargets?: FileUnderTarget[];
   onFileUnder?: (task: Task, targetId: string) => void;
+  onDelete?: (task: Task) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [fileOpen, setFileOpen] = useState(false);
@@ -316,7 +321,7 @@ function BacklogCardMenu({
   // `Schedule…` used to be gated on `projectId` alone, which left a read-only
   // rail with a live ··· whose one item fired a promote PATCH the server then
   // refused; the gutter's equivalent menu had already been gated (#2680).
-  if (!canFileUnder && !onSchedule) return null;
+  if (!canFileUnder && !onSchedule && !onDelete) return null;
 
   const itemClass =
     'w-full flex items-center text-left px-3 py-2 text-sm text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset';
@@ -438,6 +443,22 @@ function BacklogCardMenu({
               }}
             >
               Schedule…
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${itemClass} text-semantic-critical`}
+              style={itemStyle}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+                setFileOpen(false);
+                onDelete(task);
+              }}
+            >
+              Delete
             </button>
           )}
         </div>

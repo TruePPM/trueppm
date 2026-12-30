@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   online: true,
   move: vi.fn(),
   create: vi.fn(),
+  promote: vi.fn(),
   role: 3 as number | null,
   desktop: true,
   toastSuccess: vi.fn(),
@@ -125,6 +126,7 @@ vi.mock('@/hooks/useBoardTasks', () => ({
 }));
 vi.mock('@/hooks/useTaskMutations', () => ({
   useCreateTask: () => ({ mutateAsync: h.create }),
+  usePromoteTask: () => ({ mutate: h.promote, isPending: false }),
 }));
 vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
   TaskDetailDrawer: ({ task }: { task: { id: string } | null }) => (
@@ -267,6 +269,7 @@ describe('Board2Page', () => {
     h.patchViews.mockClear();
     h.setSprint.mockClear();
     h.move.mockClear();
+    h.promote.mockClear();
     // Unanswered unless a test answers it, so nothing updates state after the test.
     h.create.mockReset().mockReturnValue(new Promise(() => {}));
     h.saveColumns.mockClear();
@@ -586,6 +589,92 @@ describe('Board2Page', () => {
       taskId: 'Idea',
       status: 'NOT_STARTED',
       sprintId: 's1',
+    });
+  });
+
+  describe('backlog actions (#4758)', () => {
+    const openPane = (cards: Task[]) => {
+      seed(cards);
+      h.views = { views: [], board_prefs: { backlog_open: true } };
+      renderWithRouter(<Board2Page />);
+    };
+    const idea = (over: Partial<Task> = {}) =>
+      t({ id: 'Idea', status: 'BACKLOG', parentId: null, ...over });
+    const menu = () => fireEvent.click(screen.getByRole('button', { name: 'Actions for Idea' }));
+    const item = (name: string) => screen.getByRole('menuitem', { name });
+    const capture = () => screen.getByRole('textbox', { name: 'Capture a backlog idea' });
+
+    it('files a backlog card under a phase: the phase move and To Do', () => {
+      openPane([idea({ canDelete: true })]);
+      menu();
+      expect(item('Delete')).toBeTruthy();
+      fireEvent.click(item('File under…'));
+      fireEvent.click(item('Discovery'));
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Idea',
+        status: 'NOT_STARTED',
+        parentId: 'ph',
+      });
+    });
+
+    it('filing a card under the lane it is already in moves only the status', () => {
+      openPane([idea({ parentId: 'ph' })]);
+      menu();
+      fireEvent.click(item('File under…'));
+      fireEvent.click(item('Discovery'));
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Idea',
+        status: 'NOT_STARTED',
+      });
+    });
+
+    it('Schedule… promotes into the selected sprint', () => {
+      h.sprintId = 's1';
+      openPane([idea()]);
+      menu();
+      fireEvent.click(item('Schedule…'));
+      const dialog = screen.getByRole('dialog', { name: 'Add “Idea” to Sprint 1' });
+      const submit = within(dialog).getAllByRole('button').at(-1)!;
+      fireEvent.click(submit);
+      expect(h.promote.mock.calls[0][0]).toMatchObject({
+        id: 'Idea',
+        status: 'NOT_STARTED',
+        sprint: 's1',
+      });
+    });
+
+    it('captures an idea on Enter and puts the text back when the create fails', async () => {
+      h.create.mockReset().mockRejectedValue(new Error('boom'));
+      openPane([idea()]);
+      fireEvent.change(capture(), { target: { value: '  Spike auth ' } });
+      fireEvent.submit(capture().closest('form')!);
+      expect(h.create).toHaveBeenCalledWith({
+        name: 'Spike auth',
+        duration: 0,
+        status: 'BACKLOG',
+        parent_id: null,
+      });
+      await waitFor(() => expect((capture() as HTMLInputElement).value).toBe('Spike auth'));
+    });
+
+    it('offers the capture field and the menu on a phone too', () => {
+      h.desktop = false;
+      seed([idea()]);
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: /Board options/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Backlog/ }));
+      expect(capture()).toBeTruthy();
+      menu();
+      expect(item('Schedule…')).toBeTruthy();
+    });
+
+    it('gives a read-only viewer no capture field and no card actions', () => {
+      h.role = 1;
+      openPane([idea()]);
+      expect(screen.queryByRole('textbox', { name: 'Capture a backlog idea' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Actions for Idea' })).toBeNull();
     });
   });
 

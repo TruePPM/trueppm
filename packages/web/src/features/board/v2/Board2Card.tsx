@@ -4,6 +4,7 @@ import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
 import type { Task } from '@/types';
+import { BacklogCardMenu, type FileUnderTarget } from '../BacklogBand';
 import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
 import { useIsCardPendingSync } from '../offline/boardOutboxStore';
 import { Board2CardDetails, Board2CardOwners } from './Board2CardDetails';
@@ -37,6 +38,12 @@ export interface Board2CardProps {
   laneLabel?: string;
   /** Absent when the viewer may not delete this card. */
   onDelete?: (task: Task) => void;
+  /** A backlog card's promote actions; its ··· then holds them beside Delete. */
+  backlogActions?: {
+    fileUnderTargets: FileUnderTarget[];
+    onFileUnder?: (task: Task, targetId: string) => void;
+    onSchedule?: (task: Task, trigger: HTMLElement) => void;
+  };
 }
 
 /**
@@ -60,6 +67,7 @@ export function Board2Card({
   onMoveTo,
   laneLabel,
   onDelete,
+  backlogActions,
 }: Board2CardProps) {
   const chips = cardChips(task);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -69,6 +77,8 @@ export function Board2Card({
   const waitingToSync = useIsCardPendingSync(task.id);
   const pending = task.sprintPending === true;
   const full = !compact && showFields;
+  // The ··· sits over the card's top right corner, so the title keeps clear of it.
+  const hasMenu = Boolean(onDelete ?? backlogActions?.onFileUnder ?? backlogActions?.onSchedule);
   return (
     <li className="relative list-none">
       <button
@@ -86,7 +96,7 @@ export function Board2Card({
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
         className={`flex w-full min-w-0 rounded-md border border-p1-hairline bg-p1-surface-1 text-left ${
           compact
-            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${onDelete ? 'pr-9 max-md:pr-12' : ''}`
+            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${hasMenu ? 'pr-9 max-md:pr-12' : ''}`
             : 'flex-col gap-1.5 p-2.5'
         } text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
           isCpmCritical(task) ? 'border-l-[3px] border-l-p1-critical' : ''
@@ -96,7 +106,7 @@ export function Board2Card({
           <CompactBody task={task} chips={chips} />
         ) : (
           <span
-            className={`line-clamp-2 break-words font-medium ${onDelete ? 'pr-7 max-md:pr-9' : ''}`}
+            className={`line-clamp-2 break-words font-medium ${hasMenu ? 'pr-7 max-md:pr-9' : ''}`}
           >
             {task.name}
           </span>
@@ -128,12 +138,16 @@ export function Board2Card({
       </button>
       {/* Beside the card's button, never inside it: a button cannot hold a button. */}
       {full && <CriticalDownstreamBadge taskId={task.id} taskName={task.name} className="mt-1" />}
-      {onDelete && (
-        <TaskActionsMenu
-          taskName={task.name}
-          onDelete={() => onDelete(task)}
-          className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11"
-        />
+      {backlogActions ? (
+        <BacklogCardMenu task={task} {...backlogActions} onDelete={onDelete} />
+      ) : (
+        onDelete && (
+          <TaskActionsMenu
+            taskName={task.name}
+            onDelete={() => onDelete(task)}
+            className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11"
+          />
+        )
       )}
       {laneLabel && <p className="m-0 mt-1 px-1 text-xs text-p1-text-2">Lane: {laneLabel}</p>}
       {onMoveTo && destinations.length > 0 && (
