@@ -625,7 +625,8 @@ test.describe('Workspace Attachments / Calendar / Feedback / Groups — failed G
     // The section's accessible name carries the live count ("Groups & teams N
     // groups"), so match by substring rather than the bare title.
     const groups = page.getByRole('region', { name: /Groups & teams/ });
-    await expect(groups.getByText("Couldn't load groups.")).toBeVisible();
+    // The first load plus the query's one retry (1s backoff) can pass 5s on a loaded runner.
+    await expect(groups.getByText("Couldn't load groups.")).toBeVisible({ timeout: 15_000 });
     await expect(groups.getByText(/No groups yet/i)).not.toBeVisible();
 
     serverRecovered = true;

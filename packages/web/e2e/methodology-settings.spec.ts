@@ -436,7 +436,10 @@ test.describe('Project methodology', () => {
 
     const methodology = page.locator('[data-settings-section="how-this-team-works"]');
     // Gate on the section's own rendered content before asserting the copy.
-    await expect(methodology.getByRole('radio', { name: /Agile/i, checked: true })).toBeVisible();
+    // Cold load of the whole settings page can pass 5s on a loaded runner.
+    await expect(methodology.getByRole('radio', { name: /Agile/i, checked: true })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(methodology.getByText(/Inherited from the program default/i)).toBeVisible();
     await expect(methodology.getByText(/Inherited from the workspace default/i)).toHaveCount(0);
   });

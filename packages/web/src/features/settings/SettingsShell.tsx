@@ -666,9 +666,13 @@ export function SettingsShell({
     (g) => g.tier === 'advanced' && g.items.some((i) => i.id === currentItemId),
   );
   const [advancedOpen, setAdvancedOpen] = useState(isInAdvanced);
-  useEffect(() => {
+  // Adjusted during render, not in an effect: an effect commits one frame with the tier
+  // still closed, announcing "Current: …" for a row that is about to be unfolded.
+  const [wasInAdvanced, setWasInAdvanced] = useState(isInAdvanced);
+  if (isInAdvanced !== wasInAdvanced) {
+    setWasInAdvanced(isInAdvanced);
     if (isInAdvanced) setAdvancedOpen(true);
-  }, [isInAdvanced]);
+  }
   const advancedListId = useId();
 
   // Enter in the filter jumps to the first match. Inline sections scroll and the
