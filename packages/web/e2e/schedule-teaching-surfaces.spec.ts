@@ -251,10 +251,11 @@ test.describe('empty-plan suppression (T4)', () => {
     // above, where both counts are 0 — so without this the deliberate choice is
     // documented in three places and tested in none.
     //
-    // All three fixture rows are non-critical, non-summary leaves, so the
-    // critical-path render filter empties the canvas while the plan still holds
-    // three tasks. Under the wrong predicate the coach bar would draw its three
-    // unperformable lessons over an empty canvas — exactly the T4 defect.
+    // All three fixture rows are plain tasks, so "Milestones only" empties the
+    // canvas while the plan still holds three tasks. Under the wrong predicate
+    // the coach bar would draw its three unperformable lessons over an empty
+    // canvas — exactly the T4 defect. (The "Critical only" filter cannot do
+    // this: with nothing matching it keeps every row.)
     await setup(page);
     await page.goto(BASE_URL);
     await expect(page.getByText('Foundation')).toBeVisible();
@@ -262,9 +263,7 @@ test.describe('empty-plan suppression (T4)', () => {
 
     await scheduleToolbar(page).getByRole('button', { name: 'Filter' }).click();
     const filters = page.getByRole('dialog', { name: /^Filters/ });
-    // Shell v2 dims non-matching rows; "Only matching rows" is what removes them.
-    await filters.getByRole('checkbox', { name: 'Critical only' }).check();
-    await filters.getByRole('checkbox', { name: 'Only matching rows' }).check();
+    await filters.getByRole('checkbox', { name: 'Milestones only' }).check();
     await page.keyboard.press('Escape');
 
     await expect(page.locator('[data-row-id]')).toHaveCount(0);
