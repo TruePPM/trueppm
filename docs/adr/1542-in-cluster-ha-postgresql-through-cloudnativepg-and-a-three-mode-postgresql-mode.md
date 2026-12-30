@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-02)
+Accepted (2026-12-30; proposed 2026-12-02)
 
 > **Implementation status (2026-12-02, #3403):** the values, the render-time guards, the
 > `Cluster` template, the connection wiring, the NetworkPolicy and the kind failover drill
@@ -17,6 +17,9 @@ Proposed (2026-12-02)
 > `main` (job 19321719248): the three extensions were present, a different instance was
 > promoted 4 s after the kill, and `/readyz` returned 200 inside the window. The job is
 > still `allow_failure: true`. The text above is kept as written on 2026-12-02.
+>
+> **Accepted (2026-12-30, #3403):** the condition set on 2026-12-02 is met. The drill has
+> run green on repeated `main` pipelines (latest checked: job 19418540151).
 
 ## Context
 
