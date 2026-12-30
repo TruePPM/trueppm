@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupCatchAll } from './fixtures';
+import { railNav } from './fixtures/shell2';
 
 /**
  * Authentication E2E flows — login form happy path and error handling.
@@ -85,7 +86,7 @@ test.describe('Login flow', () => {
 
     // Should land on the app shell (not /login).
     await expect(page).not.toHaveURL(/\/login/, { timeout: 5_000 });
-    await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
+    await expect(railNav(page)).toBeVisible();
   });
 
   test('signing in from a shared board link lands on the board (#2061)', async ({ page }) => {
@@ -119,7 +120,7 @@ test.describe('Login flow', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL(new RegExp(`${boardPath}$`));
-    await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
+    await expect(railNav(page)).toBeVisible();
     await expect(page.getByRole('button', { name: /^Group/ }).first()).toBeVisible();
   });
 

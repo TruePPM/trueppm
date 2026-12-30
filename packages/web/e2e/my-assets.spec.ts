@@ -14,6 +14,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { openCommandPalette, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { DEFAULT_USER } from './fixtures/api-mocks';
+import { pinShellV1, pinShellV2 } from './fixtures/shell-pin';
 
 const FEED = {
   results: [
@@ -178,11 +179,8 @@ async function setupOnMyWork(
     displayName,
   }: { shellV2: boolean; data?: (typeof HEADER_DATA)['populated' | 'empty']; displayName?: string },
 ): Promise<void> {
-  if (shellV2) {
-    await page.addInitScript(() => {
-      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
-    });
-  }
+  // Both ways: unpinned is shell v2, so a "shell v1" case that says nothing would test v2.
+  await (shellV2 ? pinShellV2(page) : pinShellV1(page));
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
