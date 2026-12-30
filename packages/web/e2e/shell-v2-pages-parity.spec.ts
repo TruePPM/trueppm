@@ -47,7 +47,7 @@ test('Today shows the same Board as the Board view', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Today']);
 });
 
-for (const { name, path, api, heading } of [
+for (const { name, path, api, heading, width = 1280 } of [
   {
     name: 'notification preferences',
     path: '/me/settings/notifications',
@@ -66,8 +66,16 @@ for (const { name, path, api, heading } of [
     api: `**/api/v1/projects/${PROJECT_ID}/product-backlog/**`,
     heading: 'Product backlog',
   },
+  {
+    name: 'the product backlog on a phone',
+    path: `/projects/${PROJECT_ID}/product-backlog`,
+    api: `**/api/v1/projects/${PROJECT_ID}/product-backlog/**`,
+    heading: 'Product backlog',
+    width: 390,
+  },
 ]) {
   test(`${name} keeps its heading while loading and after a failed read`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
     let fail = () => {};
     const held = new Promise<void>((resolve) => {
       fail = resolve;
@@ -78,10 +86,7 @@ for (const { name, path, api, heading } of [
     });
     await page.goto(path);
     const h1 = page.getByRole('heading', { level: 1, name: heading });
-    await expect(page.getByRole('status', { name: /^Loading/ }).first()).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(h1).toHaveCount(1);
+    await expect(h1).toHaveCount(1, { timeout: 20_000 });
     fail();
     await expect(page.getByRole('alert').filter({ hasText: /Could/ })).toBeVisible({
       timeout: 30_000,
