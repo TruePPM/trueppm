@@ -18,6 +18,7 @@ import {
   setPrintDocumentMetadata,
   stampTextLayerForPage,
 } from '../../export/pdfTextLayer';
+import { keepBoxes, planPageSlices } from '../../export/pageSlices';
 import { dispatchPrintViaIframe } from '../../export/printPdf';
 
 /**
@@ -28,56 +29,6 @@ export type BoardExportDestination = 'download' | 'print';
 
 /** Rasterizer sampling ratio — CSS px × this = source image px (crisp card text). */
 const PIXEL_RATIO = 2;
-
-/** A block that a page break must not cross, in source-image px. */
-export interface KeepBox {
-  top: number;
-  height: number;
-}
-
-/**
- * Cut a tall bitmap into page bands, moving each cut up to the top of whatever block it
- * would otherwise slice through. A block over half a page is a container (or cannot be
- * kept whole), so it does not move the cut.
- */
-export function planPageSlices(
-  imgH: number,
-  pageH: number,
-  boxes: readonly KeepBox[],
-): { offset: number; height: number }[] {
-  const atomic = boxes.filter((b) => b.height <= pageH / 2);
-  const slices: { offset: number; height: number }[] = [];
-  let offset = 0;
-  while (offset < imgH) {
-    let end = Math.min(offset + pageH, imgH);
-    if (end < imgH) {
-      let cut = end;
-      let crossing: KeepBox | undefined;
-      while ((crossing = atomic.find((b) => b.top < cut && b.top + b.height > cut))) {
-        cut = crossing.top;
-      }
-      if (cut > offset) end = cut;
-    }
-    slices.push({ offset, height: end - offset });
-    offset = end;
-  }
-  return slices;
-}
-
-/** The blocks of a print surface to keep whole; a heading is kept with what follows it. */
-function keepBoxes(node: HTMLElement, ratio: number): KeepBox[] {
-  const rootTop = node.getBoundingClientRect().top;
-  const els = Array.from(
-    node.querySelectorAll<HTMLElement>('[data-print-text], [data-print-keep]'),
-  );
-  return els.flatMap((el, i) => {
-    const r = el.getBoundingClientRect();
-    if (r.height <= 0) return [];
-    const next = el.dataset.printText === 'heading' ? els[i + 1]?.getBoundingClientRect() : null;
-    const bottom = next ? Math.max(r.bottom, next.bottom) : r.bottom;
-    return [{ top: (r.top - rootTop) * ratio, height: (bottom - r.top) * ratio }];
-  });
-}
 
 /** Load a data-URL into an HTMLImageElement, resolving once decoded. */
 function loadImage(dataUrl: string): Promise<HTMLImageElement> {
@@ -94,6 +45,11 @@ export interface ExportBoardPdfOptions {
   fileName: string;
   /** `download` (default) saves a file; `print` dispatches the same bytes to the print dialog. */
   destination?: BoardExportDestination;
+  /**
+   * Move page breaks up so they fall between blocks. Off by default: a board's tall
+   * columns leave no good place to cut, so it slices at fixed page height.
+   */
+  keepBlocks?: boolean;
 }
 
 /** Minimal jsPDF surface the terminal step needs (the library is dynamically imported). */
@@ -136,7 +92,7 @@ function finalizePdf(
  */
 export async function exportBoardPdf(
   node: HTMLElement,
-  { fileName, destination = 'download' }: ExportBoardPdfOptions,
+  { fileName, destination = 'download', keepBlocks = false }: ExportBoardPdfOptions,
 ): Promise<void> {
   const { toPng } = await import('html-to-image');
   const { jsPDF } = await import('jspdf');
@@ -145,6 +101,11 @@ export async function exportBoardPdf(
   // the node's own `bg-white` so the rasterizer captures a clean white page.
   const dataUrl = await toPng(node, { pixelRatio: PIXEL_RATIO });
   const img = await loadImage(dataUrl);
+
+  // html-to-image shrinks a canvas past 16384 px, so a very tall layout is sampled
+  // below PIXEL_RATIO: measure what it actually used. (0 width = not laid out.)
+  const cssWidth = node.getBoundingClientRect().width;
+  const ratio = cssWidth > 0 ? img.width / cssWidth : PIXEL_RATIO;
 
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth();
@@ -161,7 +122,7 @@ export async function exportBoardPdf(
   // Single page: place the whole image (height ≤ one page) without slicing.
   if (img.height <= pageImgH + 1) {
     pdf.addImage(dataUrl, 'PNG', 0, 0, pageW, img.height * scale);
-    stampTextLayerForPage(pdf, textRuns, PIXEL_RATIO, {
+    stampTextLayerForPage(pdf, textRuns, ratio, {
       srcX: 0,
       srcY: 0,
       srcW: img.width,
@@ -182,7 +143,7 @@ export async function exportBoardPdf(
     // No 2D context (e.g. headless without canvas) — fall back to a single
     // oversized page rather than failing the export outright.
     pdf.addImage(dataUrl, 'PNG', 0, 0, pageW, img.height * scale);
-    stampTextLayerForPage(pdf, textRuns, PIXEL_RATIO, {
+    stampTextLayerForPage(pdf, textRuns, ratio, {
       srcX: 0,
       srcY: 0,
       srcW: img.width,
@@ -195,7 +156,8 @@ export async function exportBoardPdf(
     return;
   }
 
-  const slices = planPageSlices(img.height, pageImgH, keepBoxes(node, PIXEL_RATIO));
+  const boxes = keepBlocks ? keepBoxes(node, ratio) : [];
+  const slices = planPageSlices(img.height, pageImgH, boxes);
   slices.forEach(({ offset, height: sliceH }, page) => {
     canvas.width = img.width;
     canvas.height = sliceH;
@@ -204,7 +166,7 @@ export async function exportBoardPdf(
     const sliceUrl = canvas.toDataURL('image/png');
     if (page > 0) pdf.addPage();
     pdf.addImage(sliceUrl, 'PNG', 0, 0, pageW, sliceH * scale);
-    stampTextLayerForPage(pdf, textRuns, PIXEL_RATIO, {
+    stampTextLayerForPage(pdf, textRuns, ratio, {
       srcX: 0,
       srcY: offset,
       srcW: img.width,

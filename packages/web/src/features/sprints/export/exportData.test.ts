@@ -107,10 +107,22 @@ describe('buildMilestoneForecastData', () => {
 
   it('names P80 for a simulated band and signs an early finish', () => {
     const data = buildMilestoneForecastData(
-      milestone({ ...FORECAST, basis: 'monte_carlo', p80_delta_days: -1 }),
+      milestone({ ...FORECAST, basis: 'monte_carlo', p80: '2026-06-30', p80_delta_days: -1 }),
     );
     expect(data.projection).toContain('P80');
     expect(data.delta).toContain('P80 is 1 calendar day before');
+  });
+
+  it('drops a delta that contradicts the two printed dates', () => {
+    // Scheduled finish Friday, shown as the following Monday; P80 the Sunday between.
+    const data = buildMilestoneForecastData({
+      ...milestone({ ...FORECAST, p80: '2026-07-05', p80_delta_days: 2 }),
+      finish: '2026-07-06',
+    });
+    expect(data.projection).toContain('Jul 5, 2026');
+    expect(data.delta).toBeNull();
+    const same = { ...FORECAST, p80: '2026-07-01', p80_delta_days: 2 };
+    expect(buildMilestoneForecastData(milestone(same)).delta).toBeNull();
   });
 
   it('gives the reason and no delta when there is no P80', () => {

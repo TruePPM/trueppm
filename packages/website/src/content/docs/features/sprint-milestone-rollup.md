@@ -113,6 +113,8 @@ The difference is the server's `p80_delta_days` on the milestone's `forecast` ob
 calendar days from the scheduled finish to P80 (if the scheduled finish has moved since
 the forecast, that move is counted in working time, so a shift from a Friday finish to a
 following-Monday start counts as 0). Positive means P80 is later.
+The PDF will leave that sentence out when its direction disagrees with the two dates
+printed above it, which can happen for the same Friday-to-Monday reason.
 
 ## Calculation
 

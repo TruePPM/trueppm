@@ -29,8 +29,10 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import sha256_hex
 from trueppm_api.apps.projects.models import (
     AcceptanceCriterion,
+    ApiToken,
     Calendar,
     DorState,
     PrioritizationModel,
@@ -1731,3 +1733,24 @@ def test_backlog_export_query_count_does_not_grow_with_stories(
 
     assert len(_rows(response)) == 30
     assert len(many) == len(one)
+
+
+@pytest.mark.django_db
+def test_export_is_readable_with_a_personal_access_token(project: Project, owner: object) -> None:
+    """The token docs list this CSV among the exports a token can still call."""
+    _story(project, name="Token story")
+    raw = "tppm_" + "ab" * 32
+    ApiToken.objects.create(
+        owner=owner,
+        name="PAT",
+        scopes=["legacy:full"],
+        token_prefix=raw[5:13],
+        token_hash=sha256_hex(raw),
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+    response = client.get(_export_url(project))
+
+    assert response.status_code == 200
+    assert "Token story" in response.content.decode()

@@ -31,7 +31,16 @@ export function buildMilestoneForecastData(
   if (text?.computed) {
     projection = text.dates;
     const days = forecast?.p80_delta_days;
-    if (days != null) {
+    // The server measures from the milestone's scheduled finish, which can read
+    // differently from the date printed here (a Friday finish shown as Monday
+    // start-of-day). A sentence that contradicts the two dates beside it is left out.
+    const printed =
+      milestone.finish && forecast?.p80
+        ? Math.sign(
+            Date.parse(forecast.p80.slice(0, 10)) - Date.parse(milestone.finish.slice(0, 10)),
+          )
+        : null;
+    if (days != null && (printed === null || Math.sign(days) === printed)) {
       const end = forecast?.basis === 'monte_carlo' ? 'P80' : 'The late end of the estimate';
       delta =
         days === 0

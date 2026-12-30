@@ -26,7 +26,7 @@ export function PdfExportButton({ label, fileName, disabledReason = null, childr
   useEffect(() => {
     const node = nodeRef.current?.firstElementChild as HTMLElement | null | undefined;
     if (!exporting || !node) return;
-    void exportBoardPdf(node, { fileName })
+    void exportBoardPdf(node, { fileName, keepBlocks: true })
       .catch(() => toast.error("Couldn't generate the PDF — try again."))
       .finally(() => setExporting(false));
   }, [exporting, fileName]);

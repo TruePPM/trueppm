@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { exportBoardPdf, boardPdfFileName, planPageSlices } from './exportBoardPdf';
+import { exportBoardPdf, boardPdfFileName } from './exportBoardPdf';
 
 // html-to-image + jspdf are dynamically imported by the helper; mock both.
 // Spies are declared via vi.hoisted so the hoisted vi.mock factories can close
@@ -209,6 +209,64 @@ describe('exportBoardPdf — selectable text layer (issue 1687)', () => {
   });
 });
 
+describe('exportBoardPdf — page breaks and sampling ratio (#1102)', () => {
+  // Captured before any test spies on it, or the spy would call itself.
+  const realCreate = document.createElement.bind(document);
+  /** A 1000 CSS px node holding one 40px row at `top`, inside a shrunk or full bitmap. */
+  function rowNode(top: number) {
+    const node = document.createElement('div');
+    const row = document.createElement('div');
+    row.dataset.printText = 'row';
+    row.textContent = 'row';
+    const rect = (y: number, height: number) => () =>
+      ({ left: 0, top: y, bottom: y + height, width: 1000, height }) as DOMRect;
+    node.getBoundingClientRect = rect(0, 2000);
+    row.getBoundingClientRect = rect(top, 40);
+    node.appendChild(row);
+    return node;
+  }
+
+  async function sliceHeights(node: HTMLElement, keepBlocks?: boolean) {
+    const drawn: number[] = [];
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
+      tag === 'canvas'
+        ? ({
+            width: 0,
+            height: 0,
+            getContext: () => ({
+              clearRect: vi.fn(),
+              drawImage: (...args: unknown[]) => drawn.push(args[4] as number),
+            }),
+            toDataURL: () => 'data:image/png;base64,slice',
+          } as unknown as HTMLCanvasElement)
+        : realCreate(tag),
+    );
+    await exportBoardPdf(node, { fileName: 'b.pdf', keepBlocks });
+    return drawn;
+  }
+
+  // 1500px bitmap of a 1000px node = ratio 1.5; a page is ~1060 image px, so the
+  // row at CSS 690..730 (image 1035..1095) straddles the first break.
+  it('keeps the board on fixed-height bands', async () => {
+    stubImage(1500, 3000);
+    const heights = await sliceHeights(rowNode(690));
+    expect(heights[0]).toBeCloseTo((595.28 * 1500) / 841.89, 1);
+  });
+
+  it('moves a break above the row using the measured ratio, not 2', async () => {
+    stubImage(1500, 3000);
+    const heights = await sliceHeights(rowNode(690), true);
+    expect(heights[0]).toBe(690 * 1.5);
+  });
+
+  it('places the text layer with the measured ratio', async () => {
+    stubImage(1500, 750);
+    await exportBoardPdf(rowNode(100), { fileName: 'b.pdf' });
+    const y = text.mock.calls[0][2] as number;
+    expect(y).toBeCloseTo(100 * 1.5 * (841.89 / 1500), 0);
+  });
+});
+
 describe('boardPdfFileName', () => {
   it('slugifies the project name and appends the date', () => {
     expect(boardPdfFileName('Apollo Program!', '2026-06-21T10:00:00Z')).toBe(
@@ -218,25 +276,5 @@ describe('boardPdfFileName', () => {
 
   it('falls back to "board" when the name has no slug-able characters', () => {
     expect(boardPdfFileName('  ***  ', '2026-01-02T00:00:00Z')).toBe('board-board-2026-01-02.pdf');
-  });
-});
-
-describe('planPageSlices', () => {
-  it('cuts between rows, never through one', () => {
-    const rows = Array.from({ length: 30 }, (_, i) => ({ top: 50 + i * 30, height: 30 }));
-    const slices = planPageSlices(1000, 400, rows);
-    for (const { offset } of slices.slice(1)) {
-      expect(rows.some((r) => r.top < offset && r.top + r.height > offset)).toBe(false);
-    }
-    expect(slices.reduce((sum, s) => sum + s.height, 0)).toBe(1000);
-    expect(slices[1].offset).toBe(380);
-  });
-
-  it('ignores containers and still advances', () => {
-    expect(planPageSlices(1000, 400, [{ top: 0, height: 1000 }])).toEqual([
-      { offset: 0, height: 400 },
-      { offset: 400, height: 400 },
-      { offset: 800, height: 200 },
-    ]);
   });
 });
