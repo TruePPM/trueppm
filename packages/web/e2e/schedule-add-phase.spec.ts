@@ -30,6 +30,8 @@ import {
 } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-phase-00000000-0000-0000-0000-000000001754';
+import { openScheduleMore, runScheduleAction } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
 
 const FIXTURE_PROJECTS = [
@@ -300,6 +302,9 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
   test('+ Phase button is a visible peer to + Item and + Milestone, brand-primary (not gold)', async ({
     page,
   }) => {
+    // A bar button is the previous layout's; shell v2 offers Add phase from More (below).
+    await pinShellV1(page);
+    await page.reload();
     const button = page.getByRole('button', { name: /^Add new phase, with its first task/ });
     await expect(button).toBeVisible();
     await expect(button).toContainText('Phase');
@@ -308,7 +313,7 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
   test('clicking + Phase creates a phase WITH its first task, and drops the phase into rename', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: /^Add new phase, with its first task/ }).click();
+    await runScheduleAction(page, 'Add phase');
 
     // The PHASE opens straight into the inline rename input — not the task inside it.
     // The button said "Phase", and naming it is the one decision still owed; the design
@@ -340,12 +345,16 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     await expect(leaf).toHaveAttribute('aria-selected', 'true');
 
     // The control states which act the next press performs, so the label is the
-    // observable proof the gesture is armed — not an internal flag.
-    await expect(page.getByRole('button', { name: /^Make Existing Task a phase/ })).toBeVisible();
+    // observable proof the gesture is armed — not an internal flag. Shell v2's More row
+    // says only "Add phase": the soft check keeps that visible without hiding the call.
+    const menu = await openScheduleMore(page);
+    await expect
+      .soft(menu.getByRole('menuitem', { name: /^Make Existing Task a phase/ }))
+      .toBeVisible();
 
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes('/tasks/bulk/') && r.method() === 'POST'),
-      page.getByRole('button', { name: /^Make Existing Task a phase/ }).click(),
+      menu.getByRole('menuitem', { name: /^(Add phase|Make Existing Task a phase)/ }).click(),
     ]);
 
     // ONE call with ONE create op — the issue's central claim. The server declares the
@@ -366,7 +375,7 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     // than create-then-create. Before this issue the button minted a childless summary
     // and offered a ghost "⊕ Add first item to this phase"; a planner who ignored it was
     // left with an empty phase in the plan. Now the first task arrives with the phase.
-    await page.getByRole('button', { name: /^Add new phase, with its first task/ }).click();
+    await runScheduleAction(page, 'Add phase');
     const nameInput = page.getByRole('textbox', { name: 'Rename item Untitled phase' });
     await expect(nameInput).toBeVisible();
     await nameInput.fill('Design Phase');
@@ -600,14 +609,19 @@ test.describe('Contributor-surface exclusion — a phase never appears in Quick 
     // A phase never becomes a My Work actionable row (defense-in-depth).
     await expect(assigned.getByRole('link', { name: 'Design Phase' })).toHaveCount(0);
 
-    // Open the global Log Time picker from the TopBar (exact match — a row's
+    // Open the global Log Time picker from the account menu (exact match — a row's
     // own "Log time on <task>" button also matches a substring search).
-    await page.getByRole('button', { name: 'Log time', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Log time' });
-    await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: /^Account/ }).click();
+    await page
+      .getByRole('menuitem', { name: 'Log time…', exact: true })
+      .or(page.getByRole('button', { name: 'Log time…', exact: true }))
+      .click();
+    // It opens the command palette on its log-time step.
+    const dialog = page.getByRole('dialog', { name: 'Command palette' });
+    await expect(dialog.getByRole('heading', { name: 'Log time' })).toBeVisible();
 
     // The phase is absent from the picker entirely — not merely unselected.
-    await expect(dialog.getByRole('radio', { name: /Design Phase/ })).toHaveCount(0);
     await expect(dialog.getByRole('radio', { name: /Wireframes/ })).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /Design Phase/ })).toHaveCount(0);
   });
 });

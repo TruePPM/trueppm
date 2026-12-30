@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { setupScheduleDisplayOptions } from './fixtures/schedule-display-options';
+import { runScheduleAction } from './fixtures/shell2';
 
 /**
  * Milestone-add dialog E2E — clicking "+ Milestone" opens TaskFormModal in
@@ -233,7 +234,7 @@ test.describe('Schedule "+ Milestone" dialog', () => {
   });
 
   test('clicking + Milestone opens TaskFormModal in milestone mode', async ({ page }) => {
-    await page.getByRole('button', { name: 'Add new milestone (Cmd+M)' }).click();
+    await runScheduleAction(page, 'Add milestone');
     const dialog = page.getByRole('dialog', { name: 'New milestone' });
     await expect(dialog).toBeVisible();
     // Name + Date are present; Duration is suppressed for milestones.
@@ -265,7 +266,7 @@ test.describe('Schedule "+ Milestone" dialog', () => {
       }
     });
 
-    await page.getByRole('button', { name: 'Add new milestone (Cmd+M)' }).click();
+    await runScheduleAction(page, 'Add milestone');
     const dialog = page.getByRole('dialog', { name: 'New milestone' });
     await expect(dialog).toBeVisible();
     // useTaskHistory's `enabled` (hooks/useTaskHistory.ts) is a plain boolean
@@ -299,7 +300,7 @@ test.describe('Schedule "+ Milestone" dialog', () => {
       }
       await route.continue();
     });
-    await page.getByRole('button', { name: 'Add new milestone (Cmd+M)' }).click();
+    await runScheduleAction(page, 'Add milestone');
     await expect(page.getByRole('dialog', { name: 'New milestone' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'New milestone' })).toHaveCount(0);
@@ -331,7 +332,7 @@ test.describe('Schedule "+ Milestone" dialog', () => {
       await route.continue();
     });
 
-    await page.getByRole('button', { name: 'Add new milestone (Cmd+M)' }).click();
+    await runScheduleAction(page, 'Add milestone');
     const dialog = page.getByRole('dialog', { name: 'New milestone' });
     await dialog.getByLabel('Milestone name *').fill('Phase 1 sign-off');
     await dialog.getByLabel('Date').fill('2026-11-14');

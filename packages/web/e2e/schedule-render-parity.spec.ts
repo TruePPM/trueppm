@@ -30,6 +30,8 @@ import {
   setupCatchAll,
   setupScheduleDisplayOptions,
 } from './fixtures';
+import { openScheduleMore, runScheduleAction, scheduleToolbar } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 const FIXTURE_PROJECT_ID = 'e2e-render-00000000-0000-0000-0000-000000000248';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -116,6 +118,9 @@ test.describe('Schedule render parity — toolbar + columns (#248)', () => {
   test('Display menu exposes the four filters as checkboxes (aria-checked)', async ({ page }) => {
     // #1741: the four filters moved from inline toolbar toggles into the Display
     // popover as menuitemcheckbox rows.
+    // The Display popover and its CP only / Focus chain filters are the previous
+    // layout's; shell v2's own filter is covered in schedule-v2-toolbar.spec.ts.
+    await pinShellV1(page);
     await page.goto(BASE_URL);
     await page
       .getByRole('toolbar', { name: 'Schedule toolbar' })
@@ -129,30 +134,25 @@ test.describe('Schedule render parity — toolbar + columns (#248)', () => {
     }
   });
 
-  test('Toggling Critical path filters non-critical tasks out (summaries stay)', async ({
+  test('Filtering to Critical only keeps the critical rows and states the filter', async ({
     page,
   }) => {
     await page.goto(BASE_URL);
     await expect(page.getByText('Foundation')).toBeVisible();
     await expect(page.getByText('Framing')).toBeVisible();
     // Both fixture tasks are critical, so toggling on should leave them visible.
-    await page
-      .getByRole('toolbar', { name: 'Schedule toolbar' })
-      .getByRole('button', { name: 'Display' })
-      .click();
-    const criticalItem = page
-      .getByRole('menu', { name: 'Display options' })
-      .getByRole('menuitemcheckbox', { name: 'Critical path' });
-    await criticalItem.click();
-    await expect(criticalItem).toHaveAttribute('aria-checked', 'true');
-    // Close the popover; the trigger now advertises one active filter.
+    await scheduleToolbar(page).getByRole('button', { name: 'Filter' }).click();
+    await page.getByRole('checkbox', { name: 'Critical only' }).check();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Display, 1 active filter' })).toBeVisible();
+    // The toolbar states the filter that is on.
+    await expect(page.getByRole('button', { name: 'Remove Critical filter' })).toBeVisible();
     await expect(page.getByText('Foundation')).toBeVisible();
     await expect(page.getByText('Framing')).toBeVisible();
   });
 
   test('Summary chip shows item, sprint and critical counts', async ({ page }) => {
+    // The counts chip is the previous layout's (schedule-v2-toolbar.spec.ts has v2's bar).
+    await pinShellV1(page);
     await page.goto(BASE_URL);
     // Chip label includes all four counts and the CPM healthy state. The noun is
     // the governed neutral one (#3259) — the chip counts every row regardless of
@@ -205,15 +205,16 @@ test.describe('Schedule milestone toolbar — +Milestone (#340)', () => {
     // of the bar's hot path — and still one hop away under its own name, with
     // the chord that is actually bound. If this ever finds it absent from the
     // menu too, the change stopped being a de-risk and became a removal.
-    await setupScheduleDisplayOptions(page, FIXTURE_PROJECT_ID, { pinMilestone: false });
     await page.goto(BASE_URL);
     // Gate on rendered rows before touching toolbar chrome — the same signal the
     // rest of this file waits on.
     await expect(page.getByText('Foundation')).toBeVisible();
-    await expect(page.getByTestId('add-milestone-button')).toHaveCount(0);
+    await expect(
+      scheduleToolbar(page).getByRole('button', { name: /^Add (new )?milestone/i }),
+    ).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Project actions' }).click();
-    const item = page.getByRole('menuitem', { name: /Add milestone/ });
+    const menu = await openScheduleMore(page);
+    const item = menu.getByRole('menuitem', { name: /Add milestone/ });
     await expect(item).toBeVisible();
     // ⌘M is the binding (`keyBindings['mod+m']`). The menu advertised ⌥⌘M —
     // bound to nothing — until #3115.
@@ -221,12 +222,17 @@ test.describe('Schedule milestone toolbar — +Milestone (#340)', () => {
   });
 
   test('+ Milestone button is visible as peer to + Item', async ({ page }) => {
+    // Pinning + Milestone into the bar is the previous layout's. Shell v2 keeps it in
+    // More (the test above).
+    await pinShellV1(page);
     await page.goto(BASE_URL);
     await expect(page.getByTestId('add-milestone-button')).toBeVisible();
     await expect(page.getByTestId('add-milestone-button')).toContainText('Milestone');
   });
 
   test('+ Milestone button has the Cmd+M accessible label', async ({ page }) => {
+    // The pinned bar button, as above.
+    await pinShellV1(page);
     await page.goto(BASE_URL);
     await expect(page.getByRole('button', { name: 'Add new milestone (Cmd+M)' })).toBeVisible();
   });
@@ -247,7 +253,7 @@ test.describe('Schedule milestone toolbar — +Milestone (#340)', () => {
       }
       await route.continue();
     });
-    await page.getByTestId('add-milestone-button').click();
+    await runScheduleAction(page, 'Add milestone');
     await expect(page.getByRole('dialog', { name: 'New milestone' })).toBeVisible();
     expect(postCount).toBe(0);
   });

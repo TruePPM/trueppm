@@ -1,6 +1,8 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll, useFullToolbar } from './fixtures';
 import { pinFixtureClock } from './fixtures/fixture-clock';
+import { layoutLinks, openView, setupScheduleColumns, statusSlot } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Schedule view E2E tests — toolbar, task list panel, and accessibility basics.
@@ -199,14 +201,11 @@ test.describe('Schedule toolbar', () => {
   });
 
   test('view-mode switcher has Schedule active; Grid is present', async ({ page }) => {
-    // ViewTabs renders as <nav aria-label="View"> with <Link> children (role="link").
-    // Active state is indicated by aria-current="page" (not aria-pressed).
+    // Shell v2: the Plan tab's layout links, with aria-current="page" on the one in view.
     // Grid replaces WBS + Table (issue #334, ADR-0053).
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await expect(nav).toBeVisible();
-
-    const scheduleLink = nav.getByRole('link', { name: 'Schedule' });
-    const gridLink = nav.getByRole('link', { name: 'Grid' });
+    const layouts = layoutLinks(page, 'Plan');
+    const scheduleLink = layouts.getByRole('link', { name: 'Schedule' });
+    const gridLink = layouts.getByRole('link', { name: 'Grid' });
 
     await expect(scheduleLink).toBeVisible();
     await expect(scheduleLink).toHaveAttribute('aria-current', 'page');
@@ -214,13 +213,12 @@ test.describe('Schedule toolbar', () => {
     await expect(gridLink).toBeVisible();
     await expect(gridLink).not.toHaveAttribute('aria-current', 'page');
 
-    await expect(nav.getByRole('link', { name: 'WBS' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Table' })).toHaveCount(0);
+    await expect(layouts.getByRole('link', { name: 'WBS' })).toHaveCount(0);
+    await expect(layouts.getByRole('link', { name: 'Table' })).toHaveCount(0);
   });
 
   test('switching to Grid view shows the unified Grid surface', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await nav.getByRole('link', { name: 'Grid' }).click();
+    await openView(page, 'Grid');
     await expect(page).toHaveURL(/\/grid$/);
     // HYBRID methodology defaults to Outline mode → role="treegrid".
     await expect(page.getByRole('treegrid', { name: 'Outline task tree' })).toBeVisible();
@@ -260,6 +258,13 @@ test.describe('Schedule toolbar — Today & Fit interactions (#1512)', () => {
         ),
       )
       .toBeGreaterThan(400);
+    // Shell v2 makes its own opening scroll up to a second after the first paint. Parking
+    // before it lands reads the position it scrolls back to.
+    await expect(async () => {
+      const before = await readScrollLeft(page);
+      await page.waitForTimeout(1_500);
+      expect(await readScrollLeft(page)).toBe(before);
+    }).toPass();
     await scroll.evaluate((el) => {
       (el as HTMLElement).scrollLeft = (el as HTMLElement).scrollWidth;
     });
@@ -287,6 +292,8 @@ test.describe('Schedule toolbar — Today & Fit interactions (#1512)', () => {
 
 test.describe('Schedule task list', () => {
   test.beforeEach(async ({ page }) => {
+    // Shell v2 opens without these; a planner turns them on from More.
+    await setupScheduleColumns(page, ['dur', 'start', 'finish', 'progress']);
     await gotoSchedule(page);
     await expect(
       page.getByRole('treegrid', { name: 'Item list' }),
@@ -320,6 +327,10 @@ test.describe('Accessibility basics', () => {
   });
 
   test('status bar is a contentinfo landmark', async ({ page }) => {
+    // The footer status bar is the previous layout's. Shell v2's status pill is in the
+    // top bar (connection-status.spec.ts); the next test asks it for presence and build.
+    await pinShellV1(page);
+    await page.reload();
     // StatusBar redesigned in #201 — aria-label is now "Application status"
     await expect(
       page.getByRole('contentinfo', { name: 'Application status' }),
@@ -329,10 +340,10 @@ test.describe('Accessibility basics', () => {
   test('status bar shows live presence and build hash', async ({ page }) => {
     // On a project page the connection pill (#643) goes Live once the WebSocket
     // opens (routed in gotoSchedule), then appends the viewing count (#1560).
-    const footer = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(footer).toBeVisible();
-    await expect(footer.getByText(/Live · \d+ viewing/)).toBeVisible({ timeout: 10_000 });
-    await expect(footer.getByText(/build /)).toBeVisible();
+    const status = statusSlot(page);
+    await expect(status).toBeVisible();
+    await expect(page.getByText(/\d+ viewing/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/build /)).toBeVisible();
   });
 });
 

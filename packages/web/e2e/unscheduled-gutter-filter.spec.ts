@@ -352,7 +352,12 @@ test.describe('No-committed-start chip (#317)', () => {
     await gotoSchedule(page);
     const row = page.getByRole('row').filter({ hasText: 'Finished Without Commit' });
     await expect(row).toBeVisible();
-    await expect(row.getByTestId('missing-dates-chip')).toHaveCount(0);
+    // Shell v2 draws no per-row chip; the footer's filter is the list of flagged rows.
+    await page.getByTestId('schedule-no-start-filter').click();
+    await expect(page.getByRole('row').filter({ hasText: 'In Progress No Dates' })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await page.getByTestId('schedule-no-start-filter').click();
+    await expect(row).toBeVisible();
 
     // The row's menu button: it sits over the open button when the name is long.
     await row.getByRole('button', { name: 'Open properties for Finished Without Commit' }).click();
@@ -364,11 +369,14 @@ test.describe('No-committed-start chip (#317)', () => {
     await expect(drawer.getByRole('button', { name: 'Move to To Do' })).toHaveCount(0);
   });
 
-  test('scheduled task does not render the missing-dates chip', async ({ page }) => {
+  test('scheduled task is not flagged for a missing committed start', async ({ page }) => {
     await gotoSchedule(page);
-    // Locate the row by its task name and assert the chip is absent within it.
+    // Shell v2 draws no per-row chip; the footer's filter is the list of flagged rows.
     const scheduledRow = page.getByRole('row').filter({ hasText: 'Scheduled Item' });
-    await expect(scheduledRow.getByTestId('missing-dates-chip')).toHaveCount(0);
+    await expect(scheduledRow).toBeVisible();
+    await page.getByTestId('schedule-no-start-filter').click();
+    await expect(page.getByRole('row').filter({ hasText: 'In Progress No Dates' })).toBeVisible();
+    await expect(scheduledRow).toHaveCount(0);
   });
 });
 

@@ -107,10 +107,13 @@ async function openPredecessorPicker(page: import('@playwright/test').Page) {
   await page.goto(BASE_URL);
   // Gate on a rendered row (not a spinner) before driving the context menu.
   await expect(page.getByText('Cutover')).toBeVisible({ timeout: 10_000 });
-  await page.getByText('Cutover').click({ button: 'right' });
+  // Right-click the WBS cell and take the item at its left edge, both well left of the
+  // centered dialog. A result row drawn under a resting pointer takes the highlight on
+  // hover, and then the first ↓ would enter the list on that row and not on the first.
+  await page.getByRole('gridcell', { name: 'WBS 1', exact: true }).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Row actions' });
   await expect(menu).toBeVisible();
-  await menu.getByRole('menuitem', { name: /Add dependency/ }).click();
+  await menu.getByRole('menuitem', { name: /Add dependency/ }).click({ position: { x: 8, y: 8 } });
   const dialog = page.getByRole('dialog', { name: /Add dependency/ });
   await expect(dialog).toBeVisible();
   // The one menu item defaults to SUCCESSOR since #3113. These specs are about
