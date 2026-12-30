@@ -218,6 +218,8 @@ async function gotoMobileSchedule(
     r.fulfill(json({ count: tasks.length, next: null, previous: null, results: tasks })),
   );
   await page.route('**/api/v1/dependencies/**', (r) => r.fulfill(json(page0)));
+  // An empty roster, not a failed one: unmocked, "My tasks" reports a roster error instead.
+  await page.route('**/api/v1/project-resources/**', (r) => r.fulfill(json(page0)));
   await page.route('**/api/v1/ws/ticket/', (r) =>
     r.fulfill(json({ ticket: 'e2e', expires_in: 30 })),
   );
