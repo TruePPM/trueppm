@@ -14,6 +14,7 @@ vi.mock('@/hooks/useTaskMutations', () => ({
   usePlaceTasks: () => ({ mutate, isPending: false }),
 }));
 
+const { LinksStateContext } = await import('../../linksState');
 const { PlaceByDependenciesSection } = await import('./PlaceByDependenciesSection');
 
 function task(id: string, name: string, extra: Partial<Task> = {}): Task {
@@ -63,6 +64,22 @@ describe('placeByDependencies helpers', () => {
 });
 
 describe('PlaceByDependenciesSection', () => {
+  it.each(['loading', 'error'] as const)('renders nothing while the links are %s (#3382)', (s) => {
+    const { container } = render(
+      <LinksStateContext.Provider value={s}>
+        <PlaceByDependenciesSection
+          projectId="p1"
+          tasks={[A, B, C, D]}
+          links={[]}
+          userId={7}
+          sharedLogin={false}
+          disabled={false}
+        />
+      </LinksStateContext.Provider>,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   beforeEach(() => {
     mutate.mockReset();
     window.localStorage.clear();

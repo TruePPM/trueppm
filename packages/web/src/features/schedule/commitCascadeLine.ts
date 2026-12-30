@@ -15,6 +15,7 @@ export function cascadeLine(
 ): string | null {
   if (!cascade) return null;
   if (taskId !== undefined && cascade.taskId !== taskId) return null;
+  if (cascade.linksUnknown) return 'Dependencies not loaded; downstream changes unknown';
   const n = cascade.movedCount;
   const moves =
     n === 0

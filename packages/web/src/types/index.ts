@@ -1473,6 +1473,8 @@ export interface DragCascadeSummary {
   taskId: string;
   /** Downstream tasks whose finish moves. */
   movedCount: number;
+  /** Computed without the dependency list, so `movedCount` means nothing (#3382). */
+  linksUnknown?: boolean;
   /**
    * Signed calendar-day shift of the project's latest finish (positive = later),
    * or null when it cannot be stated (no subgraph for this gesture).

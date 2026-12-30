@@ -1,4 +1,5 @@
 import { TASKS_LOADING_REFUSAL } from '@/features/schedule/linksState';
+import { ScheduleLoadingNotice } from '@/features/schedule/ScheduleLoadingNotice';
 import { commitTaskName } from '@/lib/fieldWrites';
 import { useEffect, useCallback, useState, useMemo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import {
@@ -69,7 +70,7 @@ export function OutlineMode({
   match, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState,
 }: OutlineModeProps) {
   const projectId = useProjectId() ?? null;
-  const { tasks, links, linksStatus, isSlim } = useScheduleTasks(undefined, { bootstrap: true });
+  const { tasks, links, linksStatus, retryLinks, isSlim } = useScheduleTasks(undefined, { bootstrap: true });
 
   const predecessorTextById = useMemo(() => {
     if (!tasks || !links) return new Map<string, string>();
@@ -378,6 +379,12 @@ export function OutlineMode({
 
   return (
     <>
+      {/* Mounted throughout so the failure is announced; the rows say "Loading…" themselves. */}
+      <ScheduleLoadingNotice
+        slim={false}
+        linksState={linksStatus === 'error' ? 'error' : 'ready'}
+        onRetryLinks={retryLinks}
+      />
       <div
         className="hidden md:flex items-center h-9 border-b border-neutral-border px-2 flex-shrink-0
           bg-neutral-surface-sunken tppm-mono text-xs font-semibold tracking-widest uppercase

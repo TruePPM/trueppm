@@ -88,6 +88,7 @@ vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => currentProjectId })
 
 let currentLinksStatus: 'loading' | 'error' | undefined;
 let currentIsSlim = false;
+const retryLinksMock = vi.fn();
 vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({
     tasks: currentTasks,
@@ -96,6 +97,7 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     error: null,
     linksStatus: currentLinksStatus,
     isSlim: currentIsSlim,
+    retryLinks: retryLinksMock,
   }),
 }));
 
@@ -959,6 +961,17 @@ describe('OutlineMode — before the full rows and links load (#3382)', () => {
     currentLinksStatus = status;
     renderOutline();
     expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+  });
+
+  it('offers a retry when the dependency read failed, and only then', () => {
+    currentLinksStatus = 'loading';
+    const view = renderOutline();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    view.unmount();
+    currentLinksStatus = 'error';
+    renderOutline();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retryLinksMock).toHaveBeenCalled();
   });
 
   it('refuses a rename and a keyboard move while the rows are slim, and says why', () => {

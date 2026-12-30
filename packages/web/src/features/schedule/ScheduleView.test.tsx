@@ -86,6 +86,7 @@ let mockArchived = false;
 let mockApplicationStatus: string | undefined = 'success';
 let mockApplicationUnreadable = false;
 let mockProjectId = 'project-1';
+import { TASKS_LOADING_REFUSAL, linksRefusal } from './linksState';
 vi.mock('@/hooks/useProjectTemplates', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   useUndoTemplateApplication: () => ({ mutate: undoTemplateApplyMock, isPending: false }),
@@ -511,12 +512,15 @@ vi.mock('./useScheduleKeyboard', () => ({
   },
 }));
 vi.mock('./useDependencyHover', () => ({
-  useDependencyHover: () => ({
-    hoveredId: null,
-    chain: new Set<string>(),
-    predecessors: new Set<string>(),
-    successors: new Set<string>(),
-  }),
+  useDependencyHover: (originId: string | null) => {
+    hoverOriginMock(originId);
+    return {
+      hoveredId: null,
+      chain: new Set<string>(),
+      predecessors: new Set<string>(),
+      successors: new Set<string>(),
+    };
+  },
 }));
 vi.mock('./useScheduleCommit', () => ({
   useScheduleCommit: () => ({
@@ -534,9 +538,10 @@ vi.mock('./useScheduleCommit', () => ({
   }),
 }));
 vi.mock('./export/useScheduleExport', () => ({
-  useScheduleExport: () => ({
+  useScheduleExport: (args: typeof exportArgs) => ({
     openDialog: vi.fn(),
-    canExport: true,
+    canExport: !(exportArgs = args).blocked,
+    blocked: args.blocked ?? null,
     open: false,
     phase: 'idle',
     options: {
@@ -610,21 +615,21 @@ vi.mock('./CanvasScheduleTimeline', () => ({
 }));
 /** The rows of every list render, for what must hold in the render that opens a phase. */
 const panelRenders = vi.hoisted((): string[][] => []);
+/** The last props ScheduleView handed the list, for gates the stub does not draw (#3382). */
+let panelProps: {
+  focusChainIds?: Set<string>;
+  onHoverChange?: (id: string | null) => void;
+  onAddDependencyRequest?: (id: string) => void;
+  onClassifyRequest?: (id: string) => void;
+} = {};
+const hoverOriginMock = vi.fn<(id: string | null) => void>();
+let exportArgs: { blocked?: { reason: string; short: string } | null } = {};
 vi.mock('./TaskListPanel', () => ({
   // The real draft row lives in TaskListPanel (and has its own spec); this stub
   // surfaces `onCommitDraftRow` so ScheduleView's half of the wiring — that the
   // callback reaches the outline and creates the typed task — is still covered
   // here (#2733).
-  TaskListPanel: ({
-    tasks,
-    onCommitDraftRow,
-    onAppendTaskAtEnd,
-    onAddPhaseFirstChild,
-    appendAtEndReadOnly,
-    phaseInWaitingIds,
-    readOnly,
-    scrollRef,
-  }: {
+  TaskListPanel: (props: {
     scrollRef: RefObject<HTMLDivElement | null>;
     tasks: Task[];
     onCommitDraftRow?: (name: string, opts?: { onError?: () => void }) => void;
@@ -634,6 +639,17 @@ vi.mock('./TaskListPanel', () => ({
     phaseInWaitingIds?: Set<string>;
     readOnly?: boolean;
   }) => {
+    panelProps = props as typeof panelProps;
+    const {
+    tasks,
+    onCommitDraftRow,
+    onAppendTaskAtEnd,
+    onAddPhaseFirstChild,
+    appendAtEndReadOnly,
+    phaseInWaitingIds,
+    readOnly,
+    scrollRef,
+  } = props;
     panelRenders.push(tasks.map((t) => t.id));
     return (
       <div
@@ -699,6 +715,7 @@ vi.mock('./mobile/MobileSchedule', async (orig) => {
       ),
   };
 });
+vi.mock('./NextStrip', () => ({ NextStrip: () => <div data-testid="next-strip" /> }));
 vi.mock('./TaskDetailDrawer', () => ({
   TaskDetailDrawer: ({
     task,
@@ -4691,5 +4708,91 @@ describe('ScheduleView — plan state in the context bar (#3260)', () => {
     mockRole = ROLE_VIEWER;
     renderSchedule();
     expect(screen.queryByTestId('schedule-plan-state')).not.toBeInTheDocument();
+  });
+});
+
+describe('ScheduleView — gates while links or full rows are not loaded (#3382)', () => {
+  const chord = () => ({ preventDefault: vi.fn() }) as unknown as KeyboardEvent;
+  const toast = () => useScheduleStore.getState().scheduleActionToast?.message;
+
+  it('refuses group, ungroup and classify on slim rows, and says why', () => {
+    mockIsSlim = true;
+    renderSchedule();
+    act(() => capturedBuildMode!.focus.focusRow('t1'));
+    for (const gesture of [
+      () => capturedKeyBindings['mod+alt+g']?.(chord()),
+      () => capturedKeyBindings['mod+shift+alt+g']?.(chord()),
+      () => panelProps.onClassifyRequest?.('t2'),
+    ]) {
+      act(() => useScheduleStore.setState({ scheduleActionToast: null }));
+      act(() => void gesture());
+      expect(toast()).toBe(TASKS_LOADING_REFUSAL);
+    }
+    expect(groupTasksMutate).not.toHaveBeenCalled();
+    expect(ungroupTasksMutate).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('opens bulk edit only off slim rows (slim %s)', (slim) => {
+    mockIsSlim = slim;
+    renderSchedule();
+    act(() => capturedBuildMode!.focus.focusRow('t2'));
+    act(() => capturedBuildMode!.focus.selectIds(['t2', 't3']));
+    act(() => void capturedKeyBindings['mod+shift+k']?.(chord()));
+    expect(screen.queryAllByRole('dialog', { name: /Edit/ }).length > 0).toBe(!slim);
+  });
+
+  it('refuses add-dependency while the links load, naming why', () => {
+    mockLinksStatus = 'loading';
+    renderSchedule();
+    act(() => panelProps.onAddDependencyRequest?.('t2'));
+    expect(toast()).toBe(linksRefusal('loading'));
+  });
+
+  it.each([undefined, 'loading'] as const)('gates the link-derived surfaces (%s)', (status) => {
+    mockRole = ROLE_SCHEDULER;
+    mockLinksStatus = status;
+    renderSchedule();
+    const ready = status === undefined;
+    expect(fakeEngine.setLinkAuthoring).toHaveBeenLastCalledWith(ready);
+    act(() => panelProps.onHoverChange?.('t2'));
+    expect(hoverOriginMock).toHaveBeenLastCalledWith(ready ? 't2' : null);
+    expect(exportArgs.blocked?.short).toBe(ready ? undefined : 'dependencies loading');
+    expect(useDragCpmMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ linksUnknown: !ready }),
+    );
+    expect(useKeyboardRescheduleMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ linksUnknown: !ready }),
+    );
+  });
+
+  it.each([undefined, 'loading'] as const)('shows the Next strip only with links (%s)', (status) => {
+    mockRole = ROLE_VIEWER; // no coach bar competes for the bottom band
+    mockLinksStatus = status;
+    renderSchedule();
+    expect(screen.queryByTestId('next-strip') !== null).toBe(status === undefined);
+  });
+
+  it.each([undefined, 'loading'] as const)('focus mode dims only a known chain (%s)', (status) => {
+    mockLinksStatus = status;
+    useScheduleStore.setState({ selectedTaskId: 't2' });
+    renderSchedule(['/?focus=1']);
+    expect(panelProps.focusChainIds !== undefined).toBe(status === undefined);
+  });
+
+  it.each([true, false])('moves no bar while the rows are slim (slim %s)', (slim) => {
+    mockIsSlim = slim;
+    renderSchedule();
+    expect(fakeEngine.setBarEditing).toHaveBeenLastCalledWith(!slim);
+    expect(useKeyboardRescheduleMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tasksSlim: slim }),
+    );
+    expect(exportArgs.blocked?.short).toBe(slim ? 'task details loading' : undefined);
+  });
+
+  it('answers the export chord with the reason instead of opening', () => {
+    mockLinksStatus = 'error';
+    renderSchedule();
+    fireEvent.keyDown(window, { key: 'e', metaKey: true, shiftKey: true });
+    expect(toast()).toBe(linksRefusal('error'));
   });
 });

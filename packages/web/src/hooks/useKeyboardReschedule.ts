@@ -38,6 +38,7 @@ import { keyboardNudgeStart } from '@/features/schedule/scheduleUtils';
 import { resolveWorkingDayPredicate } from '@/workers/workingCalendar';
 import { createCpmWorker } from '@/workers/createCpmWorker';
 import { cascadeSummary } from '@/hooks/useDragCpm';
+import { TASKS_LOADING_REFUSAL } from '@/features/schedule/linksState';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
 import { isDialogKey } from '@/lib/dialogKeys';
 
@@ -48,6 +49,10 @@ import { isDialogKey } from '@/lib/dialogKeys';
 export const PREVIEW_REPLY_WAIT_MS = 1000;
 
 export interface UseKeyboardRescheduleOptions {
+  /** The dependency list is not loaded, so `links` is empty for want of it (#3382). */
+  linksUnknown?: boolean;
+  /** Rows are still the slim first-paint projection: no reschedule may start (#3382). */
+  tasksSlim?: boolean;
   engine: GanttEngine | null;
   tasks: Task[];
   links: TaskLink[];
@@ -139,6 +144,8 @@ export function useKeyboardReschedule({
   engine,
   tasks,
   links,
+  linksUnknown = false,
+  tasksSlim = false,
   externalLinks,
   ariaLiveRef,
   ariaAssertiveRef,
@@ -167,6 +174,14 @@ export function useKeyboardReschedule({
   // Stable refs for tasks/links (same pattern as useDragCpm)
   const tasksRef = useRef(tasks);
   const linksRef = useRef(links);
+  const linksUnknownRef = useRef(linksUnknown);
+  const tasksSlimRef = useRef(tasksSlim);
+  useEffect(() => {
+    linksUnknownRef.current = linksUnknown;
+    tasksSlimRef.current = tasksSlim;
+  }, [linksUnknown, tasksSlim]);
+  // Whether the last preview was posted without the dependency list (#3382).
+  const postedLinksUnknownRef = useRef(false);
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { linksRef.current = links; }, [links]);
   const externalLinksRef = useRef(externalLinks);
@@ -208,7 +223,7 @@ export function useKeyboardReschedule({
       const pending = pendingCommitRef.current;
       if (msg.seq === pending?.seq) {
         // The gesture is over, so only the summary is kept: there is no bar to preview.
-        updatePreview([], null, 0, cascadeSummary(msg, null));
+        updatePreview([], null, 0, cascadeSummary(msg, null, postedLinksUnknownRef.current));
         pending.save();
         return;
       }
@@ -219,7 +234,7 @@ export function useKeyboardReschedule({
         msg.results,
         msg.worstMilestone,
         msg.overflowCount,
-        cascadeSummary(msg, null),
+        cascadeSummary(msg, null, postedLinksUnknownRef.current),
       );
 
       // Only the worker knows the hold, so it follows the nudge sentence (rule 325).
@@ -245,6 +260,7 @@ export function useKeyboardReschedule({
   /** Ask the worker where `newStartIso` lands. Returns the request's sequence number. */
   const postPreview = useCallback((worker: Worker, taskId: string, newStartIso: string): number => {
     const seq = ++seqRef.current;
+    postedLinksUnknownRef.current = linksUnknownRef.current;
     const msg: RecalcMessage = {
       type: 'RECALC',
       seq,
@@ -362,6 +378,12 @@ export function useKeyboardReschedule({
       const task = tasksRef.current.find((t) => t.id === taskId);
       if (!task) return;
 
+      if (tasksSlimRef.current) {
+        e.preventDefault();
+        announce(TASKS_LOADING_REFUSAL);
+        return;
+      }
+
       // A summary task's dates roll up from its children, so there is nothing
       // here to move — the same reason the pointer path refuses it.
       if (task.isSummary) {
@@ -402,7 +424,10 @@ export function useKeyboardReschedule({
       startDrag(taskId, true); // isKeyboard = true
       e.preventDefault();
       announce(
-        `Keyboard reschedule: ${task.name}. Arrow keys to nudge, Enter to confirm, Escape to cancel.`,
+        `Keyboard reschedule: ${task.name}. Arrow keys to nudge, Enter to confirm, Escape to cancel.` +
+          (linksUnknownRef.current
+            ? ' Dependencies are not loaded, so downstream changes are not previewed.'
+            : ''),
       );
     };
 

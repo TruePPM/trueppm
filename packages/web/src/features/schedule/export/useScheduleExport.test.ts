@@ -501,3 +501,14 @@ describe('useScheduleExport — masthead provenance (#79)', () => {
     expect(none.result.current.printData.masthead.baselineLabel).toBeNull();
   });
 });
+
+describe('useScheduleExport — data not loaded yet (#3382)', () => {
+  it('cannot export, will not open, and says why', () => {
+    const blocked = { reason: 'Dependencies are still loading.', short: 'dependencies loading' };
+    const { api } = mountExport(makeArgs({ blocked }));
+    expect(api.current.canExport).toBe(false);
+    expect(api.current.blocked).toEqual(blocked);
+    act(() => api.current.openDialog());
+    expect(api.current.open).toBe(false);
+  });
+});
