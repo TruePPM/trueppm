@@ -125,6 +125,15 @@ describe('buildMilestoneForecastData', () => {
     expect(buildMilestoneForecastData(milestone(same)).delta).toBeNull();
   });
 
+  it('drops a delta with the right direction but the wrong day count', () => {
+    // Printed dates are May 4 and May 6; the server counted 5 from the Friday finish.
+    const data = buildMilestoneForecastData({
+      ...milestone({ ...FORECAST, p80: '2026-05-06', p80_delta_days: 5 }),
+      finish: '2026-05-04',
+    });
+    expect(data.delta).toBeNull();
+  });
+
   it('gives the reason and no delta when there is no P80', () => {
     const data = buildMilestoneForecastData(
       milestone({ ...FORECAST, status: 'not_computed', reason: 'no_range', p50: null, p80: null }),
