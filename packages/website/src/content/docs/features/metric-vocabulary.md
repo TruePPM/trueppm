@@ -90,7 +90,7 @@ owner's figures as they stood at post time, with the sentences above.
 | Metric | Field | Owner | As of | Definition |
 |---|---|---|---|---|
 | CPM finish | `snapshot.forecast.cpm_finish` | `POST /projects/{id}/status-updates/` | the project's last recalculation | The project's deterministic CPM finish at post time: the latest early finish of any committed task, from the last recalculation. |
-| Baseline variance | `snapshot.forecast.baseline_finish_variance_days` | `POST /projects/{id}/status-updates/` | the project's last recalculation | The CPM finish at post time minus the active baseline's finish, in calendar days measured in working time; positive means late. |
+| Baseline variance | `snapshot.forecast.baseline_finish_variance_days` | `POST /projects/{id}/status-updates/` | the project's last recalculation | The CPM finish at post time minus the active baseline's finish, in working days on the project calendar; positive means late. |
 | Completed since previous | `snapshot.counts.completed_since_previous` | `POST /projects/{id}/status-updates/` | `posted_at` | Leaf tasks complete at post time whose actual finish falls on or after the day the previous status update was posted. |
 | Slipped since previous | `snapshot.counts.slipped_since_previous` | `POST /projects/{id}/status-updates/` | `posted_at` | Milestones present in both this status update and the previous one whose CPM finish moved later in working time between the two. |
 

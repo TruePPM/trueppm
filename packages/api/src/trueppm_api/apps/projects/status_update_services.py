@@ -268,11 +268,13 @@ def _forecast(
         variance_reason = "no_cpm_finish"
     else:
         calendar = calendar_for()
-        variance = finish_delta(commitment, cpm, calendar, memoized_count(calendar))
+        variance = finish_delta(
+            commitment, (cpm[0], bool(cpm[1])), calendar, memoized_count(calendar)
+        )
         if with_calendar_days:
             calendar_days = lazy_finish_shift_days(commitment, cpm, calendar_for)
 
-    out = {
+    out: dict[str, Any] = {
         "p50": _metric(p50, run_at, "p50", no_run),
         "p80": _metric(p80, run_at, "p80", no_run),
         "cpm_finish": _metric(
