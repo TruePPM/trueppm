@@ -7,7 +7,7 @@ import type { Task } from '@/types';
 import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
 import { useIsCardPendingSync } from '../offline/boardOutboxStore';
 import { Board2CardDetails, Board2CardOwners } from './Board2CardDetails';
-import { cardChips, type CardChip } from './board2Model';
+import { cardChips, isCpmCritical, type CardChip } from './board2Model';
 
 export interface Board2CardProps {
   task: Task;
@@ -89,7 +89,7 @@ export function Board2Card({
             ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${onDelete ? 'pr-9 max-md:pr-12' : ''}`
             : 'flex-col gap-1.5 p-2.5'
         } text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
-          task.isCritical ? 'border-l-[3px] border-l-p1-critical' : ''
+          isCpmCritical(task) ? 'border-l-[3px] border-l-p1-critical' : ''
         } ${held ? 'ring-2 ring-p1-focus' : ''}`}
       >
         {compact ? (

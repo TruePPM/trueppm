@@ -78,7 +78,8 @@ function openFacts(t: Task, ctx: BoardCardContext, now: Date): CardFact[] {
   }
   if (t.progress > 0) facts.push({ key: 'progress', text: `${t.progress}% done` });
 
-  const float = t.totalFloat;
+  // CPM leaves backlog rows out, so a backlog card's float is only what it last was.
+  const float = t.status === 'BACKLOG' ? null : t.totalFloat;
   if (scheduled && float != null && float < 0) {
     facts.push({ key: 'float', text: `${-float} wd behind its deadline`, watch: true });
   } else if (scheduled && !t.isCritical && float != null && float > NEAR_CRITICAL_FLOAT_DAYS) {

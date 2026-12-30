@@ -870,7 +870,7 @@ export function Board2Page() {
       {!isDesktop && (
         <button
           type="button"
-          className={TOOL}
+          className={`${TOOL} min-w-11 justify-center`}
           aria-haspopup="dialog"
           aria-expanded={phoneMenuOpen}
           aria-label="Board options"
