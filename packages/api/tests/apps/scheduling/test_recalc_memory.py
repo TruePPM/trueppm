@@ -51,6 +51,9 @@ amortizes): at 8,000 tasks it is 7.25 KiB narrowed against 9.13 to 9.17 KiB with
 loaded (three runs each, same harness)."""
 
 
+_MAX_INSTANCE_KEYS = 42
+
+
 class _RecordingManager:
     def __init__(self) -> None:
         self.calls: list[tuple[list[Any], list[str], int | None]] = []
@@ -227,6 +230,9 @@ def test_single_project_loader_defers_the_listed_columns(monkeypatch: pytest.Mon
     assert len(loaded) == 20
     for task in loaded:
         assert _deferred_attnames() <= task.get_deferred_fields(), task.name
+        # CPython's dict table doubles at the 43rd key (832 to 1,584 bytes), after
+        # the pass has set everything it sets on a task (#3831).
+        assert len(task.__dict__) <= _MAX_INSTANCE_KEYS, sorted(task.__dict__)
 
 
 @pytest.mark.django_db

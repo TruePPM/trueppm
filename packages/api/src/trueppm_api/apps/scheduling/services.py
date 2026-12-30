@@ -1149,6 +1149,17 @@ RECALC_DEFERRED_TASK_FIELDS: tuple[str, ...] = (
     "agent_state",
     "agent_refusal_reason",
     "on_behalf_of",
+    # Structure shadow values, estimate metadata and hierarchy flags.
+    "own_status",
+    "own_estimate",
+    "auto_container",
+    "structure_role",
+    "duration_unit",
+    "duration_is_placeholder",
+    "estimate_authority",
+    "sprint_pending",
+    "parent_epic",
+    "is_subtask",
 )
 """Task columns a CPM recalculation does not read, left out of its task load (#3831).
 
@@ -1158,6 +1169,11 @@ commits, so each loaded column is paid once per task for the whole pass. Reading
 deferred column costs one query **per task**, which on a large project is far worse
 than the memory it saves, so a column belongs here only while nothing that runs on
 a loaded task reads it.
+
+The number of columns left also matters in itself. A model instance's ``__dict__``
+holds one key per loaded column (plus ``_state``), and CPython's dict table doubles
+past 42 keys: 1,584 bytes per task instead of 832. Loading a 43rd key costs about
+750 bytes on every task, so ``test_recalc_memory`` holds the loaded instance to 42.
 
 What that is checked against, by ``test_recalc_memory``: the single-project pass and
 the program pass, each over a first run and a re-dating run, covering the engine feed,
