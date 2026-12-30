@@ -180,7 +180,9 @@ async function bootProjectPage(page: Page, opts: BootOpts = {}): Promise<void> {
   const attachments: unknown[] = [...(opts.attachments ?? [])];
   const comments: unknown[] = [...(opts.comments ?? [])];
   let unreadCount = opts.unreadCount ?? 0;
-  const notifications: unknown[] = [...(opts.notifications ?? [])];
+  // Copy each row: the read and snooze routes below write to them, and a shared fixture
+  // left marked read would hide it from a later test in the same worker.
+  const notifications: unknown[] = (opts.notifications ?? []).map((n) => ({ ...(n as object) }));
   const preferences: unknown[] = [...(opts.preferences ?? [])];
 
   // ----- Attachments -----
