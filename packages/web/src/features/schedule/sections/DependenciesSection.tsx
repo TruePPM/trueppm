@@ -15,7 +15,7 @@ import { DependenciesTab } from '../DependenciesTab';
  * widening the shared contract.
  */
 export function DependenciesSection({ taskId, projectId, userRole }: DrawerSectionProps) {
-  const { tasks, links } = useScheduleTasks();
+  const { tasks, links, linksStatus } = useScheduleTasks();
   const { data: projectDetail } = useProject(projectId);
   const { isError: roleError } = useCurrentUserRole(projectId);
   const task = tasks?.find((t) => t.id === taskId);
@@ -39,11 +39,22 @@ export function DependenciesSection({ taskId, projectId, userRole }: DrawerSecti
 
   if (!task) return null;
 
+  // Unknown links must not render as "no predecessors" (#3382).
+  if (!links) {
+    return (
+      <p role="status" className="text-sm text-neutral-text-secondary">
+        {linksStatus === 'error'
+          ? 'Couldn\u2019t load dependencies.'
+          : 'Loading dependencies\u2026'}
+      </p>
+    );
+  }
+
   return (
     <DependenciesTab
       task={task}
       tasks={tasks ?? []}
-      links={links ?? []}
+      links={links}
       projectId={projectId}
       programId={projectDetail?.program ?? null}
       canWrite={canWrite}

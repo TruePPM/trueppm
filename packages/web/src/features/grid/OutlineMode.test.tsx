@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { axiosRefusal } from '@/test/axiosError';
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach , afterEach } from 'vitest';
 import type { Task, TaskLink } from '@/types';
 import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core';
 import { OutlineMode } from './OutlineMode';
@@ -86,12 +86,16 @@ let currentLinks: TaskLink[] | undefined = [];
 
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => currentProjectId }));
 
+let currentLinksStatus: 'loading' | 'error' | undefined;
+let currentIsSlim = false;
 vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({
     tasks: currentTasks,
     links: currentLinks,
     isLoading: false,
     error: null,
+    linksStatus: currentLinksStatus,
+    isSlim: currentIsSlim,
   }),
 }));
 
@@ -938,5 +942,37 @@ describe('OutlineMode — indent / outdent success announcements', () => {
     expect(
       screen.getByText('Task indented — warning: parent task had resource assignments'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('OutlineMode — before the full rows and links load (#3382)', () => {
+  afterEach(() => {
+    currentLinksStatus = undefined;
+    currentIsSlim = false;
+  });
+
+  it.each([
+    ['loading', 'Loading\u2026'],
+    ['error', 'Unavailable'],
+  ] as const)('the predecessor column reads %s, not empty', (status, text) => {
+    currentLinks = undefined;
+    currentLinksStatus = status;
+    renderOutline();
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+  });
+
+  it('refuses a rename and a keyboard move while the rows are slim, and says why', () => {
+    currentIsSlim = true;
+    renderOutline();
+    const row = screen
+      .getAllByRole('row')
+      .find((r) => r.getAttribute('data-task-id') === 't1')!;
+    fireEvent.doubleClick(row);
+    expect(screen.queryByLabelText('Rename item')).toBeNull();
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: 'ArrowRight', altKey: true });
+    fireEvent.keyDown(row, { key: 'ArrowDown', altKey: true });
+    expect(indentMutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/Still loading task details/)).toBeInTheDocument();
   });
 });

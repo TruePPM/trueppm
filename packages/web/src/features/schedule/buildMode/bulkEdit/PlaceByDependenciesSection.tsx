@@ -1,4 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState, useContext } from 'react';
+import { LinksStateContext } from '../../linksState';
 import { Button } from '@/components/Button';
 import { usePlaceTasks, type PlacementUnlinkedChoice } from '@/hooks/useTaskMutations';
 import { describeWriteRefusal } from '@/lib/writeRefusal';
@@ -51,6 +52,7 @@ export function PlaceByDependenciesSection({
   disabled = false,
 }: PlaceByDependenciesSectionProps) {
   const uid = useId();
+  const linksState = useContext(LinksStateContext);
   const unlinked = useMemo(() => unlinkedTasks(tasks, links), [tasks, links]);
   const prefKey = placementPreferenceKey(userId, projectId, sharedLogin);
   const [choice, setChoice] = useState<PlacementUnlinkedChoice>(
@@ -104,6 +106,9 @@ export function PlaceByDependenciesSection({
   };
 
   const n = tasks.length;
+  // "N tasks have no dependencies" is a claim only a loaded list can make (#3382).
+  if (linksState !== 'ready') return null;
+
   return (
     <section
       aria-labelledby={`${uid}-title`}

@@ -50,6 +50,8 @@ let mockTasks: Task[] | null = FIXTURE_TASKS;
 let mockLinks: TaskLink[] = FIXTURE_LINKS;
 let mockIsLoading = false;
 let mockIsSlim = false;
+let mockLinksStatus: 'loading' | 'error' | undefined;
+const retryLinksMock = vi.fn();
 let mockError: Error | null = null;
 let mockRole: number | null = ROLE_MEMBER;
 let mockRoleError = false;
@@ -287,6 +289,8 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     isLoading: mockIsLoading,
     error: mockError,
     isSlim: mockIsSlim,
+    linksStatus: mockLinksStatus,
+    retryLinks: retryLinksMock,
   }),
 }));
 let matchPending = false;
@@ -1032,6 +1036,7 @@ beforeEach(() => {
   matchAsked = [];
   mockIsLoading = false;
   mockIsSlim = false;
+  mockLinksStatus = undefined;
   mockError = null;
   mockRole = ROLE_MEMBER;
   mockCanAuthorOverride = undefined;
@@ -2302,6 +2307,29 @@ describe('ScheduleView — ?task deep-link', () => {
     mockIsSlim = false;
     view.rerender(tree());
     expect(screen.getByTestId('canvas-timeline').getAttribute('data-editable-rows')).not.toBe('');
+  });
+
+  it('says the links are loading, then that they failed with a retry, over the bars (#3382)', () => {
+    mockLinksStatus = 'loading';
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ScheduleView />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    expect(screen.getByTestId('canvas-timeline')).toBeInTheDocument();
+    expect(screen.getByTestId('schedule-loading-notice')).toHaveTextContent('Loading dependencies');
+
+    mockLinksStatus = 'error';
+    view.rerender(tree());
+    expect(screen.getByTestId('canvas-timeline')).toBeInTheDocument();
+    const failed = screen.getByTestId('schedule-links-error');
+    expect(failed).toHaveTextContent('Tasks are shown without links');
+    fireEvent.click(failed.querySelector('button')!);
+    expect(retryLinksMock).toHaveBeenCalled();
   });
 
   it('ignores a ?task id that does not exist', async () => {

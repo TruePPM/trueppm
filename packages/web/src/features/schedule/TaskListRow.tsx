@@ -5,7 +5,8 @@ import type { RowFilterState } from './scheduleRowFilter';
 import { renameRowLabel } from './rowVocabulary';
 import type { DependencyDirection } from './deps/linkTypes';
 import { isStatusComputed } from '@/features/grid/ui';
-import { memo, useState, useRef, useCallback, useEffect } from 'react';
+import { memo, useState, useRef, useCallback, useContext, useEffect } from 'react';
+import { LinksStateContext, SLIM_ROW_HINT_ID } from './linksState';
 import { formatChord } from '@/lib/platform';
 import type React from 'react';
 import { createPortal } from 'react-dom';
@@ -1206,6 +1207,26 @@ function TaskLinksCell({
   const succ = depFlag(depChips?.succs ?? [], 'successor', succsCritical);
   const description = describeLinksCell(pred, succ, task.name);
   const addLabel = `Add a dependency link to ${task.name}`;
+  const linksState = useContext(LinksStateContext);
+
+  if (linksState !== 'ready') {
+    // Not the "—" of a row with no links: nobody knows yet (#3382).
+    const label =
+      linksState === 'error'
+        ? `Dependencies of ${task.name} couldn't load`
+        : `Dependencies of ${task.name} are loading`;
+    return (
+      <div
+        role="gridcell"
+        className="flex items-center shrink-0 overflow-hidden pl-2 text-xs text-neutral-text-disabled"
+        style={{ width: widthPx }}
+        aria-label={label}
+        data-testid="links-cell"
+      >
+        {linksState === 'error' ? '?' : '\u2026'}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -2617,7 +2638,11 @@ function TaskListRowInner({
   // `task.canEdit` still wins outright when the server sent it, because that is
   // a settled answer and does not depend on the role query at all.
   const roleUnsettled = roleLoading || roleError === true;
-  const canEdit = canEditTaskRow(task.canEdit, currentRole, roleUnsettled);
+  // A slim bootstrap row (#3382) has no `can_edit` and none of the fields a write
+  // could overwrite, so it offers no write until its full row replaces it. Read off
+  // the row, not off an empty value.
+  const isSlimRow = task.isSlim === true;
+  const canEdit = !isSlimRow && canEditTaskRow(task.canEdit, currentRole, roleUnsettled);
   /**
    * The dependency-edge band (#3142) — Scheduler and above, resolved
    * independently of `canEdit`.
@@ -2628,7 +2653,7 @@ function TaskListRowInner({
    * unknown — the server is the enforcement point, so the cost is at worst one
    * silent refusal, against permanently removing a working control.
    */
-  const canAuthorDeps = roleUnsettled || canAuthorDependencies(currentRole);
+  const canAuthorDeps = !isSlimRow && (roleUnsettled || canAuthorDependencies(currentRole));
 
   // #2639: confirmation gate for the progress=100 auto-status side effect
   // (REVIEW for contributors, COMPLETE for Admin+ — Option E, #381 follow-up),
@@ -2920,6 +2945,8 @@ function TaskListRowInner({
         // overlay's onFocus → setFocusedTaskId).
         onRowFocus?.(task.id);
       }}
+      aria-busy={isSlimRow || undefined}
+      aria-describedby={isSlimRow ? SLIM_ROW_HINT_ID : undefined}
       onBlur={(e) => handleRowBlur(e, surface)}
       onKeyDown={(e) =>
         handleRowKeyDown(e, {

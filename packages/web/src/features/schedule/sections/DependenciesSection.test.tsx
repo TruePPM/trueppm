@@ -133,3 +133,19 @@ describe('DependenciesSection — dependency authoring band (#3143, ADR-0773 §7
     expect(writeControls().addPred).toBeInTheDocument();
   });
 });
+
+describe('DependenciesSection — links not loaded (#3382)', () => {
+  it.each([
+    ['loading', 'Loading dependencies\u2026'],
+    ['error', 'Couldn\u2019t load dependencies.'],
+  ])('says so while %s instead of listing none', (linksStatus, text) => {
+    useScheduleTasksMock.mockReturnValue({
+      tasks: [TASK_A, TASK_B],
+      links: undefined,
+      linksStatus,
+    });
+    renderSection(ROLE_SCHEDULER);
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+    expect(screen.queryByRole('region', { name: 'Predecessors' })).toBeNull();
+  });
+});

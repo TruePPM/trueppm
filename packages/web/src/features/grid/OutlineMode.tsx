@@ -1,3 +1,4 @@
+import { TASKS_LOADING_REFUSAL } from '@/features/schedule/linksState';
 import { commitTaskName } from '@/lib/fieldWrites';
 import { useEffect, useCallback, useState, useMemo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import {
@@ -68,7 +69,7 @@ export function OutlineMode({
   match, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState,
 }: OutlineModeProps) {
   const projectId = useProjectId() ?? null;
-  const { tasks, links } = useScheduleTasks(undefined, { bootstrap: true });
+  const { tasks, links, linksStatus, isSlim } = useScheduleTasks(undefined, { bootstrap: true });
 
   const predecessorTextById = useMemo(() => {
     if (!tasks || !links) return new Map<string, string>();
@@ -100,6 +101,11 @@ export function OutlineMode({
   const indentTask = useIndentTask(projectId);
   const outdentTask = useOutdentTask(projectId);
   const reparentTask = useReparentTask(projectId);
+  // Slim rows (#3382) carry no edit verdict: every write waits for the full rows.
+  const refuseWhileSlim = useCallback(() => {
+    if (isSlim) setLiveAnnouncement(TASKS_LOADING_REFUSAL);
+    return isSlim;
+  }, [isSlim]);
   const [reparentTargetId, setReparentTargetId] = useState<string | null>(null);
 
   // Name the dragged task on pickup/cancel instead of dnd-kit's raw-UUID
@@ -183,7 +189,7 @@ export function OutlineMode({
     (event: DragEndEvent) => {
       setReparentTargetId(null);
       const { active, over } = event;
-      if (!over || active.id === over.id || !tasks) return;
+      if (!over || active.id === over.id || !tasks || refuseWhileSlim()) return;
 
       const activeTask = tasks.find((t) => t.id === active.id);
       const overTask = tasks.find((t) => t.id === over.id);
@@ -237,7 +243,7 @@ export function OutlineMode({
         reorderTasks.mutate({ parent_path, ordered_ids: reordered.map((t) => t.id) });
       }
     },
-    [tasks, projectId, reorderTasks, reparentTask],
+    [refuseWhileSlim, tasks, projectId, reorderTasks, reparentTask],
   );
 
   const handleRename = useCallback(
@@ -338,13 +344,13 @@ export function OutlineMode({
 
       if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.altKey) {
         e.preventDefault();
-        handleIndentOutdent(e.key);
+        if (!refuseWhileSlim()) handleIndentOutdent(e.key);
         return;
       }
 
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey) {
         e.preventDefault();
-        handleSiblingMove(e.key, visible, currentIdx);
+        if (!refuseWhileSlim()) handleSiblingMove(e.key, visible, currentIdx);
         return;
       }
 
@@ -354,7 +360,7 @@ export function OutlineMode({
       }
     },
     [tasks, visibleTasks, renamingId, expandedIds, selectedTaskId,
-      handleIndentOutdent, handleSiblingMove, handleNavigate],
+      handleIndentOutdent, handleSiblingMove, handleNavigate, refuseWhileSlim],
   );
 
   if (visibleTasks.length === 0 && match !== null) {
@@ -434,10 +440,18 @@ export function OutlineMode({
                 isReparentTarget={reparentTargetId === node.task.id}
                 isFirst={index === 0}
                 hasSelection={hasSelection}
-                predecessorText={predecessorTextById.get(node.task.id) ?? ''}
+                predecessorText={
+                  linksStatus === 'error'
+                    ? 'Unavailable'
+                    : linksStatus === 'loading'
+                      ? 'Loading\u2026'
+                      : (predecessorTextById.get(node.task.id) ?? '')
+                }
                 onToggle={() => toggle(node.task.id)}
                 onSelect={() => setSelectedTaskId(node.task.id)}
-                onStartRename={() => setRenamingId(node.task.id)}
+                onStartRename={() => {
+                  if (!refuseWhileSlim()) setRenamingId(node.task.id);
+                }}
                 onRename={(name) => handleRename(node.task, name)}
                 onCancelRename={() => setRenamingId(null)}
               />
