@@ -340,9 +340,16 @@ This table is not exhaustive: a computed value carried inside an ordinary resour
 response (task float and dates, project health) has no envelope either, and a route whose
 path matches none of the words above is not listed.
 
+**Own envelope, not the §2.1 shape.** Two responses build a `_provenance` key by hand:
+
+- `GET /api/v1/projects/{id}/unscheduled/` (`apps/projects/unscheduled.py`):
+  `engine_version`, `plan_version`, `computed_at`, `stale`, `computable`.
+- `finish_impact._provenance` on a change entry (`apps/projects/amend.py`): `source`,
+  `computed`.
+
 **Review gate.** "Every new computed endpoint routes through `stamp_answer`" is not
-active. An endpoint that wants a stamp uses the shared helper, never its own envelope.
-The agent-write half of the provenance check is unaffected.
+active. A new endpoint that wants a stamp uses the shared helper, never its own
+envelope. The agent-write half of the provenance check is unaffected.
 
 <!-- adr-path-ok: apps/provenance/services.py specified by section 2, not built (#2642) -->
 
