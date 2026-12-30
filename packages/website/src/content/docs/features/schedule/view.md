@@ -143,7 +143,7 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Export**: **Share this schedule…** beside the exports.
   - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
-  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The redesigned bar has no mode chip, so this row is how you change mode with the preview flag on.
+  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The redesigned bar has no mode chip, so this row is how you change mode there.
 
 The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
 
@@ -196,13 +196,14 @@ It will also open on a 12-week window that starts about two weeks before today, 
 
 The amber "no committed start" chip will no longer repeat on every row. The item list's footer will say how many tasks there are and how many are blocked, and one **N no committed start** button will filter the list to those tasks (select it again to show everything). The one warning a row still carries is a **Blocked** pill on a blocked task. An empty project will offer **Import plan** and **Add phase** next to **Add item**.
 
-The read-only demo will open the same way with the preview flag on: today's phase expanded and the 12-week window, rather than the whole-project **Fit** it opens on without the flag. Selecting a row will not reshuffle the list; only reaching a task that the ten-child cap is hiding (by search, a link or a keyboard jump) reveals it.
+The read-only demo will open the same way: today's phase expanded and the 12-week window, rather than the whole-project **Fit** it opens on in the previous layout. Selecting a row will not reshuffle the list; only reaching a task that the ten-child cap is hiding (by search, a link or a keyboard jump) reveals it.
 
 ### Removed from the redesigned page
 
 These current-toolbar options will not be part of the redesigned page. This is a
 decision, not unfinished work: they will be revisited only if users ask for
-them. Turn the preview flag off to use them:
+them. Until 0.6 you can
+[switch to the previous layout](/features/interface/#switch-back-to-the-previous-layout) to use them:
 
 - **Focus mode** (**Focus chain** in the current toolbar).
 - The critical-path-only view (**CP only**), which collapses the task list to the

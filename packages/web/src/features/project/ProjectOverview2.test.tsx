@@ -700,7 +700,7 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
   });
 
-  it('names where rates are set, with no link, when the shell v2 preview is off', async () => {
+  it('names where rates are set, with no link, in the v1 shell', async () => {
     setFeatureFlag('shell_v2', false);
     renderPage();
     expect(await screen.findByTestId('not-computable')).toHaveTextContent(

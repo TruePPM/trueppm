@@ -267,7 +267,7 @@ A rate can only be changed from a signed-in session, not with an API token, beca
 
 ### Rate editors
 
-A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**. A workspace admin gives and takes away the grant in **People › Grants** on a desktop (shell v2 preview), or through the API:
+A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**. A workspace admin gives and takes away the grant in **People › Grants** on a desktop (in the new layout), or through the API:
 
 - `POST /api/v1/grants/rate-editor/` with `{"user": <user id>}` gives the grant. `GET` lists grants, and `DELETE /api/v1/grants/rate-editor/{id}/` takes one away.
 - Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
