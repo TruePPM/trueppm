@@ -510,7 +510,7 @@ from trueppm_api.core.protect_conflict import describe_reference, protected_erro
 from trueppm_api.core.query_alias import SEARCH
 from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.core.query_params import require_known_value as _require_known_value
-from trueppm_api.core.request_body import object_body
+from trueppm_api.core.request_body import INVALID_BODY_CODE, object_body
 from trueppm_api.core.schema_fields import ArbitraryValueMapField
 from trueppm_api.core.throttling import resolve_client_ip
 from trueppm_api.core.url_redaction import redact_webhook_url
@@ -9435,9 +9435,11 @@ class TaskViewSet(
                 "backlog, epic or recurring, and that parent has a Finish-to-Finish or "
                 "Start-to-Finish link into it, or the restore otherwise leaves a graph "
                 "the recalculation refuses (#5046). Code ``invalid_undo_token`` when "
-                "``undo_token`` was altered or was issued to someone else. Nothing is "
+                "``undo_token`` was altered or was issued to someone else. Code "
+                "``invalid_body`` when the request body is not a JSON object. Nothing is "
                 "restored.",
                 codes=(
+                    INVALID_BODY_CODE,
                     INVALID_UNDO_TOKEN,
                     SUMMARY_START_LINK_CODE,
                     "cyclic_dependency",
@@ -9516,8 +9518,9 @@ class TaskViewSet(
                 fields={"restored": serializers.ListField(child=serializers.UUIDField())},
             ),
             400: state_refusal_400(
-                "``undo_token`` is missing, was altered, or was issued to someone else.",
-                codes=(INVALID_UNDO_TOKEN,),
+                "``undo_token`` is missing, was altered, or was issued to someone else. Code "
+                "``invalid_body`` when the request body is not a JSON object.",
+                codes=(INVALID_BODY_CODE, INVALID_UNDO_TOKEN),
             ),
             409: OpenApiResponse(
                 description=(

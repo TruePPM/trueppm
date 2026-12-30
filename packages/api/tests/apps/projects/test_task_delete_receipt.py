@@ -12,6 +12,10 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from tests.test_openapi_response_conformance import (
+    assert_response_matches_schema,
+    load_committed_schema,
+)
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.integrations.models import TaskLink
 from trueppm_api.apps.projects import task_delete
@@ -291,6 +295,25 @@ def test_batch_restore_refuses_a_token_it_did_not_sign(owner: Any, token: Any) -
     resp = _undo(_client(owner), token)
     assert resp.status_code == 400, resp.content
     assert resp.json()["code"] == "invalid_undo_token"
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/tasks/{id}/restore/", "/api/v1/tasks/restore/"], ids=["single", "batch"]
+)
+def test_a_non_object_restore_body_matches_the_declared_400(
+    owner: Any, project: Project, path: str
+) -> None:
+    move = _tree(project)["move"]
+    client = _client(owner)
+    assert client.delete(f"/api/v1/tasks/{move.pk}/").status_code == 200
+
+    resp = client.post(path.replace("{id}", str(move.pk)), [], format="json")
+
+    assert resp.json()["code"] == "invalid_body"
+    assert_response_matches_schema(
+        load_committed_schema(), resp, path, method="post", status_code="400"
+    )
+    assert _live(move) == [False]
 
 
 def test_a_token_is_worth_nothing_to_someone_else(

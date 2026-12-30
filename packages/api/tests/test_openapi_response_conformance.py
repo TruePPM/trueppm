@@ -65,6 +65,7 @@ from trueppm_api.apps.workspace.models import (
     WorkspaceRole,
 )
 from trueppm_api.apps.workspace.services import record_audit_event
+from trueppm_api.core.request_body import INVALID_BODY_CODE, INVALID_BODY_DETAIL
 
 User = get_user_model()
 
@@ -525,6 +526,68 @@ def test_every_body_operation_400_admits_a_field_error(committed_schema: dict[st
         "Declare the 400 with validation_envelope_400(), or, if the handler cannot return a "
         "field-keyed body, list it in _NEVER_FIELD_KEYED_400 with the reason."
     )
+
+
+# ---------------------------------------------------------------------------
+# A handler that reads an object body must be able to refuse a non-object one
+# ---------------------------------------------------------------------------
+
+
+def _calls_object_body(view: Any, handler: Any) -> bool:
+    """Does the handler reach ``object_body``, through any method or module function?
+
+    Transitive, unlike ``_handler_and_helpers_source``: several reads sit in a
+    module-level helper, or in a ``perform_create`` that DRF's ``create`` calls.
+    """
+    seen: set[Any] = set()
+    pending = [handler]
+    while pending:
+        function = inspect.unwrap(pending.pop())
+        if function in seen:
+            continue
+        seen.add(function)
+        source = inspect.getsource(function)
+        source = source[source.find("def ") :]
+        if "object_body(" in source:
+            return True
+        called = [getattr(type(view), n, None) for n in re.findall(r"self\.(\w+)\(", source)]
+        for name in re.findall(r"(?<![.\w])(\w+)\(", source):
+            candidate = getattr(function, "__globals__", {}).get(name)
+            if getattr(candidate, "__module__", "").startswith("trueppm_api"):
+                called.append(candidate)
+        pending.extend(c for c in called if inspect.isfunction(c))
+    return False
+
+
+def test_every_object_body_operation_400_admits_invalid_body(
+    committed_schema: dict[str, Any],
+) -> None:
+    """A closed ``code`` enum on a site-specific 400 must list ``invalid_body``.
+
+    A method that never reads the body, on a route shared with one that does, has
+    no 400 declared and constrains nothing.
+    """
+    generator = SchemaGenerator()
+    generator.get_schema(request=None, public=True)
+    body = {"code": INVALID_BODY_CODE, "detail": INVALID_BODY_DETAIL}
+    offenders = []
+    checked = 0
+    for path, _regex, method, view in generator._get_paths_and_endpoints():
+        verb = method.lower()
+        operation = committed_schema["paths"].get(path, {}).get(verb)
+        handler = getattr(type(view), getattr(view, "action", None) or verb, None)
+        if operation is None or handler is None or not _calls_object_body(view, handler):
+            continue
+        content = operation["responses"].get("400", {}).get("content", {})
+        if "schema" not in content.get("application/json", {}):
+            continue
+        checked += 1
+        declared = declared_response_schema(committed_schema, path, verb, "400")
+        if not Draft202012Validator(declared).is_valid(body):
+            offenders.append(f"{verb.upper()} {path}")
+
+    assert checked > 20, f"the walk matched only {checked} operations"
+    assert not offenders, "Add invalid_body to the declared 400:\n  " + "\n  ".join(offenders)
 
 
 # ---------------------------------------------------------------------------
