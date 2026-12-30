@@ -83,6 +83,7 @@ describe('WorkPage', () => {
 
   it.each([
     ['New project', 'project'],
+    ['New program', 'program'],
     ['Import a project from a file', 'import'],
   ])('opens and closes the %s dialog', (name, dialog) => {
     renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
@@ -100,7 +101,14 @@ describe('WorkPage', () => {
     unmount();
     model.current = { ...ready, failed: true };
     renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
-    expect(screen.getByRole('button', { name: /New project/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New program/ })).toBeInTheDocument();
+  });
+
+  it('links the Programs heading to the programs page', () => {
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('link', { name: 'Programs' })).toHaveAttribute('href', '/programs');
+    // The heading still names the tree.
+    expect(screen.getByRole('tree', { name: 'Programs' })).toBeInTheDocument();
   });
 
   it('gives a phone a way to People, which the phone bar does not hold', () => {

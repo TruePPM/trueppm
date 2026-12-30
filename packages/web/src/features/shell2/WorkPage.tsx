@@ -3,7 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
-import { FolderIcon, ResourcesIcon, SearchIcon } from '@/components/Icons';
+import { ChevronRightIcon, FolderIcon, ResourcesIcon, SearchIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { HealthBandChip } from '@/components/page2/StatusChip';
@@ -51,10 +51,10 @@ export function visibleTreeRows(
  * cannot disagree. Behind the `shell_v2` flag: with it off `/work` sends the
  * person to the v1 programs list.
  *
- * It also carries what the v1 rail's browse list carried: New project and Import
- * a project (the v1 dialogs, shown to everyone as v1 did; the server decides who
- * may create) and, on a phone, the way to People, which the five-item phone bar
- * has no room for (rule 436).
+ * It also carries what the v1 rail's browse list carried: New project, New
+ * program and Import a project (the v1 dialogs, shown to everyone as v1 did; the
+ * server decides who may create), the way to the programs page, and, on a phone,
+ * the way to People, which the five-item phone bar has no room for (rule 436).
  *
  * The tree follows the WAI-ARIA tree pattern. Each row is an `<a role="treeitem">`
  * so Enter follows it natively (a program this person cannot open is a `<div>` and Enter
@@ -184,6 +184,14 @@ function WorkPageBody() {
             variant="secondary"
             size="lg"
             className="min-h-11"
+            onClick={() => setCreateDialog('program')}
+          >
+            + New program
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="min-h-11"
             aria-label="Import a project from a file"
             title="Import a project from a file"
             onClick={() => setCreateDialog('import')}
@@ -274,8 +282,17 @@ function WorkPageBody() {
           {grouping === 'pinned' && <ProjectsNotPinned projects={projects} q={q} />}
           {grouping === 'program' && (
             <>
-              <h2 id="work-programs" className={sectionHead}>
-                Programs
+              {/* The v1 rail's "Programs" header link: the programs page holds the
+                  program cards, filters and demo data. */}
+              {/* Less top padding than `sectionHead`: the link's 44px box supplies it. */}
+              <h2 id="work-programs" className="px-3 pt-1 text-xs font-medium text-p1-text-3">
+                <Link
+                  to="/programs"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-md text-p1-text-3 no-underline hover:text-p1-text-1 hover:underline focus:outline-none focus:ring-2 focus:ring-p1-focus"
+                >
+                  Programs
+                  <ChevronRightIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </Link>
               </h2>
               {healthFailed && (
                 <QueryErrorState
