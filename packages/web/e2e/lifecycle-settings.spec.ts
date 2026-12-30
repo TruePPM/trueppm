@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Lifecycle settings pages — Project + Program (#530).
@@ -108,8 +109,16 @@ const PROJECT_MEMBERS = [
   { id: 'pm-2', user_detail: { id: TARGET_USER_ID, username: 'bob' }, role: 100 },
 ];
 const PROGRAM_MEMBERS = [
-  { id: 'gm-1', user_detail: { id: ME_ID, username: 'alice', email: 'alice@example.com' }, role: 400 },
-  { id: 'gm-2', user_detail: { id: TARGET_USER_ID, username: 'bob', email: 'bob@example.com' }, role: 100 },
+  {
+    id: 'gm-1',
+    user_detail: { id: ME_ID, username: 'alice', email: 'alice@example.com' },
+    role: 400,
+  },
+  {
+    id: 'gm-2',
+    user_detail: { id: TARGET_USER_ID, username: 'bob', email: 'bob@example.com' },
+    role: 100,
+  },
 ];
 
 const pj = (data: unknown) => JSON.stringify(data);
@@ -155,22 +164,19 @@ async function setupProjectRoutes(page: Page, captures: Captures) {
   // Playwright globs treat query strings as literal characters and `**/projects/<id>/`
   // would not match `**/projects/<id>/?force=true`, sending the DELETE through to the
   // catch-all and leaving captures.projectDelete unset.
-  await page.route(
-    new RegExp(`/api/v1/projects/${PROJECT_ID}/(\\?.*)?$`),
-    async (route: Route) => {
-      const method = route.request().method();
-      if (method === 'DELETE') {
-        captures.projectDelete = { url: route.request().url() };
-        await route.fulfill({ status: 204, body: '' });
-        return;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: pj({ ...FIXTURE_PROJECT, is_archived: (captures.projectArchive ?? 0) > 0 }),
-      });
-    },
-  );
+  await page.route(new RegExp(`/api/v1/projects/${PROJECT_ID}/(\\?.*)?$`), async (route: Route) => {
+    const method = route.request().method();
+    if (method === 'DELETE') {
+      captures.projectDelete = { url: route.request().url() };
+      await route.fulfill({ status: 204, body: '' });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ ...FIXTURE_PROJECT, is_archived: (captures.projectArchive ?? 0) > 0 }),
+    });
+  });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/archive/`, async (route: Route) => {
     captures.projectArchive = (captures.projectArchive ?? 0) + 1;
     await route.fulfill({
@@ -185,11 +191,19 @@ async function setupProjectRoutes(page: Page, captures: Captures) {
     });
   });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/`, async (route: Route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: pj(PROJECT_MEMBERS) });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj(PROJECT_MEMBERS),
+    });
   });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/transfer/`, async (route: Route) => {
     captures.projectTransfer = { body: route.request().postDataJSON() };
-    await route.fulfill({ status: 200, contentType: 'application/json', body: pj(FIXTURE_PROJECT) });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj(FIXTURE_PROJECT),
+    });
   });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/export/`, async (route: Route) => {
     captures.projectExport = (captures.projectExport ?? 0) + 1;
@@ -208,22 +222,19 @@ async function setupProjectRoutes(page: Page, captures: Captures) {
 
 async function setupProgramRoutes(page: Page, captures: Captures) {
   // See setupProjectRoutes — regex needed so DELETE with `?force=true` is matched.
-  await page.route(
-    new RegExp(`/api/v1/programs/${PROGRAM_ID}/(\\?.*)?$`),
-    async (route: Route) => {
-      const method = route.request().method();
-      if (method === 'DELETE') {
-        captures.programDelete = { url: route.request().url() };
-        await route.fulfill({ status: 204, body: '' });
-        return;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: pj({ ...FIXTURE_PROGRAM, is_closed: (captures.programClose ?? 0) > 0 }),
-      });
-    },
-  );
+  await page.route(new RegExp(`/api/v1/programs/${PROGRAM_ID}/(\\?.*)?$`), async (route: Route) => {
+    const method = route.request().method();
+    if (method === 'DELETE') {
+      captures.programDelete = { url: route.request().url() };
+      await route.fulfill({ status: 204, body: '' });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ ...FIXTURE_PROGRAM, is_closed: (captures.programClose ?? 0) > 0 }),
+    });
+  });
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/close/`, async (route: Route) => {
     captures.programClose = (captures.programClose ?? 0) + 1;
     await route.fulfill({
@@ -238,7 +249,11 @@ async function setupProgramRoutes(page: Page, captures: Captures) {
     });
   });
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/`, async (route: Route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: pj(PROGRAM_MEMBERS) });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj(PROGRAM_MEMBERS),
+    });
   });
   // The split dialog reads the program's projects to redistribute them.
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/projects/`, async (route: Route) => {
@@ -262,7 +277,10 @@ async function setupProgramRoutes(page: Page, captures: Captures) {
 }
 
 test.describe('Project lifecycle settings (#530)', () => {
+  // One click archives in the previous layout only. Shell v2 asks for the project code
+  // first: settings-shell-v2.spec.ts covers that.
   test('archive button POSTs to /projects/:id/archive/', async ({ page }) => {
+    await pinShellV1(page);
     const captures: Captures = {};
     await setupAuth(page);
     await setupProjectRoutes(page, captures);
@@ -282,18 +300,15 @@ test.describe('Project lifecycle settings (#530)', () => {
     await setupProjectRoutes(page, captures);
     await page.goto(`/projects/${PROJECT_ID}/settings/lifecycle`);
 
-    await page
-      .getByLabel('Confirm delete by typing the project code or name')
-      .fill('APOLLO');
+    await page.getByLabel('Confirm delete by typing the project code or name').fill('APOLLO');
     await page.getByRole('button', { name: /Delete project permanently/i }).click();
 
     // First archive happens automatically (server requires archive before
-    // force-delete); then DELETE ?force=true; then we navigate to root, whose
-    // RootRedirect resolves the role-based landing (ADR-0129) — for this user
-    // that is My Work, so /me/work is a valid post-delete destination too.
+    // force-delete); then DELETE ?force=true; then we navigate to root, which
+    // RootRedirect sends to /home.
     await expect.poll(() => captures.projectArchive).toBeGreaterThanOrEqual(1);
     await expect.poll(() => captures.projectDelete?.url).toContain('force=true');
-    await expect(page).toHaveURL(/\/$|\/programs|\/projects|\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
   });
 
   test('transfer ownership picks a member and POSTs to /projects/:id/transfer/ (#967)', async ({
@@ -349,7 +364,9 @@ test.describe('Project lifecycle settings (#530)', () => {
 });
 
 test.describe('Program lifecycle settings (#530)', () => {
+  // One click closes in the previous layout only: the shell v2 spec is just below.
   test('close button POSTs to /programs/:id/close/', async ({ page }) => {
+    await pinShellV1(page);
     const captures: Captures = {};
     await setupAuth(page);
     await setupProgramRoutes(page, captures);
@@ -411,9 +428,7 @@ test.describe('Program lifecycle settings (#530)', () => {
     await setupProgramRoutes(page, captures);
     await page.goto(`/programs/${PROGRAM_ID}/settings/lifecycle`);
 
-    await page
-      .getByLabel('Confirm delete by typing the program code or name')
-      .fill('ARTEMIS');
+    await page.getByLabel('Confirm delete by typing the program code or name').fill('ARTEMIS');
     await page.getByRole('button', { name: /^Delete program$/i }).click();
 
     await expect.poll(() => captures.programDelete?.url).toContain(`/programs/${PROGRAM_ID}/`);
@@ -449,9 +464,7 @@ test.describe('Program lifecycle settings (#530)', () => {
     // the first only. Each trigger's accessible name now names its own picker
     // (#3540), so locate the owner trigger by its full, disambiguating name
     // instead of `.first()` on two identically-named "Assign" buttons.
-    await dialog
-      .getByRole('button', { name: 'Assign new Program Admin', exact: true })
-      .click();
+    await dialog.getByRole('button', { name: 'Assign new Program Admin', exact: true }).click();
     // Listbox portals to document.body (useAnchoredPopover, #1966) — scope to page.
     await page.getByRole('option', { name: 'bob' }).click();
 
