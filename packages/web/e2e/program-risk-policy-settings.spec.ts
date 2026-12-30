@@ -144,12 +144,12 @@ test.describe('Program Settings → Risk & deps policy', () => {
     // Wait for the page to settle and the seed effect to run.
     await expect(page.getByRole('radio', { name: /Warn only/ })).toBeChecked();
     // Before any change the shell save bar is not rendered (it only mounts when dirty=true).
-    await expect(page.getByText(/You have unsaved changes/)).toHaveCount(0);
+    await expect(page.getByText(/^Unsaved changes in /)).toHaveCount(0);
 
     // Click the visible label — the radio input itself is sr-only.
     await page.getByText('Block new links', { exact: true }).click();
     // Save bar arms once the page reports dirty.
-    await expect(page.getByText(/You have unsaved changes/)).toBeVisible();
+    await expect(page.getByText(/^Unsaved changes in /)).toBeVisible();
     const saveBtn = page.getByRole('button', { name: /Save changes/ });
     await saveBtn.click();
     await expect.poll(() => captures.patchCount, { timeout: 2000 }).toBeGreaterThanOrEqual(1);
@@ -171,10 +171,14 @@ test.describe('Program Settings → Risk & deps policy', () => {
     await expect(risk.getByRole('radio', { name: /Warn only/ })).toHaveCount(0);
     await expect(risk.getByRole('spinbutton')).toHaveCount(0);
     await expect(
-      risk.getByLabel('Slip policy: Warn only, managed by the program manager or above. View only.'),
+      risk.getByLabel(
+        'Slip policy: Warn only, managed by the program manager or above. View only.',
+      ),
     ).toBeVisible();
     await expect(
-      risk.getByLabel('Counts as slipping at: 3 days, managed by the program manager or above. View only.'),
+      risk.getByLabel(
+        'Counts as slipping at: 3 days, managed by the program manager or above. View only.',
+      ),
     ).toBeVisible();
   });
 });

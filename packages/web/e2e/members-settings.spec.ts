@@ -1,5 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { breadcrumb } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Project Settings → Members E2E (#144).
@@ -42,23 +44,33 @@ const FIXTURE_ME = {
 
 const FIXTURE_MEMBERS = [
   {
-    id: MEM_ALICE_ID, server_version: 1,
-    project: PROJECT_ID, user: ME_ID,
+    id: MEM_ALICE_ID,
+    server_version: 1,
+    project: PROJECT_ID,
+    user: ME_ID,
     user_detail: { id: ME_ID, username: 'alice', email: 'alice@example.com' },
-    role: 400, role_label: 'Project Admin',
-    joined_at: '2026-04-12T12:00:00Z', role_changed_at: null,
-    other_active_project_count: 0, other_active_project_names: [],
+    role: 400,
+    role_label: 'Project Admin',
+    joined_at: '2026-04-12T12:00:00Z',
+    role_changed_at: null,
+    other_active_project_count: 0,
+    other_active_project_names: [],
   },
   {
     // bob's role was changed after joining — exercises the access-evidence
     // "Role changed" line (#590). bob is also on 2 other active projects, with
     // names visible to the viewer — exercises the resource-load badge (#598).
-    id: MEM_BOB_ID, server_version: 1,
-    project: PROJECT_ID, user: BOB_ID,
+    id: MEM_BOB_ID,
+    server_version: 1,
+    project: PROJECT_ID,
+    user: BOB_ID,
     user_detail: { id: BOB_ID, username: 'bob', email: 'bob@example.com' },
-    role: 100, role_label: 'Team Member',
-    joined_at: '2026-04-12T12:00:00Z', role_changed_at: '2026-05-01T12:00:00Z',
-    other_active_project_count: 2, other_active_project_names: ['Apollo', 'Gemini'],
+    role: 100,
+    role_label: 'Team Member',
+    joined_at: '2026-04-12T12:00:00Z',
+    role_changed_at: '2026-05-01T12:00:00Z',
+    other_active_project_count: 2,
+    other_active_project_names: ['Apollo', 'Gemini'],
   },
 ];
 
@@ -89,7 +101,11 @@ async function setup(page: Page, { ownerCount = 1 }: { ownerCount?: number } = {
   // controls (issue 1572 / #1190 class). Specific routes below override it.
   await setupCatchAll(page);
   await page.route('**/api/v1/projects/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: pj({ count: 1, next: null, previous: null, results: [FIXTURE_PROJECT] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ count: 1, next: null, previous: null, results: [FIXTURE_PROJECT] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj(FIXTURE_PROJECT) }),
@@ -101,10 +117,17 @@ async function setup(page: Page, { ownerCount = 1 }: { ownerCount?: number } = {
     r.fulfill({ status: 200, contentType: 'application/json', body: pj([]) }),
   );
   await page.route('**/api/v1/projects/*/status-summary/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: pj({
-      task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-      at_risk_count: 0, critical_count: 0,
-    }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+      }),
+    }),
   );
   await page.route('**/api/v1/projects/*/attention/', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj({ items: [] }) }),
@@ -114,15 +137,30 @@ async function setup(page: Page, { ownerCount = 1 }: { ownerCount?: number } = {
   );
 
   // Members endpoint — distinguish ?self=true (role check) from list view
-  const owners = ownerCount > 1
-    ? [FIXTURE_MEMBERS[0], { ...FIXTURE_MEMBERS[0], id: 'mem-carol', user: 'user-carol', user_detail: { id: 'user-carol', username: 'carol', email: 'carol@example.com' }, role: 400, role_label: 'Project Admin' }]
-    : [FIXTURE_MEMBERS[0]];
+  const owners =
+    ownerCount > 1
+      ? [
+          FIXTURE_MEMBERS[0],
+          {
+            ...FIXTURE_MEMBERS[0],
+            id: 'mem-carol',
+            user: 'user-carol',
+            user_detail: { id: 'user-carol', username: 'carol', email: 'carol@example.com' },
+            role: 400,
+            role_label: 'Project Admin',
+          },
+        ]
+      : [FIXTURE_MEMBERS[0]];
   const allMembers = [...owners.slice(0, ownerCount), FIXTURE_MEMBERS[1]];
 
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (r) => {
     const url = r.request().url();
     if (url.includes('self=true')) {
-      return r.fulfill({ status: 200, contentType: 'application/json', body: pj([{ id: MEM_ALICE_ID, role: 400 }]) });
+      return r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pj([{ id: MEM_ALICE_ID, role: 400 }]),
+      });
     }
     return r.fulfill({ status: 200, contentType: 'application/json', body: pj(allMembers) });
   });
@@ -149,9 +187,11 @@ async function setup(page: Page, { ownerCount = 1 }: { ownerCount?: number } = {
 // ---------------------------------------------------------------------------
 
 test.describe('Members Settings — golden path', () => {
+  // The previous layout's top bar. Shell v2's counterpart is the spec below.
   test('top-bar location switcher is suppressed on settings routes (ADR-0128 §C)', async ({
     page,
   }) => {
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/settings/members`);
     // The SettingsShell owns the scope switcher on settings routes (rule 123 /
@@ -160,6 +200,16 @@ test.describe('Members Settings — golden path', () => {
     // the top bar), so it is present on every route — it is no longer the proxy
     // for "settings chrome is active"; the `Location` switcher is.
     await expect(page.getByRole('navigation', { name: 'Location' })).toHaveCount(0);
+  });
+
+  test('the breadcrumb on a settings route is not a second scope switcher (ADR-0128 §C)', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/settings/members`);
+    // The SettingsShell's own switcher is up, and the breadcrumb only names the place.
+    await expect(breadcrumb(page)).toContainText('Settings');
+    await expect(breadcrumb(page).getByRole('button')).toHaveCount(0);
   });
 
   test('settings shell chrome identifies the active project', async ({ page }) => {
@@ -252,7 +302,15 @@ test.describe('Members Settings — role change', () => {
     await page.route(`**/api/v1/projects/${PROJECT_ID}/members/${MEM_BOB_ID}/`, (r) => {
       if (r.request().method() === 'PATCH') {
         patchBody = r.request().postDataJSON();
-        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...FIXTURE_MEMBERS[1], role: 200, role_label: 'Resource Manager' }) });
+        return r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ...FIXTURE_MEMBERS[1],
+            role: 200,
+            role_label: 'Resource Manager',
+          }),
+        });
       }
       return r.continue();
     });
@@ -319,12 +377,21 @@ test.describe('Members Settings — invite form', () => {
     await page.route(`**/api/v1/projects/${PROJECT_ID}/members/`, (r) => {
       if (r.request().method() === 'POST') {
         postBody = r.request().postDataJSON();
-        return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({
-          id: 'mem-carol', server_version: 1, project: PROJECT_ID, user: 'user-carol',
-          user_detail: { id: 'user-carol', username: 'carol', email: 'carol@example.com' },
-          role: 100, role_label: 'Team Member',
-          joined_at: '2026-05-24T12:00:00Z', role_changed_at: null,
-        }) });
+        return r.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: 'mem-carol',
+            server_version: 1,
+            project: PROJECT_ID,
+            user: 'user-carol',
+            user_detail: { id: 'user-carol', username: 'carol', email: 'carol@example.com' },
+            role: 100,
+            role_label: 'Team Member',
+            joined_at: '2026-05-24T12:00:00Z',
+            role_changed_at: null,
+          }),
+        });
       }
       return r.continue();
     });
@@ -350,9 +417,9 @@ test.describe('Members Settings — default member role', () => {
       page.getByRole('heading', { name: /default role for new members/i }),
     ).toBeVisible();
     // Reflects FIXTURE_PROJECT.default_member_role = 100 (Team Member).
-    await expect(
-      page.getByRole('combobox', { name: /default role for new members/i }),
-    ).toHaveValue('100');
+    await expect(page.getByRole('combobox', { name: /default role for new members/i })).toHaveValue(
+      '100',
+    );
   });
 
   test('changing the picker PATCHes default_member_role on the project', async ({ page }) => {
@@ -376,9 +443,7 @@ test.describe('Members Settings — default member role', () => {
     });
 
     await page.goto(`/projects/${PROJECT_ID}/settings/members`);
-    await page
-      .getByRole('combobox', { name: /default role for new members/i })
-      .selectOption('300');
+    await page.getByRole('combobox', { name: /default role for new members/i }).selectOption('300');
 
     await expect.poll(() => patchBody).toEqual({ default_member_role: 300 });
   });
@@ -496,7 +561,12 @@ test.describe('Members Settings — mention groups', () => {
         return r.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ ...FIXTURE_GROUP, name: 'inspectors', members: [], member_count: 0 }),
+          body: JSON.stringify({
+            ...FIXTURE_GROUP,
+            name: 'inspectors',
+            members: [],
+            member_count: 0,
+          }),
         });
       }
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
@@ -514,7 +584,9 @@ test.describe('Members Settings — mention groups', () => {
         return r.fulfill({
           status: 400,
           contentType: 'application/json',
-          body: JSON.stringify({ name: ["'@admins' is a reserved automatic group and cannot be used."] }),
+          body: JSON.stringify({
+            name: ["'@admins' is a reserved automatic group and cannot be used."],
+          }),
         });
       }
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
@@ -522,7 +594,9 @@ test.describe('Members Settings — mention groups', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings/members`);
     await page.getByLabel('Group name').fill('admins');
     await page.getByRole('button', { name: /new group/i }).click();
-    await expect(page.getByRole('alert').filter({ hasText: /reserved automatic group/i })).toBeVisible();
+    await expect(
+      page.getByRole('alert').filter({ hasText: /reserved automatic group/i }),
+    ).toBeVisible();
   });
 });
 
