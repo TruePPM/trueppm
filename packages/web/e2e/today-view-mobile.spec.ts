@@ -68,6 +68,9 @@ const TASKS = [
     name: 'Cutover',
     status: 'NOT_STARTED',
     wbs_path: '3',
+    // The API sends `parent_id` on every task, null at the root. Without the key the
+    // shell v2 Board finds no lane for this phase and draws none of its children.
+    parent_id: null,
     is_summary: true,
     is_phase: true,
   },
@@ -215,7 +218,8 @@ function overlaps(a: Box, b: Box): boolean {
 for (const width of [375, 430]) {
   test.describe(`Today view at ${width}px (#4238)`, () => {
     test.use({ viewport: { width, height: 844 } });
-    // The previous layout's Today queue; shell v2 draws the Board at /today.
+    // The previous layout's Today queue (the Queue layout in shell v2 is #5638); shell v2 draws
+    // the Board at /today.
     test.beforeEach(async ({ page }) => {
       await pinShellV1(page);
     });
@@ -327,7 +331,8 @@ for (const width of [375, 430]) {
 }
 
 test.describe('Today view in the read-only demo (#4238)', () => {
-  // The previous layout's Today queue; shell v2 draws the Board at /today.
+  // The previous layout's Today queue (the Queue layout in shell v2 is #5638); shell v2 draws
+  // the Board at /today.
   test.beforeEach(async ({ page }) => {
     await pinShellV1(page);
   });
