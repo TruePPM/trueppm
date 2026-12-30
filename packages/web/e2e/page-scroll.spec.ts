@@ -646,6 +646,23 @@ const EMPTY_READS: Record<string, unknown> = {
     previous: null,
     results: FAILED_TASKS,
   },
+  // The Effective configuration section of project settings (#2660).
+  [`projects/${PID}/settings/`]: {
+    project: PID,
+    program: null,
+    settings: {
+      methodology: {
+        value: 'HYBRID',
+        inherited_value: 'HYBRID',
+        source: 'project',
+        overridable: true,
+        locked_by: null,
+        has_consumer: true,
+      },
+    },
+    sections: {},
+    not_composed: [],
+  },
   'agent-actions/': PAGE,
   'agents/': {
     agents: AGENTS,

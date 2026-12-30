@@ -12,6 +12,7 @@ import { apiClient } from '@/api/client';
 import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { saveBlob } from '@/lib/saveBlob';
 
+// not a placeholder (rule 122 scope): disabled only while the diagnostics read is pending
 const BUTTON =
   'h-9 rounded-control border border-neutral-border px-3 text-xs font-medium ' +
   'text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none ' +

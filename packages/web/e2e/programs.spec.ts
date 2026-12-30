@@ -1494,9 +1494,12 @@ test.describe('Programs — a running import survives navigation and reload (#38
 
   test('a job that fails after a reload reports why', async ({ page }) => {
     const state = await startImport(page);
-    state.status = 'failed';
-    state.error = 'Calendar missing';
     await page.reload();
+    await expect(page.getByRole('button', { name: 'Building…' })).toBeVisible();
+    // Fail only once the reloaded page holds the job: the page being unloaded still polls,
+    // and if it reads the failure first it drops the job before the reload.
+    state.error = 'Calendar missing';
+    state.status = 'failed';
     await expect(page.getByRole('alert').filter({ hasText: 'Calendar missing' })).toBeVisible();
   });
 });

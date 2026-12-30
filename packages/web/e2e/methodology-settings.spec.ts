@@ -593,7 +593,10 @@ test.describe('Project methodology', () => {
 
     await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
 
-    await expect(page.getByText('Agile. Who set it could not be loaded.')).toBeVisible();
+    // The first load plus the query's one retry (1s backoff) can pass 5s on a loaded runner.
+    await expect(page.getByText('Agile. Who set it could not be loaded.')).toBeVisible({
+      timeout: 15_000,
+    });
     healed = true;
     await page.getByRole('button', { name: 'Retry loading who set the methodology' }).click();
     await expect(
@@ -628,7 +631,9 @@ test.describe('Project methodology', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
 
     const block = page.locator('[data-settings-anchor="methodology"]');
-    await expect(block.getByText("Couldn't load this project's methodology.")).toBeVisible();
+    await expect(block.getByText("Couldn't load this project's methodology.")).toBeVisible({
+      timeout: 15_000, // one retry backoff plus load, as above
+    });
     await expect(block.getByRole('heading', { name: 'Methodology', exact: true })).toBeVisible();
 
     healed = true;
