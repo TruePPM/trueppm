@@ -1,6 +1,7 @@
 ---
 title: "The story — bridging two worlds"
 description: How TruePPM bridges agile sprint cadence and waterfall schedule rigor on a single data model.
+documentedFor: "0.5"
 sidebar:
   order: 1
 ---
@@ -182,8 +183,13 @@ None of that rewrites the plan. The rollup advises; the durations on Sarah's Gan
 This is the bridge, and it is the claim most easily overstated — so here is the whole of it. Closing a sprint does three things:
 
 1. **It recomputes the milestone rollup.** The bound milestone's percent complete and its sprint-plan variance chip pick up the closing sprint's final committed/completed snapshot.
-2. **It writes a forecast band.** TruePPM takes the milestone's *existing* CPM finish date, wraps a **P50/P80 band** around it from the team's velocity re-paced over the remaining bound backlog, and stores that as a forecast snapshot with a confidence label. If the band materially moves the likely finish or the confidence, the project's manager cohort is notified. The milestone's own CPM date is **read**, not written.
+2. **It writes a forecast band.** TruePPM takes the milestone's *existing* CPM finish date, wraps a **P50/P80 band** around it from the team's velocity re-paced over the remaining bound backlog, and stores that as a forecast snapshot with a confidence label. From 0.5, when the close can simulate the remaining work, P50 and P80 will instead be [simulated dates](/features/sprint-milestone-rollup/#the-forecast-range-at-sprint-close) rather than a band around the CPM date. If the forecast materially moves the likely finish or the confidence, the project's manager cohort is notified. The milestone's own CPM date is **read**, not written.
 3. **It offers velocity-calibration suggestions.** Each pointed story in the closing sprint gets a proposed revised most-likely duration, waiting in the task drawer as a banner Sarah can accept or dismiss.
+
+:::note[Ships in 0.5]
+Simulated dates at sprint close ship in 0.5. In 0.4 the forecast written at close is
+always the velocity band around the milestone's CPM date.
+:::
 
 A routine CPM recompute is queued after the close, as after any write — it recalculates dates from the durations already on the plan. **Closing a sprint never rewrites a duration.** An estimate changes only when Sarah accepts a suggestion, which writes that task's most-likely duration and queues a CPM and Monte Carlo recompute; that value is the one Monte Carlo samples, so it moves the confidence dates on the forecast. The deterministic duration on the bar stays the PM's to set.
 
