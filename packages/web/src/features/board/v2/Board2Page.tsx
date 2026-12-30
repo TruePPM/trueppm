@@ -39,6 +39,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useBoardToolbarPrefs } from '@/hooks/useBoardToolbarPrefs';
 import { BoardSettingsPanel } from '../BoardSettingsPanel';
 import { collectLaneHeads } from '../laneAssignment';
+import { expandColumnTracks, parseTrackKey, type BoardTrack } from '../statusLanes';
 import { AddCardForm, type NewCard } from './AddCardForm';
 import { BoardCardContextProvider } from './BoardCardContextProvider';
 import { sortCards, type BoardSort } from './boardSort';
@@ -77,6 +78,8 @@ import {
   MenuCloseContext,
   type BoardViewOptions,
 } from './BoardControls';
+import { BoardLaneHeadRow, BoardPhoneLanes } from './BoardLaneHeads';
+import { boardLanes, laneHeads } from './boardLanes';
 import { BoardSprintLine } from './BoardSprintLine';
 import { useBoardPrefs } from './useBoardPrefs';
 import {
@@ -84,7 +87,6 @@ import {
   STATUS_COLUMN_GLYPH,
   boardGroup,
   columnHeads,
-  columnTemplate,
   groupIntoEpicLanes,
   groupIntoLanes,
   groupIntoPersonLanes,
@@ -216,9 +218,15 @@ function ColumnHeader({
   head,
   showWip,
   folded = false,
+  span = 1,
+  tiered = false,
 }: {
   head: ColumnHead;
   showWip: boolean;
+  /** Tracks the column covers: more than one when it is split into named lanes. */
+  span?: number;
+  /** A lane tier sits beneath, so on touch the row takes the full height of its target. */
+  tiered?: boolean;
   /** A folded Done has room for its word only; its cells carry the counts. */
   folded?: boolean;
 }) {
@@ -227,7 +235,10 @@ function ColumnHeader({
     <div
       data-testid={`board2-colhead-${head.status}`}
       data-wip={head.wip}
-      className="flex h-[22px] min-w-0 items-center gap-1.5 px-1 text-xs font-medium text-p1-text-2"
+      style={span > 1 ? { gridColumn: `span ${span}` } : undefined}
+      className={`flex h-[22px] min-w-0 items-center gap-1.5 px-1 text-xs font-medium text-p1-text-2 ${
+        tiered ? '[@media(pointer:coarse)]:h-11' : ''
+      }`}
     >
       <span aria-hidden="true">{STATUS_COLUMN_GLYPH[head.status]}</span>
       <span className="truncate text-p1-text-1">{head.label}</span>
@@ -344,7 +355,9 @@ export function Board2Page() {
     () => rawColumns.filter((c) => c.visible && c.status !== 'BACKLOG'),
     [rawColumns],
   );
-  const doneCollapsed = isDoneCollapsed(doneChoice, columns.length);
+  // Named lanes subdivide a status column. With none, a track is a status column.
+  const doneCollapsed = isDoneCollapsed(doneChoice, expandColumnTracks(columns).length);
+  const split = useMemo(() => boardLanes(columns, doneCollapsed), [columns, doneCollapsed]);
   const toggleDone = () => setDoneChoice(!doneCollapsed);
   // Sprint view (#429): a committed card outside the selected sprint is hidden; backlog
   // cards and summary tasks stay so the lanes and the backlog pane still render.
@@ -460,13 +473,15 @@ export function Board2Page() {
     [unsortedLanes, sort],
   );
 
-  const targets: TaskStatus[] = useMemo(
+  const laneHeadings = useMemo(() => laneHeads(split, committed), [split, committed]);
+
+  const targets: string[] = useMemo(
     () => [
       // Always a target, pane open or not: its toggle stays on screen and shows the count.
-      ...(isDesktop ? (['BACKLOG'] as TaskStatus[]) : []),
-      ...columns.map((c) => c.status),
+      ...(isDesktop ? ['BACKLOG'] : []),
+      ...split.tracks.map((t) => t.key),
     ],
-    [isDesktop, columns],
+    [isDesktop, split],
   );
 
   // Export PDF reuses the v1 print surface (ADR-0159): it mounts off-screen only while
@@ -476,6 +491,7 @@ export function Board2Page() {
   const copy = inboxCopyFor(projectDetail?.effective_methodology ?? projectDetail?.methodology);
   const labelOf = (s: TaskStatus) =>
     s === 'BACKLOG' ? copy.listName : (columns.find((c) => c.status === s)?.label ?? s);
+  const placeOf = (key: string) => split.labelOf(key) ?? labelOf(parseTrackKey(key).status);
   const { user: currentUser } = useCurrentUser();
   // The PDF carries only the filtered cards, so its footer has to say what narrowed them.
   const facetSummary = [
@@ -543,8 +559,10 @@ export function Board2Page() {
   }, [exportRequested]);
 
   const move = useCallback(
-    (task: Task, status: TaskStatus) => {
-      if (readOnly || task.status === status) return;
+    (task: Task, key: string) => {
+      const { status } = parseTrackKey(key);
+      const boardLane = split.laneValue(key);
+      if (readOnly || split.trackOf(task) === key) return;
       // Under a PLANNED/ACTIVE sprint view a card pulled in is assigned to that sprint,
       // exactly as on the v1 board (#429); a closed sprint assigns nothing.
       const assignSprintId = sprintAssignTarget(selectedSprint, task);
@@ -554,13 +572,15 @@ export function Board2Page() {
           taskId: task.id,
           status,
           ...(assignSprintId ? { sprintId: assignSprintId } : {}),
+          ...(boardLane === undefined ? {} : { boardLane }),
         });
-        setAnnounce(`Moved ${task.name} to ${labelOf(status)}`);
+        setAnnounce(`Moved ${task.name} to ${placeOf(key)}`);
       };
       // The WIP limit is advisory but the move is deliberate: confirm, cancel-first.
       const counts: Record<string, number> = {};
       for (const h of heads) counts[h.status] = h.count;
-      const breach = wipBreachInfo(columns, counts, status);
+      // Another lane of the same column adds nothing to it, so there is nothing to confirm.
+      const breach = task.status === status ? null : wipBreachInfo(columns, counts, status);
       if (breach) {
         setWipPending({ breach, taskName: task.name, perform });
         return;
@@ -568,7 +588,7 @@ export function Board2Page() {
       perform();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readOnly, updateStatus, columns, heads, projectId, selectedSprint],
+    [readOnly, updateStatus, columns, split, heads, projectId, selectedSprint],
   );
 
   const { deleteTasks, undo: undoDelete } = useTaskDelete(projectIdOrNull ?? null);
@@ -594,7 +614,7 @@ export function Board2Page() {
           Math.min(targets.length - 1, held.target + (e.key === 'ArrowRight' ? 1 : -1)),
         );
         setHeld({ id: task.id, target: next });
-        setAnnounce(`Over ${labelOf(targets[next])}`);
+        setAnnounce(`Over ${placeOf(targets[next])}`);
       } else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         const dest = targets[held.target];
@@ -615,7 +635,7 @@ export function Board2Page() {
     if (e.key === ' ') {
       e.preventDefault();
       if (readOnly) return;
-      setHeld({ id: task.id, target: Math.max(0, targets.indexOf(task.status)) });
+      setHeld({ id: task.id, target: Math.max(0, targets.indexOf(split.trackOf(task))) });
       setAnnounce(
         `Picked up ${task.name}. Arrow keys choose a column, Space drops, Escape cancels.`,
       );
@@ -633,7 +653,7 @@ export function Board2Page() {
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const step = e.key === 'ArrowRight' ? 1 : -1;
-      for (let c = col + step; c >= 0 && c < columns.length; c += step) {
+      for (let c = col + step; c >= 0 && c < split.tracks.length; c += step) {
         const inCol = cards.filter((x) => x.dataset['col'] === String(c));
         const target = inCol.find((x) => x.dataset['lane'] === cur.dataset['lane']) ?? inCol[0];
         if (target) {
@@ -656,8 +676,16 @@ export function Board2Page() {
   const submitNew = ({ name, phaseId }: NewCard) => {
     if (!adding) return;
     const into = phases.find((p) => p.id === phaseId)?.name ?? labelOf(adding);
+    // Named outright, so reordering the lanes later does not move the card.
+    const firstLane = split.tracks.find((t) => t.status === adding)?.laneKey;
     createTask.mutate(
-      { name, duration: 1, status: adding, ...(phaseId ? { parent_id: phaseId } : {}) },
+      {
+        name,
+        duration: 1,
+        status: adding,
+        ...(phaseId ? { parent_id: phaseId } : {}),
+        ...(firstLane ? { board_lane: firstLane } : {}),
+      },
       {
         onSuccess: () => setAnnounce(`${name} added to ${into}`),
         onError: () => toast.error(`Couldn't add "${name}" — try again.`),
@@ -941,8 +969,7 @@ export function Board2Page() {
   );
 
   const header = <PageTitle visuallyHidden>Board</PageTitle>;
-  const statuses = columns.map((c) => c.status);
-  const gridStyle = { gridTemplateColumns: columnTemplate(statuses, doneCollapsed) };
+  const gridStyle = { gridTemplateColumns: split.template };
 
   // A filter that arrived with the page has no answer yet; cards drawn now would be a guess.
   if ((isLoading && !tasks) || (tasks && !error && (view.status === 'first-load' || seedingMine))) {
@@ -955,7 +982,11 @@ export function Board2Page() {
           style={gridStyle}
         >
           {heads.map((h) => (
-            <div key={h.status} className="flex flex-col gap-2">
+            <div
+              key={h.status}
+              className="flex flex-col gap-2"
+              style={{ gridColumn: `span ${split.span(h.status)}` }}
+            >
               <ColumnHeader head={h} showWip={false} />
               <div className="h-16 animate-pulse rounded-md bg-p1-surface-2" />
               <div className="h-16 animate-pulse rounded-md bg-p1-surface-2" />
@@ -983,23 +1014,23 @@ export function Board2Page() {
 
   const renderCell = (
     lane: { id: string; name: string; tasks: Task[] },
-    status: TaskStatus,
+    track: BoardTrack,
     ci: number,
   ) => {
-    const cards = lane.tasks.filter((t) => t.status === status);
-    const isDone = status === 'COMPLETE';
-    const key = `${lane.id}:${status}`;
+    const cards = lane.tasks.filter((t) => split.trackOf(t) === track.key);
+    const isDone = track.status === 'COMPLETE';
+    const key = `${lane.id}:${track.key}`;
     const { shown, hidden } =
       isDone && !doneCollapsed ? splitDone(cards, doneOpen.has(key)) : { shown: cards, hidden: 0 };
     const hideAll = isDone && doneCollapsed;
     return (
       <ul
-        key={status}
-        aria-label={`${labelOf(status)} in ${lane.name}`}
+        key={track.key}
+        aria-label={`${placeOf(track.key)} in ${lane.name}`}
         className="flex min-h-10 min-w-0 flex-col gap-2 rounded-md bg-p1-surface-2/40 p-1.5"
         onDragOver={(e) => !readOnly && e.preventDefault()}
-        onDrop={() => dragged.current && move(dragged.current, status)}
-        data-testid={`board2-cell-${status}`}
+        onDrop={() => dragged.current && move(dragged.current, track.key)}
+        data-testid={`board2-cell-${track.key}`}
       >
         {hideAll
           ? cards.length > 0 && (
@@ -1136,11 +1167,17 @@ export function Board2Page() {
 
   const desktopBoard = (
     <div className="flex min-w-0 gap-3">
-      <div className="min-w-0 flex-1" role="group" aria-label="Board">
+      <div
+        className="min-w-0 flex-1"
+        role="group"
+        aria-label="Board"
+        // A split board scrolls sideways rather than crushing its lanes below the floor.
+        style={{ minWidth: split.minWidth }}
+      >
         <div
           role="group"
           aria-label="Columns"
-          className="sticky top-0 z-10 grid gap-2 bg-p1-surface-1 py-1.5"
+          className="sticky top-0 z-10 grid gap-x-2 gap-y-1 bg-p1-surface-1 py-1.5"
           style={gridStyle}
         >
           {heads.map((h) => (
@@ -1149,8 +1186,11 @@ export function Board2Page() {
               head={h}
               folded={h.status === 'COMPLETE' && doneCollapsed}
               showWip={showWip}
+              span={split.span(h.status)}
+              tiered={laneHeadings.length > 0}
             />
           ))}
+          <BoardLaneHeadRow tracks={split.tracks} heads={laneHeadings} showWip={showWip} />
         </div>
         <div className="flex flex-col gap-2 pb-1.5 empty:hidden">{notices}</div>
         {nothingShown}
@@ -1207,7 +1247,7 @@ export function Board2Page() {
               {formLane === lane.id && <div className="mt-1.5">{addForm}</div>}
               {!collapsed && (
                 <div className="mt-1.5 grid gap-2" style={gridStyle}>
-                  {columns.map((c, ci) => renderCell(lane, c.status, ci))}
+                  {split.tracks.map((track, ci) => renderCell(lane, track, ci))}
                 </div>
               )}
             </section>
@@ -1278,7 +1318,14 @@ export function Board2Page() {
       onDragStart={() => undefined}
       onOpen={(task) => setSelectedTaskId(task.id)}
       moveTargets={
-        readOnly ? undefined : columns.map((c) => ({ status: c.status, label: c.label }))
+        readOnly
+          ? undefined
+          : split.tracks
+              .filter((x) => x.key !== split.trackOf(t))
+              .map((x) => ({ key: x.key, label: placeOf(x.key) }))
+      }
+      laneLabel={
+        laneHeadings.some((l) => l.key === split.trackOf(t)) ? placeOf(split.trackOf(t)) : undefined
       }
       onMoveTo={readOnly ? undefined : move}
       onDelete={cardDelete(t)}
@@ -1335,6 +1382,10 @@ export function Board2Page() {
             {` · ▲ ${phoneCards.filter((t) => t.isCritical).length} critical`}
           </p>
         )}
+        <BoardPhoneLanes
+          heads={laneHeadings.filter((l) => l.status === phoneActive)}
+          showWip={showWip}
+        />
         {!onBacklog && nothingShown}
         {onBacklog || !lanesOn ? (
           <ul className="m-0 flex flex-col gap-2 p-0">

@@ -370,7 +370,7 @@ projects.
 | Tab | Badge | Shown when |
 |---|---|---|
 | Sprints | `6/10 ↘` | A sprint is active: day 6 of 10. The arrow says whether points are ahead of or behind the ideal line. |
-| Board | `WIP` | A column or lane is over its WIP limit. |
+| Board | `WIP` | A column, or a [named lane](/features/board/#named-lanes-inside-a-column) inside one, is over its WIP limit. The Board marks which with `▲`. |
 | Schedule | `Slip` | An incomplete critical task is past its early finish date. |
 
 Screen readers hear the state in words as part of the tab name. In shell v2 a closed

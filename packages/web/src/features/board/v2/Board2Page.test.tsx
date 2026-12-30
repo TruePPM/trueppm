@@ -50,6 +50,7 @@ const h = vi.hoisted(() => ({
     Promise.resolve(),
   ),
   configFailed: false,
+  lanes: {} as Record<string, { key: string; label: string; wipLimit: number | null }[]>,
   canConfigure: true,
   customFields: [] as unknown[],
   overalloc: new Map<string, number>(),
@@ -88,7 +89,7 @@ vi.mock('@/hooks/useBoardConfig', () => ({
         visible: true,
         wipLimit: null,
         color: null,
-        lanes: [],
+        lanes: h.lanes['NOT_STARTED'] ?? [],
       },
       {
         status: 'IN_PROGRESS',
@@ -96,9 +97,16 @@ vi.mock('@/hooks/useBoardConfig', () => ({
         visible: true,
         wipLimit: 1,
         color: null,
-        lanes: [],
+        lanes: h.lanes['IN_PROGRESS'] ?? [],
       },
-      { status: 'REVIEW', label: 'Review', visible: true, wipLimit: null, color: null, lanes: [] },
+      {
+        status: 'REVIEW',
+        label: 'Review',
+        visible: true,
+        wipLimit: null,
+        color: null,
+        lanes: h.lanes['REVIEW'] ?? [],
+      },
       { status: 'COMPLETE', label: 'Done', visible: true, wipLimit: null, color: null, lanes: [] },
     ],
   }),
@@ -260,6 +268,7 @@ describe('Board2Page', () => {
     h.saveColumns.mockClear();
     h.toastError.mockClear();
     h.configFailed = false;
+    h.lanes = {};
     h.canConfigure = true;
     h.customFields = [];
     h.overalloc = new Map();
@@ -1469,6 +1478,136 @@ describe('Board2Page', () => {
   it('desktop: cards have no "Move to…" (drag and the keyboard pick-up cover it)', () => {
     renderWithRouter(<Board2Page />);
     expect(screen.queryByRole('button', { name: /^Move .* to…$/ })).toBeNull();
+  });
+
+  describe('named lanes inside a column', () => {
+    const cell = (key: string) => within(screen.getByTestId(`board2-cell-${key}`));
+    const press = (el: HTMLElement, ...keys: string[]) =>
+      keys.forEach((key) => fireEvent.keyDown(el, { key }));
+    beforeEach(() => {
+      h.lanes = {
+        IN_PROGRESS: [
+          { key: 'build', label: 'Build', wipLimit: null },
+          { key: 'support', label: 'Support', wipLimit: 1 },
+        ],
+      };
+      seed([
+        t({ id: 'Brief' }),
+        t({ id: 'Story', status: 'IN_PROGRESS' }),
+        t({ id: 'Orphan', status: 'IN_PROGRESS', boardLane: 'deleted' }),
+        t({ id: 'Bug 1', status: 'IN_PROGRESS', boardLane: 'support' }),
+        t({ id: 'Bug 2', status: 'IN_PROGRESS', boardLane: 'support' }),
+      ]);
+    });
+
+    it('draws each lane as its own track; an unset or deleted lane falls to the first', () => {
+      renderWithRouter(<Board2Page />);
+      expect(cell('IN_PROGRESS#build').getByText('Story')).toBeTruthy();
+      expect(cell('IN_PROGRESS#build').getByText('Orphan')).toBeTruthy();
+      expect(cell('IN_PROGRESS#support').getByText('Bug 1')).toBeTruthy();
+      expect(screen.queryByTestId('board2-cell-IN_PROGRESS')).toBeNull();
+      expect(screen.getByRole('list', { name: 'In Progress · Support in Discovery' })).toBeTruthy();
+    });
+
+    it('a lane has its own count and limit, beside the column total', () => {
+      renderWithRouter(<Board2Page />);
+      const support = screen.getByTestId('board2-lanehead-IN_PROGRESS#support');
+      expect(support.dataset['wip']).toBe('over');
+      expect(support.textContent).toContain('▲ WIP 2/1');
+      expect(support.textContent).toContain('over limit');
+      expect(screen.getByTestId('board2-lanehead-IN_PROGRESS#build').textContent).not.toMatch(
+        /WIP/,
+      );
+      expect(screen.getByTestId('board2-colhead-IN_PROGRESS').textContent).toContain('WIP 4/1');
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'WIP limits' }));
+      expect(support.textContent).not.toContain('WIP');
+    });
+
+    it('a drag to another lane writes the lane, keeps the status and asks nothing', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.dragStart(screen.getByRole('button', { name: /^Story/ }));
+      fireEvent.drop(screen.getByTestId('board2-cell-IN_PROGRESS#support'));
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Story',
+        status: 'IN_PROGRESS',
+        boardLane: 'support',
+      });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('a drop back on its own lane writes nothing, even when that lane is the fallback', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.dragStart(screen.getByRole('button', { name: /^Orphan/ }));
+      fireEvent.drop(screen.getByTestId('board2-cell-IN_PROGRESS#build'));
+      expect(h.move).not.toHaveBeenCalled();
+    });
+
+    it('the keyboard pick-up steps through lanes and names them', () => {
+      renderWithRouter(<Board2Page />);
+      const bug = screen.getByRole('button', { name: /^Bug 1/ });
+      press(bug, ' ', 'ArrowLeft');
+      expect(screen.getByRole('status').textContent).toContain('Over In Progress · Build');
+      press(bug, ' ');
+      expect(h.move).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'IN_PROGRESS', boardLane: 'build' }),
+      );
+      expect(screen.getByRole('status').textContent).toContain(
+        'Moved Bug 1 to In Progress · Build',
+      );
+      // Out of the column: the lane is cleared, because it belongs to the column.
+      press(bug, ' ', 'ArrowRight', ' ');
+      expect(h.move).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'REVIEW', boardLane: '' }),
+      );
+    });
+
+    it('a new card is filed in the first lane by name', () => {
+      h.lanes = { NOT_STARTED: [{ key: 'ready', label: 'Ready', wipLimit: null }] };
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+      fireEvent.change(screen.getByLabelText('New card name'), { target: { value: 'New' } });
+      fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
+      expect(h.create.mock.calls[0][0]).toMatchObject({ name: 'New', board_lane: 'ready' });
+    });
+
+    it('arrows move focus from lane to lane', () => {
+      renderWithRouter(<Board2Page />);
+      const story = screen.getByRole('button', { name: /^Story/ });
+      story.focus();
+      press(story, 'ArrowRight');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Bug 1/ }));
+    });
+
+    it('a move into the column from outside still confirms on the column limit', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.dragStart(screen.getByRole('button', { name: /^Brief/ }));
+      fireEvent.drop(screen.getByTestId('board2-cell-IN_PROGRESS#build'));
+      expect(h.move).not.toHaveBeenCalled();
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+    });
+
+    it('phone: the column lists its lanes, a card names its own, and Move to… offers the rest', () => {
+      h.desktop = false;
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('tab', { name: /In Progress/ }));
+      const lanes = screen.getByRole('list', { name: 'Lanes in this column' });
+      expect(within(lanes).getAllByRole('listitem')).toHaveLength(2);
+      expect(lanes.textContent).toContain('▲ WIP 2/1');
+      expect(screen.getAllByText('Lane: In Progress · Support')).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Move Bug 1 to…' }));
+      const list = screen.getByRole('list', { name: 'Move Bug 1 to' });
+      expect(
+        within(list)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['To Do', 'In Progress · Build', 'Review', 'Done']);
+      fireEvent.click(within(list).getByRole('button', { name: 'In Progress · Build' }));
+      expect(h.move).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'IN_PROGRESS', boardLane: 'build' }),
+      );
+    });
   });
 
   describe('phone options sheet', () => {

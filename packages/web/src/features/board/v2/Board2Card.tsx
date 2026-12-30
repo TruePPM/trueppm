@@ -3,7 +3,7 @@ import { Avatar, UnassignedAvatar } from '@/components/page2/Avatar';
 import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
-import type { Task, TaskStatus } from '@/types';
+import type { Task } from '@/types';
 import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
 import { useIsCardPendingSync } from '../offline/boardOutboxStore';
 import { Board2CardDetails, Board2CardOwners } from './Board2CardDetails';
@@ -28,10 +28,13 @@ export interface Board2CardProps {
   /**
    * Touch move: when set, the card carries a "Move to…" disclosure listing these
    * destinations (the phone layout has no drag and no hardware keyboard). Absent on
-   * desktop, where drag and the Space-arrow pick-up already cover moving.
+   * desktop, where drag and the Space-arrow pick-up already cover moving. `key` is a board
+   * track: a status, or one named lane of it. The card's own place is not listed.
    */
-  moveTargets?: { status: TaskStatus; label: string }[];
-  onMoveTo?: (task: Task, status: TaskStatus) => void;
+  moveTargets?: { key: string; label: string }[];
+  onMoveTo?: (task: Task, trackKey: string) => void;
+  /** Phone only, on a column split into lanes: the lane this card is in. */
+  laneLabel?: string;
   /** Absent when the viewer may not delete this card. */
   onDelete?: (task: Task) => void;
 }
@@ -55,12 +58,13 @@ export function Board2Card({
   onOpen,
   moveTargets,
   onMoveTo,
+  laneLabel,
   onDelete,
 }: Board2CardProps) {
   const chips = cardChips(task);
   const [moveOpen, setMoveOpen] = useState(false);
   const moveId = useId();
-  const destinations = (moveTargets ?? []).filter((t) => t.status !== task.status);
+  const destinations = moveTargets ?? [];
   const detailsId = useId();
   const waitingToSync = useIsCardPendingSync(task.id);
   const pending = task.sprintPending === true;
@@ -131,6 +135,7 @@ export function Board2Card({
           className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11"
         />
       )}
+      {laneLabel && <p className="m-0 mt-1 px-1 text-xs text-p1-text-2">Lane: {laneLabel}</p>}
       {onMoveTo && destinations.length > 0 && (
         <div className="mt-1">
           <button
@@ -150,12 +155,12 @@ export function Board2Card({
               className="m-0 mt-1 flex flex-col gap-1 p-0"
             >
               {destinations.map((d) => (
-                <li key={d.status} className="list-none">
+                <li key={d.key} className="list-none">
                   <button
                     type="button"
                     onClick={() => {
                       setMoveOpen(false);
-                      onMoveTo(task, d.status);
+                      onMoveTo(task, d.key);
                     }}
                     className={`h-11 w-full rounded-md border border-p1-hairline bg-p1-surface-2 px-3 text-left text-sm text-p1-text-1 ${FOCUS_RING}`}
                   >

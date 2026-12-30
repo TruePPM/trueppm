@@ -1,0 +1,1 @@
+The redesigned Board draws the named lanes a project sets up inside a status column (#4758). Each lane has its own cards, count and WIP limit beside the column's total, and a card moves between lanes by drag, from the keyboard, or with **Move to…** on a phone.

@@ -307,6 +307,10 @@ The redesigned Board page is rebuilt so the work is on screen first:
   that phase. The **+** in the toolbar will ask which **Phase**, with **No phase** as the
   default, and lists phases that have no cards yet. On a phone, **Add card** in the **⋯** sheet
   asks the same question.
+- **Named lanes** will split a status column into side-by-side lanes under one column heading,
+  each with its own name, card count and WIP limit. A lane over its limit shows
+  "▲ WIP 3/2". A lane is never drawn narrower than a column may be: a board with more lanes
+  than fit scrolls sideways. See [Named lanes inside a column](#named-lanes-inside-a-column).
 - **Columns & WIP limits…** will open the column settings: each column's name, color, WIP limit
   and whether it shows. Schedulers and above can change them for everyone; other roles can read
   them. The same panel will turn custom fields on cards off for you alone.
@@ -324,7 +328,8 @@ The redesigned Board page is rebuilt so the work is on screen first:
   joins it. A move into a column that
   is already at its WIP limit asks first, with **Keep it here** as the default.
 - **Moving a card by touch on a phone.** Every card on the phone layout has a
-  **Move to…** button, 44 pixels tall, that lists the other columns. Choosing one
+  **Move to…** button, 44 pixels tall, that lists the other columns, and each lane of a
+  column split into [named lanes](#named-lanes-inside-a-column). Choosing one
   makes the same write as a drag. A move made while offline is queued and syncs when
   you reconnect. Viewers do not see the button.
 - **Filter** will be the same control on the Grid and on this board, and will follow you
@@ -586,6 +591,23 @@ Practical notes:
 - **Collapsing a column** folds all of its lanes into one stub, and the stub's WIP
   band reads against the *column* limit, not any one lane's.
 - **On a phone** the board still pages by status — lanes are a desktop grid feature.
+
+:::note[Ships in 0.5]
+On [the redesigned board](#the-redesigned-board), lanes will follow the same rules, with
+these differences:
+
+- The column keeps its own heading, card count and WIP limit above its lanes. Each lane shows
+  its own count and limit below that.
+- You will move a card between lanes by dragging it, or from the keyboard: Space picks it up,
+  the arrow keys step through every column and lane, and Space drops it.
+- Moving a card between two lanes of one column asks for no confirmation. Only the column's
+  own WIP limit does, when a card comes in from another column. A lane's limit is a flag.
+- On a phone, the status you are viewing will list its lanes with their counts and limits, each
+  card will say which lane it is in, and **Move to…** will offer every lane.
+- Only **Done** collapses, and its lanes fold with it. With seven or more columns and lanes in
+  total, Done will start collapsed.
+- **Export PDF** and **Print board** will group cards by status, without the lanes.
+:::
 
 ## WIP overload
 
