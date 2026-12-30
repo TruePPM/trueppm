@@ -77,11 +77,11 @@ export function CostGapLine({
         </Link>
       );
     } else {
-      // Without the preview, /people redirects to the catalog, which has no rate editor.
+      // Outside shell v2, /people redirects to the catalog, which has no rate editor.
       fix = <span>Set them in People in the new layout, or through the API.</span>;
     }
   } else if (reason === 'rates_added_since' || reason === 'no_simulation') {
-    // The shell v2 preview has no Run button on the Schedule; it has a Forecast page.
+    // Shell v2 has no Run button on the Schedule; it has a Forecast page.
     fix = shellV2 ? (
       <Link className={LINK} to={`${base}/forecast`}>
         Run the forecast

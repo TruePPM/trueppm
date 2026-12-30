@@ -73,6 +73,14 @@ const CARD_BASE =
   'flex flex-col gap-2 p-5 rounded-card border bg-neutral-surface-raised min-w-0 overflow-hidden';
 
 /**
+ * The view a forecast link opens. Shell v2 moved the Run action off the
+ * Schedule onto its own Forecast page (#4758).
+ */
+function useForecastView(): 'forecast' | 'schedule' {
+  return useFeatureFlag(SHELL_V2_FLAG) ? 'forecast' : 'schedule';
+}
+
+/**
  * Label + the contextual-help trigger. The card never explains itself inline; the
  * arithmetic behind the gap lives in one place, and this is the way in.
  *
@@ -82,14 +90,6 @@ const CARD_BASE =
  * responsive pair is the rule-161 abbreviation pattern — both spans are always in the
  * DOM, only one is displayed — which is a second reason the text cannot stay exposed.
  */
-/**
- * The view a forecast link opens. The shell v2 preview moved the Run action off the
- * Schedule onto its own Forecast page (#4758).
- */
-function useForecastView(): 'forecast' | 'schedule' {
-  return useFeatureFlag(SHELL_V2_FLAG) ? 'forecast' : 'schedule';
-}
-
 function CardTitle() {
   return (
     <div className="flex items-center gap-1.5 min-w-0">
