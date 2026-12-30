@@ -407,8 +407,9 @@ naming them apart:
   end.
 
 `free_float <= total_float` holds whenever total float is not negative; behind a
-missed deadline, free float is zero. They are equal when the task has no
-live successor, or when every successor that bounds it has no float of its own: in
+missed deadline, free float is zero. With total float zero or more, they are
+equal when the task has no live successor, or when every successor that bounds it
+has no float of its own: in
 an A → B chain where B is critical, A has both at zero, and a critical successor
 that starts days after A leaves A with the same free and total float. They differ
 when a bounding successor has float of its own: the slack is shared with that
