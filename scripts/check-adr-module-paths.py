@@ -15,13 +15,18 @@ Opt-out, for a path that was deliberately removed or is explicitly future: put
 required, and a marker for a path that exists or is no longer named fails.
 
 Existing violations live in ``scripts/adr-module-paths-baseline.txt``. It only
-shrinks: a fixed entry left in it fails, and its size must equal ``BASELINE_SIZE``
-below, so adding one means raising a number a reviewer sees in the diff.
+shrinks: a fixed entry left in it fails, its size must equal ``BASELINE_SIZE``
+below, and an entry absent from the copy at the merge base fails, so a new
+violation cannot take a fixed entry's place. Use the opt-out for a deliberate one.
+The merge base is ``CI_MERGE_REQUEST_DIFF_BASE_SHA`` in CI (fails closed if it
+cannot be read; the job needs ``GIT_DEPTH: 0``), else
+``git merge-base HEAD origin/main``. The comparison is skipped, with a note, when
+neither exists, and passes when the base has no baseline file.
 
 What this cannot see: paths not in backticks (code fences, prose, links), paths
 written with ``...``, ``*``, ``{}`` or ``<>``, bare filenames, dotted module names,
 symbols inside a module that exists, non-Python files, and ADRs whose status is not
-Accepted. It reads the tree only, never the tracker.
+Accepted. It reads the tree and git history, never the tracker.
 
 Usage:  scripts/check-adr-module-paths.py [ROOT] | --self-test
 Exit:   0 clean, 1 violation.
@@ -29,6 +34,7 @@ Exit:   0 clean, 1 violation.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -89,17 +95,50 @@ def scan(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
     return missing, bad
 
 
+def parse(text: str) -> set[tuple[str, ...]]:
+    lines = text.splitlines()
+    return {tuple(ln.split()) for ln in lines if ln.strip() and not ln.startswith("#")}
+
+
+def _git(root: Path, *args: str) -> tuple[int, str]:
+    run = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True
+    )
+    return run.returncode, run.stdout
+
+
+def base_baseline(root: Path) -> tuple[set[tuple[str, ...]] | None, list[str]]:
+    """The baseline at the merge base, or None when there is nothing to compare."""
+    ref = os.environ.get("CI_MERGE_REQUEST_DIFF_BASE_SHA")
+    if not ref:
+        rc, out = _git(root, "merge-base", "HEAD", "origin/main")
+        if rc != 0:
+            print(
+                "check-adr-module-paths: note  no merge base; new entries not checked"
+            )
+            return None, []
+        ref = out.strip()
+    if _git(root, "cat-file", "-e", f"{ref}^{{commit}}")[0] != 0:
+        return None, [
+            f"cannot read merge base {ref} (shallow clone? needs GIT_DEPTH: 0)"
+        ]
+    rc, text = _git(root, "show", f"{ref}:{BASELINE}")
+    return (parse(text) if rc == 0 else None), []
+
+
 def check(root: Path, size: int) -> list[str]:
     missing, errors = scan(root)
     baseline_file = root / BASELINE
-    lines = (
-        baseline_file.read_text(encoding="utf-8").splitlines()
-        if baseline_file.is_file()
-        else []
+    baseline = parse(
+        baseline_file.read_text(encoding="utf-8") if baseline_file.is_file() else ""
     )
-    baseline = {
-        tuple(ln.split()) for ln in lines if ln.strip() and not ln.startswith("#")
-    }
+    base, base_errors = base_baseline(root)
+    errors += base_errors
+    if base is not None:
+        for entry in sorted(baseline - base):
+            errors.append(
+                f"{BASELINE}: new entry not at the merge base: {' '.join(entry)}"
+            )
     for adr, path in sorted(missing - baseline):
         errors.append(f"{adr}: names `{path}`, which does not exist")
     for entry in sorted(baseline - missing):
@@ -114,6 +153,16 @@ def check(root: Path, size: int) -> list[str]:
 
 def self_test() -> int:
     failures = 0
+    # A git hook or an MR pipeline would otherwise point the fixtures at this repo.
+    for var in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_PREFIX",
+        "GIT_COMMON_DIR",
+        "CI_MERGE_REQUEST_DIFF_BASE_SHA",
+    ):
+        os.environ.pop(var, None)
     with tempfile.TemporaryDirectory() as tmp:
 
         def case(
@@ -165,6 +214,27 @@ def self_test() -> int:
         case(
             "baseline-fixed-entry", "", "remove the fixed entry", baseline=entry, size=1
         )
+        # Swapping a fixed entry for a new violation keeps the size the same.
+        root = Path(tmp) / "swapped-entry"
+        (root / "docs/adr").mkdir(parents=True)
+        (root / "scripts").mkdir()
+        (root / "docs/adr/0001-x.md").write_text("## Status\nAccepted\n\n" + gone)
+        (root / BASELINE).write_text("0001-x.md apps/fixed/services.py\n")
+        _git(root, "init", "-q")
+        _git(root, "add", "-A")
+        ident = ("-c", "user.name=t", "-c", "user.email=t@t.invalid")
+        _git(root, *ident, "commit", "-qm", "base", "--no-gpg-sign")
+        _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        (root / BASELINE).write_text(entry)
+        errors = check(root, 1)
+        ok = any("new entry not at the merge base" in e for e in errors)
+        print(f"SELF-TEST {'OK' if ok else 'FAILED'}: swapped-entry")
+        failures += not ok
+        os.environ["CI_MERGE_REQUEST_DIFF_BASE_SHA"] = "0" * 40
+        ok = any("cannot read merge base" in e for e in check(root, 1))
+        del os.environ["CI_MERGE_REQUEST_DIFF_BASE_SHA"]
+        print(f"SELF-TEST {'OK' if ok else 'FAILED'}: unreadable-base")
+        failures += not ok
         # The command line itself must exit non-zero, not only check().
         root = Path(tmp) / "missing-app-path"
         rc = subprocess.run(

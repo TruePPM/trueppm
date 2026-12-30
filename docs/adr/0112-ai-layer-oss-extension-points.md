@@ -300,8 +300,8 @@ description of the tree.
 It takes no `actor`.
 
 **Not built.** `apps/provenance/`, `AnswerStamp` as a dataclass, the `actor` field, the
-`signed_answer_emitted` signal, and recording the stamp on the agent audit record. No
-release is committed to them here.
+`signed_answer_emitted` signal, and recording the stamp on the agent audit record. The
+unbuilt work is owned by #1065 (signed / reproducible answer stamp, milestone 0.9).
 
 **Stamped endpoints** (every caller of the helper; `test_answer_stamp_call_sites.py`
 classifies each one):
@@ -361,7 +361,7 @@ The agent-write half of the provenance check is unaffected.
 - AI-native teams get trust, safety, a readable agent-action audit, local-model support, and reproducible answers entirely within OSS — the adoption surface is complete.
 - Enterprise builds its audit trail (#146), approval workflows (#147), agent-role policy (#148), memory calibration (#149), and compliance export (#152) against two documented hooks, with zero OSS-internal coupling.
 - Every downstream AI issue (#1058–#1062) designs against a fixed actor + stamp contract instead of inventing its own surface — no per-feature boundary negotiation.
-- Provenance is enforced in one place (`stamp_answer`), so the MCP surface (0.6) and the REST surface stamp identically — every fact a client shows remains a first-class, reproducible API fact (the API-first standing contract).
+- (**Not yet true for every computed answer**: see the 2026-12-30 amendment; #1065.) Provenance is enforced in one place (`stamp_answer`), so the MCP surface (0.6) and the REST surface stamp identically — every fact a client shows remains a first-class, reproducible API fact (the API-first standing contract).
 
 **Harder:**
 - Two new public cross-repo contracts must be kept stable. `Actor`, `AgentActionEvent`, the token scope claim, `AnswerStamp`, and the canonicalization rules are now versioned API surface — additive changes are fine, renames/removals/semantic changes are major breaks for Enterprise.
@@ -404,7 +404,7 @@ The `ai-review` skill is the design-time gate for any work touching an AI surfac
 1. **Broker-down behaviour:** The audit hook (`agent_action_recorded`) is dispatched inside the same `transaction.on_commit()` as the underlying write, so it fires exactly when the write durably commits — no separate broker dispatch, no durability gap, for the OSS path. Where an Enterprise receiver does async work (e.g. notarizing into an immutable store), that receiver is responsible for using the transactional-outbox pattern on its own side; OSS makes no synchronous broker call. `signed_answer_emitted` fires synchronously during response assembly (a pure read). **No new OSS async dispatch is introduced by this ADR.**
 2. **Drain task:** None new in OSS. The OSS hooks are synchronous signal dispatch on commit. Any Enterprise receiver that enqueues work owns its own drain per ADR-0037.
 3. **Orphan window:** N/A for OSS — the audit row and signal are written/dispatched inside the committing transaction's `on_commit`, not as an outbox row, so there is no in-flight-commit race to filter against.
-4. **Service layer:** New OSS functions — `record_agent_action(actor, action, ...)` in `apps/agents/services.py` (allocates the per-instance `sequence`, computes `record_hash` over the predecessor's hash, writes the append-only `AgentAction` row, and dispatches `agent_action_recorded` on commit) and `stamp_answer(payload, *, engine_inputs, actor=None)` in `apps/provenance/services.py` (canonicalizes, hashes, stamps, dispatches `signed_answer_emitted`). All computed endpoints and the MCP wrapper go through `stamp_answer`; all agent writes go through `record_agent_action`.
+4. **Service layer:** New OSS functions — `record_agent_action(actor, action, ...)` in `apps/agents/services.py` (allocates the per-instance `sequence`, computes `record_hash` over the predecessor's hash, writes the append-only `AgentAction` row, and dispatches `agent_action_recorded` on commit) and `stamp_answer(payload, *, engine_inputs, actor=None)` in `apps/provenance/services.py` (canonicalizes, hashes, stamps, dispatches `signed_answer_emitted`). All computed endpoints and the MCP wrapper go through `stamp_answer` (**not so today**: see the 2026-12-30 amendment; #1065); all agent writes go through `record_agent_action`.
 5. **API response on best-effort dispatch:** Synchronous. The team-readable log read is a `200`. Computed responses return their payload with the `_provenance` envelope inline at `200`. Agent writes return their normal status (and, where the underlying write is itself async — e.g. CPM recalc via `enqueue_recalculate` — the existing `202 {"queued": true}` contract is unchanged; the audit event fires on that write's commit).
 6. **Outbox cleanup:** N/A for OSS. `AgentAction` rows are **permanent team-readable audit** (like `SprintTaskOutcome`, ADR-0176) — not outbox rows, never purged; purging one would also break the hash chain (RC1), which `audit_verify` would then correctly report as a break. Provenance stamps are returned in-response and not stored by OSS at all (Enterprise's archive owns its own retention, #152).
 7. **Idempotency:** The audit write is keyed to the underlying operation's transaction — it commits exactly once with the operation (it is part of the same atomic block + `on_commit`), so it cannot double-write. `stamp_answer` is a pure function of `(engine_version, canonical_input)` — re-stamping identical inputs yields the identical `input_hash`, so it is idempotent by construction.

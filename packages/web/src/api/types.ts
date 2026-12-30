@@ -1872,10 +1872,10 @@ export interface StatusUpdateRisk {
   owner: string | null
 }
 
-/** The server-frozen snapshot (`status_update_services.build_snapshot`). Never recomputed. */
 /** Unit a stored slip figure is in (#5626). Phase slip is always working days. */
 export type StatusSlipUnit = 'working_days' | 'calendar_days'
 
+/** The server-frozen snapshot (`status_update_services.build_snapshot`). Never recomputed. */
 export interface StatusUpdateSnapshot {
   /** Present and true when the reader may not see this snapshot's program decisions. */
   decisions_withheld?: boolean

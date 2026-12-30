@@ -74,6 +74,9 @@ response. **`stamp_answer` and `apps/provenance/` do not exist** (#2642, open,
 deferred a uniform envelope so it would "land once, consistently, not be introduced
 piecemeal". Options:
 
+*Note (2026-12-30):* this section records the state on the decision date. What of ADR-0112 §2
+exists now is in its 2026-12-30 amendment, and the unbuilt work is owned by #1065, not #2642.
+
 <!-- adr-path-ok: apps/provenance/services.py the rejected option A, not built (#2642) -->
 
 - **A. Build `stamp_answer` here** (ADR-0112 §2: `apps/provenance/services.py`,

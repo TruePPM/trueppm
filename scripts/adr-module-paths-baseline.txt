@@ -1,4 +1,4 @@
-# Accepted ADRs naming a module that does not exist (scripts/check-adr-module-paths.py). Shrink only.
+# Accepted ADRs naming a module that does not exist (scripts/check-adr-module-paths.py). Shrink only: no entry absent at the merge base.
 0027-incremental-cpm-recompute.md packages/scheduler/tests/test_benchmarks.py
 0049-external-integration-extension-points.md apps/integrations/tests/test_registry.py
 0055-cycle-detection-on-dep-create.md packages/api/tests/projects/test_dependencies.py

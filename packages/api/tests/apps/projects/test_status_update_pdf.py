@@ -9,6 +9,7 @@ the same 404 (no enumeration oracle). Revoked tokens are covered in
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import zlib
@@ -676,3 +677,53 @@ def test_slip_is_labeled_in_the_unit_the_update_froze() -> None:
     assert status_update_pdf._fmt_variance(1, "working_days") == "+1 working day"
     assert status_update_pdf._fmt_variance(3, "calendar_days") == "+3 calendar days"
     assert status_update_services.snapshot_slip_unit({}) == "calendar_days"
+
+
+def _slip_facts(**snapshot: Any) -> status_update_pdf.PdfFacts:
+    """A small fixed page with one milestone and a headline slip."""
+    return status_update_pdf.PdfFacts(
+        project_name="Riverside",
+        project_code="RIV",
+        seq=1,
+        rag="amber",
+        narrative="Vendor slipped.",
+        posted_at="2026-11-25T12:00:00+00:00",
+        author="Pat",
+        computed_health="at_risk",
+        snapshot={
+            "as_of": "2026-11-25T12:00:00+00:00",
+            "forecast": {"baseline_finish_variance_days": {"value": 3}},
+            "milestones": [{"name": "Handover", "variance_days": 3}],
+            **snapshot,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "unit", "other"),
+    [
+        ({}, b"calendar", b"working"),
+        ({"slip_unit": "working_days"}, b"working", b"calendar"),
+    ],
+    ids=["no-slip-unit", "working-days"],
+)
+def test_page_labels_both_slips_in_the_frozen_unit(
+    snapshot: dict[str, Any], unit: bytes, other: bytes
+) -> None:
+    """The milestone column head and the headline both read the snapshot's unit (#5626)."""
+    text = _text(status_update_pdf.render_pdf(_slip_facts(**snapshot), "letter"))
+    assert b"(Slip, " + unit + b" days)" in text
+    assert b"+3 " + unit + b" days" in text
+    assert other + b" day" not in text
+
+
+def test_a_changed_drawing_needs_a_new_layout_version() -> None:
+    """Cached PDFs are keyed on ``LAYOUT_VERSION``, not on the drawing code.
+
+    If this fails, the same stored facts now draw differently: bump ``LAYOUT_VERSION``
+    and record the new digest under it. Never re-record a digest under the old number,
+    or the old file is served for up to ``CACHE_SECONDS`` after deploy.
+    """
+    drawn = _text(status_update_pdf.render_pdf(_slip_facts(), "letter"))
+    digests = {3: "95cbc64b60deb5c876b2ae2eb37df7b4069416ffc5c1b42bf7b5f6ce899a2586"}
+    assert hashlib.sha256(drawn).hexdigest() == digests.get(status_update_pdf.LAYOUT_VERSION)

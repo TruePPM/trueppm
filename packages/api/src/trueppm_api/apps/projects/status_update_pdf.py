@@ -75,7 +75,7 @@ LIST_ROWS: tuple[tuple[int, int, int, int], ...] = (
 #: longest body on Letter, so each is held to two and ellipsized past that.
 MAX_FOOTER_PARAGRAPH_LINES = 2
 #: Bump when the drawing changes, so cached files from the old layout are not served.
-LAYOUT_VERSION = 2
+LAYOUT_VERSION = 3
 #: Points; keeps a one-day phase visible on a long plan.
 MIN_BAR_WIDTH = 3.0
 CACHE_SECONDS = 7 * 24 * 3600
