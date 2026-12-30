@@ -53,11 +53,21 @@ describe('ScheduleExportDialog — configuring', () => {
     );
   });
 
-  it('offers Layout A enabled and Layout B disabled (until #1439)', () => {
+  it('says why Layout B is disabled under the steering snapshot', () => {
+    const props = makeProps();
+    render(
+      <ScheduleExportDialog {...props} options={{ ...props.options, preset: 'steering' }} />,
+    );
+    const report = screen.getByRole('radio', { name: 'B — Report' });
+    expect(report).toBeDisabled();
+    expect(report).toHaveAccessibleDescription(/one-page chart, so it uses Layout A/);
+  });
+
+  it('offers both Layout A and Layout B', () => {
     render(<ScheduleExportDialog {...makeProps()} />);
     const group = screen.getByRole('radiogroup', { name: 'Layout' });
     expect(within(group).getByRole('radio', { name: 'A — One-page Gantt' })).toBeChecked();
-    expect(within(group).getByRole('radio', { name: 'B — Report' })).toBeDisabled();
+    expect(within(group).getByRole('radio', { name: 'B — Report' })).toBeEnabled();
   });
 
   it('reflects Paper as a segmented radiogroup and commits a change', () => {
@@ -247,6 +257,17 @@ describe('ScheduleExportDialog — error', () => {
     expect(screen.getByText('code: RASTER_TIMEOUT')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ScheduleExportDialog — copy error code (#79)', () => {
+  it('copies the machine code to the clipboard', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    render(<ScheduleExportDialog {...makeProps({ phase: 'error', error: 'RASTER_TIMEOUT' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy error code' }));
+    expect(writeText).toHaveBeenCalledWith('RASTER_TIMEOUT');
+    vi.unstubAllGlobals();
   });
 });
 

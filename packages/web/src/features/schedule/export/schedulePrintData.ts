@@ -64,6 +64,11 @@ export interface SchedulePrintRow {
   totalFloat: number | null;
   riskBand: SchedulePrintRiskBand;
   isMilestone: boolean;
+  /**
+   * The source payload carries no progress or completion (the program schedule,
+   * issue 1292), so the row must never be called overdue or behind.
+   */
+  progressUnknown?: boolean;
   /** A milestone sits at the END of its day (#4079); optional — absent reads as the start. */
   milestoneAtDayEnd?: boolean;
   /** Met/pending for milestone rows; null for non-milestones. */
@@ -135,6 +140,17 @@ export interface SchedulePrintCpTask {
   start: string | null;
   finish: string | null;
   totalFloat: number | null;
+  owner: string | null;
+  /**
+   * WBS codes (or names, where a row has none) of this row's predecessors that
+   * are themselves on the critical path — a read of the link list, not a
+   * driving-path calculation.
+   */
+  criticalPredecessors: string[];
+  /** Ids of those same predecessors — the driving-chain strip draws only real links. */
+  criticalPredecessorIds?: string[];
+  /** A summary row; the Layout B register lists activities only. */
+  isPhase?: boolean;
 }
 
 export interface SchedulePrintMasthead {
@@ -202,6 +218,10 @@ export interface SchedulePrintData {
   unscheduled: SchedulePrintUnscheduled;
   masthead: SchedulePrintMasthead;
   footer: SchedulePrintFooter;
+  /** Whole-project counts, unaffected by the window and critical-only filters. */
+  totals: { activities: number; milestones: number };
+  /** Set only for the program export (issue 1292), which prints its own KPI cells. */
+  program?: { kpiCells: SchedulePrintKpi[] };
 }
 
 /** Visual indent levels before the WBS indent flattens (full path is retained). */
@@ -316,7 +336,7 @@ function riskBandFor(task: Task): SchedulePrintRiskBand {
  * without a data-date line never marks anything overdue.
  */
 export function isRowOverdue(row: SchedulePrintRow, dataDate: string | null | undefined): boolean {
-  if (!dataDate) return false;
+  if (!dataDate || row.progressUnknown) return false;
   const dd = dataDate.slice(0, 10);
   if (row.isMilestone) {
     const on = (row.finish ?? row.start)?.slice(0, 10);
@@ -593,7 +613,15 @@ function buildKpis(
  * issues 1437/1440 refinement; the data contract (the ordered list with dates + float)
  * is stable regardless.
  */
-function buildCpChain(rows: SchedulePrintRow[]): SchedulePrintCpTask[] {
+function buildCpChain(rows: SchedulePrintRow[], links: TaskLink[]): SchedulePrintCpTask[] {
+  const critical = new Map(rows.filter((r) => r.isCritical).map((r) => [r.id, r]));
+  const predecessorsOf = (id: string): SchedulePrintRow[] =>
+    links
+      .filter((l) => l.targetId === id)
+      .flatMap((l) => {
+        const from = critical.get(l.sourceId);
+        return from ? [from] : [];
+      });
   return rows
     .filter((r) => r.isCritical)
     .slice()
@@ -614,6 +642,10 @@ function buildCpChain(rows: SchedulePrintRow[]): SchedulePrintCpTask[] {
       start: r.start,
       finish: r.finish,
       totalFloat: r.totalFloat,
+      owner: r.owner,
+      criticalPredecessors: predecessorsOf(r.id).map((p) => p.wbsCode || p.name),
+      criticalPredecessorIds: predecessorsOf(r.id).map((p) => p.id),
+      isPhase: r.kind === 'phase',
     }));
 }
 
@@ -739,7 +771,7 @@ export function buildSchedulePrintData(args: BuildSchedulePrintArgs): SchedulePr
   // ("Non-critical tasks" off) or clipped to a viewport window (issue 1438). Only
   // the charted rows below honor the options.
   const kpis = buildKpis(allRows, args.forecast);
-  const cpChain = buildCpChain(allRows);
+  const cpChain = buildCpChain(allRows, args.links);
 
   // Planned-but-unscheduled work (#1799): the rows the chart can't place. Carve
   // them out of the charted rows so they surface ONCE in the dedicated section
@@ -784,6 +816,10 @@ export function buildSchedulePrintData(args: BuildSchedulePrintArgs): SchedulePr
     }));
 
   return {
+    totals: {
+      activities: allRows.filter((r) => r.kind !== 'phase').length,
+      milestones: allRows.filter((r) => r.isMilestone).length,
+    },
     rows,
     links,
     kpis,
@@ -801,7 +837,8 @@ export function buildSchedulePrintData(args: BuildSchedulePrintArgs): SchedulePr
     footer: {
       generatedAtLabel: args.generatedAtLabel,
       userName: args.userName,
-      signOff: 'Critical path computed by the CPM engine · highlighted tasks have no float or miss a deadline.',
+      signOff:
+        'Critical path computed by the CPM engine · highlighted tasks have no float or miss a deadline.',
       contentSha: args.contentSha ?? scheduleContentSha(rows, links, kpis),
     },
   };

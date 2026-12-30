@@ -286,7 +286,16 @@ function readVFlowGeometry(node: HTMLElement, imageHeightPx: number): VerticalFl
  */
 function paginateVerticalReport(
   pdf: {
-    addImage: (data: string, fmt: string, x: number, y: number, w: number, h: number) => void;
+    addImage: (
+      data: string,
+      fmt: string,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      alias?: string,
+      compression?: 'FAST',
+    ) => void;
     addPage: () => void;
     output: (type: string) => unknown;
     save: (name: string) => void;
@@ -514,7 +523,16 @@ function finalizePdf(
  * real `jsPDF` type because the library is dynamically imported at call time.
  */
 interface PdfWriter {
-  addImage: (data: string, fmt: string, x: number, y: number, w: number, h: number) => void;
+  addImage: (
+    data: string,
+    fmt: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    alias?: string,
+    compression?: 'FAST',
+  ) => void;
   addPage: () => void;
   output: (type: string) => unknown;
   save: (name: string) => void;
@@ -661,6 +679,42 @@ function paginateWeekBands(ctx: PaginationContext, node: HTMLElement): ExportRes
 }
 
 /**
+ * Layout B (issue 1439): the surface is already cut into fixed page-sized sheets,
+ * each carrying its own running header and "Page X of N" footer, so every sheet
+ * is rasterized on its own and placed on one page. Returns null for Layout A.
+ */
+async function paginateReportSheets(
+  ctx: Omit<PaginationContext, 'img' | 'dataUrl' | 'textRuns'>,
+  sheets: readonly HTMLElement[],
+  toPng: (el: HTMLElement, options: { pixelRatio: number }) => Promise<string>,
+): Promise<ExportResult> {
+  const { pdf, pageW, pageH, signal, onProgress } = ctx;
+  const total = sheets.length;
+  for (const [index, sheet] of sheets.entries()) {
+    if (signal?.aborted) return canceledResult(ctx.fileName, ctx.paper, ctx.destination);
+    const dataUrl = await toPng(sheet, { pixelRatio: PIXEL_RATIO });
+    const img = await loadImage(dataUrl);
+    if (signal?.aborted) return canceledResult(ctx.fileName, ctx.paper, ctx.destination);
+    const scale = Math.min(pageW / img.width, pageH / img.height);
+    if (index > 0) pdf.addPage();
+    // FAST = deflate the raster. Unset, jsPDF stores it raw: about 10 MB a page.
+    pdf.addImage(dataUrl, 'PNG', 0, 0, img.width * scale, img.height * scale, undefined, 'FAST');
+    stampTextLayerForPage(pdf, collectPrintTextRuns(sheet), PIXEL_RATIO, {
+      srcX: 0,
+      srcY: 0,
+      srcW: img.width,
+      srcH: img.height,
+      destX: 0,
+      destY: 0,
+      scale,
+    });
+    onProgress?.({ phase: 'paginate', done: index + 1, total });
+  }
+  onProgress?.({ phase: 'finalize', done: total, total });
+  return finishedResult({ ...ctx, img: new Image(), dataUrl: '', textRuns: [] }, total);
+}
+
+/**
  * Plain bitmap banding — the fallback that always produces a document.
  *
  * One horizontal band is `columnWidth` source px wide, scaled to the page width.
@@ -784,6 +838,26 @@ export async function exportSchedulePdf(
   const { jsPDF } = await import('jspdf');
 
   onProgress?.({ phase: 'rasterize', done: 0, total: 1 });
+  const sheets = Array.from(node.querySelectorAll?.<HTMLElement>('[data-print-report-page]') ?? []);
+  if (sheets.length > 0) {
+    const report = new jsPDF({ orientation: 'landscape', unit: 'pt', format: paper });
+    setPrintDocumentMetadata(report, { title: fileName.replace(/\.pdf$/i, '') });
+    return paginateReportSheets(
+      {
+        pdf: report,
+        pageW: report.internal.pageSize.getWidth(),
+        pageH: report.internal.pageSize.getHeight(),
+        paper,
+        fileName,
+        destination,
+        signal,
+        onProgress,
+        appendix: [],
+      },
+      sheets,
+      toPng,
+    );
+  }
   // pixelRatio 2 keeps row labels and the date scale crisp; backgroundColor is
   // left to the node's own `bg-white` so the rasterizer captures a clean page.
   const dataUrl = await toPng(node, { pixelRatio: PIXEL_RATIO });

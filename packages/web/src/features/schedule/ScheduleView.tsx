@@ -247,6 +247,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { SchedulePrintLayout } from './export/SchedulePrintLayout';
 import { useScheduleExport } from './export/useScheduleExport';
 import { loadSteeringSnapshot } from './export/steeringSnapshot';
+import { loadReportFacts } from './export/reportFacts';
 import { ScheduleExportDialog } from './export/ScheduleExportDialog';
 import { ShareViewDialog } from '@/features/share/ShareViewDialog';
 import {
@@ -3176,6 +3177,8 @@ export function ScheduleView() {
   }, [engine]);
 
   const scheduleExport = useScheduleExport({
+    // The one data-date rule the live Schedule uses (#5212), never the client clock.
+    dataDate: previewDataDate(projectDetail),
     projectName: projectDetail?.name ?? 'Schedule',
     projectKey: projectDetail?.code || null,
     workspaceUrl: typeof window !== 'undefined' ? window.location.origin : null,
@@ -3184,11 +3187,13 @@ export function ScheduleView() {
     links: allLinks,
     sprints,
     forecast: mcResult ?? null,
+    baselineName: activeBaselineName,
     getVisibleWindow,
     visibleWindowAvailable: engine?.scales != null,
     // WYSIWYG: if dependency lines are hidden in-app, open export with arrows off (#2097).
     initialArrows: chartPrefs.dependencyLinesVisible,
     loadSteering: () => loadSteeringSnapshot(seedQueryClient, projectIdUndef ?? ''),
+    loadReportFacts: () => loadReportFacts(projectIdUndef ?? '', mcResult ?? null, allTasks),
   });
   const { openDialog: openExportDialog, canExport: canExportSchedule } = scheduleExport;
 
@@ -6511,6 +6516,8 @@ function ScheduleOverlayLayer({
             includeOwnerColumn={scheduleExport.options.includeOwnerColumn}
             includeCpSummary={scheduleExport.options.includeCpSummary}
             steering={scheduleExport.steering}
+            layoutChoice={scheduleExport.options.layout}
+            reportFacts={scheduleExport.reportFacts}
           />
         </div>
       )}

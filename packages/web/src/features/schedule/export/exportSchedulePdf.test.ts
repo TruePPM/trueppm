@@ -581,9 +581,7 @@ describe('scheduledPdfFileName', () => {
   });
 
   it('trims the leading and trailing separators the collapse leaves behind', () => {
-    expect(scheduledPdfFileName('!Apollo!', '2026-03-04')).toBe(
-      'Apollo_Schedule_2026-03-04.pdf',
-    );
+    expect(scheduledPdfFileName('!Apollo!', '2026-03-04')).toBe('Apollo_Schedule_2026-03-04.pdf');
   });
 });
 
@@ -737,7 +735,6 @@ describe('exportSchedulePdf — band geometry validation (issue 1440)', () => {
     });
     expect(result.pageCount).toBe(3);
   });
-
 });
 
 describe('exportSchedulePdf — banding without a canvas', () => {
@@ -1224,5 +1221,36 @@ describe('exportSchedulePdf — steering appendix (#2417)', () => {
     expect(addPage).toHaveBeenCalledTimes(2);
     expect(addImage).toHaveBeenCalledTimes(3);
     expect(result.pageCount).toBe(3);
+  });
+});
+
+describe('exportSchedulePdf — Layout B sheets (issue 1439)', () => {
+  it('rasterizes each page sheet and places it on its own PDF page', async () => {
+    vi.clearAllMocks();
+    toPng.mockResolvedValue('data:image/png;base64,AAAA');
+    vi.stubGlobal(
+      'Image',
+      class {
+        width = 2112;
+        height = 1632;
+        onload: (() => void) | null = null;
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    const node = document.createElement('div');
+    for (let i = 1; i <= 3; i++) {
+      const sheet = document.createElement('div');
+      sheet.setAttribute('data-print-report-page', String(i));
+      node.appendChild(sheet);
+    }
+    const result = await exportSchedulePdf(node, { fileName: 'r.pdf' });
+    vi.unstubAllGlobals();
+    expect(result.pageCount).toBe(3);
+    expect(toPng).toHaveBeenCalledTimes(3);
+    expect(addImage).toHaveBeenCalledTimes(3);
+    expect(addPage).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledWith('r.pdf');
   });
 });

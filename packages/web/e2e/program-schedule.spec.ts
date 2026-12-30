@@ -618,3 +618,39 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
     await expect(page.getByRole('status').filter({ hasText: /reschedul/i })).toHaveCount(0);
   });
 });
+
+test.describe('Program schedule export (issue 1292)', () => {
+  test('Export / Print opens the dialog and downloads the Layout B report', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
+    await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+
+    await page.getByRole('button', { name: 'Export / Print' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export schedule' });
+    await expect(dialog).toBeVisible();
+    // Nothing in the program payload fills a steering pack or an owner column.
+    await expect(dialog.getByRole('radio', { name: 'Steering snapshot' })).toHaveCount(0);
+    await dialog.getByRole('radio', { name: 'B — Report' }).click();
+
+    const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(
+      /^Helios_Program_Schedule_\d{4}-\d{2}-\d{2}\.pdf$/,
+    );
+    await expect(dialog.getByRole('heading', { name: /PDF ready/ })).toBeVisible({
+      timeout: 20_000,
+    });
+  });
+
+  test('empty state: a program with nothing scheduled offers no export', async ({ page }) => {
+    await setup(page, {
+      status: 200,
+      body: { ...FIXTURE_SCHEDULE, projects: [], tasks: [], links: [], critical_path: [] },
+    });
+    await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+
+    await expect(page.getByText('No program schedule yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export / Print' })).toHaveCount(0);
+  });
+});

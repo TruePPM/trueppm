@@ -413,6 +413,12 @@ describe('useScheduleExport', () => {
     );
   });
 
+  it('prints the project data date it is given, not the client clock', () => {
+    const { result } = renderHook(() => useScheduleExport(makeArgs({ dataDate: '2026-04-01' })));
+    act(() => result.current.openDialog());
+    expect(result.current.printDataDate).toBe('2026-04-01');
+  });
+
   it('records the dialog-open instant as the print data date', () => {
     const { api } = mountExport(makeArgs());
     act(() => api.current.openDialog());
@@ -484,5 +490,14 @@ describe('useScheduleExport — steering snapshot preset (#2417)', () => {
     expect(api.current.phase).toBe('error');
     expect(api.current.error).toBe(code);
     expect(exportMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('useScheduleExport — masthead provenance (#79)', () => {
+  it('names the active baseline on the sheet, and nothing when there is none', () => {
+    const { result } = renderHook(() => useScheduleExport(makeArgs({ baselineName: 'Kickoff' })));
+    expect(result.current.printData.masthead.baselineLabel).toBe('Baseline: Kickoff');
+    const none = renderHook(() => useScheduleExport(makeArgs()));
+    expect(none.result.current.printData.masthead.baselineLabel).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import type { ExportDestination, SchedulePaper } from './exportSchedulePdf';
 
 export type { ExportDestination };
 
-/** Layout choice. `report` (Layout B, the 3-page report) is issue 1439 — disabled. */
+/** Layout choice. `report` is Layout B, the three-section report (issue 1439). */
 export type ExportLayoutChoice = 'gantt' | 'report';
 /** Timeline range: whole schedule, or the currently-scrolled viewport window. */
 export type ExportRangeChoice = 'full' | 'visible';
