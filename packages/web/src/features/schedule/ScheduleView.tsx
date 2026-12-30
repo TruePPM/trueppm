@@ -67,6 +67,15 @@ import { useCadenceRail, useChartHeaderHeight, useMarkerLane } from '@/hooks/use
 import { useRowHeight, useRowMetrics, useComfortableRows } from '@/hooks/useRowHeight';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
+import {
+  LinksStateContext,
+  TASKS_LOADING_REFUSAL,
+  exportBlockFor,
+  chainIf,
+  linksRefusal,
+  resolveLinksState,
+} from './linksState';
+import { ScheduleLoadingNotice } from './ScheduleLoadingNotice';
 import { useCpmLeafSummaryIds } from './useCpmLeafSummaryIds';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
 import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusal';
@@ -1301,9 +1310,7 @@ export function ScheduleView() {
   // optional (rather than nullable) project id — computed once so each call site
   // isn't its own `?? undefined` expression.
   const projectIdUndef = projectId ?? undefined;
-  // First paint from the slim bootstrap (#3382). Every write the Schedule issues names
-  // only projected fields (name, duration, dates, parent_id, sprint, is_milestone), so
-  // its editing stays enabled across the moment the full rows land.
+  // First paint from the slim bootstrap (#3382).
   // `isSlim` is true while those rows are still the projection: the drawer, which
   // seeds a draft from the whole row (notes, estimates, custom fields), and the
   // per-row edit verdicts (`can_edit`, which the projection omits) wait for the full
@@ -1315,7 +1322,10 @@ export function ScheduleView() {
     isLoading,
     error,
     isSlim,
+    linksStatus,
+    retryLinks,
   } = useScheduleTasks(undefined, { bootstrap: true });
+  const { linksState, linksReady } = resolveLinksState(linksStatus);
   const { data: mcResult } = useMonteCarloResult(projectIdUndef);
   const allTasks = useMemo(() => rawTasks ?? [], [rawTasks]);
   const cpmLeafSummaryIds = useCpmLeafSummaryIds(projectIdUndef, allTasks);
@@ -1369,7 +1379,8 @@ export function ScheduleView() {
   const { pinnedTaskId, tap, clearPin, onHover, onOutlineClickCapture } =
     useTapPin(setHoveredTaskId);
   const chainOriginId = hoveredTaskId ?? pinnedTaskId;
-  const hoverChain = useDependencyHover(chainOriginId, allLinks, allTasks);
+  // No chain while the links are unknown: a chain of one would dim every other row.
+  const hoverChain = useDependencyHover(chainIf(linksReady, chainOriginId), allLinks, allTasks);
 
   // Sprint blast-radius hint (#480): read-only, never gates an action.
   const hoverSprintDownstream = useMemo(
@@ -1941,7 +1952,8 @@ export function ScheduleView() {
   // stable (no row re-render on chip prop).
   const focusChainIds = useMemo<Set<string> | undefined>(() => {
     if (hoverChain.hoveredId) return hoverChain.chain as Set<string>;
-    if (!focusModeEnabled || !selectedTaskId) return undefined;
+    // An unknown graph would make a chain of one and dim every other row (#3382).
+    if (!linksReady || !focusModeEnabled || !selectedTaskId) return undefined;
     const chain = new Set<string>([selectedTaskId]);
     const queue = [selectedTaskId];
     while (queue.length > 0) {
@@ -1960,7 +1972,7 @@ export function ScheduleView() {
       }
     }
     return chain;
-  }, [focusModeEnabled, selectedTaskId, hoverChain, succs, preds]);
+  }, [linksReady, focusModeEnabled, selectedTaskId, hoverChain, succs, preds]);
   const depChipsById = chipsById;
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -2130,10 +2142,15 @@ export function ScheduleView() {
 
   const handleAddDependencyRequest = useCallback(
     (taskId: string, direction?: DependencyDirection) => {
+      // The picker excludes existing links and cycles, which it cannot know yet.
+      if (linksState !== 'ready') {
+        useScheduleStore.getState().setScheduleActionToast({ message: linksRefusal(linksState) });
+        return;
+      }
       const task = allTasks.find((t) => t.id === taskId);
       if (task) setDepPickerState({ task, direction });
     },
-    [allTasks],
+    [allTasks, linksState],
   );
 
   // Existing dependencies for the open task — pass to the picker to exclude
@@ -2519,6 +2536,7 @@ export function ScheduleView() {
     engine,
     tasks: allTasks,
     links: allLinks,
+    linksUnknown: !linksReady,
     externalLinks: previewExternalLinks,
     ariaLiveRef,
     keyboardModeRef,
@@ -2643,8 +2661,9 @@ export function ScheduleView() {
   // the gesture does not start, so no change is left waiting for a confirm.
   // Keyboard reschedule and the task drawer still work at every width.
   useEffect(() => {
-    engine?.setBarEditing(breakpoint === 'lg');
-  }, [engine, breakpoint]);
+    // A slim row (#3382) carries no `can_edit`, so no bar moves until the full rows land.
+    engine?.setBarEditing(breakpoint === 'lg' && !isSlim);
+  }, [engine, breakpoint, isSlim]);
 
   // Role gate for milestone insert (#340) — VIEWER cannot author.
   const {
@@ -2824,6 +2843,8 @@ export function ScheduleView() {
     ariaAssertiveRef,
     keyboardModeRef,
     statusDate,
+    linksUnknown: !linksReady,
+    tasksSlim: isSlim,
     calendar: previewCalendar,
     projectStart: projectDetail?.start_date ?? null,
     authoringActive,
@@ -2964,8 +2985,9 @@ export function ScheduleView() {
   // a grab point that did nothing. The engine now declines to arm, which is the
   // "absent, not disabled" rule #2949 settled applied to a canvas gesture.
   useEffect(() => {
-    engine?.setLinkAuthoring(!dependenciesReadOnly);
-  }, [engine, dependenciesReadOnly]);
+    // Nor before the links are known (#3382): a drag would draw over an unknown graph.
+    engine?.setLinkAuthoring(linksReady && !dependenciesReadOnly);
+  }, [engine, linksReady, dependenciesReadOnly]);
 
   const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
 
@@ -3176,9 +3198,12 @@ export function ScheduleView() {
     };
   }, [engine]);
 
+  // The PDF draws links and row fields the first paint does not have (#3382).
+  const exportBlocked = useMemo(() => exportBlockFor(linksState, isSlim), [linksState, isSlim]);
   const scheduleExport = useScheduleExport({
     // The one data-date rule the live Schedule uses (#5212), never the client clock.
     dataDate: previewDataDate(projectDetail),
+    blocked: exportBlocked,
     projectName: projectDetail?.name ?? 'Schedule',
     projectKey: projectDetail?.code || null,
     workspaceUrl: typeof window !== 'undefined' ? window.location.origin : null,
@@ -3209,13 +3234,19 @@ export function ScheduleView() {
       ) {
         return;
       }
-      if (breakpoint === 'sm' || !canExportSchedule) return;
+      if (breakpoint === 'sm') return;
+      if (exportBlocked) {
+        e.preventDefault();
+        setScheduleActionToast({ message: exportBlocked.reason });
+        return;
+      }
+      if (!canExportSchedule) return;
       e.preventDefault();
       openExportDialog();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [breakpoint, canExportSchedule, openExportDialog]);
+  }, [breakpoint, canExportSchedule, exportBlocked, openExportDialog, setScheduleActionToast]);
 
   /**
    * Say what a structural act did — once, to both audiences (#2948).
@@ -4331,6 +4362,10 @@ export function ScheduleView() {
    */
   const handleGroupRows = useCallback(() => {
     if (!projectId) return;
+    if (isSlim) {
+      setScheduleActionToast({ message: TASKS_LOADING_REFUSAL });
+      return;
+    }
     if (readOnly) {
       // The two states web rule 302 keeps apart. An editor who chose Read has a gesture
       // to explain and one key back, so the refusal explains itself; a user with no
@@ -4394,6 +4429,7 @@ export function ScheduleView() {
     recordAct,
     attachTrailOperation,
     setScheduleActionToast,
+    isSlim,
   ]);
 
   /**
@@ -4407,6 +4443,10 @@ export function ScheduleView() {
    */
   const handleUngroupRow = useCallback(() => {
     if (!projectId) return;
+    if (isSlim) {
+      setScheduleActionToast({ message: TASKS_LOADING_REFUSAL });
+      return;
+    }
     if (readOnly) {
       // Same split as `handleGroupRows` (web rule 302).
       if (hasEditRights) {
@@ -4463,6 +4503,7 @@ export function ScheduleView() {
     recordAct,
     attachTrailOperation,
     setScheduleActionToast,
+    isSlim,
   ]);
 
   /**
@@ -4689,11 +4730,15 @@ export function ScheduleView() {
   const { open: openClassify } = classify;
   const handleClassifyRequest = useCallback(
     (taskId: string) => {
+      if (isSlim) {
+        setScheduleActionToast({ message: TASKS_LOADING_REFUSAL });
+        return;
+      }
       const row = document.querySelector<HTMLElement>(`[data-row-id="${taskId}"]`);
       const rect = row?.getBoundingClientRect();
       openClassify(taskId, rect ? { x: rect.left + 24, y: rect.bottom + 4 } : { x: 120, y: 160 });
     },
-    [openClassify],
+    [openClassify, isSlim, setScheduleActionToast],
   );
 
   // ⌘⇧K bulk-edit sheet (#2756 pt.2, ADR-0810) — acts on exactly the rows
@@ -4702,7 +4747,8 @@ export function ScheduleView() {
     projectId,
     focus,
     visibleTasks,
-    readOnly,
+    // The sheet seeds from whole rows, which a slim bootstrap is not (#3382).
+    readOnly: readOnly || isSlim,
     focusRowById: focusRowByIdSoon,
   });
 
@@ -5393,7 +5439,11 @@ export function ScheduleView() {
             setDependencyLinesVisible(!chartPrefs.dependencyLinesVisible)
           }
           exportItems={[
-            { label: 'Export PDF…', onSelect: scheduleExport.openDialog },
+            {
+              label: exportBlocked ? `Export PDF… (${exportBlocked.short})` : 'Export PDF…',
+              onSelect: scheduleExport.openDialog,
+              disabled: !scheduleExport.canExport,
+            },
             ...(canImport
               ? [
                   {
@@ -5427,7 +5477,7 @@ export function ScheduleView() {
           onUndoStructuralAct={undoStructuralAct}
           undoPending={undoStructuralMut.isPending}
           hasEditRights={hasEditRights}
-          canLinkDependencies={!dependenciesReadOnly}
+          canLinkDependencies={linksReady && !dependenciesReadOnly}
           displayOptions={displayOptions}
           onToggleDisplayOption={toggleDisplayOption}
           displayTriggerRef={displayTriggerRef}
@@ -5643,7 +5693,7 @@ export function ScheduleView() {
         projectId={projectId}
         readOnly={readOnly}
         readMode={hasEditRights && authorMode.mode === 'read'}
-        canLinkDependencies={!dependenciesReadOnly}
+        canLinkDependencies={linksReady && !dependenciesReadOnly}
         legendTriggerRef={legendTriggerRef}
         canEditRow={canEditRow}
         outlineRendered={outlineRendered}
@@ -5713,7 +5763,7 @@ export function ScheduleView() {
         onAnnounce={(sentence) => {
           if (ariaLiveRef.current) ariaLiveRef.current.textContent = sentence;
         }}
-        canLink={!readOnly && canAuthorDependencies(currentRole)}
+        canLink={linksReady && !readOnly && canAuthorDependencies(currentRole)}
         onShowTasks={handleSelectFlagged}
         // Absent for a viewer, present-and-inert for an editor in Read (#2949,
         // web rule 302) — the two states the `readOnly ? undefined` idiom above
@@ -5857,7 +5907,7 @@ export function ScheduleView() {
           same idiom as the reconcile strip above it. */}
       {/* #4050 A1 — not in the demo: its suggestions are about a plan someone is
           going to finish, which is not what a five-minute evaluation is. */}
-      {!isDemoReadOnly && bottomHint === 'nextStrip' && (
+      {!isDemoReadOnly && linksReady && bottomHint === 'nextStrip' && (
         <NextStrip tasks={allTasks} links={allLinks} onSelectRows={handleSelectFlagged} />
       )}
 
@@ -5996,10 +6046,16 @@ export function ScheduleView() {
     </div>
   ))();
 
-  return buildModeActive ? (
+  const view = buildModeActive ? (
     <BuildModeProvider api={buildModeApi}>{mainView}</BuildModeProvider>
   ) : (
     mainView
+  );
+  return (
+    <LinksStateContext.Provider value={linksState}>
+      {view}
+      <ScheduleLoadingNotice slim={isSlim} linksState={linksState} onRetryLinks={retryLinks} />
+    </LinksStateContext.Provider>
   );
 }
 
@@ -6892,7 +6948,9 @@ function buildDemotedItems(ctx: {
             item: {
               kind: 'action' as const,
               id: 'export-pdf',
-              label: 'Export schedule as PDF…',
+              label: ctx.scheduleExport.blocked
+                ? `Export schedule as PDF… (${ctx.scheduleExport.blocked.short})`
+                : 'Export schedule as PDF…',
               disabled: !ctx.scheduleExport.canExport,
               onSelect: ctx.scheduleExport.openDialog,
               shortcut: formatChord('mod+shift+e'),
@@ -7562,7 +7620,11 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           onClick={scheduleExport.openDialog}
           disabled={!scheduleExport.canExport}
           aria-label="Export schedule as PDF"
-          title={`Export schedule as PDF (${formatChord('mod+shift+e')})`}
+          title={
+            scheduleExport.blocked?.reason ??
+            `Export schedule as PDF (${formatChord('mod+shift+e')})`
+          }
+          aria-describedby={scheduleExport.blocked ? 'schedule-export-blocked' : undefined}
           // not a placeholder (rule 122 scope): disabled when there is nothing to export (boundary)
           className="inline-flex items-center gap-1.5 border border-neutral-border rounded-control h-7 px-3 text-xs font-medium flex-shrink-0
             focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
@@ -7572,6 +7634,11 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
         >
           <FilePdfIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Export<span className="hidden lg:inline"> PDF</span>
+          {scheduleExport.blocked && (
+            <span id="schedule-export-blocked" className="sr-only">
+              {scheduleExport.blocked.reason}
+            </span>
+          )}
         </button>
       )}
 

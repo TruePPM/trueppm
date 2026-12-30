@@ -34,6 +34,11 @@ export interface VisibleWindow {
   end: string;
 }
 
+export interface ExportBlock {
+  reason: string;
+  short: string;
+}
+
 interface UseScheduleExportArgs {
   projectName: string;
   projectKey: string | null;
@@ -67,11 +72,19 @@ interface UseScheduleExportArgs {
   buildData?: (options: ScheduleExportOptions, generatedAtIso: string) => SchedulePrintData;
   /** Option defaults that differ per surface. */
   initialOptions?: Partial<ScheduleExportOptions>;
+  /**
+   * Why the schedule cannot be exported yet, or null/absent when it can (#3382): the
+   * PDF draws dependency arrows and row fields that are not loaded at first paint.
+   * `reason` is the sentence; `short` fits in a menu label.
+   */
+  blocked?: ExportBlock | null;
 }
 
 export interface UseScheduleExportReturn {
   open: boolean;
   canExport: boolean;
+  /** Set while the data the PDF draws is still loading, or failed to (#3382). */
+  blocked: ExportBlock | null;
   visibleWindowAvailable: boolean;
   phase: ExportPhase;
   options: ScheduleExportOptions;
@@ -123,6 +136,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     loadReportFacts,
     buildData,
     initialOptions,
+    blocked = null,
   } = args;
 
   const [open, setOpen] = useState(false);
@@ -143,7 +157,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   const controllerRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
 
-  const canExport = tasks.length > 0;
+  const canExport = tasks.length > 0 && !blocked;
 
   const setOption = useCallback<UseScheduleExportReturn['setOption']>((key, value) => {
     setOptions((prev) => ({ ...prev, [key]: value }));
@@ -161,7 +175,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   }, []);
 
   const openDialog = useCallback(() => {
-    if (tasks.length === 0) return;
+    if (!canExport) return;
     setOpenedAtIso(new Date().toISOString());
     setVisibleWindow(getVisibleWindow());
     // If the viewport window can't be derived, force Full so the dialog never
@@ -177,7 +191,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     setError(null);
     setPhase('configuring');
     setOpen(true);
-  }, [tasks.length, getVisibleWindow, visibleWindowAvailable, initialArrows]);
+  }, [canExport, getVisibleWindow, visibleWindowAvailable, initialArrows]);
 
   const closeDialog = useCallback(() => {
     controllerRef.current?.abort();
@@ -358,6 +372,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   return {
     open,
     canExport,
+    blocked,
     visibleWindowAvailable,
     phase,
     options,

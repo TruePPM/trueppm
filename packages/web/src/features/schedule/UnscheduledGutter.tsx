@@ -123,10 +123,12 @@ export function UnscheduledGutter({
   scaleData,
   canvasScrollRef,
   sprints = [],
-  canEdit,
+  canEdit: mayEdit,
   canLink,
   onShowTasks,
 }: UnscheduledGutterProps) {
+  // A slim row carries no `can_edit`, so the tray writes nothing until the full rows (#3382).
+  const canEdit = mayEdit && !tasks.some((t) => t.isSlim);
   const uid = useId();
   const itl = useIterationLabel();
   const { data: project } = useProject(projectId);

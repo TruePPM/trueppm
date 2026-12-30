@@ -1806,6 +1806,44 @@ describe('useScheduleTasks bootstrap projection (#3382)', () => {
     expect(isSlimScheduleCache('proj-1')).toBe(false);
   });
 
+  it('never lands on rows written while the bootstrap was in flight', async () => {
+    // No full read has completed, so only the cache-is-empty re-check protects rows
+    // put there meanwhile (a restored snapshot, an optimistic write).
+    let releaseSlim: () => void = () => undefined;
+    const slimGate = new Promise<void>((resolve) => {
+      releaseSlim = resolve;
+    });
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        await slimGate;
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      if (url === '/tasks/') return new Promise(() => undefined);
+      return paginatedResponse([]);
+    });
+    renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(getMock).toHaveBeenCalledWith('/schedule-tasks/', expect.anything()));
+    act(() => void qc.setQueryData(['tasks', 'proj-1'], [{ id: 'written' }]));
+    releaseSlim();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(qc.getQueryData(['tasks', 'proj-1'])).toEqual([{ id: 'written' }]);
+    expect(isSlimScheduleCache('proj-1')).toBe(false);
+  });
+
+  it('sends one bootstrap request however many observers mount (the Grid)', async () => {
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/dependencies/') return paginatedResponse([]);
+      return new Promise(() => undefined);
+    });
+    const wrapper = makeWrapper(qc);
+    renderHook(() => useScheduleTasks('proj-9', { bootstrap: true }), { wrapper });
+    renderHook(() => useScheduleTasks('proj-9', { bootstrap: true }), { wrapper });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);
+  });
+
   it('is never requested by a caller that did not opt in (Board, Sprints, task pages)', async () => {
     getMock.mockImplementation(keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } }));
     const { result } = renderHook(() => useScheduleTasks('proj-1'), { wrapper: makeWrapper(qc) });
@@ -1901,5 +1939,162 @@ describe('useScheduleTasks bootstrap projection (#3382)', () => {
       expect(drawer.result.current.error).toBeInstanceOf(Error);
       expect(drawer.result.current.tasks).toBeUndefined();
     });
+  });
+});
+
+describe('the first bar does not wait for the dependencies walk (#3382)', () => {
+  let qc: QueryClient;
+
+  beforeEach(() => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    getMock.mockReset();
+  });
+
+  function deferred() {
+    let resolve: () => void = () => undefined;
+    let reject: (e: Error) => void = () => undefined;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  /** Bootstrap answers one slim row once `bars` settles; `/dependencies/` waits on `links`. */
+  function gated(bars: Promise<unknown>, links: () => Promise<unknown>) {
+    return async (url: string) => {
+      if (url === '/dependencies/') {
+        await links();
+        return paginatedResponse([]);
+      }
+      await bars;
+      if (url === '/schedule-tasks/') {
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      return { data: { results: [makeApiTask('a')], next: null, previous: null } };
+    };
+  }
+
+  it('draws bars while the links are still loading, then adds them', async () => {
+    const walk = deferred();
+    getMock.mockImplementation(gated(Promise.resolve(), () => walk.promise));
+    const wrapper = makeWrapper(qc);
+    const schedule = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), { wrapper });
+    const other = renderHook(() => useScheduleTasks('proj-1'), { wrapper });
+
+    await waitFor(() => expect(schedule.result.current.tasks).toHaveLength(1));
+    expect(schedule.result.current.isLoading).toBe(false);
+    expect(schedule.result.current.links).toBeUndefined();
+    expect(schedule.result.current.linksStatus).toBe('loading');
+    // A caller that did not opt in waits for both, as before.
+    expect(other.result.current.isLoading).toBe(true);
+
+    walk.resolve();
+    await waitFor(() => expect(schedule.result.current.links).toEqual([]));
+    expect(schedule.result.current.linksStatus).toBeUndefined();
+    await waitFor(() => expect(other.result.current.isLoading).toBe(false));
+  });
+
+  it('holds the skeleton for the bars when the links arrive first', async () => {
+    const bars = deferred();
+    getMock.mockImplementation(gated(bars.promise, () => Promise.resolve()));
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.links).toEqual([]));
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.tasks).toBeUndefined();
+    bars.resolve();
+    await waitFor(() => expect(result.current.tasks).toHaveLength(1));
+  });
+
+  it('keeps the bars when the walk fails, reports it apart, and can retry', async () => {
+    let fail = true;
+    getMock.mockImplementation(
+      gated(Promise.resolve(), () => (fail ? Promise.reject(new Error('502')) : Promise.resolve())),
+    );
+    const wrapper = makeWrapper(qc);
+    const schedule = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), { wrapper });
+
+    await waitFor(() => expect(schedule.result.current.linksStatus).toBe('error'));
+    expect(schedule.result.current.tasks).toHaveLength(1);
+    expect(schedule.result.current.error).toBeNull();
+    expect(schedule.result.current.links).toBeUndefined();
+
+    // A caller that needs the links to say anything still gets the error.
+    const other = renderHook(() => useScheduleTasks('proj-1'), { wrapper });
+    await waitFor(() => expect(other.result.current.error).toBeInstanceOf(Error));
+
+    fail = false;
+    act(() => schedule.result.current.retryLinks?.());
+    await waitFor(() => expect(schedule.result.current.links).toEqual([]));
+    expect(schedule.result.current.linksStatus).toBeUndefined();
+  });
+
+  it('marks each bootstrap row slim, and a full row not', async () => {
+    const full = deferred();
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/dependencies/') return paginatedResponse([]);
+      if (url === '/schedule-tasks/') {
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      await full.promise;
+      return { data: { results: [makeApiTask('a')], next: null, previous: null } };
+    });
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.tasks?.[0]?.isSlim).toBe(true));
+    full.resolve();
+    await waitFor(() => expect(result.current.tasks?.[0]?.isSlim).toBeUndefined());
+  });
+
+  it('never carries one project’s links or slim rows into the next, mid-load', async () => {
+    const walkA = deferred();
+    getMock.mockImplementation(
+      async (url: string, config?: { params?: Record<string, unknown> }) => {
+        const id = (config?.params?.project ?? config?.params?.involves_project) as string;
+        if (url === '/dependencies/') {
+          if (id === 'proj-a') await walkA.promise;
+          return paginatedResponse([]);
+        }
+        if (url === '/schedule-tasks/') {
+          return { data: { count: 1, results: [slimRow(`${id}-task`, '1')] } };
+        }
+        return {
+          data: { results: [makeApiTask(`${id}-task`)], next: null, previous: null },
+        };
+      },
+    );
+    const { result, rerender } = renderHook(({ id }) => useScheduleTasks(id, { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+      initialProps: { id: 'proj-a' },
+    });
+    await waitFor(() => expect(result.current.tasks?.[0]?.id).toBe('proj-a-task'));
+    expect(result.current.linksStatus).toBe('loading');
+
+    rerender({ id: 'proj-b' });
+    await waitFor(() => expect(result.current.tasks?.[0]?.id).toBe('proj-b-task'));
+    await waitFor(() => expect(result.current.linksStatus).toBeUndefined());
+    // The abandoned walk answering late changes nothing on the new project.
+    walkA.resolve();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(result.current.tasks?.[0]?.id).toBe('proj-b-task');
+    expect(result.current.links).toEqual([]);
+  });
+
+  it('offline: keeps cached rows and links without a bootstrap request', async () => {
+    qc.setQueryData(['tasks', 'proj-1'], [{ id: 'cached' }]);
+    qc.setQueryData(['dependencies', 'proj-1'], []);
+    getMock.mockRejectedValue(new Error('Network Error'));
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.tasks?.map((t) => t.id)).toEqual(['cached']);
+    expect(result.current.links).toEqual([]);
+    expect(result.current.linksStatus).toBeUndefined();
+    expect(result.current.isSlim).toBe(false);
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(0);
   });
 });

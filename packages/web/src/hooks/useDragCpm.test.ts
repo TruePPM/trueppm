@@ -129,11 +129,22 @@ function makeAriaRef(): MutableRefObject<HTMLDivElement | null> {
   return ref;
 }
 
-function renderCpm(engine: ControllableEngine | null, keyboardModeRef?: MutableRefObject<boolean>) {
+function renderCpm(
+  engine: ControllableEngine | null,
+  keyboardModeRef?: MutableRefObject<boolean>,
+  linksUnknown?: boolean,
+) {
   const ariaLiveRef = makeAriaRef();
   return {
     ...renderHook(() =>
-      useDragCpm({ engine, tasks: TASKS, links: LINKS, ariaLiveRef, keyboardModeRef }),
+      useDragCpm({
+        engine,
+        tasks: TASKS,
+        links: LINKS,
+        ariaLiveRef,
+        keyboardModeRef,
+        linksUnknown,
+      }),
     ),
     ariaLiveRef,
   };
@@ -925,4 +936,51 @@ describe('held drop reaches the cascade with the drop it answers (#5194)', () =>
     });
     expect(useDragStore.getState().cascade?.draggedStartFor).toBeNull();
   });
+});
+
+describe('useDragCpm — dependency list not loaded (#3382)', () => {
+  it.each(['drag-task', 'resize-task'] as const)('marks the %s summary as blind', (start) => {
+    const engine = new ControllableEngine();
+    renderCpm(engine, undefined, true);
+    void act(() => engine.emit(start, { id: 't1' }));
+    void act(() => {
+      workerMock.simulateResult({
+        type: 'RESULT',
+        seq: 1,
+        draggedTaskId: 't1',
+        results: [],
+        worstMilestone: null,
+        overflowCount: 0,
+        movedCount: 0,
+      });
+    });
+    expect(useDragStore.getState().cascade?.linksUnknown).toBe(true);
+  });
+
+  it.each(['drag-task', 'resize-task'] as const)(
+    'keeps the %s blind when the links arrive mid-gesture',
+    (start) => {
+      const engine = new ControllableEngine();
+      const ariaLiveRef = makeAriaRef();
+      const { rerender } = renderHook(
+        ({ linksUnknown }) =>
+          useDragCpm({ engine, tasks: TASKS, links: LINKS, ariaLiveRef, linksUnknown }),
+        { initialProps: { linksUnknown: true } },
+      );
+      void act(() => engine.emit(start, { id: 't1' }));
+      rerender({ linksUnknown: false });
+      void act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 1,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          movedCount: 0,
+        });
+      });
+      expect(useDragStore.getState().cascade?.linksUnknown).toBe(true);
+    },
+  );
 });

@@ -135,6 +135,8 @@ interface RenderOpts {
   onCommitReschedule?: (taskId: string, newStartIso: string) => void;
   calendar?: { working_days: number; exceptions: { start: string; end: string }[] } | null;
   projectStart?: string | null;
+  linksUnknown?: boolean;
+  tasksSlim?: boolean;
 }
 
 function renderReschedule(engine: ControllableEngine | null, opts: RenderOpts = {}) {
@@ -157,6 +159,8 @@ function renderReschedule(engine: ControllableEngine | null, opts: RenderOpts = 
       onCommitReschedule,
       calendar: opts.calendar,
       projectStart: opts.projectStart,
+      linksUnknown: opts.linksUnknown,
+      tasksSlim: opts.tasksSlim,
     }),
   );
   return {
@@ -969,5 +973,51 @@ describe('useKeyboardReschedule', () => {
       pressOn(button, 'Escape');
       expect(refs.keyboardModeRef.current).toBe(false);
     });
+  });
+});
+
+describe('useKeyboardReschedule — before the data lands (#3382)', () => {
+  function press(engine: ControllableEngine) {
+    act(() => engine.emit('selection-change', { taskIds: ['t1'] }));
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    });
+  }
+
+  beforeEach(() => {
+    workerMock.reset();
+    useDragStore.setState(INITIAL_STORE);
+  });
+
+  it('refuses to start on a slim row and says why', () => {
+    const engine = new ControllableEngine();
+    const ariaAssertiveRef = makeAriaRef();
+    renderReschedule(engine, { tasksSlim: true, ariaAssertiveRef });
+    press(engine);
+    expect(useDragStore.getState().phase).toBe('idle');
+    expect(ariaAssertiveRef.current?.textContent).toMatch(/Still loading task details/);
+  });
+
+  it('marks the preview as blind to downstream tasks while links are unknown', () => {
+    const engine = new ControllableEngine();
+    const ariaAssertiveRef = makeAriaRef();
+    renderReschedule(engine, { linksUnknown: true, ariaAssertiveRef });
+    press(engine);
+    expect(ariaAssertiveRef.current?.textContent).toMatch(/downstream changes are not previewed/);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    act(() =>
+      workerMock.simulateResult({
+        type: 'RESULT',
+        seq: 1,
+        draggedTaskId: 't1',
+        results: [],
+        worstMilestone: null,
+        overflowCount: 0,
+        movedCount: 0,
+      } as unknown as ResultMessage),
+    );
+    expect(useDragStore.getState().cascade?.linksUnknown).toBe(true);
   });
 });

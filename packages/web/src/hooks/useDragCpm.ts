@@ -42,6 +42,8 @@ import { createCpmWorker } from '@/workers/createCpmWorker';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
 
 interface UseDragCpmOptions {
+  /** The dependency list is not loaded, so `links` is empty for want of it (#3382). */
+  linksUnknown?: boolean;
   engine: GanttEngine | null;
   tasks: Task[];
   links: TaskLink[];
@@ -131,11 +133,13 @@ export function projectFinishDelta(
 export function cascadeSummary(
   msg: ResultMessage,
   finishDeltaDays: number | null,
+  linksUnknown = false,
 ): DragCascadeSummary | null {
   if (msg.movedCount === undefined) return null;
   return {
     taskId: msg.draggedTaskId,
     movedCount: msg.movedCount,
+    ...(linksUnknown ? { linksUnknown: true } : {}),
     finishDeltaDays,
     draggedStart: msg.draggedStart ?? null,
     draggedAtDayEnd: msg.draggedAtDayEnd ?? false,
@@ -156,6 +160,7 @@ export function useDragCpm({
   engine,
   tasks,
   links,
+  linksUnknown = false,
   externalLinks,
   ariaLiveRef,
   keyboardModeRef,
@@ -189,6 +194,13 @@ export function useDragCpm({
   // Stable refs to avoid stale closures in engine event callbacks
   const tasksRef = useRef(tasks);
   const linksRef = useRef(links);
+  const linksUnknownRef = useRef(linksUnknown);
+  useEffect(() => {
+    linksUnknownRef.current = linksUnknown;
+  }, [linksUnknown]);
+  // Latched at gesture start: the subgraph is built once, so links that arrive
+  // mid-gesture do not make its downstream count true (#3382).
+  const gestureLinksUnknownRef = useRef(false);
   useEffect(() => {
     tasksRef.current = tasks;
   }, [tasks]);
@@ -259,6 +271,7 @@ export function useDragCpm({
             msg.draggedTaskId,
             msg.maxFinish ?? null,
           ),
+          gestureLinksUnknownRef.current,
         ),
       );
 
@@ -311,6 +324,7 @@ export function useDragCpm({
     const offDragTask = engine.on('drag-task', (ev) => {
       startDrag(ev.id);
       seqRef.current = 0;
+      gestureLinksUnknownRef.current = linksUnknownRef.current;
       activeGestureRef.current = 'drag';
 
       // #2819: the bar under the cursor may be pinned by recorded actuals, in
@@ -410,6 +424,7 @@ export function useDragCpm({
     const offResizeTask = engine.on('resize-task', (ev) => {
       startDrag(ev.id);
       seqRef.current = 0;
+      gestureLinksUnknownRef.current = linksUnknownRef.current;
       activeGestureRef.current = 'resize';
 
       // Same #2819 rationale as drag-task: a completed task with recorded

@@ -411,6 +411,17 @@ earliest the project can finish, not a date to commit to.
 
 ## Export to PDF
 
+:::note[Ships in 0.5]
+The Schedule will draw its bars before the dependencies and full task details have
+loaded. PDF export will stay unavailable until both arrive, and bars will not drag or
+resize until the task details are in. A reschedule started before the dependencies
+arrive will say its downstream changes are unknown. Until then, the **What moved and
+why** panel will list changed dates without a cause, and **Place by dependencies** will
+say it is waiting instead of offering a placement. If the dependency read fails, the
+bars will stay and a **Retry** button will appear, on the Schedule and in the Grid's
+outline.
+:::
+
 To export the schedule as a PDF, choose **Export PDF** in the Schedule toolbar, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. On a narrower window the command moves into the toolbar's **Actions** menu. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
 
 In the export dialog you pick a **Destination**: **Download** saves the PDF file, or **Print** sends the *same* rendered pages straight to your browser/OS print dialog — no need to download the file first, open it, and print from there. Both produce byte-identical output, so a printout matches the file exactly. Because we can't tell whether you completed or canceled the system print dialog, the dialog confirms only that it *opened*; if it doesn't appear, an **Open printable PDF** link on the confirmation opens the same document so you can print it manually.

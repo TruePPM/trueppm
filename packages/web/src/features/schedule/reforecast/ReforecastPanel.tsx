@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { CloseIcon } from '@/components/Icons';
 import type { Task } from '@/types';
 import { orderByCausalChain, summarizeCausalChain, type ChainLink } from './causalChain';
 import type { ReconcileEntries, UnitemizedRun } from '../reconcile/reconcileState';
 import { unitemizedRunSentence } from '../reconcile/reconcileCopy';
+import { LinksStateContext } from '../linksState';
 
 interface Props {
   entries: ReconcileEntries;
@@ -46,6 +47,10 @@ export function ReforecastPanel({
   p80,
   onDismiss,
 }: Props) {
+  // Without the links, `links` is empty for want of them, so no row can be called
+  // independent or a consequence: the panel lists what moved and no cause (#3382).
+  const linksState = useContext(LinksStateContext);
+  const causesKnown = linksState === 'ready';
   const rows = useMemo(() => {
     // `diverged` AND `cascade` (#3041). Before this, a row only reached the panel
     // if it had held an open client preview — i.e. if THIS user had just written
@@ -68,6 +73,10 @@ export function ReforecastPanel({
   // — returned null here and the panel simply was not there.
   if (rows.length === 0 && !unitemizedRun) return null;
 
+  const summary = causesKnown
+    ? summarizeCausalChain(rows)
+    : `${rows.length === 1 ? '1 date' : `${rows.length} dates`} changed.`;
+
   return (
     <section
       aria-label="What moved and why"
@@ -84,7 +93,7 @@ export function ReforecastPanel({
               : unitemizedRun.source === 'reloaded'
                 ? 'Some changes are not listed.'
                 : 'Too many changes to list.'
-            : summarizeCausalChain(rows)}
+            : summary}
         </span>
 
         {/* Both numbers, never one. */}
@@ -137,7 +146,14 @@ export function ReforecastPanel({
           data-testid="reforecast-listed-summary"
           className="px-4 pt-1 text-xs text-neutral-text-secondary"
         >
-          Listed below: {summarizeCausalChain(rows)}
+          Listed below: {summary}
+        </p>
+      )}
+
+      {!causesKnown && rows.length > 0 && (
+        <p className="px-4 pt-1 text-xs text-neutral-text-secondary">
+          {linksState === 'error' ? 'Dependencies couldn’t load' : 'Dependencies are not loaded yet'}
+          , so causes are not shown.
         </p>
       )}
 
@@ -152,7 +168,7 @@ export function ReforecastPanel({
               style={{ paddingLeft: 16 + Math.min(row.depth, 3) * 14 }}
             >
               <span className="text-neutral-text-primary">{row.taskName || 'Untitled'}</span>
-              {row.driverName ? (
+              {!causesKnown ? null : row.driverName ? (
                 <span className="text-neutral-text-secondary">
                   moved because <span className="text-neutral-text-primary">{row.driverName}</span>{' '}
                   moved

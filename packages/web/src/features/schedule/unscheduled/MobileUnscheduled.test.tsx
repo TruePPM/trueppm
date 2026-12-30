@@ -266,3 +266,11 @@ it('keeps the cards open, with no extra line, on a normal install', async () => 
   expect(await screen.findByRole('button', { name: 'Not linked, 1 task' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Unscheduled/ })).not.toBeInTheDocument();
 });
+
+it('offers no placement or selection while the rows are slim (#3382)', async () => {
+  const slim = { id: 't-slim', wbs: '9', name: 'Slim row', isSlim: true } as Task;
+  mount({ tasks: [slim] });
+  await userEvent.click(await screen.findByRole('button', { name: 'Can be placed, 1 task' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: /by dependencies/ })).toBeNull();
+});

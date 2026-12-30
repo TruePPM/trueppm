@@ -534,6 +534,11 @@ export interface Task {
   /** True for tasks created via the drawer subtask action (ADR-0060 #308). */
   isSubtask?: boolean;
   /**
+   * The row is the slim Schedule bootstrap projection (#3382): omitted fields, the
+   * edit verdicts among them, are unknown rather than empty.
+   */
+  isSlim?: boolean;
+  /**
    * Raw 8-hex-digit project-scoped sequence (ADR-0016 / issue #50) — the stored
    * identity. **Do not render it**: it reads as an internal identifier
    * (`00000008`, `0000000A`) rather than "the eighth task" (#2430). Use
@@ -1468,6 +1473,8 @@ export interface DragCascadeSummary {
   taskId: string;
   /** Downstream tasks whose finish moves. */
   movedCount: number;
+  /** Computed without the dependency list, so `movedCount` means nothing (#3382). */
+  linksUnknown?: boolean;
   /**
    * Signed calendar-day shift of the project's latest finish (positive = later),
    * or null when it cannot be stated (no subgraph for this gesture).

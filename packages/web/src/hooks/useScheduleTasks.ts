@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useProjectId } from '@/hooks/useProjectId';
 import { apiClient } from '@/api/client';
@@ -61,11 +61,20 @@ export interface UseScheduleTasksResult {
    * (`undefined`/`null`/`''`), so never seed a draft or enable a write from one.
    */
   isSlim: boolean;
+  /**
+   * Set while `links` is not known: still being walked, or the walk failed. Absent
+   * once it is. Empty `links` only means "no dependencies" when this is absent.
+   */
+  linksStatus?: 'loading' | 'error';
+  /** Re-run the dependencies walk after a `linksStatus: 'error'`. */
+  retryLinks?: () => void;
   /** Epoch ms the tasks query last fetched successfully (0 if never). */
   dataUpdatedAt?: number;
 }
 
 export interface ApiTask {
+  /** Set by {@link scheduleRowToApiTask} only; never on the wire. */
+  slim?: boolean;
   id: string;
   wbs_path: string | null;
   name: string;
@@ -486,6 +495,9 @@ export function mapTask(t: ApiTask): Task {
   });
 
   return {
+    // Marks the ROW, so a full row (a WebSocket delta, the hydration read) loses
+    // the mark by replacing it.
+    ...(t.slim ? { isSlim: true } : {}),
     id: t.id,
     wbs: t.wbs_path ?? '',
     name: t.name,
@@ -962,6 +974,7 @@ async function fetchAllTasksKeyset(projectId: string, signal?: AbortSignal): Pro
 export function scheduleRowToApiTask(row: TaskScheduleRow): ApiTask {
   return {
     ...row,
+    slim: true,
     status: row.status as TaskStatus,
     structure_role: row.structure_role as ApiTask['structure_role'],
     status_source: row.status_source as ApiTask['status_source'],
@@ -1337,17 +1350,31 @@ export function useScheduleTasks(
     [linksQuery.data],
   );
 
+  const linksStatus: 'loading' | 'error' | undefined =
+    linksQuery.data !== undefined || !enabled
+      ? undefined
+      : linksQuery.isError
+        ? 'error'
+        : 'loading';
+  const { refetch: refetchLinks } = linksQuery;
+  const retryLinks = useCallback(() => void refetchLinks(), [refetchLinks]);
+
   return {
     tasks,
     links,
     externalLinks,
+    linksStatus,
+    retryLinks,
     // While hidden, a non-bootstrap caller reads "loading" — unless the hydration read
     // failed and is not being retried right now, when it reads the error instead.
     isLoading:
       tasksQuery.isLoading ||
-      linksQuery.isLoading ||
+      // A bootstrap caller draws its bars without waiting for the dependencies walk
+      // (#3382) and reads `linksStatus` for the links.
+      (!bootstrap && linksQuery.isLoading) ||
       (hideSlim && (!tasksQuery.isError || tasksQuery.isFetching)),
-    error: tasksQuery.error ?? linksQuery.error,
+    // A failed walk must not blank a bootstrap caller's bars.
+    error: tasksQuery.error ?? (bootstrap ? null : linksQuery.error),
     isSlim,
     /** Epoch ms the tasks query last fetched successfully (0 if never). */
     dataUpdatedAt: tasksQuery.dataUpdatedAt,

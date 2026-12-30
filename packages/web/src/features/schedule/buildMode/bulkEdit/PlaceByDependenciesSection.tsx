@@ -1,4 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState, useContext } from 'react';
+import { LinksStateContext, linksRefusal } from '../../linksState';
 import { Button } from '@/components/Button';
 import { usePlaceTasks, type PlacementUnlinkedChoice } from '@/hooks/useTaskMutations';
 import { describeWriteRefusal } from '@/lib/writeRefusal';
@@ -42,7 +43,25 @@ function todayIso(): string {
  * When the server refuses committed work for want of a slip reason (the caller
  * holds the accept authority), a reason field appears and the next click sends it.
  */
-export function PlaceByDependenciesSection({
+export function PlaceByDependenciesSection(props: PlaceByDependenciesSectionProps) {
+  const linksState = useContext(LinksStateContext);
+  // "N tasks have no dependencies" is a claim only a loaded list can make (#3382).
+  // Say why instead of drawing nothing: the phone sheet holds only this section.
+  if (linksState !== 'ready') {
+    return (
+      <p role="status" className="text-sm text-neutral-text-secondary">
+        Place by dependencies: {linksRefusal(linksState)}
+      </p>
+    );
+  }
+  return <PlaceByDependenciesForm {...props} />;
+}
+
+/**
+ * Mounted only once the links are known: the preselected choice is latched on
+ * first render, so it must not be suggested from a still-empty link list (#3382).
+ */
+function PlaceByDependenciesForm({
   projectId,
   tasks,
   links,

@@ -52,7 +52,9 @@ const RING =
  * section 7): a visitor cannot act on them, and the phone list is what they came
  * to see. Opening it is component state only, because the demo login is shared.
  */
-export function MobileUnscheduled(props: MobileUnscheduledProps) {
+export function MobileUnscheduled(given: MobileUnscheduledProps) {
+  // A slim row carries no `can_edit`, so the tray writes nothing until the full rows (#3382).
+  const props = { ...given, canEdit: given.canEdit && !given.tasks.some((t) => t.isSlim) };
   const itl = useIterationLabel();
   const { projectId, tasks } = props;
   const { data, isPending, isError, refetch } = useUnscheduled(projectId);

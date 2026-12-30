@@ -695,6 +695,8 @@ The pointer figure is the time from the event to the next frame callback in a he
 | 100,000 | slim bootstrap | not yet measured; same ceiling, so this is the full walk too |
 | 100,000 | full walk | not yet measured |
 
+From 0.5 the first bar will not wait for the dependency list either: the Schedule will draw its bars from the bootstrap and add links when the `/dependencies/` walk (200 rows per request) finishes. In one 10,000-task run before that change the first bar landed with the last dependency request; the change has not been re-measured in a browser.
+
 The slim bootstrap ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) is a one-request projection of about 1 KB per task against about 2.8 KB for the full row, but the Schedule still reads the full rows alongside it, so it lowers time to first bar and not total transfer, and a cold Schedule load costs the server the bootstrap read on top of the full walk. Whether it lowers time to interactive or heap is exactly what the empty cells above are for.
 
 ### How to run the browser benchmark

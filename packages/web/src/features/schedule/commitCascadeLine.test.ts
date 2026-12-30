@@ -33,3 +33,15 @@ describe('cascadeLine', () => {
     expect(cascadeLine({ ...base, finishDeltaDays: null })).toBe('3 downstream tasks move');
   });
 });
+
+describe('cascadeLine — dependencies not loaded (#3382)', () => {
+  it('says the downstream changes are unknown, never that none move', () => {
+    const line = cascadeLine({
+      taskId: 't1',
+      movedCount: 0,
+      finishDeltaDays: 0,
+      linksUnknown: true,
+    } as Parameters<typeof cascadeLine>[0]);
+    expect(line).toBe('Dependencies not loaded; downstream changes unknown');
+  });
+});

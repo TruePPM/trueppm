@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { screen, render, fireEvent, act, cleanup } from '@testing-library/react';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { TaskListRow } from './TaskListRow';
+import { LinksStateContext } from './linksState';
 import { BuildModeProvider } from './buildMode/BuildModeContext';
 import { useScheduleFocus, type BuildModeApi, type UseScheduleFocusReturn } from './buildMode';
 import type { Task } from '@/types';
@@ -1509,5 +1510,73 @@ describe('TaskListRow — computed-status phases have no completion toggle (#353
     expect(toggleMutateSpy).toHaveBeenCalledTimes(1);
     fireEvent.contextMenu(row, { clientX: 50, clientY: 50 });
     expect(screen.getByRole('menuitem', { name: /Mark complete/ })).toBeInTheDocument();
+  });
+});
+
+describe('TaskListRow — a slim bootstrap row offers no write (#3382)', () => {
+  // The bars paint before the full rows: `canEdit` is absent, which would fall
+  // through to the role and offer every write.
+  const slimTask: Task = { ...baseTask, isSlim: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('announces the row as busy and offers no cell editor, grip, insert or nudge', () => {
+    renderHarness({ task: slimTask });
+    const row = screen.getByRole('row');
+    expect(row).toHaveAttribute('aria-busy', 'true');
+    expect(row).toHaveAttribute('aria-describedby', 'schedule-slim-row-hint');
+    expect(screen.queryByRole('button', { name: /Insert .*Foundation/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Press Enter to edit/i })).toBeNull();
+    expect(screen.queryByTestId('links-cell-control')).toBeNull();
+  });
+
+  it('the control: the full row offers them, so the absences above are the slim gate', () => {
+    renderHarness();
+    const row = screen.getByRole('row');
+    expect(row).not.toHaveAttribute('aria-busy');
+    expect(screen.getByRole('button', { name: /Insert .*Foundation/i })).toBeInTheDocument();
+  });
+
+  it('ignores the structural, complete, duplicate and delete keys', () => {
+    const c = renderHarness({ task: slimTask });
+    act(() => c.current.focus.focusRow('t-build-1'));
+    const row = screen.getByRole('row');
+    fireEvent.keyDown(row, { key: 'ArrowRight', altKey: true });
+    fireEvent.keyDown(row, { key: 'Delete' });
+    fireEvent.keyDown(row, { key: ' ' });
+    fireEvent.keyDown(row, { key: 'd', metaKey: true });
+    expect(c.current.indent).not.toHaveBeenCalled();
+    expect(c.current.deleteTask).not.toHaveBeenCalled();
+    expect(c.current.duplicateSubtree).not.toHaveBeenCalled();
+    expect(toggleMutateSpy).not.toHaveBeenCalled();
+  });
+
+  it('opens no row menu', () => {
+    renderHarness({ task: slimTask });
+    fireEvent.contextMenu(screen.getByRole('row'));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
+
+describe('TaskListRow — the links cell before the links load (#3382)', () => {
+  it.each([
+    ['loading', 'Dependencies of Foundation are loading'],
+    ['error', "Dependencies of Foundation couldn't load"],
+  ] as const)('reads as %s, never as a row with no links', (state, label) => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter initialEntries={['/projects/p1/schedule']}>
+        <QueryClientProvider client={qc}>
+          <LinksStateContext.Provider value={state}>
+            <Harness capture={{ current: null }} />
+          </LinksStateContext.Provider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+      { container: treegridHost() },
+    );
+    expect(screen.getByTestId('links-cell')).toHaveAccessibleName(label);
+    expect(screen.queryByTestId('links-cell-control')).toBeNull();
   });
 });

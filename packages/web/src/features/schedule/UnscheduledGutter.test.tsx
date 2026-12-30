@@ -201,6 +201,13 @@ describe('the strip', () => {
     expect(await screen.findByRole('group', { name: 'Can be placed, 2 tasks' })).toBeVisible();
   });
 
+  it('offers no write while the rows are slim (#3382)', async () => {
+    mount({ tasks: [{ ...tasks[0], isSlim: true }, ...tasks.slice(1)] });
+    await openPlaceable();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
+  });
+
   it('opens one tray at a time', async () => {
     mount();
     await openPlaceable();
