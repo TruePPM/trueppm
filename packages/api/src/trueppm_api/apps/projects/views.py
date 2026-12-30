@@ -2045,6 +2045,26 @@ PRODUCT_BACKLOG_MAX_LIMIT = 2000
 PRODUCT_BACKLOG_MAX_OFFSET = 2**31 - 1
 
 
+#: Rank order of the grooming view and the backlog CSV.
+_BACKLOG_STORY_ORDER = ("priority_rank", "short_id")
+
+
+def _backlog_story_filter(qs: Any) -> Any:
+    """Narrow a project's live tasks to its product-backlog stories.
+
+    Shared by the grooming view and the CSV export so their rows cannot drift.
+    Phases are excluded: a phase of all-BACKLOG leaves stores BACKLOG (#3531).
+    """
+    from trueppm_api.apps.projects.models import TaskStatus, TaskType
+
+    return (
+        qs.filter(status=TaskStatus.BACKLOG, sprint__isnull=True)
+        .exclude(type=TaskType.EPIC)
+        .annotate(_backlog_is_phase=task_is_phase_expr())
+        .filter(_backlog_is_phase=False)
+    )
+
+
 def _product_backlog_page(params: Any) -> tuple[int, int]:
     """Parse the grooming view's ``limit`` / ``offset`` page params (#2344).
 
@@ -2329,7 +2349,7 @@ class ProjectViewSet(
             return [IsAuthenticated(), IsProjectMember(), IsProjectNotArchived()]
         # ADR-0105: reading the grooming view is any-member; auto-rank is a structural
         # backlog action gated on can_manage_backlog (Admin+ today, PO-role seam).
-        if self.action == "product_backlog":
+        if self.action in ("product_backlog", "product_backlog_export"):
             return [IsAuthenticated(), IsProjectMember(), IsProjectNotArchived()]
         if self.action in (
             "product_backlog_auto_rank",
@@ -3007,23 +3027,17 @@ class ProjectViewSet(
 
         epics = list(_backlog_qs().filter(type=TaskType.EPIC).order_by("priority_rank", "name"))
 
-        def _story_filter(qs: Any) -> Any:
-            # Phases excluded: a phase of all-BACKLOG leaves stores BACKLOG (#3531).
-            return (
-                qs.filter(status=TaskStatus.BACKLOG, sprint__isnull=True)
-                .exclude(type=TaskType.EPIC)
-                .annotate(_backlog_is_phase=task_is_phase_expr())
-                .filter(_backlog_is_phase=False)
-            )
-
-        story_order = ("priority_rank", "short_id")
         # Heavy path: only the first ``limit`` stories get prefetches + serialization.
-        stories = list(_story_filter(_backlog_qs()).order_by(*story_order)[offset : offset + limit])
+        stories = list(
+            _backlog_story_filter(_backlog_qs()).order_by(*_BACKLOG_STORY_ORDER)[
+                offset : offset + limit
+            ]
+        )
         # Light path: whole-backlog facts for rollups + health, no prefetch/annotation.
         stat_rows = list(
-            _story_filter(Task.objects.filter(project=project, is_deleted=False)).values_list(
-                "parent_epic_id", "story_points", "status", "dor"
-            )
+            _backlog_story_filter(
+                Task.objects.filter(project=project, is_deleted=False)
+            ).values_list("parent_epic_id", "story_points", "status", "dor")
         )
         # The RawSQL phase probe cannot sit inside a ``task__in`` subquery (it is
         # re-aliased and the correlated reference breaks), so phases — few — are
@@ -3123,6 +3137,36 @@ class ProjectViewSet(
                 "scoring": {"model": model},
             }
         )
+
+    @extend_schema(
+        summary="Export the product backlog as CSV",
+        responses={
+            (200, "text/csv"): OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description=(
+                    "Every product-backlog story in priority order, not one page: "
+                    "`Rank`, `ID`, `Story`, `Score`, `Points`, `Definition of ready`. "
+                    "Viewer+, the same gate as the grooming view."
+                ),
+            ),
+        },
+    )
+    @action(detail=True, methods=["get"], url_path="product-backlog/export")
+    def product_backlog_export(self, request: Request, pk: str | None = None) -> HttpResponse:
+        """Download the whole product backlog as CSV (#1102). Viewer+."""
+        from trueppm_api.apps.projects.backlog_export import product_backlog_csv
+
+        project = self.get_object()
+        stories = _backlog_story_filter(
+            Task.objects.filter(project=project, is_deleted=False)
+        ).order_by(*_BACKLOG_STORY_ORDER)
+        stamp = timezone.localdate().isoformat()
+        response = HttpResponse(
+            product_backlog_csv(stories, project), content_type="text/csv; charset=utf-8"
+        )
+        name = (project.code or str(project.pk)).strip()
+        response["Content-Disposition"] = f'attachment; filename="backlog-{name}-{stamp}.csv"'
+        return response
 
     @extend_schema(
         summary="Auto-rank the product backlog from the active scoring model",

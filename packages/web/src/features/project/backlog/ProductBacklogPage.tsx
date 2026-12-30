@@ -84,6 +84,7 @@ import { useSprintsByState } from '@/hooks/useSprints';
 import { SprintForecastWidget } from '@/features/project/SprintForecastWidget';
 import type { Task } from '@/types';
 import { loadedStoryCount, type ReorderEntry } from './api';
+import { downloadBacklogCsv } from './exportBacklogCsv';
 import { BacklogTruncatedNotice } from './components/BacklogTruncatedNotice';
 import { countStories, filterBacklog, matchesFilters } from './filter';
 import { GroomingFilterBar } from './components/GroomingFilterBar';
@@ -753,6 +754,18 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const { data: projectDetail } = useProject(projectId);
   const effectiveMethodology = projectDetail?.effective_methodology ?? 'HYBRID';
   const { data, isLoading, isError } = useProductBacklog(projectId);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const exportCsv = async () => {
+    if (!projectId) return;
+    setExportingCsv(true);
+    try {
+      await downloadBacklogCsv(projectId, projectDetail?.code);
+    } catch {
+      toast.error("Couldn't export the backlog — try again.");
+    } finally {
+      setExportingCsv(false);
+    }
+  };
   const loadMore = useLoadMoreProductBacklog(projectId);
   const { data: labelCatalog } = useLabels(projectId);
   const autoRank = useAutoRank(projectId);
@@ -1269,6 +1282,19 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
             }
           >
             {autoRank.isPending ? 'Ranking…' : 'Auto-rank'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void exportCsv()}
+            disabled={exportingCsv || !data?.health.storyCount}
+            title={
+              data?.health.storyCount
+                ? 'Download every backlog story in priority order'
+                : 'There are no backlog stories to export'
+            }
+          >
+            {exportingCsv ? 'Exporting…' : 'Export backlog CSV'}
           </Button>
           <Button
             variant="secondary"

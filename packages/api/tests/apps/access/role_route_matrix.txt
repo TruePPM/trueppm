@@ -156,6 +156,7 @@
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/integrations-summary/$::integrations_summary
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/methodology-provenance/$::methodology_provenance
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/product-backlog/$::product_backlog
+-++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/product-backlog/export/$::product_backlog_export
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resource-allocation/$::resource_allocation
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resources/heatmap/$::heatmap
 -++++++  GET api/v1/^projects/(?P<pk>[^/.]+)/resources/summary/$::resources_summary

@@ -136,6 +136,21 @@ saves, so a reorder works at any backlog size; the drag handle shows a brief loa
 while that happens.
 :::
 
+## Export to CSV
+
+:::note[Ships in 0.5]
+Backlog CSV export is not in a tagged release yet.
+:::
+
+**Export backlog CSV** in the page header will download the whole backlog, not only the
+stories loaded on screen, in priority order. The columns are `Rank`, `ID` (the qualified
+ID such as `PLAT-T-10`, or `T-10` when the project has no code), `Story`, `Score` (under
+the active prioritization model, blank when unscored), `Points` and
+`Definition of ready`. Anyone who can read the backlog can export it. Cells that a
+spreadsheet would read as a formula are prefixed with a single quote.
+
+The same file is served by `GET /api/v1/projects/{id}/product-backlog/export/`.
+
 ## Work-item types
 
 Every task carries a **type**: Story, Task, Bug, Spike, or Epic. The type drives the
