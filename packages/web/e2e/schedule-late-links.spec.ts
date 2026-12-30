@@ -86,8 +86,13 @@ test.describe('Schedule with a slow or failing dependency read (#3382)', () => {
       page.getByRole('gridcell', { name: 'Dependencies of Framing are loading' }),
     ).toBeVisible();
 
+    const exportPdf = page.getByRole('button', { name: 'Export schedule as PDF' });
+    await expect(exportPdf).toBeDisabled();
+    await expect(exportPdf).toHaveAttribute('title', /Dependencies are still loading/);
+
     release();
     await expect(page.getByTestId('schedule-loading-notice')).toHaveCount(0);
+    await expect(exportPdf).toBeEnabled();
     await expect(page.getByRole('gridcell', { name: /Dependencies of Framing/ })).toHaveCount(0);
     await expect(page.getByTestId('links-cell-control').first()).toBeAttached();
   });
