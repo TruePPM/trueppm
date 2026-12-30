@@ -2,11 +2,14 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { EmptyState } from '@/components/EmptyState';
-import { FolderIcon, SearchIcon } from '@/components/Icons';
+import { FolderIcon, ResourcesIcon, SearchIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { HealthBandChip } from '@/components/page2/StatusChip';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { ReconfirmHealthNotice } from '@/features/me/ReconfirmHealthNotice';
+import { PEOPLE_PATH } from '@/features/people/peoplePath';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProgramsHealthSummary } from '@/hooks/useProgramsHealthSummary';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
 import { PROGRAM_HEALTH_REASON_TEXT, type HealthBand } from '@/lib/healthBand';
@@ -46,6 +49,9 @@ export function visibleTreeRows(
  * cannot disagree. Behind the `shell_v2` flag: with it off `/work` sends the
  * person to the v1 programs list.
  *
+ * On a phone it also carries the way to People, which the five-item phone bar
+ * has no room for (rule 436).
+ *
  * The tree follows the WAI-ARIA tree pattern. Each row is an `<a role="treeitem">`
  * so Enter follows it natively (a program this person cannot open is a `<div>` and Enter
  * does nothing); exactly one row is tabbable (roving tabindex). The
@@ -63,6 +69,8 @@ function WorkPageBody() {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const phone = useBreakpoint() === 'sm';
+  const { isPathOff } = useCapabilities();
   const itemRefs = useRef(new Map<string, HTMLElement>());
   const { rows, projects, loading, failed, refetch, isEmpty } = useWorkModel(q);
   const [grouping, setGrouping] = useState<WorkGrouping>(readWorkGrouping);
@@ -162,6 +170,21 @@ function WorkPageBody() {
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-4 md:py-6">
       <h1 className="text-lg font-semibold text-p1-text-1">Work</h1>
+      {/* The rail holds People from 768px up, so only a phone needs it here (rule 211). */}
+      {phone && !isPathOff(PEOPLE_PATH) && (
+        <section aria-labelledby="work-organization">
+          <h2 id="work-organization" className={sectionHead}>
+            Organization
+          </h2>
+          <Link to={PEOPLE_PATH} className={`${ROW} text-p1-text-1`}>
+            <span className="flex items-center gap-2 font-medium">
+              <ResourcesIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              People
+            </span>
+            <span className="text-xs text-p1-text-2">Capacity and the resource directory</span>
+          </Link>
+        </section>
+      )}
       <label className="mt-3 flex h-11 items-center gap-2 rounded-md border border-p1-hairline bg-p1-surface-0 px-3 text-p1-text-3 focus-within:ring-2 focus-within:ring-p1-focus">
         <SearchIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="sr-only">Find a program or project</span>

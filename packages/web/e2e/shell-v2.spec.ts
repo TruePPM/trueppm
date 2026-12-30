@@ -352,6 +352,8 @@ test.describe('shell v2 (shell_v2 flag)', () => {
         page.getByRole('heading', { name: 'No programs or projects yet' }),
       ).toBeVisible();
       await expect(page.getByRole('tree')).toHaveCount(0);
+      // The rail holds People at this width, so the page does not repeat it.
+      await expect(page.getByRole('main').getByRole('link', { name: /^People/ })).toHaveCount(0);
     });
   });
 
@@ -420,6 +422,45 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       await expect(bar.getByRole('button', { name: 'Search' })).toBeVisible();
       // No rail on a phone, so the account menu rides in the top bar.
       await expect(page.getByRole('button', { name: /Account/ })).toBeVisible();
+    });
+
+    test('Work gives a phone its way to People, which the bottom bar does not hold', async ({
+      page,
+    }) => {
+      await setup(page);
+      await page.route('**/api/v1/me/people-load/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            as_of: '2026-03-02T09:00:00Z',
+            window: { start: '2026-03-02', end: '2026-03-15' },
+            weeks: ['2026-03-02', '2026-03-09'],
+            scope: {
+              project_count: 0,
+              withheld_project_count: 0,
+              capacity_withheld_project_count: 0,
+              program_id: null,
+            },
+            people: [],
+            over_allocated_count: 0,
+            reason: 'no_projects',
+            definitions: { load_pct: 'Load', over_allocated_count: 'People over 100%.' },
+          }),
+        }),
+      );
+      await page.goto('/work');
+      const bar = page.getByRole('navigation', { name: 'Primary navigation' });
+      await expect(bar).toBeVisible({ timeout: 10_000 });
+      await expect(bar.getByRole('link', { name: /People/ })).toHaveCount(0);
+
+      const people = page.getByRole('main').getByRole('link', { name: /^People/ });
+      const box = await people.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      await people.click();
+      await expect(page).toHaveURL(/\/people$/);
+      await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Directory' })).toBeVisible();
     });
 
     test('inside a project the tab row is the lens switcher and scrolls rather than wrapping', async ({

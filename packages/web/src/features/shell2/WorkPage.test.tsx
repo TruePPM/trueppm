@@ -24,6 +24,12 @@ vi.mock('@/hooks/useProgramsHealthSummary', () => ({
 }));
 vi.mock('@/features/me/ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null }));
 
+const env = vi.hoisted(() => ({ breakpoint: 'lg', off: new Set<string>() }));
+vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => env.breakpoint }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ isPathOff: (path: string) => env.off.has(path) }),
+}));
+
 const programs: WorkRow[] = [
   { key: 'program:pm', label: 'Platform', to: '/programs/pm/overview', kind: 'program' },
   {
@@ -62,6 +68,24 @@ describe('WorkPage', () => {
     model.current = ready;
     health.current = [];
     health.programs = { data: [], isLoading: false, error: null };
+    env.breakpoint = 'lg';
+    env.off = new Set();
+  });
+
+  it('gives a phone a way to People, which the phone bar does not hold', () => {
+    env.breakpoint = 'sm';
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('link', { name: /^People/ })).toHaveAttribute('href', '/people');
+  });
+
+  it.each([
+    ['on a wide screen, where the rail holds People', 'lg', []],
+    ['when the area is turned off', 'sm', ['/people']],
+  ])('shows no People link %s', (_why, breakpoint, off) => {
+    env.breakpoint = breakpoint;
+    env.off = new Set(off);
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.queryByRole('link', { name: /^People/ })).toBeNull();
   });
 
   it('redirects to /programs when the flag is off', () => {
