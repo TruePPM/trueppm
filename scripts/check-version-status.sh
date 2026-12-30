@@ -833,8 +833,9 @@ $extra"
       if [[ "$declared" == *.*.* ]]; then
         # A full target needs a banner naming that same target: a bare
         # "Ships in 0.X" banner is swept at the first tag of 0.X, too early.
-        if ! grep -oE "$title_re" "$f" 2>/dev/null | grep -oEi "$target_re" \
-            | awk '{ print $NF }' | grep -qxF "$declared"; then
+        full_targets="$(grep -oE "$title_re" "$f" 2>/dev/null | grep -oEi "$target_re" \
+            | awk '{ print $NF }' || true)"
+        if ! grep -qxF "$declared" <<<"$full_targets"; then
           echo "VIOLATION: $f declares documentedFor: $declared (unshipped) but carries no \"Ships in $declared\" callout" >&2
           fm_violations=$((fm_violations + 1))
         fi
