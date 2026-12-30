@@ -5,6 +5,8 @@ import { FOCUS_RING } from '@/components/page2/classes';
 import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
 import type { Task, TaskStatus } from '@/types';
 import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
+import { useIsCardPendingSync } from '../offline/boardOutboxStore';
+import { Board2CardDetails, Board2CardOwners } from './Board2CardDetails';
 import { cardChips, type CardChip } from './board2Model';
 
 export interface Board2CardProps {
@@ -59,7 +61,10 @@ export function Board2Card({
   const [moveOpen, setMoveOpen] = useState(false);
   const moveId = useId();
   const destinations = (moveTargets ?? []).filter((t) => t.status !== task.status);
-  const owner = task.assignees[0];
+  const detailsId = useId();
+  const waitingToSync = useIsCardPendingSync(task.id);
+  const pending = task.sprintPending === true;
+  const full = !compact && showFields;
   return (
     <li className="relative list-none">
       <button
@@ -68,6 +73,7 @@ export function Board2Card({
         data-col={col}
         data-lane={laneId}
         aria-pressed={held}
+        aria-describedby={full ? detailsId : undefined}
         draggable={draggable}
         onDragStart={() => onDragStart(task)}
         onClick={() => onOpen(task)}
@@ -91,7 +97,7 @@ export function Board2Card({
             {task.name}
           </span>
         )}
-        {!compact && showFields && chips.length > 0 && (
+        {full && (chips.length > 0 || pending || waitingToSync) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {chips.map((c) =>
               c.kind === 'critical' ? (
@@ -107,28 +113,17 @@ export function Board2Card({
                 />
               ),
             )}
+            {/* Read states, so neutral: added mid-sprint and not yet accepted by the team,
+                and a move this browser has not sent yet. */}
+            {pending && <StatusChip tone="neutral" label="Pending acceptance" truncate />}
+            {waitingToSync && <StatusChip tone="neutral" label="Waiting to sync" truncate />}
           </span>
         )}
-        {!compact && showFields && (
-          <span className="flex items-center gap-1.5 text-xs text-p1-text-2">
-            {owner ? (
-              <>
-                <Avatar name={owner.name} size={22} decorative />
-                <span className="truncate">{owner.name}</span>
-              </>
-            ) : (
-              <>
-                <UnassignedAvatar size={22} />
-                <span aria-hidden="true">Unassigned</span>
-              </>
-            )}
-          </span>
-        )}
+        {full && <Board2CardDetails task={task} id={detailsId} />}
+        {full && <Board2CardOwners task={task} />}
       </button>
       {/* Beside the card's button, never inside it: a button cannot hold a button. */}
-      {!compact && showFields && (
-        <CriticalDownstreamBadge taskId={task.id} taskName={task.name} className="mt-1" />
-      )}
+      {full && <CriticalDownstreamBadge taskId={task.id} taskName={task.name} className="mt-1" />}
       {onDelete && (
         <TaskActionsMenu
           taskName={task.name}

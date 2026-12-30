@@ -20,3 +20,8 @@ Density, ⋯, Backlog, Add card.
   a drop target, so a card can always be unplanned.
 - **What a person sets is stored in `board_prefs`** through `useBoardPrefs`, not in
   `localStorage`. An absent key means the Board's default, so never write a default back.
+- **A card is one button, so everything on it is static text.** It is named by its title and
+  status chips and *described* by its fields (`aria-describedby`), so arrowing across the board
+  does not read every field of every card. A new field is a fact in `cardFacts`
+  (`v2/boardCardFacts.ts`): words with a unit, `◆` only when it needs watching, and nothing at
+  all when the task does not have it. Compact stays one line.
