@@ -99,7 +99,7 @@ describe('RatesPanel', () => {
     render();
     expect(await screen.findByRole('link', { name: 'Diego' })).toHaveAttribute(
       'href',
-      '/resources?person=r1',
+      '/people?view=directory&person=r1',
     );
     expect(screen.getByText('Gone')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Gone' })).toBeNull();

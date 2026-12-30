@@ -189,7 +189,7 @@ describe('RosterDetailPanel Directory link (#5589) and rates (#5590)', () => {
     render(<RosterDetailPanel projectResource={pr} />);
     expect(screen.getByRole('link', { name: pr.resource.name })).toHaveAttribute(
       'href',
-      `/resources?person=${pr.resource.id}`,
+      `/people?view=directory&person=${pr.resource.id}`,
     );
   });
 

@@ -812,7 +812,7 @@ describe('ResourceDetailPanel — hourly rate (#5590)', () => {
   });
 
   it('shows the rate with no link when Rates does not exist (shell v2 off)', async () => {
-    localStorage.removeItem('trueppm.featureFlags');
+    localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: false }));
     panel('85.00');
     expect(await screen.findByText('€85.00/h')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit in Rates' })).toBeNull();
