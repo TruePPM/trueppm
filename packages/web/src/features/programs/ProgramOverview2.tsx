@@ -1,3 +1,4 @@
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/page2/Avatar';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
@@ -352,8 +353,11 @@ export function Band({ axis, row }: { axis: Axis; row: ProgramRollupRow }) {
 
 function Narrative({ row }: { row: ProgramRollupRow }) {
   const { formatInstantDate } = useUserDateFormat();
+  const { isDemoReadOnly } = useDemoMode();
   const u = row.latest_update;
   if (!u) {
+    // The read-only demo can post none, so its rows carry no empty line (#4505).
+    if (isDemoReadOnly) return null;
     return <p className="truncate text-xs text-p1-text-2">No status update posted yet.</p>;
   }
   const computed = asHealthBand(u.computed_health);

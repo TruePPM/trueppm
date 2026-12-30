@@ -585,6 +585,8 @@ interface SectionProps {
    * first update's composer still shows the plan's reading. Null when unknown.
    */
   derivedBand?: string | null;
+  /** Render nothing, not an empty panel, when there is no update to show. */
+  hideWhenEmpty?: boolean;
 }
 
 /**
@@ -601,6 +603,7 @@ export function StatusUpdatesSection({
   sharesCost = false,
   liveRows,
   derivedBand = null,
+  hideWhenEmpty = false,
 }: SectionProps) {
   const history = useStatusUpdates(projectId);
   const { formatInstantDate } = useUserDateFormat();
@@ -616,6 +619,9 @@ export function StatusUpdatesSection({
       {hasDraft ? 'Resume draft' : 'Post update'}
     </button>
   );
+
+  // The read-only demo can post nothing, so an empty history is left off its landing (#4505).
+  if (hideWhenEmpty && history.isSuccess && updates.length === 0) return null;
 
   return (
     <section aria-labelledby="su-h" className="flex flex-col gap-3" data-testid="status-updates">

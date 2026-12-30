@@ -572,10 +572,13 @@ function ChangesSince({
   projectId,
   since,
   definition,
+  hideWhenEmpty,
 }: {
   projectId: string;
   since: string;
   definition?: string;
+  /** Render nothing, not "No changes", when the week is quiet (the read-only demo, #4505). */
+  hideWhenEmpty?: boolean;
 }) {
   const { formatInstantDate: day } = useUserDateFormat();
   const q = useQuery<ChangesPage>({
@@ -587,6 +590,7 @@ function ChangesSince({
         })
       ).data,
   });
+  if (hideWhenEmpty && q.data?.results.length === 0) return null;
   return (
     <section
       aria-labelledby="ov2-changes-h"
@@ -904,6 +908,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
                   projectId={projectId}
                   since={o.changes_since}
                   definition={o.definitions?.changes_since}
+                  hideWhenEmpty={isDemoReadOnly}
                 />
               )}
             </>
@@ -932,6 +937,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
             (shellStats?.healthBandSource === 'derived' ? (shellStats.healthBand ?? null) : null)
           }
           liveRows={liveSnapshotRows(mc ?? undefined)}
+          hideWhenEmpty={isDemoReadOnly}
         />
 
         {/* Import provenance (#799); renders nothing for a project with no imports. */}

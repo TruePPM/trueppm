@@ -6,11 +6,12 @@
  *    figure (the "forecast number on the landing screen" half of the acceptance).
  *  - The Program Overview, when visited, renders the seeded KPI tiles and no empty state.
  *
- * What is NOT shown (both tracked under #4505):
- *  - The forecast-delta animation is unbuilt, so nothing here asserts on one.
- *  - The Program Overview is not click-reachable from the Dashboard, so the "no empty
- *    state within three clicks" acceptance is NOT demonstrated: that page is reached by
- *    `page.goto`, which proves it renders populated, not that a visitor can get there.
+ *  - On a desktop viewport the Program Overview is one click from the Dashboard (the
+ *    breadcrumb), and neither screen carries an empty panel the demo can't fill.
+ *
+ * What is NOT shown (tracked under #4505):
+ *  - "No empty state within three clicks" for every destination: that depends on the
+ *    seeded demo data, which these mocks stand in for. Only this one path is walked.
  *
  * The server resolves the landing (`resolve_landing` -> `/projects/:id/overview` for the
  * demo visitor), so this mocks `/auth/me/` with that landing and drives `/` exactly as
@@ -339,6 +340,56 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(page.getByText('No projects in this program yet.')).toHaveCount(0);
     await expect(page.getByText('No project has a forecast yet')).toHaveCount(0);
     await expect(page.getByText('No work planned yet')).toHaveCount(0);
+  });
+
+  test('one click reaches the Program Overview, with no empty panel on either screen', async ({
+    page,
+  }) => {
+    await setup(page);
+    const program = { ...PROGRAM, my_role: 100 };
+    await json(page, '**/api/v1/programs/', {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [program],
+    });
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/`, program);
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/rollup/`, {
+      ...PROGRAM_ROLLUP,
+      projects: PROJECTS.map((p) => ({
+        id: p.id,
+        name: p.name,
+        accessible: true,
+        schedule_health: 'on_track',
+        p50: null,
+        p80: null,
+        forecast_as_of: null,
+        commitment_date: null,
+        p80_delta_vs_commitment_days: null,
+        p80_delta_vs_commitment_reason: 'no_forecast',
+        at_risk_count: 0,
+        lead_name: 'Demo',
+        latest_update: null,
+      })),
+    });
+    await page.goto('/');
+    await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
+    await expect(
+      page.getByRole('region', { name: 'Added time vs computed finish', exact: true }),
+    ).toBeVisible({ timeout: 10_000 });
+    // With nothing posted the demo renders no status section, once the read settles.
+    await expect(page.getByTestId('status-updates-skeleton')).toHaveCount(0);
+    await expect(page.getByTestId('status-updates-empty')).toHaveCount(0);
+    await expect(page.getByText('No changes since Monday.')).toHaveCount(0);
+
+    await page
+      .getByRole('navigation', { name: 'Location' })
+      .getByRole('link', { name: 'Atlas Platform Launch' })
+      .click();
+    // The link uses the program code.
+    await expect(page).toHaveURL(/\/programs\/ATL\/overview/);
+    await expect(page.getByTestId('program-row')).toHaveCount(1);
+    await expect(page.getByText('No status update posted yet.')).toHaveCount(0);
   });
 
   test('the stale sample banner offers nothing the read-only demo refuses', async ({ page }) => {

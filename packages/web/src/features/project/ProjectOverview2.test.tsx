@@ -1185,3 +1185,29 @@ describe('ProjectOverview2 attention, imports and forecast links (#4758)', () =>
     expect(within(empty).queryByRole('link')).not.toBeInTheDocument();
   });
 });
+
+describe('ProjectOverview2 in the read-only demo (#4505)', () => {
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = { ...OVERVIEW, changes_since: '2026-11-16T00:00:00Z' };
+    h.history = undefined;
+    h.changelog = { results: [], next_cursor: null };
+  });
+
+  it('keeps the quiet panels for an ordinary reader', async () => {
+    renderPage();
+    expect(await screen.findByText('No changes since Monday.')).toBeInTheDocument();
+    expect(await screen.findByTestId('status-updates-empty')).toBeInTheDocument();
+  });
+
+  it('leaves them off the demo landing', async () => {
+    h.demo = true;
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    await waitFor(() =>
+      expect(screen.queryByTestId('status-updates-skeleton')).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByTestId('overview2-changes')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('status-updates-empty')).not.toBeInTheDocument();
+  });
+});
