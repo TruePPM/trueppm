@@ -150,6 +150,7 @@ function makeScrollHost(clientHeight: number): HTMLDivElement {
   const host = document.createElement('div');
   Object.defineProperty(host, 'clientHeight', { value: clientHeight, configurable: true });
   Object.defineProperty(host, 'scrollTop', { value: 0, writable: true, configurable: true });
+  Object.defineProperty(host, 'scrollLeft', { value: 0, writable: true, configurable: true });
   document.body.appendChild(host);
   return host;
 }
@@ -482,16 +483,18 @@ describe('ScheduleAriaOverlay focus-ring geometry', () => {
     expect(cellFor('Same-day task').style.width).toBe('12px');
   });
 
-  it('shifts the ring left by the engine horizontal scroll offset', () => {
-    mount({ engine: makeEngine({ scales, scrollLeft: 0 }).engine });
-    const atOrigin = Number.parseFloat(cellFor('Design').style.left);
-    cleanup();
-
-    mount({ engine: makeEngine({ scales, scrollLeft: 30 }).engine });
-    const scrolled = Number.parseFloat(cellFor('Design').style.left);
-    expect(atOrigin - scrolled).toBe(30);
-    // Horizontal scroll must not change the bar's width.
-    expect(cellFor('Design').style.width).toBe('60px');
+  it("follows the container's horizontal scroll with no re-render (#4758)", () => {
+    const { host } = mount({ engine: makeEngine({ scales }).engine });
+    const ring = cellFor('Design');
+    const shift = ring.parentElement!.parentElement as HTMLElement;
+    const left = ring.style.left;
+    host.scrollLeft = 30;
+    fireEvent.scroll(host);
+    // The ring stays in content space; the row wrapper carries the offset.
+    expect(shift.style.transform).toBe('translate(-30px, 0px)');
+    expect(cellFor('Design')).toBe(ring);
+    expect(ring.style.left).toBe(left);
+    expect(ring.style.width).toBe('60px');
   });
 });
 
@@ -541,11 +544,11 @@ describe('ScheduleAriaOverlay row virtualization', () => {
     const { host } = mount({ tasks: MANY, clientHeight: 300 });
     const shift = () =>
       screen.getAllByRole('option')[0].parentElement!.parentElement as HTMLElement;
-    expect(shift().style.transform).toBe('translateY(0px)');
+    expect(shift().style.transform).toBe('translate(0px, 0px)');
     const firstBefore = screen.getAllByRole('option')[0];
     host.scrollTop = 10; // inside row 0
     fireEvent.scroll(host);
-    expect(shift().style.transform).toBe('translateY(-10px)');
+    expect(shift().style.transform).toBe('translate(0px, -10px)');
     // Same DOM node: no remount, and the rendered window is unchanged.
     expect(screen.getAllByRole('option')[0]).toBe(firstBefore);
     expect(screen.getAllByRole('option')).toHaveLength(16);

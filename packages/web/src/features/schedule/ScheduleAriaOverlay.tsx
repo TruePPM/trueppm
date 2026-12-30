@@ -467,15 +467,20 @@ export function ScheduleAriaOverlay({
 
   // Seed and track scroll/viewport from the container. This is the single scroll
   // listener (the engine's 'scroll' event fires from this same container, so a
-  // second subscription only doubled the work). The pixel offset is written
-  // straight to the row-shift element; React state changes only on a row crossing.
+  // second subscription only doubled the work). The pixel offsets of both axes are
+  // written straight to the row-shift element; React state changes only on a row
+  // crossing. Horizontal belongs here too (#4758): scrolling sideways re-renders
+  // nothing, so a position computed from `engine.scrollLeft` at render stayed where
+  // the chart had been, and shell v2 scrolls to its opening window after first paint.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const onScroll = () => {
       const top = container.scrollTop;
-      if (rowShiftRef.current) rowShiftRef.current.style.transform = `translateY(${-top}px)`;
+      if (rowShiftRef.current) {
+        rowShiftRef.current.style.transform = `translate(${-container.scrollLeft}px, ${-top}px)`;
+      }
       setScrollRow(Math.floor(top / rowHeight));
     };
     const update = () => {
@@ -728,14 +733,12 @@ export function ScheduleAriaOverlay({
               // A milestone's ring sits on its diamond (#4079): the end of its day
               // when it follows work, see `milestoneX`.
               barLeft = task.isMilestone
-                ? milestoneX(task.start, task.milestoneAtDayEnd, scales) - (engine?.scrollLeft ?? 0)
-                : dateToLeft(task.start, scales) - (engine?.scrollLeft ?? 0);
+                ? milestoneX(task.start, task.milestoneAtDayEnd, scales)
+                : dateToLeft(task.start, scales);
               // finish is inclusive — match the canvas bar's true (exclusive) right
               // edge so the focus ring frames the whole bar (#950). Milestones
               // (start == finish, drawn as a diamond) keep their narrow ring.
-              const barRight = task.isMilestone
-                ? barLeft
-                : dateToRight(task.finish, scales) - (engine?.scrollLeft ?? 0);
+              const barRight = task.isMilestone ? barLeft : dateToRight(task.finish, scales);
               barWidth = Math.max(2, barRight - barLeft);
               // A task with no scheduled dates yields NaN from the date math; React
               // would write `left: NaN`. Collapse the focus ring to an empty box

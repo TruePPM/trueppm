@@ -1,0 +1,1 @@
+The Schedule's keyboard focus ring and screen-reader bar positions now follow the chart when it scrolls sideways. They stayed where the chart had been until something else redrew it, most visibly right after opening, when the Schedule scrolls to its opening window.

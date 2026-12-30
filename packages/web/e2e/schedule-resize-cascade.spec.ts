@@ -82,6 +82,26 @@ async function barRect(page: import('@playwright/test').Page, namePrefix: string
   return box;
 }
 
+/**
+ * The bar once the chart holds still: the opening framing scrolls after the first
+ * paint, so a rect read at first visibility can be one the gesture then misses.
+ */
+async function settledBarRect(page: import('@playwright/test').Page, namePrefix: string) {
+  let lastX = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const { x } = await barRect(page, namePrefix);
+        const still = x === lastX;
+        lastX = x;
+        return still;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
+  return barRect(page, namePrefix);
+}
+
 /** Run a pointer gesture in steps; `release` false holds the pointer down. */
 async function resizeGesture(
   page: import('@playwright/test').Page,
@@ -127,6 +147,9 @@ async function resizeGesture(
 test.describe('Schedule resize gesture cascades to the successor (#4237)', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
+    // Shell v2 opens on a window around today, wherever the work is (#5106), so
+    // today has to be near the fixture's work for its bars to be on screen.
+    await page.clock.setFixedTime(new Date('2026-04-06T12:00:00'));
     await setupAuth(page);
     await setupCatchAll(page);
     await setupApiMocks(page, {
@@ -141,7 +164,7 @@ test.describe('Schedule resize gesture cascades to the successor (#4237)', () =>
   test('lengthening a bar previews the downstream milestone slip before the gesture is released', async ({
     page,
   }) => {
-    const barBefore = await barRect(page, 'Pour slab');
+    const barBefore = await settledBarRect(page, 'Pour slab');
     const live = page.getByTestId('schedule-act-live');
     await expect(live).toHaveText('');
 
@@ -170,7 +193,7 @@ test.describe('Schedule resize gesture cascades to the successor (#4237)', () =>
   });
 
   test('an empty resize (no pointer travel) previews no slip', async ({ page }) => {
-    const barBefore = await barRect(page, 'Pour slab');
+    const barBefore = await settledBarRect(page, 'Pour slab');
     const startX = barBefore.x + barBefore.width - 4;
     const startY = barBefore.y + barBefore.height / 2;
     await resizeGesture(page, 'down-and-move', startX, startY, 0);
