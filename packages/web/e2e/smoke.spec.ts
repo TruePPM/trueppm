@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { openWork, railNav } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures';
 
 /**
@@ -102,16 +103,20 @@ test('top bar renders with logo and nav', async ({ page }) => {
   // TopBar is the page header landmark
   const header = page.getByRole('banner');
   await expect(header).toBeVisible();
-  // Sidebar open/collapsed toggle is present (desktop — hamburger is md:hidden)
-  await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
+  // The rail carries the logo and the destinations (desktop).
+  await expect(railNav(page)).toBeVisible();
 });
 
-test('rail exposes the Programs section header via the Jump switcher', async ({ page }) => {
+test('the Work page exposes the Programs section header', async ({ page }) => {
+  await page.route('**/api/v1/programs/', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
+  );
   await page.goto('/');
-  // 3-tier rail (#1642): Organization + Programs + orphan Projects relocated into
-  // the Tier-3 "Browse projects and programs" switcher (closed by default). Open
-  // it to reveal the Programs section heading.
-  await page.getByRole('button', { name: 'Browse projects and programs' }).click();
+  await openWork(page);
   await expect(page.getByRole('heading', { name: 'Programs' })).toBeVisible();
 });
 

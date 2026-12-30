@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { openMoreViews, openWork, viewTabs } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
@@ -10,7 +11,7 @@ import { setupCatchAll } from './fixtures/api-mocks';
  *  - Members tab renders the auto-OWNER membership row
  *  - Backlog tab renders the backlog workspace (#742; detailed coverage lives
  *    in program-backlog.spec.ts)
- *  - Sidebar program scope picker lists the user's programs after creation (#959)
+ *  - The Work page lists the user's programs after creation (#959)
  */
 
 const ME_ID = 'user-alice';
@@ -323,27 +324,30 @@ test.describe('Programs — New project derives methodology from the program (#2
 });
 
 test.describe('Programs — shell nav', () => {
-  // #790 / ADR-0095 / #1920: program navigation lives in the left rail's "This
-  // program" tier (mirroring the project "This project" tier) and includes a
-  // discoverable Settings entry. Detailed reachability of all 8 views lives in
+  // #790 / ADR-0095 / #1920: program navigation lives in the program header and includes
+  // a discoverable Settings entry. Reachability of all 8 views lives in
   // program-rail-nav.spec.ts.
-  test('program nav is in the rail and includes a Settings entry', async ({ page }) => {
+  test('program nav is in the header and includes a Settings entry', async ({ page }) => {
     await setup(page, { existingPrograms: [FIXTURE_PROGRAM] });
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
 
-    const nav = page.getByRole('navigation', { name: 'Program' });
-    await expect(nav).toBeVisible();
-    await expect(nav.getByRole('link', { name: /Backlog/i })).toBeVisible();
-    // Assets (ADR-0215, #971) is a discoverable rail entry too.
-    await expect(nav.getByRole('link', { name: /Assets/i })).toBeVisible();
-    await nav.getByRole('link', { name: /Settings/i }).click();
+    // Deliver holds the backlog; Assets (ADR-0215, #971) and Settings sit under More.
+    await expect(viewTabs(page).getByRole('link', { name: 'Deliver' })).toHaveAttribute(
+      'href',
+      `/programs/${PROGRAM_ID}/backlog`,
+    );
+    const more = await openMoreViews(page);
+    await expect(more.getByRole('menuitem', { name: 'Assets' })).toBeVisible();
+    await more.getByRole('menuitem', { name: 'Settings' }).click();
 
     // Lands on the consolidated program settings page (ADR-0146; no per-section
     // route redirect anymore), and the Settings entry stays active there.
     await page.waitForURL(`**/programs/${PROGRAM_ID}/settings`);
-    await expect(
-      page.getByRole('navigation', { name: 'Program' }).getByRole('link', { name: /Settings/i }),
-    ).toHaveAttribute('aria-current', 'page');
+    const again = await openMoreViews(page);
+    await expect(again.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   test('Backlog tab renders the backlog workspace (empty)', async ({ page }) => {
@@ -411,12 +415,10 @@ test.describe('Programs — shell nav', () => {
 
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
 
-    // The at-risk card is a drill-through link that sorts the offending projects first.
-    const atRiskCard = page.getByRole('link', {
-      name: /At-risk tasks: 3\. View at-risk projects\./,
-    });
-    await expect(atRiskCard).toBeVisible({ timeout: 5_000 });
-    await atRiskCard.click();
+    // The at-risk tile carries a drill-through that sorts the offending projects first.
+    const tile = page.getByTestId('program-overview2-tile').filter({ hasText: 'At-risk tasks' });
+    await expect(tile).toContainText('3', { timeout: 5_000 });
+    await tile.getByRole('link', { name: 'View at-risk projects' }).click();
 
     await expect(page).toHaveURL(`/programs/${PROGRAM_ID}/projects?sort=at-risk`);
     // Highest at_risk_count floats to the top of the annotated list.
@@ -687,19 +689,20 @@ test.describe('Programs — overview rollup (#713)', () => {
     // Bare program URL redirects to the Overview tab (router index Navigate).
     await page.goto(`/programs/${PROGRAM_ID}`);
     await expect(page).toHaveURL(`/programs/${PROGRAM_ID}/overview`);
-    await expect(page.getByLabel('Program health: At risk')).toBeVisible();
-    await expect(page.getByText('Worst-case across 2 projects')).toBeVisible();
+    await expect(page.getByTestId('program-overview2-health')).toContainText('At risk');
   });
 
   test('renders enabled KPI values and a deferred KPI with its reason', async ({ page }) => {
     await setup(page, { existingPrograms: [FIXTURE_PROGRAM] });
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
-    const kpis = page.getByRole('region', { name: /program kpis/i });
+    const kpis = page.getByRole('region', { name: 'Program KPIs' });
     await expect(kpis.getByText('5')).toBeVisible(); // critical_tasks
-    await expect(kpis.getByText('At risk')).toBeVisible(); // schedule_health band
+    // Schedule health is the program health chip.
+    await expect(page.getByTestId('program-overview2-health')).toContainText('At risk');
     // Deferred KPI is shown with its reason, not hidden.
-    await expect(kpis.getByText('Cost variance')).toBeVisible();
-    await expect(kpis.getByText('2 people have no rate')).toBeVisible();
+    const cost = page.getByRole('region', { name: 'Program cost' }).getByTestId('not-computable');
+    await expect(cost).toContainText('Cost variance');
+    await expect(cost).toContainText('2 people have no cost rate');
   });
 
   // ADR-1447: a project with no planned duration has no earned value. The server
@@ -740,10 +743,10 @@ test.describe('Programs — overview rollup (#713)', () => {
       }),
     );
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
-    const kpis = page.getByRole('region', { name: /program kpis/i });
-    await expect(kpis.getByText('Cost variance')).toBeVisible();
-    await expect(kpis.getByText('over budget · 1 project not yet scheduled')).toBeVisible();
-    await expect(kpis.getByText('42%')).toBeVisible(); // utilization still a real total
+    const cost = page.getByRole('region', { name: 'Program cost' });
+    await expect(cost.getByText('Cost variance')).toBeVisible();
+    await expect(cost.getByText('over budget · 1 project not yet scheduled')).toBeVisible();
+    await expect(cost.getByText('42%')).toBeVisible(); // utilization still a real total
   });
 
   test('shows cost variance unavailable when no project is scheduled yet', async ({ page }) => {
@@ -764,9 +767,11 @@ test.describe('Programs — overview rollup (#713)', () => {
       }),
     );
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
-    const kpis = page.getByRole('region', { name: /program kpis/i });
-    await expect(kpis.getByText('Cost variance')).toBeVisible();
-    await expect(kpis.getByText('2 projects not yet scheduled')).toBeVisible();
+    const missing = page
+      .getByRole('region', { name: 'Program cost' })
+      .getByTestId('not-computable');
+    await expect(missing).toContainText('Cost variance');
+    await expect(missing).toContainText('no project is scheduled yet');
   });
 
   test('shows the empty state when the program has no projects', async ({ page }) => {
@@ -785,7 +790,9 @@ test.describe('Programs — overview rollup (#713)', () => {
       }),
     );
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
-    await expect(page.getByText('No projects in this program yet.')).toBeVisible();
+    await expect(page.getByTestId('program-overview2-empty')).toContainText(
+      'No projects in this program',
+    );
   });
 });
 
@@ -1028,33 +1035,23 @@ test.describe('Programs — mobile touch affordances (#1802, #2390)', () => {
   });
 });
 
-test.describe('Programs — sidebar entry', () => {
-  test('the rail lists the program in the Programs tree after creation', async ({ page }) => {
+test.describe('Programs — Work page entry', () => {
+  test('the Work page lists the program after creation', async ({ page }) => {
     await setup(page, { existingPrograms: [FIXTURE_PROGRAM] });
     await page.goto(`/programs/${PROGRAM_ID}/projects`);
-    const sidebar = page.locator('aside[aria-label="Primary navigation"]');
-    await expect(sidebar).toBeVisible();
-    // 3-tier rail (#1642): the Programs tree relocated into the Tier-3 "Browse"
-    // switcher — open it, then the program is a row (name = the open button's name).
-    await sidebar.getByRole('button', { name: 'Browse projects and programs' }).click();
-    await expect(
-      sidebar.getByRole('button', { name: 'Phase 2 Modernization', exact: true }),
-    ).toBeVisible();
+    await openWork(page);
+    await expect(page.getByRole('treeitem', { name: /Phase 2 Modernization/ })).toBeVisible();
   });
 
-  test('the rail Programs header links to the /programs gateway (#1334 regression)', async ({
+  test('the Work page Programs header links to the /programs gateway (#1334 regression)', async ({
     page,
   }) => {
     await setup(page, { existingPrograms: [FIXTURE_PROGRAM] });
     await page.goto(`/programs/${PROGRAM_ID}/projects`);
-    const sidebar = page.locator('aside[aria-label="Primary navigation"]');
-    // The Programs gateway link now lives in the Tier-3 "Browse" switcher (#1642);
-    // it is still a link to /programs (where the "Load demo data" on-ramp lives),
-    // so the #1334 regression (no clickable path to /programs) can't return silently.
-    await sidebar.getByRole('button', { name: 'Browse projects and programs' }).click();
-    const gateway = sidebar.getByRole('link', { name: 'Programs', exact: true });
-    await expect(gateway).toBeVisible();
-    await gateway.click();
+    await openWork(page);
+    // The gateway is where the "Load demo data" on-ramp lives, so the #1334 regression
+    // (no clickable path to /programs) can't return silently.
+    await page.getByRole('link', { name: 'Programs', exact: true }).click();
     await expect(page).toHaveURL(/\/programs$/);
     await expect(page.getByRole('heading', { name: 'Programs', level: 1 })).toBeVisible();
   });

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { openWork, statusSlot, viewTabs } from './fixtures/shell2';
 import { setupApiMocks, setupCatchAll, type ProjectFixture } from './fixtures';
 
 /**
@@ -248,7 +249,7 @@ test.describe('program Owner with no project membership (#3469)', () => {
     await expect(page.getByRole('heading', { name: /isn.t available/i })).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByRole('navigation', { name: 'View' })).toHaveCount(0);
+    await expect(viewTabs(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^More/ })).toHaveCount(0);
   });
 
@@ -265,35 +266,27 @@ test.describe('program Owner with no project membership (#3469)', () => {
     });
 
     // 1. No health. The chip used to read "On track" off a zero/zero status-summary.
-    await expect(page.getByTestId('health-cluster')).toHaveCount(0);
+    await expect(page.getByTestId('shell2-health')).toHaveCount(0);
 
-    // 2. No view list. The rail's project tier used to draw "Project · Hybrid
-    //    methodology" with Plan/Deliver bands entirely from its literal fallbacks.
-    await expect(page.getByRole('navigation', { name: 'View' })).toHaveCount(0);
-    // `exact` — the not-found page's own copy starts "This project isn't
-    // available", which a substring match would collide with.
-    await expect(page.getByText('This project', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Hybrid methodology')).toHaveCount(0);
+    // 2. No view list, and no header naming a project that is not there.
+    await expect(viewTabs(page)).toHaveCount(0);
+    await expect(page.getByTestId('shell2-context-title')).toHaveCount(0);
 
-    // 3. No connection state. ProjectShell holds the socket closed here, so the
-    //    pill sat on "Connecting…" for the rest of the session.
-    const statusBar = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(statusBar).toBeVisible();
+    // 3. No connection state: the status pill rests, and nobody is reported as viewing.
+    await expect(statusSlot(page)).toHaveAttribute('data-kind', 'synced');
     await expect(
-      statusBar.getByText(/Live|Connecting|Reconnecting|Connection lost|Disconnected/),
+      page.getByText(/\d+ viewing|Connecting|Reconnecting|Connection lost|Disconnected/),
     ).toHaveCount(0);
 
     // 4. The breadcrumb reports the terminal state instead of naming a view of a
-    //    project that is not there ("› Dashboard" was the reported symptom), and
-    //    carries no leading empty program segment.
+    //    project that is not there, and carries no project or program segment.
     const location = page.getByRole('navigation', { name: 'Location' });
     await expect(location.getByText('Project unavailable')).toHaveAttribute('aria-current', 'page');
-    await expect(location.getByText('Dashboard')).toHaveCount(0);
-    await expect(location.getByRole('button', { name: /Switch program/ })).toHaveCount(0);
-    await expect(location.getByRole('link', { name: /Open program/ })).toHaveCount(0);
+    await expect(location.getByText('Overview')).toHaveCount(0);
+    await expect(location.getByRole('link')).toHaveCount(0);
   });
 
-  test('the rail does not tell the owner of a four-project program that they have no projects', async ({
+  test('the Work page does not tell the owner of a four-project program that they have no projects', async ({
     page,
   }) => {
     await setup(page);
@@ -302,10 +295,11 @@ test.describe('program Owner with no project membership (#3469)', () => {
       timeout: 10_000,
     });
 
-    // The rail falls back to the pinned tier here — its zero-project onboarding
-    // counted only membership projects, so it fired for a program Owner.
-    await expect(page.getByText(/No projects yet/)).toHaveCount(0);
-    await expect(page.getByText(/Pin a project from its Overview/)).toBeVisible();
+    // The v1 rail's zero-project onboarding counted only membership projects, so it
+    // fired for a program Owner. The list of what they have is the Work page.
+    await openWork(page);
+    await expect(page.getByRole('treeitem', { name: /Harbour Modernization/ })).toBeVisible();
+    await expect(page.getByText(/No programs or projects yet|No projects yet/)).toHaveCount(0);
   });
 
   test('My Work does not greet the owner of a four-project program as a brand-new user', async ({
@@ -381,26 +375,19 @@ test.describe('project member outside the program (#3469)', () => {
     await setup(page);
     await page.goto(`/projects/${OPEN_PROJECT}/overview`);
 
-    // Page-rendered signal: the rail's project tier, which only mounts once the
-    // project detail read has resolved.
-    await expect(page.getByRole('navigation', { name: 'View' })).toBeVisible({ timeout: 10_000 });
+    // Page-rendered signal: the header's view tabs, which only mount once the project
+    // detail read has resolved.
+    await expect(viewTabs(page)).toBeVisible({ timeout: 10_000 });
 
     const location = page.getByRole('navigation', { name: 'Location' });
-    // The project and the leaf are both present and named. (The project segment
-    // renders as static wayfinding rather than a picker here — with one member
-    // project there is nothing to switch to, rule 124.)
-    await expect(location.getByText('Berth 7 Fit-out')).toBeVisible();
-    await expect(location.getByText('Dashboard')).toHaveAttribute('aria-current', 'page');
-    // …and the program segment is omitted rather than rendered as a nameless
-    // picker followed by a chevron pointing at nothing.
-    await expect(location.getByRole('button', { name: /Switch program/ })).toHaveCount(0);
+    // The project and the leaf are both present and named.
+    await expect(location.getByRole('link', { name: 'Berth 7 Fit-out' })).toBeVisible();
+    await expect(location.getByText('Overview')).toHaveAttribute('aria-current', 'page');
+    // …and the program segment is omitted rather than rendered nameless: the project
+    // is the only link, and no separator leads the trail.
+    await expect(location.getByRole('link')).toHaveCount(1);
     await expect(location.getByText(FIXTURE_PROGRAM.name)).toHaveCount(0);
-    // The load-bearing assertion, and the one the absence checks above cannot
-    // make: an OMITTED segment and an EMPTY one are both nameless, so only the
-    // separator distinguishes them. The `›` is `aria-hidden`, so it is unreachable
-    // by role — the breadcrumb's own leading text is what proves the segment is
-    // gone rather than blank.
-    await expect(location).not.toHaveText(/^\s*›/);
+    await expect(location).not.toHaveText(/^\s*\//);
     await expect(location).toHaveText(/^\s*Berth 7 Fit-out/);
   });
 
@@ -408,7 +395,7 @@ test.describe('project member outside the program (#3469)', () => {
     await setup(page);
     const urls = recordRequests(page);
     await page.goto(`/projects/${OPEN_PROJECT}/overview`);
-    await expect(page.getByRole('navigation', { name: 'View' })).toBeVisible({ timeout: 10_000 });
+    await expect(viewTabs(page)).toBeVisible({ timeout: 10_000 });
     // Settle first: `networkidle` is the positive signal that every deferred fetch
     // the page was going to issue has fired. A bare `expect.poll(...).toBe(0)` would
     // pass on its first sample, so it could not see a late request.
@@ -416,16 +403,14 @@ test.describe('project member outside the program (#3469)', () => {
     expect(urls.filter((u) => u.includes(`/programs/${PROGRAM_ID}/`))).toHaveLength(0);
   });
 
-  test('the rail does not name a program the viewer cannot open', async ({ page }) => {
+  test('no chrome names a program the viewer cannot open', async ({ page }) => {
     await setup(page);
     await page.goto(`/projects/${OPEN_PROJECT}/overview`);
 
-    const rail = page.getByRole('navigation', { name: 'Workspace navigation' });
-    await expect(rail.getByText('This project')).toBeVisible({ timeout: 10_000 });
-    // The tier subtitle used to read `program_detail.name`, which is served to any
-    // project member regardless of program membership.
-    await expect(rail.getByText(FIXTURE_PROGRAM.name)).toHaveCount(0);
-    // The methodology half of the subtitle survives.
-    await expect(rail.getByText('Hybrid methodology')).toBeVisible();
+    await expect(viewTabs(page)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('shell2-context-title')).toHaveText('Berth 7 Fit-out');
+    // `program_detail.name` is served to any project member regardless of program
+    // membership, so nothing on screen may print it.
+    await expect(page.getByText(FIXTURE_PROGRAM.name)).toHaveCount(0);
   });
 });

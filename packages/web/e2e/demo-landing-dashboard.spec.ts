@@ -327,19 +327,19 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     // navigation, NOT a click path: it shows the page renders populated, not that a
     // visitor can reach it in three clicks (tracked under #4505).
     await page.goto(`/programs/${PROGRAM_ID}`);
-    await expect(page.getByRole('heading', { name: 'Atlas Platform Launch' }).first()).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId('program-overview2-lead')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('shell2-context-title')).toHaveText('Atlas Platform Launch');
+    // The seeded figures: the P80 lead, the program health chip and a tile per KPI.
+    await expect(page.getByTestId('program-overview2-p80')).toBeVisible();
+    await expect(page.getByTestId('program-overview2-health')).toContainText('On track');
     const kpis = page.getByRole('region', { name: 'Program KPIs' });
-    await expect(kpis).toBeVisible();
-    await expect(kpis.getByText('Schedule health')).toBeVisible();
     await expect(kpis.getByText('Critical tasks')).toBeVisible();
-    await expect(kpis.getByText('P80 completion')).toBeVisible();
-    // The page's real empty-state copy (ProgramOverviewPage.tsx) is absent.
-    await expect(page.getByText('No KPIs are enabled for this rollup.')).toHaveCount(0);
-    await expect(page.getByText('No projects in this program yet.')).toHaveCount(0);
-    await expect(page.getByText('No project has a forecast yet')).toHaveCount(0);
-    await expect(page.getByText('No work planned yet')).toHaveCount(0);
+    // No empty copy: no project-less card, no missing forecast, no KPI it can't compute.
+    await expect(page.getByTestId('program-overview2-empty')).toHaveCount(0);
+    await expect(
+      page.getByText(/No forecast|No project has a forecast yet|No work planned yet/),
+    ).toHaveCount(0);
+    await expect(kpis.getByTestId('not-computable')).toHaveCount(0);
   });
 
   test('one click reaches the Program Overview, with no empty panel on either screen', async ({

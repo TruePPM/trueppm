@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { openWork } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
@@ -232,15 +233,13 @@ test.describe('Load demo data', () => {
     await expect(trigger).toBeDisabled();
   });
 
-  test('the sample projects appear in the sidebar without a manual refresh', async ({ page }) => {
+  test('the sample projects appear on the Work page without a manual refresh', async ({ page }) => {
     await setup(page);
 
     // Stateful projects endpoint: empty until the sample is loaded, then it
     // returns the sample's projects. This models the real backend, where
     // load-sample creates a program *and* its projects in one transaction.
-    // The project is registered with `program: null` so it lands in the
-    // always-visible standalone "Projects" sidebar section, isolating the
-    // refetch behavior from program-group expand/collapse state.
+    // The project is registered with `program: null`, so it is a top-level row on Work.
     let sampleLoaded = false;
     const SAMPLE_PROJECT = {
       id: 'e2e-sample-proj-00000000-0000-0000-0000-000000000001',
@@ -263,42 +262,34 @@ test.describe('Load demo data', () => {
         }),
       }),
     );
+    // The glob above also matches the Work page's health read, which is a bare array.
+    await page.route('**/api/v1/projects/health-summary/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+    );
     await page.route('**/api/v1/programs/load-sample/', async (r) => {
       sampleLoaded = true;
       await r.fulfill({ status: 201, contentType: 'application/json', body: pj(FIXTURE_LOAD_RESULT) });
     });
 
+    // The empty project list is cached before the sample exists.
+    const emptyList = page.waitForResponse((res) => res.url().includes('/api/v1/projects/'));
     await page.goto('/programs');
+    await emptyList;
 
-    // 3-tier rail (#1642): the orphan-project list relocated into the Tier-3
-    // "Browse projects and programs" switcher, so scope to the whole rail aside.
-    const sidebar = page.locator('aside[aria-label="Primary navigation"]');
-    const projectRow = sidebar.getByRole('button', { name: 'Atlas Core Platform, health unknown' });
-
-    // Not present before the sample is loaded (the switcher has no Projects list yet).
-    await expect(projectRow).toHaveCount(0);
-
-    // The invalidation triggers a *second* GET /projects/ — the one that runs
-    // after the sample is loaded (so the mock returns the new project). Wait on
-    // it explicitly rather than racing the async refetch + re-render against a
-    // fixed assertion timeout.
     const refetch = page.waitForResponse(
       (res) =>
         res.url().includes('/api/v1/projects/') &&
         res.request().method() === 'GET' &&
         sampleLoaded,
     );
-
     await page.getByRole('button', { name: /Load demo data/i }).first().click();
     await page.getByRole('menuitem', { name: /Atlas Platform Launch/i }).click();
     await expect(page).toHaveURL(new RegExp(`/programs/${PROGRAM_ID}/overview`));
 
-    // The mutation invalidates ['projects'], so the sidebar refetches and shows
-    // the new project — no page.reload() here is the whole point of the test.
+    // No page.reload() here is the whole point of the test: Work is reached in the app.
+    await openWork(page);
     await refetch;
-    // Reveal the relocated Projects list in the Tier-3 switcher (#1642).
-    await sidebar.getByRole('button', { name: 'Browse projects and programs' }).click();
-    await expect(projectRow).toBeVisible();
+    await expect(page.getByRole('treeitem', { name: /Atlas Core Platform/ })).toBeVisible();
   });
 
   test('remove-sample confirm warns that user changes are also deleted (#1053)', async ({

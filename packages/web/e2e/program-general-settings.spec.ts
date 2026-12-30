@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { openMoreViews, viewTabs } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
@@ -223,13 +224,10 @@ test.describe('Program Settings → General', () => {
     await expect(general.getByRole('heading', { name: 'General' })).toBeVisible();
   });
 
-  // #790 / ADR-0095 / #1920: program navigation lives in the left rail's "This
-  // program" tier, which persists across settings routes with the Settings entry
-  // active. There is no in-content program tab strip, so the shared SettingsShell
-  // (and its SCOPE switcher) mounts top-aligned, identical to the workspace and
-  // project scopes — the #776 top-alignment fix is preserved, just without any
-  // chrome to suppress.
-  test('keeps program nav in the rail with Settings active, settings shell top-aligned', async ({
+  // #790 / ADR-0095 / #1920: program navigation lives in the program header, which
+  // persists across settings routes with the Settings entry active. The shared
+  // SettingsShell mounts under it, identical to the workspace and project scopes.
+  test('keeps program nav in the header with Settings active, settings shell top-aligned', async ({
     page,
   }) => {
     await setup(page);
@@ -237,13 +235,17 @@ test.describe('Program Settings → General', () => {
 
     const general = page.locator('[data-settings-section="general"]');
     await expect(general.getByRole('heading', { name: 'General' })).toBeVisible();
-    // The program nav now lives in the rail and persists here, Settings active.
-    const programNav = page.getByRole('navigation', { name: 'Program' });
-    await expect(programNav.getByRole('link', { name: /Backlog/i })).toBeVisible();
-    await expect(programNav.getByRole('link', { name: /Settings/i })).toHaveAttribute(
+    // The program header persists here: Deliver holds the backlog, Settings is under More.
+    await expect(viewTabs(page).getByRole('link', { name: 'Deliver' })).toHaveAttribute(
+      'href',
+      /\/backlog$/,
+    );
+    const more = await openMoreViews(page);
+    await expect(more.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
       'aria-current',
       'page',
     );
+    await page.keyboard.press('Escape');
     // The settings shell still rendered its own scroll-spy rail (ADR-0146) — the
     // section items are buttons, not links. Scope to the settings nav region.
     const settingsNav = page.getByRole('navigation', { name: 'Settings sections' });

@@ -1,21 +1,14 @@
 import { test, expect } from './fixtures/coverage';
+import { openMoreViews, viewTabs } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
- * Program rail navigation E2E (#1920).
+ * Program view navigation E2E (#1920).
  *
- * The critical proof for #1920: after `ProgramTabs` was removed from the TopBar,
- * the left rail's "This program" tier is the SOLE navigation home for the eight
- * program views. Before this change, backlog/schedule/resources/members/assets
- * had no non-URL entry point on desktop — deleting the tabs without the rail tier
- * would have orphaned them. This spec confirms every program view is reachable
- * via the rail.
- *
- * Two-layer proof:
- *  1. The rail's `Program` nav exposes a link to each of the 8 views with the
- *     correct `/programs/:id/:view` href (deterministic, data-independent).
- *  2. Clicking each rail link actually navigates to that view and the rail stays
- *     present (the persistent home), so no view is a dead end.
+ * The program header is the SOLE navigation home for the eight program views: shell v2
+ * shows Overview, Plan, Deliver and People as tabs and keeps the rest under More. This
+ * spec confirms each view has a link with its own route and that clicking it arrives, so
+ * no view is orphaned.
  */
 
 const ME_ID = 'user-alice';
@@ -54,16 +47,18 @@ const FIXTURE_ROLLUP = {
   kpis: {},
 };
 
-// The eight program views (ADR-0095), in rail order. Each must be reachable.
-const PROGRAM_VIEWS = [
-  'overview',
-  'backlog',
-  'projects',
-  'schedule',
-  'resources',
-  'members',
-  'assets',
-  'settings',
+// The eight program views (ADR-0095), as [route segment, label on screen].
+const TAB_VIEWS = [
+  ['overview', 'Overview'],
+  ['schedule', 'Plan'],
+  ['backlog', 'Deliver'],
+  ['resources', 'People'],
+] as const;
+const MORE_VIEWS = [
+  ['projects', 'Projects'],
+  ['members', 'Members'],
+  ['assets', 'Assets'],
+  ['settings', 'Settings'],
 ] as const;
 
 type Page = import('@playwright/test').Page;
@@ -121,43 +116,47 @@ async function setup(page: Page) {
   await page.route('**/api/v1/ws/ticket/', ok({ ticket: 'e2e' }));
 }
 
-test.describe('Program views are reachable via the rail (#1920)', () => {
-  test('the "This program" rail tier exposes every program view with the right href', async ({
-    page,
-  }) => {
+test.describe('Program views are reachable from the header (#1920)', () => {
+  test('the program header exposes every program view with the right href', async ({ page }) => {
     await setup(page);
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
 
-    // The rail's Program nav is the relocated home (was ProgramTabs in the TopBar).
-    const nav = page.getByRole('navigation', { name: 'Program' });
-    await expect(nav).toBeVisible();
-
-    // Every one of the eight views has a link pointing at its own route segment.
-    for (const view of PROGRAM_VIEWS) {
-      const link = nav.getByRole('link', { name: new RegExp(`^${view}$`, 'i') });
-      await expect(link).toHaveAttribute('href', `/programs/${PROGRAM_ID}/${view}`);
+    for (const [view, tab] of TAB_VIEWS) {
+      await expect(viewTabs(page).getByRole('link', { name: tab })).toHaveAttribute(
+        'href',
+        `/programs/${PROGRAM_ID}/${view}`,
+      );
+    }
+    const more = await openMoreViews(page);
+    for (const [view, label] of MORE_VIEWS) {
+      await expect(more.getByRole('menuitem', { name: label })).toHaveAttribute(
+        'href',
+        `/programs/${PROGRAM_ID}/${view}`,
+      );
     }
   });
 
-  test('clicking each rail link navigates to that view — no orphaned views', async ({ page }) => {
+  test('clicking each header link navigates to that view — no orphaned views', async ({ page }) => {
     await setup(page);
     await page.goto(`/programs/${PROGRAM_ID}/overview`);
 
-    const nav = page.getByRole('navigation', { name: 'Program' });
-    await expect(nav).toBeVisible();
-
-    for (const view of PROGRAM_VIEWS) {
-      await nav.getByRole('link', { name: new RegExp(`^${view}$`, 'i') }).click();
+    for (const [view, tab] of TAB_VIEWS) {
+      const link = viewTabs(page).getByRole('link', { name: tab });
+      await link.click();
       await page.waitForURL(`**/programs/${PROGRAM_ID}/${view}`);
-      // The rail (and its Program nav) persists across every jump — it is the
-      // durable navigation home, not a per-page control.
-      await expect(page.getByRole('navigation', { name: 'Program' })).toBeVisible();
-      // The clicked view reads as the current page (NavLink aria-current).
-      await expect(
-        page.getByRole('navigation', { name: 'Program' }).getByRole('link', {
-          name: new RegExp(`^${view}$`, 'i'),
-        }),
-      ).toHaveAttribute('aria-current', 'page');
+      await expect(link).toHaveAttribute('aria-current', 'page');
+    }
+    for (const [view, label] of MORE_VIEWS) {
+      await (await openMoreViews(page)).getByRole('menuitem', { name: label }).click();
+      await page.waitForURL(`**/programs/${PROGRAM_ID}/${view}`);
+      // The header persists across every jump, and the open view reads as current.
+      const menu = await openMoreViews(page);
+      await expect(menu.getByRole('menuitem', { name: label })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
     }
   });
 });

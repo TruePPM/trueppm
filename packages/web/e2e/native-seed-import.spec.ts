@@ -1,11 +1,12 @@
 import { test, expect } from './fixtures/coverage';
+import { openWorkDialog } from './fixtures/shell2';
 import { setupApiMocks, setupCatchAll } from './fixtures/api-mocks';
 
 /**
  * Native TruePPM seed import E2E (#1611, ADR-0222).
  *
  * The create-from-import dialog's "TruePPM" format tile is a real choice in the
- * standalone (Sidebar) entry: picking it swaps the accepted file type to .json
+ * standalone (Work page) entry: picking it swaps the accepted file type to .json
  * and imports the native canonical seed through POST /programs/import/, which
  * re-materializes a whole program. Since ADR-0726 that endpoint answers `202`
  * with a job handle and the client polls it to a terminal state.
@@ -86,7 +87,7 @@ async function openImportDialog(page: import('@playwright/test').Page) {
 
   await setupCatchAll(page);
   await setupApiMocks(page);
-  // Programs list — feeds both the /programs index and the sidebar section.
+  // Programs list — feeds both the /programs index and the Work page.
   await page.route('**/api/v1/programs/', (route) => {
     if (route.request().method() === 'GET') {
       return route.fulfill({
@@ -100,15 +101,7 @@ async function openImportDialog(page: import('@playwright/test').Page) {
 
   await page.goto('/programs');
 
-  // The New-project / Import affordances now live behind the rail's Tier-3
-  // "Browse projects and programs" switcher (#1642) — open it first.
-  const browse = page.getByRole('button', { name: 'Browse projects and programs' });
-  await expect(browse).toBeVisible();
-  await browse.click();
-
-  const importButton = page.getByRole('button', { name: 'Import a project from a file' });
-  await expect(importButton).toBeVisible();
-  await importButton.click();
+  await openWorkDialog(page, 'import');
 
   const dialog = page.getByRole('dialog', { name: 'Import a project' });
   await expect(dialog).toBeVisible();

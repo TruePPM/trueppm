@@ -5,10 +5,9 @@ import { setupCatchAll } from './fixtures';
  * Program visual identity & wayfinding (#963).
  *
  * The per-program accent color renders as a rounded identity SQUARE on the
- * sidebar wayfinding surfaces. The square is decorative (aria-hidden) — the
+ * cross-program wayfinding lists (in shell v2, the Work page). The square is decorative (aria-hidden) — the
  * program NAME is always the accessible signal — and an accent-set program
- * fills the square with its color in both the grouped list header and the
- * scope-picker option row.
+ * fills the square with its color.
  */
 
 function seedAuth(page: Page) {
@@ -89,6 +88,10 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/programs/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: paginated(PROGRAMS) }),
   );
+  // Registered after the programs glob so it wins: this read has its own shape.
+  await page.route('**/api/v1/programs/health-summary/', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: paginated([]) }),
+  );
   await page.route('**/api/v1/me/work/**', (route) =>
     route.fulfill({
       status: 200,
@@ -105,24 +108,14 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-function sidebar(page: Page) {
-  return page.locator('aside[aria-label="Primary navigation"]');
-}
-
-test('the v2 rail program row shows the accent identity square; the name is the accessible signal', async ({
+test('the Work page program row shows the accent identity square; the name is the accessible signal', async ({
   page,
 }) => {
-  await page.goto('/me/work');
-  const sb = sidebar(page);
-  // The Programs tree relocated into the Tier-3 Browse switcher (#1642) — open it.
-  await sb.getByRole('button', { name: 'Browse projects and programs' }).click();
-  // The program NAME is the row's open-button accessible name — the square is decorative.
-  const nameBtn = sb.getByRole('button', { name: 'Cloud Migration', exact: true });
-  await expect(nameBtn).toBeVisible();
-  // The identity square (rule 158) is the direct-child aria-hidden span of the row,
-  // filled with the program accent. (The v2 rail is a cross-program list, so each
-  // program row carries the square; the scope picker it replaced is gone.)
-  const row = nameBtn.locator('xpath=..');
+  await page.goto('/work');
+  // The program NAME is the row's accessible name; the square beside it is decorative.
+  const row = page.getByRole('treeitem', { name: /Cloud Migration/ });
+  await expect(row).toBeVisible();
+  // Rule 158: a cross-program list marks each program with its accent square.
   const square = row.locator('span[aria-hidden="true"]').first();
   await expect(square).toHaveCSS('background-color', ACCENT);
 });
@@ -130,18 +123,11 @@ test('the v2 rail program row shows the accent identity square; the name is the 
 test('an unset-color program row draws a label-free tile — the name beside it is the signal (#3475)', async ({
   page,
 }) => {
-  await page.goto('/me/work');
-  const sb = sidebar(page);
-  // The Programs tree relocated into the Tier-3 Browse switcher (#1642) — open it.
-  await sb.getByRole('button', { name: 'Browse projects and programs' }).click();
-  // Mobile Platform has no accent — its tile is the faint neutral square. It used to
-  // carry "MP" at text-[7px] (issue 1051); two glyphs that small are guessed at, not
-  // read, and rule 50 prohibits sub-floor type in every tree. What actually tells the
-  // uncolored programs apart in this list is the NAME, which is right beside the tile
-  // and is the row button's accessible name — so the tile is now a bare dot.
-  const nameBtn = sb.getByRole('button', { name: 'Mobile Platform', exact: true });
-  await expect(nameBtn).toBeVisible();
-  const row = nameBtn.locator('xpath=..');
+  await page.goto('/work');
+  // Mobile Platform has no accent: its tile is the faint neutral square with no initials
+  // (rule 50 forbids sub-floor type), and the NAME beside it tells the programs apart.
+  const row = page.getByRole('treeitem', { name: /Mobile Platform/ });
+  await expect(row).toBeVisible();
   const square = row.locator('span[aria-hidden="true"]').first();
   await expect(square).toBeVisible();
   await expect(square).toHaveText('');
