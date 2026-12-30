@@ -308,7 +308,7 @@ export class GanttEngineImpl implements GanttEngine {
   // Sprint-window bands (#2738, ADR-0803). Row-indexed against _tasks; the host
   // recomputes and re-pushes them whenever that array changes.
   private _sprintBands: SprintBand[] = [];
-  /** Active baseline's dates by task id (#3821); null when none is drawn. */
+  /** Drawn baseline's dates by task id (#3821); null when none is drawn. */
   private _baselineDates: ReadonlyMap<string, BaselineDates> | null = null;
   /** Rolled-up delivery mode per task id (#3040) — pushed by the host, painted
    *  by `drawDeliveryModeMark`. Empty until a host with a rollup pushes one. */

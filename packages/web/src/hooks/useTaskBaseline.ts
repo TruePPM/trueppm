@@ -15,7 +15,7 @@ export interface BaselineTaskAbsent {
 }
 
 /** Full comparison row when the task exists in the active baseline. */
-export interface BaselineComparison {
+export interface TaskBaselineComparison {
   has_baseline: true;
   in_baseline: true;
   baseline_name: string;
@@ -37,7 +37,7 @@ export interface BaselineComparison {
   duration_delta: number;
 }
 
-export type TaskBaselineResult = BaselineAbsent | BaselineTaskAbsent | BaselineComparison;
+export type TaskBaselineResult = BaselineAbsent | BaselineTaskAbsent | TaskBaselineComparison;
 
 /**
  * GET /api/v1/projects/{projectId}/tasks/{taskId}/baseline/

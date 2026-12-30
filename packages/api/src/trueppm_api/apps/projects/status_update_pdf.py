@@ -13,9 +13,10 @@ purpose:
   JavaScript, no annotations, no links (so no link into the workspace), no forms.
 * **One page by construction, and the whole narrative on it.** There is one page
   object. The narrative is the PM's own words and is never cut: list rows give way to
-  it instead (milestones first, then decisions and risks, each leaving a "+N more"
-  line), and a narrative whose line breaks are taller than the page even then is run
-  in as one paragraph with a visible break mark, which fits any legal narrative (the
+  it instead (milestones first, then decisions and risks, then the phases when the
+  download asked for them, each leaving a "+N more" line), and a narrative whose line
+  breaks are taller than the page even then is run in as one paragraph with a visible
+  break mark, which fits any legal narrative (the
   field caps it at 600 characters). :func:`layout_status_update` reports the lowest
   body point and the top of the footer so a test can prove the longest allowed
   content still clears the footer on both page sizes.
@@ -42,6 +43,7 @@ PAGE_SIZES: dict[str, tuple[float, float]] = {
 
 MARGIN = 48.0
 #: The most rows of each list the page draws; the rest are counted in a "+N more" line.
+MAX_PHASE_ROWS = 6
 MAX_MILESTONE_ROWS = 6
 MAX_RISK_ROWS = 3
 MAX_DECISION_ROWS = 3
@@ -50,24 +52,30 @@ MAX_DECISION_ROWS = 3
 #: than a half line.
 NARRATIVE_LEADING = 13.0
 PARAGRAPH_GAP = 6.5
-#: The list rows (milestones, risks, decisions) to try, fullest first. The narrative is
+#: The list rows (phases, milestones, risks, decisions) to try, fullest first. The narrative is
 #: the PM's own words and is never cut while a list row can give way: milestones go
 #: first (their "+N more" line names the rest), then decisions and risks together,
-#: since the two sit side by side and only the taller column costs height.
-LIST_ROWS: tuple[tuple[int, int, int], ...] = (
-    *((m, MAX_RISK_ROWS, MAX_DECISION_ROWS) for m in range(MAX_MILESTONE_ROWS, -1, -1)),
-    (0, 3, 2),
-    (0, 2, 2),
-    (0, 2, 1),
-    (0, 1, 1),
-    (0, 1, 0),
-    (0, 0, 0),
+#: since the two sit side by side and only the taller column costs height. Phases go
+#: last, because the reader asked for them on this download.
+LIST_ROWS: tuple[tuple[int, int, int, int], ...] = (
+    *(
+        (MAX_PHASE_ROWS, m, MAX_RISK_ROWS, MAX_DECISION_ROWS)
+        for m in range(MAX_MILESTONE_ROWS, -1, -1)
+    ),
+    (MAX_PHASE_ROWS, 0, 3, 2),
+    (MAX_PHASE_ROWS, 0, 2, 2),
+    (MAX_PHASE_ROWS, 0, 2, 1),
+    (MAX_PHASE_ROWS, 0, 1, 1),
+    (MAX_PHASE_ROWS, 0, 1, 0),
+    *((p, 0, 0, 0) for p in range(MAX_PHASE_ROWS, -1, -1)),
 )
 #: Per footer paragraph. Three paragraphs at three lines each reach up into the
 #: longest body on Letter, so each is held to two and ellipsized past that.
 MAX_FOOTER_PARAGRAPH_LINES = 2
 #: Bump when the drawing changes, so cached files from the old layout are not served.
-LAYOUT_VERSION = 1
+LAYOUT_VERSION = 2
+#: Points; keeps a one-day phase visible on a long plan.
+MIN_BAR_WIDTH = 3.0
 CACHE_SECONDS = 7 * 24 * 3600
 
 # Helvetica and Helvetica-Bold advance widths (1/1000 em) for ASCII 32..126, from the
@@ -177,7 +185,7 @@ def text_width(text: str, size: float, *, bold: bool = False) -> float:
 
 def _longest_prefix(text: str, width: float, size: float, *, bold: bool) -> int:
     """How many leading characters of ``text`` fit in ``width`` points (linear, not
-    re-measuring each candidate prefix: the page lays out up to 26 times)."""
+    re-measuring each candidate prefix: the page lays out up to 38 times)."""
     budget = width * 1000.0 / size
     total = 0
     for i, ch in enumerate(_clean(text)):
@@ -325,6 +333,14 @@ class _Page:
         )
         self._track(y_top + h)
 
+    def bar(self, x: float, y_top: float, w: float, h: float, *, filled: bool) -> None:
+        """A phase bar: filled for the plan, a hollow outline for the commitment."""
+        r, g, b = INK
+        rect = b"%.2f %.2f %.2f %.2f re" % (x, self.height - y_top - h, w, h)
+        paint = b"%.3f %.3f %.3f rg %s f" if filled else b"%.3f %.3f %.3f RG 0.75 w %s S"
+        self.ops.append(paint % (r, g, b, rect))
+        self._track(y_top + h)
+
     def glyph(self, band: str, x: float, y_top: float, s: float = 8.0) -> None:
         """The band's glyph beside its word (never color alone).
 
@@ -394,6 +410,9 @@ class PdfFacts:
     #: Drawn from the plan now, for a project with no posted update (#1200). The page
     #: then says it is live, and prints no call, narrative, author or update number.
     live: bool = False
+    #: The download asked for the snapshot's phases. Off, the page is drawn without them
+    #: and says nothing about them.
+    show_phases: bool = False
 
 
 def live_facts(
@@ -419,7 +438,9 @@ def live_facts(
     )
 
 
-def facts_for(update: Any, *, decisions_visible: bool = True) -> PdfFacts:
+def facts_for(
+    update: Any, *, decisions_visible: bool = True, show_phases: bool = False
+) -> PdfFacts:
     """The printed facts of one posted update: its own row and its frozen snapshot.
 
     ``decisions_visible=False`` drops the snapshot's program decisions for a reader
@@ -447,7 +468,98 @@ def facts_for(update: Any, *, decisions_visible: bool = True) -> PdfFacts:
             else update.snapshot or {}
         ),
         decisions_withheld=not decisions_visible and bool((update.snapshot or {}).get("decisions")),
+        show_phases=show_phases,
     )
+
+
+#: Why a phase has no slip, in the page's own words for the baseline.
+PHASE_REASON = {
+    "no_baseline": "No commitment set",
+    "not_in_baseline": "Not in commitment",
+    "no_cpm_finish": "No computed finish",
+}
+
+
+def _phase_slip(row: dict[str, Any]) -> str:
+    days = row.get("variance_days")
+    if days is None:
+        return PHASE_REASON.get(str(row.get("variance_reason")), EM_DASH)
+    n = int(days)
+    if n == 0:
+        return "On commitment"
+    return f"+{n}d late" if n > 0 else f"{MINUS}{-n}d early"
+
+
+def _span(row: dict[str, Any], prefix: str) -> tuple[date, date] | None:
+    """A phase's ``cpm`` or ``baseline`` span, or None when either end is missing."""
+    try:
+        return (
+            date.fromisoformat(str(row.get(f"{prefix}_start"))[:10]),
+            date.fromisoformat(str(row.get(f"{prefix}_finish"))[:10]),
+        )
+    except ValueError:
+        return None
+
+
+def _draw_phases(
+    page: _Page, snap: dict[str, Any], left: float, inner: float, y: float, rows: int
+) -> float:
+    """The frozen phases on one date axis, at most ``rows`` rows. Returns the new y.
+
+    The plan is a filled bar and the commitment a taller hollow one, so the two are told
+    apart by shape on a black-and-white print. The finish and the slip are always text.
+    """
+    y += 22
+    phases = list(snap.get("phases") or [])
+    # A truncated snapshot froze only the first rows, so the count is a floor.
+    plus = "+" if snap.get("phases_truncated") else ""
+    if phases and not rows:
+        what = "phase" if len(phases) == 1 and not plus else "phases"
+        page.text(left, y, f"{len(phases)}{plus} {what} in TruePPM", 8, color=MUTED)
+        return y
+    page.text(left, y, "Phases", 9, bold=True, color=MUTED)
+    if not phases:
+        y += 13
+        note = (
+            "The plan had no phases when this update was posted."
+            if "phases" in snap
+            else "This update was posted before phases were recorded."
+        )
+        page.text(left, y, note, 9, color=MUTED)
+        return y
+    track_x, track_w = left + inner * 0.28, inner * 0.40 - 8
+    finish_x, slip_x = left + inner * 0.68, left + inner * 0.84
+    page.text(track_x, y, "solid = plan, outline = commitment", 8, color=MUTED)
+    page.text(finish_x, y, "CPM finish", 8, color=MUTED)
+    page.text(slip_x, y, "Slip, working days", 8, color=MUTED)
+    shown = phases[:rows]
+    spans = [(_span(p, "baseline"), _span(p, "cpm")) for p in shown]
+    drawn = [span for pair in spans for span in pair if span is not None]
+    first = min((s for s, _ in drawn), default=None)
+    last = max((f for _, f in drawn), default=None)
+    for phase, (commitment, plan) in zip(shown, spans, strict=True):
+        y += 13
+        page.text(left, y, fit(str(phase.get("name", "")), inner * 0.28 - 8, 9), 9)
+        page.text(finish_x, y, _fmt_day(phase.get("cpm_finish")) or EM_DASH, 9)
+        page.text(slip_x, y, fit(_phase_slip(phase), left + inner - slip_x, 8), 8)
+        for span, height, filled in ((commitment, 9.0, False), (plan, 5.0, True)):
+            if span is None or first is None or last is None:
+                continue
+            # Both ends are whole days, so a one-day phase is one day wide.
+            day = track_w / ((last - first).days + 1)
+            width = max(((span[1] - span[0]).days + 1) * day, MIN_BAR_WIDTH)
+            x = min((span[0] - first).days * day, track_w - width)
+            page.bar(track_x + x, y - 3 - height / 2, width, height, filled=filled)
+    if first is not None and last is not None:
+        y += 12
+        end = _fmt_day(last.isoformat()) or ""
+        page.text(track_x, y, _fmt_day(first.isoformat()) or "", 7, color=MUTED)
+        page.text(track_x + track_w - text_width(end, 7), y, end, 7, color=MUTED)
+    more = len(phases) - len(shown)
+    if more > 0:
+        y += 13
+        page.text(left, y, f"{more}{plus} more phases in TruePPM", 8, color=MUTED)
+    return y
 
 
 def _draw_milestones(
@@ -563,8 +675,10 @@ def layout_status_update(facts: PdfFacts, size: str) -> _Page:
 
 def _first_fit(facts: PdfFacts, size: str, lines: list[str]) -> _Page:
     """The fullest :data:`LIST_ROWS` layout that clears the footer, else the emptiest."""
-    page = _layout(facts, size, lines, LIST_ROWS[0])
-    for rows in LIST_ROWS[1:]:
+    # Without the phase section its row count changes nothing: skip those attempts.
+    attempts = [r for r in LIST_ROWS if facts.show_phases or r[0] == MAX_PHASE_ROWS]
+    page = _layout(facts, size, lines, attempts[0])
+    for rows in attempts[1:]:
         if page.body_bottom < page.footer_top:
             break
         page = _layout(facts, size, lines, rows)
@@ -594,9 +708,9 @@ def narrative_lines(narrative: str, inner: float) -> list[str]:
     return wrap(narrative, inner, 10) or ["No narrative."]
 
 
-def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, int]) -> _Page:
-    """One attempt at the page with ``rows`` (milestone, risk, decision) list rows."""
-    milestone_rows, risk_rows, decision_rows = rows
+def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, int, int]) -> _Page:
+    """One attempt at the page with ``rows`` (phase, milestone, risk, decision) list rows."""
+    phase_rows, milestone_rows, risk_rows, decision_rows = rows
     pw, ph = PAGE_SIZES[size]
     page = _Page(pw, ph)
     left, inner = MARGIN, pw - 2 * MARGIN
@@ -701,6 +815,8 @@ def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, 
         )
     page.text(left, y, fit(since, inner, 9), 9)
 
+    if facts.show_phases:
+        y = _draw_phases(page, snap, left, inner, y, phase_rows)
     y = _draw_milestones(page, snap, left, inner, y, milestone_rows)
     lowest_body = _draw_risks_and_decisions(
         page, snap, left, inner, y, risk_rows, decision_rows, facts.decisions_withheld
@@ -779,15 +895,19 @@ def render_pdf(facts: PdfFacts, size: str) -> bytes:
     return bytes(out)
 
 
-def pdf_for_update(update: Any, size: str, *, decisions_visible: bool = True) -> bytes:
+def pdf_for_update(
+    update: Any, size: str, *, decisions_visible: bool = True, show_phases: bool = False
+) -> bytes:
     """The update's PDF, cached per update, size and printed facts.
 
     The key covers everything printed: the sealed snapshot digest plus the names
     (project, author) that can change after posting without unsealing the row, so a
     rename is never served from a stale file, and whether the program decisions are
-    printed (#5311), so a program member's page is never served to a non-member.
+    printed (#5311), so a program member's page is never served to a non-member. The
+    phase opt-in is in it too: a page drawn with phases is never served to a reader who
+    did not ask for them.
     """
-    facts = facts_for(update, decisions_visible=decisions_visible)
+    facts = facts_for(update, decisions_visible=decisions_visible, show_phases=show_phases)
     ident = hashlib.sha256(
         "|".join(
             (
@@ -799,6 +919,7 @@ def pdf_for_update(update: Any, size: str, *, decisions_visible: bool = True) ->
                 facts.project_code,
                 facts.author or "",
                 "decisions" if decisions_visible else "no-decisions",
+                "phases" if show_phases else "no-phases",
             )
         ).encode()
     ).hexdigest()

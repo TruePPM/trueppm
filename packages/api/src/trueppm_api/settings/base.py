@@ -2802,6 +2802,18 @@ SPECTACULAR_SETTINGS = {
         # #4501: the Board preferences `group` and `density`; pinned so a second choice
         # set on either field name cannot rename the published component.
         "DensityEnum": ["comfortable", "compact"],
+        # #5610: pinned so another `state` or `variance_reason` choice set cannot
+        # rename either component.
+        "PublicStatusUpdatePhasesStateEnum": (
+            "trueppm_api.apps.projects.status_update_services.PHASE_STATES"
+        ),
+        "PublicStatusUpdatePhaseVarianceReasonEnum": (
+            "trueppm_api.apps.projects.status_update_services.PHASE_VARIANCE_REASONS"
+        ),
+        # #5609: which side of a baseline comparison a task is on.
+        "BaselineComparisonPresenceEnum": (
+            "trueppm_api.apps.projects.baseline_comparison.PRESENCE"
+        ),
         "GroupEnum": ["phase", "person", "none"],
         # #3300: read as `rolls_up_as` and as its `before` / `after`; one component.
         "TaskRollupBasisEnum": (

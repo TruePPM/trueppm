@@ -422,7 +422,7 @@ def _linked_passes(
         resolve_cpm_status_date,
     )
 
-    from .baseline_variance import _finish_delta, _memoized_count
+    from .baseline_variance import finish_delta, memoized_count
     from .models import Dependency, EstimationMode
 
     calendar = compose_project_calendar(project)
@@ -469,11 +469,11 @@ def _linked_passes(
     now_finish, then_finish = schedule_result_finish(now), schedule_result_finish(then)
     delta = None
     if now_finish is not None and then_finish is not None:
-        delta = _finish_delta(
+        delta = finish_delta(
             now_finish,
             (then_finish[0], bool(then_finish[1])),
             calendar,
-            _memoized_count(calendar),
+            memoized_count(calendar),
         )
     finish = {
         "current": now_finish[0] if now_finish else None,

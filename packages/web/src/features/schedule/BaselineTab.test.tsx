@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_OWNER, ROLE_VIEWER } from '@/lib/roles';
-import type { TaskBaselineResult, BaselineComparison } from '@/hooks/useTaskBaseline';
+import type { TaskBaselineResult, TaskBaselineComparison } from '@/hooks/useTaskBaseline';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
@@ -50,7 +50,7 @@ const { BaselineTab } = await import('./BaselineTab');
 // Fixtures
 // ---------------------------------------------------------------------------
 
-function comparison(over: Partial<BaselineComparison> = {}): BaselineComparison {
+function comparison(over: Partial<TaskBaselineComparison> = {}): TaskBaselineComparison {
   return {
     has_baseline: true,
     in_baseline: true,

@@ -4,7 +4,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { useTaskBaseline } from './useTaskBaseline';
-import type { BaselineComparison } from './useTaskBaseline';
+import type { TaskBaselineComparison } from './useTaskBaseline';
 
 const getMock = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
@@ -27,7 +27,7 @@ const getMock = vi.hoisted(() =>
       start_delta_days: 2,
       finish_delta_days: 5,
       duration_delta: 1,
-    } satisfies BaselineComparison,
+    } satisfies TaskBaselineComparison,
   }),
 );
 

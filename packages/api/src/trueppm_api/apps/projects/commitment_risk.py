@@ -85,15 +85,15 @@ def _at_risk_queryset(sprint: Any) -> Any:
 
 def _working_days_late(sprint: Any, tasks: list[Any]) -> dict[Any, int | None]:
     """``{task_id: working days between the sprint end and the task's finish}``."""
-    from trueppm_api.apps.projects.baseline_variance import _finish_delta, _memoized_count
+    from trueppm_api.apps.projects.baseline_variance import finish_delta, memoized_count
     from trueppm_api.apps.scheduling.calendars import project_sched_calendars
 
     if not tasks:
         return {}
     calendar = project_sched_calendars([sprint.project_id])[str(sprint.project_id)]
-    count = _memoized_count(calendar)
+    count = memoized_count(calendar)
     return {
-        t.pk: _finish_delta((sprint.finish_date, False), (t.early_finish, False), calendar, count)
+        t.pk: finish_delta((sprint.finish_date, False), (t.early_finish, False), calendar, count)
         for t in tasks
     }
 

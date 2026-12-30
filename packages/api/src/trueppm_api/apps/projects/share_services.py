@@ -79,6 +79,7 @@ def mint_share_link(
     status_update: Any = None,
     show_risks: bool = False,
     show_decisions: bool = False,
+    show_phases: bool = False,
 ) -> tuple[ShareLink, str]:
     """Create a share link and return ``(link, raw_token)``.
 
@@ -88,6 +89,8 @@ def mint_share_link(
     it passes, the public endpoint returns 410 exactly like a revoked link.
     ``show_milestone_dates`` (#2532, schedule links only) defaults **True** so a
     caller that omits it mints exactly the link it minted before the flag existed.
+    ``show_phases`` (status-update links only) defaults **False**, so no caller
+    publishes phase names and dates without asking to.
     ``raw_token`` lets an operator pin a stable token (the demo deploy); the policy
     gate still runs before any row is written.
 
@@ -116,6 +119,7 @@ def mint_share_link(
             status_update=status_update,
             show_risks=show_risks,
             show_decisions=show_decisions,
+            show_phases=show_phases,
             cost_snapshot=_freeze_cost(project, content_kind),
             created_by=user if getattr(user, "is_authenticated", False) else None,
         )

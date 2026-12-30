@@ -45,6 +45,7 @@ from trueppm_api.apps.projects import status_update_pdf, status_update_services
 from trueppm_api.apps.projects.agent_scope import (
     STATUS_FORECAST_BASELINE_FIELDS,
     STATUS_MILESTONE_BASELINE_FIELDS,
+    STATUS_PHASE_BASELINE_FIELDS,
     apply_agent_strips,
 )
 from trueppm_api.apps.projects.models import Project, StatusUpdate, StatusUpdateRag
@@ -158,7 +159,7 @@ class StatusUpdateSerializer(serializers.ModelSerializer[StatusUpdate]):
 
 
 #: Baselines data in a status update (#5118). A status update is a Schedule-area read,
-#: but its frozen forecast and milestone rows quote the active baseline's finish and
+#: but its frozen forecast, milestone and phase rows quote the active baseline's finish and
 #: the variance against it, and ``live_diff`` (keys are dotted snapshot paths, matched
 #: by glob) repeats them. The seal (``snapshot_sha256``) and its verdict are
 #: unaffected: they are computed from the stored row, not from this response.
@@ -167,6 +168,7 @@ _STATUS_BASELINE_STRIPS: dict[str | None, dict[str, tuple[str, ...]]] = {
         "baselines": (
             *(f"snapshot.forecast.{f}" for f in STATUS_FORECAST_BASELINE_FIELDS),
             *(f"snapshot.milestones[].{f}" for f in STATUS_MILESTONE_BASELINE_FIELDS),
+            *(f"snapshot.phases[].{f}" for f in STATUS_PHASE_BASELINE_FIELDS),
             # ``live_diff`` carries only the diffed keys (``_FORECAST_KEYS`` and each
             # milestone's ``cpm_finish``/``variance_days``); of those, these two are
             # computed against the baseline.
@@ -352,6 +354,25 @@ _PDF_SIZE_PARAMETER = OpenApiParameter(
 )
 
 
+_PDF_PHASES_PARAMETER = OpenApiParameter(
+    "phases",
+    str,
+    enum=["true", "false"],
+    required=False,
+    default="false",
+    description="`true` adds the phases frozen with the update: each one's name, plan and "
+    "commitment bars, finish and slip in working days. `false` by default.",
+)
+
+
+def _requested_phases(request: Request) -> bool:
+    """The ``?phases=`` opt-in, or a 400: a typo must not silently drop the section."""
+    value = request.query_params.get("phases", "false")
+    if value not in ("true", "false"):
+        raise serializers.ValidationError({"phases": ["Choose one of: true, false."]})
+    return value == "true"
+
+
 def _requested_size(request: Request) -> str:
     """The ``?size=`` page size, or a 400 naming the choices."""
     size = str(request.query_params.get("size", "letter")).lower()
@@ -373,7 +394,12 @@ def _pdf_response(pdf: bytes, project: Project, suffix: str) -> HttpResponse:
 
 
 def _posted_update_pdf(
-    request: Request, project: Project, update: StatusUpdate, size: str
+    request: Request,
+    project: Project,
+    update: StatusUpdate,
+    size: str,
+    *,
+    show_phases: bool = False,
 ) -> HttpResponse:
     """One posted update's PDF, or 409 when the row no longer hashes to its seal."""
     if not status_update_services.snapshot_verified(update):
@@ -387,7 +413,9 @@ def _posted_update_pdf(
     decisions_visible = status_update_services.decision_visibility(
         request.user, [update.snapshot or {}]
     )[0]
-    pdf = status_update_pdf.pdf_for_update(update, size, decisions_visible=decisions_visible)
+    pdf = status_update_pdf.pdf_for_update(
+        update, size, decisions_visible=decisions_visible, show_phases=show_phases
+    )
     return _pdf_response(pdf, project, f"status-update-{update.seq}-{size}")
 
 
@@ -412,13 +440,13 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
 
     @extend_schema(
         summary="Download one status update as a one-page PDF (Letter or A4)",
-        parameters=[_PDF_SIZE_PARAMETER],
+        parameters=[_PDF_SIZE_PARAMETER, _PDF_PHASES_PARAMETER],
         responses={
             (200, "application/pdf"): OpenApiResponse(
                 response=OpenApiTypes.BINARY,
                 description="A one-page PDF of the update's frozen snapshot.",
             ),
-            400: OpenApiResponse(description="Unknown page size."),
+            400: OpenApiResponse(description="Unknown page size or `phases` value."),
             404: OpenApiResponse(description="No such project or update for this member."),
             409: OpenApiResponse(
                 description="The stored update no longer matches its seal; not printed."
@@ -427,6 +455,7 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
     )
     def get(self, request: Request, project_pk: str, update_id: str) -> HttpResponse:
         size = _requested_size(request)
+        show_phases = _requested_phases(request)
         project = get_object_or_404(Project, pk=project_pk, is_deleted=False)
         self.check_object_permissions(request, project)
         update = get_object_or_404(
@@ -434,7 +463,7 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
             pk=update_id,
             project=project,
         )
-        return _posted_update_pdf(request, project, update, size)
+        return _posted_update_pdf(request, project, update, size, show_phases=show_phases)
 
 
 class ProjectSummaryPdfView(McpReadableViewMixin, APIView):

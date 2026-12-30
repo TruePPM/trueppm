@@ -180,6 +180,7 @@ the envelope uses; every other field key is unambiguous.
 |------|---------|-----------|
 | `idempotency_key_too_long` | The `Idempotency-Key` header is longer than 255 characters. Raised by the idempotency layer before the endpoint runs, on any `POST`, `PUT`, `PATCH` or `DELETE`. See [Idempotency](/api/idempotency/) | — |
 | `nul_byte` | Ships in 0.5. The query string, or a text value in the request, carries a NUL (`0x00`) byte, which cannot be stored or compared. A query-string refusal happens before the endpoint runs, on any method, including `GET`. Remove the byte and resend. A field a serializer validates reports it as a Shape 1 field error instead, with no `code` | — |
+| `same_baseline` | Ships in 0.5. `GET /projects/{id}/baselines/{from}/compare/{to}/` was given the same baseline as both `from` and `to`. Choose two different baselines | — |
 | `invalid_uuid` | A query filter (for example `?task=`), a header or another non-path parameter carried a value that is not a UUID. The body is `{"detail", "code"}`. A malformed UUID in the URL path is a `404` instead | — |
 | `unpaired_surrogate` | A text value carried a lone UTF-16 surrogate (`\ud800`), which cannot be stored as UTF-8. Remove it and resend | — |
 | `parse_error` | The request body is not parseable JSON. Distinct from `invalid_body`, which parsed but is not an object | — |

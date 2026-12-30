@@ -42412,6 +42412,127 @@
                 }
             }
         },
+        "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/compare/{to_baseline_pk}/": {
+            "get": {
+                "operationId": "project_baseline_comparison",
+                "description": "Compare two baselines of one project: `baseline_pk` is the reference (\"from\") and `to_baseline_pk` the other side (\"to\"). Read-only, from the two frozen snapshots: no schedule is recalculated.\n\n* **Sign.** Signed working days, positive when the date is later in `to` than in `from`. Swapping the two ids negates every delta.\n* **Calendar.** Both sides are counted on the project's composed calendar as it is now. A later calendar edit can change a delta between two snapshots whose dates are fixed. `calendars: []` means the Monday to Friday default.\n* **Summary scope.** `summary`, `only_in_from` and `only_in_to` cover every row and are the same on every page. Summary tasks are left out of the task counts, so one slip is counted once. `finish_slip_working_days_total` adds only the tasks that finish later.\n* **Moved.** Start or finish moved by at least `max(min_days, 1)` working days.\n* **One-sided tasks.** Listed whatever `min_days` is, with the missing side's dates and both deltas null, and never counted as moved.\n* **Ordering.** Largest finish slip first, pulled-in tasks after unmoved ones, then rows with no comparable finish; ties by start delta, name and id. 50 rows a page.\n* **No cause.** The links that drove either set of dates were not captured. For why the plan was re-baselined, read the project's baseline decisions.\n",
+                "summary": "Compare two baselines of a project",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "baseline_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the baseline."
+                    },
+                    {
+                        "in": "query",
+                        "name": "min_days",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "List a task in both baselines when its start or finish moved by at least this many working days. Default 1; 0 lists every shared task. Tasks in one baseline only are always listed."
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "1-based page number, 50 rows a page."
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "path",
+                        "name": "to_baseline_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the to baseline."
+                    }
+                ],
+                "tags": [
+                    "scheduling"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BaselineComparison"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Both ids name the same baseline (`code: same_baseline`), or `min_days` is not a whole number of 0 or more."
+                    },
+                    "403": {
+                        "description": "Not a project member, or an agent without Baselines read."
+                    },
+                    "404": {
+                        "description": "Unknown project, baseline or page. A deleted baseline and one of another project are unknown."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-experimental": true,
+                "x-stability-window": "At least two minor releases of notice before a breaking change."
+            }
+        },
         "/api/v1/projects/{project_pk}/baselines/{baseline_pk}/variance/": {
             "get": {
                 "operationId": "project_baseline_variance",
@@ -53409,6 +53530,20 @@
                 "summary": "Download one status update as a one-page PDF (Letter or A4)",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "phases",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "false",
+                                "true"
+                            ],
+                            "default": "false",
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "`true` adds the phases frozen with the update: each one's name, plan and commitment bars, finish and slip in working days. `false` by default."
+                    },
+                    {
                         "in": "path",
                         "name": "project_pk",
                         "schema": {
@@ -53471,7 +53606,7 @@
                         "description": "A one-page PDF of the update's frozen snapshot."
                     },
                     "400": {
-                        "description": "Unknown page size."
+                        "description": "Unknown page size or `phases` value."
                     },
                     "404": {
                         "description": "No such project or update for this member."
@@ -85891,6 +86026,199 @@
                     "acknowledged_at"
                 ]
             },
+            "BaselineComparison": {
+                "type": "object",
+                "description": "The paginated comparison envelope.",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BaselineComparisonRow"
+                        }
+                    },
+                    "from_baseline": {
+                        "$ref": "#/components/schemas/ComparedBaseline"
+                    },
+                    "to_baseline": {
+                        "$ref": "#/components/schemas/ComparedBaseline"
+                    },
+                    "calendar": {
+                        "$ref": "#/components/schemas/ComparisonCalendar"
+                    },
+                    "min_days": {
+                        "type": "integer"
+                    },
+                    "only_in_from": {
+                        "type": "integer"
+                    },
+                    "only_in_to": {
+                        "type": "integer"
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/BaselineComparisonSummary"
+                    },
+                    "definitions": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "calendar",
+                    "count",
+                    "definitions",
+                    "from_baseline",
+                    "min_days",
+                    "next",
+                    "only_in_from",
+                    "only_in_to",
+                    "previous",
+                    "results",
+                    "summary",
+                    "to_baseline"
+                ]
+            },
+            "BaselineComparisonPresenceEnum": {
+                "enum": [
+                    "both",
+                    "only_in_from",
+                    "only_in_to"
+                ],
+                "type": "string",
+                "description": "* `both` - both\n* `only_in_from` - only_in_from\n* `only_in_to` - only_in_to",
+                "x-trueppm-enum": "open"
+            },
+            "BaselineComparisonRow": {
+                "type": "object",
+                "description": "One task in either snapshot. Positive deltas mean later in ``to``.",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null when the task has been purged."
+                    },
+                    "task_name": {
+                        "type": "string",
+                        "description": "The name frozen in `to`, else in `from`."
+                    },
+                    "is_milestone": {
+                        "type": "boolean"
+                    },
+                    "is_summary": {
+                        "type": "boolean",
+                        "description": "Whether the task is a summary task today. Summary tasks are not counted in `summary`."
+                    },
+                    "presence": {
+                        "$ref": "#/components/schemas/BaselineComparisonPresenceEnum"
+                    },
+                    "from_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "from_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "to_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "to_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "start_delta_working_days": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "finish_delta_working_days": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "finish_delta_working_days",
+                    "from_finish",
+                    "from_start",
+                    "is_milestone",
+                    "is_summary",
+                    "presence",
+                    "start_delta_working_days",
+                    "task_id",
+                    "task_name",
+                    "task_qualified_id",
+                    "to_finish",
+                    "to_start"
+                ]
+            },
+            "BaselineComparisonSummary": {
+                "type": "object",
+                "description": "The \"what moved\" rollup over every row, not just this page.",
+                "properties": {
+                    "tasks_compared": {
+                        "type": "integer"
+                    },
+                    "tasks_moved": {
+                        "type": "integer"
+                    },
+                    "tasks_finishing_later": {
+                        "type": "integer"
+                    },
+                    "tasks_finishing_earlier": {
+                        "type": "integer"
+                    },
+                    "finish_slip_working_days_total": {
+                        "type": "integer"
+                    },
+                    "top_slip": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ComparisonTopSlip"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "project_finish": {
+                        "$ref": "#/components/schemas/ComparisonProjectFinish"
+                    }
+                },
+                "required": [
+                    "finish_slip_working_days_total",
+                    "project_finish",
+                    "tasks_compared",
+                    "tasks_finishing_earlier",
+                    "tasks_finishing_later",
+                    "tasks_moved",
+                    "top_slip"
+                ]
+            },
             "BaselineDecision": {
                 "type": "object",
                 "properties": {
@@ -88971,6 +89299,144 @@
                 "type": "string",
                 "description": "* `baseline` - baseline\n* `project_target` - project_target\n* `program_target` - program_target\n* `none` - none",
                 "x-trueppm-enum": "open"
+            },
+            "ComparedBaseline": {
+                "type": "object",
+                "description": "One side of the comparison.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "has_cpm_dates": {
+                        "type": "boolean",
+                        "description": "False when the baseline was captured before dates were computed; the project finish of that side is then null."
+                    },
+                    "calendar_matches_capture": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "Whether the project's own calendar still has the id and working week recorded when this baseline was captured; null when none was recorded. It cannot see an edited holiday or a changed calendar layer."
+                    }
+                },
+                "required": [
+                    "calendar_matches_capture",
+                    "created_at",
+                    "has_cpm_dates",
+                    "id",
+                    "is_active",
+                    "name"
+                ]
+            },
+            "ComparisonCalendar": {
+                "type": "object",
+                "description": "The calendar both sides were counted on.",
+                "properties": {
+                    "calendars": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ComparisonCalendarRef"
+                        },
+                        "description": "Empty means the Monday to Friday default."
+                    },
+                    "working_days": {
+                        "type": "integer",
+                        "description": "Composed working week as a bitmask: Monday is 1, Sunday is 64."
+                    }
+                },
+                "required": [
+                    "calendars",
+                    "working_days"
+                ]
+            },
+            "ComparisonCalendarRef": {
+                "type": "object",
+                "description": "One working calendar applied to the project.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "ComparisonProjectFinish": {
+                "type": "object",
+                "description": "The project finish (latest task finish) in each baseline.",
+                "properties": {
+                    "from_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "to_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "delta_working_days": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "delta_working_days",
+                    "from_finish",
+                    "to_finish"
+                ]
+            },
+            "ComparisonTopSlip": {
+                "type": "object",
+                "description": "The leaf task whose finish slipped most from ``from`` to ``to``.",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "task_name": {
+                        "type": "string"
+                    },
+                    "from_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "to_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "finish_delta_working_days": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "finish_delta_working_days",
+                    "from_finish",
+                    "task_id",
+                    "task_name",
+                    "task_qualified_id",
+                    "to_finish"
+                ]
             },
             "ConfiguredViaEnum": {
                 "enum": [
@@ -114520,6 +114986,111 @@
                     "variance_days"
                 ]
             },
+            "PublicStatusUpdatePhase": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "cpm_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the plan has no such date."
+                    },
+                    "cpm_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the plan has no such date."
+                    },
+                    "baseline_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the commitment has no such date."
+                    },
+                    "baseline_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null when the commitment has no such date."
+                    },
+                    "variance_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Signed working days from the commitment's finish to the plan's; positive means later than the commitment. Null when the two cannot be compared; `variance_reason` says why."
+                    },
+                    "variance_reason": {
+                        "nullable": true,
+                        "description": "Why `variance_days` is null; null when it is not.\n\n* `no_baseline` - no_baseline\n* `not_in_baseline` - not_in_baseline\n* `no_cpm_finish` - no_cpm_finish",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdatePhaseVarianceReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "baseline_finish",
+                    "baseline_start",
+                    "cpm_finish",
+                    "cpm_start",
+                    "name",
+                    "variance_days",
+                    "variance_reason"
+                ]
+            },
+            "PublicStatusUpdatePhaseVarianceReasonEnum": {
+                "enum": [
+                    "no_baseline",
+                    "not_in_baseline",
+                    "no_cpm_finish"
+                ],
+                "type": "string",
+                "description": "* `no_baseline` - no_baseline\n* `not_in_baseline` - not_in_baseline\n* `no_cpm_finish` - no_cpm_finish",
+                "x-trueppm-enum": "open"
+            },
+            "PublicStatusUpdatePhases": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdatePhasesStateEnum"
+                            }
+                        ],
+                        "description": "`captured`: the update recorded its phases, and an empty `items` means the plan had none. `not_captured`: the update was posted before phases were recorded.\n\n* `captured` - captured\n* `not_captured` - not_captured"
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "True when the plan had more phases than the update records."
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PublicStatusUpdatePhase"
+                        }
+                    }
+                },
+                "required": [
+                    "items",
+                    "state",
+                    "truncated"
+                ]
+            },
+            "PublicStatusUpdatePhasesStateEnum": {
+                "enum": [
+                    "captured",
+                    "not_captured"
+                ],
+                "type": "string",
+                "description": "* `captured` - captured\n* `not_captured` - not_captured",
+                "x-trueppm-enum": "open"
+            },
             "PublicStatusUpdateProject": {
                 "type": "object",
                 "properties": {
@@ -114608,6 +115179,15 @@
                         },
                         "nullable": true
                     },
+                    "phases": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PublicStatusUpdatePhases"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The plan's phases in outline order, frozen with the update. Null unless the link shows phases."
+                    },
                     "risks": {
                         "type": "array",
                         "items": {
@@ -114642,6 +115222,9 @@
                     },
                     "show_decisions": {
                         "type": "boolean"
+                    },
+                    "show_phases": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -114655,6 +115238,7 @@
                     "forecast",
                     "milestones",
                     "narrative",
+                    "phases",
                     "posted_at",
                     "project",
                     "rag",
@@ -114663,6 +115247,7 @@
                     "show_assignees",
                     "show_decisions",
                     "show_milestone_dates",
+                    "show_phases",
                     "show_risks"
                 ]
             },
@@ -120547,6 +121132,11 @@
                         "readOnly": true,
                         "description": "Status-update links only. When false (default), the snapshot's open decisions are withheld; decision titles are internal."
                     },
+                    "show_phases": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Status-update links only. When false (default), the snapshot's phases are withheld: their names, plan and commitment dates, and slip."
+                    },
                     "show_cost": {
                         "type": "boolean",
                         "description": "Whether the link's page shows project cost totals right now.",
@@ -120619,6 +121209,7 @@
                     "show_cost",
                     "show_decisions",
                     "show_milestone_dates",
+                    "show_phases",
                     "show_risks",
                     "status_update",
                     "status_update_seq",
@@ -120652,6 +121243,10 @@
                         "default": false
                     },
                     "show_decisions": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "show_phases": {
                         "type": "boolean",
                         "default": false
                     },
@@ -120728,6 +121323,11 @@
                         "type": "boolean",
                         "readOnly": true,
                         "description": "Status-update links only. When false (default), the snapshot's open decisions are withheld; decision titles are internal."
+                    },
+                    "show_phases": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Status-update links only. When false (default), the snapshot's phases are withheld: their names, plan and commitment dates, and slip."
                     },
                     "show_cost": {
                         "type": "boolean",
@@ -120810,6 +121410,7 @@
                     "show_cost",
                     "show_decisions",
                     "show_milestone_dates",
+                    "show_phases",
                     "show_risks",
                     "status_update",
                     "status_update_seq",

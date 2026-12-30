@@ -136,6 +136,7 @@ UNMAPPED: dict[str, str] = {
     "StatusUpdateMetric": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "StatusUpdateMilestone": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "StatusUpdateRisk": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
+    "StatusUpdatePhase": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "StatusUpdateLiveDiffEntry": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "PaginatedResponse": "generic DRF envelope; each concrete list has its own Paginated*List",
     "KeysetPaginatedResponse": "generic keyset envelope (#3381); the concrete schema is the Paginated*List with optional count",

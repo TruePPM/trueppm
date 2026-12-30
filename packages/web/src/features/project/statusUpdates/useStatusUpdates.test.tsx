@@ -50,6 +50,19 @@ describe('downloadStatusUpdatePdf', () => {
     await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'));
   });
 
+  it('asks for phases only when they were opted into (#5610)', async () => {
+    h.get.mockResolvedValue({ data: new Blob(['%PDF-1.4']) });
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    await downloadStatusUpdatePdf('p1', { id: 'u1', seq: 3 }, 'a4', 'RIV', true);
+
+    expect(h.get).toHaveBeenCalledWith('/projects/p1/status-updates/u1/pdf/', {
+      params: { size: 'a4', phases: true },
+      responseType: 'blob',
+    });
+  });
+
   it('rejects when the server refuses, so the row can say so', async () => {
     h.get.mockRejectedValue(new Error('409'));
     await expect(downloadStatusUpdatePdf('p1', { id: 'u1', seq: 3 }, 'letter')).rejects.toThrow();
@@ -75,6 +88,7 @@ describe('useCreateStatusUpdateShareLink', () => {
       expiresInDays: 30,
       showRisks: true,
       showDecisions: false,
+      showPhases: false,
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     const [url, body] = h.post.mock.calls[0] as [string, Record<string, unknown>];
@@ -103,6 +117,7 @@ describe('useCreateStatusUpdateShareLink', () => {
       expiresInDays: 7,
       showRisks: false,
       showDecisions: false,
+      showPhases: false,
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['share-links', 'p1'] });

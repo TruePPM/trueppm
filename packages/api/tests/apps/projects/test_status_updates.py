@@ -289,7 +289,7 @@ def test_snapshot_carries_provenance_and_reasons(project: Project, pm_client: AP
     _milestone(project, "Gate A", date(2026, 3, 2))
     body = _post(pm_client, project).json()
     snap = body["snapshot"]
-    assert snap["schema_version"] == 1
+    assert snap["schema_version"] == 2
     for key in ("p50", "p80", "cpm_finish", "baseline_finish_variance_days"):
         assert set(snap["forecast"][key]) >= {"value", "as_of", "definition"}
     # No Monte Carlo run and no baseline: null with a machine-readable reason.

@@ -75,9 +75,11 @@ export async function downloadStatusUpdatePdf(
   update: Pick<StatusUpdate, 'id' | 'seq'>,
   size: StatusUpdatePdfSize,
   code?: string | null,
+  /** Print the phases (#5610). Off by default, as the endpoint is. */
+  phases = false,
 ): Promise<void> {
   const res = await apiClient.get<Blob>(`/projects/${projectId}/status-updates/${update.id}/pdf/`, {
-    params: { size },
+    params: phases ? { size, phases: true } : { size },
     responseType: 'blob',
   });
   saveBlob(res.data, statusUpdatePdfFilename(update.seq, size, code));
@@ -98,17 +100,18 @@ export interface StatusUpdateShareInput {
   expiresInDays: number;
   showRisks: boolean;
   showDecisions: boolean;
+  showPhases: boolean;
 }
 
 /**
  * Mint a read-only share link bound to ONE posted update (#4803 API, #4805 action).
- * People's names stay off (the server default); risks and decisions are opt-in. The
+ * People's names stay off (the server default); risks, decisions and phases are opt-in. The
  * token is returned once and never stored by the client beyond the reveal.
  */
 export function useCreateStatusUpdateShareLink(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<StatusUpdateShareLink, unknown, StatusUpdateShareInput>({
-    mutationFn: async ({ updateId, expiresInDays, showRisks, showDecisions }) =>
+    mutationFn: async ({ updateId, expiresInDays, showRisks, showDecisions, showPhases }) =>
       (
         await apiClient.post<StatusUpdateShareLink>(`/projects/${projectId}/share-links/`, {
           content_kind: 'status_update',
@@ -116,6 +119,7 @@ export function useCreateStatusUpdateShareLink(projectId: string) {
           expires_at: new Date(Date.now() + expiresInDays * 86_400_000).toISOString(),
           show_risks: showRisks,
           show_decisions: showDecisions,
+          show_phases: showPhases,
         })
       ).data,
     // The project's share-links list (Settings -> Sharing, where a link is revoked)

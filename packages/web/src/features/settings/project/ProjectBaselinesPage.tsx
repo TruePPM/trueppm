@@ -1,8 +1,10 @@
+import { Link } from 'react-router';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { TrailTimeline, type TrailEntry } from '@/components/page2/TrailTimeline';
 import { REASON_CODES } from '@/features/schedule/ChangesetSheet';
 import { RebaselineButton } from '@/features/schedule/RebaselineButton';
 import { dayDelta } from '@/features/schedule/RebaselineImpact';
+import { useBaselines } from '@/hooks/useBaselines';
 import { useBaselineDecisions, useChangeset, type ApiBaselineDecision } from '@/hooks/useChangeset';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProject } from '@/hooks/useProject';
@@ -68,6 +70,7 @@ export function ProjectBaselinesPage() {
   const { formatInstantDate } = useUserDateFormat();
   const current = useChangeset(projectId);
   const trail = useBaselineDecisions(projectId);
+  const baselines = useBaselines(projectId);
   const committed = project?.lifecycle === 'active';
   const canDecide =
     committed && !project?.is_archived && role !== null && role >= ROLE_ADMIN && !!projectId;
@@ -103,6 +106,15 @@ export function ProjectBaselinesPage() {
               trail.
             </p>
           )
+        )}
+
+        {(baselines.data?.length ?? 0) >= 2 && (
+          <Link
+            to={`/projects/${projectId}/baselines/compare`}
+            className="inline-flex min-h-11 items-center self-start rounded-control text-sm font-medium text-brand-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+          >
+            Compare baselines
+          </Link>
         )}
 
         <section aria-labelledby="baseline-trail-heading">

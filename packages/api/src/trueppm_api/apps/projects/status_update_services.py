@@ -43,10 +43,14 @@ from trueppm_api.apps.workspace.serializers import display_name_for
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_SCHEMA_VERSION = 1
+#: 2 adds ``phases`` and ``phases_truncated``. Stored rows are never back-filled, so a
+#: reader tests for the ``phases`` key, not for this number.
+SNAPSHOT_SCHEMA_VERSION = 2
 #: Milestone rows frozen per update. Bounded so one post cannot write an unbounded
 #: document; ``milestones_truncated`` says when the cap bit.
 SNAPSHOT_MAX_MILESTONES = 50
+#: Phase rows frozen per update; ``phases_truncated`` says when the cap bit.
+SNAPSHOT_MAX_PHASES = 50
 SNAPSHOT_TOP_RISKS = 3
 SNAPSHOT_MAX_DECISIONS = 10
 
@@ -55,6 +59,21 @@ _FORECAST_KEYS = ("p50", "p80", "cpm_finish", "baseline_finish_variance_days")
 #: The only metric fields an anonymous share forwards (#5304), see `_public_forecast`.
 _PUBLIC_METRIC_FIELDS = ("value", "as_of", "definition", "reason")
 _PUBLIC_COUNT_KEYS = ("completed_since_previous", "slipped_since_previous")
+#: The only phase fields an anonymous share forwards: no ids, no edge flags, and not the
+#: baseline's name, which is free text written for the team.
+_PUBLIC_PHASE_FIELDS = (
+    "name",
+    "cpm_start",
+    "cpm_finish",
+    "baseline_start",
+    "baseline_finish",
+    "variance_days",
+    "variance_reason",
+)
+#: Why a phase has no ``variance_days``.
+PHASE_VARIANCE_REASONS = ("no_baseline", "not_in_baseline", "no_cpm_finish")
+#: Whether the shared update recorded its phases at all.
+PHASE_STATES = ("captured", "not_captured")
 
 
 def _metric(value: Any, as_of: str | None, key: str, reason: str | None = None) -> dict[str, Any]:
@@ -243,7 +262,20 @@ def _forecast(project: Project, calendar_for: Callable[[], Any]) -> dict[str, An
     }
 
 
-def _milestones(project: Project, calendar_for: Callable[[], Any]) -> tuple[list[Any], bool]:
+def _active_baseline_id(project: Project) -> Any:
+    """The active baseline whose rows carry CPM dates, or None."""
+    return (
+        Baseline.objects.filter(
+            project=project, is_active=True, is_deleted=False, has_cpm_dates=True
+        )
+        .values_list("id", flat=True)
+        .first()
+    )
+
+
+def _milestones(
+    project: Project, calendar_for: Callable[[], Any], baseline_id: Any
+) -> tuple[list[Any], bool]:
     """Milestone rows: CPM finish, active-baseline finish and the working-time variance."""
     from trueppm_api.apps.scheduling.finish_reading import (
         lazy_finish_shift_days,
@@ -259,13 +291,6 @@ def _milestones(project: Project, calendar_for: Callable[[], Any]) -> tuple[list
     truncated = len(rows) > SNAPSHOT_MAX_MILESTONES
     rows = rows[:SNAPSHOT_MAX_MILESTONES]
 
-    baseline_id = (
-        Baseline.objects.filter(
-            project=project, is_active=True, is_deleted=False, has_cpm_dates=True
-        )
-        .values_list("id", flat=True)
-        .first()
-    )
     base: dict[str, tuple[Any, bool | None]] = {}
     if baseline_id is not None and rows:
         for task_id, finish, at_start in BaselineTask.objects.filter(
@@ -292,6 +317,100 @@ def _milestones(project: Project, calendar_for: Callable[[], Any]) -> tuple[list
                 "baseline_finish": _iso(baseline[0]) if baseline else None,
                 "baseline_finish_at_day_start": baseline[1] if baseline else None,
                 "variance_days": variance,
+            }
+        )
+    return out, truncated
+
+
+def _phases(
+    project: Project, calendar_for: Callable[[], Any], baseline_id: Any
+) -> tuple[list[Any], bool]:
+    """Phase rows in outline order: plan span, active-baseline span and working-day slip.
+
+    A phase here is a root row with committed work under it. A root row without any is a
+    work item, and a row whose only children are backlog, epic, recurring or subtask rows
+    is still a leaf to the CPM: publishing either would put a task's name on an anonymous
+    page. Rows left out are not counted anywhere in the snapshot.
+
+    The slip is the variance read's own ``finish_delta_working_days``, over the summary
+    edge readings (#5442), so a phase closed by a start-of-day milestone does not report
+    a slip the milestone does not have.
+    """
+    from trueppm_api.apps.projects.baseline_variance import finish_delta, memoized_count
+    from trueppm_api.apps.projects.program_rollup import task_has_committed_child_expr
+    from trueppm_api.apps.projects.wbs_paths import wbs_order
+    from trueppm_api.apps.scheduling.finish_reading import (
+        baseline_summaries_at_day_start,
+        live_summaries_at_day_start,
+        task_finish_at_day_start,
+    )
+
+    rows = list(
+        Task.committed.filter(project=project, is_subtask=False, wbs_path__regex=r"^[^.]+$")
+        .annotate(_has_committed_child=task_has_committed_child_expr())
+        .filter(_has_committed_child=True)
+        .only(
+            "id",
+            "name",
+            "short_id",
+            "scheduled_start",
+            "early_start",
+            "early_finish",
+            "is_milestone",
+            "milestone_at_day_end",
+        )
+        .order_by(wbs_order(), "id")[: SNAPSHOT_MAX_PHASES + 1]
+    )
+    truncated = len(rows) > SNAPSHOT_MAX_PHASES
+    rows = rows[:SNAPSHOT_MAX_PHASES]
+    if not rows:
+        return [], False
+
+    live_at_start = live_summaries_at_day_start(project.pk)
+    base: dict[Any, tuple[Any, Any, bool | None]] = {}
+    if baseline_id is not None:
+        base_at_start = baseline_summaries_at_day_start(baseline_id)
+        for task_id, start, finish, at_start in BaselineTask.objects.filter(
+            baseline_id=baseline_id, task_id__in=[r.pk for r in rows], finish__isnull=False
+        ).values_list("task_id", "start", "finish", "finish_at_day_start"):
+            base[task_id] = (start, finish, True if task_id in base_at_start else at_start)
+    calendar = calendar_for() if base else None
+    count = memoized_count(calendar)
+
+    out = []
+    for task in rows:
+        finish_at_start = (
+            task_finish_at_day_start(task) or task.pk in live_at_start
+            if task.early_finish is not None
+            else None
+        )
+        frozen = base.get(task.pk)
+        variance: int | None = None
+        reason: str | None = None
+        if baseline_id is None:
+            reason = "no_baseline"
+        elif frozen is None:
+            reason = "not_in_baseline"
+        elif task.early_finish is None:
+            reason = "no_cpm_finish"
+        else:
+            variance = finish_delta(
+                (frozen[1], frozen[2]), (task.early_finish, bool(finish_at_start)), calendar, count
+            )
+        out.append(
+            {
+                "task_id": str(task.pk),
+                "short_id": task.short_id,
+                "name": task.name,
+                # The SPAN start, matching what a baseline capture froze (ADR-0752).
+                "cpm_start": _iso(task.scheduled_start or task.early_start),
+                "cpm_finish": _iso(task.early_finish),
+                "cpm_finish_at_day_start": finish_at_start,
+                "baseline_start": _iso(frozen[0]) if frozen else None,
+                "baseline_finish": _iso(frozen[1]) if frozen else None,
+                "baseline_finish_at_day_start": frozen[2] if frozen else None,
+                "variance_days": variance,
+                "variance_reason": reason,
             }
         )
     return out, truncated
@@ -469,7 +588,9 @@ def build_snapshot(
     """The frozen snapshot document for an update posted at ``posted_at``."""
     calendar_for = _calendar_for(project)
     as_of = posted_at.isoformat()
-    milestones, truncated = _milestones(project, calendar_for)
+    baseline_id = _active_baseline_id(project)
+    milestones, truncated = _milestones(project, calendar_for, baseline_id)
+    phases, phases_truncated = _phases(project, calendar_for, baseline_id)
     return {
         "schema_version": SNAPSHOT_SCHEMA_VERSION,
         "as_of": as_of,
@@ -477,6 +598,10 @@ def build_snapshot(
         "forecast": _forecast(project, calendar_for),
         "milestones": milestones,
         "milestones_truncated": truncated,
+        # Every post records its phases, whatever any link will show: the snapshot is
+        # taken once and links are made later.
+        "phases": phases,
+        "phases_truncated": phases_truncated,
         "counts": _counts(project, previous, milestones, calendar_for, as_of),
         "risks": _risks(project),
         "decisions": _decisions(project),
@@ -536,7 +661,7 @@ def post_status_update(project: Project, user: Any, *, rag: str, narrative: str)
 def current_values(project: Project) -> dict[str, Any]:
     """The values the live diff compares against, built once per request."""
     calendar_for = _calendar_for(project)
-    milestones, _truncated = _milestones(project, calendar_for)
+    milestones, _truncated = _milestones(project, calendar_for, _active_baseline_id(project))
     return {
         "forecast": _forecast(project, calendar_for),
         "milestones": {m["task_id"]: m for m in milestones},
@@ -601,13 +726,28 @@ def _public_counts(frozen: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _public_phases(snap: dict[str, Any]) -> dict[str, Any]:
+    """Rebuild the share's ``phases`` section from an explicit key list.
+
+    Same rule as :func:`_public_forecast`. An update posted before phases were recorded
+    has no ``phases`` key, which is told apart from a plan that had none.
+    """
+    if "phases" not in snap:
+        return {"state": "not_captured", "truncated": False, "items": []}
+    return {
+        "state": "captured",
+        "truncated": bool(snap.get("phases_truncated")),
+        "items": [{f: row.get(f) for f in _PUBLIC_PHASE_FIELDS} for row in snap["phases"] or []],
+    }
+
+
 def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
     """The share projection of ONE update's frozen snapshot (#4803).
 
     Reads only the stored snapshot, never the live plan, so a link for update N can
     never carry data newer than N. Whitelisted and enforced here, not in the UI: no
-    ids of any kind (no workspace links), no live diff, risks and decisions only when
-    the link opts in, people's names only with ``show_assignees``, milestone rows only
+    ids of any kind (no workspace links), no live diff, risks, decisions and phases only
+    when the link opts in, people's names only with ``show_assignees``, milestone rows only
     with ``show_milestone_dates``. The snapshot holds no cost figures: ``cost`` comes from
     the totals frozen on the link itself, through ``share_services.published_cost``.
     """
@@ -636,6 +776,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "forecast": _public_forecast(snap.get("forecast") or {}),
         "counts": _public_counts(snap.get("counts") or {}),
         "milestones": None,
+        "phases": _public_phases(snap) if link.show_phases else None,
         "risks": None,
         "decisions": None,
         "cost": published_cost(link),
@@ -643,6 +784,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "show_milestone_dates": link.show_milestone_dates,
         "show_risks": link.show_risks,
         "show_decisions": show_decisions,
+        "show_phases": link.show_phases,
     }
     if people and update.author is not None:
         a = update.author

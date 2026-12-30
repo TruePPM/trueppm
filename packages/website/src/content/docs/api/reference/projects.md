@@ -391,6 +391,16 @@ In 0.4 the schema declares `kind` and `dep_type` as open strings and the respons
 
 From 0.5, each entry of `contributions` (and `binding`) from `GET /projects/{id}/schedule/derivation/` will be typed in the OpenAPI schema: `kind` as `ScheduleDerivationContributionKindEnum` and `dep_type` as `DepTypeEnum` or null. `ScheduleDerivationResponse` will carry a discriminator on `pass`: `forward`, `backward` and `float` select the CPM shape, `monte_carlo` the percentile shape. The kind enum is open, so a client must tolerate a value it does not know. The payload itself does not change.
 
+## Baseline comparison
+
+`GET /api/v1/projects/{project_pk}/baselines/{baseline_pk}/compare/{to_baseline_pk}/?min_days=1` will ship in 0.5, marked [experimental](/api/stability/#experimental-endpoints). `baseline_pk` is the reference ("from") and `to_baseline_pk` the other side ("to"). Any project member will be able to read it, and so will an `mcp:read` token with Baselines read. It reads the two frozen snapshots and recalculates nothing. See [Baselines](/features/baselines/#comparing-two-baselines) for what each figure means.
+
+| Status | When |
+|---|---|
+| `400` | Both ids name the same baseline (`code: "same_baseline"`), or `min_days` is not a whole number of 0 or more |
+| `403` | Not a project member, or an agent token without Baselines read |
+| `404` | Unknown project, baseline or page. A deleted baseline and one of another project are unknown, and the body does not say which |
+
 ## Project and program keys
 
 Every project and program has a **key**, the short name that appears in its links

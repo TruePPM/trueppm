@@ -25,7 +25,7 @@ import type { BuildModeApi } from './buildMode/BuildModeContext';
 import { useGanttEngine } from '@/hooks/useGanttEngine';
 import { useIsDark } from '@/hooks/useIsDark';
 import { useProjectId } from '@/hooks/useProjectId';
-import { useActiveBaselineDates } from '@/hooks/useBaselines';
+import { useDrawnBaseline } from '@/hooks/useBaselines';
 import { useFiscalYearStartMonth } from '@/hooks/useFiscalYearStartMonth';
 import { useScheduleWorkingTime } from './useScheduleWorkingTime';
 import { useScheduleStore } from '@/stores/scheduleStore';
@@ -209,11 +209,11 @@ export function CanvasScheduleTimeline({
     engine.setFilterHighlight(highlight);
   }, [engine, highlight]);
 
-  // Active baseline's ghost-bar dates (#3821). Fetched here rather than drilled
+  // The drawn baseline's ghost-bar dates (#3821, #5609). Fetched here rather than drilled
   // through ScheduleView's prop chain; react-query dedupes it with the host's
   // own read. No project route (program view) -> disabled -> nothing drawn.
   const baselineProjectId = useProjectId();
-  const { dates: baselineDates } = useActiveBaselineDates(baselineProjectId);
+  const { dates: baselineDates } = useDrawnBaseline(baselineProjectId);
   useEffect(() => {
     if (!engine) return;
     engine.setBaselineDates(baselineDates);

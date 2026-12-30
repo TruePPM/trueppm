@@ -284,6 +284,42 @@ function FrozenSnapshot({ update }: { update: StatusUpdate }) {
   );
 }
 
+/**
+ * Why an update has no phases to reveal, or null when it has some. An update posted
+ * before phases were captured has no `phases` key at all (#5610).
+ */
+function noPhasesReason(update: StatusUpdate, verb: 'share' | 'include'): string | null {
+  const { phases } = update.snapshot;
+  if (!phases) {
+    return `Phases were not recorded with this update. Post a new update to ${verb} them.`;
+  }
+  return phases.length === 0 ? 'This update has no phases.' : null;
+}
+
+/** The phases opt-in, off by default; replaced by the reason when there are none. */
+function ShowPhasesControl({
+  update,
+  checked,
+  onChange,
+  label = 'Show phases',
+  verb = 'share',
+}: {
+  update: StatusUpdate;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+  verb?: 'share' | 'include';
+}) {
+  const reason = noPhasesReason(update, verb);
+  if (reason) return <p className="text-xs text-p1-text-2">{reason}</p>;
+  return (
+    <label className="flex min-h-[44px] items-center gap-2 text-sm text-p1-text-1">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
 const EXPIRY_DAYS = [7, 30, 90] as const;
 
 /** Mint a read-only link to ONE update and reveal it once (#4805). Admin+ only. */
@@ -302,6 +338,8 @@ function ShareLinkPanel({
   const [days, setDays] = useState<number>(30);
   const [showRisks, setShowRisks] = useState(false);
   const [showDecisions, setShowDecisions] = useState(false);
+  const [showPhases, setShowPhases] = useState(false);
+  const phaseNames = (update.snapshot.phases ?? []).map((p) => p.name);
   const [link, setLink] = useState<StatusUpdateShareLink | null>(null);
   const [copied, setCopied] = useState(false);
   const { formatInstantDate } = useUserDateFormat();
@@ -355,7 +393,7 @@ function ShareLinkPanel({
       onSubmit={(e) => {
         e.preventDefault();
         mint.mutate(
-          { updateId: update.id, expiresInDays: days, showRisks, showDecisions },
+          { updateId: update.id, expiresInDays: days, showRisks, showDecisions, showPhases },
           { onSuccess: setLink },
         );
       }}
@@ -398,7 +436,15 @@ function ShareLinkPanel({
           />
           Include open decisions
         </label>
+        <ShowPhasesControl update={update} checked={showPhases} onChange={setShowPhases} />
       </div>
+      {/* The only review before these names are public, so list every one. */}
+      {showPhases && (
+        <p className="text-xs text-p1-text-2" data-testid="status-update-share-phases">
+          The page will show {phaseNames.length} {phaseNames.length === 1 ? 'phase' : 'phases'} with
+          their dates and slip against the commitment: {phaseNames.join(', ')}.
+        </p>
+      )}
       {mint.isError && (
         <p className="text-sm text-p1-text-1" role="alert">
           {shareMintError(mint.error)}
@@ -450,11 +496,13 @@ function UpdateActions({
   const [busy, setBusy] = useState<StatusUpdatePdfSize | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  // The download has its own opt-in: it has no share link to carry one (#5610).
+  const [pdfPhases, setPdfPhases] = useState(false);
 
   const download = (size: StatusUpdatePdfSize) => {
     setBusy(size);
     setPdfError(null);
-    downloadStatusUpdatePdf(projectId, update, size, projectCode)
+    downloadStatusUpdatePdf(projectId, update, size, projectCode, pdfPhases)
       .catch((err: unknown) => {
         setPdfError(
           isAxiosError(err) && err.response?.status === 409
@@ -467,6 +515,15 @@ function UpdateActions({
 
   return (
     <div className="flex flex-col gap-2" data-testid="status-update-actions">
+      {/* Before the buttons it changes, and named for them: the link form below has
+          an opt-in of its own. */}
+      <ShowPhasesControl
+        update={update}
+        checked={pdfPhases}
+        onChange={setPdfPhases}
+        label="Show phases in PDF"
+        verb="include"
+      />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"

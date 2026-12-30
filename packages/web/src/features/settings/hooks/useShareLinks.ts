@@ -20,6 +20,8 @@ export interface ShareLink {
   showAssignees: boolean;
   /** Schedule links only — when false the public schedule omits milestone rows. */
   showMilestoneDates: boolean;
+  /** Status-update links only: whether the page shows the frozen phases (#5610). */
+  showPhases?: boolean;
   /** Creator's integer user PK; null once the creator is deleted. */
   createdBy: number | null;
   /** Creator's display name, for the "Created by" line. */
@@ -48,6 +50,7 @@ interface ShareLinkRaw {
   label: string;
   show_assignees: boolean;
   show_milestone_dates: boolean;
+  show_phases?: boolean;
   created_by: number | null;
   created_by_name: string | null;
   created_at: string;
@@ -74,6 +77,7 @@ function mapLink(raw: ShareLinkRaw): ShareLink {
     label: raw.label,
     showAssignees: raw.show_assignees,
     showMilestoneDates: raw.show_milestone_dates,
+    showPhases: raw.show_phases,
     createdBy: raw.created_by,
     createdByName: raw.created_by_name,
     createdAt: raw.created_at,

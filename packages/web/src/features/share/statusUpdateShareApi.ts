@@ -9,6 +9,25 @@ import type { Rag } from '@/lib/ragBand';
  * authenticated endpoint (the share page's only request is this one).
  */
 
+/** One phase of an opted-in share (#5610): name, both spans and the slip, no ids. */
+export interface PublicStatusUpdatePhase {
+  name: string;
+  cpm_start: string | null;
+  cpm_finish: string | null;
+  baseline_start: string | null;
+  baseline_finish: string | null;
+  /** Signed working days; positive is later than the commitment. */
+  variance_days: number | null;
+  variance_reason: 'no_baseline' | 'not_in_baseline' | 'no_cpm_finish' | null;
+}
+
+export interface PublicStatusUpdatePhases {
+  /** `not_captured`: the update was posted before phases were recorded. */
+  state: 'captured' | 'not_captured';
+  truncated: boolean;
+  items: PublicStatusUpdatePhase[];
+}
+
 /** The share projection of one update's frozen snapshot. No ids, no live values. */
 export interface PublicStatusUpdate {
   content_kind: string;
@@ -67,6 +86,12 @@ export interface PublicStatusUpdate {
   show_milestone_dates: boolean;
   show_risks: boolean;
   show_decisions: boolean;
+  /**
+   * Both absent from a payload cached before the deploy that added them (30s), so
+   * a reader treats absent like off. `phases` is null when the link did not opt in.
+   */
+  show_phases?: boolean;
+  phases?: PublicStatusUpdatePhases | null;
 }
 
 /**

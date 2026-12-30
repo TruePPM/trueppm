@@ -70,9 +70,11 @@ export interface ChartMenuConfig {
   sprintBandsVisible?: boolean;
   setSprintBandsVisible?: (v: boolean) => void;
   /** Baseline ghost bars (#3821). The setter is passed only when the project has
-   *  an active baseline, so an inert checkbox never renders. */
+   *  a baseline to draw, so an inert checkbox never renders. */
   baselineBarsVisible?: boolean;
   setBaselineBarsVisible?: (v: boolean) => void;
+  /** Name of a drawn non-active baseline (ADR-1756 U2). */
+  drawnBaselineName?: string;
 }
 
 // `left` (the canvas-drawn aligned-left name gutter, #2096) was retired in
@@ -224,7 +226,9 @@ function buildChartSection(chart: ChartMenuConfig): RenderSection {
             {
               kind: 'checkbox' as const,
               id: 'baseline-bars',
-              label: 'Baseline bars',
+              label: chart.drawnBaselineName
+                ? `Baseline bars: ${chart.drawnBaselineName}`
+                : 'Baseline bars',
               checked: chart.baselineBarsVisible !== false,
               activate: () => chart.setBaselineBarsVisible?.(chart.baselineBarsVisible === false),
             },

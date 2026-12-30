@@ -159,6 +159,30 @@ does, and an average of finish dates is not a date. The entry also carries:
   them clears it. A forecast run in 0.5 will hold that work at the other project's scheduled
   dates; see [Work that waits on another project](/features/monte-carlo/#work-that-waits-on-another-project).
 
+## Baseline comparison
+
+:::note[Ships in 0.5]
+The baseline comparison is in 0.5, and it is [experimental](/api/stability/#experimental-endpoints).
+:::
+
+`GET /projects/{id}/baselines/{from}/compare/{to}/` carries these in its `definitions` map,
+with `as_of` as the read time. Deltas count working days on the project's calendar as it is now.
+
+| Metric | Field | Definition |
+|---|---|---|
+| Start delta working days | `start_delta_working_days` | Working days from a task's start in the first baseline to its start in the second; positive means later in the second. |
+| Finish delta working days | `finish_delta_working_days` | Working days from a task's finish in the first baseline to its finish in the second; positive means later in the second. |
+| Tasks compared | `tasks_compared` | Tasks in both baselines, summary tasks left out. |
+| Tasks moved | `tasks_moved` | Compared tasks whose start or finish moved by at least the listing threshold, never less than 1 working day. |
+| Tasks finishing later | `tasks_finishing_later` | Compared tasks whose finish is later in the second baseline by at least the listing threshold, never less than 1 working day. |
+| Tasks finishing earlier | `tasks_finishing_earlier` | Compared tasks whose finish is earlier in the second baseline by at least the listing threshold, never less than 1 working day. |
+| Finish slip working days total | `finish_slip_working_days_total` | The finish deltas of the compared tasks that finish later, added together, in working days. |
+| Top slip | `top_slip` | The compared task whose finish is later by the most working days. |
+| Project finish | `project_finish` | The latest task finish in each baseline and the working days between them; positive means later in the second. |
+| Only in from | `only_in_from` | Tasks in the first baseline and not the second. |
+| Only in to | `only_in_to` | Tasks in the second baseline and not the first. |
+| Calendar matches capture | `calendar_matches_capture` | Whether the project's own calendar still has the id and working week recorded at capture; holidays and calendar layers are not checked. |
+
 ## Commitment
 
 The P80-versus-commitment figure compares the forecast with a commitment date.

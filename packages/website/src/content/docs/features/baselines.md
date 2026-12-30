@@ -331,16 +331,32 @@ spanning each task's baseline start and finish, sitting just behind the live bar
 task has slipped or been pulled in, the outline is left showing on the side where the bar
 moved away from the plan, so you can see which work moved across the whole schedule at once.
 
-- Turn it on or off from **Display → Chart → Baseline bars**. The row appears only when the
-  project has an active baseline, and the choice is remembered in your browser.
+- Turn it on or off from **Display → Chart → Baseline bars**. The row appears only when there
+  is a baseline to draw, and the choice is remembered in your browser.
 - The legend names it as **Baseline (planned)** while it is drawn.
-- Only the active baseline is drawn.
+- One baseline is drawn at a time: the active one, unless you choose another (below).
 - Phases (summary rows) and milestones are marked only where they moved by a day or more (calendar days). A
   phase gets a thin whisker from its baseline finish to its current finish and a signed label
   such as `+5d` (later than planned) or `−3d` (earlier). It is not outlined, so on-plan phases
   stay clean. A milestone gets a hollow diamond at its baseline date, joined by a whisker to
   the filled current diamond. The legend adds **Baseline slip** while at least one is drawn.
 - A task added after the baseline was captured has no outline.
+- The signed labels on phases and milestones count **calendar** days. The comparison page
+  counts **working** days, so the two can differ across a weekend or holiday.
+
+### Drawing a baseline that is not active
+
+In **Actions → Baselines…**, any project member can choose **Show on Gantt** on a baseline.
+This changes only the view. It does not activate the baseline, and project health is still
+measured against the active one. If you had turned baseline bars off, choosing a baseline turns
+them back on, as does following **Show … on the Gantt** from the comparison page, or opening a
+shared link to a baseline for the first time in a browser tab. Reloading the page or going back
+leaves them off.
+
+While another baseline is drawn, a label at the bottom right of the chart reads, for example,
+**Showing Baseline 1 · health uses Baseline 2**, and the legend marks it **(not active)**.
+**Show active baseline** switches back. The choice is part of the page address
+(`?baseline=`), so a link to the Schedule carries it. Phones draw no baseline bars.
 
 ## Comparing the whole project against a baseline
 
@@ -373,6 +389,41 @@ The MCP server exposes the same read as `get_baseline_variance`.
 ### Baseline drift on the project Overview
 
 The project Overview shows a **Baseline drift** panel for the active baseline, both on the current Overview and on the redesigned one behind the new shell: how far the project finish moved, how many tasks moved and in which direction, the total finish slip, how many tasks were added and removed since the baseline, and the task that slipped most, with the server's explanation of its current finish. Every figure is the variance `summary` above. With no active baseline, the panel says so and links to the Schedule, where you can set one. When the active baseline was captured before the schedule had computed dates, or no task has dates on both sides, the panel says the baseline can't be compared rather than reporting that nothing moved. The panel is hidden on Agile projects, along with the critical path.
+
+## Comparing two baselines
+
+::::note[Ships in 0.5]
+Comparing one baseline with another is in 0.5. Its API is **experimental**: see [experimental endpoints](/api/stability/#experimental-endpoints).
+::::
+
+With two or more baselines, **Compare baselines** will appear in **Actions → Baselines…** on
+the Schedule and in **Project settings → Baselines**. The page opens on the two newest, older
+first, and both can be changed or swapped. It will show:
+
+- how many tasks moved, the total finish slip in working days, how far the project finish
+  moved, and how many tasks were added and removed;
+- each task's start and finish in both baselines, with the move as a sign and a word
+  (**+6d later**, **−2d earlier**);
+- on request, the tasks that did not move;
+- **Show … on the Gantt**, which draws the first baseline on the Schedule.
+
+The same comparison is available to scripts:
+
+```bash
+curl -H "Authorization: Bearer $JWT" \
+  "https://trueppm.example.com/api/v1/projects/$PROJECT_ID/baselines/$FROM_ID/compare/$TO_ID/?min_days=1"
+```
+
+Any project member can read it. Neither baseline has to be active, and nothing is changed or recalculated.
+
+- Each row has both baselines' dates (`from_start`, `from_finish`, `to_start`, `to_finish`) and `start_delta_working_days` and `finish_delta_working_days`. **Positive means later in the second baseline.** Swapping the two ids negates every delta.
+- `presence` is `both`, `only_in_from` or `only_in_to`. A task in one baseline only is always listed, with null deltas, and is never counted as moved.
+- Working days are counted on the project's calendar **as it is now**. A baseline does not store holidays, so editing the calendar can change a delta. `calendar_matches_capture` is `false` when the project's calendar id or working week differs from the one recorded at capture, and `null` when none was recorded. It does not detect an edited holiday or calendar layer.
+- `summary` covers every row, on every page. Summary tasks are not counted, so one slip is counted once. `is_summary` and `is_milestone` describe the task as it is today.
+- There is no cause on a row: the dependencies that drove each set of dates were not captured. For why the plan was re-baselined, read its baseline decisions.
+- Rows are ordered by finish slip, largest first, 50 per page. `min_days` (default `1`) filters tasks present in both; `0` lists them all.
+
+The MCP server exposes the same read as `get_baseline_comparison`.
 
 ## Comparing against the plan
 

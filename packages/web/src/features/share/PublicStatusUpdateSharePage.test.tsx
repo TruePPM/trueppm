@@ -5,7 +5,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PublicStatusUpdateSharePage } from './PublicStatusUpdateSharePage';
 import { classifyStatusUpdateShareError, narrativeParagraphs } from './statusUpdateShareApi';
-import type { PublicStatusUpdate } from './statusUpdateShareApi';
+import type { PublicStatusUpdate, PublicStatusUpdatePhase } from './statusUpdateShareApi';
 
 const h = vi.hoisted(() => ({
   get: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
@@ -48,6 +48,8 @@ const SHARE: PublicStatusUpdate = {
   show_milestone_dates: true,
   show_risks: false,
   show_decisions: false,
+  show_phases: false,
+  phases: null,
 };
 
 function renderAt(token = 'tok') {
@@ -106,6 +108,98 @@ describe('PublicStatusUpdateSharePage', () => {
     h.get.mockRejectedValue(axiosStatus(404));
     renderAt('nope');
     expect(await screen.findByText('This link isn’t available')).toBeInTheDocument();
+  });
+});
+
+describe('phases on a shared update (#5610)', () => {
+  const phase = {
+    name: 'Design',
+    cpm_start: '2027-03-03',
+    cpm_finish: '2027-04-18',
+    baseline_start: '2027-03-03',
+    baseline_finish: '2027-04-11',
+    variance_days: 5,
+    variance_reason: null,
+  };
+  const uncompared = {
+    ...phase,
+    baseline_start: null,
+    baseline_finish: null,
+    variance_days: null,
+  };
+  const open = async (extra: Partial<PublicStatusUpdate>) => {
+    h.get.mockResolvedValue({ data: { ...SHARE, ...extra } });
+    renderAt();
+    await screen.findByRole('heading', { name: 'Riverside' });
+  };
+  const shown = (items: PublicStatusUpdatePhase[]) =>
+    open({ show_phases: true, phases: { state: 'captured', truncated: false, items } });
+
+  it('prints each phase with both spans and the signed slip as text', async () => {
+    await shown([
+      phase,
+      { ...phase, name: 'Build', variance_days: -2 },
+      { ...phase, name: 'Test', variance_days: 0 },
+    ]);
+    const rows = within(screen.getByTestId('share-phases')).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Design');
+    expect(rows[0]).toHaveTextContent('+5d late');
+    expect(rows[0]).toHaveTextContent(/Mar 3, 2027 – Apr 18, 2027/);
+    expect(rows[0]).toHaveTextContent(/commitment Mar 3, 2027 – Apr 11, 2027/);
+    expect(rows[1]).toHaveTextContent('−2d early');
+    expect(rows[2]).toHaveTextContent('On commitment');
+    expect(screen.getByTestId('share-phases')).toHaveTextContent('Slip is in working days.');
+    expect(screen.getAllByTestId('share-phase-plan-bar')).toHaveLength(3);
+    expect(screen.getAllByTestId('share-phase-commitment-bar')).toHaveLength(3);
+  });
+
+  it.each([
+    ['no_baseline', 'No commitment set'],
+    ['not_in_baseline', 'Not in the commitment'],
+    ['no_cpm_finish', 'No computed finish'],
+  ] as const)('says why a phase has no slip (%s)', async (reason, copy) => {
+    await shown([{ ...uncompared, variance_reason: reason }]);
+    expect(within(screen.getByTestId('share-phases')).getByRole('listitem')).toHaveTextContent(
+      copy,
+    );
+    expect(screen.queryByTestId('share-phase-commitment-bar')).toBeNull();
+  });
+
+  it('keeps the row of a phase with no dates and draws no bar', async () => {
+    await shown([
+      { ...uncompared, cpm_start: null, cpm_finish: null, variance_reason: 'no_cpm_finish' },
+    ]);
+    expect(within(screen.getByTestId('share-phases')).getByRole('listitem')).toHaveTextContent(
+      'No dates',
+    );
+    expect(screen.queryByTestId('share-phase-plan-bar')).toBeNull();
+  });
+
+  it.each([
+    ['not_captured', 'This update was posted before phases were recorded.'],
+    ['captured', 'The plan had no phases when this update was posted.'],
+  ] as const)('explains an empty section (%s)', async (state, copy) => {
+    await open({ show_phases: true, phases: { state, truncated: false, items: [] } });
+    expect(screen.getByTestId('share-phases')).toHaveTextContent(copy);
+  });
+
+  it('says when the list was cut off', async () => {
+    await open({
+      show_phases: true,
+      phases: { state: 'captured', truncated: true, items: [phase] },
+    });
+    expect(screen.getByTestId('share-phases')).toHaveTextContent(
+      'Only the first 1 phases were recorded.',
+    );
+  });
+
+  it.each([
+    ['not opted in', { show_phases: false, phases: null }],
+    ['a payload cached before the deploy', { show_phases: undefined, phases: undefined }],
+  ])('shows no section for %s', async (_label, extra) => {
+    await open(extra);
+    expect(screen.queryByTestId('share-phases')).toBeNull();
+    expect(screen.queryByText('Phases')).toBeNull();
   });
 });
 

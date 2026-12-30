@@ -7,7 +7,7 @@ import { toast } from '@/components/Toast';
 import { useCreateBaseline } from '@/hooks/useBaselines';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useTaskBaseline } from '@/hooks/useTaskBaseline';
-import type { BaselineComparison } from '@/hooks/useTaskBaseline';
+import type { TaskBaselineComparison } from '@/hooks/useTaskBaseline';
 import { ROLE_ADMIN } from '@/lib/roles';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
@@ -114,7 +114,7 @@ export function BaselineTab({ projectId, taskId }: BaselineTabProps) {
 // ---------------------------------------------------------------------------
 
 interface ComparisonTableProps {
-  data: BaselineComparison;
+  data: TaskBaselineComparison;
 }
 
 interface RowSpec {
@@ -125,7 +125,7 @@ interface RowSpec {
   isDays: boolean;
 }
 
-function buildRows(data: BaselineComparison): RowSpec[] {
+function buildRows(data: TaskBaselineComparison): RowSpec[] {
   return [
     {
       label: 'Planned start',

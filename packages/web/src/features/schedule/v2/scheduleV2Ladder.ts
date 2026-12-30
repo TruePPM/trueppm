@@ -125,7 +125,7 @@ export type DemotableCommand = 'baseline' | 'today';
 
 /**
  * Inline commands currently demoted, in bar order. `baselineAvailable` is false
- * when the project has no active baseline: a Baseline toggle with nothing to
+ * when the project has no baseline to draw: a Baseline toggle with nothing to
  * draw is a control that lies, so it is in neither the bar nor the overflow.
  */
 export function demotedCommands(

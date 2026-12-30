@@ -82,6 +82,8 @@ export interface ScheduleLegendV2Props {
   placement: 'bar' | 'timeline-header';
   /** Drop the Baseline entry when no baseline is drawn — name only marks on screen. */
   baselineShown: boolean;
+  /** Names a drawn non-active baseline (ADR-1756 U2). */
+  baselineLabel?: string;
   /** A summary row or milestone is drawing a slip mark (#5065). */
   baselineSlipShown?: boolean;
   /** What a blank Mode cell stands for, and the other modes this plan contains. */
@@ -138,6 +140,7 @@ function ModeEntries({
 export function ScheduleLegendV2({
   placement,
   baselineShown,
+  baselineLabel,
   baselineSlipShown = false,
   modes,
 }: ScheduleLegendV2Props) {
@@ -165,7 +168,13 @@ export function ScheduleLegendV2({
             className={`inline-block ${e.swatch}`}
             style={swatchStyle(e)}
           />
-          <span>{e.label}</span>
+          {e.key === 'baseline' && baselineLabel ? (
+            <span className="max-w-64 truncate" title={baselineLabel}>
+              {baselineLabel}
+            </span>
+          ) : (
+            <span>{e.label}</span>
+          )}
         </li>
       ))}
       {modes && <ModeEntries {...modes} />}

@@ -20,7 +20,7 @@ const metric = (value: string | number | null, reason?: string) => ({
 
 function snapshot() {
   return {
-    schema_version: 1,
+    schema_version: 2,
     as_of: '2026-11-20T09:12:00Z',
     previous_seq: null,
     forecast: {
@@ -33,6 +33,22 @@ function snapshot() {
     },
     milestones: [],
     milestones_truncated: false,
+    phases: [
+      {
+        task_id: '00000000-0000-0000-0000-0000000000f1',
+        short_id: 'T-2',
+        name: 'Design',
+        cpm_start: '2026-11-01',
+        cpm_finish: '2026-11-28',
+        cpm_finish_at_day_start: false,
+        baseline_start: null,
+        baseline_finish: null,
+        baseline_finish_at_day_start: null,
+        variance_days: null,
+        variance_reason: 'no_baseline',
+      },
+    ],
+    phases_truncated: false,
     counts: {
       completed_since_previous: metric(null, 'no_previous_update'),
       slipped_since_previous: metric(null, 'no_previous_update'),
@@ -155,7 +171,8 @@ async function open(page: Page, opts: { initial: unknown[]; postStatus?: number 
   await page.route(`**/api/v1/projects/${PID}/status-updates/**`, async (r) => {
     const url = new URL(r.request().url());
     if (url.pathname.endsWith('/pdf/')) {
-      pdfRequests.push(url.searchParams.get('size') ?? '');
+      const phases = url.searchParams.get('phases') === 'true' ? '+phases' : '';
+      pdfRequests.push(`${url.searchParams.get('size') ?? ''}${phases}`);
       await r.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF\n' });
       return;
     }
@@ -231,6 +248,7 @@ test.describe('shell v2 project status updates', () => {
           status_update: update(1, 'green', '').id,
           show_risks: false,
           show_decisions: false,
+          show_phases: false,
           created_by: 1,
           created_by_name: 'Pat Manager',
           created_at: '2026-11-20T09:12:00Z',
@@ -251,7 +269,20 @@ test.describe('shell v2 project status updates', () => {
     expect((await download).suggestedFilename()).toBe('project-status-update-1-a4.pdf');
     expect(pdfRequests).toEqual(['a4']);
 
+    // The download's own opt-in (#5610), unchecked until asked for.
+    const actions = page.getByTestId('status-update-actions');
+    await actions.getByRole('checkbox', { name: 'Show phases in PDF' }).check();
+    const withPhases = page.waitForEvent('download');
+    await page.getByTestId('status-update-pdf-letter').click();
+    await withPhases;
+    expect(pdfRequests).toEqual(['a4', 'letter+phases']);
+
     await page.getByTestId('status-update-share').click();
+    // The link's opt-in is separate from the download's, and names what it publishes.
+    const form = page.getByTestId('status-update-share-form');
+    await expect(form.getByRole('checkbox', { name: 'Show phases' })).not.toBeChecked();
+    await form.getByRole('checkbox', { name: 'Show phases' }).check();
+    await expect(page.getByTestId('status-update-share-phases')).toContainText('Design');
     await page.getByRole('button', { name: 'Create link' }).click();
     await expect(page.getByTestId('status-update-share-reveal').getByRole('textbox')).toHaveValue(
       /\/share\/status-update\/e2e-share$/,

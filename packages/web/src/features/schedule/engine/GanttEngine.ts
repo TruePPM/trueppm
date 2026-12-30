@@ -324,7 +324,7 @@ export interface GanttEngine {
   setSprintBands(bands: SprintBand[]): void;
 
   /**
-   * Baseline ghost-bar data (#3821): the ACTIVE baseline's start/finish by task
+   * Baseline ghost-bar data (#3821): the drawn baseline's start/finish by task
    * id, or null for none. One-way like {@link setSprintBands} — the host joins
    * and memoizes; the engine only paints, and only when
    * `ChartRenderOptions.showBaselineBars` is also on.

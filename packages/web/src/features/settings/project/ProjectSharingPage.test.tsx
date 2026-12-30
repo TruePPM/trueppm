@@ -392,5 +392,8 @@ describe('cost on a status-update link (#4810)', () => {
     render(<ProjectSharingPage />);
     expect(screen.getAllByText(/cost shown/)).toHaveLength(1);
     expect(screen.getAllByText(/cost hidden/)).toHaveLength(1);
+    // Neither link opted into phases, and a board link says nothing about them (#5610).
+    expect(screen.getAllByText(/phases hidden/)).toHaveLength(2);
+    expect(screen.queryByText(/phases shown/)).toBeNull();
   });
 });

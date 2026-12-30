@@ -1022,6 +1022,31 @@ async def _get_baseline_variance(
     return result
 
 
+async def _get_baseline_comparison(
+    client: TruePPMClient,
+    project_id: str,
+    from_baseline_id: str,
+    to_baseline_id: str,
+    min_days: int = 1,
+    page: int = 1,
+) -> dict[str, Any]:
+    """One page of the comparison of two baselines (ADR-1756).
+
+    Returned as the server sends it, so both baselines, the calendar and every null
+    delta stay visible; the server's page links are replaced by ``page`` and
+    ``truncated``.
+    """
+    payload = await client.get(
+        f"projects/{project_id}/baselines/{from_baseline_id}/compare/{to_baseline_id}/",
+        params={"min_days": min_days, "page": page},
+    )
+    result = dict(payload) if isinstance(payload, Mapping) else {}
+    result.pop("previous", None)
+    result["page"] = page
+    result["truncated"] = result.pop("next", None) is not None
+    return result
+
+
 async def _get_schedule_whatif(
     client: TruePPMClient, project_id: str, moves: list[dict[str, Any]], mode: str
 ) -> dict[str, Any]:
@@ -2088,6 +2113,48 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         return await _get_baseline_variance(client, project_id, baseline_id, min_days, page)
 
     @tool()
+    async def get_baseline_comparison(
+        project_id: str,
+        from_baseline_id: str,
+        to_baseline_id: str,
+        min_days: int = 1,
+        page: int = 1,
+    ) -> dict[str, Any]:
+        """Compare two baselines of a project. Experimental.
+
+        Each row has both snapshots' dates and signed start and finish deltas in
+        WORKING days: positive means the date is later in ``to`` than in ``from``,
+        and swapping the two ids negates every delta. Both sides are counted on the
+        project's working calendar as it is NOW (``calendar``), so a calendar edit
+        can change a delta; ``from_baseline`` and ``to_baseline`` carry
+        ``calendar_matches_capture`` (false: the calendar changed since that
+        capture; it does not check holidays). ``presence`` is ``both``,
+        ``only_in_from`` or ``only_in_to``; one-sided rows have null deltas and are
+        never counted as moved. ``summary`` covers every row and is the same on
+        every page; summary tasks (``is_summary``) are not counted, so read the
+        totals as sent rather than summing rows. ``definitions`` states each
+        figure. Rows are largest finish slip first, 50 per page; ``truncated:
+        true`` means there is a next ``page``. There is no cause: a snapshot does
+        not record what drove its dates, so do not infer one. For why the plan was
+        re-baselined, call ``list_baseline_decisions``. Cite tasks by
+        ``task_qualified_id`` (``PLAT-T-10``). Read-only.
+
+        Args:
+            project_id: The project's UUID.
+            from_baseline_id: The reference baseline's UUID, from ``list_baselines``.
+            to_baseline_id: The baseline compared against it; must differ.
+            min_days: List a task in both baselines when its start or finish moved
+                by at least this many working days. 0 lists every shared task.
+            page: 1-based page number.
+        """
+        _require_uuid("project_id", project_id)
+        _require_uuid("from_baseline_id", from_baseline_id)
+        _require_uuid("to_baseline_id", to_baseline_id)
+        return await _get_baseline_comparison(
+            client, project_id, from_baseline_id, to_baseline_id, min_days, page
+        )
+
+    @tool()
     async def get_schedule_whatif(
         project_id: str, moves: list[dict[str, Any]], mode: str = "evaluate"
     ) -> dict[str, Any]:
@@ -2609,6 +2676,11 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         ``snapshot`` holds the facts the server froze at posting (P50, P80, CPM finish,
         milestones, risks, decisions), each figure with its ``as_of`` and ``definition``.
+        ``snapshot.phases`` lists the root-level phases with their dates, the baseline's
+        dates and ``variance_days`` (signed working days, positive is later;
+        ``variance_reason`` says why there is none). An update posted before phases were
+        recorded has no ``phases`` key, and the baseline fields are absent if you may not
+        read baselines. ``phases_truncated: true`` means only the first 50 were kept.
         They describe the plan then, not now; ``live_diff`` lists only the figures that
         have moved since, with today's value. A figure with no ``value`` has a ``reason``.
         ``decisions_withheld: true`` means decisions exist that you may not read, not that

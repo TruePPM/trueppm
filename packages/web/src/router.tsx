@@ -104,6 +104,11 @@ const RiskRegisterView = lazy(
   () => import('@/features/risk/RiskRegisterView').then((m) => ({ default: m.RiskRegisterView })),
   PROJECT,
 );
+const BaselineComparisonPage = lazy(() =>
+  import('@/features/project/BaselineComparisonPage').then((m) => ({
+    default: m.BaselineComparisonPage,
+  })),
+);
 const ReportsView = lazy(
   () => import('@/features/reports/ReportsView').then((m) => ({ default: m.ReportsView })),
   PROJECT,
@@ -976,6 +981,17 @@ export const routes: RouteObject[] = [
                       </Suspense>
                     ),
                     handle: { title: 'Risk Register' } satisfies RouteHandle,
+                  },
+                  {
+                    // Two baselines side by side (ADR-1756 U1). A page, not a dialog:
+                    // the table is long and a comparison is something people link to.
+                    path: 'baselines/compare',
+                    element: (
+                      <Suspense fallback={<RouteLoadingFallback />}>
+                        <BaselineComparisonPage />
+                      </Suspense>
+                    ),
+                    handle: { title: 'Compare baselines' } satisfies RouteHandle,
                   },
                   {
                     path: 'reports',

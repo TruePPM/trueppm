@@ -42,7 +42,7 @@ class Variance:
     summary: dict[str, Any]
 
 
-def _memoized_count(calendar: Any) -> Callable[[date, date], int]:
+def memoized_count(calendar: Any) -> Callable[[date, date], int]:
     """Inclusive working-day count, cached: a slipped plan repeats the same date pairs."""
     from trueppm_scheduler import working_day_count
 
@@ -57,7 +57,7 @@ def _memoized_count(calendar: Any) -> Callable[[date, date], int]:
     return count
 
 
-def _finish_delta(
+def finish_delta(
     base: tuple[date | None, bool | None],
     current: tuple[date | None, bool],
     calendar: Any,
@@ -85,7 +85,7 @@ def _finish_delta(
     return -(count(b, a) - int(calendar.is_working_day(b)))
 
 
-def _start_delta(
+def start_delta(
     base: date | None, current: date | None, calendar: Any, count: Callable[[date, date], int]
 ) -> int | None:
     """Working days from the baseline start to the current one: ``[base, current)``."""
@@ -96,7 +96,7 @@ def _start_delta(
     return -(count(current, base) - int(calendar.is_working_day(base)))
 
 
-def _sort_key(row: dict[str, Any]) -> tuple[bool, int, int, str, str]:
+def variance_sort_key(row: dict[str, Any]) -> tuple[bool, int, int, str, str]:
     """Latest finish slip first; rows with no finish to compare go last."""
     finish = row["finish_delta_working_days"]
     return (
@@ -137,9 +137,9 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
             "wbs_path",
         )
     )
-    count = _memoized_count(calendar)
+    count = memoized_count(calendar)
     code = baseline.project.code
-    summary_ids = _summary_task_ids(live)
+    summary_ids = summary_task_ids(live)
     # A phase's edge is its leaves', on both sides (#5442). The baseline side is read
     # off the snapshot too: a capture from before the edge was known froze every phase
     # as end of day, and comparing that with a start of day would report a pull-in. It
@@ -159,7 +159,7 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
         # The SPAN start (ADR-0752), matching what the capture froze (#2623).
         current_start = task.scheduled_start or task.early_start
         current_at_start = task_finish_at_day_start(task) or task.pk in live_at_start
-        finish_delta = _finish_delta(
+        finish_moved = finish_delta(
             (base["finish"], True if task.pk in base_at_start else base["finish_at_day_start"]),
             (task.early_finish, current_at_start),
             calendar,
@@ -167,15 +167,15 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
         )
         # A milestone is one instant, so its start is read like its finish (#4197).
         if task.is_milestone:
-            start_delta = _finish_delta(
+            start_moved = finish_delta(
                 (base["start"], base["finish_at_day_start"]),
                 (current_start, current_at_start),
                 calendar,
                 count,
             )
         else:
-            start_delta = _start_delta(base["start"], current_start, calendar, count)
-        if min_days and max(abs(start_delta or 0), abs(finish_delta or 0)) < min_days:
+            start_moved = start_delta(base["start"], current_start, calendar, count)
+        if min_days and max(abs(start_moved or 0), abs(finish_moved or 0)) < min_days:
             continue
         rows.append(
             {
@@ -189,21 +189,21 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
                 "baseline_finish": base["finish"],
                 "current_start": current_start,
                 "current_finish": task.early_finish,
-                "start_delta_working_days": start_delta,
-                "finish_delta_working_days": finish_delta,
+                "start_delta_working_days": start_moved,
+                "finish_delta_working_days": finish_moved,
             }
         )
-    rows.sort(key=_sort_key)
+    rows.sort(key=variance_sort_key)
     live_ids = {task.pk for task in live}
     removed = sum(1 for task_id in snapshot if task_id not in live_ids)
     summary = {
-        **_rollup(rows, summary_ids, min_days),
+        **variance_rollup(rows, summary_ids, min_days),
         "project_finish": _project_finish(baseline, list(snapshot.values()), live, calendar, count),
     }
     return Variance(rows=rows, added=added, removed=removed, summary=summary)
 
 
-def _summary_task_ids(live: list[Task]) -> set[str]:
+def summary_task_ids(live: list[Task]) -> set[str]:
     """Ids of the live tasks with a live structural child (``task_is_summary``, in memory).
 
     A summary task's dates are rolled up from its children, so counting it beside
@@ -217,7 +217,12 @@ def _summary_task_ids(live: list[Task]) -> set[str]:
     return {str(task.pk) for task in live if task.wbs_path and str(task.wbs_path) in parents}
 
 
-def _rollup(rows: list[dict[str, Any]], summary_ids: set[str], min_days: int) -> dict[str, Any]:
+def variance_rollup(
+    rows: list[dict[str, Any]],
+    summary_ids: set[str],
+    min_days: int,
+    finish_keys: tuple[str, str] = ("baseline_finish", "current_finish"),
+) -> dict[str, Any]:
     """Aggregate the leaf rows into the "what moved" counts.
 
     Summary tasks are left out so a slip is counted once, on the task that
@@ -245,8 +250,7 @@ def _rollup(rows: list[dict[str, Any]], summary_ids: set[str], min_days: int) ->
                     "task_id": row["task_id"],
                     "task_qualified_id": row["task_qualified_id"],
                     "task_name": row["task_name"],
-                    "baseline_finish": row["baseline_finish"],
-                    "current_finish": row["current_finish"],
+                    **{key: row[key] for key in finish_keys},
                     "finish_delta_working_days": finish,
                 }
         elif finish <= -threshold:
@@ -260,7 +264,7 @@ def _rollup(rows: list[dict[str, Any]], summary_ids: set[str], min_days: int) ->
     }
 
 
-def _baseline_finish(
+def baseline_finish_reading(
     snapshot: list[Any], live_paths: dict[Any, Any]
 ) -> tuple[date, bool | None] | None:
     """The snapshot's project finish, read like the program KPI reads it.
@@ -311,12 +315,12 @@ def _project_finish(
         (task.early_finish, task_finish_at_day_start(task), task.wbs_path) for task in live
     )
     base = (
-        _baseline_finish(snapshot, {task.pk: task.wbs_path for task in live})
+        baseline_finish_reading(snapshot, {task.pk: task.wbs_path for task in live})
         if baseline.has_cpm_dates
         else None
     )
     delta = (
-        _finish_delta(base, (current[0], bool(current[1])), calendar, count)
+        finish_delta(base, (current[0], bool(current[1])), calendar, count)
         if base is not None and current is not None
         else None
     )

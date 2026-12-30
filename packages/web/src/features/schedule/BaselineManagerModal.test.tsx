@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, within, act } from '@testing-library/react';
+import { useLocation } from 'react-router';
 import { renderWithProvidersAndRouter } from '@/test/utils';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_OWNER } from '@/lib/roles';
 import type { ApiBaseline } from '@/hooks/useBaselines';
@@ -63,6 +64,7 @@ const renameMut = vi.hoisted(() => ({
 const toastSpies = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 
 vi.mock('@/hooks/useBaselines', () => ({
+  DRAWN_BASELINE_PARAM: 'baseline',
   useBaselines: () => listSpy(),
   useCreateBaseline: () => createMut,
   useActivateBaseline: () => activateMut,
@@ -127,9 +129,27 @@ function setList(data: ApiBaseline[] | undefined, over: Partial<MockList> = {}) 
   listSpy.mockReturnValue({ data, isLoading: false, isError: false, refetch: vi.fn(), ...over });
 }
 
-function render(role: number | null, onClose: () => void = vi.fn()) {
+function SearchProbe() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+const search = () => screen.getByTestId('search').textContent;
+
+function render(
+  role: number | null,
+  onClose: () => void = vi.fn(),
+  { entry = '/', onShowOnGantt }: { entry?: string; onShowOnGantt?: () => void } = {},
+) {
   return renderWithProvidersAndRouter(
-    <BaselineManagerModal projectId="p1" currentRole={role} onClose={onClose} />,
+    <>
+      <BaselineManagerModal
+        projectId="p1"
+        currentRole={role}
+        onClose={onClose}
+        onShowOnGantt={onShowOnGantt}
+      />
+      <SearchProbe />
+    </>,
+    { initialEntries: [entry] },
   );
 }
 
@@ -756,5 +776,50 @@ describe('BaselineManagerModal — rename', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(renameMut.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('BaselineManagerModal — draw on the Gantt and compare (ADR-1756)', () => {
+  const two = [
+    baseline({ id: 'b1', name: 'Baseline 1', is_active: false }),
+    baseline({ id: 'b2', name: 'Baseline 2', is_active: true }),
+  ];
+
+  it('offers every member Show on Gantt without activating, and marks the drawn row', () => {
+    setList(two);
+    const onClose = vi.fn();
+    render(0, onClose);
+    expect(screen.getByRole('button', { name: /^Shown on Gantt: / })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Show on Gantt: / }));
+    expect(search()).toBe('?baseline=b1');
+    expect(onClose).toHaveBeenCalled();
+    expect(activateMut.mutate).not.toHaveBeenCalled();
+  });
+
+  it('removes the parameter when the active baseline is chosen, and asks for bars', () => {
+    setList(two);
+    const onShowOnGantt = vi.fn();
+    render(0, vi.fn(), { entry: '/?baseline=b1', onShowOnGantt });
+    fireEvent.click(screen.getByRole('button', { name: /^Show on Gantt: Baseline 2/ }));
+    expect(search()).toBe('');
+    expect(onShowOnGantt).toHaveBeenCalledTimes(1);
+  });
+
+  it('links to the comparison only with two or more baselines', () => {
+    setList(two);
+    render(0);
+    expect(screen.getByRole('link', { name: 'Compare baselines' })).toHaveAttribute(
+      'href',
+      '/projects/p1/baselines/compare',
+    );
+  });
+
+  it('has no comparison link with one baseline', () => {
+    setList([baseline()]);
+    render(0);
+    expect(screen.queryByRole('link', { name: 'Compare baselines' })).not.toBeInTheDocument();
   });
 });

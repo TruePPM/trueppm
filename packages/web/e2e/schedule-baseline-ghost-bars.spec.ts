@@ -2,7 +2,7 @@
  * Baseline ghost bars on the canvas Gantt (#3821, ADR-0376 follow-up).
  *
  * The bars themselves are canvas pixels, so the observable contract here is the
- * control surface and the legend: with an ACTIVE baseline the Display menu offers
+ * control surface and the legend: with a baseline to draw the Display menu offers
  * "Baseline bars" (a checkbox, default on, keyboard reachable) and the legend
  * names the mark; with no baseline neither exists (no inert control, no legend
  * row for an undrawn mark). Geometry is covered in GanttRenderer.baseline.test.ts.
@@ -90,10 +90,16 @@ const BASELINE = {
   task_count: 1,
 };
 
+const OLD_BASELINE = { ...BASELINE, id: 'b0', name: 'Kickoff plan', is_active: false };
+
 async function setup(
   page: Page,
   baselines: Array<typeof BASELINE>,
-  opts: { extraTasks?: typeof SUMMARY_MILESTONE_TASKS; slipped?: boolean } = {},
+  opts: {
+    extraTasks?: typeof SUMMARY_MILESTONE_TASKS;
+    slipped?: boolean;
+    query?: string;
+  } = {},
 ) {
   await setupAuth(page);
   // The legend is closed by default (#5358).
@@ -103,7 +109,13 @@ async function setup(
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: [
-      { id: PROJECT_ID, name: 'Baseline Ghost Project', description: '', start_date: '2026-04-01', calendar: 'default' },
+      {
+        id: PROJECT_ID,
+        name: 'Baseline Ghost Project',
+        description: '',
+        start_date: '2026-04-01',
+        calendar: 'default',
+      },
     ],
     projectId: PROJECT_ID,
     tasks: [...TASKS, ...(opts.extraTasks ?? [])],
@@ -112,7 +124,12 @@ async function setup(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ count: baselines.length, next: null, previous: null, results: baselines }),
+      body: JSON.stringify({
+        count: baselines.length,
+        next: null,
+        previous: null,
+        results: baselines,
+      }),
     }),
   );
   await page.route('**/api/v1/projects/*/baselines/b1/', (route) =>
@@ -155,8 +172,26 @@ async function setup(
       }),
     }),
   );
+  await page.route('**/api/v1/projects/*/baselines/b0/', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...OLD_BASELINE,
+        tasks: [
+          {
+            task_id: 'bg1',
+            task_name: 'Foundation',
+            start: '2026-04-01',
+            finish: '2026-04-03',
+            duration: 3,
+          },
+        ],
+      }),
+    }),
+  );
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(BASE_URL);
+  await page.goto(`${BASE_URL}${opts.query ?? ''}`);
 }
 
 async function openDisplayMenu(page: Page) {
@@ -184,6 +219,29 @@ test.describe('Baseline ghost bars (#3821)', () => {
     await page.keyboard.press('Escape');
     // Hidden bars => the legend stops naming them.
     await expect(legend.getByText('Baseline (planned)')).toHaveCount(0);
+  });
+
+  test('Show on Gantt draws the chosen baseline, even with the bars saved off (#5609)', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'trueppm.schedule.chartDisplay.v1',
+        JSON.stringify({ baselineBarsVisible: false }),
+      );
+    });
+    await setup(page, [OLD_BASELINE, BASELINE]);
+    const legend = page.getByTestId('schedule-legend-body');
+    await expect(legend).toBeVisible();
+    await expect(page.getByText('Baseline (planned)')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Project actions' }).click();
+    await page.getByRole('menuitem', { name: 'Baselines…' }).click();
+    await page.getByRole('button', { name: 'Show on Gantt: Kickoff plan' }).click();
+
+    await expect(page).toHaveURL(/[?&]baseline=b0/);
+    await expect(legend.getByText('Kickoff plan (not active)')).toBeVisible();
+    await expect(page.getByTestId('drawn-baseline-chip')).toBeVisible();
   });
 
   test('no baselines: no toggle and no legend row', async ({ page }) => {
@@ -215,5 +273,78 @@ test.describe('Baseline ghost bars (#3821)', () => {
     const legend = page.getByTestId('schedule-legend-body');
     await expect(legend.getByText('Baseline (planned)')).toBeVisible();
     await expect(legend.getByText('Baseline slip')).toHaveCount(0);
+  });
+
+  for (const shell of ['v1', 'v2'] as const) {
+    test(`a non-active baseline is named clear of the header, shell ${shell} (#5609)`, async ({
+      page,
+    }) => {
+      const query = shell === 'v2' ? '?ff=shell_v2&baseline=b0' : '?baseline=b0';
+      await setup(page, [OLD_BASELINE, BASELINE], { query });
+      const chip = page.getByTestId('drawn-baseline-chip');
+      await expect(chip).toContainText('Showing Kickoff plan · health uses Baseline 1');
+      const legend =
+        shell === 'v2'
+          ? page.getByTestId('schedule-legend-v2')
+          : page.getByTestId('schedule-legend-body');
+      await expect(legend.getByText('Kickoff plan (not active)')).toBeVisible();
+
+      // Bottom right of the canvas: clear of the date tiers, the header legend and
+      // the forecast control, down to the narrowest desktop-split width.
+      for (const width of [1280, 800]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect
+          .poll(async () => {
+            const box = (await chip.boundingBox())!;
+            const canvas = (await page.getByTestId('schedule-canvas-scroll').boundingBox())!;
+            return {
+              readable: box.width > 150,
+              // Well below the header band, inside the canvas.
+              low: box.y > canvas.y + canvas.height / 2,
+              inside: box.y + box.height <= canvas.y + canvas.height,
+            };
+          })
+          .toEqual({ readable: true, low: true, inside: true });
+        const a = (await chip.boundingBox())!;
+        const others = [
+          page.locator('[data-testid="schedule-legend-v2"][data-placement="timeline-header"]'),
+          page.getByTestId('marker-lane'),
+          page.getByTestId('schedule-legend-body'),
+          page.getByRole('region', { name: 'Schedule forecast' }),
+          page.getByTestId('schedule-grid-footer'),
+        ];
+        for (const other of others) {
+          if ((await other.count()) === 0) continue;
+          const o = await other.first().boundingBox();
+          if (!o) continue;
+          const apart =
+            a.x + a.width <= o.x ||
+            o.x + o.width <= a.x ||
+            a.y + a.height <= o.y ||
+            o.y + o.height <= a.y;
+          expect(apart, `chip overlaps ${String(other)} at ${width}px`).toBe(true);
+        }
+        await page.screenshot({
+          path: `test-results/drawn-chip-${shell}-${width}.png`,
+        });
+        for (const button of await chip.getByRole('button').all()) {
+          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+        }
+      }
+
+      await chip.getByRole('button', { name: 'Show active baseline' }).click();
+      await expect(chip).toHaveCount(0);
+      expect(new URL(page.url()).searchParams.has('baseline')).toBe(false);
+    });
+  }
+
+  test('an unknown ?baseline= falls back to the active one and says so (#5609)', async ({
+    page,
+  }) => {
+    await setup(page, [BASELINE], { query: '?baseline=gone' });
+    await expect(
+      page.getByText('That baseline no longer exists. Showing the active baseline.'),
+    ).toBeVisible();
+    await expect(page.getByTestId('drawn-baseline-chip')).toHaveCount(0);
   });
 });

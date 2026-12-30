@@ -4,12 +4,16 @@ import { CloseIcon, RadioDotIcon } from '@/components/Icons';
 import { gutterBackground } from './deliveryModePresentation';
 
 interface ScheduleLegendProps {
-  /** The canvas is drawing the active baseline's ghost bars (#3821). Gates the
+  /** The canvas is drawing a baseline's ghost bars (#3821). Gates the
    *  "Baseline" row so the legend only names marks that are on screen. */
   baselineShown?: boolean;
+  /** Names a drawn non-active baseline (ADR-1756 U2). */
+  baselineLabel?: string;
   /** At least one summary row or milestone is drawing a baseline slip mark
    *  (#5065). Gates the "Baseline slip" row — named only while drawn (rule 460). */
   baselineSlipShown?: boolean;
+  /** Lift the card clear of the drawn-baseline chip at the bottom right. */
+  aboveChip?: boolean;
   /**
    * Width of the task list panel in pixels. Used to offset the legend horizontally
    * so it floats over the bottom-left of the *canvas* viewport rather than the
@@ -64,7 +68,9 @@ export function ScheduleLegend({
   canLink,
   closeFocusRef,
   baselineShown = false,
+  baselineLabel = 'Baseline (planned)',
   baselineSlipShown = false,
+  aboveChip = false,
 }: ScheduleLegendProps) {
   const { collapsed, setCollapsed } = useScheduleLegendCollapsed();
 
@@ -74,9 +80,9 @@ export function ScheduleLegend({
     <div
       data-testid="schedule-legend"
       style={{ left: taskListWidth + 16 }}
-      className="absolute bottom-4 z-20 hidden lg:block
+      className={`absolute ${aboveChip ? 'bottom-14' : 'bottom-4'} z-20 hidden lg:block
                  bg-neutral-surface-raised border border-neutral-border rounded-card
-                 text-xs text-neutral-text-primary"
+                 text-xs text-neutral-text-primary`}
     >
       <div
         className="flex items-center gap-2 pl-3 pr-1.5 min-h-[44px]
@@ -126,7 +132,7 @@ export function ScheduleLegend({
               on screen, which is why the stray "Planned baseline" swatch was
               removed in #2696 and why this one is gated on the toggle. */}
           {baselineShown && (
-            <LegendRow label="Baseline (planned)">
+            <LegendRow label={baselineLabel}>
               <BaselineSwatch />
             </LegendRow>
           )}

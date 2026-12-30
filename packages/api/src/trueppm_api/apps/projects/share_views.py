@@ -28,7 +28,7 @@ from trueppm_api.apps.access.permissions import (
     IsProjectNotArchived,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.projects import share_services
+from trueppm_api.apps.projects import share_services, status_update_services
 from trueppm_api.apps.projects.models import Project, ShareContentKind, ShareLink, StatusUpdateRag
 from trueppm_api.apps.projects.share_serializers import (
     ShareLinkCreateResponseSerializer,
@@ -167,6 +167,7 @@ class ProjectShareLinkListCreateView(IdempotencyMixin, APIView):
                 status_update=write.validated_data["status_update"],
                 show_risks=write.validated_data["show_risks"],
                 show_decisions=write.validated_data["show_decisions"],
+                show_phases=write.validated_data["show_phases"],
             )
         except share_services.PublicSharingDisabledError:
             # Policy flipped off between the pre-check above and the mint; the
@@ -571,6 +572,58 @@ def _public_status_forecast_schema() -> serializers.Serializer[Any]:
     )
 
 
+def _public_status_phases_schema() -> serializers.Serializer[Any]:
+    """Schema of the shared ``phases`` section (ADR-1756 A5): null unless opted in."""
+    date_help = "Null when the {} has no such date."
+    return inline_serializer(
+        name="PublicStatusUpdatePhases",
+        fields={
+            "state": serializers.ChoiceField(
+                choices=status_update_services.PHASE_STATES,
+                help_text="`captured`: the update recorded its phases, and an empty "
+                "`items` means the plan had none. `not_captured`: the update was posted "
+                "before phases were recorded.",
+            ),
+            "truncated": serializers.BooleanField(
+                help_text="True when the plan had more phases than the update records."
+            ),
+            "items": inline_serializer(
+                name="PublicStatusUpdatePhase",
+                fields={
+                    "name": serializers.CharField(),
+                    "cpm_start": serializers.DateField(
+                        allow_null=True, help_text=date_help.format("plan")
+                    ),
+                    "cpm_finish": serializers.DateField(
+                        allow_null=True, help_text=date_help.format("plan")
+                    ),
+                    "baseline_start": serializers.DateField(
+                        allow_null=True, help_text=date_help.format("commitment")
+                    ),
+                    "baseline_finish": serializers.DateField(
+                        allow_null=True, help_text=date_help.format("commitment")
+                    ),
+                    "variance_days": serializers.IntegerField(
+                        allow_null=True,
+                        help_text="Signed working days from the commitment's finish to "
+                        "the plan's; positive means later than the commitment. Null when "
+                        "the two cannot be compared; `variance_reason` says why.",
+                    ),
+                    "variance_reason": serializers.ChoiceField(
+                        choices=status_update_services.PHASE_VARIANCE_REASONS,
+                        allow_null=True,
+                        help_text="Why `variance_days` is null; null when it is not.",
+                    ),
+                },
+                many=True,
+            ),
+        },
+        allow_null=True,
+        help_text="The plan's phases in outline order, frozen with the update. Null "
+        "unless the link shows phases.",
+    )
+
+
 class PublicStatusUpdateShareView(APIView):
     """GET ``/api/v1/share/status-update/{token}/`` — public, unauthenticated, read-only.
 
@@ -640,6 +693,7 @@ class PublicStatusUpdateShareView(APIView):
                             many=True,
                             allow_null=True,
                         ),
+                        "phases": _public_status_phases_schema(),
                         "risks": inline_serializer(
                             name="PublicStatusUpdateRisk",
                             fields={
@@ -681,6 +735,7 @@ class PublicStatusUpdateShareView(APIView):
                         "show_milestone_dates": serializers.BooleanField(),
                         "show_risks": serializers.BooleanField(),
                         "show_decisions": serializers.BooleanField(),
+                        "show_phases": serializers.BooleanField(),
                     },
                 ),
                 description="One status update's frozen snapshot, projected by the "

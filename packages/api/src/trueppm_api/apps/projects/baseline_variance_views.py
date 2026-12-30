@@ -135,7 +135,7 @@ class BaselineVarianceSerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
-def _min_days(raw: str | None) -> int:
+def parse_min_days(raw: str | None) -> int:
     if raw is None or raw == "":
         return 1
     try:
@@ -212,7 +212,7 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
             Baseline, pk=baseline_pk, project_id=project.pk, is_deleted=False
         )
         baseline.project = project  # the key that qualifies each row, already loaded
-        min_days = _min_days(request.query_params.get("min_days"))
+        min_days = parse_min_days(request.query_params.get("min_days"))
         calendar = project_sched_calendars([project.pk])[str(project.pk)]
         variance = baseline_variance(baseline, calendar, min_days=min_days)
 
