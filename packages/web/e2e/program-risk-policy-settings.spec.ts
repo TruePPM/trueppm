@@ -171,14 +171,10 @@ test.describe('Program Settings → Risk & deps policy', () => {
     await expect(risk.getByRole('radio', { name: /Warn only/ })).toHaveCount(0);
     await expect(risk.getByRole('spinbutton')).toHaveCount(0);
     await expect(
-      risk.getByLabel(
-        'Slip policy: Warn only, managed by the program manager or above. View only.',
-      ),
+      risk.getByLabel('Slip policy: Warn only, managed by the program manager or above. View only.'),
     ).toBeVisible();
     await expect(
-      risk.getByLabel(
-        'Counts as slipping at: 3 days, managed by the program manager or above. View only.',
-      ),
+      risk.getByLabel('Counts as slipping at: 3 days, managed by the program manager or above. View only.'),
     ).toBeVisible();
   });
 });
