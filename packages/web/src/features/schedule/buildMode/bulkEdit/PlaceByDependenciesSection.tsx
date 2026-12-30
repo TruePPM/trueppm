@@ -43,7 +43,25 @@ function todayIso(): string {
  * When the server refuses committed work for want of a slip reason (the caller
  * holds the accept authority), a reason field appears and the next click sends it.
  */
-export function PlaceByDependenciesSection({
+export function PlaceByDependenciesSection(props: PlaceByDependenciesSectionProps) {
+  const linksState = useContext(LinksStateContext);
+  // "N tasks have no dependencies" is a claim only a loaded list can make (#3382).
+  // Say why instead of drawing nothing: the phone sheet holds only this section.
+  if (linksState !== 'ready') {
+    return (
+      <p role="status" className="text-sm text-neutral-text-secondary">
+        Place by dependencies: {linksRefusal(linksState)}
+      </p>
+    );
+  }
+  return <PlaceByDependenciesForm {...props} />;
+}
+
+/**
+ * Mounted only once the links are known: the preselected choice is latched on
+ * first render, so it must not be suggested from a still-empty link list (#3382).
+ */
+function PlaceByDependenciesForm({
   projectId,
   tasks,
   links,
@@ -52,7 +70,6 @@ export function PlaceByDependenciesSection({
   disabled = false,
 }: PlaceByDependenciesSectionProps) {
   const uid = useId();
-  const linksState = useContext(LinksStateContext);
   const unlinked = useMemo(() => unlinkedTasks(tasks, links), [tasks, links]);
   const prefKey = placementPreferenceKey(userId, projectId, sharedLogin);
   const [choice, setChoice] = useState<PlacementUnlinkedChoice>(
@@ -106,16 +123,6 @@ export function PlaceByDependenciesSection({
   };
 
   const n = tasks.length;
-  // "N tasks have no dependencies" is a claim only a loaded list can make (#3382).
-  // Say why instead of drawing nothing: the phone sheet holds only this section.
-  if (linksState !== 'ready') {
-    return (
-      <p role="status" className="text-sm text-neutral-text-secondary">
-        Place by dependencies: {linksRefusal(linksState)}
-      </p>
-    );
-  }
-
   return (
     <section
       aria-labelledby={`${uid}-title`}

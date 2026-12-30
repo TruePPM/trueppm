@@ -64,24 +64,45 @@ describe('placeByDependencies helpers', () => {
 });
 
 describe('PlaceByDependenciesSection', () => {
-  it.each(['loading', 'error'] as const)('offers no placement and says why while the links are %s (#3382)', (s) => {
-    render(
-      <LinksStateContext.Provider value={s}>
+  it.each(['loading', 'error'] as const)(
+    'offers no placement and says why while the links are %s (#3382)',
+    (s) => {
+      render(
+        <LinksStateContext.Provider value={s}>
+          <PlaceByDependenciesSection
+            projectId="p1"
+            tasks={[A, B, C, D]}
+            links={[]}
+            userId={7}
+            sharedLogin={false}
+            disabled={false}
+          />
+        </LinksStateContext.Provider>,
+      );
+      expect(screen.getByRole('status')).toHaveTextContent(
+        s === 'error' ? /Dependencies couldn’t load/ : /Dependencies are still loading/,
+      );
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.queryByText(/no dependencies/)).toBeNull();
+    },
+  );
+
+  it('suggests the default from the loaded links, not the empty list seen while loading (#3382)', () => {
+    const view = (state: 'loading' | 'ready', links: TaskLink[]) => (
+      <LinksStateContext.Provider value={state}>
         <PlaceByDependenciesSection
           projectId="p1"
           tasks={[A, B, C, D]}
-          links={[]}
+          links={links}
           userId={7}
           sharedLogin={false}
-          disabled={false}
         />
-      </LinksStateContext.Provider>,
+      </LinksStateContext.Provider>
     );
-    expect(screen.getByRole('status')).toHaveTextContent(
-      s === 'error' ? /Dependencies couldn’t load/ : /Dependencies are still loading/,
-    );
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByText(/no dependencies/)).toBeNull();
+    // With no links all four look unlinked, two of them hand-made: that suggests "leave".
+    const { rerender } = render(view('loading', []));
+    rerender(view('ready', LINKS));
+    expect(screen.getByRole('radio', { name: 'Chain them in list order' })).toBeChecked();
   });
 
   beforeEach(() => {
