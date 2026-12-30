@@ -15,7 +15,7 @@
  */
 import { forwardRef } from 'react';
 import type { TaskStatus } from '@/types';
-import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { boardExportFooterWatermark } from './boardExportEdition';
 import type { BoardPrintCard, BoardPrintData } from './boardPrintData';
 import { MilestoneIcon } from '@/components/Icons';
@@ -25,7 +25,7 @@ import { MilestoneIcon } from '@/components/Icons';
 const PRINT_WIDTH_PX = 1123;
 
 function PrintCard({ card }: { card: BoardPrintCard }) {
-  const due = card.due ? fmtUtcShort(card.due) : null;
+  const due = card.due ? fmtUtcMedium(card.due) : null;
   return (
     <div
       data-print-text="card"

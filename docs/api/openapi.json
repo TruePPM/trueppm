@@ -96718,7 +96718,7 @@
                     "p80_delta_days": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Calendar days, measured in working time, from the milestone's scheduled finish to `p80`; positive = `p80` is later. Null with no band or no scheduled finish."
+                        "description": "Calendar days from the milestone's scheduled finish to `p80`; positive = `p80` is later. If that finish has moved since the forecast, the move is counted in working time. Null with no band or no scheduled finish."
                     },
                     "confidence": {
                         "nullable": true,

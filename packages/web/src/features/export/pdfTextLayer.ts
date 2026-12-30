@@ -92,6 +92,22 @@ interface PdfTextSurface {
   setLanguage?: (lang: string) => void;
 }
 
+/** Symbols the layouts print that jsPDF's built-in fonts (WinAnsi) cannot encode. */
+const NOT_WIN_ANSI: Record<string, string> = {
+  '\u0394': 'change',
+  '\u2192': '->',
+  '\u2190': '<-',
+  '\u2212': '-',
+  '\u2248': '~',
+  '\u2264': '<=',
+  '\u2265': '>=',
+};
+
+/** Spell those symbols out so the searchable layer does not extract them as garbage. */
+function toWinAnsi(text: string): string {
+  return text.replace(/[\u0394\u2190\u2192\u2212\u2248\u2264\u2265]/g, (c) => NOT_WIN_ANSI[c]);
+}
+
 /**
  * Stamp the intersecting selectable text runs onto one placed page. `runs` are in CSS
  * px relative to the print root; `ratio` is the rasterizer's pixel ratio (CSS px ×
@@ -128,7 +144,7 @@ export function stampTextLayerForPage(
     // Fit the font to the box height (bounded), so caret/selection tracks the glyphs.
     const size = Math.max(4, Math.min(18, boxPt * 0.8));
     p.setFontSize?.(size);
-    p.text(run.text, xPt, yPt, { renderingMode: 'invisible', baseline: 'top' });
+    p.text(toWinAnsi(run.text), xPt, yPt, { renderingMode: 'invisible', baseline: 'top' });
   }
 }
 

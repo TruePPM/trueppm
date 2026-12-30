@@ -954,9 +954,8 @@ export interface MilestoneForecast {
   p50: string | null;
   p80: string | null;
   /**
-   * Calendar days, measured in working time, from the milestone's scheduled finish to
-   * `p80`; positive = `p80` is later. Null with no band or no scheduled finish.
-   * Optional: an API one release older omits it.
+   * Calendar days from the milestone's scheduled finish to `p80`; positive = later. A
+   * finish moved since the forecast is counted in working time. Server-computed.
    */
   p80_delta_days?: number | null;
   confidence: 'high' | 'medium' | 'low' | null;

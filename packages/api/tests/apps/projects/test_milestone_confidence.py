@@ -156,8 +156,8 @@ def test_every_read_serves_the_same_band(project: Project) -> None:
     assert set(body) == KEYS
     assert (body["status"], body["reason"]) == ("computed", None)
     assert (body["p50"], body["p80"]) == ("2099-05-01", "2099-05-10")
-    # Friday finish to a Sunday P80: no working time passes over the weekend days.
-    assert isinstance(body["p80_delta_days"], int)
+    # P80 is the forecast finish (a Friday) plus 9 calendar days, weekends included.
+    assert body["p80_delta_days"] == 9
     assert (body["confidence"], body["basis"]) == ("medium", "velocity_band")
     assert body["as_of_sprint_name"] == "Sprint 6"
     assert body["age_days"] == 0
@@ -367,3 +367,32 @@ def test_p80_delta_is_null_without_a_scheduled_finish(project: Project) -> None:
     _snap(milestone)
 
     assert milestone_confidence([milestone])[milestone.pk]["p80_delta_days"] is None
+
+
+@pytest.mark.parametrize("offset", [0, 1])
+def test_p80_delta_of_a_start_of_day_milestone_is_the_band_offset(
+    project: Project, offset: int
+) -> None:
+    monday = FINISH + timedelta(days=3)
+    milestone = _milestone(project, finish=monday)
+    milestone.milestone_at_day_end = False
+    milestone.save(update_fields=["milestone_at_day_end"])
+    _bind(project, milestone)
+    _snap(
+        milestone,
+        cpm_finish=monday,
+        cpm_finish_at_day_start=True,
+        p50=monday,
+        p80=monday + timedelta(days=offset),
+    )
+
+    assert _one(milestone)["p80_delta_days"] == offset
+
+
+def test_p80_delta_counts_a_finish_that_moved_since_the_forecast(project: Project) -> None:
+    # Forecast on Friday with a P80 nine days out; the milestone now ends the next Tuesday.
+    milestone = _milestone(project, finish=FINISH + timedelta(days=4))
+    _bind(project, milestone)
+    _snap(milestone)
+
+    assert _one(milestone)["p80_delta_days"] == 5

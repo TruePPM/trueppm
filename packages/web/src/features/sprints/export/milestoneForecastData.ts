@@ -1,4 +1,4 @@
-import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { milestoneForecastText } from '@/lib/milestoneForecast';
 import type { SprintTargetMilestone } from '@/types';
 
@@ -22,7 +22,7 @@ export function buildMilestoneForecastData(
   scopeDrifted = false,
 ): MilestoneForecastPage {
   const forecast = milestone.forecast;
-  const text = milestoneForecastText(forecast, iteration);
+  const text = milestoneForecastText(forecast, iteration, fmtUtcMedium);
   const notes: string[] = [];
   let projection = 'No forecast is available.';
   let delta: string | null = null;
@@ -35,8 +35,8 @@ export function buildMilestoneForecastData(
       const end = forecast?.basis === 'monte_carlo' ? 'P80' : 'The late end of the estimate';
       delta =
         days === 0
-          ? `${end} is 0 days from the milestone date, in working time.`
-          : `${end} is ${Math.abs(days)} calendar ${Math.abs(days) === 1 ? 'day' : 'days'} ${days > 0 ? 'after' : 'before'} the milestone date, measured in working time.`;
+          ? `${end} is 0 days from the milestone date.`
+          : `${end} is ${Math.abs(days)} calendar ${Math.abs(days) === 1 ? 'day' : 'days'} ${days > 0 ? 'after' : 'before'} the milestone date.`;
     }
     notes.push(`Confidence: ${text.tier}. ${text.definition}`);
     if (text.asOf) notes.push(`Forecast ${text.asOf}.`);
@@ -46,7 +46,7 @@ export function buildMilestoneForecastData(
 
   return {
     title: milestone.name,
-    milestoneDate: milestone.finish ? fmtUtcShort(milestone.finish) : 'Not scheduled',
+    milestoneDate: milestone.finish ? fmtUtcMedium(milestone.finish) : 'Not scheduled',
     projection,
     delta,
     notes,

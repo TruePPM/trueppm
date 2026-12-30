@@ -1,24 +1,35 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { exportBoardPdf, boardPdfFileName } from './exportBoardPdf';
+import { exportBoardPdf, boardPdfFileName, planPageSlices } from './exportBoardPdf';
 
 // html-to-image + jspdf are dynamically imported by the helper; mock both.
 // Spies are declared via vi.hoisted so the hoisted vi.mock factories can close
 // over them (a plain const would be in the temporal dead zone at mock time).
-const { toPng, addImage, addPage, save, autoPrint, output, text, setFontSize, setTextColor, setLanguage, setProperties } =
-  vi.hoisted(() => ({
-    toPng: vi.fn(),
-    addImage: vi.fn(),
-    addPage: vi.fn(),
-    save: vi.fn(),
-    autoPrint: vi.fn(),
-    output: vi.fn(),
-    // The selectable text layer (issue 1687) exercises these; real jsPDF exposes them.
-    text: vi.fn(),
-    setFontSize: vi.fn(),
-    setTextColor: vi.fn(),
-    setLanguage: vi.fn(),
-    setProperties: vi.fn(),
-  }));
+const {
+  toPng,
+  addImage,
+  addPage,
+  save,
+  autoPrint,
+  output,
+  text,
+  setFontSize,
+  setTextColor,
+  setLanguage,
+  setProperties,
+} = vi.hoisted(() => ({
+  toPng: vi.fn(),
+  addImage: vi.fn(),
+  addPage: vi.fn(),
+  save: vi.fn(),
+  autoPrint: vi.fn(),
+  output: vi.fn(),
+  // The selectable text layer (issue 1687) exercises these; real jsPDF exposes them.
+  text: vi.fn(),
+  setFontSize: vi.fn(),
+  setTextColor: vi.fn(),
+  setLanguage: vi.fn(),
+  setProperties: vi.fn(),
+}));
 vi.mock('html-to-image', () => ({ toPng }));
 vi.mock('jspdf', () => ({
   // A class so `new jsPDF()` constructs; methods delegate to the hoisted spies.
@@ -133,7 +144,10 @@ describe('exportBoardPdf', () => {
     stubImage(800, 2000);
     // Provide a working 2D context + canvas so the slicing loop runs (jsdom's
     // canvas returns null otherwise, which would hit the single-page fallback).
-    const fakeCtx = { clearRect: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const fakeCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
     const realCreate = document.createElement.bind(document);
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'canvas') {
@@ -204,5 +218,25 @@ describe('boardPdfFileName', () => {
 
   it('falls back to "board" when the name has no slug-able characters', () => {
     expect(boardPdfFileName('  ***  ', '2026-01-02T00:00:00Z')).toBe('board-board-2026-01-02.pdf');
+  });
+});
+
+describe('planPageSlices', () => {
+  it('cuts between rows, never through one', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => ({ top: 50 + i * 30, height: 30 }));
+    const slices = planPageSlices(1000, 400, rows);
+    for (const { offset } of slices.slice(1)) {
+      expect(rows.some((r) => r.top < offset && r.top + r.height > offset)).toBe(false);
+    }
+    expect(slices.reduce((sum, s) => sum + s.height, 0)).toBe(1000);
+    expect(slices[1].offset).toBe(380);
+  });
+
+  it('ignores containers and still advances', () => {
+    expect(planPageSlices(1000, 400, [{ top: 0, height: 1000 }])).toEqual([
+      { offset: 0, height: 400 },
+      { offset: 400, height: 400 },
+      { offset: 800, height: 200 },
+    ]);
   });
 });

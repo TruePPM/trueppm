@@ -130,7 +130,9 @@ On a closed sprint, **Export summary PDF** will download a light-theme PDF with 
 outcome cards, what didn't ship, and the burndown of remaining work against the ideal
 line. It carries only what your own view of the page carries: if the team keeps velocity
 private from you, the velocity and rolled-over figures print as
-**Withheld (team-private)** and story points are left off the list.
+**Team-private**, a line says that this team's signal settings hide velocity, and story
+points are left off the list. The file carries the date it was generated, and the button is
+disabled if the burndown could not be loaded.
 
 ## Where to find it in the app
 

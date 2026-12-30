@@ -29,6 +29,56 @@ export type BoardExportDestination = 'download' | 'print';
 /** Rasterizer sampling ratio — CSS px × this = source image px (crisp card text). */
 const PIXEL_RATIO = 2;
 
+/** A block that a page break must not cross, in source-image px. */
+export interface KeepBox {
+  top: number;
+  height: number;
+}
+
+/**
+ * Cut a tall bitmap into page bands, moving each cut up to the top of whatever block it
+ * would otherwise slice through. A block over half a page is a container (or cannot be
+ * kept whole), so it does not move the cut.
+ */
+export function planPageSlices(
+  imgH: number,
+  pageH: number,
+  boxes: readonly KeepBox[],
+): { offset: number; height: number }[] {
+  const atomic = boxes.filter((b) => b.height <= pageH / 2);
+  const slices: { offset: number; height: number }[] = [];
+  let offset = 0;
+  while (offset < imgH) {
+    let end = Math.min(offset + pageH, imgH);
+    if (end < imgH) {
+      let cut = end;
+      let crossing: KeepBox | undefined;
+      while ((crossing = atomic.find((b) => b.top < cut && b.top + b.height > cut))) {
+        cut = crossing.top;
+      }
+      if (cut > offset) end = cut;
+    }
+    slices.push({ offset, height: end - offset });
+    offset = end;
+  }
+  return slices;
+}
+
+/** The blocks of a print surface to keep whole; a heading is kept with what follows it. */
+function keepBoxes(node: HTMLElement, ratio: number): KeepBox[] {
+  const rootTop = node.getBoundingClientRect().top;
+  const els = Array.from(
+    node.querySelectorAll<HTMLElement>('[data-print-text], [data-print-keep]'),
+  );
+  return els.flatMap((el, i) => {
+    const r = el.getBoundingClientRect();
+    if (r.height <= 0) return [];
+    const next = el.dataset.printText === 'heading' ? els[i + 1]?.getBoundingClientRect() : null;
+    const bottom = next ? Math.max(r.bottom, next.bottom) : r.bottom;
+    return [{ top: (r.top - rootTop) * ratio, height: (bottom - r.top) * ratio }];
+  });
+}
+
 /** Load a data-URL into an HTMLImageElement, resolving once decoded. */
 function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -145,10 +195,8 @@ export async function exportBoardPdf(
     return;
   }
 
-  let offset = 0;
-  let page = 0;
-  while (offset < img.height) {
-    const sliceH = Math.min(pageImgH, img.height - offset);
+  const slices = planPageSlices(img.height, pageImgH, keepBoxes(node, PIXEL_RATIO));
+  slices.forEach(({ offset, height: sliceH }, page) => {
     canvas.width = img.width;
     canvas.height = sliceH;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -165,9 +213,7 @@ export async function exportBoardPdf(
       destY: 0,
       scale,
     });
-    offset += sliceH;
-    page += 1;
-  }
+  });
 
   finalizePdf(pdf, fileName, destination);
 }

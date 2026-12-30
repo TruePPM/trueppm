@@ -1,6 +1,7 @@
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { boardExportFooterWatermark } from '@/features/board/export/boardExportEdition';
 import type { NormPoint } from '@/features/reports/burnChartData';
-import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { SprintSummaryData } from './sprintSummaryData';
 
 /** ≈ A4 landscape at 96 dpi, the same canvas the board export uses. */
@@ -23,10 +24,10 @@ function PrintBurndown({ points, metric }: { points: NormPoint[]; metric: string
       })
       .join(' ');
   return (
-    <div>
+    <div data-print-keep>
       <p data-print-text="legend" className="mb-1 text-xs text-neutral-text-secondary">
         Remaining {metric} (solid) against the ideal line (dashed) · peak {max} ·{' '}
-        {fmtUtcShort(points[0].date)} to {fmtUtcShort(points[points.length - 1].date)}
+        {fmtUtcMedium(points[0].date)} to {fmtUtcMedium(points[points.length - 1].date)}
       </p>
       <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} width="100%" height={H}>
         <line x1="0" y1={H} x2={W} y2={H} stroke="currentColor" strokeWidth="1" opacity="0.3" />
@@ -54,9 +55,11 @@ interface Props {
   data: SprintSummaryData;
   burndown: NormPoint[] | null;
   metric: string;
+  /** When the export was made, pre-formatted. */
+  generatedOn: string;
 }
 
-export function SprintSummaryPrintLayout({ data, burndown, metric }: Props) {
+export function SprintSummaryPrintLayout({ data, burndown, metric, generatedOn }: Props) {
   const watermark = boardExportFooterWatermark();
   return (
     <div
@@ -82,10 +85,10 @@ export function SprintSummaryPrintLayout({ data, burndown, metric }: Props) {
           </div>
         ))}
       </div>
-      {data.privacyNote && (
-        <p data-print-text="note" className="mt-2 text-xs text-neutral-text-secondary">
-          {data.privacyNote}
-        </p>
+      {data.velocitySuppressed && (
+        <div data-print-text="note" className="mt-2">
+          <SignalPrivacyNote subject="velocity" testId="print-velocity-private" />
+        </div>
       )}
       <h2 data-print-text="heading" className="mb-1 mt-4 text-sm font-semibold">
         What didn&apos;t ship
@@ -116,11 +119,10 @@ export function SprintSummaryPrintLayout({ data, burndown, metric }: Props) {
           No burndown data is available.
         </p>
       )}
-      {watermark && (
-        <footer data-print-text="footer" className="mt-4 text-xs text-neutral-text-secondary">
-          {watermark}
-        </footer>
-      )}
+      <footer data-print-text="footer" className="mt-4 text-xs text-neutral-text-secondary">
+        Generated {generatedOn}
+        {watermark && ` · ${watermark}`}
+      </footer>
     </div>
   );
 }

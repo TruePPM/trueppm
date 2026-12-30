@@ -1244,6 +1244,22 @@ describe('Board2Page', () => {
     expect(h.exportPdf.mock.calls[0]?.[1]?.destination).toBe('download');
   });
 
+  it('the PDF says so when the last refresh failed', async () => {
+    let printed = '';
+    h.exportPdf.mockImplementationOnce((...args: unknown[]) => {
+      printed = (args[0] as HTMLElement).textContent ?? '';
+      return Promise.resolve();
+    });
+    h.error = new Error('offline');
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export PDF' }));
+    // RTL's waitFor runs inside act, so the unmount after the export is covered.
+    await waitFor(() => expect(document.querySelector('[data-print-text="masthead"]')).toBeNull());
+    expect(printed).toContain('could not be refreshed');
+    h.error = null;
+  });
+
   it('Print board runs the same export with destination "print" (#1971)', async () => {
     h.exportPdf.mockClear();
     renderWithRouter(<Board2Page />);

@@ -110,8 +110,9 @@ sprints prints as a **velocity estimate**; only a simulated band is labeled P50 
 The button is disabled until the milestone has a forecast.
 
 The difference is the server's `p80_delta_days` on the milestone's `forecast` object:
-calendar days, measured in working time, from the scheduled finish to P80. Positive means
-P80 is later, and a Friday finish against a following-Monday start counts as 0.
+calendar days from the scheduled finish to P80 (if the scheduled finish has moved since
+the forecast, that move is counted in working time, so a shift from a Friday finish to a
+following-Monday start counts as 0). Positive means P80 is later.
 
 ## Calculation
 

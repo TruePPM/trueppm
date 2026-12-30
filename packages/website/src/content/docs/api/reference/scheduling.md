@@ -437,7 +437,7 @@ The same `forecast` object will appear in three reads: each `milestone_confidenc
 | `status` | `string` | `computed`, or `not_computed` when there is no band |
 | `reason` | `string \| null` | Why there is no band: `no_sprint_bound`, `no_forecast_yet` (no forecast has been made since a sprint was bound), `no_computed_finish`, or `no_range` (fewer than two closed sprints, no points left, or recent sprint results too low or too uneven to give a range) |
 | `p50`, `p80` | `date \| null` | The two ends of the band |
-| `p80_delta_days` | `integer \| null` | Ships in 0.5. Calendar days, measured in working time, from the milestone's scheduled finish to `p80`; positive means `p80` is later. `null` with no band or no scheduled finish |
+| `p80_delta_days` | `integer \| null` | Ships in 0.5. Calendar days from the milestone's scheduled finish to `p80`; positive means `p80` is later. A finish moved since the forecast is counted in working time. `null` with no band or no scheduled finish |
 | `confidence` | `string \| null` | `high`, `medium` or `low`: how steady the forecast is |
 | `definition` | `string` | What `confidence` measures, in words |
 | `basis` | `string \| null` | `velocity_band` (estimated from recent sprints) or `monte_carlo` (simulated) |

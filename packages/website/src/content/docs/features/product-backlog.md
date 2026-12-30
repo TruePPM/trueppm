@@ -142,7 +142,8 @@ while that happens.
 Backlog CSV export is not in a tagged release yet.
 :::
 
-**Export backlog CSV** in the page header will download the whole backlog, not only the
+**Export backlog CSV** in the page header (desktop only; the mobile grooming view has no
+export button) will download the whole backlog, not only the
 stories loaded on screen, in priority order. The columns are `Rank`, `ID` (the qualified
 ID such as `PLAT-T-10`, or `T-10` when the project has no code), `Story`, `Score` (under
 the active prioritization model, blank when unscored), `Points` and

@@ -50,10 +50,12 @@ function age(days: number | null): string {
  * Returns null for a payload with no `forecast`, which an older API sends.
  *
  * @param iteration The project's own lowercase word for a sprint.
+ * @param formatDate Date style; an export passes one that carries the year.
  */
 export function milestoneForecastText(
   forecast: MilestoneForecast | null | undefined,
   iteration = 'sprint',
+  formatDate: (iso: string) => string = fmtUtcShort,
 ): MilestoneForecastText | null {
   if (!forecast) return null;
   const { p50, p80, confidence } = forecast;
@@ -66,8 +68,8 @@ export function milestoneForecastText(
     tier: TIER_LABEL[confidence],
     dates:
       forecast.basis === 'monte_carlo'
-        ? `P50 ${fmtUtcShort(p50)} · P80 ${fmtUtcShort(p80)}`
-        : `est. ${fmtUtcShort(p50)} – ${fmtUtcShort(p80)} (velocity estimate)`,
+        ? `P50 ${formatDate(p50)} · P80 ${formatDate(p80)}`
+        : `est. ${formatDate(p50)} – ${formatDate(p80)} (velocity estimate)`,
     asOf: when ? `as of ${when}` : '',
     stale: !forecast.is_stale
       ? null

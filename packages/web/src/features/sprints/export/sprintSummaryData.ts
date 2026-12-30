@@ -1,8 +1,6 @@
 import type { SprintOutcome } from '@/hooks/useSprints';
-import { fmtUtcShort } from '@/lib/formatUtcDate';
-
-/** What a reader outside the velocity audience sees in place of a figure (ADR-0104). */
-export const WITHHELD = 'Withheld (team-private)';
+import { SIGNAL_PRIVACY_CHIP } from '@/components/SignalPrivacyNote';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 const GOAL = { MET: 'Met', PARTIAL: 'Partial', MISSED: 'Missed' } as const;
 const DISPOSITION = {
@@ -19,8 +17,8 @@ export interface SprintSummaryData {
   /** A sentence in place of the list, when there is no list. */
   didntShipNote: string | null;
   didntShip: { id: string; title: string; points: string; disposition: string }[];
-  /** Set when the server withheld points from this reader. */
-  privacyNote: string | null;
+  /** The server omitted the velocity block for this reader (ADR-0104). */
+  velocitySuppressed: boolean;
 }
 
 /**
@@ -33,13 +31,13 @@ export function buildSprintSummaryData(outcome: SprintOutcome): SprintSummaryDat
   const sum = outcome.didnt_ship_summary;
   const withheld = outcome.velocity == null;
   const pts = (v: number | null) => (v == null ? '—' : `${v} pts`);
-  const gated = (v: number | null) => (v == null && withheld ? WITHHELD : pts(v));
+  const gated = (v: number | null) => (v == null && withheld ? SIGNAL_PRIVACY_CHIP : pts(v));
   // Same source as the page's "Rolled over" card (#1097).
   const rolled =
     outcome.outcome_recorded && sum.carried_points != null
       ? pts(sum.carried_points)
       : outcome.outcome_recorded && withheld
-        ? WITHHELD
+        ? SIGNAL_PRIVACY_CHIP
         : '—';
   const delta = outcome.velocity?.velocity_delta_points;
   const ratio =
@@ -47,7 +45,7 @@ export function buildSprintSummaryData(outcome: SprintOutcome): SprintSummaryDat
 
   return {
     title: outcome.name,
-    window: `${fmtUtcShort(outcome.start_date)} – ${fmtUtcShort(outcome.finish_date)}`,
+    window: `${fmtUtcMedium(outcome.start_date)} – ${fmtUtcMedium(outcome.finish_date)}`,
     goal: outcome.goal,
     cards: [
       { label: 'Goal', value: outcome.goal_outcome ? GOAL[outcome.goal_outcome] : 'Not recorded' },
@@ -56,7 +54,11 @@ export function buildSprintSummaryData(outcome: SprintOutcome): SprintSummaryDat
       { label: 'Rolled over', value: rolled },
       {
         label: 'Velocity Δ',
-        value: withheld ? WITHHELD : delta == null ? '—' : `${delta > 0 ? '+' : ''}${delta} pts`,
+        value: withheld
+          ? SIGNAL_PRIVACY_CHIP
+          : delta == null
+            ? '—'
+            : `${delta > 0 ? '+' : ''}${delta} pts`,
       },
     ],
     didntShipNote: !outcome.outcome_recorded
@@ -72,8 +74,6 @@ export function buildSprintSummaryData(outcome: SprintOutcome): SprintSummaryDat
           disposition: it.disposition ? DISPOSITION[it.disposition] : '',
         }))
       : [],
-    privacyNote: withheld
-      ? 'Velocity is private to the team, so velocity and story-point detail are withheld from this export.'
-      : null,
+    velocitySuppressed: withheld,
   };
 }

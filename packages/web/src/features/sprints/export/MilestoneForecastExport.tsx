@@ -1,11 +1,18 @@
 import { boardExportFooterWatermark } from '@/features/board/export/boardExportEdition';
 import { PdfExportButton } from '@/features/export/PdfExportButton';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { localTodayIso } from '@/lib/localDate';
 import type { SprintTargetMilestone } from '@/types';
 import { buildMilestoneForecastData, type MilestoneForecastPage } from './milestoneForecastData';
 import { exportPdfFileName } from './pdfFileName';
 
-export function MilestoneForecastPrintLayout({ data }: { data: MilestoneForecastPage }) {
+export function MilestoneForecastPrintLayout({
+  data,
+  generatedOn,
+}: {
+  data: MilestoneForecastPage;
+  generatedOn: string;
+}) {
   const watermark = boardExportFooterWatermark();
   return (
     <div
@@ -42,11 +49,10 @@ export function MilestoneForecastPrintLayout({ data }: { data: MilestoneForecast
           {note}
         </p>
       ))}
-      {watermark && (
-        <footer data-print-text="footer" className="mt-8 text-xs text-neutral-text-secondary">
-          {watermark}
-        </footer>
-      )}
+      <footer data-print-text="footer" className="mt-8 text-xs text-neutral-text-secondary">
+        Generated {generatedOn}
+        {watermark && ` · ${watermark}`}
+      </footer>
     </div>
   );
 }
@@ -70,6 +76,7 @@ export function MilestoneForecastExport({ milestone, iteration, scopeDrifted }: 
     >
       <MilestoneForecastPrintLayout
         data={buildMilestoneForecastData(milestone, iteration, scopeDrifted)}
+        generatedOn={fmtUtcMedium(localTodayIso())}
       />
     </PdfExportButton>
   );

@@ -228,31 +228,49 @@ def _finish_moved(pairs: dict[Any, tuple[Any, Any]]) -> set[Any]:
 
 
 def _p80_deltas(pairs: dict[Any, tuple[Any, Any]]) -> dict[Any, int]:
-    """Days from each milestone's scheduled finish to its P80 (#1102); + = P80 is later.
+    """Calendar days from each milestone's scheduled finish to its P80 (#1102); + = P80 later.
 
-    Calendar days measured in working time (#4178), like every other finish move: a P80
-    on a Friday and a milestone shown at the start of the next Monday are 0 apart. A
-    milestone with no scheduled finish has no entry.
+    A velocity band's P80 is the snapshot's ``cpm_finish`` plus a penalty in calendar days
+    (``services._velocity_band_percentiles``), so it sits on the same edge of the day as
+    that finish: its distance is the plain offset between the two dates. A finish that has
+    moved since the snapshot shifts the answer by that move, measured in working time
+    (#4178). A P80 that is not such an offset (a simulated finish day, or no
+    ``cpm_finish``) is read as the end of its day. A milestone with no scheduled finish
+    has no entry.
     """
+    from trueppm_api.apps.projects.models import ForecastBasis
     from trueppm_api.apps.scheduling.calendars import project_sched_calendars
     from trueppm_api.apps.scheduling.finish_reading import (
         finish_shift_days,
         task_finish_at_day_start,
     )
 
-    dated = {pk: pair for pk, pair in pairs.items() if pair[0].early_finish is not None}
-    differs = {m.project_id for m, snap in dated.values() if m.early_finish != snap.p80}
-    calendars = project_sched_calendars(differs) if differs else {}
-    return {
-        pk: finish_shift_days(
-            (milestone.early_finish, task_finish_at_day_start(milestone)),
-            (snap.p80, False),
-            calendars.get(str(milestone.project_id)),
-        )
-        if milestone.early_finish != snap.p80
-        else 0
-        for pk, (milestone, snap) in dated.items()
+    # ``{pk: (live finish, the finish to measure to, days to add)}``
+    readings: dict[Any, tuple[Any, Any, int]] = {}
+    for pk, (milestone, snap) in pairs.items():
+        if milestone.early_finish is None:
+            continue
+        live = (milestone.early_finish, task_finish_at_day_start(milestone))
+        if snap.basis == ForecastBasis.VELOCITY_BAND and snap.cpm_finish is not None:
+            target = (snap.cpm_finish, snap.cpm_finish_at_day_start)
+            readings[pk] = (live, target, (snap.p80 - snap.cpm_finish).days)
+        else:
+            readings[pk] = (live, (snap.p80, False), 0)
+    # An unrecorded edge (``None``) on the same day is not a difference.
+    moved = {
+        pk
+        for pk, (live, target, _) in readings.items()
+        if live[0] != target[0] or target[1] not in (None, live[1])
     }
+    projects = {pairs[pk][0].project_id for pk in moved}
+    calendars = project_sched_calendars(projects) if projects else {}
+    deltas: dict[Any, int] = {}
+    for pk, (live, target, offset) in readings.items():
+        if pk in moved:
+            calendar = calendars.get(str(pairs[pk][0].project_id))
+            offset += finish_shift_days(live, target, calendar)
+        deltas[pk] = offset
+    return deltas
 
 
 def _computed(

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { SprintOutcome } from '@/hooks/useSprints';
 import type { MilestoneForecast, SprintTargetMilestone } from '@/types';
 import { buildMilestoneForecastData } from './milestoneForecastData';
-import { buildSprintSummaryData, WITHHELD } from './sprintSummaryData';
+import { buildSprintSummaryData } from './sprintSummaryData';
+
+const WITHHELD = 'Team-private';
 
 function outcome(over: Partial<SprintOutcome> = {}): SprintOutcome {
   return {
@@ -42,7 +44,7 @@ describe('buildSprintSummaryData', () => {
     expect(data.didntShip).toEqual([
       { id: 'PLAT-T-9', title: 'Left over', points: '5 pts', disposition: 'Carried over' },
     ]);
-    expect(data.privacyNote).toBeNull();
+    expect(data.velocitySuppressed).toBe(false);
   });
 
   it('prints a withheld state, never a dash or zero, below the velocity audience', () => {
@@ -56,7 +58,7 @@ describe('buildSprintSummaryData', () => {
     );
     expect(values(data).slice(3)).toEqual([WITHHELD, WITHHELD]);
     expect(data.didntShip[0].points).toBe('');
-    expect(data.privacyNote).toMatch(/private to the team/);
+    expect(data.velocitySuppressed).toBe(true);
   });
 
   it('says why there is no list', () => {
@@ -95,8 +97,10 @@ describe('buildMilestoneForecastData', () => {
   it('keeps the basis caveat beside a velocity estimate and never names it P80', () => {
     const data = buildMilestoneForecastData(milestone(FORECAST));
     expect(data.projection).toContain('(velocity estimate)');
+    expect(data.projection).toContain('Jul 10, 2026');
+    expect(data.milestoneDate).toBe('Jul 1, 2026');
     expect(data.delta).toBe(
-      'The late end of the estimate is 9 calendar days after the milestone date, measured in working time.',
+      'The late end of the estimate is 9 calendar days after the milestone date.',
     );
     expect(`${data.projection} ${data.delta}`).not.toContain('P80');
   });
