@@ -439,6 +439,17 @@ describe('Links cell — control for an edge author, text for everyone else', ()
     expect(onAdd).toHaveBeenCalledWith('t1', 'predecessor');
   });
 
+  it('gives a slim row no link control, even to an edge author (#3382)', () => {
+    mocks.role = 200;
+    renderBuild({
+      task: { ...base, canEdit: false, isSlim: true },
+      depChips: CHIPS,
+      onAddDependencyRequest: vi.fn(),
+    });
+    expect(screen.getByTestId('links-cell')).toBeInTheDocument();
+    expect(screen.queryByTestId('links-cell-control')).not.toBeInTheDocument();
+  });
+
   it('routes the SUCCESSOR chip to the successor direction, not the predecessor one', async () => {
     // Two chips that look like two targets are two targets. Sending both to the
     // predecessor picker lands half the clicks on the wrong direction.

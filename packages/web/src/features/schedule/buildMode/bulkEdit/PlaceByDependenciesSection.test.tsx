@@ -64,8 +64,8 @@ describe('placeByDependencies helpers', () => {
 });
 
 describe('PlaceByDependenciesSection', () => {
-  it.each(['loading', 'error'] as const)('renders nothing while the links are %s (#3382)', (s) => {
-    const { container } = render(
+  it.each(['loading', 'error'] as const)('offers no placement and says why while the links are %s (#3382)', (s) => {
+    render(
       <LinksStateContext.Provider value={s}>
         <PlaceByDependenciesSection
           projectId="p1"
@@ -77,7 +77,11 @@ describe('PlaceByDependenciesSection', () => {
         />
       </LinksStateContext.Provider>,
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      s === 'error' ? /Dependencies couldn’t load/ : /Dependencies are still loading/,
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText(/no dependencies/)).toBeNull();
   });
 
   beforeEach(() => {

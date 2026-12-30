@@ -988,4 +988,14 @@ describe('OutlineMode — before the full rows and links load (#3382)', () => {
     expect(indentMutate).not.toHaveBeenCalled();
     expect(screen.getByText(/Still loading task details/)).toBeInTheDocument();
   });
+
+  it('refuses a drag reorder and reparent while the rows are slim', () => {
+    currentIsSlim = true;
+    renderOutline();
+    act(() => capturedHandlers.onDragEnd?.(dragEvent('t1', 't2')));
+    act(() => capturedHandlers.onDragEnd?.(dragEvent('t1', 'p2')));
+    expect(reorderMutate).not.toHaveBeenCalled();
+    expect(reparentMutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/Still loading task details/)).toBeInTheDocument();
+  });
 });

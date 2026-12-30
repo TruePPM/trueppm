@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, useContext } from 'react';
-import { LinksStateContext } from '../../linksState';
+import { LinksStateContext, linksRefusal } from '../../linksState';
 import { Button } from '@/components/Button';
 import { usePlaceTasks, type PlacementUnlinkedChoice } from '@/hooks/useTaskMutations';
 import { describeWriteRefusal } from '@/lib/writeRefusal';
@@ -107,7 +107,14 @@ export function PlaceByDependenciesSection({
 
   const n = tasks.length;
   // "N tasks have no dependencies" is a claim only a loaded list can make (#3382).
-  if (linksState !== 'ready') return null;
+  // Say why instead of drawing nothing: the phone sheet holds only this section.
+  if (linksState !== 'ready') {
+    return (
+      <p role="status" className="text-sm text-neutral-text-secondary">
+        Place by dependencies: {linksRefusal(linksState)}
+      </p>
+    );
+  }
 
   return (
     <section

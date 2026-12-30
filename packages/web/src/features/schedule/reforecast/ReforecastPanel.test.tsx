@@ -4,6 +4,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import type { Task } from '@/types';
 import { FIXTURE_TASKS } from '@/fixtures/tasks';
 import { ReforecastPanel } from './ReforecastPanel';
+import { LinksStateContext } from '../linksState';
 import type { ReconcileEntries } from '../reconcile/reconcileState';
 
 function t(id: string, name: string): Task {
@@ -198,5 +199,29 @@ describe('ReforecastPanel — a run too large to itemize', () => {
     render(<ReforecastPanel {...props} entries={{}} unitemizedRun={RUN} />);
     expect(screen.getByText('Oct 16')).toBeInTheDocument();
     expect(screen.getByText('Oct 24')).toBeInTheDocument();
+  });
+});
+
+describe('ReforecastPanel — links not loaded (#3382)', () => {
+  it.each([
+    ['loading', /Dependencies are not loaded yet, so causes are not shown/],
+    ['error', /Dependencies couldn’t load, so causes are not shown/],
+  ] as const)('claims no cause while the links are %s', (state, why) => {
+    render(
+      <LinksStateContext.Provider value={state}>
+        <ReforecastPanel {...props} links={[]} entries={diverged('permits', 'survey')} />
+      </LinksStateContext.Provider>,
+    );
+    expect(screen.getByText('2 dates changed.')).toBeInTheDocument();
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.getByText('Survey')).toBeInTheDocument();
+    expect(screen.queryByText(/independently|on its own|moved because/)).toBeNull();
+  });
+
+  it('the control: with the links loaded it names the cause', () => {
+    render(<ReforecastPanel {...props} entries={diverged('permits', 'survey')} />);
+    expect(screen.getByText(/moved because/)).toBeInTheDocument();
+    expect(screen.getByText('changed on its own')).toBeInTheDocument();
+    expect(screen.queryByText(/causes are not shown/)).toBeNull();
   });
 });

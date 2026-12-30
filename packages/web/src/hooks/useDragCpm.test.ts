@@ -956,4 +956,31 @@ describe('useDragCpm — dependency list not loaded (#3382)', () => {
     });
     expect(useDragStore.getState().cascade?.linksUnknown).toBe(true);
   });
+
+  it.each(['drag-task', 'resize-task'] as const)(
+    'keeps the %s blind when the links arrive mid-gesture',
+    (start) => {
+      const engine = new ControllableEngine();
+      const ariaLiveRef = makeAriaRef();
+      const { rerender } = renderHook(
+        ({ linksUnknown }) =>
+          useDragCpm({ engine, tasks: TASKS, links: LINKS, ariaLiveRef, linksUnknown }),
+        { initialProps: { linksUnknown: true } },
+      );
+      void act(() => engine.emit(start, { id: 't1' }));
+      rerender({ linksUnknown: false });
+      void act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 1,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          movedCount: 0,
+        });
+      });
+      expect(useDragStore.getState().cascade?.linksUnknown).toBe(true);
+    },
+  );
 });

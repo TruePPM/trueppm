@@ -415,7 +415,9 @@ earliest the project can finish, not a date to commit to.
 The Schedule will draw its bars before the dependencies and full task details have
 loaded. PDF export will stay unavailable until both arrive, and bars will not drag or
 resize until the task details are in. A reschedule started before the dependencies
-arrive will say its downstream changes are unknown. If the dependency read fails, the
+arrive will say its downstream changes are unknown. Until then, the **What moved and
+why** panel will list changed dates without a cause, and **Place by dependencies** will
+say it is waiting instead of offering a placement. If the dependency read fails, the
 bars will stay and a **Retry** button will appear, on the Schedule and in the Grid's
 outline.
 :::
