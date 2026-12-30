@@ -21,9 +21,7 @@ auditDialogsAfterEach();
 const SPRINT = iterationLabelForms('Sprint');
 const PI = iterationLabelForms('PI');
 
-function renderDialog(
-  props: Partial<ComponentProps<typeof MethodologyFlipWarningDialog>> = {},
-) {
+function renderDialog(props: Partial<ComponentProps<typeof MethodologyFlipWarningDialog>> = {}) {
   const onCancel = vi.fn();
   const onConfirm = vi.fn();
   const utils = render(
@@ -65,7 +63,9 @@ describe('MethodologyFlipWarningDialog', () => {
       expect(
         screen.getByRole('heading', { name: 'Switch to Waterfall?', level: 2 }),
       ).toBeInTheDocument();
-      expect(body()).toHaveTextContent('Waterfall hides the Sprints and Backlog views from the nav');
+      expect(body()).toHaveTextContent(
+        'Waterfall hides the Sprints and Backlog views from the nav',
+      );
     });
 
     it('names the two views AGILE hides', () => {
@@ -79,12 +79,12 @@ describe('MethodologyFlipWarningDialog', () => {
     it('keeps the not-deleted / still-reachable frame on both targets', () => {
       const { unmount } = renderDialog();
       expect(body()).toHaveTextContent(
-        /nothing is deleted and they stay reachable by direct URL, but no one will see them from the sidebar/,
+        /nothing is deleted and they stay reachable by direct URL, but no one will see them in the navigation/,
       );
       unmount();
       renderDialog({ target: 'AGILE', impacts: [{ kind: 'dependencies', count: 1 }] });
       expect(body()).toHaveTextContent(
-        /nothing is deleted and they stay reachable by direct URL, but no one will see them from the sidebar/,
+        /nothing is deleted and they stay reachable by direct URL, but no one will see them in the navigation/,
       );
     });
 

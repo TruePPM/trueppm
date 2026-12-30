@@ -164,8 +164,8 @@ counts, decisions — is computed and stored; nothing assembles it.
 The project status update ships in 0.5, so the gap above describes the latest release
 (0.4). From 0.5 a project manager will post a RAG call and a narrative of up to 600
 characters, the server will freeze a snapshot of the plan at that moment, and the
-history will sit on the project Overview of the new interface (behind
-`?ff=shell_v2`). Each update will export as a one-page PDF and can be shared
+history will sit on the project Overview of the
+[new layout](/features/interface/#the-new-layout-shell-v2), the default from 0.5. Each update will export as a one-page PDF and can be shared
 read-only through a link. The weekly program-health digest will also carry the call and
 the first line of the narrative for the project driving an at-risk program, to
 recipients who are members of that project. See

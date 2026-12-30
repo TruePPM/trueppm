@@ -1,6 +1,7 @@
 ---
 title: Waterfall day one — build your own plan
 description: Create a real waterfall project from scratch in the UI — WBS, milestones, dependencies, a baseline, a status date, and a PDF handoff — no curl required.
+documentedFor: "0.5"
 ---
 
 [Quickstart](/getting-started/quickstart/) gets you a **seeded** program in five
@@ -21,8 +22,14 @@ its Owner.
 
 ## 1. Create the project
 
-Open the sidebar and click **New project** (or **+ New project** from the
-Projects directory). The Start sheet is one screen, no step navigation:
+:::note[Ships in 0.5]
+0.5 opens in a [new layout](/features/interface/#the-new-layout-shell-v2) with a **Work**
+page. In 0.4, instead of the first sentence below, open the sidebar and click **New
+project** (or **+ New project** from the Projects directory).
+:::
+
+Open **Work** in the rail and click **+ New project**. The Start sheet is one screen,
+no step navigation:
 
 1. Choose **Blank** — the other two options, **Template** and **Import**, are for
    starting from a preset or an existing file; a from-scratch plan wants Blank.

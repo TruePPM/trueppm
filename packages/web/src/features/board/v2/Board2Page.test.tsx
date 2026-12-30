@@ -39,6 +39,7 @@ const h = vi.hoisted(() => ({
   views: undefined as unknown,
   iterationLabel: undefined as string | undefined,
   memberRole: 200 as number,
+  demoReadOnly: false,
   projectId: 'p1',
   roleLoading: false,
   patchViews: vi.fn(),
@@ -128,7 +129,7 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: h.memberRole, isLoading: h.roleLoading }),
 }));
 vi.mock('@/hooks/useDemoMode', () => ({
-  useDemoMode: () => ({ isDemoReadOnly: false, isLoading: false }),
+  useDemoMode: () => ({ isDemoReadOnly: h.demoReadOnly, isLoading: false }),
 }));
 vi.mock('@/hooks/useProjectResourcePool', () => {
   const data = [
@@ -198,6 +199,7 @@ vi.mock('../boardView/useBoardIdentity', () => ({
     currentRole: h.role,
     canConfigureBoard: h.canConfigure,
   }),
+  boardCanCompose: (readOnly: boolean, isDemoReadOnly: boolean) => !readOnly && !isDemoReadOnly,
   boardReadOnly: (role: number | null, closed: boolean, unknown: boolean) =>
     role == null || role < 2 || closed || unknown,
 }));
@@ -231,6 +233,7 @@ describe('Board2Page', () => {
     h.online = true;
     h.role = 3;
     h.memberRole = 200;
+    h.demoReadOnly = false;
     h.roleLoading = false;
     h.projectId = 'p1';
     h.desktop = true;
@@ -647,6 +650,14 @@ describe('Board2Page', () => {
       taskId: 'Write brief',
       status: 'BACKLOG',
     });
+  });
+
+  it('offers no add-card control in the read-only demo, as the v1 board does', () => {
+    h.demoReadOnly = true;
+    renderWithRouter(<Board2Page />);
+    expect(
+      screen.queryByRole('button', { name: /add card|add a card|add task|add to backlog/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('creates a card from Add card', () => {

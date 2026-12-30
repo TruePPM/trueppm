@@ -315,7 +315,7 @@ one started with `-Q heavy`) running until the `heavy` queue is empty:
 on every install. No operator step is needed, but tell people before you upgrade, because the
 navigation changes:
 
-- The left rail holds Home, Inbox, Work and People. A project's views move from that rail to
+- The left rail holds Home, Inbox, Work, People and Agents. A project's views move from that rail to
   tabs above the page: Overview, Plan, Deliver, Risks and People, with the rest under **More**.
 - The Schedule, Board, Overview and Settings pages change too, and some options are gone.
   [What moved and what was removed](/features/interface/#what-moved-and-what-was-removed)

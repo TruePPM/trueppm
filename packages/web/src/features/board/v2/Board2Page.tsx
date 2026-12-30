@@ -65,7 +65,8 @@ import { useDeleteSession } from '@/features/taskDelete/deleteSession';
 import { useDeleteUndoKey, useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import { useMinWidth } from '@/features/shell2/useMinWidth';
 import type { Task, TaskStatus } from '@/types';
-import { boardReadOnly, useBoardIdentity } from '../boardView/useBoardIdentity';
+import { boardCanCompose, boardReadOnly, useBoardIdentity } from '../boardView/useBoardIdentity';
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { Board2Card } from './Board2Card';
 import {
   BacklogToggle,
@@ -294,6 +295,8 @@ export function Board2Page() {
     sprintStateUnknown,
   } = useBoardSprintScope(projectId, searchParams, setSearchParams, { defaultInUrl: false });
   const readOnly = boardReadOnly(currentRole, sprintClosed, sprintStateUnknown);
+  // Create is withheld in the read-only demo; drag is not, as on the v1 board.
+  const { isDemoReadOnly } = useDemoMode();
   const itl = useIterationLabel(projectIdOrNull);
   const canImport = currentRole !== null && currentRole >= ROLE_ADMIN;
 
@@ -685,7 +688,7 @@ export function Board2Page() {
     return n;
   };
 
-  const canCompose = !readOnly;
+  const canCompose = boardCanCompose(readOnly, isDemoReadOnly);
   const setGroup = (g: typeof group) => setPrefs({ group: g });
   const toggleLane = (id: string) =>
     setPrefs({ collapsed_lanes: [...toggleSet(collapsedLanes, id)].slice(-200) });
@@ -714,7 +717,8 @@ export function Board2Page() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const importTo = canImport ? `/projects/${projectId}/schedule?import=csv` : undefined;
+  const importTo =
+    canImport && !isDemoReadOnly ? `/projects/${projectId}/schedule?import=csv` : undefined;
 
   const toolbar = (
     <div
@@ -877,7 +881,7 @@ export function Board2Page() {
           open={backlogOpen}
           onToggle={() => setPrefs({ backlog_open: !backlogOpen })}
           onDropCard={
-            canCompose ? () => dragged.current && move(dragged.current, 'BACKLOG') : undefined
+            readOnly ? undefined : () => dragged.current && move(dragged.current, 'BACKLOG')
           }
           onAdd={canCompose ? () => startAdd('BACKLOG') : undefined}
           importTo={importTo}
@@ -993,7 +997,7 @@ export function Board2Page() {
         key={status}
         aria-label={`${labelOf(status)} in ${lane.name}`}
         className="flex min-h-10 min-w-0 flex-col gap-2 rounded-md bg-p1-surface-2/40 p-1.5"
-        onDragOver={(e) => canCompose && e.preventDefault()}
+        onDragOver={(e) => !readOnly && e.preventDefault()}
         onDrop={() => dragged.current && move(dragged.current, status)}
         data-testid={`board2-cell-${status}`}
       >
@@ -1210,7 +1214,7 @@ export function Board2Page() {
           aria-label={copy.listName}
           data-testid="board2-backlog"
           className="w-[248px] shrink-0 rounded-md border border-p1-hairline p-2"
-          onDragOver={(e) => canCompose && e.preventDefault()}
+          onDragOver={(e) => !readOnly && e.preventDefault()}
           onDrop={() => dragged.current && move(dragged.current, 'BACKLOG')}
         >
           <h2 className="m-0 mb-1 text-xs font-semibold text-p1-text-2">{copy.eyebrow}</h2>

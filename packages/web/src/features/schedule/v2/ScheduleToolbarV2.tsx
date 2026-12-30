@@ -602,7 +602,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       {!props.phone && (
         <div className="flex shrink-0 items-center gap-2">
           <ZoomControl onFit={props.onFit} collapsed={c.zoom === 'select'} />
-          <QuarterModeControl />
+          <QuarterModeControl className={HIT_TARGET} />
         </div>
       )}
       {props.planState?.(step > 0 || props.phone === true)}

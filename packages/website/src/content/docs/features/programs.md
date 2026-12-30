@@ -76,9 +76,9 @@ are fully functional standalone.
 
 ## Creating a program
 
-Open the sidebar PROGRAMS section and select **+ New program**, or navigate to
-**/programs** and select **+ New program**. In the new navigation that ships in 0.5,
-the button will also be on the **Work** page. Fill in:
+In the current release, open the sidebar PROGRAMS section and select **+ New program**.
+In the new navigation that ships in 0.5, select **+ New program** on the **Work** page.
+In both, you can also navigate to **/programs** and select **+ New program**. Fill in:
 
 - **Name** — display name, e.g. "Phase 2 Modernization".
 - **Key** — the program's name in its link, e.g. `/programs/phase-2-modernization/`.
@@ -252,10 +252,11 @@ The program header ships in 0.5. In the current release the program's views are 
   projects, unified into one program-level view (see [Assets](/features/assets/)).
 - **Settings** — deeper program configuration (see below).
 
-In the sidebar, a searchable **program picker** scopes the project list to one
-program (or "All programs"). In the all-programs scope, projects are grouped
-under collapsible program headers, with a "No program" group for standalone
-projects.
+In the current release's sidebar, a searchable **program picker** scopes the project
+list to one program (or "All programs"). In the all-programs scope, projects are
+grouped under collapsible program headers, with a "No program" group for standalone
+projects. In the new navigation that ships in 0.5, the **Work** page will list each
+program with its projects instead.
 
 ### Program overview in the new interface
 
@@ -390,8 +391,8 @@ lifecycle actions map to `POST /api/v1/programs/{id}/close/`, `/reopen/`,
 ## Program identity square
 
 Each program carries a small colored **identity square** — its accent color with
-the program's short **code** — that marks it in the sidebar Programs tree and
-other program-scoped surfaces, so related programs are recognizable at a glance.
+the program's short **code** — that marks it on program-scoped surfaces (in the
+current release, the sidebar Programs tree among them), so related programs are recognizable at a glance.
 
 Both are set under **General** settings (`/programs/:id/settings`):
 

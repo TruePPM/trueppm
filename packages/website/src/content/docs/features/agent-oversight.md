@@ -22,8 +22,8 @@ is a view onto a tamper-evident record — each entry is chained to the one befo
 it, so any entry edited or removed after the fact shows up as a broken chain when
 the log is checked.
 It is not a separate data store you have to maintain; it just shows you that record.
-It sits in the program header under **More**, just before **Members**: governance
-of execution next to the people doing it.
+From 0.5, it will sit in the program header under **More**, just before **Members**:
+governance of execution next to the people doing it.
 
 :::note[Ships in 0.5]
 The program header ships in 0.5. In the current release, **Agents** is in the program's left rail between **Resources** and **Members**.

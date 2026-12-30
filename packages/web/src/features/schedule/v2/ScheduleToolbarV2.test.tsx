@@ -384,7 +384,8 @@ describe('ScheduleToolbarV2 view settings (#4758)', () => {
     fiscal.month = 4;
     useScheduleStore.setState({ zoomLevel: 'quarter' });
     const { unmount } = render(<ScheduleToolbarV2 {...view()} />);
-    expect(screen.getByRole('button', { name: /quarter/i })).toBeInTheDocument();
+    // The same sized 44px box as the other bar controls (rules 5, 330).
+    expect(screen.getByRole('button', { name: /quarter/i }).className).toContain(HIT_TARGET);
     unmount();
     fiscal.month = 1;
     useScheduleStore.setState({ zoomLevel: 'week' });

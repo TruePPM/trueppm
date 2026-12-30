@@ -204,9 +204,7 @@ export function MethodologyFlipWarningDialog({
               starting would be announced to nobody (#3298). */}
           {pending && <>Switching to {label} now. </>}
           {known.length > 0 && (
-            <>
-              This project has {joinAnd(known.map((i) => knownClause(i.kind, i.count, itl)))}.{' '}
-            </>
+            <>This project has {joinAnd(known.map((i) => knownClause(i.kind, i.count, itl)))}. </>
           )}
           {unknown.length > 0 && (
             <>
@@ -220,7 +218,7 @@ export function MethodologyFlipWarningDialog({
           {label} hides the {joinAnd(hiddenViewLabels)}{' '}
           {hiddenViewLabels.length === 1 ? 'view' : 'views'} from the nav — nothing is deleted and{' '}
           {hiddenViewLabels.length === 1 ? 'it stays' : 'they stay'} reachable by direct URL, but no
-          one will see {hiddenViewLabels.length === 1 ? 'it' : 'them'} from the sidebar until you
+          one will see {hiddenViewLabels.length === 1 ? 'it' : 'them'} in the navigation until you
           switch back or navigate there directly.
         </p>
         <div className="mt-4 flex justify-end gap-2">
