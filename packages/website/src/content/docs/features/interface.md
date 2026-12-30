@@ -612,7 +612,8 @@ Other changes you will notice with the flag on:
   Monte Carlo finish-date curve with its P50, P80 and P95 dates, when the
   forecast was run, and a **Run forecast** button. Under the dates, a line says the
   risk register does not move them, with an info button that explains how they are
-  computed. A project that has never been forecast says **Not run yet**. When the project has changed since the last
+  computed. 0.5 will disclose this and will not change it: feeding the register into the
+  forecast is planned for 0.6 ([#3660](https://gitlab.com/trueppm/trueppm/-/issues/3660)). A project that has never been forecast says **Not run yet**. When the project has changed since the last
   run, the view says so in place of the "as of" time and asks you to run it
   again. With the flag off the address sends you to the project's Overview.
   Below the curve, a histogram shows how many runs finished in each day, or
