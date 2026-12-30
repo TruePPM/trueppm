@@ -22,6 +22,18 @@ export function linksRefusal(state: Exclude<LinksState, 'ready'>): string {
     : 'Dependencies are still loading. Try again in a moment.';
 }
 
+/** Why the PDF cannot be drawn yet, or null when it can. `short` fits a menu label. */
+export function exportBlockFor(
+  state: LinksState,
+  slim: boolean,
+): { reason: string; short: string } | null {
+  if (state !== 'ready') {
+    const short = state === 'error' ? "dependencies couldn't load" : 'dependencies loading';
+    return { reason: linksRefusal(state), short };
+  }
+  return slim ? { reason: TASKS_LOADING_REFUSAL, short: 'task details loading' } : null;
+}
+
 export function resolveLinksState(status: 'loading' | 'error' | undefined): {
   linksState: LinksState;
   linksReady: boolean;

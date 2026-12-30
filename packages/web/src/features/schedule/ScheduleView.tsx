@@ -70,6 +70,7 @@ import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import {
   LinksStateContext,
   TASKS_LOADING_REFUSAL,
+  exportBlockFor,
   chainIf,
   linksRefusal,
   resolveLinksState,
@@ -3198,16 +3199,7 @@ export function ScheduleView() {
   }, [engine]);
 
   // The PDF draws links and row fields the first paint does not have (#3382).
-  const exportBlocked =
-    linksState !== 'ready'
-      ? {
-          reason: linksRefusal(linksState),
-          short: linksState === 'error' ? "dependencies couldn't load" : 'dependencies loading',
-        }
-      : isSlim
-        ? { reason: TASKS_LOADING_REFUSAL, short: 'task details loading' }
-        : null;
-  const exportBlockedReason = exportBlocked?.reason ?? null;
+  const exportBlocked = useMemo(() => exportBlockFor(linksState, isSlim), [linksState, isSlim]);
   const scheduleExport = useScheduleExport({
     // The one data-date rule the live Schedule uses (#5212), never the client clock.
     dataDate: previewDataDate(projectDetail),
@@ -3243,9 +3235,9 @@ export function ScheduleView() {
         return;
       }
       if (breakpoint === 'sm') return;
-      if (exportBlockedReason) {
+      if (exportBlocked) {
         e.preventDefault();
-        setScheduleActionToast({ message: exportBlockedReason });
+        setScheduleActionToast({ message: exportBlocked.reason });
         return;
       }
       if (!canExportSchedule) return;
@@ -3254,13 +3246,7 @@ export function ScheduleView() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    breakpoint,
-    canExportSchedule,
-    exportBlockedReason,
-    openExportDialog,
-    setScheduleActionToast,
-  ]);
+  }, [breakpoint, canExportSchedule, exportBlocked, openExportDialog, setScheduleActionToast]);
 
   /**
    * Say what a structural act did — once, to both audiences (#2948).
