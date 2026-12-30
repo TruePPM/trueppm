@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiClient } from '@/api/client';
 import { downloadBacklogCsv } from './exportBacklogCsv';
 
-vi.mock('@/api/client', () => ({ apiClient: { get: vi.fn() } }));
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('@/api/client', () => ({ apiClient: { get } }));
 
 describe('downloadBacklogCsv', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('saves the server file under the project code', async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({ data: new Blob(['Rank']) });
+    get.mockResolvedValue({ data: new Blob(['Rank']) });
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
     const names: string[] = [];
@@ -20,7 +20,7 @@ describe('downloadBacklogCsv', () => {
 
     await downloadBacklogCsv('p1', 'PLAT');
 
-    expect(apiClient.get).toHaveBeenCalledWith('/projects/p1/product-backlog/export/', {
+    expect(get).toHaveBeenCalledWith('/projects/p1/product-backlog/export/', {
       responseType: 'blob',
       timeout: 0,
     });

@@ -40,6 +40,7 @@ In 0.5, `POST /api/v1/projects/{project_pk}/labels/copy/` with `{"source_project
 | GET | `/api/v1/projects/{project_pk}/expenses/{id}/` | Retrieve one expense (same field rule as the list) |
 | PATCH | `/api/v1/projects/{project_pk}/expenses/{id}/` | Update an expense — **Project Manager or Owner, signed-in session only** |
 | DELETE | `/api/v1/projects/{project_pk}/expenses/{id}/` | Soft-delete an expense, so it stops counting in cost — **Project Manager or Owner, signed-in session only** |
+| GET | `/api/v1/projects/{id}/product-backlog/export/` | The whole product backlog as `text/csv` in priority order: `Rank`, `ID`, `Story`, `Score`, `Points`, `Definition of ready`. Any project member (same gate as the grooming view). Ships in 0.5. See [Export to CSV](/features/product-backlog/#export-to-csv) |
 | GET | `/api/v1/projects/health-summary/` | One health row per project the caller is a member of: `id`, `name`, `health_band`, `health_band_source`, `at_risk_count`, `critical_count`. Same `health_band` and `health_band_source` rules as the status summary below. From 0.5, `?include_sprint_state=true` will add the [running sprint](#ask-for-the-running-sprint) |
 
 ### Project detail
