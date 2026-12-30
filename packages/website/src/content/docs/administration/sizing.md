@@ -425,9 +425,10 @@ The stack under test is an isolated Docker Compose stack running `settings.prod`
 |---|---|---|---|
 | 2026-07-26 | Apple M1 Max — 8 performance + 2 efficiency cores, 32 GiB | 10 CPU / 7.75 GiB | Dependency and workspace rows |
 | 2026-09-15 | Apple M5 Pro — 6 performance + 12 efficiency cores, 64 GiB | 18 CPU / 8 GiB / 1 GiB swap | Task-list page row |
-| 2026-09-16 | Apple M5 Pro, as above | 18 CPU / 8 GiB / 1 GiB swap | Whole-project row (0.4), the diagnosis, and every section from "Toward 100,000 tasks" on |
+| 2026-09-16 | Apple M5 Pro, as above | 18 CPU / 8 GiB / 1 GiB swap | Whole-project row (0.4), the diagnosis, and every section from "Toward 100,000 tasks" on, except the 0.5 recalculation memory figures |
 | 2026-11-30 | Apple M5 Pro, as above, **under heavy unrelated load** (1-minute load average about 3 to 20 as logged at each step) | 18 CPU / 8 GiB / 1 GiB swap | The keyset whole-project figures and their same-run page-number control. Read them as a comparison between the two walks, not as absolute times: the page-number control ran 3 to 5 times slower than the quiet 2026-09-16 run of the same walk |
 | 2026-12-14 | Apple M5 Pro — 18 cores, 64 GiB, **under unrelated load** (1-minute load average 18 to 27, read at the start and end of the run) | Not recorded; Django test client, no HTTP server | The keyset page-size comparison (500 against 200 rows) |
+| 2026-12-30 | Apple M5 Pro, as above, **under heavy unrelated load** | Not applicable to the measured process: a macOS host process, not a container | Recalculation memory from 0.5 |
 
 Both are **single-node developer-class machines**, not a tuned multi-node cluster, and both are faster per core than a typical small VPS. Do not read either as a worst case.
 

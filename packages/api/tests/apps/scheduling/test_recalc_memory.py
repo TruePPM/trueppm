@@ -42,16 +42,15 @@ _N_TASKS = 2000
 """Big enough that the write-back runs four full batches, small enough to stay fast."""
 
 _PEAK_KIB_PER_TASK = 17
-"""Traced peak of a first-ever pass, per task, at 2,000 tasks. Measured: 21.1 KiB
-before the write-back was batched (Django building every batch's ``CASE WHEN`` tree up
-front; recorded then, not re-measured since), 15.1 to 15.9 KiB after batching with the
-whole task row loaded (four runs), 13.3 KiB after narrowing the task load to the
-columns the recalculation reads (four runs, 13.26 to 13.29). The bound sits about 25%
-above the current figure, so unrelated growth has room and the unbatched shape still
-fails. It does **not** catch a loader going back to the whole row (15.9 is under it);
-the loader tests do. Per-task cost falls as the project grows (fixed overhead
-amortizes): at 8,000 tasks it is 7.25 KiB narrowed against 9.13 to 9.17 KiB with the whole row
-loaded (three runs each, same harness)."""
+"""Traced peak of a first-ever pass, per task, at 2,000 tasks. Measured 2026-12-30 on
+macOS, Python 3.12.6 / 3.11.10: 12.1 to 12.3 / 12.4 to 12.6 KiB with the current
+deferred columns, 14.8 / 15.2 with the whole task row loaded, and 21.1 / 21.6 with the
+write-back unbatched (Django building every batch's ``CASE WHEN`` tree up front). The
+bound is at least 35% above the current figures, so unrelated growth has room and the
+unbatched shape still fails. It does **not** catch a loader going back to the whole row;
+the loader tests and the 10,000-task bound do. Per-task cost falls as the project grows
+(fixed overhead amortizes): at 8,000 tasks it is 5.6 / 5.7 KiB narrowed against
+8.3 / 8.5 with the whole row."""
 
 
 class _RecordingManager:
@@ -369,13 +368,14 @@ def test_first_pass_recalc_peak_per_task_is_bounded() -> None:
 
 _N_TASKS_LARGE = 10_000
 
-_PEAK_KIB_PER_TASK_LARGE = 5.7
-"""Traced peak of a first-ever pass, per task, at 10,000 tasks (#3831). Measured: 7.04
-KiB while the engine's input and output instances lived through the write-back, 5.96
-after releasing them, 7.82 with the released instances but the whole task row loaded,
-and 5.13 with the current deferred columns (5.95 without the last nine of them). The
-bound sits about 11% above the current figure and below 5.95, so unlike the
-2,000-task bound it fails when a loader goes back to loading more columns."""
+_PEAK_KIB_PER_TASK_LARGE = 5.8
+"""Traced peak of a first-ever pass, per task, at 10,000 tasks (#3831). Measured
+2026-12-30 on macOS, Python 3.12.6 / 3.11.10 (CI runs 3.11): 5.15 / 5.28 KiB with the
+current deferred columns and 7.83 / 8.00 with the whole task row loaded. Earlier, on
+3.12 only: 7.04 while the engine's input and output instances lived through the
+write-back, and 5.95 without the last nine deferred columns. The bound is about 10%
+above the 3.11 figure and below 5.95, so unlike the 2,000-task bound it fails when a
+loader goes back to loading more columns."""
 
 
 @pytest.mark.django_db
