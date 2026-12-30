@@ -1201,7 +1201,9 @@ action lands in the team-readable audit log via the `agent_action_recorded` sign
   token — it never borrows a human's credentials. Delegation is recorded via
   `on_behalf_of`, not impersonation.
 - **Return an unstamped computed answer.** Any computed API/MCP response an agent produces
-  routes through `stamp_answer` and carries the `_provenance` envelope (ADR-0112 §2).
+  routes through `stamp_answer` and carries the `_provenance` envelope (ADR-0112 §2). Only some
+  endpoints stamp today (ADR-0112, 2026-12-30 amendment), so judge a missing stamp as a gap, not a
+  regression.
 - **Escape object-level scope.** The token's `project_scope` is a floor the agent can
   never exceed, no matter what a prompt asks it to do.
 

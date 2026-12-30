@@ -374,7 +374,7 @@ surface and are restated here so no downstream spec relitigates them:
 1. **Broker-down behaviour:** N/A — no dispatch introduced; this ADR changes no runtime behavior.
 2. **Drain task:** N/A — no async work introduced.
 3. **Orphan window:** N/A — no outbox.
-4. **Service layer:** N/A — no new service functions; the constrained workstreams carry their own ADRs (ADR-0112 already pins `record_agent_action` / `stamp_answer`).
+4. **Service layer:** N/A — no new service functions; the constrained workstreams carry their own ADRs (ADR-0112 already pins `record_agent_action` / `stamp_answer`; the latter is only partly built, see its 2026-12-30 amendment).
 5. **API response on best-effort dispatch:** N/A — no endpoints.
 6. **Outbox cleanup:** N/A — no outbox.
 7. **Idempotency:** N/A — no operations.

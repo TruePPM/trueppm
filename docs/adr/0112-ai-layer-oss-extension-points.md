@@ -258,11 +258,11 @@ Canonicalization rules (the contract): keys sorted, UUIDs lowercased, timestamps
 
 **Amendment (2026-12-24): what the hash covers.** From 0.5, `input_hash` will leave out the engine document's velocity fields (`velocity_samples`, `sprint_length_days`, `story_points`) for every computed endpoint (ADR-0104), so reproducing a result that depends on them needs those inputs as well. A response will serve the hash only to a caller who may read everything it covers, and will leave it out otherwise.
 
-The stamping logic lives in a single OSS service helper `stamp_answer(payload, *, engine_inputs, actor=None)` in `apps/provenance/services.py`, so every computed endpoint and the MCP wrapper stamp identically and the canonicalization exists in exactly one place.
+**Not built as specified (see the 2026-12-30 amendment).** The stamping logic is specified to live in a single OSS service helper `stamp_answer(payload, *, engine_inputs, actor=None)` in `apps/provenance/services.py`, so every computed endpoint and the MCP wrapper stamp identically and the canonicalization exists in exactly one place.
 
 #### 2.3 The extension hook
 
-OSS exposes `signed_answer_emitted` — a Django signal carrying the `AnswerStamp` and a reference to the stamped payload:
+**Not built (2026-12-30).** OSS is specified to expose `signed_answer_emitted` — a Django signal carrying the `AnswerStamp` and a reference to the stamped payload:
 
 ```
 # OSS — apps/provenance/signals.py
@@ -289,6 +289,62 @@ These carve-outs are baked into the contract so the boundary is not re-litigated
 
 - **Decision/forecast memory is OSS as store + read only (#1059).** OSS stores a team's past decisions/forecasts and reads them back — a team's own record of what it decided and predicted. **Calibration and scoring** of that memory (was the forecast right? adjust future confidence accordingly) is **Enterprise (#149)** — it is cross-sprint/cross-program learning and org-level model tuning. The OSS `signed_answer_emitted` and decision-memory store provide the raw material Enterprise calibrates against; OSS does not score itself.
 - **What-if / simulation is OSS as an ephemeral primitive only.** OSS exposes `schedule:simulate` — an in-request, throwaway CPM/Monte-Carlo run that returns a stamped answer and persists nothing. **Persisted, named, comparable, or portfolio-level scenarios** (saving a what-if, naming it, diffing scenarios, cross-program scenario modeling) are **Enterprise**. The line is identical to the existing OSS/Enterprise scenario split: ephemeral compute = OSS; durable scenario as a governed artifact = Enterprise.
+
+## Amendment (2026-12-30): what of §2 exists (#2642)
+
+The decision stands. This records what is built, so the text above is not read as a
+description of the tree.
+
+**Built.** `stamp_answer(payload, *, engine_inputs)` lives in
+`apps/scheduling/answer_stamp.py` (ADR-1381). It writes the §2.1 `_provenance` envelope.
+It takes no `actor`.
+
+**Not built.** `apps/provenance/`, `AnswerStamp` as a dataclass, the `actor` field, the
+`signed_answer_emitted` signal, and recording the stamp on the agent audit record. No
+release is committed to them here.
+
+**Stamped endpoints** (every caller of the helper; `test_answer_stamp_call_sites.py`
+classifies each one):
+
+```
+grep -rn "stamp_answer(" packages/api/src --include="*.py"
+```
+
+| Route under `/api/v1/projects/{id}/` | Method |
+|---|---|
+| `schedule/driving-chain/` | GET |
+| `schedule/whatif/` | POST |
+| `dependencies/dry-run/` | POST |
+| `changeset/` | GET |
+| `baseline-decisions/preview/` | GET |
+| `tasks/{task_id}/classification/` | GET |
+| `velocity/` | GET |
+
+**Computed responses that are not stamped**, found by reading the route list in
+`docs/api/openapi.json` for schedule, forecast and capacity paths and removing the
+callers above:
+
+```
+python3 -c "import json,re;[print(p) for p in json.load(open('docs/api/openapi.json'))['paths'] if re.search(r'monte-carlo|forecast|schedule|derivation|feasibility|utilization|capacity|burn|rollup|overview|variance|sprint-health',p)]"
+```
+
+| Area | Routes (under `/api/v1/`) |
+|---|---|
+| Monte Carlo | `projects/{id}/monte-carlo/` and its `latest/`, `history/`, `whatif/` |
+| Forecasts | `projects/{id}/forecast/`, `forecast-snapshots/`, `sprint-forecast/`; `sprints/{id}/reforecast-preview/` |
+| Schedule reads | `projects/{id}/schedule/derivation/`, `schedule/feasibility/`, `overview/`; `programs/{id}/schedule/`; `share/schedule/{token}/` |
+| Capacity and burn | `projects/{id}/utilization/`, `burn/`, `sprint-health/`; `sprints/{id}/capacity/`, `burndown/`; `me/capacity-what-if/` |
+| Rollups and variance | `programs/{id}/rollup/`; `projects/{id}/baselines/{baseline_id}/variance/` |
+
+This table is not exhaustive: a computed value carried inside an ordinary resource
+response (task float and dates, project health) has no envelope either, and a route whose
+path matches none of the words above is not listed.
+
+**Review gate.** "Every new computed endpoint routes through `stamp_answer`" is not
+active. An endpoint that wants a stamp uses the shared helper, never its own envelope.
+The agent-write half of the provenance check is unaffected.
+
+<!-- adr-path-ok: apps/provenance/services.py specified by section 2, not built (#2642) -->
 
 ## Alternatives Considered
 
@@ -329,7 +385,7 @@ The `ai-review` skill is the design-time gate for any work touching an AI surfac
 
 - **Boundary check:** does the change keep agent identity, the hash-chained audit hook (per-instance integrity is OSS, RC1), the single-approver gate (RC4), and the stamp envelope on the OSS side of §3, and does any *compliance* behavior (external notarization / signing / retention / org-wide trail), any *multi-step* approval chain/delegation/routing, or any memory scoring / persisted-scenario behavior route to Enterprise (§4)? Flags any OSS code that would import `trueppm_enterprise`, add notarization/signing/retention to the OSS log, or add a multi-approver chain to the OSS gate.
 - **Contract-stability check:** does the change alter `Actor`, `AgentActionEvent`, the token scope claim, or `AnswerStamp` without bumping `schema_version`? If so, it is a breaking change for Enterprise — block until versioned and changelog'd.
-- **Provenance check:** does every new computed endpoint route through `stamp_answer`, and does every agent write dispatch `agent_action_recorded` inside `on_commit`? A computed answer without a stamp, or an agent write without an audit event, fails the gate.
+- **Provenance check** (**the "every computed endpoint" half is NOT ACTIVE** as of 2026-12-30; reviewers check the agent-write half, and that an endpoint which does stamp uses the shared helper): does every new computed endpoint route through `stamp_answer`, and does every agent write dispatch `agent_action_recorded` inside `on_commit`? A computed answer without a stamp, or an agent write without an audit event, fails the gate.
 - **Capability-default check:** does the change grant an agent token a write capability by default rather than through the Enterprise approval gate? Flags any default-permissive scope.
 
 `ai-review` is mandatory for any MR touching `apps/agents/`, `apps/provenance/`, the MCP surface, or any agent-capability permission class, and pairs with `architect` and `threat-model` on agent-write features (an agent acting as an actor crosses a trust boundary).

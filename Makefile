@@ -722,6 +722,10 @@ adr-status-check: ## Run the docs:adr-status check (in the docs:static CI job) l
 	@bash scripts/check-adr-status.sh --self-test
 	@bash scripts/check-adr-status.sh
 
+adr-module-paths-check: ## Run the docs:adr-module-paths check (in the docs:static CI job) locally (#2642)
+	@python3 scripts/check-adr-module-paths.py --self-test
+	@python3 scripts/check-adr-module-paths.py
+
 version-status-check: ## Run the docs:version-accuracy check (in the docs:static CI job) locally (#2941)
 	@# Past/present-tense claims about unshipped versions, plus the
 	@# declaration-coverage ratchet over features/, administration/ and
@@ -1093,6 +1097,7 @@ pre-push-checks: anchored-popover-check
 pre-push-checks: focus-trap-focuskey-check
 pre-push-checks: aria-modal-focus-trap-check
 pre-push-checks: adr-status-check
+pre-push-checks: adr-module-paths-check
 pre-push-checks: version-status-check
 pre-push-checks: tracker-refs-check
 pre-push-checks: config-doc-links-check

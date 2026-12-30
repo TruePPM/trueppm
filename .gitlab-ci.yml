@@ -1603,6 +1603,9 @@ docs:static:
     - bash scripts/ci/step.sh docs:ws-event-reachability bash scripts/check-ws-event-reachability.sh --self-test
     - bash scripts/ci/step.sh docs:adr-status bash scripts/check-adr-status.sh --self-test
     - bash scripts/ci/step.sh docs:adr-status bash scripts/check-adr-status.sh
+    # docs:adr-module-paths (#2642): an Accepted ADR names no missing Python module.
+    - bash scripts/ci/step.sh docs:adr-module-paths python3 scripts/check-adr-module-paths.py --self-test
+    - bash scripts/ci/step.sh docs:adr-module-paths python3 scripts/check-adr-module-paths.py
     # docs:config-links (#3190): every https://docs.trueppm.com link in
     # packages/helm/values.yaml and .env.example must resolve to a page AND an
     # anchor that exist. A link that 404s is worse than no link, because it looks

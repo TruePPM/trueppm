@@ -74,6 +74,8 @@ response. **`stamp_answer` and `apps/provenance/` do not exist** (#2642, open,
 deferred a uniform envelope so it would "land once, consistently, not be introduced
 piecemeal". Options:
 
+<!-- adr-path-ok: apps/provenance/services.py the rejected option A, not built (#2642) -->
+
 - **A. Build `stamp_answer` here** (ADR-0112 §2: `apps/provenance/services.py`,
   canonical input hash, `signed_answer_emitted` signal). Resolves #2642's option 1, but
   adds a new app (app-layering assignment), a new OSS↔Enterprise extension signal

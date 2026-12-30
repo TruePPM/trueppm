@@ -1,0 +1,22 @@
+# Accepted ADRs naming a module that does not exist (scripts/check-adr-module-paths.py). Shrink only.
+0027-incremental-cpm-recompute.md packages/scheduler/tests/test_benchmarks.py
+0049-external-integration-extension-points.md apps/integrations/tests/test_registry.py
+0055-cycle-detection-on-dep-create.md packages/api/tests/projects/test_dependencies.py
+0055-cycle-detection-on-dep-create.md packages/scheduler/src/trueppm_scheduler/engine.py
+0072-role-ordinals-extension-point.md apps/workshops/consumers.py
+0075-task-comments-attachments-mentions-notifications.md apps/projects/migrations/0038_task_attachments_comments.py
+0129-role-based-app-landing-smart-redirect.md packages/api/tests/apps/access/test_me.py
+0136-completed-task-full-duration-span.md packages/scheduler/src/trueppm_scheduler/engine.py
+0141-websocket-short-lived-ticket-auth.md apps/workshops/consumers.py
+0142-sync-watermark-column-and-cpm-working-day-index.md apps/sync/receivers.py
+0142-sync-watermark-column-and-cpm-working-day-index.md packages/scheduler/src/trueppm_scheduler/engine.py
+0185-time-tracking-subsystem.md apps/sync/receivers.py
+0441-calendar-inheritance-program-workspace.md apps/scheduling/calendar_inheritance.py
+0627-server-persisted-per-user-pin-on-projects-and-programs.md apps/sync/receivers.py
+0686-sync-delta-cursor-per-project-sequence.md apps/sync/receivers.py
+0716-valkey-sentinel-support-and-centralized-client-factory.md apps/workshops/consumers.py
+0790-subtree-classification-cascade.md apps/seed/importer.py
+0941-wiki-pages-are-a-thin-first-party-surface-over-portable-markdown.md apps/wiki/services.py
+1049-schedule-constraint-types-b-lite-with-a-soft-deadline.md packages/scheduler/src/trueppm_scheduler/engine.py
+1153-user-editable-actual-dates-and-the-review-finish-stamp.md packages/scheduler/src/trueppm_scheduler/engine.py
+1245-pert-sampler-moment-fit-convention.md packages/scheduler/src/trueppm_scheduler/engine.py
