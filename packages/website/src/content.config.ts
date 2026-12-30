@@ -21,6 +21,11 @@ export const collections = {
          * (#2608). Declaring the version once is what makes the pairing
          * checkable at all.
          *
+         * The value is `0.X`, or a full release target such as `0.5.0` or
+         * `0.5.0-beta.2` (#3229) for behavior that waits for one tag. A full
+         * target stays unreleased until a tag at or past it exists, and its
+         * banner and badge must name it exactly. Anything else fails the gate.
+         *
          * Optional: a page documenting only long-shipped behavior needs no key.
          */
         documentedFor: z.string().optional(),

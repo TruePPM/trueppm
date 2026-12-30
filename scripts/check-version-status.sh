@@ -162,6 +162,20 @@ page_declares() {
   [ -n "$(sed -n '1,/^---[[:space:]]*$/{ /^documentedFor:/p; }' "$1" 2>/dev/null)" ]
 }
 
+# What a `documentedFor` value or a callout target may look like: 0.X, or a full
+# release target (#3229).
+VERSION_TARGET_RE='^[0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?$'
+
+# The front matter's `documentedFor` value as written: unquoted, without a
+# trailing comment. Reading only a leading version-shaped prefix took
+# "0.5-beta.2" for 0.5, which turns over at the first tag of 0.5 (#3229).
+declared_value() {
+  sed -n '1,/^---[[:space:]]*$/{ /^documentedFor:/p; }' "$1" 2>/dev/null \
+    | sed -n 1p \
+    | sed -E -e 's/^documentedFor:[[:space:]]*//' -e 's/[[:space:]]+#.*$//' \
+      -e 's/[[:space:]]+$//' -e "s/^[\"']//" -e "s/[\"']$//"
+}
+
 # Every behavior page under DECLARATION_DIRS plus DECLARATION_EXTRA_PAGES,
 # relative to docs_root, sorted, minus DECLARATION_EXEMPT.
 declaration_pages() {
@@ -601,8 +615,11 @@ badge_check() { # badge_check <sidebar_file> <docs_root> <highest_shipped> [newe
     done
     declared=""
     if [ -n "$page" ]; then
-      declared="$(sed -n '1,/^---[[:space:]]*$/{ /^documentedFor:/p; }' "$page" 2>/dev/null \
-        | sed -n 1p | sed -E 's/^documentedFor:[[:space:]]*["'"'"']?([0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?).*/\1/')"
+      declared="$(declared_value "$page")"
+      # A malformed value is reported by run_scan; no badge can be paired with it.
+      if page_declares "$page" && ! grep -qE "$VERSION_TARGET_RE" <<<"$declared"; then
+        continue
+      fi
     fi
 
     # Forward: a page in a badged tree that declares an unshipped version must
@@ -805,13 +822,17 @@ $extra"
   # Neither is visible as a mistake later, so it fails here, on the raw title.
   local title_re=':::(note|caution|tip|danger)\[[^]]*'
   local target_re='(ship(s|ping)?|com(e|es|ing)|land(s|ing)?|chang(e|es|ing)) in [0-9]+\.[0-9]+([A-Za-z0-9.-]*[A-Za-z0-9-])?'
-  local full_re='^[0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?$'
   local bad
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     # Read the key only from the front-matter block (line 1 to the closing ---).
-    declared="$(sed -n '1,/^---[[:space:]]*$/{ /^documentedFor:/p; }' "$f" 2>/dev/null \
-      | sed -n 1p | sed -E 's/^documentedFor:[[:space:]]*["'"'"']?([0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?).*/\1/')"
+    declared="$(declared_value "$f")"
+    if page_declares "$f" && ! grep -qE "$VERSION_TARGET_RE" <<<"$declared"; then
+      echo "VIOLATION: $f declares documentedFor: \"$declared\", which is not a version" >&2
+      echo "    Write 0.X, or the full tag as 0.X.Y or 0.X.Y-(alpha|beta|rc).N." >&2
+      fm_violations=$((fm_violations + 1))
+      declared=""
+    fi
     # EVERY version named by a pre-release banner on the page, not just the
     # first: a page can legitimately carry banners for two versions, and taking
     # only the first made the pairing check depend on document order.
@@ -821,7 +842,7 @@ $extra"
 
     while IFS= read -r bad; do
       [ -z "$bad" ] && continue
-      if ! grep -qE "$full_re" <<<"${bad##* }"; then
+      if ! grep -qE "$VERSION_TARGET_RE" <<<"${bad##* }"; then
         echo "VIOLATION: $f: callout title names a malformed target \"${bad##* }\"" >&2
         echo "    Write 0.X, or the full tag as 0.X.Y or 0.X.Y-(alpha|beta|rc).N." >&2
         fm_violations=$((fm_violations + 1))
@@ -1295,6 +1316,26 @@ documentedFor: "0.2"
 ---
 
 :::note[Coming in 0.2]
+Not in the latest release.
+:::' || return 1
+
+  # A declaration outside the grammar (#3229). Read as its leading "0.3" it paired
+  # with this banner and passed, then turned over at the first tag of 0.3.
+  fm_case "declared-target-without-patch" expect-fail '---
+title: Sharing
+documentedFor: "0.3-beta.2"
+---
+
+:::note[Ships in 0.3]
+Not in the latest release.
+:::' || return 1
+
+  fm_case "declared-value-with-comment" expect-pass '---
+title: Sharing
+documentedFor: '"'"'0.3'"'"' # the next release
+---
+
+:::note[Ships in 0.3]
 Not in the latest release.
 :::' || return 1
 
