@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   canDecide: true,
   seen: [] as string[],
   events: [] as unknown[],
+  summary: {} as Record<string, number>,
 }));
 vi.mock('@/api/client', () => ({ apiClient: { get: h.get, patch: h.patch, post: h.post } }));
 vi.mock('@/hooks/useCanManageScope', () => ({ useCanManageScope: () => h.canDecide }));
@@ -21,7 +22,11 @@ vi.mock('@/hooks/useIterationLabel', () => ({
   useIterationLabel: () => ({ singular: 'Sprint', lower: 'sprint', plural: 'Sprints' }),
 }));
 vi.mock('@/hooks/useUserDateFormat', () => ({
-  useUserDateFormat: () => ({ formatInstantTime: () => '09:40' }),
+  useUserDateFormat: () => ({
+    formatInstantTime: () => '09:40',
+    formatInstantDate: () => 'Dec 4',
+    fmtDateShort: () => 'Dec 18',
+  }),
 }));
 vi.mock('@/lib/localDate', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/localDate')>()),
@@ -61,6 +66,20 @@ const REMOVED = {
   points: 3,
 };
 
+const SLIP = {
+  ...PENDING,
+  id: 'e3',
+  kind: 'slip',
+  item_name: 'Committed work',
+  task_id: 't9',
+  proposed_start: '2026-12-07',
+  proposed_finish: '2026-12-18',
+  current_start: '2026-12-07',
+  current_finish: '2026-12-10',
+  sprint_finish_date: '2026-12-12',
+  reason: 'Crane is late',
+};
+
 const draw = (over: Partial<Parameters<typeof BoardSprintLine>[0]> = {}) => {
   const sprint = over.selectedSprint === undefined ? S14 : over.selectedSprint;
   return renderWithRouter(
@@ -87,11 +106,14 @@ describe('BoardSprintLine', () => {
     h.canDecide = true;
     h.seen = ['s14'];
     h.events = [];
+    h.summary = {};
     h.get.mockReset().mockImplementation((url: string) =>
       Promise.resolve({
         data: url.includes('scope-changes')
-          ? { summary: {}, events: h.events }
-          : { views: [], board_prefs: {}, sprint_cards_seen: h.seen },
+          ? { summary: h.summary, events: h.events }
+          : url.includes('duration-events')
+            ? { events: [] }
+            : { views: [], board_prefs: {}, sprint_cards_seen: h.seen },
       }),
     );
     h.patch.mockReset().mockResolvedValue({ data: { views: [], sprint_cards_seen: ['s14'] } });
@@ -165,6 +187,30 @@ describe('BoardSprintLine', () => {
     await answered();
     expect(card()).toBeNull();
     expect(h.patch).not.toHaveBeenCalled();
+  });
+
+  it('says a date change is waiting and opens where it is decided (ADR-1485)', async () => {
+    h.events = [SLIP];
+    h.summary = { pending_slip_count: 1 };
+    draw();
+    fireEvent.click(await screen.findByRole('button', { name: '1 date change waiting' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Scope changes' });
+    expect(
+      await within(drawer).findByRole('button', {
+        name: 'Accept the date change for Committed work',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('counts waiting date changes for someone who may not decide them', async () => {
+    h.canDecide = false;
+    h.events = [SLIP];
+    h.summary = { pending_slip_count: 2 };
+    draw();
+    fireEvent.click(await screen.findByRole('button', { name: '2 date changes waiting' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Scope changes' });
+    expect(await within(drawer).findByText(/Crane is late/)).toBeTruthy();
+    expect(within(drawer).queryByRole('button', { name: /^Accept/ })).toBeNull();
   });
 
   it('chips name pending additions and removals, and open the card on scope changes', async () => {

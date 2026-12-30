@@ -1,0 +1,1 @@
+- **Board:** the redesigned board now says when a date change is waiting on a decision, and opens the list where it is accepted or declined.

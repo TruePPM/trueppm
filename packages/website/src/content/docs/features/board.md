@@ -295,6 +295,8 @@ The redesigned Board page is rebuilt so the work is on screen first:
   Owner will be able to accept or reject a pending addition there. Removals are a record, with
   nothing to decide. A decided addition will say who decided it, and
   [whether that was the team or an admin](/features/board-sprint-panel/#team-decisions-and-admin-overrides).
+  A date change waiting on a decision will be its own chip, "1 date change waiting". It will open
+  the list of changes, where whoever may decide accepts or declines each one.
 - **The sprint card** will show the goal, the committed and done work, the end date and the
   scope changes, over the board rather than above it. It will open by itself once for each
   person in each sprint, then only when you choose the sprint name. Escape closes it.
