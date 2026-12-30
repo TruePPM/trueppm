@@ -372,6 +372,9 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   Collapse Done, Card fields, Collapse all phases, Add card and Recently deleted.
 - **An empty board keeps its columns** and offers **+ Add task**. A filter that matches nothing
   will say so by name: "0 of 31 cards match Owner: Ana T. · Overdue", with a link that clears it.
+  When only the selected sprint is empty, the board will say so, using your project's iteration
+  label, and offer **Show all tasks**. A project whose cards are all in the backlog will say how
+  many are waiting there.
 - **Offline or stale**: the board says "Board is showing your 09:12 copy" and queues
   moves, which sync when you reconnect. Moves keep the optimistic update and roll
   back on failure, exactly as above.

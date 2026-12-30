@@ -19,6 +19,7 @@ import { Button } from '@/components/Button';
 import { useBoardConfig } from '@/hooks/useBoardConfig';
 import { useUpdateTaskStatus } from '@/hooks/useBoardTasks';
 import { useProject } from '@/hooks/useProject';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { boardFilters } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
@@ -276,6 +277,7 @@ export function Board2Page() {
     sprintStateUnknown,
   } = useBoardSprintScope(projectId, searchParams, setSearchParams, { defaultInUrl: false });
   const readOnly = boardReadOnly(currentRole, sprintClosed, sprintStateUnknown);
+  const itl = useIterationLabel(projectIdOrNull);
   const canImport = currentRole !== null && currentRole >= ROLE_ADMIN;
 
   // A move into a column at its WIP limit waits behind the v1 confirm dialog.
@@ -1030,7 +1032,13 @@ export function Board2Page() {
       Clear {activeFilters} {activeFilters === 1 ? 'filter' : 'filters'}
     </button>
   );
-  // Blames the filter only when there are cards it is hiding (rule 495).
+  // Blames the filter or the sprint scope only when there are cards it is hiding
+  // (rule 495): `committed` is the scoped set, so "outside the sprint" reads all tasks.
+  const sprintHidesCards =
+    selectedSprint !== null &&
+    groupIntoLanes(tasks ?? [], undefined, false)
+      .flatMap((l) => l.tasks)
+      .some((t) => t.status !== 'BACKLOG' && (group !== 'epic' || t.taskType !== 'epic'));
   const nothingShown = lanes.length === 0 && (
     <p className="m-0 py-6 text-sm text-p1-text-2">
       {committed.length > 0 ? (
@@ -1039,7 +1047,22 @@ export function Board2Page() {
         </>
       ) : (
         <>
-          {selectedSprint ? `No cards in ${selectedSprint.name} yet` : 'No tasks yet'}
+          {sprintHidesCards ? (
+            <>
+              This {itl.lower} ({selectedSprint.name}) has no cards yet ·{' '}
+              <button
+                type="button"
+                onClick={() => setSelectedSprintId(null)}
+                className={`h-9 rounded-md text-p1-text-1 underline max-md:h-11 ${FOCUS_RING}`}
+              >
+                Show all tasks
+              </button>
+            </>
+          ) : backlog.length > 0 ? (
+            `Nothing committed yet: ${backlog.length} in ${copy.listName}`
+          ) : (
+            'No tasks yet'
+          )}
           {canCompose && (
             <>
               {' · '}

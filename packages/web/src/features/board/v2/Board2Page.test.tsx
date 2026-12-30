@@ -37,6 +37,7 @@ const h = vi.hoisted(() => ({
   setSprint: vi.fn(),
   match: null as unknown,
   views: undefined as unknown,
+  iterationLabel: undefined as string | undefined,
   memberRole: 200 as number,
   projectId: 'p1',
   roleLoading: false,
@@ -101,7 +102,9 @@ vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
   ),
 }));
 vi.mock('../offline/useBoardOffline', () => ({ useBoardOffline: h.offline }));
-vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: { name: 'Proj' } }) }));
+vi.mock('@/hooks/useProject', () => ({
+  useProject: () => ({ data: { name: 'Proj', effective_iteration_label: h.iterationLabel } }),
+}));
 vi.mock('@/hooks/useCurrentUser', () => {
   const user = { id: 'u1', display_name: 'Kay' };
   return { useCurrentUser: () => ({ user, isLoading: false }) };
@@ -1063,11 +1066,35 @@ describe('Board2Page', () => {
     expect(screen.getByLabelText('New card name')).toBeTruthy();
   });
 
-  it('an empty sprint is named as the cause, not a filter', () => {
+  // A flat project (no phases, nothing in the backlog) whose cards are all outside the
+  // selected iteration must not be told it has no tasks (#5521).
+  it('an empty sprint is named as the cause, not a filter, and offers all tasks', () => {
     h.sprintId = 's1';
+    h.iterationLabel = 'Cycle';
+    onTestFinished(() => {
+      h.iterationLabel = undefined;
+    });
     seed([t({ id: 'Other sprint', sprintId: 's2' })]);
     renderWithRouter(<Board2Page />);
-    expect(screen.getByText(/No cards in Sprint 1 yet/)).toBeTruthy();
+    expect(screen.getByText(/This cycle \(Sprint 1\) has no cards yet/)).toBeTruthy();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+    expect(h.setSprint).toHaveBeenCalledWith(null);
+  });
+
+  it('a project with no cards is not blamed on the selected sprint', () => {
+    h.sprintId = 's1';
+    h.tasks = [];
+    renderWithRouter(<Board2Page />);
+    expect(screen.getByText(/No tasks yet/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show all tasks' })).toBeNull();
+  });
+
+  it('a project whose only cards are in the backlog does not say it has no tasks', () => {
+    seed([t({ id: 'Idea', status: 'BACKLOG' })]);
+    renderWithRouter(<Board2Page />);
+    expect(screen.getByText(/Nothing committed yet: 1 in/)).toBeTruthy();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
   });
 
   it.each([
