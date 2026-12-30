@@ -1,2 +1,3 @@
 - Switching between the new and previous layout now also asks before dropping unsent changes to a program backlog item you are editing or creating, or in another form that already warns before closing (new project, sprint, expense, webhook, calendar). Escape on that warning keeps you editing (#4758).
 - The `nav.portfolio_section` extension slot has a render point in the new layout again: the People page (ADR-1298). The community edition renders nothing there (#4758).
+- The new Overview again shows a committed plan its open changes, with **Review**, to Schedulers and above (#4758).

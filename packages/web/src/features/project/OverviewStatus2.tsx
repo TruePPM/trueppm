@@ -7,6 +7,7 @@ import { HealthEvidence } from '@/features/project/HealthEvidence';
 import { SET_COMMITMENT_QUERY } from '@/features/project/SetCommitmentDialog';
 import { UpdateStatusDialog } from '@/features/project/UpdateStatusDialog';
 import { useCommitPlan } from '@/features/project/useCommitPlan';
+import { ChangesetIndicator } from '@/features/schedule/ChangesetIndicator';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProject } from '@/hooks/useProject';
 import { useShellStats } from '@/hooks/useShellStats';
@@ -19,8 +20,9 @@ const SECONDARY = `${BUTTON} border border-p1-hairline bg-p1-surface-1 text-p1-t
 
 /**
  * The project's own state on the shell v2 Overview (#4758): whether the plan is a
- * draft and the Commit act (#3129), the manual health report and its note, what the
- * health band stands on, and the commitment date it is measured against (ADR-1464).
+ * draft and the Commit act (#3129), the open changeset of a committed one (ADR-1477),
+ * the manual health report and its note, what the health band stands on, and the
+ * commitment date it is measured against (ADR-1464).
  *
  * Every dialog, sentence and role gate is the current Overview's: the Draft state is
  * shown to every role and Commit to Admin and above; the report editor opens for every
@@ -65,6 +67,11 @@ export function OverviewStatus2({ projectId }: { projectId: string }) {
           >
             Commit plan
           </button>
+        )}
+        {/* Commit's slot once committed: the open changeset and its Review action.
+            Renders nothing while the changeset is empty, or below Scheduler. */}
+        {project?.lifecycle === 'active' && (
+          <ChangesetIndicator projectId={projectId} currentRole={role} />
         )}
       </div>
       {stats && (

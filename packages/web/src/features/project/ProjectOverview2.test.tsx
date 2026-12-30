@@ -46,6 +46,7 @@ const h = vi.hoisted(() => ({
   project: {} as Record<string, unknown>,
   attention: [] as unknown[],
   imports: [] as unknown[],
+  changeset: { open_count: 0, entries: [] } as Record<string, unknown>,
   posts: [] as string[],
   patches: [] as { url: string; body: unknown }[],
   onPost: undefined as undefined | (() => void),
@@ -101,6 +102,7 @@ vi.mock('@/api/client', () => ({
       h.urls.push(url);
       if (url.endsWith('/cost/') && h.costError) return Promise.reject(h.costError);
       if (url.endsWith('/attention/')) return Promise.resolve({ data: { items: h.attention } });
+      if (url.endsWith('/changeset/')) return Promise.resolve({ data: h.changeset });
       if (url.endsWith('/imports/')) {
         return Promise.resolve({
           data: { count: h.imports.length, next: null, previous: null, results: h.imports },
@@ -228,6 +230,7 @@ beforeEach(() => {
   h.project = {};
   h.attention = [];
   h.imports = [];
+  h.changeset = { open_count: 0, entries: [] };
   h.posts = [];
   h.patches = [];
   h.onPost = undefined;
@@ -1085,6 +1088,30 @@ describe('ProjectOverview2 plan state and reported health (#4758)', () => {
     await screen.findByTestId('overview2-lead-figure');
     expect(screen.queryByTestId('overview2-draft')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Commit plan' })).not.toBeInTheDocument();
+  });
+
+  it('shows a committed plan its open changeset, from Scheduler up', async () => {
+    h.project = { lifecycle: 'active' };
+    h.role = 200;
+    h.changeset = { open_count: 3, unreasoned_count: 2, entries_since_kept: 0, last_kept_at: null };
+    renderPage();
+    expect(await screen.findByTestId('changeset-counts')).toHaveTextContent(
+      '3 changes open · 2 need a reason',
+    );
+    expect(screen.getByRole('button', { name: /Review 3 changes/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a draft', { lifecycle: 'draft' }, 300],
+    ['a Member', { lifecycle: 'active' }, 100],
+  ])('never reads the changeset for %s', async (_who, project, role) => {
+    h.project = project;
+    h.role = role;
+    h.changeset = { open_count: 3, unreasoned_count: 0, entries_since_kept: 0, last_kept_at: null };
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    expect(h.urls.filter((u) => u.endsWith('/changeset/'))).toEqual([]);
+    expect(screen.queryByTestId('changeset-review-trigger')).not.toBeInTheDocument();
   });
 
   it('reads the report beside the engine and opens the commitment editor', async () => {
