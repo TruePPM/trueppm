@@ -23,6 +23,7 @@ import {
   estimateRenderMs,
   type ScheduleExportOptions,
 } from './exportOptions';
+import type { ReportFacts } from './reportFacts';
 import { buildSteeringModel, type SteeringModel, type SteeringSnapshot } from './steeringSnapshot';
 
 export type ExportPhase = 'configuring' | 'generating' | 'success' | 'error';
@@ -53,6 +54,15 @@ interface UseScheduleExportArgs {
   initialArrows?: boolean;
   /** Reads the "Steering snapshot" preset's saved server data (#2417). */
   loadSteering: () => Promise<SteeringSnapshot>;
+  /** Server reads Layout B prints (issue 1439); absent → those cells print "—". */
+  loadReportFacts?: () => Promise<ReportFacts>;
+  /**
+   * Replaces the project projection — the program export (issue 1292) builds the
+   * same print model from its own already-redacted payload.
+   */
+  buildData?: (options: ScheduleExportOptions, generatedAtIso: string) => SchedulePrintData;
+  /** Option defaults that differ per surface. */
+  initialOptions?: Partial<ScheduleExportOptions>;
 }
 
 export interface UseScheduleExportReturn {
@@ -86,6 +96,8 @@ export interface UseScheduleExportReturn {
   printDataDate: string;
   /** Set only while a steering snapshot is being rendered. */
   steering: SteeringModel | null;
+  /** Set only while a Layout B report is being rendered. */
+  reportFacts: ReportFacts | null;
 }
 
 export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExportReturn {
@@ -102,17 +114,24 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     visibleWindowAvailable,
     initialArrows,
     loadSteering,
+    loadReportFacts,
+    buildData,
+    initialOptions,
   } = args;
 
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<ExportPhase>('configuring');
-  const [options, setOptions] = useState<ScheduleExportOptions>(DEFAULT_EXPORT_OPTIONS);
+  const [options, setOptions] = useState<ScheduleExportOptions>(() => ({
+    ...DEFAULT_EXPORT_OPTIONS,
+    ...initialOptions,
+  }));
   const [openedAtIso, setOpenedAtIso] = useState('');
   const [visibleWindow, setVisibleWindow] = useState<VisibleWindow | null>(null);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<SteeringSnapshot | null>(null);
+  const [reportFacts, setReportFacts] = useState<ReportFacts | null>(null);
 
   const printRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -167,6 +186,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
 
   const startExport = useCallback(() => {
     setSnapshot(null);
+    setReportFacts(null);
     setError(null);
     setResult(null);
     setProgress({ phase: 'rasterize', done: 0, total: 1 });
@@ -197,6 +217,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
 
   const printData = useMemo(
     () =>
+      buildData?.(options, openedAtIso || new Date().toISOString()) ??
       buildSchedulePrintData({
         projectName: projectName || 'Schedule',
         projectKey,
@@ -221,17 +242,20 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
       forecast,
       userName,
       openedAtIso,
-      options.range,
-      options.includeNonCritical,
       visibleWindow,
+      buildData,
+      options,
     ],
   );
 
   const filteredCount = printData.rows.length;
   const estimateMs = estimateRenderMs(filteredCount);
 
-  const isSteering = options.preset === 'steering';
-  const awaitingSnapshot = isSteering && snapshot === null;
+  // Steering is a one-page chart pack; Layout B is its own document.
+  const isSteering = options.preset === 'steering' && options.layout === 'gantt';
+  const awaitingFacts =
+    options.layout === 'report' && loadReportFacts !== undefined && reportFacts === null;
+  const awaitingSnapshot = (isSteering && snapshot === null) || awaitingFacts;
 
   // The steering snapshot reads the server before the print surface can mount.
   useEffect(() => {
@@ -253,6 +277,20 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
       cancelled = true;
     };
     // Read once per generation, like the render below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'generating' || options.layout !== 'report' || !loadReportFacts) return undefined;
+    let cancelled = false;
+    // Each read inside settles to null on failure, so this never rejects.
+    void loadReportFacts().then((next) => {
+      if (!cancelled) setReportFacts(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Read once per generation, like the steering snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -332,5 +370,6 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     printData,
     printDataDate,
     steering,
+    reportFacts,
   };
 }

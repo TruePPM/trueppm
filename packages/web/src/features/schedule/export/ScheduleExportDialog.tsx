@@ -41,6 +41,11 @@ export interface ScheduleExportDialogProps {
   result: ExportResult | null;
   error: string | null;
   visibleWindowAvailable: boolean;
+  /**
+   * The program export (issue 1292) has no steering preset, no visible-window
+   * range and no owner column: its payload serves nothing to fill them.
+   */
+  scope?: 'project' | 'program';
   onExport: () => void;
   onCancelGenerating: () => void;
   onReset: () => void;
@@ -50,7 +55,6 @@ export interface ScheduleExportDialogProps {
 
 const DESC_ID = 'schedule-export-desc';
 const PRESET_HINT_ID = 'schedule-export-preset-hint';
-const LAYOUT_B_HINT_ID = 'schedule-export-layout-b-hint';
 
 const REASSURANCE = 'Renders in your browser · nothing leaves the project';
 
@@ -91,6 +95,7 @@ export function ScheduleExportDialog({
   result,
   error,
   visibleWindowAvailable,
+  scope = 'project',
   onExport,
   onCancelGenerating,
   onReset,
@@ -120,14 +125,22 @@ export function ScheduleExportDialog({
     {
       value: 'report',
       label: 'B — Report',
-      disabled: true,
-      title: 'Available soon — 3-page report',
-      describedById: LAYOUT_B_HINT_ID,
+      disabled: options.preset === 'steering',
+      title:
+        options.preset === 'steering'
+          ? 'The steering snapshot is a one-page chart'
+          : 'Cover, Gantt and critical-path register',
     },
   ];
   const presetOptions: SegmentOption<ExportPresetChoice>[] = [
     { value: 'chart', label: 'Schedule chart' },
-    { value: 'steering', label: 'Steering snapshot', describedById: PRESET_HINT_ID },
+    {
+      value: 'steering',
+      label: 'Steering snapshot',
+      describedById: PRESET_HINT_ID,
+      disabled: options.layout === 'report',
+      title: options.layout === 'report' ? 'Available with Layout A' : undefined,
+    },
   ];
   const paperOptions: SegmentOption<SchedulePaper>[] = [
     { value: 'letter', label: 'Letter' },
@@ -190,7 +203,7 @@ export function ScheduleExportDialog({
               </button>
             </div>
 
-            <div>
+            <div hidden={scope === 'program'}>
               <ExportSegmentedField
                 legend="Preset"
                 name="preset"
@@ -210,9 +223,6 @@ export function ScheduleExportDialog({
               value={options.layout}
               onChange={(v) => setOption('layout', v)}
             />
-            <span id={LAYOUT_B_HINT_ID} className="sr-only">
-              The 3-page report layout is coming in a future release.
-            </span>
 
             <div className="flex flex-wrap gap-6">
               <ExportSegmentedField
@@ -222,13 +232,15 @@ export function ScheduleExportDialog({
                 value={options.paper}
                 onChange={(v) => setOption('paper', v)}
               />
-              <ExportSegmentedField
-                legend="Timeline range"
-                name="range"
-                options={rangeOptions}
-                value={options.range}
-                onChange={(v) => setOption('range', v)}
-              />
+              {scope === 'project' && (
+                <ExportSegmentedField
+                  legend="Timeline range"
+                  name="range"
+                  options={rangeOptions}
+                  value={options.range}
+                  onChange={(v) => setOption('range', v)}
+                />
+              )}
             </div>
 
             <div>
@@ -251,20 +263,24 @@ export function ScheduleExportDialog({
                   ariaLabel="Include non-critical tasks"
                   hint="Off charts only the critical-path chain"
                 />
-                <Toggle
-                  on={options.includeCpSummary}
-                  onChange={(v) => setOption('includeCpSummary', v)}
-                  onLabel="Critical-path summary box"
-                  offLabel="Critical-path summary box"
-                  ariaLabel="Include the critical-path summary box"
-                />
-                <Toggle
-                  on={options.includeOwnerColumn}
-                  onChange={(v) => setOption('includeOwnerColumn', v)}
-                  onLabel="Owner column"
-                  offLabel="Owner column"
-                  ariaLabel="Include the owner column"
-                />
+                {options.layout === 'gantt' && (
+                  <Toggle
+                    on={options.includeCpSummary}
+                    onChange={(v) => setOption('includeCpSummary', v)}
+                    onLabel="Critical-path summary box"
+                    offLabel="Critical-path summary box"
+                    ariaLabel="Include the critical-path summary box"
+                  />
+                )}
+                {scope === 'project' && (
+                  <Toggle
+                    on={options.includeOwnerColumn}
+                    onChange={(v) => setOption('includeOwnerColumn', v)}
+                    onLabel="Owner column"
+                    offLabel="Owner column"
+                    ariaLabel="Include the owner column"
+                  />
+                )}
               </div>
             </div>
 

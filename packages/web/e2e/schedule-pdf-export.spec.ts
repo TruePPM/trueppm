@@ -142,8 +142,7 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await expect(dialog).toBeVisible();
-    // Layout B is present but disabled until #1439.
-    await expect(dialog.getByRole('radio', { name: 'B — Report' })).toBeDisabled();
+    await expect(dialog.getByRole('radio', { name: 'B — Report' })).toBeEnabled();
     // Paper picker is a segmented radiogroup.
     await expect(dialog.getByRole('radio', { name: 'Letter' })).toBeChecked();
 
@@ -158,6 +157,27 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await expect(dialog.getByRole('heading', { name: /PDF ready/ })).toBeVisible({
       timeout: 20_000,
     });
+  });
+
+  test('Layout B downloads a three-page report (#1439)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(page);
+    await page.goto(BASE_URL);
+
+    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
+    await expect(toolbar).toBeVisible({ timeout: 10_000 });
+    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Export schedule' });
+    await dialog.getByRole('radio', { name: 'B — Report' }).click();
+    const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Download PDF' }).click();
+    await downloadPromise;
+
+    await expect(dialog.getByRole('heading', { name: /PDF ready/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(dialog.getByText(/3 pages/)).toBeVisible();
   });
 
   test('Print destination sends to the print dialog without downloading a file (#1970)', async ({

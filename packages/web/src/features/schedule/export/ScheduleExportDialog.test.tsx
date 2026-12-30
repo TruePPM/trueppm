@@ -53,11 +53,11 @@ describe('ScheduleExportDialog — configuring', () => {
     );
   });
 
-  it('offers Layout A enabled and Layout B disabled (until #1439)', () => {
+  it('offers both Layout A and Layout B', () => {
     render(<ScheduleExportDialog {...makeProps()} />);
     const group = screen.getByRole('radiogroup', { name: 'Layout' });
     expect(within(group).getByRole('radio', { name: 'A — One-page Gantt' })).toBeChecked();
-    expect(within(group).getByRole('radio', { name: 'B — Report' })).toBeDisabled();
+    expect(within(group).getByRole('radio', { name: 'B — Report' })).toBeEnabled();
   });
 
   it('reflects Paper as a segmented radiogroup and commits a change', () => {

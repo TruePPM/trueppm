@@ -65,6 +65,10 @@ import {
 import type { SchedulePaper } from './exportSchedulePdf';
 import { SteeringAppendix, SteeringHeader } from './SteeringSnapshotSections';
 import type { SteeringModel } from './steeringSnapshot';
+import type { ExportLayoutChoice } from './exportOptions';
+import type { ReportFacts } from './reportFacts';
+import { HEADER_H, ROW_H } from './scheduleReportPlan';
+import { REPORT_TABLE_PX, ScheduleReportSheets } from './ScheduleReportSheets';
 
 /** Fixed print width per paper at 96 dpi, landscape — a stable rasterizer canvas. */
 const PRINT_WIDTH_PX: Record<SchedulePaper, number> = {
@@ -74,8 +78,6 @@ const PRINT_WIDTH_PX: Record<SchedulePaper, number> = {
 
 const LABEL_COL_PX = 280;
 const SHEET_PAD_PX = 24;
-const ROW_H = 22;
-const HEADER_H = 36;
 const BAR_H = 12;
 const MS_PER_DAY = 86_400_000;
 
@@ -179,6 +181,10 @@ interface SchedulePrintLayoutProps {
   includeCpSummary?: boolean;
   /** The "Steering snapshot" preset's content (#2417); absent for a plain chart export. */
   steering?: SteeringModel | null;
+  /** `report` renders Layout B's page sheets from the same projection (issue 1439). */
+  layoutChoice?: ExportLayoutChoice;
+  /** Server reads only Layout B prints; null cells print as an em-dash. */
+  reportFacts?: ReportFacts | null;
 }
 
 /**
@@ -196,6 +202,8 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
       includeOwnerColumn = true,
       includeCpSummary = true,
       steering = null,
+      layoutChoice = 'gantt',
+      reportFacts = null,
     },
     ref,
   ) {
@@ -206,7 +214,8 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
     // Hiding the owner column narrows the label gutter and yields the width to the
     // chart, so bars stay legible when owners are dropped (issue 1438).
     const labelColPx = includeOwnerColumn ? LABEL_COL_PX : LABEL_COL_PX - 40;
-    const chartTargetW = printWidth - labelColPx - SHEET_PAD_PX * 2;
+    const isReport = layoutChoice === 'report';
+    const chartTargetW = printWidth - (isReport ? REPORT_TABLE_PX : labelColPx) - SHEET_PAD_PX * 2;
 
     const layout = useMemo(() => {
       const span = projectSpan(rows);
@@ -287,7 +296,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
     // summary table, which renders whether or not the chart layout resolved.
     const cpRowCount = includeCpSummary && cpChain.length > 0 ? cpChain.length : undefined;
 
-    const kpiCells = [
+    const kpiCells = data.program?.kpiCells ?? [
       kpis.window,
       kpis.criticalPath,
       kpis.forecastP80,
@@ -327,6 +336,290 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
       today: draws(() => dataDateX != null),
       guide: draws(() => chartRows.some((r) => r.start)),
     };
+
+    // The timeline itself (scale header + rows), shared by both layouts so Layout B
+    // cannot drift from Layout A's bars, markers, data-date line and arrows.
+    const chartBlock = layout && (
+      <>
+        {/* Scale header (month labels) */}
+        <div style={{ height: HEADER_H }} className="relative border-b border-neutral-border">
+          {monthLabels(layout.scales).map((m) => (
+            <span
+              key={m.label + m.x}
+              style={{ left: m.x }}
+              className="absolute bottom-1 pl-1 text-xs text-neutral-text-secondary"
+            >
+              {m.label}
+            </span>
+          ))}
+          {/* Data-date pill: identifies the sage "today" line without the legend.
+                    Sits at the header top so it never collides with the bottom-aligned
+                    month labels; white-on-sage-700 is AA (rule 143). */}
+          {dataDateX != null && (
+            <span
+              style={{ left: dataDateX }}
+              className="absolute top-0.5 -translate-x-1/2 whitespace-nowrap rounded-sm bg-brand-primary px-1 text-xs font-medium leading-tight text-neutral-text-inverse"
+            >
+              {fmtUtcShort(dataDate)}
+            </span>
+          )}
+        </div>
+
+        {/* Rows region: gridlines, bars, milestones, data-date line, arrow overlay.
+                  `data-print-vmark="gantt-rows"` marks the breakable rows band — the
+                  paginator divides its height by `data-print-gantt-row-count` for the
+                  row pitch and only ever breaks a page on a row boundary (issue 1694). */}
+        <div data-print-vmark="gantt-rows" style={{ height: rowsAreaH }} className="relative">
+          {/* Row alignment leaders (ADR-0277): faint round-dotted hairlines from
+                    the chart's left edge to each bar's left edge, so the eye tracks
+                    label → bar on a wide chart. Made unmistakably distinct from the
+                    dashed SOFT dependency arrows on three axes: dot pattern (round
+                    0.5/4 vs square 3/2), weight/color (faint neutral-border 0.75px vs
+                    darker secondary 1px), and zone (left gutter, horizontal, per row vs
+                    bar → bar orthogonal connectors). Inline-`style` stroke (rule 232);
+                    drawn lowest so bars/arrows sit on top. */}
+          <svg
+            className="pointer-events-none absolute left-0 top-0"
+            width={layout.chartW}
+            height={rowsAreaH}
+            aria-hidden="true"
+          >
+            {rows.map((row, i) => {
+              if (!row.start) return null;
+              const x1 = 2;
+              const x2 = barExtent(row, layout.scales).left - 2;
+              // Omit a stub leader when the bar hugs the chart's left edge.
+              if (x2 - x1 < 12) return null;
+              const cy = i * ROW_H + ROW_H / 2;
+              return (
+                <line
+                  key={`ld${row.id}`}
+                  x1={x1}
+                  y1={cy}
+                  x2={x2}
+                  y2={cy}
+                  strokeWidth={1}
+                  strokeDasharray="0.5 4"
+                  strokeLinecap="round"
+                  style={{ stroke: leaderColor }}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Week gridlines */}
+          {weekGridlines(layout.scales).map((x, i) => (
+            <span
+              key={`g${i}`}
+              style={{ left: x }}
+              className="absolute top-0 bottom-0 w-px bg-neutral-border"
+            />
+          ))}
+
+          {/* Bars + milestones. Model A (ADR-0277): the risk band is the bar's
+                    BORDER (never masked by completion), the interior fill is progress
+                    (green), a "behind" bar is textured with a diagonal hatch on top, and
+                    an overdue bar gets a red flag + overrun tail from the overlay below. */}
+          {rows.map((row, i) => {
+            const top = i * ROW_H;
+            const ext = barExtent(row, layout.scales);
+            if (row.isMilestone) {
+              const mOverdue = isRowOverdue(row, dataDate);
+              return (
+                <Fragment key={row.id}>
+                  <span
+                    style={{
+                      left: ext.left,
+                      top: top + (ROW_H - MILESTONE_HALF_PX * 2) / 2,
+                      width: MILESTONE_HALF_PX * 2,
+                      height: MILESTONE_HALF_PX * 2,
+                    }}
+                    title={`${row.name} — ${fmtUtcShort(row.start)}${
+                      row.milestoneMet ? ' · met' : mOverdue ? ' · overdue' : ' · pending'
+                    }`}
+                    className={`absolute rotate-45 ${milestoneDiamondClasses(
+                      row.milestoneMet ?? false,
+                      mOverdue,
+                    )}`}
+                  />
+                  {/* Non-color "overdue" signal for a milestone (its shape is
+                            already hollow-red): a bold `!` right of the diamond. */}
+                  {mOverdue && (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        left: ext.left + MILESTONE_HALF_PX * 2 + 2,
+                        top,
+                        height: ROW_H,
+                      }}
+                      className="absolute flex items-center text-xs font-bold leading-none text-semantic-critical"
+                    >
+                      !
+                    </span>
+                  )}
+                </Fragment>
+              );
+            }
+            const width = Math.max(2, ext.right - ext.left);
+            const fillW = (width * Math.min(100, Math.max(0, row.pctComplete))) / 100;
+            if (row.kind === 'phase') {
+              return (
+                <span
+                  key={row.id}
+                  style={{ left: ext.left, top: top + ROW_H / 2 - 2, width, height: 4 }}
+                  title={row.name}
+                  className={`absolute rounded-sm ${roleBgClass('summaryBracket')}`}
+                />
+              );
+            }
+            return (
+              <span
+                key={row.id}
+                style={{
+                  left: ext.left,
+                  top: top + (ROW_H - BAR_H) / 2,
+                  width,
+                  height: BAR_H,
+                }}
+                title={`${row.name} · ${row.pctComplete}%${
+                  isRowOverdue(row, dataDate) ? ' · overdue' : ''
+                }`}
+                className={`absolute overflow-hidden rounded-sm bg-neutral-surface ${barBorderClass(
+                  row.riskBand,
+                )}`}
+              >
+                {fillW > 0 && (
+                  <span
+                    style={{ width: fillW, height: BAR_H }}
+                    className={`absolute left-0 top-0 ${roleBgClass('progressFill')}`}
+                  />
+                )}
+                {/* "Behind schedule" hatch — composes over the green fill and any
+                          border color, so a critical-and-slipping bar reads red-frame +
+                          hatch (the grayscale/deutan carrier of "slipping", WCAG 1.4.1). */}
+                {row.isBehind && (
+                  <span
+                    aria-hidden="true"
+                    style={hatchBackgroundStyle()}
+                    className="absolute inset-0"
+                  />
+                )}
+              </span>
+            );
+          })}
+
+          {/* Data-date ("now") line */}
+          {dataDateX != null && (
+            <span
+              style={{ left: dataDateX }}
+              title="Data date"
+              className={`absolute top-0 bottom-0 w-0.5 ${roleBgClass('dataDateLine')}`}
+            />
+          )}
+
+          {/* Overdue markers (ADR-0277): a red past-due flag at the bar's finish
+                    edge + a dashed red overrun tail to the data date. Shape + line-style
+                    carry "late" so it survives grayscale and never competes with the
+                    critical-red bar frame. Task bars only — an overdue milestone is a
+                    hollow-red diamond + `!` (above). Independent of the arrow toggle. */}
+          {dataDate && (
+            <svg
+              className="pointer-events-none absolute left-0 top-0"
+              width={layout.chartW}
+              height={rowsAreaH}
+              aria-hidden="true"
+            >
+              {rows.map((row, i) => {
+                if (row.isMilestone || row.kind === 'phase') return null;
+                if (!isRowOverdue(row, dataDate)) return null;
+                const barRight = barExtent(row, layout.scales).right;
+                const cy = i * ROW_H + ROW_H / 2;
+                const tailEnd = Math.min(overdueLimitX, layout.chartW);
+                return (
+                  <g key={`od${row.id}`}>
+                    {tailEnd > barRight + 1 && (
+                      <line
+                        x1={barRight}
+                        y1={cy}
+                        x2={tailEnd}
+                        y2={cy}
+                        strokeWidth={1}
+                        strokeDasharray="2 2"
+                        style={{ stroke: overdueColor }}
+                      />
+                    )}
+                    <polygon
+                      points={`${barRight},${cy - 3} ${barRight + 6},${cy} ${barRight},${cy + 3}`}
+                      style={{ fill: overdueColor }}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+
+          {/* Dependency-arrow overlay (issue 1438: hidden when the toggle is off) */}
+          {includeArrows && (
+            <svg
+              className="pointer-events-none absolute left-0 top-0"
+              width={layout.chartW}
+              height={rowsAreaH}
+              aria-hidden="true"
+            >
+              {paintLinks.map((link) => {
+                const fi = layout.rowIndex.get(link.fromId);
+                const ti = layout.rowIndex.get(link.toId);
+                if (fi == null || ti == null) return null;
+                const from = barBox(rows[fi], fi * ROW_H + ROW_H / 2, layout.scales);
+                const to = barBox(rows[ti], ti * ROW_H + ROW_H / 2, layout.scales);
+                const offset = channelOffsetPx(channelSeqByLink.get(link.id) ?? 0);
+                const d = fsConnectorPath(from, to, offset);
+                // Hard (driving) links draw at full opacity above soft links so
+                // the critical chain stays readable through arrow crossings.
+                const opacity = link.hard ? 1 : 0.6;
+                return (
+                  <g key={link.id}>
+                    <path
+                      d={d}
+                      fill="none"
+                      strokeWidth={1}
+                      strokeOpacity={opacity}
+                      strokeDasharray={link.hard ? undefined : '3 2'}
+                      style={{ stroke: arrowColor }}
+                    />
+                    <polygon
+                      points={`${to.left - 5},${to.centerY - 3} ${to.left},${to.centerY} ${
+                        to.left - 5
+                      },${to.centerY + 3}`}
+                      fillOpacity={opacity}
+                      style={{ fill: arrowColor }}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+        </div>
+      </>
+    );
+
+    if (isReport) {
+      return (
+        <ScheduleReportSheets
+          ref={ref}
+          data={data}
+          paper={paper}
+          width={printWidth}
+          dataDate={dataDate}
+          includeOwnerColumn={includeOwnerColumn}
+          facts={reportFacts}
+          chart={chartBlock}
+          chartContentPx={layout?.contentW ?? 0}
+          weekPx={weekPx ?? 0}
+          watermark={watermark}
+        />
+      );
+    }
 
     return (
       <>
@@ -378,7 +671,9 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
           {steering && <SteeringHeader model={steering} width={printWidth - SHEET_PAD_PX * 2} />}
 
           {/* KPI strip */}
-          <div className={`mb-4 grid gap-2 ${steering ? 'grid-cols-4' : 'grid-cols-6'}`}>
+          <div
+            className={`mb-4 grid gap-2 ${steering ? 'grid-cols-4' : shownKpis.length === 5 ? 'grid-cols-5' : 'grid-cols-6'}`}
+          >
             {shownKpis.map((kpi) => (
               <div
                 key={kpi.label}
@@ -475,272 +770,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
 
               {/* Chart area */}
               <div style={{ width: layout.chartW }} className="relative flex-shrink-0">
-                {/* Scale header (month labels) */}
-                <div
-                  style={{ height: HEADER_H }}
-                  className="relative border-b border-neutral-border"
-                >
-                  {monthLabels(layout.scales).map((m) => (
-                    <span
-                      key={m.label + m.x}
-                      style={{ left: m.x }}
-                      className="absolute bottom-1 pl-1 text-xs text-neutral-text-secondary"
-                    >
-                      {m.label}
-                    </span>
-                  ))}
-                  {/* Data-date pill: identifies the sage "today" line without the legend.
-                    Sits at the header top so it never collides with the bottom-aligned
-                    month labels; white-on-sage-700 is AA (rule 143). */}
-                  {dataDateX != null && (
-                    <span
-                      style={{ left: dataDateX }}
-                      className="absolute top-0.5 -translate-x-1/2 whitespace-nowrap rounded-sm bg-brand-primary px-1 text-xs font-medium leading-tight text-neutral-text-inverse"
-                    >
-                      {fmtUtcShort(dataDate)}
-                    </span>
-                  )}
-                </div>
-
-                {/* Rows region: gridlines, bars, milestones, data-date line, arrow overlay.
-                  `data-print-vmark="gantt-rows"` marks the breakable rows band — the
-                  paginator divides its height by `data-print-gantt-row-count` for the
-                  row pitch and only ever breaks a page on a row boundary (issue 1694). */}
-                <div
-                  data-print-vmark="gantt-rows"
-                  style={{ height: rowsAreaH }}
-                  className="relative"
-                >
-                  {/* Row alignment leaders (ADR-0277): faint round-dotted hairlines from
-                    the chart's left edge to each bar's left edge, so the eye tracks
-                    label → bar on a wide chart. Made unmistakably distinct from the
-                    dashed SOFT dependency arrows on three axes: dot pattern (round
-                    0.5/4 vs square 3/2), weight/color (faint neutral-border 0.75px vs
-                    darker secondary 1px), and zone (left gutter, horizontal, per row vs
-                    bar → bar orthogonal connectors). Inline-`style` stroke (rule 232);
-                    drawn lowest so bars/arrows sit on top. */}
-                  <svg
-                    className="pointer-events-none absolute left-0 top-0"
-                    width={layout.chartW}
-                    height={rowsAreaH}
-                    aria-hidden="true"
-                  >
-                    {rows.map((row, i) => {
-                      if (!row.start) return null;
-                      const x1 = 2;
-                      const x2 = barExtent(row, layout.scales).left - 2;
-                      // Omit a stub leader when the bar hugs the chart's left edge.
-                      if (x2 - x1 < 12) return null;
-                      const cy = i * ROW_H + ROW_H / 2;
-                      return (
-                        <line
-                          key={`ld${row.id}`}
-                          x1={x1}
-                          y1={cy}
-                          x2={x2}
-                          y2={cy}
-                          strokeWidth={1}
-                          strokeDasharray="0.5 4"
-                          strokeLinecap="round"
-                          style={{ stroke: leaderColor }}
-                        />
-                      );
-                    })}
-                  </svg>
-
-                  {/* Week gridlines */}
-                  {weekGridlines(layout.scales).map((x, i) => (
-                    <span
-                      key={`g${i}`}
-                      style={{ left: x }}
-                      className="absolute top-0 bottom-0 w-px bg-neutral-border"
-                    />
-                  ))}
-
-                  {/* Bars + milestones. Model A (ADR-0277): the risk band is the bar's
-                    BORDER (never masked by completion), the interior fill is progress
-                    (green), a "behind" bar is textured with a diagonal hatch on top, and
-                    an overdue bar gets a red flag + overrun tail from the overlay below. */}
-                  {rows.map((row, i) => {
-                    const top = i * ROW_H;
-                    const ext = barExtent(row, layout.scales);
-                    if (row.isMilestone) {
-                      const mOverdue = isRowOverdue(row, dataDate);
-                      return (
-                        <Fragment key={row.id}>
-                          <span
-                            style={{
-                              left: ext.left,
-                              top: top + (ROW_H - MILESTONE_HALF_PX * 2) / 2,
-                              width: MILESTONE_HALF_PX * 2,
-                              height: MILESTONE_HALF_PX * 2,
-                            }}
-                            title={`${row.name} — ${fmtUtcShort(row.start)}${
-                              row.milestoneMet ? ' · met' : mOverdue ? ' · overdue' : ' · pending'
-                            }`}
-                            className={`absolute rotate-45 ${milestoneDiamondClasses(
-                              row.milestoneMet ?? false,
-                              mOverdue,
-                            )}`}
-                          />
-                          {/* Non-color "overdue" signal for a milestone (its shape is
-                            already hollow-red): a bold `!` right of the diamond. */}
-                          {mOverdue && (
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                left: ext.left + MILESTONE_HALF_PX * 2 + 2,
-                                top,
-                                height: ROW_H,
-                              }}
-                              className="absolute flex items-center text-xs font-bold leading-none text-semantic-critical"
-                            >
-                              !
-                            </span>
-                          )}
-                        </Fragment>
-                      );
-                    }
-                    const width = Math.max(2, ext.right - ext.left);
-                    const fillW = (width * Math.min(100, Math.max(0, row.pctComplete))) / 100;
-                    if (row.kind === 'phase') {
-                      return (
-                        <span
-                          key={row.id}
-                          style={{ left: ext.left, top: top + ROW_H / 2 - 2, width, height: 4 }}
-                          title={row.name}
-                          className={`absolute rounded-sm ${roleBgClass('summaryBracket')}`}
-                        />
-                      );
-                    }
-                    return (
-                      <span
-                        key={row.id}
-                        style={{
-                          left: ext.left,
-                          top: top + (ROW_H - BAR_H) / 2,
-                          width,
-                          height: BAR_H,
-                        }}
-                        title={`${row.name} · ${row.pctComplete}%${
-                          isRowOverdue(row, dataDate) ? ' · overdue' : ''
-                        }`}
-                        className={`absolute overflow-hidden rounded-sm bg-neutral-surface ${barBorderClass(
-                          row.riskBand,
-                        )}`}
-                      >
-                        {fillW > 0 && (
-                          <span
-                            style={{ width: fillW, height: BAR_H }}
-                            className={`absolute left-0 top-0 ${roleBgClass('progressFill')}`}
-                          />
-                        )}
-                        {/* "Behind schedule" hatch — composes over the green fill and any
-                          border color, so a critical-and-slipping bar reads red-frame +
-                          hatch (the grayscale/deutan carrier of "slipping", WCAG 1.4.1). */}
-                        {row.isBehind && (
-                          <span
-                            aria-hidden="true"
-                            style={hatchBackgroundStyle()}
-                            className="absolute inset-0"
-                          />
-                        )}
-                      </span>
-                    );
-                  })}
-
-                  {/* Data-date ("now") line */}
-                  {dataDateX != null && (
-                    <span
-                      style={{ left: dataDateX }}
-                      title="Data date"
-                      className={`absolute top-0 bottom-0 w-0.5 ${roleBgClass('dataDateLine')}`}
-                    />
-                  )}
-
-                  {/* Overdue markers (ADR-0277): a red past-due flag at the bar's finish
-                    edge + a dashed red overrun tail to the data date. Shape + line-style
-                    carry "late" so it survives grayscale and never competes with the
-                    critical-red bar frame. Task bars only — an overdue milestone is a
-                    hollow-red diamond + `!` (above). Independent of the arrow toggle. */}
-                  {dataDate && (
-                    <svg
-                      className="pointer-events-none absolute left-0 top-0"
-                      width={layout.chartW}
-                      height={rowsAreaH}
-                      aria-hidden="true"
-                    >
-                      {rows.map((row, i) => {
-                        if (row.isMilestone || row.kind === 'phase') return null;
-                        if (!isRowOverdue(row, dataDate)) return null;
-                        const barRight = barExtent(row, layout.scales).right;
-                        const cy = i * ROW_H + ROW_H / 2;
-                        const tailEnd = Math.min(overdueLimitX, layout.chartW);
-                        return (
-                          <g key={`od${row.id}`}>
-                            {tailEnd > barRight + 1 && (
-                              <line
-                                x1={barRight}
-                                y1={cy}
-                                x2={tailEnd}
-                                y2={cy}
-                                strokeWidth={1}
-                                strokeDasharray="2 2"
-                                style={{ stroke: overdueColor }}
-                              />
-                            )}
-                            <polygon
-                              points={`${barRight},${cy - 3} ${barRight + 6},${cy} ${barRight},${cy + 3}`}
-                              style={{ fill: overdueColor }}
-                            />
-                          </g>
-                        );
-                      })}
-                    </svg>
-                  )}
-
-                  {/* Dependency-arrow overlay (issue 1438: hidden when the toggle is off) */}
-                  {includeArrows && (
-                    <svg
-                      className="pointer-events-none absolute left-0 top-0"
-                      width={layout.chartW}
-                      height={rowsAreaH}
-                      aria-hidden="true"
-                    >
-                      {paintLinks.map((link) => {
-                        const fi = layout.rowIndex.get(link.fromId);
-                        const ti = layout.rowIndex.get(link.toId);
-                        if (fi == null || ti == null) return null;
-                        const from = barBox(rows[fi], fi * ROW_H + ROW_H / 2, layout.scales);
-                        const to = barBox(rows[ti], ti * ROW_H + ROW_H / 2, layout.scales);
-                        const offset = channelOffsetPx(channelSeqByLink.get(link.id) ?? 0);
-                        const d = fsConnectorPath(from, to, offset);
-                        // Hard (driving) links draw at full opacity above soft links so
-                        // the critical chain stays readable through arrow crossings.
-                        const opacity = link.hard ? 1 : 0.6;
-                        return (
-                          <g key={link.id}>
-                            <path
-                              d={d}
-                              fill="none"
-                              strokeWidth={1}
-                              strokeOpacity={opacity}
-                              strokeDasharray={link.hard ? undefined : '3 2'}
-                              style={{ stroke: arrowColor }}
-                            />
-                            <polygon
-                              points={`${to.left - 5},${to.centerY - 3} ${to.left},${to.centerY} ${
-                                to.left - 5
-                              },${to.centerY + 3}`}
-                              fillOpacity={opacity}
-                              style={{ fill: arrowColor }}
-                            />
-                          </g>
-                        );
-                      })}
-                    </svg>
-                  )}
-                </div>
+                {chartBlock}
               </div>
             </div>
           ) : (
@@ -810,7 +840,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                 {drawn.onTrack && (
                   <span className="inline-flex items-center gap-1">
                     <span className="inline-block h-2.5 w-4 rounded-sm border border-neutral-text-secondary bg-neutral-surface" />
-                    On track
+                    {data.program ? 'Scheduled' : 'On track'}
                   </span>
                 )}
                 {drawn.progress && (
@@ -882,7 +912,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                 {drawn.pending && (
                   <span className="inline-flex items-center gap-1">
                     <span className="inline-block h-2 w-2 rotate-45 border border-neutral-text-primary bg-transparent" />
-                    Milestone pending
+                    {data.program ? 'Milestone' : 'Milestone pending'}
                   </span>
                 )}
                 {drawn.today && (
