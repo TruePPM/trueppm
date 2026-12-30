@@ -1,0 +1,1 @@
+- **Forecast page:** shell v2's Forecast page now shows what is holding the date (the sensitivity ranking), the run history, and the note that P80 and P95 are lower bounds when runs hit the sprint horizon. ([#4758](https://gitlab.com/trueppm/trueppm/-/issues/4758))

@@ -38,12 +38,44 @@ const MC_RESULT = {
   delta_vs_cpm: { p50: -15, p80: 10, p95: 28 },
 };
 
+const TASK = {
+  id: 'fc-t2',
+  wbs_path: '1',
+  name: 'Backend API',
+  early_start: '2026-09-01',
+  early_finish: '2026-10-20',
+  planned_start: '2026-09-01',
+  duration: 50,
+  percent_complete: 0,
+  is_critical: true,
+  is_milestone: false,
+  is_summary: false,
+  server_version: 1,
+};
+
+const HISTORY = {
+  results: [
+    {
+      id: 'run-1',
+      taken_at: '2026-05-09T10:00:00Z',
+      p50: '2026-11-15',
+      p80: '2026-12-10',
+      p95: '2026-12-28',
+      cpm_finish: '2026-11-30',
+      n_simulations: 500,
+      task_count: 1,
+      delta: null,
+      triggered_by_name: 'P M',
+    },
+  ],
+  cap: 100,
+};
+
 async function setup(page: Page, latest: 'result' | 'none' | 'stale', flag = true) {
-  if (flag) {
-    await page.addInitScript(() => {
-      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
-    });
-  }
+  // Shell v2 is the default (ADR-1774), so "off" has to be stored, not omitted.
+  await page.addInitScript((on) => {
+    localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: on }));
+  }, flag);
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
@@ -57,7 +89,11 @@ async function setup(page: Page, latest: 'result' | 'none' | 'stale', flag = tru
       },
     ],
     projectId: PROJECT_ID,
+    tasks: [TASK],
   });
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/monte-carlo/history/`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HISTORY) }),
+  );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/monte-carlo/latest/`, (route) =>
     latest === 'none'
       ? route.fulfill({
@@ -92,6 +128,25 @@ test.describe('shell v2 forecast view', () => {
     await expect(main.getByText('The risk register does not move these dates.')).toBeVisible();
     await main.getByRole('button', { name: /How these dates are computed/ }).click();
     await expect(page.getByRole('dialog', { name: 'How these dates are computed' })).toBeVisible();
+  });
+
+  test('names what holds the date and opens the run history', async ({ page }) => {
+    await setup(page, 'result');
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/monte-carlo/latest/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...MC_RESULT, sensitivity: [{ task_id: 'fc-t2', index: 0.88 }] }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/forecast`);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: "What's holding the date" })).toBeVisible();
+    await expect(main.getByRole('img', { name: /Backend API: 88% sensitivity/ })).toBeVisible();
+    await main.getByRole('button', { name: /Forecast history/ }).click();
+    await expect(
+      main.getByRole('region', { name: 'Forecast history' }).getByText('run by P M'),
+    ).toBeVisible();
   });
 
   test('a project with no run reads "Not run yet"', async ({ page }) => {

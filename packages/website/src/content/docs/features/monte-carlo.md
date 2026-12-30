@@ -495,9 +495,11 @@ Each recorded run keeps its percentiles, CPM finish, run count, data date and th
 change from the run before it. The fields are listed under
 [Latest and history](/api/reference/scheduling/#latest-and-history).
 
-In the UI, the Monte Carlo drawer (and the mobile bottom sheet) has a
-collapsible **Forecast history** list showing each run with its per-run delta
-(for example, `P80 ▲ +14d`), so the drift is legible at a glance.
+In the UI, the **Forecast** page (the finish-date stamp in the project header
+opens it) has a collapsible **Forecast history** list showing each run with its
+per-run delta (for example, `P80 ▲ +14d`), so the drift is legible at a glance.
+The page ranks **What's holding the date** above it. The mobile bottom sheet has
+the same history list.
 
 The latest-result endpoint (`GET .../monte-carlo/latest/`) also falls back to
 this persisted history once the 24-hour cache has expired, so your most recent

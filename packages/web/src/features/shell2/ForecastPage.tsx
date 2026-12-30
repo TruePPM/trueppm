@@ -1,10 +1,12 @@
 import { Navigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectRef } from '@/hooks/useProjectRef';
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useRunMonteCarlo } from '@/hooks/useRunMonteCarlo';
 import { useCanRunMonteCarlo, MC_RUN_ROLE_NOTE } from '@/hooks/useCanRunMonteCarlo';
+import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle } from '@/components/page2/PageTitle';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
@@ -13,8 +15,12 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { ForecastBasisHelp } from '@/features/schedule/ForecastBasisHelp';
 import { HistogramChart, SCurveChart, forecastToSCurveProps } from '@/features/charts';
+import { ForecastHistorySection } from '@/features/schedule/ForecastHistorySection';
+import { SensitivityList } from '@/features/schedule/SensitivityList';
+import { VelocitySaturationNote } from '@/features/schedule/VelocitySaturationNote';
 import { formatRelative } from '@/lib/formatRelative';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
+import type { MonteCarloResult } from '@/types';
 import { SHELL_V2_FLAG } from './shellFlag';
 import { forecastViewState, staleMessage, runRefusalText } from './forecastViewModel';
 
@@ -56,6 +62,43 @@ function RunButton({ projectId, label }: { projectId: string | undefined; label:
         </span>
       )}
     </div>
+  );
+}
+
+/** "What's holding the date": the server's ranking, named from the project's tasks. */
+function ForecastDrivers({
+  projectId,
+  result,
+}: {
+  projectId: string | undefined;
+  result: MonteCarloResult;
+}) {
+  const client = useQueryClient();
+  const { tasks, error } = useScheduleTasks(projectId);
+  return (
+    <section aria-labelledby="forecast-drivers">
+      <h2 id="forecast-drivers" className="text-base font-semibold text-p1-text-1">
+        What&apos;s holding the date
+      </h2>
+      <p className="mb-3 text-xs text-p1-text-2">Tasks ranked from the simulated runs</p>
+      {/* The list drops a row it cannot name, so it waits for the names: an empty
+          ranking while they load would read as "nothing moves the finish". */}
+      {tasks ? (
+        <SensitivityList
+          sensitivity={result.sensitivity}
+          criticality={result.criticality}
+          tasks={tasks}
+          forecastDiagnostic={result.forecastDiagnostic}
+        />
+      ) : error ? (
+        <QueryErrorState
+          message="Couldn't load the task names."
+          onRetry={() => void client.refetchQueries({ queryKey: ['tasks', projectId] })}
+        />
+      ) : (
+        <LoadingSkeleton label="Loading tasks…" rows={3} />
+      )}
+    </section>
   );
 }
 
@@ -120,6 +163,11 @@ function ForecastBody() {
               <p className="text-xs text-p1-text-3">As of {formatRelative(new Date(state.asOf))}</p>
             )
           )}
+          <VelocitySaturationNote
+            saturatedRuns={state.result.velocitySaturatedRuns}
+            runs={state.result.nSimulations ?? state.result.runs}
+            projectId={projectId}
+          />
           <SCurveChart {...forecastToSCurveProps(state.result)} />
           {state.result.buckets && state.result.buckets.length > 0 && (
             <HistogramChart
@@ -132,6 +180,8 @@ function ForecastBody() {
               }))}
             />
           )}
+          <ForecastDrivers projectId={projectId} result={state.result} />
+          <ForecastHistorySection projectId={projectId} defaultExpanded={false} />
         </div>
       )}
     </PageFrame>
