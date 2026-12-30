@@ -18,12 +18,11 @@ import {
   setupApiMocks,
   setupCatchAll,
   useFullToolbar,
-  expectScheduleMode,
-  openScheduleCheatsheet,
   readFields,
 } from './fixtures';
 import { deleteReceipt, setupTaskStore } from './fixtures/task-store';
 import { setupScheduleColumns } from './fixtures/shell2';
+import { expectScheduleMode, openScheduleCheatsheet } from './fixtures/schedule-mode';
 
 const FIXTURE_PROJECT_ID = 'e2e-build-00000000-0000-0000-0000-000000000349';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
