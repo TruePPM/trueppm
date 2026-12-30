@@ -436,8 +436,8 @@ def test_settings_alone_is_cheap(owner: Any, project: Project) -> None:
 _NOT_CONFIGURATION = {
     "allocation-check", "api-token-audit", "assets", "assignment-check", "attention",
     "baseline-decisions", "baselines", "batch-operations", "blocked", "board-views", "burn",
-    "changelog", "changeset", "cost", "decisions", "expenses", "export", "flow-metrics",
-    "forecast", "forecast-snapshots", "history", "imports", "integrations-summary",
+    "changelog", "changeset", "cost", "critical-downstream", "decisions", "expenses", "export",
+    "flow-metrics", "forecast", "forecast-snapshots", "history", "imports", "integrations-summary",
     "methodology-provenance", "milestones", "my-tasks", "overview", "phases", "presence",
     "product-backlog", "resource-allocation", "risks", "roster-load", "scheduler-runs",
     "settings", "sprint-forecast", "sprint-health", "sprints", "standup", "status-summary",
